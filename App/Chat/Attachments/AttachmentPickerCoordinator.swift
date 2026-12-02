@@ -117,6 +117,10 @@ import UniformTypeIdentifiers
         let picker = UIImagePickerController()
         picker.sourceType = .camera
         picker.mediaTypes = [UTType.image.identifier]
+        if UIImagePickerController.isFlashAvailable(for: .rear) {
+            // Start on the flash the user last picked in the inline camera, instead of the system's Auto.
+            picker.cameraFlashMode = InlineCameraLogic.Settings.load().flash.pickerFlashMode
+        }
         picker.modalPresentationStyle = .fullScreen
         picker.delegate = self
         presenter?.present(picker, animated: true)

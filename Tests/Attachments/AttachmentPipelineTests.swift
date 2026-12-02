@@ -620,6 +620,38 @@ struct AttachmentPipelineTests {
         #expect(InlineCameraLogic.FlashMode.off.avFlashMode == .off)
     }
 
+    @Test func inlineCameraSettingsPersistBetweenOpenings() throws {
+        let suite = "inline-camera-tests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        // Nothing saved yet: flash Auto, grid off.
+        #expect(InlineCameraLogic.Settings.load(from: defaults) == InlineCameraLogic.Settings())
+
+        InlineCameraLogic.Settings(flash: .off, showGrid: true).save(to: defaults)
+        #expect(InlineCameraLogic.Settings.load(from: defaults) == InlineCameraLogic.Settings(flash: .off, showGrid: true))
+
+        // A freshly opened sheet starts on the saved flash.
+        let sheet = InlineCameraSheet(onCaptured: { _ in }, onOpenFullCamera: {}, onError: { _ in }, defaults: defaults)
+        sheet.loadViewIfNeeded()
+        func find(id: String, in view: UIView) -> UIView? {
+            if view.accessibilityIdentifier == id { return view }
+            for sub in view.subviews {
+                if let hit = find(id: id, in: sub) { return hit }
+            }
+            return nil
+        }
+        #expect(find(id: "inline-camera.flash", in: sheet.view)?.accessibilityValue == "Off")
+
+        // An unknown stored value falls back to Auto.
+        defaults.set(99, forKey: InlineCameraLogic.Settings.flashKey)
+        #expect(InlineCameraLogic.Settings.load(from: defaults).flash == .auto)
+
+        #expect(InlineCameraLogic.FlashMode.auto.pickerFlashMode == .auto)
+        #expect(InlineCameraLogic.FlashMode.on.pickerFlashMode == .on)
+        #expect(InlineCameraLogic.FlashMode.off.pickerFlashMode == .off)
+    }
+
     @Test func inlineCameraZoomPresetsHandleMultiCamSingleCamAndFront() {
         // Virtual triple/dual-wide camera: 1.0 = ultra-wide (.5), 2.0 = wide (1×), 4.0 = 2×
         let multi = InlineCameraLogic.zoomPresets(minFactor: 1.0, maxFactor: 15.0, wideFactor: 2.0, isFront: false)

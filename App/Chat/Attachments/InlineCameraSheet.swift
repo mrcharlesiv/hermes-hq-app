@@ -41,6 +41,33 @@ nonisolated enum InlineCameraLogic {
             case .off: .off
             }
         }
+
+        var pickerFlashMode: UIImagePickerController.CameraFlashMode {
+            switch self {
+            case .auto: .auto
+            case .on: .on
+            case .off: .off
+            }
+        }
+    }
+
+    /// Camera choices kept between openings, so flash and grid stay as the user last set them.
+    struct Settings: Equatable, Sendable {
+        var flash: FlashMode = .auto
+        var showGrid = false
+
+        static let flashKey = "inlineCamera.flash"
+        static let gridKey = "inlineCamera.grid"
+
+        static func load(from defaults: UserDefaults = .standard) -> Settings {
+            Settings(flash: (defaults.object(forKey: flashKey) as? Int).flatMap(FlashMode.init(rawValue:)) ?? .auto,
+                     showGrid: defaults.bool(forKey: gridKey))
+        }
+
+        func save(to defaults: UserDefaults = .standard) {
+            defaults.set(flash.rawValue, forKey: Self.flashKey)
+            defaults.set(showGrid, forKey: Self.gridKey)
+        }
     }
 
     struct ZoomPreset: Equatable, Sendable {
@@ -83,6 +110,7 @@ nonisolated enum InlineCameraLogic {
     private let onCaptured: (UIImage) -> Void
     private let onOpenFullCamera: () -> Void
     private let onError: (String) -> Void
+    private let defaults: UserDefaults
 
     private let sessionQueue = DispatchQueue(label: "ai.hermes.hqnative.inline-camera", qos: .userInitiated)
     nonisolated(unsafe) private let captureSession = AVCaptureSession()
@@ -118,10 +146,15 @@ nonisolated enum InlineCameraLogic {
 
     init(onCaptured: @escaping (UIImage) -> Void,
          onOpenFullCamera: @escaping () -> Void,
-         onError: @escaping (String) -> Void) {
+         onError: @escaping (String) -> Void,
+         defaults: UserDefaults = .standard) {
         self.onCaptured = onCaptured
         self.onOpenFullCamera = onOpenFullCamera
         self.onError = onError
+        self.defaults = defaults
+        let saved = InlineCameraLogic.Settings.load(from: defaults)
+        flashMode = saved.flash
+        showGrid = saved.showGrid
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .pageSheet
         if let sheet = sheetPresentationController {
@@ -502,6 +535,7 @@ nonisolated enum InlineCameraLogic {
                 guard let self else { return }
                 Haptics.play(.selection)
                 self.showGrid.toggle()
+                self.saveSettings()
                 self.updateControls()
             },
             UIAction(title: "Switch Camera", image: UIImage(systemName: "arrow.triangle.2.circlepath.camera")) { [weak self] _ in
@@ -549,7 +583,12 @@ nonisolated enum InlineCameraLogic {
     @objc private func flashTapped() {
         Haptics.play(.selection)
         flashMode = flashMode.next
+        saveSettings()
         updateControls()
+    }
+
+    private func saveSettings() {
+        InlineCameraLogic.Settings(flash: flashMode, showGrid: showGrid).save(to: defaults)
     }
 
     @objc private func flipTapped() {

@@ -67,9 +67,8 @@ struct LostSendsChatTests {
         #expect(s3.messages.map(\.plainText) == ["first", "an answer"])
     }
 
-    /// Review finding: a restored bubble goes back where it was said. The chat went on from another device after the
-    /// send was lost (rows 12 and 13): the bubble sits after the rows the chat knew (10, 11), before the later ones.
-    @Test func aRestoredBubbleGoesBackWhereItWasSaid() async throws {
+    /// Even if another device continued the chat, the unconfirmed send returns below all stored replies.
+    @Test func aRestoredBubbleGoesBelowLaterHistory() async throws {
         let store = LostSends(base: BotsTest.tempDirectory())
         let (h, s) = try harness(store, rows: rows)
         #expect(await h.open())
@@ -85,12 +84,46 @@ struct LostSendsChatTests {
         ]
         let (h2, s2) = try harness(store, rows: later)
         #expect(await h2.open())
-        #expect(s2.messages.map(\.plainText) == ["first", "an answer", "call the plumber", "something else", "a later answer"])
-        #expect(s2.messages[2].error == LiveChatSession.unconfirmedMark)
-        // Without the row number (an older entry), the saved time places it; with neither, the end.
+        #expect(s2.messages.map(\.plainText) == ["first", "an answer", "something else", "a later answer", "call the plumber"])
+        #expect(s2.messages.last?.error == LiveChatSession.unconfirmedMark)
+        // Old entries without row anchors also go to the end, regardless of their saved time.
         let old = LostSends.Entry(id: "x", text: "t", at: Date(timeIntervalSince1970: 1_791_590_000.5))
-        #expect(s2.lostSendPlace(old) == 1)
+        #expect(s2.lostSendPlace(old) == s2.messages.count)
         #expect(s2.lostSendPlace(LostSends.Entry(id: "y", text: "t", at: Date(timeIntervalSince1970: 1_800_000_000))) == s2.messages.count)
+    }
+
+    @Test func severalRestoredSendsStayInSendingOrderAfterHistoryMerges() async throws {
+        let store = LostSends(base: BotsTest.tempDirectory())
+        let (h, s) = try harness(store, rows: rows)
+        let at = Date(timeIntervalSince1970: 1_791_590_100)
+        // Persistence order need not be sending order (an existing entry can be updated later).
+        for (id, text, offset) in [("second", "second missing", 2.0), ("first", "first missing", 1.0)] {
+            store.note(accountId: h.client.account.id, profile: "default", chatId: h.stored,
+                       entry: .init(id: id, text: text, at: at.addingTimeInterval(offset), after: 11))
+        }
+        #expect(await h.open())
+        let restored = Array(s.messages.suffix(2))
+        #expect(restored.map(\.plainText) == ["first missing", "second missing"])
+        #expect(restored.allSatisfy { $0.error == LiveChatSession.unconfirmedMark })
+
+        // A later history refresh brings older and newer stored rows: unmatched local bubbles stay at the end.
+        let history: [JSONValue] = [
+            ["role": "user", "content": "earlier question", "row_id": 8, "timestamp": 1_791_589_900],
+            ["role": "assistant", "content": "earlier reply", "row_id": 9, "timestamp": 1_791_589_901],
+        ] + rows + [
+            ["role": "user", "content": "another question", "row_id": 12, "timestamp": 1_791_590_900],
+            ["role": "assistant", "content": "another reply", "row_id": 13, "timestamp": 1_791_590_901],
+        ]
+        s.replaceTranscript(with: Hydration.fold(history), replaceAll: false)
+        s.restoreLostSends()
+        #expect(s.messages.map(\.plainText) == ["earlier question", "earlier reply", "first", "an answer",
+                                                 "another question", "another reply", "first missing", "second missing"])
+        #expect(Array(s.messages.suffix(2)).map(\.id) == restored.map(\.id))
+
+        // New events during this visit append normally, below the restored bubbles; they are not pinned notices.
+        s.appendMessage(ChatMessage(id: "local-assistant-next", role: .assistant, parts: [.text("new live reply")]))
+        s.restoreLostSends()
+        #expect(Array(s.messages.suffix(3)).map(\.plainText) == ["first missing", "second missing", "new live reply"])
     }
 
     @Test func aSendThatArrivedGoesQuietly() async throws {
@@ -145,7 +178,7 @@ struct LostSendsChatTests {
         #expect(kept.map(\.text) == ["two"] && kept.first?.id == s.messages.last?.id)
     }
 
-    @Test func compactedHistoryKeepsTheLostBubbleAtItsTimeAcrossOpens() async throws {
+    @Test func compactedHistoryKeepsTheLostBubbleAtTheEndAcrossOpens() async throws {
         let store = LostSends(base: BotsTest.tempDirectory())
         let (h, _) = try harness(store, rows: [])
         let at = Date(timeIntervalSince1970: 1_791_591_000)
@@ -170,23 +203,23 @@ struct LostSendsChatTests {
         let later = compacted + [["role": "assistant", "content": "Later answer", "row_id": 22, "timestamp": 1_791_591_120]]
         let (opened, session) = try harness(store, rows: later)
         #expect(await opened.open())
-        #expect(session.messages.map(\.plainText) == ["bring the blue folder", "Earlier answer", "bring the blue folder", "Later answer"])
-        session.deleteUndelivered(session.messages[2].id)
+        #expect(session.messages.map(\.plainText) == ["bring the blue folder", "Earlier answer", "Later answer", "bring the blue folder"])
+        session.deleteUndelivered(try #require(session.messages.last?.id))
         #expect(store.first(accountId: h.client.account.id, profile: "default", chatId: h.stored) == nil)
     }
 
-    @Test func rowPlacementAllowsSmallClockSkewAndFallsBackWithoutTimestamps() throws {
+    @Test func placementIgnoresRowAnchorsClockSkewAndMissingTimestamps() throws {
         let (_, s) = try harness(nil, rows: [])
         let at = Date(timeIntervalSince1970: 1_791_591_000)
         s.appendMessage(ChatMessage(id: "before", role: .user, parts: [.text("before")], timestamp: at.addingTimeInterval(-120), rowId: 10))
         s.appendMessage(ChatMessage(id: "after", role: .assistant, parts: [.text("after")], timestamp: at.addingTimeInterval(-30), rowId: 12))
         let entry = LostSends.Entry(id: "missing", text: "folder", at: at, after: 10)
-        #expect(s.lostSendPlace(entry) == 1) // gateway is 30 seconds behind: retain the row ordering
+        #expect(s.lostSendPlace(entry) == s.messages.count) // placement never uses the gateway clock
         s.updateMessage("after") { $0.timestamp = at.addingTimeInterval(-61) }
-        #expect(s.lostSendPlace(entry) == 2)
+        #expect(s.lostSendPlace(entry) == s.messages.count)
         s.updateMessage("before") { $0.timestamp = nil }
         s.updateMessage("after") { $0.timestamp = nil }
-        #expect(s.lostSendPlace(entry) == 1)
+        #expect(s.lostSendPlace(entry) == s.messages.count)
     }
 
     @Test func arrivalRequiresRecentWordsAndARowPastTheAnchor() throws {

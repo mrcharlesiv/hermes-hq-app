@@ -12,7 +12,7 @@ import Foundation
     static let shared = LostSends()
 
     /// `id`: the local message id of the marked bubble. `after`: the newest stored row the chat knew when it was sent
-    /// (a row with the same words past it means the send did arrive).
+    /// (a recent row with the same words past it means the send did arrive; compaction can renumber older rows).
     nonisolated struct Entry: Codable, Hashable, Sendable {
         var id: String
         var text: String
@@ -22,6 +22,8 @@ import Foundation
 
     nonisolated static let maxEntries = 20
     nonisolated static let maxCharacters = 2_000
+    /// Device and gateway clocks may differ slightly; row ids break ties only within this window.
+    nonisolated static let clockSkewTolerance: TimeInterval = 60
 
     /// A chat's entries changed (the Sessions rows read their pending lines again).
     var onChange: (() -> Void)?
@@ -211,8 +213,8 @@ extension LiveChatSession {
     }
 
     /// A page was merged into the transcript: an entry whose bubble lost its mark, or whose words are now a stored row
-    /// past the rows the chat knew when it was sent, did arrive; it goes quietly. The same test as the bubble's own
-    /// Check (`checkDelivery`): stored row numbers, never the two clocks.
+    /// past the rows the chat knew when it was sent, did arrive; it goes quietly. Copied rows from compaction also have
+    /// higher ids, so their timestamps must be recent enough, allowing a minute of device/gateway clock skew.
     func settleLostSends() {
         guard let lostSends, let chatId = lostSendChatId else { return }
         for entry in lostSends.entries(accountId: account.id, profile: profile, chatId: chatId) {
@@ -224,12 +226,17 @@ extension LiveChatSession {
         }
     }
 
-    /// Where a lost send's bubble goes back: where it was said, not at the end. Before the first stored row past the
-    /// rows the chat knew when it was sent (row numbers, never the two clocks); without that, before the first message
-    /// stamped later than it; else at the end.
+    /// Where a lost send's bubble goes back: where it was said, not among older rows copied by compaction. Keep the
+    /// row anchor when the surrounding timestamps agree within a minute (the two clocks may skew), or are missing.
+    /// If time contradicts that anchor, use the first message stamped later than the send; else the end.
     func lostSendPlace(_ entry: LostSends.Entry) -> Int {
         if let after = entry.after, after > 0 {
-            return messages.firstIndex { ($0.rowId ?? 0) > after } ?? messages.count
+            let place = messages.firstIndex { ($0.rowId ?? 0) > after } ?? messages.count
+            let before = messages[..<place].last { $0.timestamp != nil }?.timestamp
+            let next = messages[place...].first { $0.timestamp != nil }?.timestamp
+            let tooLate = before.map { $0 > entry.at.addingTimeInterval(LostSends.clockSkewTolerance) } ?? false
+            let tooEarly = next.map { $0 < entry.at.addingTimeInterval(-LostSends.clockSkewTolerance) } ?? false
+            if !tooLate && !tooEarly { return place }
         }
         return messages.firstIndex { message in message.timestamp.map { $0 > entry.at } ?? false } ?? messages.count
     }
@@ -237,9 +244,11 @@ extension LiveChatSession {
     private func lostSendArrived(_ entry: LostSends.Entry) -> Bool {
         let words = Hydration.userDisplayKey(entry.text)
         return messages.contains { message in
-            guard message.role == .user, let row = message.rowId, Hydration.userDisplayKey(message.plainText) == words else { return false }
-            if let after = entry.after { return row > after }
-            return message.timestamp.map { $0 >= entry.at.addingTimeInterval(-5) } ?? false
+            guard message.role == .user, let row = message.rowId,
+                  Hydration.userDisplayKey(message.plainText) == words,
+                  let timestamp = message.timestamp,
+                  timestamp >= entry.at.addingTimeInterval(-LostSends.clockSkewTolerance) else { return false }
+            return entry.after.map { row > $0 } ?? true
         }
     }
 

@@ -1234,7 +1234,7 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
     private let replyPan = UIPanGestureRecognizer()
     /// The pan's own delegate: the cell is already its table's gesture delegate, and UIKit's super doesn't answer these.
     private let replyGate = ReplySwipeGate()
-    /// The arrow at the screen's leading edge that the row uncovers as it slides right, made on first use. It sits in
+    /// The arrow at the author's screen edge that the row uncovers as it slides inward, made on first use. It sits in
     /// the cell (which stays put), not the sliding contentView, so it is always on screen.
     private var replyIcon: UIView?
     /// Past the threshold: letting go begins the reply (the haptic marks each crossing).
@@ -1242,16 +1242,17 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
     private static let replyThreshold: CGFloat = 72
     private static let replyIconSide: CGFloat = MacIdiom.pt(34)
 
-    /// The row slid `dx` (≥ 0) to the right, finger for finger. It shifts the contentView's bounds, not its transform:
+    /// The row slid `dx` (≥ 0) inward, finger for finger. It shifts the contentView's bounds, not its transform:
     /// the cell re-lays out its contentView's frame on every pass, which wipes out a translation in the transform.
     private func setReplyOffset(_ dx: CGFloat) {
-        slideLeft = -dx
+        slideLeft = -dx * ReplySwipe.direction(mine: mine)
         guard let icon = replyIcon else { return }
         // Grows and slides in from the edge as the pull nears the threshold, then pops and fills once armed.
         let progress = min(1, dx / Self.replyThreshold)
         let scale = replyArmed ? 1.12 : 0.5 + 0.5 * progress
         icon.alpha = progress
-        icon.transform = CGAffineTransform(scaleX: scale, y: -scale).translatedBy(x: -(1 - progress) * 24, y: 0)
+        icon.transform = CGAffineTransform(scaleX: scale, y: -scale)
+            .translatedBy(x: -ReplySwipe.direction(mine: mine) * (1 - progress) * 24, y: 0)
     }
 
     private func setReplyArmedLook(_ armed: Bool) {
@@ -1273,7 +1274,7 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         }
     }
 
-    /// The arrow at the leading edge, level with the finger (made on first use), at rest before the pull.
+    /// The arrow at the author's edge, level with the finger (made on first use), at rest before the pull.
     private func placeReplyIcon(fingerY: CGFloat) {
         let side = Self.replyIconSide
         let icon = replyIcon ?? {
@@ -1291,14 +1292,14 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         icon.transform = .identity
         let frame = bubble.convert(bubble.bounds, to: self)
         let y = min(max(fingerY, frame.minY + side / 2), frame.maxY - side / 2)
-        let x = max(safeAreaInsets.left, 0) + 20
+        let x = mine ? bounds.width - max(safeAreaInsets.right, 0) - 20 - side : max(safeAreaInsets.left, 0) + 20
         icon.frame = CGRect(x: x, y: y - side / 2, width: side, height: side)
         replyArmed = false
         setReplyOffset(0)
     }
 
     #if DEBUG
-    /// [glass-phone] Screenshots: the row held `pull` points to the right as a finger would hold it (armed past 72 pt).
+    /// [glass-phone] Screenshots: the row held `pull` points inward as a finger would hold it (armed past 72 pt).
     func debugHoldReplySwipe(pull: CGFloat) {
         placeReplyIcon(fingerY: bubble.convert(CGPoint(x: 0, y: bubble.bounds.midY), to: self).y)
         replyArmed = pull >= Self.replyThreshold
@@ -1314,7 +1315,7 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
             placeReplyIcon(fingerY: gr.location(in: self).y)
         case .changed:
             // The whole row follows the thumb, all the way off the screen if it's pulled that far.
-            let pull = min(max(0, gr.translation(in: self).x), bounds.width)
+            let pull = ReplySwipe.pull(mine: mine, translationX: gr.translation(in: self).x, width: bounds.width)
             let armed = pull >= Self.replyThreshold
             if armed != replyArmed {
                 replyArmed = armed
@@ -1336,17 +1337,25 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         }
     }
 
-    /// Rightward and mostly sideways on either author's bubble: the table keeps every vertical drag.
+    /// Inward on the bubble only: blank transcript space keeps timestamp peek, vertical drags keep scrolling.
     fileprivate func replyShouldBegin() -> Bool {
-        guard delegate?.chatCellCanReply(rowId: rowId) == true else { return false }
-        // Leave the screen-edge drag to navigation's interactive Back gesture.
-        guard replyPan.location(in: window).x > 24 else { return false }
-        let v = replyPan.velocity(in: self)
-        return v.x > 0 && abs(v.x) > abs(v.y) * 1.5
+        let location = replyPan.location(in: self)
+        let translation = replyPan.translation(in: self)
+        return claimsReplySwipe(at: CGPoint(x: location.x - translation.x, y: location.y - translation.y),
+                                velocity: replyPan.velocity(in: self))
+    }
+
+    /// Timestamp peek uses the same eligibility and hit region so the recognizers cannot claim the same drag.
+    func claimsReplySwipe(at point: CGPoint, velocity: CGPoint) -> Bool {
+        ReplySwipe.canBegin(mine: mine, velocity: velocity,
+                            insideBubble: bubble.bounds.contains(convert(point, to: bubble)),
+                            canReply: delegate?.chatCellCanReply(rowId: rowId) == true,
+                            windowX: convert(point, to: window).x)
     }
 
     /// A code block or table that scrolls sideways keeps its own drag.
     fileprivate func replyShouldReceive(_ touch: UITouch) -> Bool {
+        guard bubble.bounds.contains(touch.location(in: bubble)) else { return false }
         var view = touch.view
         while let v = view, v !== contentView {
             if let scroll = v as? UIScrollView, scroll.contentSize.width > scroll.bounds.width + 1 { return false }
@@ -1415,6 +1424,25 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         params.backgroundColor = .clear
         if let path = shape.shapeLayer.path { params.visiblePath = UIBezierPath(cgPath: path) }
         return UITargetedPreview(view: bubble, parameters: params)
+    }
+}
+
+/// Shared routing for reply and timestamp gestures: pull a bubble toward the centre to quote it.
+enum ReplySwipe {
+    static func direction(mine: Bool) -> CGFloat { mine ? -1 : 1 }
+
+    static func pull(mine: Bool, translationX: CGFloat, width: CGFloat) -> CGFloat {
+        min(max(0, translationX * direction(mine: mine)), width)
+    }
+
+    static func canBegin(mine: Bool, velocity: CGPoint, insideBubble: Bool, canReply: Bool, windowX: CGFloat) -> Bool {
+        // The left screen edge belongs to navigation's interactive Back gesture.
+        insideBubble && canReply && windowX > 24 && velocity.x * direction(mine: mine) > 0
+            && abs(velocity.x) > abs(velocity.y) * 1.5
+    }
+
+    static func canPeek(velocity: CGPoint, claimsReply: Bool) -> Bool {
+        !claimsReply && velocity.x < -40 && abs(velocity.x) > abs(velocity.y) * 1.6
     }
 }
 

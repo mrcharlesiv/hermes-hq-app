@@ -216,15 +216,14 @@ final class ThreadStore {
         // Bot Chat seed dumps visibly into the thread). Sending `messages` without `parent_session_id` takes `_seed_row`,
         // keeping every seed row hidden and letting Hermes auto-title the thread from its own first message; the
         // parent Bot Chat link rides in `SessionStore.botThreads` (persisted locally and synced via `GatewaySync`).
-        var extra: [String: JSONValue] = [:]
-        if !seed.isEmpty { extra["messages"] = .array(ThreadSeed.params(seed)) }
+        // SessionCreate selects the seed transport after gateway.ready, not when this screen was built.
         let scope = Self.scopeKey(for: parent)
         let entry = Entry(key: "thread-\(UUID().uuidString)", profile: bot.id, parentScope: scope, parentId: parentId,
                           storedId: nil, startedAt: Date())
         entry.anchorMessageId = anchor?.id
         entry.anchorRow = anchor?.rowId
         let folder = parent.menus.cwd.flatMap { $0.isEmpty ? nil : $0 }
-        let chat = model.freshChat(for: bot, folder: folder, shownTitle: ThreadRules.defaultTitle, extra: extra, allowsThreads: false) { [weak self, weak entry] stored in
+        let chat = model.freshChat(for: bot, folder: folder, shownTitle: ThreadRules.defaultTitle, extra: [:], allowsThreads: false, threadSeed: seed) { [weak self, weak entry] stored in
             guard let self, let entry else { return }
             entry.storedId = stored
             if let parentId = entry.parentId {

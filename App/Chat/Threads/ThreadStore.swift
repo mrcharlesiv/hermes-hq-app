@@ -241,7 +241,7 @@ final class ThreadStore {
             adopt(live, for: entry)
             live.listenOffScreen()
             if let memo {
-                live.sendMemo(memo, text: text)
+                live.sendMemo(memo, text: text, attachments: attachments)
             } else {
                 live.send(text, display: display, attachments: attachments)
             }
@@ -252,6 +252,32 @@ final class ThreadStore {
         changed(bot.id)
         trim()
         return entry.key
+    }
+
+    /// Use the normal rich-send pipeline; a refused create/upload/prompt leaves the source queue untouched.
+    func startQueued(_ item: QueuedMessage, in parent: LiveChatSession, bot: Bot, anchor: ChatMessage?) async -> Bool {
+        guard let key = start(text: item.text, display: item.display, attachments: item.attachments, memo: item.memo,
+                              in: parent, bot: bot, anchor: anchor),
+              let entry = entries.first(where: { $0.key == key }), let live = entry.live else { return false }
+        var refused = false
+        live.onDraftReturned = { _, _ in refused = true }
+        // Acceptance, not a local key, is the hand-over boundary. Do not retry an uncertain delivery in main.
+        while live.acceptedSends == 0, live.threadProblem == nil, !refused,
+              model != nil, entries.contains(where: { $0.key == key }) {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        live.onDraftReturned = nil
+        if live.acceptedSends > 0 { return true }
+        // The rejected child must not keep an off-screen send or a second copy of the memo draft alive.
+        if let memo = item.memo, live.memoStoresAreMine,
+           MemoAccountStores.shared.drafts?.draft(for: live.memoScope)?.path == memo.path {
+            // Remove the returned child draft without deleting the recording still owned by the source queue.
+            _ = MemoAccountStores.shared.drafts?.take(live.memoScope)
+        }
+        release(entry)
+        entries.removeAll { $0.key == key }
+        changed(bot.id)
+        return false
     }
 
     // MARK: A busy chat's words (docs/spec/3x-threads.md §9)

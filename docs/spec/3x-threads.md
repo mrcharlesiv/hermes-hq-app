@@ -19,6 +19,11 @@ and nothing about it needs the add-on.
 - **Automatically while the bot is busy (§9)**: when the main chat is held by another run or background task, sending
   normally from the composer routes straight into a thread (with the `Sending to Thread · Use Main` strip above the
   composer). There is no separate thread button next to Send; Dictate stays in its normal slot.
+- **Queued while a reply runs**: a queued message’s menu starts with **Send in a Thread** (`queue.thread`), subtitle
+  "Starts a new thread with this message". In a chat with a threads host, visible messages (text, attachments and
+  memos) can move to a new thread under `ThreadRules.composerAnchor`; slash commands, skill invocations, voice-chat
+  records and hidden goal continuations cannot. Editing/sending rows wait. The row stays queued until the thread’s
+  first prompt is accepted; a failure leaves it queued and paused. The main reply is never stopped.
 - **Any time**: hold a message › **Reply in Thread** (`message.thread`). A banner over the field ("Reply in Thread",
   one line of that message, ✕) marks the next send; that send starts the thread under the held message and opens the
   thread's own chat.

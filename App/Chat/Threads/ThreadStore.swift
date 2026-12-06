@@ -33,6 +33,9 @@ final class ThreadStore {
         var readStamp: String?
         var reading = false
         var problem: String?
+        var recoveryText = ""
+        var recoveryAttachments: [DraftAttachment] = []
+        var recoveryMemo: MemoFile?
         var lastChange = Date()
         /// What the parent chat last drew of it (a change in any of these redraws it).
         var drawn: Int = 0
@@ -220,6 +223,9 @@ final class ThreadStore {
         let scope = Self.scopeKey(for: parent)
         let entry = Entry(key: "thread-\(UUID().uuidString)", profile: bot.id, parentScope: scope, parentId: parentId,
                           storedId: nil, startedAt: Date())
+        entry.recoveryText = display ?? text
+        entry.recoveryAttachments = attachments
+        entry.recoveryMemo = memo
         entry.anchorMessageId = anchor?.id
         entry.anchorRow = anchor?.rowId
         let folder = parent.menus.cwd.flatMap { $0.isEmpty ? nil : $0 }
@@ -515,6 +521,41 @@ final class ThreadStore {
             self.changed(entry.profile)
             if !live.isRunning { self.trim() }
         }
+    }
+
+    /// Only local failures may disappear here; never delete a gateway session as a side effect.
+    /// Return the words to the visible parent's composer; rich drafts are handed back to its stores too.
+    @discardableResult
+    func removeFailed(_ key: String, in parent: LiveChatSession) -> String? {
+        guard let entry = entries.first(where: { $0.key == key }),
+              entry.parentScope == Self.scopeKey(for: parent),
+              entry.storedId == nil, entry.live?.storedSessionId == nil,
+              (entry.live?.threadProblem ?? entry.problem) != nil,
+              entry.live?.storedIdFlight == nil else { return nil }
+        var words: [String] = []
+        if let live = entry.live {
+            if let draft = AttachmentCenter.existing(live.account.id)?.draft(live.draftScope), !draft.text.isEmpty {
+                words.append(draft.text)
+            }
+            for item in live.queuedMessages {
+                let text = item.display ?? item.text
+                if !text.isEmpty, !words.contains(text) { words.append(text) }
+            }
+            live.onDraftReturned = nil
+            live.onThreadChange = nil
+            live.threadHold = false
+            live.openTask?.cancel()
+            live.stopListening()
+        }
+        if !entry.recoveryText.isEmpty, !words.contains(entry.recoveryText) { words.insert(entry.recoveryText, at: 0) }
+        let text = words.joined(separator: "\n\n")
+        if !entry.recoveryAttachments.isEmpty { parent.returnAttachments(entry.recoveryAttachments, text: text, refused: true) }
+        if let memo = entry.recoveryMemo { parent.setMemoDraft(memo) }
+        entries.removeAll { $0.key == key }
+        if busyThreads[entry.parentScope]?.key == key { busyThreads[entry.parentScope] = nil }
+        pendingReconciliation[entry.parentScope]?.removeAll { $0 == key }
+        changed(entry.profile)
+        return text
     }
 
     // MARK: Opening

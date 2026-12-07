@@ -29,6 +29,7 @@ final class ThreadStore {
         var rowTitle: String?
         /// What it showed when last read or last live.
         var kept: [ChatMessage] = []
+        var keptMedia: ChatMediaSnapshot = .empty
         /// The Sessions row state the last read was made for ("<last active>|<count>").
         var readStamp: String?
         var reading = false
@@ -129,13 +130,15 @@ final class ThreadStore {
         let title = [live?.title, listed?.title ?? entry.rowTitle].compactMap { $0 }
             .first { !$0.isEmpty && $0 != ThreadRules.defaultTitle && !ThreadRules.isInheritedBotChatTitle($0) }
         let scope = live?.layoutScope ?? "\(model?.account?.id ?? "")|\(entry.profile)|\(entry.storedId ?? entry.key)"
+        var media = live?.mediaSnapshot ?? entry.keptMedia
+        media.context = live?.mediaContext ?? MediaContext(accountId: model?.account?.id ?? "", profile: entry.profile, storedSessionId: entry.storedId)
         return ChatThread(id: entry.key, storedId: live?.storedSessionId ?? entry.storedId, title: title, startedAt: entry.startedAt,
                           anchorMessageId: entry.anchorMessageId, anchorRow: entry.anchorRow,
                           messages: live?.messages ?? entry.kept,
                           // Started a moment ago with nothing sent yet: it is on its way, not idle.
                           running: live.map { $0.isRunning || ($0.messages.isEmpty && $0.threadProblem == nil) }
                               ?? (entry.storedId.map { model?.isSessionWorking($0) ?? false } ?? false),
-                          problem: live?.threadProblem ?? entry.problem, scope: scope)
+                          problem: live?.threadProblem ?? entry.problem, scope: scope, media: media)
     }
 
     /// Listed Sessions rows that belong to this chat (via durable synced `BotThreadLink`; bot chats also accept
@@ -183,6 +186,7 @@ final class ThreadStore {
             entry.readStamp = stamp
             guard entry.live == nil else { return }
             entry.kept = result.messages
+            entry.keptMedia = result.media
             if let row = result.anchorRow { entry.anchorRow = row }
             entry.lastChange = Date()
             self.changed(profile)
@@ -534,6 +538,7 @@ final class ThreadStore {
             if let last = live.messages.last { hasher.combine(last.id); hasher.combine(last.revision); hasher.combine(last.isStreaming) }
             hasher.combine(live.isRunning); hasher.combine(live.title); hasher.combine(live.storedSessionId)
             hasher.combine(live.threadProblem)
+            hasher.combine(live.mediaRevision)
             let now = hasher.finalize()
             guard now != entry.drawn else { return }
             entry.drawn = now
@@ -598,6 +603,7 @@ final class ThreadStore {
     private func release(_ entry: Entry) {
         guard let live = entry.live else { return }
         entry.kept = live.messages
+        entry.keptMedia = live.mediaSnapshot
         if entry.storedId == nil { entry.storedId = live.storedSessionId }
         entry.problem = live.threadProblem
         live.onThreadChange = nil

@@ -79,6 +79,13 @@ is marked read in place (`SessionStore.markReadInPlace`), so Sessions shows no d
   (`Bot.chatsTint`'s rule). While its reply has nothing to show: its own "… is thinking…" line.
 - **Folded** afterwards: one centred line like the chat's other grouped lines, "Flight on Friday · 4 messages ›"
   (`…|thf:<key>`).
+- Opening-message attachments stay visible in both open and folded previews: up to three 48 pt rounded photos
+  (the third says `+N` for more), existing named file rows, and the existing audio bubble for a voice memo. Photos
+  align with the opening message's speaker edge (right for yours, left for the bot), directly above its text with
+  the normal attachment-caption gap. The
+  preview uses the child session's media snapshot, retained when an idle thread is released and hydrated from stored
+  message attachments when reading history. No attachment is inferred when history has none. VoiceOver names the
+  photo count, files and memo; tapping any part still opens the thread.
 - A tap on either opens the thread's own chat. The bubble above a thread ends its run (it keeps its tail).
 
 ## 6. The thread's own chat

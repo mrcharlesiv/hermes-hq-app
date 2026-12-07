@@ -68,6 +68,7 @@ enum KanbanTabOverride: String, CaseIterable, Identifiable {
     /// [mac-settings-in-window] In-window Mac Settings: selects a `ConfigSection` directly in the sidebar.
     var selectConfigSection: ((ConfigSection, String?) -> Bool)?
     let services: any AppServices
+    var botSettingsOverride: SettingsBotScope?
     var settings: (any SettingsServices)? { services as? SettingsServices }
 
     init(services: any AppServices, navigation: UINavigationController?) {

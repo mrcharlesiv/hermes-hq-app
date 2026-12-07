@@ -323,6 +323,9 @@ def seed():
             add_session(f'old-unread-{i}', 'default', f'Earlier unread note {i + 1}', [
                 {'role': 'user', 'content': 'Keep this note for later.'}, {'role': 'assistant', 'content': 'The earlier note is ready to review.'}],
                 base - 86400 * (i + 7), unread=True)
+        add_session(bot_chat_id('default'), 'default', 'Bot Chat', [
+            {'role': 'user', 'content': 'Anything to review?'},
+            {'role': 'assistant', 'content': 'Your planning notes are ready.'}], base - 7200, hidden=True)
         return
     if SEED == 'demo': return seed_demo()
     base = int(now()) - 60

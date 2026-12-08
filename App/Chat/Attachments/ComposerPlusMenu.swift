@@ -329,11 +329,13 @@ struct ComposerModelCard: Equatable {
 
     init(tiles: [UIMenuElement], rows: [UIMenuElement], canAttach: Bool,
          compact: Bool = ComposerStyle.isCompact, modelCard: ComposerModelCard? = nil,
-         onPhoto: @escaping (NSItemProvider) -> Void) {
+         remaining: Int = AttachmentStaging.maxPerPick,
+         onPhoto: @escaping ([NSItemProvider]) -> Void) {
         let bridge = Bridge()
         bridge.modelCard = modelCard
         self.bridge = bridge
-        super.init(rootView: Content(tiles: tiles, rows: rows, canAttach: canAttach, compact: compact, bridge: bridge, onPhoto: onPhoto))
+        super.init(rootView: Content(tiles: tiles, rows: rows, canAttach: canAttach, compact: compact, bridge: bridge, onPhoto: onPhoto,
+                                    selection: PhotoSelection(remaining: remaining)))
         bridge.controller = self
         modalPresentationStyle = .pageSheet
         if let sheet = sheetPresentationController {
@@ -417,8 +419,8 @@ struct ComposerModelCard: Equatable {
                 control.sendActions(for: .touchUpInside)
             }
         }
-        func select(_ provider: NSItemProvider, callback: @escaping (NSItemProvider) -> Void) {
-            controller?.dismiss(animated: true) { callback(provider) }
+        func select(_ providers: [NSItemProvider], callback: @escaping ([NSItemProvider]) -> Void) {
+            (controller?.navigationController ?? controller)?.dismiss(animated: true) { callback(providers) }
         }
         func close() { (controller?.navigationController ?? controller)?.dismiss(animated: true) }
     }
@@ -429,7 +431,10 @@ struct ComposerModelCard: Equatable {
         let canAttach: Bool
         let compact: Bool
         let bridge: Bridge
-        let onPhoto: (NSItemProvider) -> Void
+        let onPhoto: ([NSItemProvider]) -> Void
+        @State var selection: PhotoSelection
+        @State private var selectedProviders: [NSItemProvider] = []
+        @State private var attaching = false
         @State private var submenu: UIMenu?
 
         /// The tiles' and the card's fill and thin edge: the sheets' frosted card (`HQPalette.sheetCard`, `glassEdge`), as
@@ -458,7 +463,13 @@ struct ComposerModelCard: Equatable {
                 } else {
                     if let photos {
                         if canAttach {
-                            ComposerRecentPhotosView { provider in bridge.select(provider, callback: onPhoto) }
+                            ComposerRecentPhotosView(limit: selection.limit) { identifiers, providers in
+                                withAnimation(HQMotion.reduced ? nil : .snappy) {
+                                    selection.reconcile(identifiers)
+                                    selectedProviders = providers
+                                }
+                                Haptics.play(.selection)
+                            }
                                 .frame(height: dp(148))
                                 .clipShape(RoundedRectangle(cornerRadius: dp(28), style: .continuous))
                                 .accessibilityIdentifier("composer.plus.recentPhotos")
@@ -485,6 +496,36 @@ struct ComposerModelCard: Equatable {
             .padding(.bottom, dp(20))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bridge.fit($0) }
             .frame(maxHeight: .infinity, alignment: .top)
+            .overlay(alignment: .bottom) {
+                if !selectedProviders.isEmpty {
+                    VStack(spacing: dp(6)) {
+                        if selection.identifiers.count == selection.limit {
+                            Text("Up to \(selection.limit) photos at a time")
+                                .font(Font(HQFont.style(.footnote)))
+                                .foregroundStyle(Color.hqMuted)
+                        }
+                        Button {
+                            guard !attaching else { return }
+                            attaching = true
+                            bridge.select(selectedProviders, callback: onPhoto)
+                        } label: {
+                            Text(selection.buttonTitle)
+                                .font(Font(HQFont.style(.headline)))
+                                .frame(maxWidth: .infinity, minHeight: dp(44))
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .buttonBorderShape(.capsule)
+                        .disabled(attaching)
+                        .accessibilityLabel(selection.buttonTitle)
+                        .accessibilityIdentifier("composer.plus.attachPhotos")
+                    }
+                    .padding(.horizontal, SheetCloseDisc.inset)
+                    .padding(.vertical, dp(12))
+                    .background { Color(uiColor: HQPalette.sheetCard).ignoresSafeArea(edges: .bottom) }
+                    .transition(HQMotion.reduced ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .clipped()
             .hqGlassSheetPage()   // [glass-audit] the fitted (half-height) sheet sits on the app's glass
         }
 

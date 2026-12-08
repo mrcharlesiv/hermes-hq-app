@@ -1,0 +1,114 @@
+import Foundation
+import Testing
+@testable import HermesHQNative
+
+/// [sidebar-separators] The Mac's sidebar as one list: separators stored beside `TabOrder`, moved and removed as any
+/// place, and the old fixed divider carried over once.
+@Suite struct SidebarLayoutTests {
+    private func defaults() -> UserDefaults {
+        let name = "SidebarLayoutTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    private let sessions = SidebarEntry.place(.main(.sessions))
+    private let jobs = SidebarEntry.place(.main(.jobs))
+    private let tasks = SidebarEntry.place(.page("tasks"))
+    private let files = SidebarEntry.place(.page("files"))
+    private let all: (SidebarEntry) -> Bool = { _ in true }
+
+    @Test func separatorsAreStoredAfterTheirPlaceAndReadBack() {
+        let defaults = defaults()
+        let layout: [SidebarEntry] = [sessions, .separator(0), jobs, tasks, .separator(1), files]
+        #expect(SidebarLayout.set(layout, in: defaults))
+        #expect(SidebarLayout.entries(in: defaults) == layout)
+        #expect(defaults.stringArray(forKey: SidebarLayout.key) == ["sessions", "page.tasks"])
+        // The places alone, for the iPhone's and iPad's bar (and an older build): no separator among them.
+        #expect(TabOrder.tabs(in: defaults) == [.main(.sessions), .main(.jobs), .page("tasks"), .page("files")])
+    }
+
+    @Test func aSeparatorCanLeadTheList() {
+        let (tabs, anchors) = SidebarLayout.split([.separator(0), sessions, jobs])
+        #expect(anchors == [""])
+        #expect(SidebarLayout.entries(tabs: tabs, anchors: anchors) == [.separator(0), sessions, jobs])
+    }
+
+    @Test func mainPlacesAndPagesMoveAcrossEachOther() {
+        // The old divider kept a page under the main places: now a page moves above Sessions.
+        let layout: [SidebarEntry] = [sessions, jobs, tasks]
+        #expect(SidebarLayout.canMove(tasks, by: -1, in: layout, shown: all))
+        let up = SidebarLayout.moving(tasks, by: -1, in: layout, shown: all)
+        #expect(up == [sessions, tasks, jobs])
+        #expect(SidebarLayout.moving(tasks, before: sessions, in: layout, shown: all) == [tasks, sessions, jobs])
+        #expect(SidebarLayout.moving(sessions, before: nil, in: layout, shown: all) == [jobs, tasks, sessions])
+    }
+
+    @Test func aSeparatorMovesLikeAPlace() {
+        let layout: [SidebarEntry] = [sessions, jobs, .separator(0), tasks]
+        #expect(SidebarLayout.moving(.separator(0), by: -1, in: layout, shown: all) == [sessions, .separator(0), jobs, tasks])
+        #expect(SidebarLayout.moving(.separator(0), by: 1, in: layout, shown: all) == [sessions, jobs, tasks, .separator(0)])
+        #expect(!SidebarLayout.canMove(.separator(0), by: 1, in: [sessions, .separator(0)], shown: all))
+        #expect(SidebarLayout.moving(.separator(0), before: sessions, in: layout, shown: all) == [.separator(0), sessions, jobs, tasks])
+    }
+
+    @Test func movesStepOverEntriesWithoutARow() {
+        // Bots has no row while the bots are listed in the sidebar.
+        let bots = SidebarEntry.place(.main(.bots))
+        let layout: [SidebarEntry] = [bots, sessions, jobs]
+        let shown: (SidebarEntry) -> Bool = { $0 != bots }
+        #expect(!SidebarLayout.canMove(sessions, by: -1, in: layout, shown: shown))
+        #expect(SidebarLayout.moving(jobs, by: -1, in: layout, shown: shown) == [bots, jobs, sessions])
+    }
+
+    @Test func separatorsAreNumberedTopToBottomAfterAMove() {
+        let layout: [SidebarEntry] = [.separator(0), sessions, .separator(1), jobs]
+        let moved = SidebarLayout.moving(.separator(1), before: sessions, in: layout, shown: all)
+        #expect(moved == [.separator(0), .separator(1), sessions, jobs])
+        let added = SidebarLayout.addingSeparator(to: [sessions, jobs])
+        #expect(added == [sessions, jobs, .separator(0)])
+        #expect(SidebarLayout.addingSeparator(to: added) == [sessions, jobs, .separator(0), .separator(1)])
+    }
+
+    @Test func removingAPlaceKeepsTheSeparatorAfterIt() {
+        let layout: [SidebarEntry] = [sessions, jobs, tasks, .separator(0), files]
+        #expect(SidebarLayout.removing(tasks, from: layout) == [sessions, jobs, .separator(0), files])
+        #expect(SidebarLayout.removing(.separator(0), from: layout) == [sessions, jobs, tasks, files])
+        #expect(SidebarLayout.adding(.page("files"), to: layout) == layout)   // already there
+        #expect(SidebarLayout.adding(.page("review"), to: [sessions]) == [sessions, .place(.page("review"))])
+    }
+
+    @Test func aSeparatorWhosePlaceIsGoneIsDropped() {
+        #expect(SidebarLayout.entries(tabs: [.main(.sessions)], anchors: ["page.tasks"]) == [sessions])
+    }
+
+    @Test func theOldDividerBecomesASeparatorOnce() {
+        let defaults = defaults()
+        // Settings › Tabs saved a page between the main places; the old sidebar drew the main places first. (Four
+        // places: the test host is an iPhone, whose bar keeps four.)
+        TabOrder.set([.main(.sessions), .page("tasks"), .main(.jobs), .page("files")], in: defaults)
+        SidebarLayout.migrateIfNeeded(in: defaults, botsHaveRow: false)
+        #expect(SidebarLayout.entries(in: defaults) == [sessions, jobs, .separator(0), tasks, files])
+        // Once: a separator the user removes stays removed.
+        SidebarLayout.set([sessions, jobs, tasks, files], in: defaults)
+        SidebarLayout.migrateIfNeeded(in: defaults, botsHaveRow: false)
+        #expect(SidebarLayout.entries(in: defaults) == [sessions, jobs, tasks, files])
+    }
+
+    @Test func noSeparatorWhereThereWasNoDivider() {
+        let onlyMains = defaults()
+        SidebarLayout.migrateIfNeeded(in: onlyMains, botsHaveRow: false)
+        #expect(SidebarLayout.entries(in: onlyMains) == TabOrder.defaultTabs.map(SidebarEntry.place))
+        #expect(onlyMains.stringArray(forKey: SidebarLayout.key) == [])
+
+        // Only Bots above the pages, and the bots listed in the sidebar: Bots had no row, so no line was drawn.
+        let botsOnly = defaults()
+        TabOrder.set([.main(.bots), .page("tasks")], in: botsOnly)
+        SidebarLayout.migrateIfNeeded(in: botsOnly, botsHaveRow: false)
+        #expect(SidebarLayout.entries(in: botsOnly) == [.place(.main(.bots)), tasks])
+        let botsRow = defaults()
+        TabOrder.set([.main(.bots), .page("tasks")], in: botsRow)
+        SidebarLayout.migrateIfNeeded(in: botsRow, botsHaveRow: true)
+        #expect(SidebarLayout.entries(in: botsRow) == [.place(.main(.bots)), .separator(0), tasks])
+    }
+}

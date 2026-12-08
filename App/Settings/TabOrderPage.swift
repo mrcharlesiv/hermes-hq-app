@@ -12,6 +12,8 @@ struct TabOrderPage: View {
     /// [kanban-tab-one] Opened from a search for the picker: the list scrolls to it and marks it a moment.
     var revealKanban = false
     @State private var shown = TabOrder.tabs
+    /// [sidebar-separators] The Mac's sidebar: the places in `shown`'s order with the separators between them.
+    @State private var layout = SidebarLayout.entries
     #if targetEnvironment(macCatalyst)
     @State private var botsInSidebar = MacSidebar.botsInSidebar   // [bots-place]
     @State private var pinnedOnly = MacSidebar.pinnedOnly         // [pinned-only]
@@ -45,13 +47,30 @@ struct TabOrderPage: View {
         ScrollViewReader { proxy in
             List { Group {
                 Section {
-                    ForEach(visibleShown, id: \.self) { tab in
-                        row(tab, pages: pages, isOn: true, enabled: TabOrder.canHide(tab, from: visibleShown))
-                    }
-                    .onMove { from, to in
-                        var next = shown
-                        next.move(fromOffsets: from, toOffset: to)
-                        save(next)
+                    if DeviceWord.isMac {
+                        // [sidebar-separators] The sidebar's own list, separators and all, moved as it is there.
+                        let visible = layout.filter { !isOpenClaw || $0 != .place(.main(.workspace)) }
+                        ForEach(visible, id: \.self) { entry in
+                            if let tab = entry.place {
+                                row(tab, pages: pages, isOn: true, enabled: TabOrder.canHide(tab, from: visibleShown))
+                            } else {
+                                separatorRow(entry)
+                            }
+                        }
+                        .onMove { from, to in
+                            var next = visible
+                            next.move(fromOffsets: from, toOffset: to)
+                            saveLayout(next + layout.filter { !visible.contains($0) })
+                        }
+                    } else {
+                        ForEach(visibleShown, id: \.self) { tab in
+                            row(tab, pages: pages, isOn: true, enabled: TabOrder.canHide(tab, from: visibleShown))
+                        }
+                        .onMove { from, to in
+                            var next = shown
+                            next.move(fromOffsets: from, toOffset: to)
+                            save(next)
+                        }
                     }
                 } header: { HQSectionLabel {
                     Text(Self.barName)
@@ -64,22 +83,26 @@ struct TabOrderPage: View {
                 kanbanSection
                 jobsBadgeSection
                 #endif
-                if !more.isEmpty {
+                if !more.isEmpty || DeviceWord.isMac {
                     Section {
                         // Ids of their own: a row turned on is a new row in the bar, with its drag handle (one that kept
                         // its id moved across without one).
                         ForEach(more, id: \.addRowID) { tab in
                             row(tab, pages: pages, isOn: false, enabled: !full)
                         }
+                        // [sidebar-separators] Always one more to add: it joins the end of the sidebar's list.
+                        if DeviceWord.isMac { separatorRow(nil) }
                     } header: { HQSectionLabel {
                         Text(DeviceWord.isMac ? "Add to Sidebar" : "Add a Tab")
                     } } footer: { HQSectionFooter {
                         Text(addFooter(full: full))
                     } }
                 }
-                if shown != TabOrder.defaultTabs {
+                if shown != TabOrder.defaultTabs || layout.contains(where: \.isSeparator) {
                     Section {
-                        Button("Use Default Tabs") { save(TabOrder.defaultTabs) }
+                        Button("Use Default Tabs") {
+                            if DeviceWord.isMac { saveLayout(TabOrder.defaultTabs.map(SidebarEntry.place)) } else { save(TabOrder.defaultTabs) }
+                        }
                             .accessibilityIdentifier("tab-order.default")
                     }
                 }
@@ -330,8 +353,10 @@ struct TabOrderPage: View {
             // Mac polish #135: `DeviceWord.hold`'s hyphen doesn't break, so a line never ends "Control-".
             // [macpass-settings2] The list read as pages missing from the sidebar, though most are already there under
             // Tools: it says so, and that turning one on moves it up.
+            // [sidebar-separators] And a separator, as many as you like, to group the places.
             return "These pages already show in the sidebar under Tools, or open from Settings. Turn one on to move it up "
-                + "to the places above. You can also \(DeviceWord.hold) a row under Tools and choose Move to Places."
+                + "to the places above. You can also \(DeviceWord.hold) a row under Tools and choose Move to Sidebar. "
+                + "A separator draws a line between the places; drag it where it should be."
         }
         return full ? "The \(Self.barWord) holds \(TabOrder.limit) tabs, then More. Turn one off to add another."
                     : "Turn a page on to give it a tab of its own. Until then it opens from More."
@@ -354,12 +379,45 @@ struct TabOrderPage: View {
         Haptics.play(.selection)
         TabOrder.tabs = next
         shown = TabOrder.tabs
+        layout = SidebarLayout.entries
+    }
+
+    /// [sidebar-separators] The Mac's list, places and separators: the separators stay where they are.
+    private func saveLayout(_ next: [SidebarEntry]) {
+        Haptics.play(.selection)
+        SidebarLayout.entries = next
+        shown = TabOrder.tabs
+        layout = SidebarLayout.entries
+    }
+
+    private func turn(_ tab: TabChoice, on: Bool) {
+        if DeviceWord.isMac {
+            saveLayout(on ? SidebarLayout.adding(tab, to: layout) : SidebarLayout.removing(.place(tab), from: layout))
+        } else {
+            save(on ? shown + [tab] : shown.filter { $0 != tab })
+        }
+    }
+
+    /// [sidebar-separators] A separator in the list (on: turning it off removes it), or nil: the one to add.
+    private func separatorRow(_ entry: SidebarEntry?) -> some View {
+        Toggle(isOn: Binding(get: { entry != nil }, set: { on in
+            if on { saveLayout(SidebarLayout.addingSeparator(to: layout)) }
+            else if let entry { saveLayout(SidebarLayout.removing(entry, from: layout)) }
+        })) {
+            Label {
+                Text(SidebarLayout.separatorTitle).foregroundStyle(Color.hqLabel)
+            } icon: {
+                iconBox(symbol(SidebarLayout.separatorSymbol).foregroundStyle(Color.hqLabel2))
+            }
+        }
+        .tint(Color.hqTint)
+        .accessibilityIdentifier(entry.map { "tab-order.\($0.key)" } ?? "tab-order.add-separator")
     }
 
     private func row(_ tab: TabChoice, pages: [PageChoice], isOn: Bool, enabled: Bool) -> some View {
         let page: PageChoice? = if case .page(let id) = tab { pages.first { $0.id == id } ?? Self.fallback(id) } else { nil }
         return Toggle(isOn: Binding(get: { isOn }, set: { on in
-            save(on ? shown + [tab] : shown.filter { $0 != tab })
+            turn(tab, on: on)
         })) {
             Label {
                 VStack(alignment: .leading, spacing: dp(2)) {

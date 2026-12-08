@@ -367,7 +367,8 @@ final class MacSidebar: UIView {
     /// The rows' and the toggle's gap from the strip's edges.
     static var contentInset: CGFloat { inset }
     private let toggle = UIButton(type: .system).hqPad()
-    /// [mac-sidebar] The foot's +: Add to Sidebar ▸ and Sidebar Settings…, the menu a right click on the sidebar gives.
+    /// [mac-sidebar] The foot's +: New Bot, New Group Chat and New Section… ([sidebar-separators] Add to Sidebar ▸ is
+    /// the sidebar's right click only).
     private let addButton = UIButton(type: .system).hqPad()
     private var addTrailing: NSLayoutConstraint!
     private var addSize: [NSLayoutConstraint] = []
@@ -505,15 +506,15 @@ final class MacSidebar: UIView {
         addButton.isPointerInteractionEnabled = true
         footOutline(addButton)
         addButton.accessibilityIdentifier = "mac-sidebar.add"
-        addButton.accessibilityLabel = "New Bot or Add to Sidebar"
-        addButton.toolTip = "New Bot or Add to Sidebar"
+        addButton.accessibilityLabel = "New Bot"
+        addButton.toolTip = "New Bot"
         addButton.showsMenuAsPrimaryAction = true
         addButton.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
             var groups: [UIMenuElement] = []
             if let compose = self?.tabs?.botsViewController.organizer?.composeMenu(), !compose.isEmpty {
                 groups.append(UIMenu(options: .displayInline, children: compose))
             }
-            groups.append(UIMenu(title: "Add to Sidebar", options: .displayInline, children: SidebarEditing.addMenuItems()))
+            // [sidebar-separators] New only: Add to Sidebar ▸ is a right click on the sidebar, not here too.
             done(groups)
         }])
         addSubview(addButton)
@@ -752,9 +753,9 @@ final class MacSidebar: UIView {
     }
 
     /// The tabs changed (Kanban or Artifacts, a gateway switch): the rows are made again.
-    /// [macpass-sidebar] A Tool row is a Tools page that is not one of the places: Move to Places adds it to Settings ›
+    /// [macpass-sidebar] A Tool row is a Tools page that is not one of the places: Move to Sidebar adds it to Settings ›
     /// Tabs, and the tab controller then puts it among them (`MainTabController.setViewControllers`), but asked only
-    /// `PagesTabs.isTool` the sidebar still drew it in Tools, now first under the heading, with Move to Places again.
+    /// `PagesTabs.isTool` the sidebar still drew it in Tools, now first under the heading, with Move to Sidebar again.
     func isTool(_ controller: UIViewController) -> Bool {
         guard tabs?.pages?.isTool(controller) == true else { return false }
         return TabChoice(tag: controller.tabBarItem.tag).map { !TabOrder.tabs.contains($0) } ?? true
@@ -917,29 +918,28 @@ final class MacSidebar: UIView {
             footEdgeHeight.constant = folded ? 9 + foot.spacing : 10
         }
         scroll.contentInset.bottom = showsBots && !folded ? 1 : 6
-        // [sidebar-divider] Owner 2026-11-22: "a little divider line … to separate them from the main icons". The pages
-        // added to the sidebar come after the main places (`MainTabController.setViewControllers`), under a faint line,
-        // the one between the bots' groups, open or folded. No line while only main places (or only pages) show.
-        var sawMain = false, lined = false
-        for row in placeRows {
-            let added = SidebarEditing.isAddedPage(row.item.tag)
-            if added, sawMain, !lined {
-                let line = MacRailLine(wide: !folded)
-                line.accessibilityIdentifier = "mac-sidebar.added-pages-line"
-                nav.addArrangedSubview(line)
-                lined = true
-            }
-            if !added { sawMain = true }
-            if !folded, row.item.tag == HQTab.sessions.rawValue {
-                row.setDisclosure(open: !sessionsProjectsFolded) { [weak self] in
-                    self?.toggleSessionsProjectsFold()
+        // [sidebar-one-list] The places are one list in Settings › Tabs' order: no line between the main places and the
+        // pages added later (the 2026-11-22 divider read as a second list, "Places", with rules of its own).
+        // [sidebar-separators] With the separators the user put between them.
+        var unplaced = placeRows
+        separators = []
+        for entry in SidebarLayout.entries {
+            if entry.isSeparator {
+                let separator = SeparatorRow(entry: entry, folded: folded)
+                separator.addInteraction(UIContextMenuInteraction(delegate: self))
+                if !folded {
+                    let drag = UIDragInteraction(delegate: self)
+                    drag.isEnabled = true
+                    separator.addInteraction(drag)
                 }
+                separators.append(separator)
+                nav.addArrangedSubview(separator)
+                continue
             }
-            nav.addArrangedSubview(row)
-            if !folded, row.item.tag == HQTab.sessions.rawValue {
-                nav.addArrangedSubview(sessionsProjectsStack)
-            }
+            guard let index = unplaced.firstIndex(where: { TabChoice(tag: $0.item.tag) == entry.place }) else { continue }
+            addPlaceRow(unplaced.remove(at: index), folded: folded, into: nav)
         }
+        for row in unplaced { addPlaceRow(row, folded: folded, into: nav) }   // a row Settings › Tabs doesn't order
         addTools(toolRows, folded: folded, into: nav)
         if showsBots { botsChangedNow() }
         sessionsProjectsChanged(force: true)
@@ -961,6 +961,45 @@ final class MacSidebar: UIView {
         recolor()
         window?.windowScene?.sizeRestrictions?.minimumSize = MacWindow.minimumSize
         superview?.setNeedsLayout()   // the width follows UI Scale (RootSplitController places it)
+    }
+
+    private func addPlaceRow(_ row: Row, folded: Bool, into nav: UIStackView) {
+        if !folded, row.item.tag == HQTab.sessions.rawValue {
+            row.setDisclosure(open: !sessionsProjectsFolded) { [weak self] in
+                self?.toggleSessionsProjectsFold()
+            }
+        }
+        nav.addArrangedSubview(row)
+        if !folded, row.item.tag == HQTab.sessions.rawValue {
+            nav.addArrangedSubview(sessionsProjectsStack)
+        }
+    }
+
+    /// [sidebar-separators] The separators drawn now, top to bottom.
+    private var separators: [SeparatorRow] = []
+
+    /// [sidebar-separators] A separator the user put among the places: the faint line between the bots' groups, in a
+    /// row tall enough to take a right click or a drag.
+    final class SeparatorRow: UIView {
+        let entry: SidebarEntry
+        let line: MacRailLine
+        init(entry: SidebarEntry, folded: Bool) {
+            self.entry = entry
+            line = MacRailLine(wide: !folded)
+            super.init(frame: .zero)
+            line.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(line)
+            NSLayoutConstraint.activate([
+                line.centerYAnchor.constraint(equalTo: centerYAnchor),
+                line.leadingAnchor.constraint(equalTo: leadingAnchor),
+                line.trailingAnchor.constraint(equalTo: trailingAnchor),
+                heightAnchor.constraint(equalToConstant: dp(9)),   // the old divider's room (MacRailLine)
+            ])
+            isAccessibilityElement = true
+            accessibilityLabel = SidebarLayout.separatorTitle
+            accessibilityIdentifier = "mac-sidebar.separator"
+        }
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     }
 
     /// [mac-layout] Owner 2026-11-03 (the layout study): More's working pages (Workspace, Insights) as the sidebar's Tools.
@@ -1700,7 +1739,7 @@ final class MacSidebar: UIView {
         let nav = showsBots ? foot : stack
         return nav.arrangedSubviews.filter { !$0.isHidden }.map { view in
             if let row = view as? Row { return row.title ?? "?" }
-            if view is MacRailLine { return "|" }
+            if view is MacRailLine || view is SeparatorRow { return "|" }
             if view is MacSidebarHeading { return "Tools▾" }
             return ""
         }.filter { !$0.isEmpty }.joined(separator: " ")
@@ -2258,7 +2297,8 @@ final class MacSidebar: UIView {
         heads.values.forEach { $0.recolor() }   // [bots-rail]
         chatRows.values.forEach { $0.recolor() }   // [chats-under]
         railAdd?.recolor()
-        (stack.arrangedSubviews + botsStack.arrangedSubviews + foot.arrangedSubviews + footEdge.subviews).compactMap { $0 as? MacRailLine }.forEach { $0.recolor() }
+        (stack.arrangedSubviews + botsStack.arrangedSubviews + foot.arrangedSubviews + footEdge.subviews)
+            .compactMap { $0 as? MacRailLine ?? ($0 as? SeparatorRow)?.line }.forEach { $0.recolor() }
         footEdge.subviews.forEach { $0.isHidden = !Theme.isDesktop }   // [sidebar-foot-line]
         botsStack.arrangedSubviews.compactMap { $0 as? MacSidebarHeading }.forEach { $0.recolor() }
         botsStack.arrangedSubviews.compactMap { $0 as? MacSidebarEmptyHint }.forEach { $0.recolor() }
@@ -2419,6 +2459,10 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
                 }
             }
         }
+        if let separator = interaction.view as? SeparatorRow {   // [sidebar-separators]
+            let entry = separator.entry
+            return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in SidebarEditing.separatorMenu(entry) }
+        }
         let hit = row(at: interaction.view.map { $0.convert(location, to: self) } ?? location)
         // [mac-layout] A tool's menu: make it one of the places (it leaves Tools for Settings › Tabs' list).
         if let hit, let controller = rows[hit.index].controller, isTool(controller), let choice = hit.choice {
@@ -2429,7 +2473,7 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
                         MacTasksWindow.open()
                     })
                 }
-                items.append(UIAction(title: "Move to Places", image: UIImage(systemName: "arrow.up.to.line")) { _ in
+                items.append(UIAction(title: "Move to Sidebar", image: UIImage(systemName: "arrow.up.to.line")) { _ in
                     SidebarEditing.add(choice)
                 })
                 return UIMenu(children: items)
@@ -2466,9 +2510,14 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
             item.localObject = MacBotsRail.DragBox(key: head.item.key)
             return [item]
         }
+        if let separator = interaction.view as? SeparatorRow {   // [sidebar-separators]
+            let item = UIDragItem(itemProvider: NSItemProvider())
+            item.localObject = SidebarEditing.DragBox(entry: separator.entry)
+            return [item]
+        }
         guard let row = interaction.view as? Row, let tag = row.controller?.tabBarItem.tag, let choice = TabChoice(tag: tag) else { return [] }
         let item = UIDragItem(itemProvider: NSItemProvider())
-        item.localObject = SidebarEditing.DragBox(choice: choice)
+        item.localObject = SidebarEditing.DragBox(entry: .place(choice))
         return [item]
     }
 
@@ -2534,24 +2583,27 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
         }
         if showsBots, interaction.view !== foot { return }
         guard let box = session.localDragSession?.items.first?.localObject as? SidebarEditing.DragBox, let gap = dropGap(session) else { return }
-        let placed = dropRows.compactMap { $0.controller.flatMap { TabChoice(tag: $0.tabBarItem.tag) } }
-        SidebarEditing.move(box.choice, before: gap < placed.count ? placed[gap] : nil)
+        let placed = dropRows
+        SidebarEditing.move(box.entry, before: gap < placed.count ? placed[gap].entry : nil)
     }
 
-    /// The place rows a dragged place can land between: the ones on show that Settings › Tabs orders. Bots' row is
-    /// built but never shown here and the Tools keep their own order, so neither counts (with Bots first in the list,
-    /// its missing superview cancelled every drop).
-    private var dropRows: [Row] {
+    /// The rows a dragged place or separator can land between, top to bottom: the places on show that Settings › Tabs
+    /// orders, and the separators. Bots' row is built but never shown here and the Tools keep their own order, so
+    /// neither counts (with Bots first in the list, its missing superview cancelled every drop).
+    private var dropRows: [(view: UIView, entry: SidebarEntry)] {
         let order = TabOrder.tabs
-        return rows.filter { row in
-            guard row.superview != nil, !row.isTool, let choice = row.controller.flatMap({ TabChoice(tag: $0.tabBarItem.tag) }) else { return false }
-            return order.contains(choice)
+        let places: [(view: UIView, entry: SidebarEntry)] = rows.compactMap { row in
+            guard row.superview != nil, !row.isTool, let choice = row.controller.flatMap({ TabChoice(tag: $0.tabBarItem.tag) }),
+                  order.contains(choice) else { return nil }
+            return (row, .place(choice))
         }
+        let lines: [(view: UIView, entry: SidebarEntry)] = separators.filter { $0.superview != nil }.map { ($0, $0.entry) }
+        return (places + lines).sorted { $0.view.frame.minY < $1.view.frame.minY }
     }
 
     /// The gap between Settings › Tabs places (More stays last) nearest the pointer: 0 above the first, n below the last.
     private func dropGap(_ session: UIDropSession) -> Int? {
-        let placed = dropRows
+        let placed = dropRows.map(\.view)
         guard !placed.isEmpty else { return nil }
         guard let host = placed[0].superview else { return nil }
         let y = session.location(in: host).y   // the foot's stack, or the scrolling one
@@ -2559,7 +2611,7 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
     }
 
     private func showDropLine(at gap: Int) {
-        let placed = dropRows
+        let placed = dropRows.map(\.view)
         guard !placed.isEmpty else { return }
         guard let host = placed[0].superview as? UIStackView else { return }
         let y = gap < placed.count ? placed[gap].frame.minY - host.spacing / 2 : placed[placed.count - 1].frame.maxY + host.spacing / 2

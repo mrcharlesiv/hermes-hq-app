@@ -18,7 +18,7 @@ struct TasksScopeMenuTests {
         let account = GatewayAccount(id: "demo", baseURL: URL(string: "https://example.com")!,
                                      kind: .password, username: "demo", label: "Demo")
         let scope = PagesScope(account: account, key: key)
-        for (value, subtitle) in [(PagesScope.all, "All Bots"), (PagesScope.me, "Me"), ("otto", "Otto"), ("removed", "All Bots")] {
+        for (value, subtitle) in [(PagesScope.all, "All Bots"), (PagesScope.me, "Just Me"), ("otto", "Otto"), ("removed", "All Bots")] {
             scope.set(value)
             let menu = ScopeMenu.filter(scope: scope, bots: bots)
             #expect(menu.title == "Bots")
@@ -29,7 +29,7 @@ struct TasksScopeMenuTests {
             let all = try #require(menu.children[0] as? UIAction)
             let me = try #require(menu.children[1] as? UIAction)
             let botGroup = try #require(menu.children[2] as? UIMenu)
-            #expect([all.title, me.title] == ["All Bots", "Me"])
+            #expect([all.title, me.title] == ["All Bots", "Just Me"])
             #expect(me.image != nil)
             #expect(botGroup.options.contains(.displayInline))
             let botActions = botGroup.children.compactMap { $0 as? UIAction }

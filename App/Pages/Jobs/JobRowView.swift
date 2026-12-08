@@ -406,7 +406,7 @@ enum ScopeMenu {
             PagesHaptics.selection(); scope.set(PagesScope.all); changed(PagesScope.all)
         }]
         if me {
-            items.append(UIAction(title: "Me", image: UIImage(systemName: "person"), state: current == PagesScope.me ? .on : .off) { _ in
+            items.append(UIAction(title: "Just Me", image: UIImage(systemName: "person"), state: current == PagesScope.me ? .on : .off) { _ in
                 PagesHaptics.selection(); scope.set(PagesScope.me); changed(PagesScope.me)
             })
         }
@@ -429,7 +429,7 @@ enum ScopeMenu {
     static func title(scope: PagesScope, bots: [Bot], me: Bool = false) -> String? {
         guard bots.count >= 2 else { return nil }
         let current = scope.effective(bots: bots)
-        if me && current == PagesScope.me { return "Me" }
+        if me && current == PagesScope.me { return "Just Me" }
         return current == PagesScope.all ? "All Bots" : PagesNames.botName(current, bots: bots)
     }
 }

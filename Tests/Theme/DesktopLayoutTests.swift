@@ -45,7 +45,7 @@ private func set(look: Bool, scale: Int = 100) -> ThemeSet {
             #expect(rest.backgroundColor == .clear || rest.backgroundColor == nil)
             state.isHighlighted = true
             let pressed = DesktopLayout.rowBackground(state)
-            #expect(pressed.cornerRadius == 4)
+            #expect(pressed.cornerRadius == CGFloat(ThemeState.defaultDesktopRadius))
             #expect(pressed.backgroundInsets == NSDirectionalEdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
             #expect(pressed.backgroundColor != nil && pressed.backgroundColor != .clear)
         }
@@ -75,8 +75,8 @@ private func set(look: Bool, scale: Int = 100) -> ThemeSet {
         ThemeTable.$testSet.withValue(set(look: true)) {
             let outlined = UIButton.Configuration.hqGlass()
             #expect(outlined.background.strokeWidth == 1)
-            #expect(outlined.background.cornerRadius == 4)
-            #expect(UIButton.Configuration.hqProminentGlass().background.cornerRadius == 4)
+            #expect(outlined.background.cornerRadius == CGFloat(ThemeState.defaultDesktopRadius))
+            #expect(UIButton.Configuration.hqProminentGlass().background.cornerRadius == CGFloat(ThemeState.defaultDesktopRadius))
         }
     }
 

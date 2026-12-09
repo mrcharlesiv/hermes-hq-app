@@ -67,12 +67,14 @@ nonisolated enum SkinCatalog {
     static let defaultID = "nous"
     /// The default before this layer existed (the migration compares against it, §4.4).
     static let oldDefaultID = "nous"
+    static let portalID = "portal"
     static let iosID = "ios"
     /// The desktop's default skin: what the Desktop Look hands iOS System over to (§5.6).
     static let desktopDefaultID = "nous"
 
     private static let meta: [(String, String, String, String?)] = [
         ("nous", "Nous", "Neutral greys with Nous blue", nil),   // UX study #70: was "GitHub chrome, Nous blue accent"
+        ("portal", "Hermes Portal", "Modern midnight navy and crisp porcelain from Hermes Desktop", "Mona Sans"),
         // Not a desktop skin (owner 2026-11-16): Claude's warm ivory page; its palettes are desktop-tokens.py's APP_ONLY.
         ("paper", "Paper", "Warm ivory and ink, easy on the eyes", nil),
         ("github", "GitHub", "GitHub Light Default and Dark Default", nil),

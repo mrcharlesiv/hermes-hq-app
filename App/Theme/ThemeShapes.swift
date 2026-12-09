@@ -7,16 +7,20 @@ import UIKit
 nonisolated enum HQShape {
     enum Role { case inline, control, card, bubble, field, capsule, tile, group, sheet }
 
-    /// The desktop's corners scaled proportionally from `base` (default `ThemeTable.desktopRadius`, 4 pt by default,
-    /// matching phone-ui-desktop.css:59-66 at 4 pt: inline 2, control/tile 3, card/bubble/field/capsule/group 4, sheet 8).
+    /// The desktop's corners scaled proportionally from `base` (default `ThemeTable.desktopRadius`, 10 pt by default,
+    /// matching Hermes Desktop Portal's modern SaaS radius hierarchy: inline 4, control/tile 7, card/bubble/capsule 10,
+    /// composer field 12, settings card group 14, sheet/frame 16).
     static func desktopRadius(_ role: Role, base: CGFloat = CGFloat(ThemeTable.desktopRadius)) -> CGFloat {
         let r = max(0, base)
+        guard r > 0 else { return 0 }
         // [mac-idiom] In design points: the corners were tuned on the iPad idiom's 77 %.
         switch role {
-        case .inline: return dp((r * 0.5).rounded())
-        case .control, .tile: return dp((r * 0.75).rounded())
-        case .card, .bubble, .field, .capsule, .group: return dp(r)
-        case .sheet: return dp(r == 0 ? 0 : (r <= 4 ? r * 2 : min(28, r + 4)))
+        case .inline: return dp(max(2, (r * 0.4).rounded()))
+        case .control, .tile: return dp(max(3, (r * 0.7).rounded()))
+        case .card, .bubble, .capsule: return dp(r)
+        case .field: return dp(min(22, r + 2))
+        case .group: return dp(min(24, r + 4))
+        case .sheet: return dp(r <= 4 ? r * 2 : min(28, r + 6))
         }
     }
 
@@ -136,7 +140,7 @@ nonisolated enum HQShape {
         let layer = view.layer
         let traits = view.traitCollection
         let high = traits.accessibilityContrast == .high || HQAccessibility.overrides.contrast
-        if Theme.isDesktop || high {
+        if high || (Theme.isDesktop && (level == .inline || level == .card)) {
             layer.shadowOpacity = 0
             layer.shadowPath = nil
             return

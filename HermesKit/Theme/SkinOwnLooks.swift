@@ -205,6 +205,21 @@ nonisolated extension SkinCatalog {
                               replyEdge: RGBA(hex: 0x888888).alpha(0.24), tableHead: RGBA(hex: 0x1E1E1E),
                               replyGlassTint: 0.85, subtle: RGBA(hex: 0xA1A1A1), muted: RGBA(hex: 0x737373),
                               reply: RGBA(hex: 0x161616), grouped: RGBA(hex: 0x080808), meText: .white)),
+        // Hermes Portal (redesigned Mac Hermes Agent desktop app): crisp porcelain light (#F2F2F2 stage, #FFFFFF cards,
+        // #0000F2 electric blue) and midnight navy dark (#07071A stage, #131325 cards, #171635 user/composer, #8585FF).
+        "portal": SkinOwnLook.Pair(
+            light: SkinOwnLook(page: RGBA(hex: 0xFFFFFF), card: RGBA(hex: 0xFFFFFF), pressed: RGBA(hex: 0xEAEAEF),
+                               meBubble: RGBA(hex: 0x0000F2), codeFill: RGBA(hex: 0xF5F5F8), grey: RGBA(hex: 0x5A5A64),
+                               fillAlphas: [0.16, 0.12, 0.08, 0.05], separator: RGBA(hex: 0x171719).alpha(0.12),
+                               replyEdge: RGBA(hex: 0x171719).alpha(0.12), tableHead: RGBA(hex: 0xF2F2F5),
+                               replyGlassTint: 0.94, subtle: RGBA(hex: 0x171719).alpha(0.80), muted: RGBA(hex: 0x171719).alpha(0.70),
+                               reply: RGBA(hex: 0xF6F6F8), grouped: RGBA(hex: 0xF2F2F4), meText: .white),
+            dark: SkinOwnLook(page: RGBA(hex: 0x07071A), card: RGBA(hex: 0x131325), pressed: RGBA(hex: 0x202038),
+                              meBubble: RGBA(hex: 0x1E1C54), codeFill: RGBA(hex: 0x0D0D1E), grey: RGBA(hex: 0x9090B0),
+                              fillAlphas: [0.24, 0.18, 0.12, 0.08], separator: RGBA(hex: 0xF2F2F2).alpha(0.10),
+                              replyEdge: RGBA(hex: 0xF2F2F2).alpha(0.10), tableHead: RGBA(hex: 0x191933),
+                              replyGlassTint: 0.88, subtle: RGBA(hex: 0xF2F2F2).alpha(0.70), muted: RGBA(hex: 0xF2F2F2).alpha(0.60),
+                              reply: RGBA(hex: 0x131325), grouped: RGBA(hex: 0x0A0A1A), meText: RGBA(hex: 0xF2F2F2))),
     ]
 
     /// Skin-matched code syntax palettes; each colour is checked against the skin's code surface for 4.5:1 readability
@@ -213,6 +228,13 @@ nonisolated extension SkinCatalog {
         // [paper-code] Paper's code (owner 2026-11-16, "needs a lot of work"): muted and warm in place of GitHub's bright
         // blue, purple and red. Keywords terracotta, strings olive, constants and types amber-brown, functions the ink,
         // comments the warm grey. Each is taken just far enough to read at 4.5:1 on the code card (`ThemeTokens.syntax`).
+        "portal": SyntaxColours.Pair(
+            light: SyntaxColours(comment: RGBA(hex: 0x62626B), keyword: RGBA(hex: 0x0000D6), string: RGBA(hex: 0x0F6D4A),
+                                 constant: RGBA(hex: 0x9E4F00), entity: RGBA(hex: 0x6B2FD9), function: RGBA(hex: 0x1A1AE6),
+                                 tag: RGBA(hex: 0x0F6D4A), invalid: RGBA(hex: 0xA22A20)),
+            dark: SyntaxColours(comment: RGBA(hex: 0x9A9AB2), keyword: RGBA(hex: 0x9696FF), string: RGBA(hex: 0x5CE6A0),
+                                constant: RGBA(hex: 0xF5B567), entity: RGBA(hex: 0xC49BFF), function: RGBA(hex: 0x85A8FF),
+                                tag: RGBA(hex: 0x67E8F9), invalid: RGBA(hex: 0xFF7373))),
         "paper": SyntaxColours.Pair(
             light: SyntaxColours(comment: RGBA(hex: 0x8A897F), keyword: RGBA(hex: 0x9C4A2E), string: RGBA(hex: 0x5C6B2F),
                                  constant: RGBA(hex: 0x8A5A00), entity: RGBA(hex: 0x7A5230), function: RGBA(hex: 0x3D3A35),

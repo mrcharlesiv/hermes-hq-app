@@ -157,9 +157,31 @@ nonisolated enum HQFont {
     /// [mac] The tab bar's labels (`MacWindow.tabLabels`): the Mac has no text size setting for bars.
     static let macTabLabel = UIFont.systemFont(ofSize: macSmallest, weight: .medium)
 
+    /// [portal] Bundled Hermes Desktop ("Portal") UI typeface family.
+    static let portalSansFamily = "Mona Sans"
+
+    /// Effective sans family for the active theme state: the skin's own family if set, else Mona Sans in Hermes Look.
+    private static func desktopFamily(for state: ThemeState) -> String? {
+        if let family = state.skin.sansFamily { return family }
+        return state.side == .hermes ? portalSansFamily : nil
+    }
+
     static func face(size: CGFloat, weight: UIFont.Weight, family: String?) -> UIFont {
         guard let family else { return UIFont.systemFont(ofSize: size, weight: weight) }
         if family == Skin.monospacedFamily { return UIFont.monospacedSystemFont(ofSize: size, weight: weight) }
+        if family == portalSansFamily {
+            let psName: String
+            if weight.rawValue >= UIFont.Weight.bold.rawValue {
+                psName = "MonaSans-ExtraLight_Bold"
+            } else if weight.rawValue >= UIFont.Weight.semibold.rawValue {
+                psName = "MonaSans-ExtraLight_SemiBold"
+            } else if weight.rawValue >= UIFont.Weight.medium.rawValue {
+                psName = "MonaSans-ExtraLight_Medium"
+            } else {
+                psName = "MonaSans-ExtraLight_Regular"
+            }
+            if let font = UIFont(name: psName, size: size) { return font }
+        }
         let bold = weight.rawValue >= UIFont.Weight.semibold.rawValue
         var descriptor = UIFontDescriptor(fontAttributes: [.family: family])
         if bold, let heavier = descriptor.withSymbolicTraits(.traitBold) { descriptor = heavier }
@@ -205,7 +227,7 @@ nonisolated enum HQFont {
         }
         let spec = desktopSpec(style)
         let size = MacTypeSteps.style(style, size: legible((spec.size * factor(traits, state: state) * 2).rounded() / 2), state: state)
-        return face(size: size, weight: spec.weight, family: state.skin.sansFamily)
+        return face(size: size, weight: spec.weight, family: desktopFamily(for: state))
     }
 
     /// [page-tabs] What a UISegmentedControl draws its titles in when none is set: 13 pt, the chosen one semibold (the
@@ -222,7 +244,7 @@ nonisolated enum HQFont {
                 return UIFont.systemFont(ofSize: size, weight: weight)
             }
             let capped = weight.rawValue > UIFont.Weight.semibold.rawValue ? UIFont.Weight.semibold : weight
-            return face(size: size, weight: capped, family: state.skin.sansFamily)
+            return face(size: size, weight: capped, family: desktopFamily(for: state))
         }
     }
 
@@ -237,10 +259,11 @@ nonisolated enum HQFont {
         cachedSized(kind: 2, size: size, weight: weight) {
             let state = ThemeTable.current.state
             let size = MacTypeSteps.whole(size * CGFloat(state.scale))
-            guard (state.desktopLook && state.skin.sansFamily != nil) || state.skin.usesMonospacedUI else {
+            let family = state.desktopLook ? desktopFamily(for: state) : state.skin.sansFamily
+            guard (state.desktopLook && family != nil) || state.skin.usesMonospacedUI else {
                 return UIFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
             }
-            return face(size: size, weight: weight, family: state.skin.sansFamily)
+            return face(size: size, weight: weight, family: family)
         }
     }
 
@@ -256,7 +279,7 @@ nonisolated enum HQFont {
                 return UIFont.systemFont(ofSize: size, weight: weight)
             }
             let capped = weight.rawValue > UIFont.Weight.semibold.rawValue ? UIFont.Weight.semibold : weight
-            return face(size: size, weight: capped, family: state.skin.sansFamily)
+            return face(size: size, weight: capped, family: desktopFamily(for: state))
         }
     }
 

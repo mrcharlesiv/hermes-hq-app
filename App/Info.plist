@@ -93,5 +93,11 @@
 	<!-- [m9/ipad] iPad: all four, as Split View and Stage Manager need (docs/spec/3x-ipad.md D13). -->
 	<key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
 	<key>UIViewControllerBasedStatusBarAppearance</key><true/>
+	<!-- [portal] Bundled Hermes Desktop ("Portal") typography: Mona Sans for UI/chat and Oswald for display headers. -->
+	<key>UIAppFonts</key>
+	<array>
+		<string>MonaSans.ttf</string>
+		<string>Oswald.ttf</string>
+	</array>
 </dict>
 </plist>

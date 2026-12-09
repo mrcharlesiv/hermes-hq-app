@@ -679,6 +679,22 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         #if targetEnvironment(macCatalyst)
         desktopBox.clipsToBounds = true
         DesktopLayout.keepOwnLook(desktopBox)
+        #else
+        desktopBox.clipsToBounds = true
+        #endif
+        portalSpectrumEdge.colors = [
+            UIColor(red: 0, green: 0, blue: 242 / 255, alpha: 1).cgColor,
+            UIColor(red: 170 / 255, green: 21 / 255, blue: 21 / 255, alpha: 1).cgColor,
+            UIColor(red: 221 / 255, green: 214 / 255, blue: 28 / 255, alpha: 1).cgColor,
+        ]
+        portalSpectrumEdge.locations = [0, 0.84, 1]
+        portalSpectrumEdge.startPoint = CGPoint(x: 0, y: 0.5)
+        portalSpectrumEdge.endPoint = CGPoint(x: 1, y: 0.5)
+        portalSpectrumEdge.isHidden = true
+        #if targetEnvironment(macCatalyst)
+        desktopBox.contentView.layer.addSublayer(portalSpectrumEdge)
+        #else
+        desktopBox.layer.addSublayer(portalSpectrumEdge)
         #endif
         desktopBox.isHidden = true
         addSubview(desktopBox)
@@ -829,9 +845,16 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         #else
         let hover = false
         #endif
+        let portalLight = Theme.isDesktop && traitCollection.userInterfaceStyle != .dark && ThemeTable.current.isPortalDesktop
+        let restLine = portalLight ? ChatPalette.strokePrimary : ChatPalette.strokeSecondary
         let line = Self.macPlainBox ? (focused ? MacMessageBox.lineTyping : hover ? MacMessageBox.lineHover : MacMessageBox.line)
-                                    : (focused || hover ? ChatPalette.composerBorder : ChatPalette.strokeSecondary)
+                                    : (focused || hover ? ChatPalette.composerBorder : restLine)
         desktopBox.layer.borderColor = line.resolvedColor(with: traitCollection).cgColor
+        let showSpectrum = Theme.isDesktop && ThemeTable.current.state.side == .hermes
+        portalSpectrumEdge.isHidden = !showSpectrum
+        if showSpectrum {
+            portalSpectrumEdge.opacity = (focused || hover) ? 0.88 : 0.48
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -1078,6 +1101,8 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
     // desktop's.
 
     private let desktopBoxShadow = UIView()
+    /// [portal] Signature 2 px bottom spectrum edge from Hermes Desktop's redesigned composer (`portal-composer.css`).
+    private let portalSpectrumEdge = CAGradientLayer()
     #if targetEnvironment(macCatalyst)
     private let desktopBox = UIVisualEffectView()
     #else
@@ -1192,6 +1217,11 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
             desktopBox.layer.cornerRadius = cornerR
             desktopBox.layer.cornerCurve = .continuous
             desktopBox.layer.borderWidth = HQShape.pixel(traitCollection.displayScale)
+            let edgeH = HQShape.line(2)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            portalSpectrumEdge.frame = CGRect(x: 0, y: max(0, desktopBox.bounds.height - edgeH), width: desktopBox.bounds.width, height: edgeH)
+            CATransaction.commit()
             if !desktopBoxShadow.isHidden {   // [refine 2026-12-08] never on the Mac
                 let dark = traitCollection.userInterfaceStyle == .dark
                 desktopBoxShadow.frame = box

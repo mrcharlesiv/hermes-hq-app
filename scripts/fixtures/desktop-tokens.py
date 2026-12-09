@@ -11,7 +11,7 @@ import argparse, os, re, sys
 KEYS = ["background", "foreground", "card", "muted", "mutedForeground", "popover", "primary", "secondary", "accent",
         "border", "input", "ring", "midground", "composerRing", "destructive", "sidebarBackground", "sidebarBorder",
         "userBubble", "userBubbleBorder"]
-ORDER = ["nous", "paper", "github", "catppuccin", "everforest", "solarized", "rose-pine", "nous-alt",
+ORDER = ["nous", "portal", "paper", "github", "catppuccin", "everforest", "solarized", "rose-pine", "nous-alt",
          "codex", "notion", "vercel", "night-owl",
          "midnight", "ember", "mono", "slate", "cyberpunk", "lobster", "ios"]
 CONSTS = {"NOUS_ALT_BLUE": "#0053FD", "NOUS_ALT_NAVY": "#1540B1", "NOUS_ALT_CREAM": "#FFE6CB"}
@@ -22,6 +22,21 @@ CONSTS = {"NOUS_ALT_BLUE": "#0053FD", "NOUS_ALT_NAVY": "#1540B1", "NOUS_ALT_CREA
 # text, love for errors. Iris is the accent and your message's box a soft iris (the owner's mockup, 2026-11-02),
 # with the theme's own text on it; the iOS look's paint is HermesKit/Theme/SkinOwnLooks.swift.
 APP_ONLY = {
+    # Hermes Portal (the redesigned Mac Hermes Agent desktop app, themes/portal.ts + redesign/tokens/color.css):
+    # crisp porcelain light (#F2F2F2 stage, #EDEDED sidebar, #FFFFFF cards, #0000F2 electric blue) and
+    # deep midnight navy dark (#07071A stage, #0A0A1A sidebar, #131325 cards, #171635 composer, #8585FF/#0000F2).
+    "portal": (
+        {"background": "#f2f2f2", "foreground": "#171719", "card": "#ffffff", "muted": "#e8e8e8",
+         "mutedForeground": "#62626b", "popover": "#ffffff", "primary": "#0000f2", "secondary": "#e5e5e5",
+         "accent": "#e8e8e8", "border": "#d8d8d8", "input": "#c5c5c5", "ring": "#0000f2", "midground": "#0000f2",
+         "composerRing": "#0000f2", "destructive": "#a22a20", "sidebarBackground": "#ededed",
+         "sidebarBorder": "#d8d8d8", "userBubble": "#eaeafe", "userBubbleBorder": "#c5c5f8"},
+        {"background": "#07071a", "foreground": "#f2f2f2", "card": "#131325", "muted": "#1c1c28",
+         "mutedForeground": "#a1a1ab", "popover": "#0d0d1e", "primary": "#8585ff", "secondary": "#202033",
+         "accent": "#202033", "border": "#26263a", "input": "#303048", "ring": "#8585ff", "midground": "#0000f2",
+         "composerRing": "#8585ff", "destructive": "#ff7373", "sidebarBackground": "#0a0a1a",
+         "sidebarBorder": "#1b1b30", "userBubble": "#171635", "userBubbleBorder": "#2c2c5c"},
+    ),
     "rose-pine": (
         {"background": "#faf4ed", "foreground": "#464261", "card": "#fffaf3", "muted": "#f4ede8",
          "mutedForeground": "#797593", "popover": "#fffaf3", "primary": "#907aa9", "secondary": "#dfdad9",

@@ -187,29 +187,36 @@ enum MacGlassShell {
     }
 
     /// Soft neutral fallback color when Reduce Transparency is active (or during offscreen UIKit-only snapshots).
-    /// Matches Sand's sidebar step (`#0E0E0E` dark / `#F5F5F5` light) so the outer chrome stays grounded and achromatic.
+    /// Matches Sand's sidebar step (`#0E0E0E` dark / `#F5F5F5` light) in Native Look, and Portal's sidebar
+    /// (`#0A0A1A` dark / `#EDEDED` light) in Hermes Look.
     nonisolated static let fallbackShellColor = UIColor { @Sendable traits in
         let dark = traits.userInterfaceStyle == .dark
         let set = ThemeTable.set(generation: traits[ThemeGenerationTrait.self])
+        let high = traits.accessibilityContrast == .high || HQAccessibility.overrides.contrast
+        if set.isPortalDesktop {
+            return set.tokens(dark: dark, increaseContrast: high).sidebar.uiColor
+        }
         if set.isDefaultSkin {
             return dark ? UIColor(white: 14 / 255, alpha: 1)
                         : UIColor(white: 245 / 255, alpha: 1)
         }
-        let high = traits.accessibilityContrast == .high || HQAccessibility.overrides.contrast
         let page = set.tokens(dark: dark, increaseContrast: high).page.uiColor
         return adjusted(page, delta: dark ? -0.04 : -0.055)
     }
 
-    /// Pure achromatic translucent veil over behind-window vibrancy so the outer sidebar & top chrome stay anchored
-    /// on Sand's `#0E0E0E` (dark) / `#F5F5F5` (light) step without muddying into wallpaper color casts.
+    /// Pure achromatic translucent veil over behind-window vibrancy in Native Look; deep midnight navy / porcelain
+    /// shell veil in Hermes Portal Look.
     nonisolated static let glassVeilColor = UIColor { @Sendable traits in
         let dark = traits.userInterfaceStyle == .dark
         let set = ThemeTable.set(generation: traits[ThemeGenerationTrait.self])
+        let high = traits.accessibilityContrast == .high || HQAccessibility.overrides.contrast
+        if set.isPortalDesktop {
+            return set.tokens(dark: dark, increaseContrast: high).sidebar.uiColor.withAlphaComponent(dark ? 0.88 : 0.94)
+        }
         if set.isDefaultSkin {
             return dark ? UIColor(white: 14 / 255, alpha: 0.8)
                         : UIColor(white: 245 / 255, alpha: 0.92)
         }
-        let high = traits.accessibilityContrast == .high || HQAccessibility.overrides.contrast
         let page = set.tokens(dark: dark, increaseContrast: high).page.uiColor
         if dark {
             // A skin's frame is the skin's colour first and the desktop second, so it stays one piece with its canvas.
@@ -218,12 +225,16 @@ enum MacGlassShell {
         return page.withAlphaComponent(0.56)
     }
 
-    /// Opaque base tone of the floating content canvas (Sand pane: `#161616` dark / `#FFFFFF` light on default skins).
+    /// Opaque base tone of the floating content canvas (Sand pane: `#161616` dark / `#FFFFFF` light on Native default;
+    /// Portal stage: `#07071A` dark / `#F2F2F2` light in Hermes Look).
     nonisolated static let canvasBaseColor = UIColor { @Sendable traits in
         let dark = traits.userInterfaceStyle == .dark
         let set = ThemeTable.set(generation: traits[ThemeGenerationTrait.self])
         let high = traits.accessibilityContrast == .high || HQAccessibility.overrides.contrast
         let page = set.tokens(dark: dark, increaseContrast: high).page.uiColor
+        if set.isPortalDesktop {
+            return page
+        }
         if set.isDefaultSkin {
             return dark ? UIColor(white: 22 / 255, alpha: 1) : .white
         }
@@ -241,6 +252,9 @@ enum MacGlassShell {
             return set.tokens(dark: dark, increaseContrast: high).page.uiColor
         }
         let base = canvasBaseColor.resolvedColor(with: traits)
+        if set.isPortalDesktop {
+            return base.withAlphaComponent(dark ? 0.96 : 0.99)
+        }
         if clearCanvas(traits) {
             if set.state.desktopLook { return base.withAlphaComponent(dark ? 0.94 : 0.96) }
             return base.withAlphaComponent(dark ? 0.92 : 0.96)
@@ -270,28 +284,33 @@ enum MacGlassShell {
     nonisolated static let replyFrostColor = UIColor { @Sendable traits in
         let dark = traits.userInterfaceStyle == .dark
         let set = ThemeTable.set(generation: traits[ThemeGenerationTrait.self])
-        if !set.isDefaultSkin {
+        if !set.isDefaultSkin || set.isPortalDesktop {
             let high = traits.accessibilityContrast == .high || HQAccessibility.overrides.contrast
-            return set.tokens(dark: dark, increaseContrast: high).botBubble.uiColor.withAlphaComponent(dark ? 0.80 : 0.92)
+            return set.tokens(dark: dark, increaseContrast: high).botBubble.uiColor.withAlphaComponent(dark ? 0.86 : 0.94)
         }
         return dark ? UIColor(white: 27 / 255, alpha: 0.80)
                     : UIColor(white: 247 / 255, alpha: 0.92)
     }
     /// [type-mac-light] Borderless on default skins at normal contrast so bot bubbles stay airy instead of boxed;
-    /// custom skins keep a whisper hairline.
+    /// custom skins and Portal keep a whisper hairline.
     nonisolated static let replyFrostEdge = UIColor { @Sendable traits in
         let dark = traits.userInterfaceStyle == .dark
         let set = ThemeTable.set(generation: traits[ThemeGenerationTrait.self])
-        if !set.isDefaultSkin {
+        if !set.isDefaultSkin || set.isPortalDesktop {
             let high = traits.accessibilityContrast == .high || HQAccessibility.overrides.contrast
             return set.tokens(dark: dark, increaseContrast: high).strokeTertiary.uiColor
         }
         return .clear
     }
-    /// Elevated composer input surface (`#1F1F1F` dark / `#FFFFFF` light on default skins; `elevated` on custom skins).
+    /// Elevated composer input surface (`#1F1F1F` dark / `#FFFFFF` light on default skins; Portal `#171635`/`#FFFFFF`;
+    /// `elevated` on custom skins).
     nonisolated static let composerFrostColor = UIColor { @Sendable traits in
         let dark = traits.userInterfaceStyle == .dark
         let set = ThemeTable.set(generation: traits[ThemeGenerationTrait.self])
+        if set.isPortalDesktop {
+            let high = traits.accessibilityContrast == .high || HQAccessibility.overrides.contrast
+            return set.tokens(dark: dark, increaseContrast: high).editor.uiColor.withAlphaComponent(dark ? 0.96 : 1.0)
+        }
         if !set.isDefaultSkin {
             let high = traits.accessibilityContrast == .high || HQAccessibility.overrides.contrast
             return set.tokens(dark: dark, increaseContrast: high).elevated.uiColor.withAlphaComponent(dark ? 0.92 : 0.96)
@@ -318,11 +337,11 @@ enum MacGlassShell {
         return adjusted(canvasBaseColor.resolvedColor(with: traits), delta: dark ? 0.03 : -0.04).withAlphaComponent(0.92)
     }
 
-    /// Crisp hairline seam separating the floating canvas card from the outer shell (Sand secondary border: 10% dark / 10% light).
+    /// Crisp hairline seam separating the floating canvas card from the outer shell.
     nonisolated static let canvasBorderColor = UIColor { @Sendable traits in
         let dark = traits.userInterfaceStyle == .dark
         let set = ThemeTable.set(generation: traits[ThemeGenerationTrait.self])
-        if !set.isDefaultSkin {
+        if !set.isDefaultSkin || set.isPortalDesktop {
             let high = traits.accessibilityContrast == .high || HQAccessibility.overrides.contrast
             return set.tokens(dark: dark, increaseContrast: high).strokeSecondary.uiColor
         }

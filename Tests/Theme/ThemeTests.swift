@@ -71,7 +71,7 @@ private let allStates: [ThemeState] = SkinCatalog.all.flatMap { skin in
     @Test func fourteenSkinsInTheDesktopOrderWithTheWebWording() {
         // Rosé Pine (owner 2026-11-01) is the app's own, beside the desktop's other two-palette community themes; Paper
         // (owner 2026-11-16) is the app's own too, beside Nous whose blue it keeps.
-        #expect(SkinCatalog.all.map(\.id) == ["nous", "paper", "github", "catppuccin", "everforest", "solarized", "rose-pine",
+        #expect(SkinCatalog.all.map(\.id) == ["nous", "portal", "paper", "github", "catppuccin", "everforest", "solarized", "rose-pine",
                                                "nous-alt", "codex", "notion", "vercel", "night-owl",
                                                "midnight", "ember", "mono", "slate", "cyberpunk", "lobster", "ios"])
         #expect(SkinCatalog.skin("midnight")?.description == "Deep blue-violet with cool accents")
@@ -203,9 +203,10 @@ private let allStates: [ThemeState] = SkinCatalog.all.flatMap { skin in
         let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("HermesKit/Theme/SkinSeeds.generated.swift")
         let text = try String(contentsOf: script, encoding: .utf8)
+        #expect(text.contains("\"portal\": ("))
         #expect(text.contains("\"cyberpunk\": ("))
         #expect(text.contains("\"lobster\": ("))
-        #expect(text.components(separatedBy: "SkinSeeds(").count - 1 == 32, "13 skins with two palettes, 6 with one")
+        #expect(text.components(separatedBy: "SkinSeeds(").count - 1 == 34, "14 skins with two palettes, 6 with one")
     }
 }
 
@@ -518,15 +519,28 @@ private let allStates: [ThemeState] = SkinCatalog.all.flatMap { skin in
         let set = ThemeResolver.resolve(ThemeState(skinID: "midnight", desktopLook: true))
         #expect(set.light == set.dark && set.forcedDark == true)
         #expect(ThemeResolver.resolve(ThemeState(skinID: "github", desktopLook: true)).forcedDark == nil)
-        // Nous light page: 92 % white + 8 % #F3F3F3 = #FEFEFE, the page the app always had
-        #expect(ThemeResolver.resolve(ThemeState(skinID: "nous", desktopLook: true)).light.page.hexString == "#FEFEFE")
+        // Hermes Portal light page: crisp bright white #FFFFFF (color.css:383)
+        #expect(ThemeResolver.resolve(ThemeState(skinID: "nous", desktopLook: true)).light.page.hexString == "#FFFFFF")
     }
 
     @Test func cyberpunkLightAccentIsMadeReadable() {
         let tokens = ThemeResolver.resolve(ThemeState(skinID: "cyberpunk", desktopLook: true)).light
         #expect(tokens.tintText.over(tokens.page).contrast(with: tokens.page) >= 4.5)
         let nous = ThemeResolver.resolve(ThemeState(skinID: "nous", desktopLook: true)).light
-        #expect(close(nous.tintText, RGBA(hex: 0x0053FD)), "an accent that already reads is left alone")
+        #expect(close(nous.tintText, RGBA(hex: 0x0000F2)), "Hermes Portal light uses electric blue #0000F2")
+    }
+
+    @Test func portalDesktopPaletteMatchesHermesDesktop() {
+        let set = ThemeResolver.resolve(ThemeState(skinID: "portal", desktopLook: true))
+        #expect(set.isPortalDesktop)
+        #expect(set.dark.page == RGBA(hex: 0x07071A))
+        #expect(set.dark.sidebar == RGBA(hex: 0x0A0A1A))
+        #expect(set.dark.groupedCard == RGBA(hex: 0x131325))
+        #expect(set.dark.editor == RGBA(hex: 0x171635))
+        #expect(set.light.page == RGBA(hex: 0xFFFFFF))
+        #expect(set.light.sidebar == RGBA(hex: 0xF2F2F4))
+        #expect(set.light.groupedCard == RGBA(hex: 0xFFFFFF))
+        #expect(set.light.tint == RGBA(hex: 0x0000F2))
     }
 
     /// §6's table for every skin.
@@ -539,6 +553,9 @@ private let allStates: [ThemeState] = SkinCatalog.all.flatMap { skin in
                 let seeds = skin.seeds(dark: wantsDark), dark = seeds.rendersDark
                 let ink = seeds.foreground.alpha(0.94), page = plain.page, accent = seeds.brand
                 #expect(strong.page == plain.page, "the page does not move")
+                #expect(strong.label2.over(page).contrast(with: page) >= plain.label2.over(page).contrast(with: page) - 0.01)
+                #expect(strong.meBorder.over(page).contrast(with: page) >= 1.5, "\(skin.id) \(wantsDark)")
+                if plainSet.isPortalDesktop { continue }
                 #expect(close(strong.strokePrimary, ink.faded(18)) && close(strong.strokeSecondary, ink.faded(13)))
                 #expect(close(strong.separator, ink.faded(10)))
                 #expect(close(strong.editor, ink.over(page).mixOklab(dark ? 10 : 5, page)), "\(skin.id) boxes lift off the page")
@@ -547,9 +564,6 @@ private let allStates: [ThemeState] = SkinCatalog.all.flatMap { skin in
                 #expect(close(strong.meBorder, accent.mixOklab(dark ? 75 : 65, page)))
                 #expect(close(strong.composerBorder, ink.faded(50)))
                 #expect(close(strong.tabIdle, strong.label2), "tabs not picked read as secondary text")
-                #expect(strong.label2.over(page).contrast(with: page) >= plain.label2.over(page).contrast(with: page) - 0.01)
-                // your message stands further from the page than without the option
-                #expect(strong.meBorder.over(page).contrast(with: page) >= 1.5, "\(skin.id) \(wantsDark)")
             }
         }
     }
@@ -1142,9 +1156,9 @@ private let allStates: [ThemeState] = SkinCatalog.all.flatMap { skin in
         var look = ThemeState(skinID: "nous", desktopLook: true)
         let standardLook = look
         look.bubbleCorners = 22
-        #expect(look.appliedBubbleCorners == 4 && look.layoutSignature == standardLook.layoutSignature, "the iOS look's choice stays there")
+        #expect(look.appliedBubbleCorners == ThemeState.defaultDesktopCorners && look.layoutSignature == standardLook.layoutSignature, "the iOS look's choice stays there")
         ThemeTable.$testSet.withValue(ThemeResolver.resolve(look)) {
-            #expect(ChatMetrics.bubbleRadius == 4, "the desktop's 4 pt until another is picked")
+            #expect(ChatMetrics.bubbleRadius == CGFloat(ThemeState.defaultDesktopCorners), "the Portal desktop default until another is picked")
         }
         // [desktop-corners] Its own slider, laid out again.
         look.desktopCorners = 14
@@ -1159,25 +1173,25 @@ private let allStates: [ThemeState] = SkinCatalog.all.flatMap { skin in
     @Test func eachLookStoresItsOwnCornersAndTheDesktopsFourIsStoredAsNothing() {
         let suite = defaults()
         let store = ThemeStore(defaults: suite)
-        #expect(store.load().desktopCorners == 4)
+        #expect(store.load().desktopCorners == ThemeState.defaultDesktopCorners)
         store.setBubbleCorners(16, desktop: true)
         #expect(ThemeStore(defaults: suite).load().desktopCorners == 16 && store.load().bubbleCorners == 18)
-        store.setBubbleCorners(4, desktop: true)
+        store.setBubbleCorners(ThemeState.defaultDesktopCorners, desktop: true)
         #expect(suite.object(forKey: "hqn.theme.desktopCorners") == nil)
         for bad: Any in [-1, 25, "8", Double.nan] {
             suite.set(bad, forKey: "hqn.theme.desktopCorners")
-            #expect(store.load().desktopCorners == 4, "\(bad)")
+            #expect(store.load().desktopCorners == ThemeState.defaultDesktopCorners, "\(bad)")
         }
         store.reset()
         #expect(suite.object(forKey: "hqn.theme.desktopCorners") == nil && store.load() == .default)
     }
 
-    /// [desktop-radius] Hermes Look app-wide corner radius: default 4 pt (stored as nothing), synced across devices,
+    /// [desktop-radius] Hermes Look app-wide corner radius: default 10 pt (stored as nothing), synced across devices,
     /// proportionally scaled by role, and inherited by chat bubbles unless Chat Bubbles explicitly overrides it.
     @Test func hermesLookCornerRadiusStoresScalesAndLinksToBubbles() {
         let suite = defaults()
         let store = ThemeStore(defaults: suite)
-        #expect(store.load().desktopRadius == 4)
+        #expect(store.load().desktopRadius == ThemeState.defaultDesktopRadius)
         #expect(SyncedSettingKeys.settings.contains(ThemeStore.Key.desktopRadius))
 
         store.setDesktopRadius(12)
@@ -1190,16 +1204,18 @@ private let allStates: [ThemeState] = SkinCatalog.all.flatMap { skin in
         #expect(state.appliedBubbleCorners == 12)
         #expect(state.layoutSignature != ThemeState(skinID: "nous", desktopLook: true).layoutSignature)
 
-        // Role scaling preserves exact legacy defaults at 4 pt and scales proportionally across 0...20 pt.
+        // Role scaling follows Portal's modern SaaS hierarchy across 0...20 pt.
         #expect(HQShape.desktopRadius(.inline, base: 4) == 2)
         #expect(HQShape.desktopRadius(.control, base: 4) == 3)
         #expect(HQShape.desktopRadius(.card, base: 4) == 4)
         #expect(HQShape.desktopRadius(.sheet, base: 4) == 8)
         #expect(HQShape.desktopRadius(.card, base: 0) == 0 && HQShape.desktopRadius(.sheet, base: 0) == 0)
-        #expect(HQShape.desktopRadius(.inline, base: 12) == 6)
-        #expect(HQShape.desktopRadius(.control, base: 12) == 9)
-        #expect(HQShape.desktopRadius(.card, base: 12) == 12)
-        #expect(HQShape.desktopRadius(.sheet, base: 12) == 16)
+        #expect(HQShape.desktopRadius(.inline, base: 10) == 4)
+        #expect(HQShape.desktopRadius(.control, base: 10) == 7)
+        #expect(HQShape.desktopRadius(.card, base: 10) == 10)
+        #expect(HQShape.desktopRadius(.field, base: 10) == 12)
+        #expect(HQShape.desktopRadius(.group, base: 10) == 14)
+        #expect(HQShape.desktopRadius(.sheet, base: 10) == 16)
 
         ThemeTable.$testSet.withValue(ThemeResolver.resolve(state)) {
             #expect(DesktopRows.radius == 12)
@@ -1224,9 +1240,9 @@ private let allStates: [ThemeState] = SkinCatalog.all.flatMap { skin in
         #expect(store.load().desktopRadius == 0)
         for bad: Any in [-1, 21, "12", Double.nan, Double.infinity] {
             suite.set(bad, forKey: ThemeStore.Key.desktopRadius)
-            #expect(store.load().desktopRadius == 4, "\(bad)")
+            #expect(store.load().desktopRadius == ThemeState.defaultDesktopRadius, "\(bad)")
         }
-        store.setDesktopRadius(4)
+        store.setDesktopRadius(ThemeState.defaultDesktopRadius)
         #expect(suite.object(forKey: ThemeStore.Key.desktopRadius) == nil)
         store.setDesktopRadius(14)
         store.reset()

@@ -60,10 +60,10 @@ nonisolated struct ThemeState: Sendable, Hashable {
     /// The chat bubbles' corner in the standard look (Sand 18 pt pill bubbles), and how far the slider on the Theme page goes.
     static let defaultBubbleCorners = 18
     static let bubbleCornerRange = 0...24
-    /// [desktop-corners] The desktop's own box corner (phone-ui-desktop.css:59-66), on the same slider.
-    static let defaultDesktopCorners = 4
-    /// [desktop-radius] The Hermes Look's default base border radius and slider range (points).
-    static let defaultDesktopRadius = 4
+    /// [desktop-corners] The Hermes Desktop ("Portal") chat bubble/box corner radius on the same slider.
+    static let defaultDesktopCorners = 10
+    /// [desktop-radius] The Hermes Look's default base border radius (10 pt, matching Portal's modern SaaS 6–15 px scale).
+    static let defaultDesktopRadius = 10
     static let desktopRadiusRange = 0...20
 
     var skin: Skin { SkinCatalog.resolved(skinID, side: side) }

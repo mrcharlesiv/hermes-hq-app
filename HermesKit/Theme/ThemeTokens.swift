@@ -124,6 +124,12 @@ nonisolated struct ThemeSet: Sendable, Hashable {
     var isDefaultSkin: Bool {
         state.skinID == SkinCatalog.defaultID || state.skinID == SkinCatalog.iosID
     }
+
+    /// [portal] True when the redesigned Hermes Desktop ("Portal") palette and shell are active:
+    /// Hermes Look with the default Nous or Hermes Portal skin, or the Hermes Portal skin in either look.
+    var isPortalDesktop: Bool {
+        state.desktopLook && state.side == .hermes && (state.skinID == SkinCatalog.defaultID || state.skinID == SkinCatalog.portalID)
+    }
 }
 
 nonisolated enum ThemeResolver {
@@ -134,7 +140,7 @@ nonisolated enum ThemeResolver {
             // A palette is painted in the mode its own background says (`renderedModeFor`): a dark-only skin stays
             // dark when Light is asked for.
             let dark = skin.id == SkinCatalog.defaultID && !state.desktopLook ? wantsDark : seeds.rendersDark
-            var t = state.desktopLook ? desktop(seeds, dark: dark, contrast: contrast, skinID: skin.id) : ios(skin, seeds, dark: dark)
+            var t = state.desktopLook ? desktop(seeds, dark: dark, contrast: contrast, skinID: skin.id, side: state.side) : ios(skin, seeds, dark: dark)
             paintMessage(&t, state.appliedMessageColour, dark: dark)
             if let own = skin.syntax?.pick(dark) { t.syntax = syntax(own, on: t.codeFillOnBubble.over(t.botBubble.over(t.page.over(.white))), dark: dark) }
             return t
@@ -538,8 +544,12 @@ nonisolated enum ThemeResolver {
     // MARK: The Desktop Look
 
     /// The desktop's own mixes (styles.css:297-399) mapped to the app's tokens (phone-ui-desktop.css:16-58), then
-    /// High Contrast on top (phone-ui-contrast.css:10-49).
-    static func desktop(_ seeds: SkinSeeds, dark: Bool, contrast: Bool, skinID: String = "") -> ThemeTokens {
+    /// High Contrast on top (phone-ui-contrast.css:10-49). When `side == .hermes` on the default or Portal skin,
+    /// resolves the redesigned Mac Hermes Desktop ("Portal") SaaS palette directly (`redesign/tokens/color.css`).
+    static func desktop(_ seeds: SkinSeeds, dark: Bool, contrast: Bool, skinID: String = "", side: ThemeSide = .hermes) -> ThemeTokens {
+        if side == .hermes, skinID == SkinCatalog.portalID || skinID == SkinCatalog.defaultID {
+            return portalDesktop(dark: dark, contrast: contrast)
+        }
         var t = base(dark: dark)
         let ink = seeds.foreground, accent = seeds.brand
         let neutralCard = dark ? RGBA(hex: 0x161618) : RGBA(hex: 0xFCFCFC)
@@ -684,6 +694,108 @@ nonisolated enum ThemeResolver {
         t.red = ThemeMath.readable(t.red, text: anchor, on: statusGrounds, ratio: 4.5)
         t.orange = ThemeMath.readable(t.orange, text: anchor, on: statusGrounds, ratio: 4.5)
         t.green = ThemeMath.readable(t.green, text: anchor, on: statusGrounds, ratio: 4.5)
+        return t
+    }
+
+    /// [portal] The redesigned Mac Hermes Agent desktop app ("Portal") palette (`apps/desktop/src/themes/portal.ts` +
+    /// `src/app/redesign/tokens/color.css`): deep midnight navy dark (`#07071A` stage, `#0A0A1A` sidebar, `#131325`
+    /// cards, `#171635` composer/user box, `#0000F2` / `#8585FF` electric blue) and crisp porcelain light (`#F2F2F2`
+    /// stage, `#EDEDED` sidebar, `#FFFFFF` cards & composer, `#0000F2` electric blue, `#171719` carbon ink).
+    static func portalDesktop(dark: Bool, contrast: Bool) -> ThemeTokens {
+        var t = base(dark: dark)
+        let ink = dark ? RGBA(hex: 0xF2F2F2) : RGBA(hex: 0x171719)
+        // [portal] Light mode matches color.css:365-436: bright crisp white workspace stage (#FFFFFF) framed by a
+        // soft cool-porcelain outer rail (#F2F2F4), razor-sharp carbon text (100/80/72%), and crisp 12-30% hairlines.
+        let page = dark ? RGBA(hex: 0x07071A) : RGBA(hex: 0xFFFFFF)
+        let sidebar = dark ? RGBA(hex: 0x0A0A1A) : RGBA(hex: 0xF2F2F4)
+        let grouped = dark ? RGBA(hex: 0x0A0A1A) : RGBA(hex: 0xF4F4F6)
+        let card = dark ? RGBA(hex: 0x131325) : RGBA(hex: 0xFFFFFF)
+        let replySurface = dark ? RGBA(hex: 0x131325) : RGBA(hex: 0xF6F6F8)
+        let editor = dark ? RGBA(hex: 0x171635) : RGBA(hex: 0xFFFFFF)
+        let elevated = dark ? RGBA(hex: 0x0D0D1E) : RGBA(hex: 0xFFFFFF)
+        let brandFill = RGBA(hex: 0x0000F2)
+        let brandInk = dark ? RGBA(hex: 0x8585FF) : RGBA(hex: 0x0000F2)
+        let anchor: RGBA = dark ? .white : .black
+
+        var strokePrimary = ink.alpha(contrast ? 0.40 : (dark ? 0.18 : 0.28))
+        var strokeSecondary = ink.alpha(contrast ? 0.28 : (dark ? 0.10 : 0.12))
+        var strokeTertiary = ink.alpha(contrast ? 0.18 : (dark ? 0.07 : 0.08))
+        if contrast {
+            strokePrimary = ink.alpha(dark ? 0.38 : 0.44)
+            strokeSecondary = ink.alpha(dark ? 0.24 : 0.28)
+            strokeTertiary = ink.alpha(dark ? 0.16 : 0.18)
+        }
+
+        let fill1 = ink.alpha(contrast ? 0.16 : (dark ? 0.12 : 0.11))
+        let fill2 = ink.alpha(dark ? 0.08 : 0.07)
+        let fill3 = ink.alpha(dark ? 0.06 : 0.05)
+        let fill4 = ink.alpha(dark ? 0.04 : 0.03)
+        let pressed = (dark ? RGBA(hex: 0xF2F2F2).alpha(0.08) : RGBA(hex: 0x171719).alpha(0.07)).over(page)
+
+        // [portal] Light user bubble matches thread/redesign.css:49 (clean neutral off-white card with crisp hairline),
+        // dark keeps the deep navy-indigo card with periwinkle rim.
+        let meBubble = dark
+            ? (contrast ? RGBA(hex: 0x22205C) : RGBA(hex: 0x171635))
+            : (contrast ? RGBA(hex: 0xE6E6EE) : RGBA(hex: 0xF3F3F6))
+        let meBorder = dark
+            ? RGBA(hex: 0x8585FF).alpha(contrast ? 0.65 : 0.30)
+            : RGBA(hex: 0x171719).alpha(contrast ? 0.42 : 0.16)
+
+        let grounds = [page, grouped, card, replySurface, editor, elevated, sidebar]
+        let primaryLabel = ink
+        let label2 = ThemeMath.readable(ink.alpha(contrast ? 0.90 : (dark ? 0.72 : 0.80)), text: primaryLabel, on: grounds, ratio: 4.5)
+        let label3 = ink.alpha(contrast ? 0.76 : (dark ? 0.60 : 0.70))
+        let accentText = ThemeMath.readable(brandInk, text: primaryLabel, on: grounds, ratio: 4.5)
+
+        t.page = page
+        t.label = primaryLabel
+        t.label2 = label2
+        t.label3 = label3
+        t.tint = dark ? accentText : brandFill
+        t.tintText = accentText
+        t.onTint = dark ? RGBA(hex: 0x07071A) : RGBA(hex: 0xFFFFFF)
+        t.separator = strokeSecondary
+        t.fill1 = fill1
+        t.fill2 = fill2
+        t.fill2OnPage = fill2.over(page)
+        t.fill3 = fill3
+        t.fill4 = fill4
+        t.cellPressed = pressed
+        t.grouped = grouped
+        t.groupedCard = card
+        t.lifted = card
+        t.searchFill = fill2
+        t.muted = ink.alpha(dark ? 0.42 : 0.50).over(page)
+        t.botBubble = replySurface
+        t.promptCard = dark ? card : RGBA(hex: 0xF3F3F6)
+        t.promptEdge = contrast ? strokePrimary : strokeSecondary
+        t.decisionCard = card
+        t.decisionEdge = contrast ? strokePrimary : strokeSecondary
+        t.decisionTagBg = brandFill.alpha(dark ? 0.28 : 0.10)
+        t.decisionTagFg = ThemeMath.readable(accentText, text: anchor, on: [t.decisionTagBg.over(card), card], ratio: 4.5)
+        t.meBubble = meBubble
+        t.meText = primaryLabel
+        t.meTime = label3
+        t.meBorder = meBorder
+        t.codeFill = dark ? RGBA(hex: 0x0D0D1E) : RGBA(hex: 0xF5F5F8)
+        t.codeFillOnBubble = t.codeFill
+        t.codeText = primaryLabel
+        t.statusWorking = dark ? primaryLabel : accentText
+        t.editor = editor
+        t.elevated = elevated
+        t.sidebar = sidebar
+        t.strokePrimary = strokePrimary
+        t.strokeSecondary = strokeSecondary
+        t.strokeTertiary = strokeTertiary
+        t.composerBorder = dark ? RGBA(hex: 0x8585FF).alpha(0.45) : RGBA(hex: 0x171719).alpha(0.30)
+        t.tabIdle = ThemeMath.readable(label3, text: primaryLabel, on: [sidebar, elevated, card], ratio: 3.0)
+        t.tabSelected = resolveTabSelected(accent: brandInk, label: primaryLabel, idle: t.tabIdle,
+                                           grounds: [sidebar, elevated, card, page], dark: dark)
+        t.composerGlyph = ThemeMath.readable(label3, text: primaryLabel, on: [editor], ratio: 3.0)
+        t.caret = accentText
+        t.red = ThemeMath.readable(dark ? RGBA(hex: 0xFF7373) : RGBA(hex: 0xA22A20), text: anchor, on: grounds, ratio: 4.5)
+        t.orange = ThemeMath.readable(dark ? RGBA(hex: 0xF29938) : RGBA(hex: 0xB85A00), text: anchor, on: grounds, ratio: 4.5)
+        t.green = ThemeMath.readable(dark ? RGBA(hex: 0x00F279) : RGBA(hex: 0x0F6D4A), text: anchor, on: grounds, ratio: 4.5)
         return t
     }
 

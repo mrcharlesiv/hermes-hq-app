@@ -331,6 +331,9 @@ final class SessionStore {
     private(set) var lastUpdated: Date?
     /// Sessions tab badge: unread rows the list shows.
     private(set) var unreadCount = 0
+    @ObservationIgnored var unreadContent: [String: SessionUnreadContent] = [:]
+    @ObservationIgnored var unreadContentReads: Set<String> = []
+    @ObservationIgnored var unreadContentTasks: [String: Task<Void, Never>] = [:]
     private(set) var isRefreshing = false
 
     /// Filter › Show › Background Runs (persisted per account).
@@ -662,6 +665,10 @@ final class SessionStore {
     func stop() {
         AppLog.trace("sessions", "store stop")
         stopped = true
+        for task in unreadContentTasks.values { task.cancel() }
+        unreadContentTasks.removeAll()
+        unreadContentReads.removeAll()
+        unreadContent.removeAll()
         prPollTask?.cancel(); prPollTask = nil
         snoozeWakeTask?.cancel(); snoozeWakeTask = nil
         prGeneration &+= 1
@@ -1280,8 +1287,8 @@ final class SessionStore {
 
     /// [sessions-m9] Either unread source says this listed chat is unread (the row's own rule, §5.6 `anyUnread`).
     func isUnreadNow(_ row: SidebarSessionRow) -> Bool {
-        device.unread.isUnread(row, messaging: false, selected: row.id == selectedSessionId, running: isRunning(row),
-                               onScreen: row.id == seenSessionId)
+        contentUnread(row, candidate: device.unread.isUnread(row, messaging: false, selected: row.id == selectedSessionId,
+                                                            running: isRunning(row), onScreen: row.id == seenSessionId))
     }
 
     // MARK: - Pipeline
@@ -2373,9 +2380,9 @@ final class SessionStore {
         var summary = SessionSummary(id: row.id, profile: row.profile, title: shown.title, preview: shown.preview,
                                      lastActive: row.recency > 0 ? Date(timeIntervalSince1970: row.recency) : nil,
                                      source: row.source,
-                                     unread: device.unread.isUnread(row, messaging: messaging, selected: selected,
-                                                                    running: busy,
-                                                                    onScreen: row.id == seenSessionId),
+                                     unread: contentUnread(row, candidate: device.unread.isUnread(row, messaging: messaging, selected: selected,
+                                                                                                 running: busy,
+                                                                                                 onScreen: row.id == seenSessionId)),
                                      isRunning: busy)
         // [sessions-m9] Sort By, Row Detail, the status and the pending line (docs/spec/3x-sessions.md §3.1, §3.3, §9).
         summary.startedAt = (row.startedAt ?? 0) > 0 ? Date(timeIntervalSince1970: row.startedAt ?? 0) : nil

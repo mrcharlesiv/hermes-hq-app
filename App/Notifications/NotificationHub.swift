@@ -220,7 +220,8 @@ import UIKit
     // MARK: Local alerts
 
     /// A frame's event from the gateway socket for a chat the directory knows (`runtime`): a finished or failed reply.
-    func observeTurnEnd(runtime: String, seq: Int?, failed: Bool, text: String, entry: Entry?) {
+    func observeTurnEnd(runtime: String, seq: Int?, failed: Bool, text: String, entry: Entry?, countsAsUnread: Bool = true) {
+        guard failed || countsAsUnread else { return }
         let kind = failed ? "turnError" : "message.complete"
         let key = "\(runtime):\(seq.map(String.init) ?? String(text.hashValue)):\(kind)"
         guard remember(key) else { return }

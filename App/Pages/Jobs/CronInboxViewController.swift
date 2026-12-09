@@ -7,7 +7,7 @@ import UIKit
 final class CronInboxViewController: UIHostingController<CronInboxView> {
     init(store: CronInboxStore, profile: String?, onOpen: @escaping (CronInboxItem) -> Void) {
         super.init(rootView: CronInboxView(store: store, profile: profile, onOpen: onOpen))
-        title = "Inbox"
+        title = String(localized: "Inbox")
         navigationItem.largeTitleDisplayMode = .never
     }
 

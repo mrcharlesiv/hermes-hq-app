@@ -818,7 +818,7 @@ final class TileMaker {
         }
         alert.addAction(open)
         if let retry, let tiles = page as? ArtifactsViewController {
-            alert.addAction(UIAlertAction(title: "Try Again", style: .default) { [weak tiles] _ in
+            alert.addAction(UIAlertAction(title: String(localized: "Try Again"), style: .default) { [weak tiles] _ in
                 if let tiles { retry(tiles) }
             })
         }

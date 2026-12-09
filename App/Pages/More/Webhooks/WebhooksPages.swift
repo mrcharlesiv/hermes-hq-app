@@ -226,7 +226,7 @@ enum WebhooksPages {
         let model = WebhooksModel(context: context)
         let page = MorePageController(title: "Webhooks", identifier: "webhooks.page", WebhooksListView(model: model))
         model.host = page
-        let search = MessagingPageSearch(page: "webhooks", placeholder: "Search") { [weak model] in model?.query = $0 }
+        let search = MessagingPageSearch(page: "webhooks", placeholder: String(localized: "Search")) { [weak model] in model?.query = $0 }
         let capsule = PageBarCapsule(host: page, configuration: .init(
             page: "webhooks", search: search.controller,
             compose: .action({ [weak model] in if let model { newWebhook(model) } }),

@@ -7,7 +7,7 @@ import UIKit
 enum TaskLogbookSheet {
     static func make(store: TasksStore, bots: [Bot], onOpen: @escaping (String) -> Void) -> UIViewController {
         let host = UIHostingController(rootView: HQScaledRoot(TaskLogbookView(store: store, bots: bots, onOpen: onOpen)))
-        let nav = ChatSheet.wrap(host, title: "Completed Logbook", detents: [.large()])
+        let nav = ChatSheet.wrap(host, title: String(localized: "Completed Logbook"), detents: [.large()])
         nav.sheetPresentationController?.selectedDetentIdentifier = .large
         return nav
     }

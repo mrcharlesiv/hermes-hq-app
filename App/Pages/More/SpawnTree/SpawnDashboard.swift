@@ -88,10 +88,10 @@ struct SpawnDashboard: View {
             .flatMap { SpawnTree.duration(model.now - $0) }
         let failed = count(.failed)
         return HStack(spacing: dp(16)) {
-            MacDashTile(title: "Running", value: "\(count(.running))", note: longest.map { "longest \($0)" } ?? "working now")
+            MacDashTile(title: String(localized: "Running"), value: "\(count(.running))", note: longest.map { "longest \($0)" } ?? "working now")
             MacDashTile(title: "Queued", value: "\(count(.queued))", note: "waiting to start")
-            MacDashTile(title: "Done", value: "\(count(.done))", note: "finished, still listed")
-            MacDashTile(title: "Failed", value: "\(failed)", note: failed > 0 ? "stopped with an error" : "none",
+            MacDashTile(title: String(localized: "Done"), value: "\(count(.done))", note: "finished, still listed")
+            MacDashTile(title: String(localized: "Failed"), value: "\(failed)", note: failed > 0 ? "stopped with an error" : "none",
                         noteColor: failed > 0 ? .hqRed : .hqLabel2)
         }
     }

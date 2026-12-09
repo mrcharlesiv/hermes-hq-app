@@ -170,17 +170,17 @@ extension MoreViewController: KeySearchable {}
         // [Mac AAA 2026-11-16] Three groups with a line between, as a Mac app's File menu has (New…, Close…, then what
         // acts on the chat itself): the seven items ran as one block. Same items, same order, same keys.
         [UIMenu(title: "", options: .displayInline, children: [
-            command("New Chat", newChat, "n", .command), command("New Chat Here", newChatHere, "n", [.command, .alternate]),
-            command("New Chat With…", newChatWith, "n", [.command, .shift])]),
+            command(String(localized: "New Chat"), newChat, "n", .command), command(String(localized: "New Chat Here"), newChatHere, "n", [.command, .alternate]),
+            command(String(localized: "New Chat With…"), newChatWith, "n", [.command, .shift])]),
          UIMenu(title: "", options: .displayInline, children: [
-            command("Close Chat", closeChat, "w", .command), command("Close Window", closeWindow, "w", [.command, .shift])]),
+            command(String(localized: "Close Chat"), closeChat, "w", .command), command(String(localized: "Close Window"), closeWindow, "w", [.command, .shift])]),
          // [Mac AAA 2026-11-17] Owner's call Q9 ("one go-to"): Delete Chat… (⌘⌫) is the Chat menu's alone now
          // (`deleteItem`); File keeps Archive.
-         UIMenu(title: "", options: .displayInline, children: [command("Archive Chat", archiveChat, "a", [.command, .control])])]
+         UIMenu(title: "", options: .displayInline, children: [command(String(localized: "Archive Chat"), archiveChat, "a", [.command, .control])])]
         #else
-        [command("New Chat", newChat, "n", .command), command("New Chat Here", newChatHere, "n", [.command, .alternate]),
-         command("New Chat With…", newChatWith, "n", [.command, .shift]),
-         command("Close Chat", closeChat, "w", .command), command("Archive Chat", archiveChat, UIKeyCommand.inputDelete, .command)]
+        [command(String(localized: "New Chat"), newChat, "n", .command), command(String(localized: "New Chat Here"), newChatHere, "n", [.command, .alternate]),
+         command(String(localized: "New Chat With…"), newChatWith, "n", [.command, .shift]),
+         command(String(localized: "Close Chat"), closeChat, "w", .command), command(String(localized: "Archive Chat"), archiveChat, UIKeyCommand.inputDelete, .command)]
         #endif
     }
 
@@ -188,7 +188,7 @@ extension MoreViewController: KeySearchable {}
         #if targetEnvironment(macCatalyst)
         // [mac] Stress test 2026-10-28 #15: every Mac app's Find Next / Find Previous step through the chat's matches
         // as the Find bar's ↓ and ↑ do.
-        let steps = [command("Find Next", findNext, "g", .command), command("Find Previous", findPrevious, "g", [.command, .shift])]
+        let steps = [command(String(localized: "Find Next"), findNext, "g", .command), command(String(localized: "Find Previous"), findPrevious, "g", [.command, .shift])]
         #else
         let steps: [UIKeyCommand] = []
         #endif
@@ -197,27 +197,27 @@ extension MoreViewController: KeySearchable {}
         // Chat menu (`chatItems`), not Edit.
         // [Mac AAA 2026-11-16] "Find…" as in Safari, Mail and Notes (it opens a bar to type in), and the in-page Find
         // steps apart from the two searches of the whole app by a line.
-        return [UIMenu(title: "", options: .displayInline, children: [command("Find…", find, "f", .command)] + steps),
+        return [UIMenu(title: "", options: .displayInline, children: [command(String(localized: "Find…"), find, "f", .command)] + steps),
                 UIMenu(title: "", options: .displayInline, children: [
-                    command("Search Sessions", searchSessions, "f", [.command, .shift]),
-                    command("Open Quickly…", openQuickly, "k", .command),
+                    command(String(localized: "Search Sessions"), searchSessions, "f", [.command, .shift]),
+                    command(String(localized: "Open Quickly…"), openQuickly, "k", .command),
                     command(IntentsText.quickActions + "…", quickActions, "k", [.command, .shift])])]
         #else
-        return [command("Find", find, "f", .command)] + steps + [
-         command("Search Sessions", searchSessions, "f", [.command, .shift]),
-         command("Open Quickly…", openQuickly, "k", .command),
+        return [command(String(localized: "Find"), find, "f", .command)] + steps + [
+         command(String(localized: "Search Sessions"), searchSessions, "f", [.command, .shift]),
+         command(String(localized: "Open Quickly…"), openQuickly, "k", .command),
          command(IntentsText.quickActions + "…", quickActions, "k", [.command, .shift])] + chatItems()
         #endif
     }
 
     /// The message field's keys: in Edit on the iPad, at the top of the Chat menu on the Mac (`ChatMenuBar.menu`).
     static func chatItems() -> [UIKeyCommand] {
-        var items = [command("Go to Message Field", messageField, "l", .command),
-                     command("Send", send, "\r", .command),
+        var items = [command(String(localized: "Go to Message Field"), messageField, "l", .command),
+                     command(String(localized: "Send"), send, "\r", .command),
                      // [transcript] The web's menu key: the newest message's hold menu as a list.
-                     command("Message Actions", messageActions, "\r", .control)]
+                     command(String(localized: "Message Actions"), messageActions, "\r", .control)]
         #if targetEnvironment(macCatalyst)
-        items.insert(command("Expand Message Field", expandComposer, "e", [.command, .control]), at: 1)
+        items.insert(command(String(localized: "Expand Message Field"), expandComposer, "e", [.command, .control]), at: 1)
         // [Mac AAA 2026-11-17] Owner's call Q7: Stop Reply (Escape) acts on the chat: beside Send at the top of the Chat
         // menu, no longer in View. Same key; still named for Escape's step now (`escapeTitle`).
         items.insert(stopItem(), at: 3)
@@ -229,9 +229,9 @@ extension MoreViewController: KeySearchable {}
     static func stopItem() -> UIKeyCommand {
         #if targetEnvironment(macCatalyst)
         // [mac-audit K] Owner 2026-11-02: "Stop or Close" named nothing; the item says what Escape does now (`escapeTitle`).
-        let stop = command("Stop Reply", escape, UIKeyCommand.inputEscape, [])
+        let stop = command(String(localized: "Stop Reply"), escape, UIKeyCommand.inputEscape, [])
         #else
-        let stop = command("Stop or Close", escape, UIKeyCommand.inputEscape, [])
+        let stop = command(String(localized: "Stop or Close"), escape, UIKeyCommand.inputEscape, [])
         #endif
         stop.repeatBehavior = .nonRepeatable   // a held key takes one step of the ladder, not a run of them
         return stop
@@ -240,7 +240,7 @@ extension MoreViewController: KeySearchable {}
     #if targetEnvironment(macCatalyst)
     /// [Mac AAA 2026-11-17] Owner's call Q9: the Chat menu's Delete Chat… with File's old key, ⌘⌫ (it asks first,
     /// `hqDeleteChat`), the one place it is listed.
-    static func deleteItem() -> UIKeyCommand { command("Delete Chat…", deleteChat, UIKeyCommand.inputDelete, .command) }
+    static func deleteItem() -> UIKeyCommand { command(String(localized: "Delete Chat…"), deleteChat, UIKeyCommand.inputDelete, .command) }
     #endif
 
     static func viewItems() -> [UIMenuElement] {
@@ -248,40 +248,40 @@ extension MoreViewController: KeySearchable {}
         // One chat per press: a held key (or a press a busy device reads as held) must not run through the list,
         // opening and fetching a chat on every repeat (repair after stress round 1: one press moved two rows).
         let walk: [UIKeyCommand] = [
-            command("Next Chat", nextChat, UIKeyCommand.inputDownArrow, .command),
-            command("Previous Chat", previousChat, UIKeyCommand.inputUpArrow, .command),
+            command(String(localized: "Next Chat"), nextChat, UIKeyCommand.inputDownArrow, .command),
+            command(String(localized: "Previous Chat"), previousChat, UIKeyCommand.inputUpArrow, .command),
         ]
         walk.forEach { $0.repeatBehavior = .nonRepeatable }
         // ⌘[ goes back a page, as in the Finder, Safari and System Settings: Escape's last step, named in the menu.
-        let back = command("Back", back, "[", .command)
+        let back = command(String(localized: "Back"), back, "[", .command)
         back.repeatBehavior = .nonRepeatable
         let others = (0..<otherPlaceSlots).map { slot in
             UICommand(title: "Tab \(slot + 10)", action: selectTab, propertyList: otherPlaceBase + slot)
         }
         var menus = [UIMenu(title: "", options: .displayInline, children: tabs + others),
                      UIMenu(title: "", options: .displayInline, children: walk + [back]),
-                     UIMenu(title: "", options: .displayInline, children: [command("Refresh", refresh, "r", .command)])]
+                     UIMenu(title: "", options: .displayInline, children: [command(String(localized: "Refresh"), refresh, "r", .command)])]
         #if targetEnvironment(macCatalyst)
         // [mac] Mail's Hide Sidebar: folds the tabs down the left edge to their icons (MacSidebar).
         // [Mac AAA 2026-11-17] Owner's call Q8: Show/Hide Inspector (⌘I) under it, where Mac apps keep the inspector
         // (Pages, Keynote, Xcode); it left the Chat menu. Same key, same action and naming (`validateChat`).
         menus.insert(UIMenu(title: "", options: .displayInline, children: [
-            command("Hide Sidebar", toggleSidebar, "s", [.control, .command]),
-            command("Hide List", toggleList, "l", [.shift, .command]),
-            UICommand(title: "Hide Tasks Sidebar", action: toggleTasksSidebar),   // on while Tasks is the place on show
+            command(String(localized: "Hide Sidebar"), toggleSidebar, "s", [.control, .command]),
+            command(String(localized: "Hide List"), toggleList, "l", [.shift, .command]),
+            UICommand(title: String(localized: "Hide Tasks Sidebar"), action: toggleTasksSidebar),   // on while Tasks is the place on show
             ChatMenuBar.inspectorItem(),
         ]), at: 0)
         // [mac] Mail's and Safari's text size items: the Desktop Look's UI Scale (MacWindow.changeTextSize).
         menus.append(UIMenu(title: "", options: .displayInline, children: [
-            command("Make Text Bigger", textBigger, "+", .command),
-            command("Actual Size", textNormal, "0", .command),
-            command("Make Text Smaller", textSmaller, "-", .command),
+            command(String(localized: "Make Text Bigger"), textBigger, "+", .command),
+            command(String(localized: "Actual Size"), textNormal, "0", .command),
+            command(String(localized: "Make Text Smaller"), textSmaller, "-", .command),
         ]))
         #else
-        menus[menus.count - 1] = UIMenu(title: "", options: .displayInline, children: [command("Refresh", refresh, "r", .command), stopItem()])
+        menus[menus.count - 1] = UIMenu(title: "", options: .displayInline, children: [command(String(localized: "Refresh"), refresh, "r", .command), stopItem()])
         // [ipad-polish] Mail's and Notes' sidebar key on the iPad: the list beside the chat goes away and comes back
         // (`RootSplitController.setListHidden`).
-        menus.insert(UIMenu(title: "", options: .displayInline, children: [command("Hide List", toggleList, "s", [.control, .command])]), at: 0)
+        menus.insert(UIMenu(title: "", options: .displayInline, children: [command(String(localized: "Hide List"), toggleList, "s", [.control, .command])]), at: 0)
         #endif
         return menus
     }

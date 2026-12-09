@@ -241,7 +241,7 @@ final class JobModelPickerViewController: JobPickerController {
 
     init(model: JobEditorModel) {
         self.model = model
-        super.init(title: "Model", root: AnyView(EmptyView()))
+        super.init(title: String(localized: "Model"), root: AnyView(EmptyView()))
         rootView = HQScaledRoot(AnyView(JobModelPickerView(model: model, query: query) { [weak self] in self?.picked() }))
     }
 
@@ -264,7 +264,7 @@ final class JobModelPickerViewController: JobPickerController {
 
 final class JobBlueprintPickerViewController: JobPickerController {
     init(model: JobEditorModel) {
-        super.init(title: "Blueprints", root: AnyView(EmptyView()))
+        super.init(title: String(localized: "Blueprints"), root: AnyView(EmptyView()))
         rootView = HQScaledRoot(AnyView(JobBlueprintPickerView(model: model, query: query) { [weak self] in self?.picked() }))
     }
 
@@ -339,7 +339,7 @@ struct JobModelPickerView: View {
         List {
             if words.isEmpty {
                 Section {
-                    JobCheckRow(title: "Default (global model)", checked: model.form.model == nil, identifier: "job.editor.model.default") { choose(nil) }
+                    JobCheckRow(title: String(localized: "Default (global model)"), checked: model.form.model == nil, identifier: "job.editor.model.default") { choose(nil) }
                 } footer: { HQSectionFooter {
                     Text("Uses whatever model this bot is set to.")
                 } }
@@ -394,7 +394,7 @@ struct JobBlueprintPickerView: View {
         List {
             if words.isEmpty {
                 Section {
-                    JobCheckRow(title: "Write Your Own", checked: model.form.blueprintKey == nil,
+                    JobCheckRow(title: String(localized: "Write Your Own"), checked: model.form.blueprintKey == nil,
                                 icon: AnyView(JobSymbolTile(symbol: "square.and.pencil", size: 30, tint: .hqTint)),
                                 identifier: "job.editor.start.custom") {
                         model.chooseBlueprint(nil)

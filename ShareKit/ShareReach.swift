@@ -64,15 +64,15 @@ nonisolated enum ShareReach {
     /// What a failed gateway call says. A timeout is a reached but busy gateway; only a host that can't be found or
     /// connected to, or a lost or absent network, gets the Tailscale/VPN advice. The number never goes in the sentence.
     static func failureMessage(domain: String, code: Int) -> String {
-        guard domain == NSURLErrorDomain else { return "Your gateway couldn’t complete that request. Try again." }
+        guard domain == NSURLErrorDomain else { return String(localized: "Your gateway couldn’t complete that request. Try again.") }
         switch code {
-        case -1001: return "Your gateway took too long to answer. It may be busy — try again."
-        case -1003, -1004, -1005, -1009: return "Can’t reach the computer running Hermes. Check that you’re online and that Tailscale or your VPN is on, then try again."
-        case -999: return "The connection changed before your gateway answered. Try again."
-        case -1206 ... -1200: return "This device doesn’t trust your gateway’s HTTPS certificate."
-        case -1022: return "This gateway address needs https://."
-        case -1006, -1018, -1020: return "Can’t reach the computer running Hermes right now. Try again."   // UX study #24
-        default: return "Your gateway couldn’t complete that request. Try again."
+        case -1001: return String(localized: "Your gateway took too long to answer. It may be busy — try again.")
+        case -1003, -1004, -1005, -1009: return String(localized: "Can’t reach the computer running Hermes. Check that you’re online and that Tailscale or your VPN is on, then try again.")
+        case -999: return String(localized: "The connection changed before your gateway answered. Try again.")
+        case -1206 ... -1200: return String(localized: "This device doesn’t trust your gateway’s HTTPS certificate.")
+        case -1022: return String(localized: "This gateway address needs https://.")
+        case -1006, -1018, -1020: return String(localized: "Can’t reach the computer running Hermes right now. Try again.")   // UX study #24
+        default: return String(localized: "Your gateway couldn’t complete that request. Try again.")
         }
     }
 

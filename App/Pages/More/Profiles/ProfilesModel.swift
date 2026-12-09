@@ -421,7 +421,7 @@ enum ProfileRenamePrompt {
                 check(field)
             }, for: .editingChanged)
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(confirm)
         alert.preferredAction = confirm
         if let field = alert.textFields?.first { check(field) }

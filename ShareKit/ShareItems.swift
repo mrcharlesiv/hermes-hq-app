@@ -57,7 +57,7 @@ nonisolated enum ShareItemLoader {
     struct Failure: Error { let name: String }
 
     /// The name an item that could not be read goes by when it has none of its own.
-    static let namelessItem = "an item"
+    static let namelessItem = String(localized: "an item")
 
     /// Reads every provider of `inputs` into `folder` (`tmp/dispatch-share-<UUID>`), each staged file in its own
     /// `<UUID>/` folder. `limit`: the attachment limit; a file over it is measured and named, never copied (and a video

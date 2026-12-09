@@ -17,13 +17,13 @@ nonisolated enum JobFrequency: String, CaseIterable, Sendable, Identifiable {
     /// The picker's word (vendor i18n/en.ts `scheduleOptions`).
     var title: String {
         switch self {
-        case .daily: "Daily"
-        case .weekdays: "Weekdays"
-        case .weekly: "Weekly"
-        case .monthly: "Monthly"
-        case .hourly: "Hourly"
-        case .every15: "Every 15 minutes"
-        case .custom: "Custom"
+        case .daily: String(localized: "Daily")
+        case .weekdays: String(localized: "Weekdays")
+        case .weekly: String(localized: "Weekly")
+        case .monthly: String(localized: "Monthly")
+        case .hourly: String(localized: "Hourly")
+        case .every15: String(localized: "Every 15 minutes")
+        case .custom: String(localized: "Custom")
         }
     }
 
@@ -170,7 +170,7 @@ nonisolated enum JobSchedule {
     /// The sentence under the fields. Empty for Custom (its field has its own preview).
     static func summary(_ frequency: JobFrequency, expr: String, uses24Hour: Bool = false) -> String {
         guard let p = parts(expr) else {
-            return frequency == .every15 ? "Every 15 minutes" : ""
+            return frequency == .every15 ? String(localized: "Every 15 minutes") : ""
         }
         let time: String = {
             guard let hour = Int(p[1]), let minute = Int(p[0]), isInteger(p[0]), isInteger(p[1]),
@@ -178,26 +178,26 @@ nonisolated enum JobSchedule {
             return clock(hour, minute, uses24Hour: uses24Hour)
         }()
         switch frequency {
-        case .daily: return "Every day at \(time)"
-        case .weekdays: return "Weekdays at \(time)"
+        case .daily: return String(localized: "Every day at \(time)")
+        case .weekdays: return String(localized: "Weekdays at \(time)")
         case .weekly:
             guard let days = dayList(p[4]) else { return "Every day \(p[4]) at \(time)" }
-            if days.count == 1 { return "Every \(JobWords.days[days[0]]) at \(time)" }
-            if days.count == 7 { return "Every day at \(time)" }
-            if days == [1, 2, 3, 4, 5] { return "Weekdays at \(time)" }
-            if days == [0, 6] { return "Weekends at \(time)" }
-            return "Every \(dayNames(days)) at \(time)"
-        case .monthly: return "Monthly on day \(p[2]) at \(time)"
+            if days.count == 1 { return String(localized: "Every \(JobWords.displayWeekday(days[0])) at \(time)") }
+            if days.count == 7 { return String(localized: "Every day at \(time)") }
+            if days == [1, 2, 3, 4, 5] { return String(localized: "Weekdays at \(time)") }
+            if days == [0, 6] { return String(localized: "Weekends at \(time)") }
+            return String(localized: "Every \(dayNames(days)) at \(time)")
+        case .monthly: return String(localized: "Monthly on day \(p[2]) at \(time)")
         case .hourly:
-            return p[0] == "0" ? "At the top of every hour" : "Every hour at :" + (p[0].count < 2 ? "0" + p[0] : p[0])
-        case .every15: return "Every 15 minutes"
+            return p[0] == "0" ? String(localized: "At the top of every hour") : "Every hour at :" + (p[0].count < 2 ? "0" + p[0] : p[0])
+        case .every15: return String(localized: "Every 15 minutes")
         case .custom: return ""
         }
     }
 
     /// "Mon, Wed and Fri", Monday first (Sunday last), as people say a week.
     static func dayNames(_ days: [Int]) -> String {
-        let names = days.sorted { ($0 + 6) % 7 < ($1 + 6) % 7 }.map { JobWords.shortDays[$0] }
+        let names = days.sorted { ($0 + 6) % 7 < ($1 + 6) % 7 }.map { JobWords.displayWeekday($0, short: true) }
         guard names.count > 1 else { return names.first ?? "" }
         return names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
     }

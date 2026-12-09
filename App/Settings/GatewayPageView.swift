@@ -245,9 +245,9 @@ final class GatewayPageModel {
             }
             self.refresh()
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         if saved != nil { alert.addAction(UIAlertAction(title: "Remove", style: .destructive) { _ in apply(nil) }) }
-        let save = UIAlertAction(title: "Save", style: .default) { [weak alert] _ in
+        let save = UIAlertAction(title: String(localized: "Save"), style: .default) { [weak alert] _ in
             // Half a token opens nothing: both fields, or it is left as it was.
             guard let access = CloudflareAccess(clientId: alert?.textFields?.first?.text, clientSecret: alert?.textFields?.last?.text) else { return }
             apply(access)
@@ -360,7 +360,7 @@ final class GatewayPageModel {
                 services.signOut()
             }
         })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         if let popover = alert.popoverPresentationController, let view = presenter?.view {
             // From the Sign Out row itself (verify round 3: a fixed point near the view's bottom landed in the tab bar
             // on More's stack, and in empty space in the Bots bar's sheet).

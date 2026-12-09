@@ -48,9 +48,9 @@ final class JobActions {
         if store.readOnlyGateway { refusedNotice(controller); return }
         let copy = runCopy(job)
         let alert = UIAlertController(title: copy.title, message: copy.description, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         let host = Self.resultHost(for: controller)
-        let run = UIAlertAction(title: "Run", style: .default) { [weak self] _ in
+        let run = UIAlertAction(title: String(localized: "Run"), style: .default) { [weak self] _ in
             guard let self else { return }
             Task { await self.performRun(job, host: host) }
         }
@@ -129,11 +129,11 @@ final class JobActions {
                 style: UIAlertController.Style = .actionSheet) {
         if store.readOnlyGateway { refusedNotice(controller); return }
         let title = store.title(job)
-        let sheet = UIAlertController(title: "Delete Job?",
+        let sheet = UIAlertController(title: String(localized: "Delete Job?"),
                                       message: "This will remove “\(title)” permanently. It will stop firing immediately.",
                                       preferredStyle: style)
         let host = Self.resultHost(for: controller)
-        sheet.addAction(UIAlertAction(title: "Delete Job", style: .destructive) { [weak self] _ in
+        sheet.addAction(UIAlertAction(title: String(localized: "Delete Job"), style: .destructive) { [weak self] _ in
             guard let self else { return }
             Task {
                 switch await self.store.delete(job) {
@@ -149,7 +149,7 @@ final class JobActions {
                 }
             }
         })
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         if let popover = sheet.popoverPresentationController {
             popover.sourceView = source ?? controller.view
             popover.sourceRect = sourceRect ?? source?.bounds ?? CGRect(x: controller.view.bounds.midX, y: controller.view.bounds.midY, width: 1, height: 1)
@@ -218,8 +218,8 @@ final class JobActions {
     /// A failed action's alert, from the window's topmost controller (the page that started it may be gone).
     func failure(_ title: String, _ reason: String, host: UIViewController, retry: (() -> Void)?) {
         let alert = UIAlertController(title: title, message: reason, preferredStyle: .alert)
-        if let retry { alert.addAction(UIAlertAction(title: "Try Again", style: .default) { _ in retry() }) }
-        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+        if let retry { alert.addAction(UIAlertAction(title: String(localized: "Try Again"), style: .default) { _ in retry() }) }
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
         Self.topmost(host).present(alert, animated: true)
     }
 
@@ -228,7 +228,7 @@ final class JobActions {
     /// Run Now, Pause/Resume, Edit Job…, then Delete Job in its own section (docs/spec/3x-jobs.md §6.2).
     func menu(_ job: CronJob, from controller: UIViewController, source: @escaping () -> UIView?) -> UIMenu {
         let busy = store.isBusy(job)
-        let run = UIAction(title: "Run Now", image: UIImage(systemName: "bolt"), attributes: busy ? .disabled : []) { [weak self, weak controller] _ in
+        let run = UIAction(title: String(localized: "Run Now"), image: UIImage(systemName: "bolt"), attributes: busy ? .disabled : []) { [weak self, weak controller] _ in
             guard let self, let controller else { return }
             self.runNow(job, from: controller)
         }
@@ -238,12 +238,12 @@ final class JobActions {
             guard let self, let controller else { return }
             self.togglePause(job, from: controller)
         }
-        let edit = UIAction(title: "Edit Job…", image: UIImage(systemName: "pencil"), attributes: busy ? .disabled : []) { [weak self, weak controller] _ in
+        let edit = UIAction(title: String(localized: "Edit Job…"), image: UIImage(systemName: "pencil"), attributes: busy ? .disabled : []) { [weak self, weak controller] _ in
             guard let self, let controller else { return }
             self.edit(self.store.job(key: job.key) ?? job, from: controller)
         }
         let favorite = FavoritesPinAction.jobAction(job, title: store.title(job), from: controller)
-        let delete = UIAction(title: "Delete Job", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self, weak controller] _ in
+        let delete = UIAction(title: String(localized: "Delete Job"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self, weak controller] _ in
             guard let self, let controller else { return }
             self.delete(job, from: controller, source: source())
         }

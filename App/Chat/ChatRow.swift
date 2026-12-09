@@ -1378,7 +1378,7 @@ nonisolated enum ChatRowBuilder {
         let produced = rows.count > before
         let name = input.speakerName
         if let error = m.error, !input.expanded.contains(ChatRowBuilder.dismissedErrorKey(m.id)) {
-            var title = "\(name) couldn’t finish this reply"
+            var title = String(localized: "\(name) couldn’t finish this reply")
             var retry = retryPrompt(forErrorAt: index, input: input) != nil
             var chooseModel = false
             var reason = errorReason(error, retry: retry, bot: name)
@@ -1440,17 +1440,17 @@ nonisolated enum ChatRowBuilder {
             // [updates] Subagents at work, even after the reply has written: what they are, not a card each.
             if helping.count == 1 {
                 let goal = ChatText.trimmed(helping[0].goal)
-                title = "Helper working" + (goal.isEmpty ? "" : ": " + (goal.count > 40 ? String(goal.prefix(39)) + "…" : goal))
+                title = String(localized: "Helper working") + (goal.isEmpty ? "" : ": " + (goal.count > 40 ? String(goal.prefix(39)) + "…" : goal))
             } else {
-                title = "\(helping.count) helpers working"
+                title = String(localized: "\(helping.count) helpers working")
             }
             glyph = .subagent
         } else if working, case .reasoning? = latest {
-            title = "Thinking"
+            title = String(localized: "Thinking")
             glyph = .thinking
         } else if working, let step = steps.last, ToolNowRows.speaksFor(m, input: input) {
             // [toolnow] The thinking row under it names the step that runs; this line doesn't say it twice.
-            title = "Working"
+            title = String(localized: "Working")
             glyph = ChatRunSummary.glyph(forSummary: ChatRunSummary.summarize([step], live: true))
             if steps.count > 1 { meta = "\(steps.count) steps" }
         } else if working, let step = steps.last {
@@ -1802,8 +1802,10 @@ nonisolated enum ChatRowBuilder {
     /// "Today", "Yesterday", "Sep 26" (year added when not this year).
     static func dayName(_ current: Date, now: Date) -> String {
         let cal = Calendar.autoupdatingCurrent
-        if cal.isDate(current, inSameDayAs: now) { return "Today" }
-        if let y = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(current, inSameDayAs: y) { return "Yesterday" }
+        if cal.isDate(current, inSameDayAs: now) { return String(localized: "Today") }
+        if let y = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(current, inSameDayAs: y) {
+            return String(localized: "Yesterday")
+        }
         if cal.component(.year, from: current) == cal.component(.year, from: now) { return dayFormatter.string(from: current) }
         return dayYearFormatter.string(from: current)
     }

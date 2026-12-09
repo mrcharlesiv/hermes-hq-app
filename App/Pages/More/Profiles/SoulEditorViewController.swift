@@ -19,7 +19,7 @@ final class SoulEditorViewController: UIViewController, UITextViewDelegate, Esca
     private let notice = SoulNoticeView()
     private lazy var editBar = NavEditBar(host: self, onCancel: { [weak self] in self?.cancel() }, onSave: { [weak self] in self?.save() })
     private lazy var editItem: UIBarButtonItem = {
-        let item = UIBarButtonItem(title: "Edit", primaryAction: UIAction { [weak self] _ in
+        let item = UIBarButtonItem(title: String(localized: "Edit"), primaryAction: UIAction { [weak self] _ in
             PagesHaptics.selection()
             self?.beginEditing()
         })
@@ -53,7 +53,7 @@ final class SoulEditorViewController: UIViewController, UITextViewDelegate, Esca
         online = context.isOnline
         readOnly = ProfilesAccess.readOnly(context)
         super.init(nibName: nil, bundle: nil)
-        title = "Instructions"
+        title = String(localized: "Instructions")
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -85,7 +85,7 @@ final class SoulEditorViewController: UIViewController, UITextViewDelegate, Esca
         textView.inlinePredictionType = .no
         textView.delegate = self
         textView.accessibilityIdentifier = "soul.text"
-        textView.accessibilityLabel = "Instructions"
+        textView.accessibilityLabel = String(localized: "Instructions")
         textView.isHidden = true
 
         placeholder.text = SoulRules.placeholder
@@ -399,7 +399,7 @@ final class SoulEditorViewController: UIViewController, UITextViewDelegate, Esca
             PagesHaptics.selection()
             self?.adopt(now)
         })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         FailureAlert.topmost(self)?.present(alert, animated: true)
     }
 
@@ -456,7 +456,7 @@ final class SoulNoticeView: UIView {
         reasonLabel.textColor = HQPalette.label
         reasonLabel.numberOfLines = 4
         var config = UIButton.Configuration.hqMacPush(or: .tinted(), capsule: true)   // [mac] Stress test 2026-10-28 #55 (round 6)
-        config.title = "Try Again"
+        config.title = String(localized: "Try Again")
         if !DeviceWord.isMac { config.buttonSize = .small }
         retry.configuration = config
         retry.addAction(UIAction { [weak self] _ in self?.onRetry?() }, for: .primaryActionTriggered)

@@ -255,7 +255,7 @@ struct JobEditorView: View {
 
     /// "Start From" (create): Write Your Own, then every template as a card; See All opens the searchable list.
     @ViewBuilder private var templateCards: some View {
-        JobTemplateCard(title: "Write Your Own", symbol: "square.and.pencil", selected: model.blueprint == nil,
+        JobTemplateCard(title: String(localized: "Write Your Own"), symbol: "square.and.pencil", selected: model.blueprint == nil,
                         identifier: "job.editor.card.custom") { choose(nil) }
             .id("custom")
         ForEach(model.blueprints) { blueprint in
@@ -305,12 +305,12 @@ struct JobEditorView: View {
             // The largest sizes: See All under the title (beside it, it was cut to "See…").
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Start From").jobEditorTop(top == .templates)
+                    Text(String(localized: "Start From")).jobEditorTop(top == .templates)
                     Spacer(minLength: 8)
                     seeAll
                 }
                 VStack(alignment: .leading, spacing: dp(14)) {
-                    Text("Start From").jobEditorTop(top == .templates)
+                    Text(String(localized: "Start From")).jobEditorTop(top == .templates)
                     seeAll
                 }
             }
@@ -355,29 +355,29 @@ struct JobEditorView: View {
                     .padding(.vertical, dp(4))
                     .accessibilityIdentifier("job.editor.script-note")
             } else {
-                TextField("Prompt", text: $model.form.prompt,
+                TextField(String(localized: "Prompt"), text: $model.form.prompt,
                           prompt: Text("What should \(botName) do? For example: summarize my unread Slack threads and email me the top 5.")
                             .foregroundStyle(Self.placeholderInk), axis: .vertical)
                     .lineLimit(4...12)
                     .textInputAutocapitalization(.sentences)
                     .focused($focus, equals: .prompt)
                     .padding(.vertical, dp(6))
-                    .accessibilityLabel("Prompt")
+                    .accessibilityLabel(String(localized: "Prompt"))
                     .accessibilityIdentifier("job.editor.prompt")
             }
             HStack(spacing: dp(12)) {
-                Text("Name").foregroundStyle(Color.hqLabel).accessibilityHidden(true)
-                TextField("Name", text: $model.form.name, prompt: Text(model.suggestedName ?? "Optional").foregroundStyle(Self.placeholderInk))
+                Text(String(localized: "Name")).foregroundStyle(Color.hqLabel).accessibilityHidden(true)
+                TextField(String(localized: "Name"), text: $model.form.name, prompt: Text(model.suggestedName ?? String(localized: "Optional")).foregroundStyle(Self.placeholderInk))
                     .multilineTextAlignment(.trailing)
                     .textInputAutocapitalization(.words)
                     .focused($focus, equals: .name)
                     .submitLabel(.done)
                     .onSubmit { focus = nil }
-                    .accessibilityLabel("Name")
+                    .accessibilityLabel(String(localized: "Name"))
                     .accessibilityIdentifier("job.editor.name")
             }
         } header: { JobHeader {
-            Text(model.scriptOnly ? "Script" : "Prompt").jobEditorTop(top == .prompt)
+            Text(model.scriptOnly ? String(localized: "Script") : String(localized: "Prompt")).jobEditorTop(top == .prompt)
         } } footer: { HQSectionFooter {
             if model.form.name.pgTrim.isEmpty, model.suggestedName != nil {
                 Text("Leave the name blank and it’s named after the prompt.").accessibilityIdentifier("job.editor.name.hint")
@@ -426,7 +426,7 @@ struct JobEditorView: View {
 
     /// The chip's word: the picker's, shorter where a chip would be long.
     private static func chipTitle(_ frequency: JobFrequency) -> String {
-        frequency == .every15 ? "Every 15 Min" : frequency.title
+        frequency == .every15 ? String(localized: "Every 15 Min") : frequency.title
     }
 
     /// Whether the phone keeps the gateway's clock (then "times follow the computer's clock" says nothing).
@@ -523,7 +523,7 @@ struct JobEditorView: View {
                 EmptyView()
             }
             if frequency.isTimed && frequency != .hourly {
-                HQDatePicker("Time", selection: timeBinding)
+                HQDatePicker(String(localized: "Time"), selection: timeBinding)
                     .accessibilityIdentifier("job.editor.time")
             }
             if frequency == .custom {
@@ -603,7 +603,7 @@ struct JobEditorView: View {
             ForEach(groups.places) { deliveryRow($0) }
             if model.targetsState == .loading { loadingRow }
         } header: { JobHeader {
-            Text("Send Results To")
+            Text(String(localized: "Send Results To"))
         } } footer: { HQSectionFooter {
             VStack(alignment: .leading, spacing: dp(4)) {
                 if model.targetsState == .failed {
@@ -612,7 +612,7 @@ struct JobEditorView: View {
                 if let note = JobDelivery.needsHomeNote(groups.needsHome) {
                     Text(note).accessibilityIdentifier("job.editor.deliver.needs-home")
                 }
-                Text("Every result is also kept in the job’s Run History.")
+                Text(String(localized: "Every result is also kept in the job’s Run History."))
             }
         }.jobGlassInk() }
         .jobCard(cardGutter)
@@ -620,9 +620,9 @@ struct JobEditorView: View {
             Section {
                 ForEach(groups.bots) { deliveryRow($0) }
             } header: { JobHeader {
-                Text("Bot Chats")
+                Text(String(localized: "Bot Chats"))
             } } footer: { HQSectionFooter {
-                Text("The bot gets each result in its chat and can act on it.")
+                Text(String(localized: "The bot gets each result in its chat and can act on it."))
             }.jobGlassInk() }
             .jobCard(cardGutter)
         }
@@ -632,7 +632,7 @@ struct JobEditorView: View {
     @ViewBuilder private var placesFailed: some View {
         if DeviceWord.isMac {
             HStack(spacing: dp(6)) {
-                Text("Couldn’t load the other places.")
+                Text(String(localized: "Couldn’t load the other places."))
                 Button("Try Again") { Task { await model.reloadTargets() } }.buttonStyle(.borderless)
             }
         } else {
@@ -697,7 +697,7 @@ struct JobEditorView: View {
             if optional {
                 Spacer(minLength: 8)
                 // On the glass in full ink, regular against the semibold title (label 3 read under 2:1 over the blur).
-                Text("Optional").textCase(nil).hqWeight(.regular)
+                Text(String(localized: "Optional")).textCase(nil).hqWeight(.regular)
                     .foregroundStyle(onGlass ? Color(uiColor: HQPalette.glassInk2) : Color.hqLabel3)
             }
         }
@@ -767,7 +767,7 @@ struct JobEditorView: View {
             } else if control == .deliver {
                 VStack(alignment: .leading, spacing: dp(4)) {
                     if let note = JobDelivery.needsHomeNote(JobDelivery.groups(model.slotDeliveryRows(value)).needsHome) { Text(note) }
-                    Text("Every result is also kept in the job’s Run History.")
+                    Text(String(localized: "Every result is also kept in the job’s Run History."))
                 }
             } else if let help = JobBlueprints.fieldHelp(field) {
                 Text(help)

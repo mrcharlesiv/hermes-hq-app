@@ -38,8 +38,8 @@ struct StartView: View {
                                    id: "onboarding.start." + cloudCopy.id, action: cloud)
                 }
                 if let openClaw {
-                    GuideChoiceRow(symbol: "bolt.horizontal.circle", title: "On OpenClaw",
-                                   text: "Scan a QR code or paste a setup code.",
+                    GuideChoiceRow(symbol: "bolt.horizontal.circle", title: String(localized: "On OpenClaw"),
+                                   text: String(localized: "Scan a QR code or paste a setup code."),
                                    id: "onboarding.start.openclaw", action: openClaw)
                 }
                 if ssh {

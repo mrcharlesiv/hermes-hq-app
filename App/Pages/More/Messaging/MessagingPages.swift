@@ -38,7 +38,7 @@ enum MessagingPages {
         let model = MessagingModel(context: context)
         let page = MorePageController(title: "Messaging", identifier: "messaging.page", MessagingListView(model: model))
         model.host = page
-        let search = MessagingPageSearch(page: "messaging", placeholder: "Search") { [weak model] in model?.query = $0 }
+        let search = MessagingPageSearch(page: "messaging", placeholder: String(localized: "Search")) { [weak model] in model?.query = $0 }
         let capsule = PageBarCapsule(host: page, configuration: .init(page: "messaging", search: search.controller))
         capsule.install()
         search.capsule = capsule

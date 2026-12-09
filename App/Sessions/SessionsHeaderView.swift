@@ -375,7 +375,7 @@ struct SessionsHeaderView: View {
     private func macBotScopeButton(compact: Bool) -> some View {
         let dark = colorScheme == .dark
         let pickedName = model.picked.flatMap { id in model.bots.first { $0.id == id }?.name }
-        let title = pickedName ?? (compact ? "Bots" : "All Bots")
+        let title = pickedName ?? (compact ? "Bots" : String(localized: "All Bots"))
         let side = HQFont.scaled(14)
         return HStack(spacing: dp(4)) {
             if let id = model.picked, let face = model.face(id, side, dark, displayScale) {
@@ -402,7 +402,7 @@ struct SessionsHeaderView: View {
         .fixedSize()
         .accessibilityHidden(true)
         .overlay {
-            SessionsScopeMenuButton(model: model, title: pickedName ?? "All Bots", botsOnly: true) { scopeHover = $0 }
+            SessionsScopeMenuButton(model: model, title: pickedName ?? String(localized: "All Bots"), botsOnly: true) { scopeHover = $0 }
         }
     }
 
@@ -670,7 +670,7 @@ struct SessionsHeaderView: View {
     private var iosBotScopeDropdown: some View {
         let _ = BotFaces.shared.version
         let pickedBot = model.picked.flatMap { id in model.bots.first { $0.id == id } }
-        let title = pickedBot?.name ?? "All Bots"
+        let title = pickedBot?.name ?? String(localized: "All Bots")
         let oc = model.ocPills
         let height = oc ? HQFont.scaled(34) : SessionPill<EmptyView>.height   // [openclaw-look] chats.html `.pill`: 34 pt
         let side = SessionPill<EmptyView>.faceSize
@@ -803,7 +803,7 @@ struct SessionsHeaderView: View {
 
     private func botRail(underTopRow: Bool) -> some View {
         BotPillRail(bots: model.bots, picked: model.picked, allPicked: model.picked == nil && model.status == nil,
-                    identifier: "sessions.chip", allCaption: "All", allName: "All Bots",
+                    identifier: "sessions.chip", allCaption: "All", allName: String(localized: "All Bots"),
                     topPadding: underTopRow ? 0 : nil, leading: nil,
                     showsAll: true, onPick: model.onPick, onPickAll: model.onPickAll) {
             EmptyView()
@@ -814,7 +814,7 @@ struct SessionsHeaderView: View {
     private func projectRail(underTopRow: Bool) -> some View {
         BotPillRail(bots: [], picked: model.pickedProjectId,
                     allPicked: model.pickedProjects.isEmpty && model.status == nil && !model.botPicked,
-                    identifier: "sessions.chip", label: "Projects", allCaption: "All", allName: "All Projects",
+                    identifier: "sessions.chip", label: "Projects", allCaption: "All", allName: String(localized: "All Projects"),
                     topPadding: underTopRow ? 0 : nil, leading: nil,
                     showsAll: true, scroll: pillScroll, onPick: { _ in },
                     onPickAll: model.onPickAll) {
@@ -831,7 +831,7 @@ struct SessionsHeaderView: View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: gap) {   // [mac] Stress test 2026-10-28 round 8: closes on a clamped rail
-                    SessionChip(caption: "All", name: "All Bots", picked: model.picked == nil, identifier: Self.allId) {
+                    SessionChip(caption: "All", name: String(localized: "All Bots"), picked: model.picked == nil, identifier: Self.allId) {
                         model.onPick(nil)
                     } face: {
                         Image(systemName: "square.stack.3d.up")
@@ -1581,10 +1581,10 @@ extension SessionsHeaderModel {
     /// [mac-scope-button] The button's words: the picked project or bot, else every one. [bot-home] Home's page (opened
     /// from its row; Home has no pill and no row in the menu) says Home: it read "All Projects" over one bot's chats.
     nonisolated static func scopeTitle(projects: Bool, pickedProjects: Set<String>, labels: [(key: String, label: String)], bot: String?) -> String {
-        guard projects else { return bot ?? "All Bots" }
-        guard pickedProjects.count == 1, let key = pickedProjects.first else { return "All Projects" }
+        guard projects else { return bot ?? String(localized: "All Bots") }
+        guard pickedProjects.count == 1, let key = pickedProjects.first else { return String(localized: "All Projects") }
         if key == SessionProjects.homeKey { return SessionProjects.homeLabel }
-        return labels.first { $0.key == key }?.label ?? "All Projects"
+        return labels.first { $0.key == key }?.label ?? String(localized: "All Projects")
     }
 
     /// The menu's rows: All, then each bot with its face and counts (or each project with its folder and states, the
@@ -1592,7 +1592,7 @@ extension SessionsHeaderModel {
     func scopeMenuElements(dark: Bool, scale: CGFloat) -> [UIMenuElement] {
         if pills == .projects {
             let one = pickedProjects.count == 1 ? pickedProjects.first : nil
-            let all = UIAction(title: "All Projects", image: UIImage(systemName: "square.stack"), state: one == nil ? .on : .off) { [weak self] _ in self?.onPickProject(nil) }
+            let all = UIAction(title: String(localized: "All Projects"), image: UIImage(systemName: "square.stack"), state: one == nil ? .on : .off) { [weak self] _ in self?.onPickProject(nil) }
             func row(_ project: SessionProjectPill) -> UIAction {
                 let action = UIAction(title: project.label, image: UIImage(systemName: "folder"),
                                       state: one == project.key ? .on : .off) { [weak self] _ in self?.onPickProject(project.key) }
@@ -1614,7 +1614,7 @@ extension SessionsHeaderModel {
     /// Always builds the bots scope menu (used by iPhone Chats & Projects `[All Bots ⌄]` and Mac Queue `[All Bots ⌄]`),
     /// sorted by urgency (`Needs You -> Working -> New -> Quiet`) so active bots surface at the top.
     func botMenuElements(dark: Bool, scale: CGFloat) -> [UIMenuElement] {
-        let all = UIAction(title: "All Bots", image: UIImage(systemName: "person.2"), state: picked == nil ? .on : .off) { [weak self] _ in
+        let all = UIAction(title: String(localized: "All Bots"), image: UIImage(systemName: "person.2"), state: picked == nil ? .on : .off) { [weak self] _ in
             self?.onPick(nil)
         }
         var total: [SessionStatusChip: Int] = [:]

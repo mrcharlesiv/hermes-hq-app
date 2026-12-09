@@ -21,7 +21,7 @@ import UIKit
 
         // [activity] → settings: Settings › Chat › Tool Calls (Tool Call Style, After Reply).
         SettingsHooks.toolCallsScreen = { ToolCallSettings.makeScreen() }
-        SettingsHooks.toolCallsTitle = "Tool Calls"
+        SettingsHooks.toolCallsTitle = String(localized: "Tool Calls")
         SettingsHooks.toolCallsSummary = { ToolCallSettings.summary }
 
         // [pages] → settings: the Kanban Tab picker (Appearance › Tabs) shows once the gateway answered and has the Kanban API.
@@ -32,7 +32,7 @@ import UIKit
         // [settings] → pages: the gateway card and Settings share the top card on More (on the Mac, MoreViewController
         // filters out Settings since it has its own window).
         func makeSettingsRow(_ model: AppModel) -> MoreRow {
-            var row = MoreRow(id: "settings", title: "Settings", symbol: "gearshape.fill", image: nil,
+            var row = MoreRow(id: "settings", title: String(localized: "Settings"), symbol: "gearshape.fill", image: nil,
                               tile: UIColor(red: 0x8E / 255, green: 0x8E / 255, blue: 0x93 / 255, alpha: 1)) { [weak model] in
                 guard let model else { return nil }
                 #if targetEnvironment(macCatalyst)
@@ -56,7 +56,7 @@ import UIKit
             guard let model = M2Wiring.model else { return [] }
             let settings = makeSettingsRow(model)
             guard model.account != nil else { return [settings] }
-            let gateway = MoreRow(id: "gateway", title: "Gateway", symbol: nil, image: nil, tile: .clear, make: { [weak model] in
+            let gateway = MoreRow(id: "gateway", title: String(localized: "Gateway"), symbol: nil, image: nil, tile: .clear, make: { [weak model] in
                 guard let model else { return nil }
                 return GatewayPageController(services: model, router: SettingsRouter(services: model, navigation: nil))
             }, card: { [weak model] in
@@ -67,29 +67,29 @@ import UIKit
             return [gateway, settings]
         })
         // OpenClaw-native Workspace rows (Workboard, Dashboards, Terminal/Browser/Desktop, Systems & Worktrees, Ask OpenClaw).
-        PagesTabs.appendMoreRows(key: "openclaw.workspace", section: "workspace", header: "Workspace", order: 20) {
+        PagesTabs.appendMoreRows(key: "openclaw.workspace", section: "workspace", header: String(localized: "Workspace"), order: 20) {
             guard let model = M2Wiring.model, let account = model.account, account.isOpenClaw, model.gateway != nil else { return [] }
-            let workboard = MoreRow(id: "openclaw-workboard", title: "Workboard", symbol: "rectangle.split.3x1.fill", image: nil,
+            let workboard = MoreRow(id: "openclaw-workboard", title: String(localized: "Workboard"), symbol: "rectangle.split.3x1.fill", image: nil,
                                     tile: UIColor(red: 1, green: 0x9F / 255, blue: 0x0A / 255, alpha: 1)) { [weak model] in
                 guard let model, let client = model.gateway, let account = model.account else { return nil }
                 return OpenClawWorkboardScreen.make(client: client, account: account, bots: model.bots)
             }
-            let dashboards = MoreRow(id: "openclaw-dashboards", title: "Dashboards", symbol: "rectangle.3.group.fill", image: nil,
+            let dashboards = MoreRow(id: "openclaw-dashboards", title: String(localized: "Dashboards"), symbol: "rectangle.3.group.fill", image: nil,
                                      tile: UIColor(red: 0xFF / 255, green: 0x6B / 255, blue: 0x35 / 255, alpha: 1)) { [weak model] in
                 guard let model, let client = model.gateway, let account = model.account else { return nil }
                 return OpenClawDashboardsScreen.make(client: client, account: account)
             }
-            let live = MoreRow(id: "openclaw-live", title: "Terminal, Browser & Desktop", symbol: "apple.terminal.fill", image: nil,
+            let live = MoreRow(id: "openclaw-live", title: String(localized: "Terminal, Browser & Desktop"), symbol: "apple.terminal.fill", image: nil,
                                tile: UIColor(red: 0x48 / 255, green: 0x48 / 255, blue: 0x4A / 255, alpha: 1)) { [weak model] in
                 guard let model, let client = model.gateway, let account = model.account else { return nil }
                 return OpenClawLiveWorkspaceScreen.make(client: client, account: account)
             }
-            let systems = MoreRow(id: "openclaw-systems", title: "Systems & Worktrees", symbol: "server.rack", image: nil,
+            let systems = MoreRow(id: "openclaw-systems", title: String(localized: "Systems & Worktrees"), symbol: "server.rack", image: nil,
                                   tile: UIColor(red: 0x0A / 255, green: 0x84 / 255, blue: 1, alpha: 1)) { [weak model] in
                 guard let model, let client = model.gateway, let account = model.account else { return nil }
                 return OpenClawSystemsWorktreesScreen.make(client: client, account: account)
             }
-            let custodian = MoreRow(id: "openclaw-custodian", title: "Ask OpenClaw", symbol: "wand.and.stars", image: nil,
+            let custodian = MoreRow(id: "openclaw-custodian", title: String(localized: "Ask OpenClaw"), symbol: "wand.and.stars", image: nil,
                                     tile: UIColor(red: 0xAF / 255, green: 0x52 / 255, blue: 0xDE / 255, alpha: 1)) { [weak model] in
                 guard let model, let client = model.gateway, let account = model.account else { return nil }
                 return OpenClawCustodianScreen.make(client: client, account: account)
@@ -98,19 +98,19 @@ import UIKit
         }
 
         // OpenClaw-native Insights rows (Dreaming, Activity, Memory & Wiki, Meetings & Logbook).
-        PagesTabs.appendMoreRows(key: "openclaw.insights", section: "insights", header: "Insights", order: 25) {
+        PagesTabs.appendMoreRows(key: "openclaw.insights", section: "insights", header: String(localized: "Insights"), order: 25) {
             guard let model = M2Wiring.model, let account = model.account, account.isOpenClaw, model.gateway != nil else { return [] }
-            let dreaming = MoreRow(id: "openclaw-dreaming", title: "Dreaming", symbol: "moon.stars.fill", image: nil,
+            let dreaming = MoreRow(id: "openclaw-dreaming", title: String(localized: "Dreaming"), symbol: "moon.stars.fill", image: nil,
                                    tile: UIColor(red: 0x5E / 255, green: 0x5C / 255, blue: 0xE6 / 255, alpha: 1)) { [weak model] in
                 guard let model, let client = model.gateway, let account = model.account else { return nil }
                 return OpenClawDreamingScreen.make(client: client, account: account, bots: model.bots)
             }
-            let activity = MoreRow(id: "openclaw-activity", title: "Activity", symbol: "waveform.path.ecg", image: nil,
+            let activity = MoreRow(id: "openclaw-activity", title: String(localized: "Activity"), symbol: "waveform.path.ecg", image: nil,
                                    tile: UIColor(red: 0x34 / 255, green: 0xC7 / 255, blue: 0x59 / 255, alpha: 1)) { [weak model] in
                 guard let model, let client = model.gateway, let account = model.account else { return nil }
                 return OpenClawActivityScreen.make(client: client, account: account)
             }
-            let memory = MoreRow(id: "openclaw-memory", title: "Memory & Wiki", symbol: "brain.head.profile", image: nil,
+            let memory = MoreRow(id: "openclaw-memory", title: String(localized: "Memory & Wiki"), symbol: "brain.head.profile", image: nil,
                                  tile: UIColor(red: 0x8E / 255, green: 0x5C / 255, blue: 0xD9 / 255, alpha: 1)) { [weak model] in
                 guard let model, let client = model.gateway, let account = model.account else { return nil }
                 return OpenClawMemoryWikiScreen.make(client: client, account: account, bots: model.bots)
@@ -120,7 +120,7 @@ import UIKit
                 guard let model, let client = model.gateway, let account = model.account else { return nil }
                 return OpenClawMemoryImportScreen.make(client: client, account: account, bots: model.bots)
             }
-            let meetings = MoreRow(id: "openclaw-meetings", title: "Meetings & Logbook", symbol: "text.bubble.fill", image: nil,
+            let meetings = MoreRow(id: "openclaw-meetings", title: String(localized: "Meetings & Logbook"), symbol: "text.bubble.fill", image: nil,
                                    tile: UIColor(red: 0x00 / 255, green: 0xA2 / 255, blue: 0xB8 / 255, alpha: 1)) { [weak model] in
                 guard let model, let client = model.gateway, let account = model.account else { return nil }
                 return OpenClawMeetingsLogbookScreen.make(client: client, account: account)

@@ -24,7 +24,7 @@ final class MoreViewController: UIViewController, UICollectionViewDelegate {
     init(sections: @escaping () -> [MoreSection]) {
         self.sections = sections
         super.init(nibName: nil, bundle: nil)
-        PageChrome.applyListHeader(to: self, title: "More")
+        PageChrome.applyListHeader(to: self, title: String(localized: "More"))
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }

@@ -146,7 +146,7 @@ nonisolated enum SessionListPipeline {
     /// (the projects' expanded state is kept under `projectsId`), and a status chip's one run.
     static let recentId = "recent"
     /// [sessions-shape] Recent by the day: "recent-today", "recent-yesterday", "recent-week", "recent-older".
-    static let recentParts: [(id: String, title: String)] = [("today", "Today"), ("yesterday", "Yesterday"), ("week", "This Week"), ("older", "Older")]
+    static let recentParts: [(id: String, title: String)] = [("today", String(localized: "Today")), ("yesterday", String(localized: "Yesterday")), ("week", String(localized: "This Week")), ("older", String(localized: "Older"))]
     static let recentOlderId = "recent-older"
     /// Recent, whole or one of its days.
     static func isRecent(_ groupId: String) -> Bool { groupId == recentId || groupId.hasPrefix(recentId + "-") }

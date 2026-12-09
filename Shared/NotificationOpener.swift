@@ -74,9 +74,11 @@ nonisolated enum NotificationOpener {
     /// rename (dispatch-push) seals under the old name: its placeholder says "Hermes HQ" too.
     static func unopened(_ content: UNNotificationContent) -> UNNotificationContent {
         let renamed = content.title == "Dispatch"
-        guard renamed || !content.categoryIdentifier.isEmpty, let copy = content.mutableCopy() as? UNMutableNotificationContent else { return content }
+        let isPlaceholder = content.body == "New notification"
+        guard renamed || isPlaceholder || !content.categoryIdentifier.isEmpty, let copy = content.mutableCopy() as? UNMutableNotificationContent else { return content }
         copy.categoryIdentifier = ""
         if renamed { copy.title = "HQ" }
+        if isPlaceholder { copy.body = String(localized: "New notification") }
         return copy
     }
 

@@ -220,7 +220,7 @@ struct GoalsEmptyRow: View {
 
     var body: some View {
         // [design-study step 2] The one empty state (`HQEmptyStateView`): Grok's title and one line, with New Goal.
-        HQEmptyStateView(symbol: "flag", title: "No Goals Yet", text: GoalViews.emptyText, placement: .inline) {
+        HQEmptyStateView(symbol: "flag", title: String(localized: "No Goals Yet"), text: GoalViews.emptyText, placement: .inline) {
             Button { add() } label: { Text("New Goal").padding(.horizontal, dp(6)) }
                 .buttonStyle(TaskCardButtons.style(main: true))
                 .disabled(!enabled)

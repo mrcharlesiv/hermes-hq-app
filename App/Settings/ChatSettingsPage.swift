@@ -45,7 +45,7 @@ enum ChatSettingsRows {
 }
 
 enum ChatSettingsPage {
-    static let title = "Chat"
+    static let title = String(localized: "Chat")
 
     static func showsCameraSection(idiom: UIUserInterfaceIdiom) -> Bool {
         idiom == .phone

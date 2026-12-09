@@ -579,7 +579,7 @@ struct GoalPlainView: View {
         let canAdd = !model.gone && !model.readOnly && list.count < 30
         if !list.isEmpty || model.addingMilestone {
             TaskBand()
-            TaskSectionHead(title: "Milestones", count: list.isEmpty ? nil : "\(list.filter(\.done).count) of \(list.count)") {
+            TaskSectionHead(title: String(localized: "Milestones"), count: list.isEmpty ? nil : "\(list.filter(\.done).count) of \(list.count)") {
                 if canAdd { addMilestoneButton }
             }
             .accessibilityIdentifier("goal.milestones")

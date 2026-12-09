@@ -15,7 +15,7 @@ enum SoundsHapticsRows {
 
 enum SoundsHapticsPage {
     static var title: String {
-        !SettingsSearch.hasHaptics ? "Sounds" : SettingsHooks.completionCueWired ? "Sounds & Haptics" : "Haptics"
+        !SettingsSearch.hasHaptics ? String(localized: "Sounds") : SettingsHooks.completionCueWired ? String(localized: "Sounds & Haptics") : String(localized: "Haptics")
     }
 
     static func summary(model: SettingsRootModel) -> String {
@@ -23,9 +23,9 @@ enum SoundsHapticsPage {
             return model.soundName
         }
         if SettingsSearch.hasHaptics, model.haptics {
-            return "Haptics"
+            return String(localized: "Haptics")
         }
-        return "Off"
+        return String(localized: "Off")
     }
 
     static func make(model: SettingsRootModel, router: SettingsRouter, reveal: String? = nil) -> UIViewController {
@@ -123,7 +123,7 @@ struct SoundsHapticsRowsContent: View {
                 model.haptics = on
                 Haptics.isOn = on
             })) {
-                SettingsRowLabel(title: "Haptics", systemImage: "hand.tap")
+                SettingsRowLabel(title: String(localized: "Haptics"), systemImage: "hand.tap")
             }
             .accessibilityIdentifier("settings.haptics")
             .revealRow(SoundsHapticsRows.haptics, revealed)

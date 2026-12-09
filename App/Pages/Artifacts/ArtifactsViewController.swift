@@ -109,7 +109,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         return item
     }()
     private lazy var tilesDoneItem: UIBarButtonItem = {
-        let item = UIBarButtonItem(title: "Done", primaryAction: UIAction { [weak self] _ in self?.setEditingTiles(false) })
+        let item = UIBarButtonItem(title: String(localized: "Done"), primaryAction: UIAction { [weak self] _ in self?.setEditingTiles(false) })
         item.style = .prominent
         item.accessibilityIdentifier = "pins.done"
         return item
@@ -1688,7 +1688,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             field.clearButtonMode = .whileEditing
             field.accessibilityIdentifier = "dashboard.page.name"
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         let ok = UIAlertAction(title: action, style: .default) { [weak alert] _ in
             let words = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if !words.isEmpty { done(words) }
@@ -1713,7 +1713,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         let alert = UIAlertController(title: "Delete “\(page.name)”?",
                                       message: "Its \(count == 1 ? "tile moves" : "\(count) tiles move") to \(main). Nothing is unpinned.",
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: "Delete Page", style: .destructive) { [weak self] _ in
             PagesHaptics.success()
             self?.pins.deletePage(page.id)
@@ -3393,7 +3393,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                 if ArtifactFiles.isMissing(error) { self.store.markUnavailable(record.id) }
                 let alert = UIAlertController(title: "Couldn’t \(verb) \(record.label)", message: ArtifactFiles.failureText(error, image: false),
                                               preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+                alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
                 (self.presentedViewController ?? self).present(alert, animated: true)
             }
         }

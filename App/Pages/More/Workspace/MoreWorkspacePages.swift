@@ -317,7 +317,7 @@ final class MoreWorkspaceController: UITableViewController {
     }
 
     private var isChooser: Bool { if case .chooser = mode { return true } else { return false } }
-    private var showsChanges: Bool { mode == .root && space.kind == .review }
+    var showsChanges: Bool { mode == .root && space.kind == .review }
     private var headerRows: [HeaderRow] {
         guard mode == .root, !isTable else { return [] }   // [mac-tools] the table has them in its bar
         return (space.bots.count > 1 ? [.bot] : []) + [.root]
@@ -769,7 +769,7 @@ final class MoreWorkspaceController: UITableViewController {
     }
 
     private func rootMenu() -> UIMenu {
-        var actions: [UIMenuElement] = [UIAction(title: "Choose Folder…", image: UIImage(systemName: "folder")) { [weak self] _ in
+        var actions: [UIMenuElement] = [UIAction(title: String(localized: "Choose Folder…"), image: UIImage(systemName: "folder")) { [weak self] _ in
             self?.chooseFolder()
         }]
         if space.chosen != nil {
@@ -865,13 +865,13 @@ final class MoreWorkspaceController: UITableViewController {
             var config = HQEmptyState.configuration(symbol: symbol, title: words.title, text: words.body)
             if retry {
                 var button = UIButton.Configuration.hqEmptyAction()   // [mac] Stress test 2026-10-28 #55 (round 6)
-                button.title = "Try Again"
+                button.title = String(localized: "Try Again")
                 config.button = button
                 config.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.reload() }
             }
             if choose && !isChooser {
                 var button = retry ? UIButton.Configuration.hqMacPush(or: .plain(), capsule: true) : .hqEmptyAction()   // [mac] Stress test 2026-10-28 #55 (round 6)
-                button.title = "Choose Folder…"
+                button.title = String(localized: "Choose Folder…")
                 let action = UIAction { [weak self] _ in self?.chooseFolder() }
                 if retry { config.secondaryButton = button; config.secondaryButtonProperties.primaryAction = action }
                 else { config.button = button; config.buttonProperties.primaryAction = action }

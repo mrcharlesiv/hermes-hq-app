@@ -35,7 +35,7 @@ enum AppearanceRows {
 }
 
 enum AppearancePage {
-    static let title = "Appearance"
+    static let title = String(localized: "Appearance")
 
     /// `reveal`: a row (`AppearanceRows`) the page scrolls to and marks a moment, as the Settings list marks its own.
     static func make(model: SettingsRootModel, router: SettingsRouter, reveal: String? = nil) -> UIViewController {

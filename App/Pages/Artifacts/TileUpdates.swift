@@ -526,7 +526,7 @@ final class TileUpdates {
                 field.clearButtonMode = .whileEditing
                 field.accessibilityIdentifier = "tile.rename.field"
             }
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
             let save = UIAlertAction(title: "Rename", style: .default) { [weak alert, weak pins] _ in
                 let words = alert?.textFields?.first?.text ?? ""
                 let typed = words.trimmingCharacters(in: .whitespaces)

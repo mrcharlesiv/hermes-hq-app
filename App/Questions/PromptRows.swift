@@ -338,7 +338,7 @@ nonisolated struct ApprovalCardLayout: @unchecked Sendable {
     var iconFrame: CGRect
     var expiryFrame: CGRect
     var expiryFont: UIFont
-    /// At large text sizes the countdown takes its own line under "Command" (leading-aligned).
+    /// At large text sizes the countdown takes its own line under String(localized: "Command") (leading-aligned).
     var expiryLeading: Bool
     var showAllFrame: CGRect?
     var buttons: [(ApprovalButton, CGRect)]
@@ -561,22 +561,23 @@ nonisolated enum PromptLayout {
     // MARK: Approval card (§4.2)
 
     static func approvalTitle(_ a: ApprovalCardRow) -> String {
-        if a.expired { return "Approval expired" }   // this card's own time, as its note and Dismiss (the dock's title too)
+        if a.expired { return String(localized: "Approval expired") }   // this card's own time, as its note and Dismiss (the dock's title too)
         switch a.kind {
         case .access:
-            if let asker = a.asker, !asker.isEmpty { return "\(asker) needs folder access" }
-            return "Folder access needed"
+            if let asker = a.asker, !asker.isEmpty { return String(localized: "\(asker) needs folder access") }
+            return String(localized: "Folder access needed")
         case .network:
-            if let asker = a.asker, !asker.isEmpty { return "\(asker) needs website access" }
-            return "Website access needed"
+            if let asker = a.asker, !asker.isEmpty { return String(localized: "\(asker) needs website access") }
+            return String(localized: "Website access needed")
         case .command:
             // [groups] A room names the member whose turn waits (docs/spec/3x-groups.md §7.10).
             if let asker = a.asker, !asker.isEmpty {
                 let first = a.command.split(whereSeparator: \.isNewline).first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
-                if first.isEmpty { return "\(asker) needs your approval" }
-                return "\(asker) wants to run: \(first.count > 60 ? String(first.prefix(60)) + "…" : first)"
+                if first.isEmpty { return String(localized: "\(asker) needs your approval") }
+                let preview = first.count > 60 ? String(first.prefix(60)) + "…" : first
+                return String(localized: "\(asker) wants to run: \(preview)")
             }
-            return "Approval needed"
+            return String(localized: "Approval needed")
         }
     }
 
@@ -592,12 +593,12 @@ nonisolated enum PromptLayout {
         switch a.kind {
         case .access:
             switch a.access {
-            case .readWrite: "Read & write access"
-            case .read: "Read-only access"
-            case nil: "Folder access"
+            case .readWrite: String(localized: "Read & write access")
+            case .read: String(localized: "Read-only access")
+            case nil: String(localized: "Folder access")
             }
-        case .network: "Website"
-        case .command: a.showsDescription ? "Command details" : "Command"
+        case .network: String(localized: "Website")
+        case .command: a.showsDescription ? String(localized: "Command details") : String(localized: "Command")
         }
     }
 
@@ -631,12 +632,12 @@ nonisolated enum PromptLayout {
 
     static func buttonTitle(_ button: ApprovalButton, approvalKind: ApprovalKind = .command) -> String {
         switch button {
-        case .reject: approvalKind == .command ? "Reject" : "Deny"
-        case .dismiss: "Dismiss"
-        case .more: "More…"
-        case .session: "Allow for This Chat"
-        case .always: "Always Allow…"
-        case .run: approvalKind == .command ? "Run" : "Allow"
+        case .reject: approvalKind == .command ? String(localized: "Reject") : String(localized: "Deny")
+        case .dismiss: String(localized: "Dismiss")
+        case .more: String(localized: "More…")
+        case .session: String(localized: "Allow for This Chat")
+        case .always: String(localized: "Always Allow…")
+        case .run: approvalKind == .command ? String(localized: "Run") : String(localized: "Allow")
         }
     }
 
@@ -670,10 +671,10 @@ nonisolated enum PromptLayout {
                               width: innerW, category: category)
         texts.append(head.text)
 
-        // The line under it: "Command" / "Read-only access" / "Website", "1 / 2", the expiry (trailing, updated in place).
+        // The line under it: String(localized: "Command") / String(localized: "Read-only access") / String(localized: "Website"), "1 / 2", the expiry (trailing, updated in place).
         var cy: CGFloat = head.maxY - cardTop + dp(10)
         let footnote = PromptFonts.font(.footnote, category)
-        // The header line is meta: capped at 24 pt so "Command" and the countdown stay readable at AX sizes.
+        // The header line is meta: capped at 24 pt so String(localized: "Command") and the countdown stay readable at AX sizes.
         let meta = PromptFonts.font(.footnote, category, cap: 24)
         let lineH = ceil(meta.lineHeight)
         let metaText = approvalMetaLabel(a)
@@ -793,7 +794,7 @@ nonisolated enum PromptLayout {
             return noteCard(title: title, glyph: "questionmark.circle.fill", detail: detail, detailColor: ChatPalette.label,
                             gap: gap, width: width, category: category, detailLines: 8)
         case .undelivered:
-            return noteCard(title: "A question for you", glyph: "exclamationmark.circle.fill",
+            return noteCard(title: String(localized: "A question for you"), glyph: "exclamationmark.circle.fill",
                             detail: "This question didn’t reach the app, so it can’t be answered here. Press Stop to end the turn, then reply in chat.",
                             detailColor: ChatPalette.label2, gap: gap, width: width, category: category, detailLines: 0)
         case .sent(let rows):
@@ -1236,7 +1237,7 @@ nonisolated extension PromptLayout {
         switch button {
         case .skip: "Don’t Send"
         case .edit: "Edit"
-        case .send: "Send"
+        case .send: String(localized: "Send")
         }
     }
 

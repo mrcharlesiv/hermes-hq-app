@@ -317,7 +317,7 @@ enum TaskListEditSheet {
         model.onDelete = onDelete
         let host = UIHostingController(rootView: HQScaledRoot(TaskListEditView(model: model)))
         model.controller = host
-        let nav = ChatSheet.wrap(host, title: "Edit List")
+        let nav = ChatSheet.wrap(host, title: String(localized: "Edit List"))
         nav.sheetPresentationController?.selectedDetentIdentifier = .large
         return nav
     }

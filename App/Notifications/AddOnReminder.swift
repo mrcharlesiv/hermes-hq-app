@@ -134,12 +134,12 @@ import UIKit
     /// The row at the top of Settings.
     var title: String? {
         // [browser-update] An update to make (the browser add-on's) wins over "not out yet" (the notification add-on's).
-        if browser != nil { return need == .missing ? "Add-on Needed" : "Add-on Update Available" }
-        if need != nil, let notOut { return "Add-on \(notOut) Not Out Yet" }
+        if browser != nil { return need == .missing ? String(localized: "Add-on Needed") : String(localized: "Add-on Update Available") }
+        if need != nil, let notOut { return String(localized: "Add-on \(notOut) Not Out Yet") }
         switch need {
         case nil: return nil
-        case .missing: return "Add-on Needed"
-        case .outdated, .bots: return "Add-on Update Available"
+        case .missing: return String(localized: "Add-on Needed")
+        case .outdated, .bots: return String(localized: "Add-on Update Available")
         }
     }
 
@@ -157,9 +157,9 @@ import UIKit
         let app = AppIdentity.current.displayName
         switch need {
         case .missing:
-            return "Hermes needs a small add-on so \(app) can alert you while it’s closed and bots can ask you things on a card."
+            return String(localized: "Hermes needs a small add-on so \(app) can alert you while it’s closed and bots can ask you things on a card.")
         case .outdated:
-            return "Hermes’s add-on for \(app) is out of date, so some alerts and features don’t work."
+            return String(localized: "Hermes’s add-on for \(app) is out of date, so some alerts and features don’t work.")
         case .bots(let names):
             let one = names.count == 1
             return "\(Self.names(names)) \(one ? "doesn’t" : "don’t") have Hermes’s add-on for \(app) yet, so \(one ? "its" : "their") approvals and questions can’t reach you."
@@ -177,7 +177,7 @@ import UIKit
     }
 
     /// For VoiceOver on the tab and More's Settings row.
-    var spoken: String? { !badged ? nil : (need == .missing && browser == nil ? "Add-on needed" : "Add-on update available") }
+    var spoken: String? { !badged ? nil : (need == .missing && browser == nil ? String(localized: "Add-on needed") : String(localized: "Add-on update available")) }
 
     /// "Gym", "Gym and Ivy", "Gym, Ivy and 3 more".
     nonisolated static func names(_ names: [String]) -> String {

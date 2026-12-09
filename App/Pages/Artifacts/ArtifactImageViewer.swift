@@ -176,7 +176,7 @@ final class ArtifactImageViewer: UIViewController, UIPageViewControllerDataSourc
             PagesHaptics.success()
             if let self { HQToast.copied(in: self) }
         })
-        sheet.addAction(UIAlertAction(title: "Done", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Done"), style: .cancel))
         sheet.popoverPresentationController?.sourceItem = toolbarItems?.last
         present(sheet, animated: true)
     }

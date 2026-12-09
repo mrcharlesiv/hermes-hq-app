@@ -199,7 +199,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         self.makeChat = makeChat
         self.inMore = inMore
         super.init(nibName: nil, bundle: nil)
-        title = "Bots"
+        title = String(localized: "Bots")
         // Inline: the large title sits on the bar row beside its buttons (owner: the separate title row put the list too low).
         // [more-bots] A page pushed on More has the bar's own title beside Back, as Jobs there.
         navigationItem.largeTitleDisplayMode = inMore ? .never : .inline
@@ -239,7 +239,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         // until the magnifier opens it. Settings is in More, as on the web.
         searchController.searchResultsUpdater = self
         searchController.obscuresBackgroundDuringPresentation = false
-        searchController.searchBar.placeholder = DeviceWord.isMac ? "Search Bots" : "Search"   // [mac] stress test #66
+        searchController.searchBar.placeholder = DeviceWord.isMac ? "Search Bots" : String(localized: "Search")   // [mac] stress test #66
         searchController.searchBar.searchTextField.accessibilityIdentifier = "bots.search.field"
         let hasOrganizer = services is SettingsServices
         bar = PageBarCapsule(host: self, configuration: .init(
@@ -273,7 +273,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             collectionView.dragInteractionEnabled = true
             #endif
             if !inMore {   // [more-bots] the gateway switcher is on the tabs' titles; a page under More has Back
-                let switcher = GatewayTitleSwitcher(host: self, services: services, settings: settings, baseTitle: "Bots")
+                let switcher = GatewayTitleSwitcher(host: self, services: services, settings: settings, baseTitle: String(localized: "Bots"))
                 switcher.onDeactivate = { [weak self] in self?.updateSubtitle() }
                 titleSwitcher = switcher
             }
@@ -1717,7 +1717,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         let choices = BotActivityFilter.allCases.map { choice in
             UIAction(title: choice.title, state: choice == activity ? .on : .off) { [weak self] _ in self?.setActivity(choice) }
         }
-        let activityMenu = UIMenu(title: "Activity", image: UIImage(systemName: "clock.arrow.circlepath"),
+        let activityMenu = UIMenu(title: String(localized: "Activity"), image: UIImage(systemName: "clock.arrow.circlepath"),
                                   options: .singleSelection, children: choices)
         activityMenu.accessibilityValue = activity.title
         var items: [UIMenuElement] = [activityMenu]

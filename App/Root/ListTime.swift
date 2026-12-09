@@ -1,11 +1,12 @@
 // How the lists say when (spec 02 §6.3, the web's `src/list-time.ts`): "9:05 AM" today, "Yesterday", a weekday
 // within the week ("Mon"), else "Aug 7" ("Aug 7, 2025" in another year). A time a little ahead reads as today's.
-// The web formats with a fixed 'en-US' locale, so this does too by default.
+// Match the English web app’s date format and use localized formats in Simplified Chinese.
 
 import Foundation
 
 nonisolated enum ListTime {
-    private static let defaultLocale = Locale(identifier: "en_US")
+    private static let defaultLocale = Locale(identifier: Bundle.main.preferredLocalizations.first == "zh-Hans"
+        ? "zh_Hans_CN" : "en_US")
 
     // Built formatters are reused (building one costs far more than formatting with it). DateFormatter formats
     // safely from any thread; the cache itself is behind a lock.
@@ -29,7 +30,12 @@ nonisolated enum ListTime {
         f.locale = locale
         f.calendar = calendar
         f.timeZone = calendar.timeZone
-        f.dateFormat = format
+        let chineseTemplates = ["h:mm a": "jmm", "MMM d": "MMMd", "MMM d, y": "yMMMd", "MMMM y": "yMMMM"]
+        if locale.language.languageCode?.identifier == "zh", let template = chineseTemplates[format] {
+            f.setLocalizedDateFormatFromTemplate(template)
+        } else {
+            f.dateFormat = format
+        }
         formatters[key] = f
         return f
     }
@@ -78,7 +84,7 @@ nonisolated enum ListTime {
                 formatted = d == 0 ? formatter("h:mm a", calendar: calendar, locale: nil).string(from: date)
                     : dayMonth(date, now: now, calendar: calendar, locale: nil)
             } else if d == -1 {
-                formatted = "Yesterday"
+                formatted = String(localized: "Yesterday")
             } else if d > -7 {
                 formatted = formatter("EEE", calendar: calendar, locale: nil).string(from: date)
             } else {
@@ -95,7 +101,7 @@ nonisolated enum ListTime {
             return d == 0 ? formatter("h:mm a", calendar: calendar, locale: locale).string(from: date)
                 : dayMonth(date, now: now, calendar: calendar, locale: locale)
         }
-        if d == -1 { return "Yesterday" }
+        if d == -1 { return String(localized: "Yesterday") }
         if d > -7 { return formatter("EEE", calendar: calendar, locale: locale).string(from: date) }
         return dayMonth(date, now: now, calendar: calendar, locale: locale)
     }

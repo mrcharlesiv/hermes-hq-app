@@ -273,7 +273,7 @@ nonisolated enum DeviceAccess {
         var rowSummary: String {
             let on = Kind.allCases.filter { $0.available && shares($0) }
             switch on.count {
-            case 0: return "Off"
+            case 0: return String(localized: "Off")
             case 1: return on[0].title
             default: return "\(on.count) On"
             }

@@ -351,7 +351,7 @@ final class TodoSheetModel {
                 let known = Set(self.store.sections.map(\.id))
                 let now = task.section.flatMap { known.contains($0) ? $0 : nil }
                 let places: [(String?, String)] = [(nil, "No List")] + self.store.sections.map { ($0.id, $0.name) }
-                done([UIMenu(title: "Move To", options: .displayInline, children: places.map { id, name in
+                done([UIMenu(title: String(localized: "Move To"), options: .displayInline, children: places.map { id, name in
                     UIAction(title: name, state: now == id ? .on : .off) { [weak self] _ in self?.move(to: id) }
                 })])
             }
@@ -544,7 +544,7 @@ final class TodoSheetModel {
         let view = TodoHistoryView(task: task, origin: TodoWords.origin(task, now: Date(), botName: botName),
                                    botName: { [weak self] in self?.botName($0) ?? "" },
                                    head: { [weak self] in self?.head($0) }, open: { [weak self] in self?.openPath($0) })
-        top.present(ChatSheet.wrap(UIHostingController(rootView: HQScaledRoot(view)), title: "History"), animated: true)
+        top.present(ChatSheet.wrap(UIHostingController(rootView: HQScaledRoot(view)), title: String(localized: "History")), animated: true)
     }
 
     /// A step's long title, whole or folded to two lines.
@@ -557,8 +557,8 @@ final class TodoSheetModel {
         guard let controller, let task else { return }
         let alert = UIAlertController(title: "Delete “\(task.title)”?", message: "It goes from the list for you and your bots.",
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Delete", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Delete"), style: .destructive) { [weak self] _ in
             guard let self else { return }
             Task {
                 if await self.store.delete(self.taskID) { PagesHaptics.success(); self.close?() } else { PagesHaptics.error() }
@@ -748,7 +748,7 @@ enum TodoSheet {
         // [tasks] The task's chat with the task above it; alone (no bots, or the task not read yet) as before.
         let root: UIViewController = TaskPage.make(model: model) ?? TodoSheetHost(model: model)
         // [tasks] Large only (Pinned Task step 2): a half-height task page was a sliver of chat under the task.
-        let nav = ChatSheet.wrap(root, title: "Task", detents: [.large()])
+        let nav = ChatSheet.wrap(root, title: String(localized: "Task"), detents: [.large()])
         if root is ChatViewController { root.title = nil }   // the chat's own title (its bot and the task)
         nav.sheetPresentationController?.selectedDetentIdentifier = .large
         model.close = { [weak root] in root?.dismiss(animated: true) }
@@ -801,7 +801,7 @@ final class TodoSheetHost: UIHostingController<HQScaledRoot<TodoSheetView>> {
         self.model = model
         super.init(rootView: HQScaledRoot(TodoSheetView(model: model)))
         model.controller = self
-        title = "Task"
+        title = String(localized: "Task")
         listTitle.accessibilityIdentifier = "task.list"
         navigationItem.titleView = listTitle
         watchList()
@@ -813,7 +813,7 @@ final class TodoSheetHost: UIHostingController<HQScaledRoot<TodoSheetView>> {
                 }
             },
         ]))
-        more.accessibilityLabel = "More"
+        more.accessibilityLabel = String(localized: "More")
         more.accessibilityIdentifier = "task.more"
         navigationItem.rightBarButtonItem = more
         #if targetEnvironment(macCatalyst)
@@ -852,16 +852,16 @@ final class TodoSheetHost: UIHostingController<HQScaledRoot<TodoSheetView>> {
         if task.isDone {
             top.append(UIAction(title: "Reopen", image: UIImage(systemName: "arrow.uturn.backward")) { _ in model.reopen() })
         } else if !model.gone {
-            top.append(UIAction(title: "Mark Done", image: UIImage(systemName: "checkmark.circle")) { _ in model.markDone() })
+            top.append(UIAction(title: String(localized: "Mark Done"), image: UIImage(systemName: "checkmark.circle")) { _ in model.markDone() })
         }
         if model.offersPage(task) {
             top.append(UIAction(title: "Task Page", image: UIImage(systemName: "doc.richtext")) { _ in model.openPage() })
         }
-        top.append(UIAction(title: "History", image: UIImage(systemName: "clock.arrow.circlepath")) { _ in model.showHistory() })
+        top.append(UIAction(title: String(localized: "History"), image: UIImage(systemName: "clock.arrow.circlepath")) { _ in model.showHistory() })
 
         // Status: the five, as the page's capsule had them; Done is Mark Done (the page goes, the list offers Undo).
         let statuses = ["open", "working", "ready", "needs_you", "done"]
-        let statusMenu = UIMenu(title: "Status", image: UIImage(systemName: TodoSheetView.statusSymbol(task.status)),
+        let statusMenu = UIMenu(title: String(localized: "Status"), image: UIImage(systemName: TodoSheetView.statusSymbol(task.status)),
                                 children: [UIMenu(options: [.displayInline, .singleSelection], children: statuses.map { status in
                                     UIAction(title: TodoWords.statusLabel(status), image: UIImage(systemName: TodoSheetView.statusSymbol(status)),
                                              state: task.status == status ? .on : .off) { _ in
@@ -880,23 +880,23 @@ final class TodoSheetHost: UIHostingController<HQScaledRoot<TodoSheetView>> {
         if !model.gone {
             details.append(UIAction(title: "Rename Task", image: UIImage(systemName: "pencil")) { _ in model.editTitle() })
             if !model.store.readOnlyGateway {
-                details.append(UIAction(title: "Duplicate Task", image: UIImage(systemName: "plus.square.on.square")) { _ in model.duplicate() })
+                details.append(UIAction(title: String(localized: "Duplicate Task"), image: UIImage(systemName: "plus.square.on.square")) { _ in model.duplicate() })
             }
         }
-        details.append(UIAction(title: "Copy Title", image: UIImage(systemName: "doc.on.doc")) { _ in
+        details.append(UIAction(title: String(localized: "Copy Title"), image: UIImage(systemName: "doc.on.doc")) { _ in
             UIPasteboard.general.string = task.title
             PagesHaptics.success()
             HQToast.copied()   // [toast] the one "Copied"
         })
         return [
             UIMenu(title: TodoWords.origin(task, now: Date(), botName: model.botName), options: .displayInline, children: top),
-            UIMenu(title: "Details", image: UIImage(systemName: "slider.horizontal.3"), children: details),
+            UIMenu(title: String(localized: "Details"), image: UIImage(systemName: "slider.horizontal.3"), children: details),
         ]
     }
 
     /// ⋯'s last row: one Delete (the chat's own Delete Chat is a different thing, under Chat ▸).
     static func deleteMenu(model: TodoSheetModel) -> [UIMenuElement] {
-        [UIAction(title: "Delete Task…", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in model.confirmDelete() }]
+        [UIAction(title: String(localized: "Delete Task…"), image: UIImage(systemName: "trash"), attributes: .destructive) { _ in model.confirmDelete() }]
     }
 
     override func viewDidLoad() {

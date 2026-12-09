@@ -10,42 +10,42 @@ extension OnboardingCopy {
 
         static let brand = "HQ"
         /// The heading is today's two lines (`Welcome.headingLine1`/`2`).
-        static let helloLead = "Ask from anywhere. Get a ping the moment it’s done."
-        static let trust = "It stays on your computer. Only you get in."
+        static let helloLead = String(localized: "Ask from anywhere. Get a ping the moment it’s done.")
+        static let trust = String(localized: "It stays on your computer. Only you get in.")
 
         // MARK: Where
 
-        static let whereEyebrow = "Step 1 of 3"
+        static let whereEyebrow = String(localized: "Step 1 of 3")
         /// The heading is today's (`Start.heading`).
-        static let whereLead = "HQ connects to the Hermes you already use."
-        static let computerTitle = "On my computer"
-        static let computerText = "A Mac, Linux, Windows or a server."
+        static let whereLead = String(localized: "HQ connects to the Hermes you already use.")
+        static let computerTitle = String(localized: "On my computer")
+        static let computerText = String(localized: "A Mac, Linux, Windows or a server.")
         /// The Hermes Cloud row is today's words (`Cloud.title`, `Cloud.text`).
-        static let noneTitle = "I don’t have one yet"
-        static let noneText = "See the two ways to get one."
-        static let cloudflare = "Behind Cloudflare Access?"
+        static let noneTitle = String(localized: "I don’t have one yet")
+        static let noneText = String(localized: "See the two ways to get one.")
+        static let cloudflare = String(localized: "Behind Cloudflare Access?")
 
         // MARK: The note
 
-        static let noteEyebrow = "Step 2 of 3"
-        static let noteHeading = "Send your Hermes this note."
-        static let noteLead = "Send it wherever you already chat with it. Hermes sets up its own computer."
-        static let noteTo = "To my Hermes"
-        static let readAll = "Read it all"
-        static let send = "Send to My Hermes"
-        static let copy = "Copy It Instead"
-        static let sentHeading = "Sent. Hermes is on it."
-        static let sentLead = "You can leave. The link brings you right back."
+        static let noteEyebrow = String(localized: "Step 2 of 3")
+        static let noteHeading = String(localized: "Send your Hermes this note.")
+        static let noteLead = String(localized: "Send it wherever you already chat with it. Hermes sets up its own computer.")
+        static let noteTo = String(localized: "To my Hermes")
+        static let readAll = String(localized: "Read it all")
+        static let send = String(localized: "Send to My Hermes")
+        static let copy = String(localized: "Copy It Instead")
+        static let sentHeading = String(localized: "Sent. Hermes is on it.")
+        static let sentLead = String(localized: "You can leave. The link brings you right back.")
         static var next: [(title: String, text: String)] {
-            [("Hermes sets itself up", "About five minutes. Nothing for you to do."),
-             ("It sends you a link", "In the same chat you sent the note to."),
-             ("\(DeviceWord.Tap) the link", "It opens HQ, ready to sign in.")]
+            [(String(localized: "Hermes sets itself up"), String(localized: "About five minutes. Nothing for you to do.")),
+             (String(localized: "It sends you a link"), String(localized: "In the same chat you sent the note to.")),
+             (String(localized: "\(DeviceWord.Tap) the link"), String(localized: "It opens HQ, ready to sign in."))]
         }
         /// Today's two ways on from the note (`LetHermes.haveAddress`, `LetHermes.myself`).
         static let haveAddress = OnboardingCopy.LetHermes.haveAddress
         static let myself = OnboardingCopy.LetHermes.myself
-        static let wholeNote = "The Note"
-        static let done = "Done"
+        static let wholeNote = String(localized: "The Note")
+        static let done = String(localized: "Done")
 
         /// The start of the note, as the card shows it: its first sentence up to " and sign in" (or the whole first
         /// line), in curly quotes, trailing off.
@@ -58,24 +58,26 @@ extension OnboardingCopy {
 
         // MARK: Found
 
-        static let foundEyebrow = "Step 3 of 3"
-        static let foundHeading = "Found your Hermes."
-        static let foundLead = "Sign in, so only you can get in."
-        static let reachable = "Reachable"
+        static let foundEyebrow = String(localized: "Step 3 of 3")
+        static let foundHeading = String(localized: "Found your Hermes.")
+        static let foundLead = String(localized: "Sign in, so only you can get in.")
+        static let reachable = String(localized: "Reachable")
         /// Today's Nous button words (SignInView's).
-        static let signInNous = "Sign in with Nous"
-        static let usePassword = "Use a Password Instead"
-        static let signingIn = "Signing in…"
+        static let signInNous = String(localized: "Sign in with Nous")
+        static let usePassword = String(localized: "Use a Password Instead")
+        static let signingIn = String(localized: "Signing in…")
 
         // MARK: Hermes is here
 
-        static let hereHeading = "Hermes is here."
-        static let hereLead = "The same one that runs on your computer. Now it goes where you go."
+        static let hereHeading = String(localized: "Hermes is here.")
+        static let hereLead = String(localized: "The same one that runs on your computer. Now it goes where you go.")
         /// Only when the list of bots is in, with the real count: never a guess.
         static func others(_ count: Int) -> String {
-            count == 1 ? "and 1 more agent came with it" : "and \(count) more agents came with it"
+            count == 1
+                ? String(localized: "and 1 more agent came with it")
+                : String(localized: "and \(count) more agents came with it")
         }
-        static let sayHello = "Say Hello"
+        static let sayHello = String(localized: "Say Hello")
 
         // MARK: First words (in the arriving bot's own chat)
 
@@ -87,17 +89,17 @@ extension OnboardingCopy {
                 + "Tell me I can ask you anything from here and that you'll let me know when it's done. "
                 + "Don't use any tools, don't list what you can do, and don't mention this message."
         }
-        static let pingTitle = "Get a Ping When It’s Done"
-        static var pingBody: String { "HQ can tell you the moment Hermes finishes or needs you. \(DeviceWord.system) asks next." }
-        static let pingOn = "Turn On"
-        static let pingsOn = "Pings are on."
+        static let pingTitle = String(localized: "Get a Ping When It’s Done")
+        static var pingBody: String { String(localized: "HQ can tell you the moment Hermes finishes or needs you. \(DeviceWord.system) asks next.") }
+        static let pingOn = String(localized: "Turn On")
+        static let pingsOn = String(localized: "Pings are on.")
         /// Each goes out as a typed message would.
         static let starters = ["What can you do for me?", "What are you working on?", "Show me around"]
 
         // MARK: Shared
 
-        static let back = "Back"
-        static let globeLabel = "A globe that turns to where you are"
-        static let faceHint = "Double-tap to say hi."
+        static let back = String(localized: "Back")
+        static let globeLabel = String(localized: "A globe that turns to where you are")
+        static let faceHint = String(localized: "Double-tap to say hi.")
     }
 }

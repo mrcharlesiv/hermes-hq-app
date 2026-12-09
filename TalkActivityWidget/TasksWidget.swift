@@ -17,7 +17,7 @@ nonisolated struct TasksWidgetEntry: TimelineEntry, Sendable {
     var state: TasksWidgetIndex.State
     var scheme: String = ""
     var account: String = ""
-    var view: String = "Today"
+    var view: String = String(localized: "Today")
     var frame: TasksWidgetFrame?
     /// The theme's tint, light and dark (the Tile index carries it).
     var tint: Int? = nil
@@ -70,7 +70,7 @@ nonisolated struct TasksWidgetProvider: AppIntentTimelineProvider {
         for frame in [first] + view.frames.filter({ $0.at > now }) {
             var entry = base
             entry = TasksWidgetEntry(date: max(frame.at, now), state: .live, scheme: base.scheme, account: base.account,
-                                     view: view.name, frame: frame, tint: base.tint, tintDark: base.tintDark)
+                                     view: TasksWidgetIndex.displayName(for: view.key, savedName: view.name), frame: frame, tint: base.tint, tintDark: base.tintDark)
             out.append(entry)
         }
         return out
@@ -82,7 +82,7 @@ struct TasksWidget: Widget {
         AppIntentConfiguration(kind: HQWidgetKinds.tasks, intent: TasksWidgetIntent.self, provider: TasksWidgetProvider()) { entry in
             TasksWidgetContent(entry: entry)
         }
-        .configurationDisplayName("Tasks")
+        .configurationDisplayName(String(localized: "Tasks"))
         .description("Your Tasks from HQ: what's due, and what your bots have ready for you.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge,
                             .accessoryCircular, .accessoryRectangular, .accessoryInline])
@@ -129,13 +129,13 @@ struct TasksWidgetContent: View {
     @ViewBuilder private var quiet: some View {
         switch entry.state {
         case .off:
-            TileQuietView(symbol: "checklist", title: "Tasks Is Off", line: "Turn it on in HQ's Settings", tint: tint)
+            TileQuietView(symbol: "checklist", title: String(localized: "Tasks Is Off"), line: String(localized: "Turn it on in HQ's Settings"), tint: tint)
         case .needsAddOn:
-            TileQuietView(symbol: "puzzlepiece.extension", title: "Update the Add-on", line: "Tasks needs a newer add-on on your computer", tint: tint)
+            TileQuietView(symbol: "puzzlepiece.extension", title: String(localized: "Update the Add-on"), line: String(localized: "Tasks needs a newer add-on on your computer"), tint: tint)
         case .noList:
-            TileQuietView(symbol: "checklist", title: "Tasks", line: "Open HQ to see your list", tint: tint)
+            TileQuietView(symbol: "checklist", title: String(localized: "Tasks"), line: String(localized: "Open HQ to see your list"), tint: tint)
         case .signedOut, .live:
-            TileQuietView(symbol: nil, title: "Open HQ", line: nil, tint: tint)
+            TileQuietView(symbol: nil, title: String(localized: "Open HQ"), line: nil, tint: tint)
         }
     }
 }
@@ -215,7 +215,7 @@ struct TasksSmallView: View {
                     .foregroundStyle(head.waiting ? TasksInk.orange : tint)
                     .widgetAccentable()
                     .contentTransition(.numericText())
-                Text(frame.count == 0 && !head.waiting ? "All Done" : head.words)
+                Text(frame.count == 0 && !head.waiting ? String(localized: "All Done") : head.words)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(2)
                     .minimumScaleFactor(0.8)
@@ -313,7 +313,7 @@ struct TasksListView: View {
     private var empty: some View {
         VStack(spacing: 4) {
             Image(systemName: "checkmark.circle").font(.title2).foregroundStyle(tint).widgetAccentable().accessibilityHidden(true)
-            Text("All Done").font(.headline)
+            Text(String(localized: "All Done")).font(.headline)
             Text(frame.empty).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).lineLimit(2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -339,7 +339,7 @@ struct TasksRowView: View {
             }
             .buttonStyle(.plain)
             .disabled(row.done || entry.sample)
-            .accessibilityLabel(row.done ? "Done" : "Mark Done")
+            .accessibilityLabel(row.done ? String(localized: "Done") : String(localized: "Mark Done"))
             Link(destination: entry.link(.task(id: row.id, account: entry.account)) ?? URL(string: "about:blank")!) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     VStack(alignment: .leading, spacing: 1) {
@@ -423,16 +423,16 @@ struct TasksLockView: View {
 nonisolated enum TasksSample {
     static func entry() -> TasksWidgetEntry {
         let rows = [
-            TasksWidgetRow(id: "s1", title: "Renew the parking permit", when: "Yesterday", late: true, priority: 1, tone: "plain"),
-            TasksWidgetRow(id: "s2", title: "Pick up the dry cleaning", when: "5:00 PM", tone: "plain"),
-            TasksWidgetRow(id: "s3", title: "Plan the team offsite", steps: "1/3", note: "Otto finished its part", tone: "ready"),
-            TasksWidgetRow(id: "s4", title: "Water the plants", repeats: true, tone: "plain"),
+            TasksWidgetRow(id: "s1", title: String(localized: "Renew the parking permit"), when: String(localized: "Yesterday"), late: true, priority: 1, tone: "plain"),
+            TasksWidgetRow(id: "s2", title: String(localized: "Pick up the dry cleaning"), when: "5:00 PM", tone: "plain"),
+            TasksWidgetRow(id: "s3", title: String(localized: "Plan the team offsite"), steps: "1/3", note: String(localized: "Otto finished its part"), tone: "ready"),
+            TasksWidgetRow(id: "s4", title: String(localized: "Water the plants"), repeats: true, tone: "plain"),
         ]
         let frame = TasksWidgetFrame(at: Date(), count: 4, waiting: 1, sections: [
-            TasksWidgetSection(title: "Overdue", red: true, rows: [rows[0]]),
-            TasksWidgetSection(title: "Today", rows: [rows[1], rows[3]]),
-            TasksWidgetSection(title: "Waiting on You", rows: [rows[2]]),
-        ], empty: "Nothing due today.")
-        return TasksWidgetEntry(date: Date(), state: .live, view: "Today", frame: frame, sample: true)
+            TasksWidgetSection(title: String(localized: "Overdue"), red: true, rows: [rows[0]]),
+            TasksWidgetSection(title: String(localized: "Today"), rows: [rows[1], rows[3]]),
+            TasksWidgetSection(title: String(localized: "Waiting on You"), rows: [rows[2]]),
+        ], empty: String(localized: "Nothing due today."))
+        return TasksWidgetEntry(date: Date(), state: .live, view: String(localized: "Today"), frame: frame, sample: true)
     }
 }

@@ -245,14 +245,14 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
                                   uniquingKeysWith: { first, _ in first })
         var placedPageIDs: Set<String> = []
         var pages: [MoreSearch.Item] = tabs.enumerated().compactMap { index, tab in
-            guard let title = tab.tabBarItem.title, title != "More" else { return nil }
             let tag = tab.tabBarItem.accessibilityIdentifier ?? ""
+            guard let title = tab.tabBarItem.title, tag != "tab-more" else { return nil }
             let pageID = tag.hasPrefix("tab-page-") ? String(tag.dropFirst("tab-page-".count)) : nil
             if let pageID { placedPageIDs.insert(pageID) }
-            let symbol = Self.tabSymbols[title] ?? pageID.flatMap { pageRows[$0]?.symbol }.map(PagesTabs.outlineSymbol)
+            let symbol = Self.tabSymbols[tag] ?? pageID.flatMap { pageRows[$0]?.symbol }.map(PagesTabs.outlineSymbol)
             let keywords = pageID.map { MorePages.keywords(for: $0) + (MoreSearch.pageKeywords[$0] ?? []) } ?? []
             // On the Mac a place is a sidebar row, not a tab (Mac polish: no iPhone words on the Mac).
-            return MoreSearch.Item(id: "tab-\(index)", title: title, detail: DeviceWord.isMac ? "Sidebar" : "Tab",
+            return MoreSearch.Item(id: "tab-\(index)", title: title, detail: DeviceWord.isMac ? String(localized: "Sidebar") : String(localized: "Tab"),
                                    keywords: keywords, symbol: symbol)
         }
         // Audit 863 (08d-4): each page's own search words ("telegram" finds Messaging, "memory" Star Map).
@@ -321,8 +321,13 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
         return groups
     }
 
-    private static let tabSymbols = ["Bots": "person.2", "Sessions": "bubble.left.and.bubble.right", "Jobs": "calendar.badge.clock",
-                                     "Kanban": "rectangle.split.3x1", "Artifacts": "photo.on.rectangle"]
+    private static let tabSymbols = [
+        "tab-bots": "person.2",
+        "tab-sessions": "bubble.left.and.bubble.right",
+        "tab-jobs": "calendar.badge.clock",
+        "tab-kanban": "rectangle.split.3x1",
+        "tab-artifacts": "photo.on.rectangle",
+    ]
 
     private static func hiddenSession(_ session: SessionSummary) -> Bool {
         let title = session.title

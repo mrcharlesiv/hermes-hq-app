@@ -475,14 +475,14 @@ nonisolated enum TodoViews {
                         botName: (String?) -> String) -> (title: String, detail: String?)? {
         switch kind {
         case .next(let id): return ("Next in \(sections.first { $0.id == id }?.name ?? "List")", nil)
-        case .overdue: return ("Overdue", nil)
-        case .today: return ("Today", nil)
-        case .waiting: return ("Waiting on You", nil)
+        case .overdue: return (String(localized: "Overdue"), nil)
+        case .today: return (String(localized: "Today"), nil)
+        case .waiting: return (String(localized: "Waiting on You"), nil)
         case .day(let key): return dayHeading(key, now: now, calendar: calendar)
         case .open: return nil
         case .stale: return (TodoSection.stale.rawValue, nil)
         case .bot(let profile): return (botName(profile), nil)
-        case .done: return ("Done", nil)
+        case .done: return (String(localized: "Done"), nil)
         }
     }
 
@@ -499,10 +499,10 @@ nonisolated enum TodoViews {
     /// "High", "Medium", "Low"; "None" for 0.
     static func priorityWord(_ priority: Int) -> String {
         switch priority {
-        case 1: return "High"
-        case 2: return "Medium"
-        case 3: return "Low"
-        default: return "None"
+        case 1: return String(localized: "High")
+        case 2: return String(localized: "Medium")
+        case 3: return String(localized: "Low")
+        default: return String(localized: "None")
         }
     }
 

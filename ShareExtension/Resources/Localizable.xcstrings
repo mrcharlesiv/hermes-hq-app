@@ -1,0 +1,526 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%lld files": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个文件"
+          }
+        }
+      }
+    },
+    "%lld photos": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 张照片"
+          }
+        }
+      }
+    },
+    "Active %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "活跃于 %@"
+          }
+        }
+      }
+    },
+    "Add a message": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加消息"
+          }
+        }
+      }
+    },
+    "Bot Chat": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体聊天"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
+    "Can’t Share Yet": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时无法分享"
+          }
+        }
+      }
+    },
+    "Can’t reach the computer running Hermes right now. Try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前无法连接运行 Hermes 的电脑，请重试。"
+          }
+        }
+      }
+    },
+    "Can’t reach the computer running Hermes. Check that you’re online and that Tailscale or your VPN is on, then try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接运行 Hermes 的电脑。请检查网络及 Tailscale 或 VPN，然后重试。"
+          }
+        }
+      }
+    },
+    "Connecting…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在连接…"
+          }
+        }
+      }
+    },
+    "Hermes HQ couldn’t confirm the share arrived. Check the chat before sending again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hermes HQ 无法确认分享是否送达，请先查看聊天再重发。"
+          }
+        }
+      }
+    },
+    "Hermes HQ couldn’t read your sign-in. Open Hermes HQ, then share again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hermes HQ 无法读取登录信息。请打开 Hermes HQ 后重新分享。"
+          }
+        }
+      }
+    },
+    "Hermes HQ couldn’t read “%@”.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hermes HQ 无法读取「%@」。"
+          }
+        }
+      }
+    },
+    "Hermes HQ switched gateways. Open Hermes HQ so your bots appear here, then share again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hermes HQ 已切换网关。请打开 Hermes HQ 加载智能体后重新分享。"
+          }
+        }
+      }
+    },
+    "Only the first %@ and %@ are sent.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅发送前 %@ 和前 %@。"
+          }
+        }
+      }
+    },
+    "Only the first %@ are sent.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅发送前 %@。"
+          }
+        }
+      }
+    },
+    "Open Hermes HQ and sign in to your gateway, then share again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 Hermes HQ 并登录网关，然后重新分享。"
+          }
+        }
+      }
+    },
+    "Open Hermes HQ once so your bots appear here, then share again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 Hermes HQ 加载智能体列表，然后重新分享。"
+          }
+        }
+      }
+    },
+    "Open Hermes HQ once so your bots appear here.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开一次 Hermes HQ，即可在这里看到你的智能体。"
+          }
+        }
+      }
+    },
+    "Open Hermes HQ once to finish updating, then share again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开一次 Hermes HQ 完成更新，然后重新分享。"
+          }
+        }
+      }
+    },
+    "Open this bot in Hermes HQ first": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在 Hermes HQ 中打开此智能体"
+          }
+        }
+      }
+    },
+    "Open this bot in Hermes HQ once, then share to it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在 Hermes HQ 中打开此智能体，然后再向它分享。"
+          }
+        }
+      }
+    },
+    "Preparing…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备…"
+          }
+        }
+      }
+    },
+    "Remove": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除"
+          }
+        }
+      }
+    },
+    "Remove it, or cancel and share again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请移除此项，或取消后重新分享。"
+          }
+        }
+      }
+    },
+    "Send": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送"
+          }
+        }
+      }
+    },
+    "Send to": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送给"
+          }
+        }
+      }
+    },
+    "Sending was cancelled.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消发送。"
+          }
+        }
+      }
+    },
+    "Sending…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在发送…"
+          }
+        }
+      }
+    },
+    "Sent to %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已发送给 %@"
+          }
+        }
+      }
+    },
+    "Sent without location or camera details": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送时已移除位置和相机信息"
+          }
+        }
+      }
+    },
+    "The connection changed before your gateway answered. Try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关响应前连接发生了变化，请重试。"
+          }
+        }
+      }
+    },
+    "There’s nothing to send.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可发送的内容。"
+          }
+        }
+      }
+    },
+    "This bot is busy. Try again in a moment.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此智能体正忙，请稍后重试。"
+          }
+        }
+      }
+    },
+    "This device doesn’t trust your gateway’s HTTPS certificate.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此设备不信任网关的 HTTPS 证书。"
+          }
+        }
+      }
+    },
+    "This gateway address needs https://.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关地址必须以 https:// 开头。"
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试"
+          }
+        }
+      }
+    },
+    "Turn on Tailscale to reach the computer running Hermes.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启 Tailscale 以连接运行 Hermes 的电脑。"
+          }
+        }
+      }
+    },
+    "Unlock your %@ to share.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解锁你的 %@ 后即可分享。"
+          }
+        }
+      }
+    },
+    "Uploading %lld of %lld…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在上传第 %lld 项，共 %lld 项…"
+          }
+        }
+      }
+    },
+    "Uploading…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在上传…"
+          }
+        }
+      }
+    },
+    "What do you see in this image?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你在这张图片里看到了什么？"
+          }
+        }
+      }
+    },
+    "Your gateway couldn’t complete that request. Try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关无法完成请求，请重试。"
+          }
+        }
+      }
+    },
+    "Your gateway couldn’t find this bot’s chat. Open it in Hermes HQ, then share again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关找不到此智能体的聊天。请先在 Hermes HQ 中打开它，然后重新分享。"
+          }
+        }
+      }
+    },
+    "Your gateway didn’t accept this share.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关未接受这次分享。"
+          }
+        }
+      }
+    },
+    "Your gateway ended this %@’s session. Open Hermes HQ to sign in again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关结束了这台 %@ 的会话。请打开 Hermes HQ 重新登录。"
+          }
+        }
+      }
+    },
+    "Your gateway had a problem with this share. Try again in a minute.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关处理这次分享时遇到问题，请一分钟后重试。"
+          }
+        }
+      }
+    },
+    "Your gateway is busy. Try again in a minute.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关正忙，请一分钟后重试。"
+          }
+        }
+      }
+    },
+    "Your gateway took too long to answer. It may be busy — try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关响应超时，可能正忙，请重试。"
+          }
+        }
+      }
+    },
+    "an item": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一个项目"
+          }
+        }
+      }
+    },
+    "“%@” is larger than %@, your attachment limit.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」超过附件大小上限 %@。"
+          }
+        }
+      }
+    },
+    "“%@” is larger than your attachment limit.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」超过附件大小上限。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -86,21 +86,21 @@ nonisolated enum SessionGrouping {
     /// `dateDivider` strings). The week starts on the calendar's `firstWeekday` (the locale's, as the web's
     /// `localeWeekStartDay`).
     static func label(_ date: Date?, now: Date, calendar: Calendar) -> (id: String, title: String) {
-        guard let date, date.timeIntervalSince1970 > 0 else { return ("none", "Earlier") }
+        guard let date, date.timeIntervalSince1970 > 0 else { return ("none", String(localized: "Earlier")) }
         let nominal = nominalDayStart(date, calendar: calendar)
         let today = nominalDayStart(now, calendar: calendar)
         let dayDiff = calendar.dateComponents([.day], from: nominal, to: today).day ?? 0
-        if dayDiff <= 0 { return ("today", "Earlier today") }       // a time a little ahead reads as today
-        if dayDiff == 1 { return ("yesterday", "Yesterday") }
+        if dayDiff <= 0 { return ("today", String(localized: "Earlier today")) }       // a time a little ahead reads as today
+        if dayDiff == 1 { return ("yesterday", String(localized: "Yesterday")) }
         let weekStart = startOfWeek(today, calendar: calendar)
-        if nominal >= weekStart { return ("this-week", "Earlier this week") }
+        if nominal >= weekStart { return ("this-week", String(localized: "Earlier this week")) }
         if let lastWeek = calendar.date(byAdding: .day, value: -7, to: weekStart), nominal >= lastWeek {
-            return ("last-week", "Last week")
+            return ("last-week", String(localized: "Last week"))
         }
         let d = calendar.dateComponents([.year, .month], from: nominal)
         let n = calendar.dateComponents([.year, .month], from: today)
         let sameYear = d.year == n.year
-        if sameYear, d.month == n.month { return ("this-month", "Earlier this month") }
+        if sameYear, d.month == n.month { return ("this-month", String(localized: "Earlier this month")) }
         let ym = "\(d.year ?? 0)-\(d.month ?? 0)"
         return sameYear
             ? ("m-\(ym)", ListTime.formatter("MMMM", calendar: calendar).string(from: nominal))

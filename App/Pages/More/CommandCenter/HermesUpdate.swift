@@ -802,7 +802,7 @@ extension HermesUpdateCenter {
         }
         AppLog.note("config", "update flow: alert tapped after the run was gone")
         let alert = UIAlertController(title: title, message: body, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
         alert.view.accessibilityIdentifier = "hermes-update.ended-alert"
         host.present(alert, animated: true)
     }

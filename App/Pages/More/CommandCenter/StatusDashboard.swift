@@ -22,7 +22,7 @@ enum MacDash {
         let close = UIBarButtonItem(image: UIImage(systemName: "xmark"), primaryAction: UIAction { _ in
             MainTabController.current?.split?.closeDetail(animated: true)
         })
-        close.accessibilityLabel = "Close"
+        close.accessibilityLabel = String(localized: "Close")
         close.accessibilityIdentifier = "dash.detail.close"
         page.navigationItem.leftBarButtonItem = close
         #endif

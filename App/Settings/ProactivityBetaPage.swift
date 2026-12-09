@@ -19,7 +19,7 @@ import UIKit
 
 @MainActor
 enum ProactivityBetaPage {
-    static let title = ProactivityBeta.pageLabel
+    static let title = String(localized: "Proactivity (Beta)")
 
     /// `open`: a subpage to show once the page has loaded (Settings search lands there).
     static func make(router: SettingsRouter, profile: String? = nil, open: ProactivitySubpage? = nil) -> UIViewController {

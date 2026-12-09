@@ -407,6 +407,20 @@ nonisolated enum InlineCameraLogic {
         #else
         let debugPreview = false
         #endif
+        #if DEBUG && targetEnvironment(simulator)
+        if debugPreview && UserDefaults.standard.bool(forKey: "HQDebugCameraCapture") {
+            let image = Self.demoCaptureImage()
+            let preview = UIImageView(image: image)
+            preview.frame = previewView.bounds
+            preview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            preview.contentMode = .scaleAspectFill
+            preview.clipsToBounds = true
+            previewView.addSubview(preview)
+            statusLabel.text = "Demo capture · simulator"
+            shutterButton.isEnabled = true
+            return
+        }
+        #endif
         guard !debugPreview, UIImagePickerController.isSourceTypeAvailable(.camera) else {
             statusLabel.text = "Camera preview unavailable"
             statusLabel.isHidden = false
@@ -695,7 +709,28 @@ nonisolated enum InlineCameraLogic {
         }
     }
 
+    #if DEBUG && targetEnvironment(simulator)
+    private static func demoCaptureImage() -> UIImage {
+        let size = CGSize(width: 1200, height: 1600)
+        return UIGraphicsImageRenderer(size: size).image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            UIColor.systemYellow.setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 180, y: 240, width: 840, height: 840))
+            ("DEMO PHOTO" as NSString).draw(at: CGPoint(x: 180, y: 1180), withAttributes: [
+                .font: UIFont.systemFont(ofSize: 110, weight: .bold), .foregroundColor: UIColor.white,
+            ])
+        }
+    }
+    #endif
+
     @objc private func shutterTapped() {
+        #if DEBUG && targetEnvironment(simulator)
+        if UserDefaults.standard.bool(forKey: "HQDebugCameraCapture") {
+            finishCapture(Self.demoCaptureImage())
+            return
+        }
+        #endif
         guard !isCapturing else { return }
         isCapturing = true
         shutterButton.isEnabled = false

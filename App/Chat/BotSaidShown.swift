@@ -66,8 +66,9 @@ nonisolated extension BotSaidRules {
     // MARK: [botunread] Is anything new in the chat for you?
 
     /// A stored tail (any order) holds something for you newer than `since` (gateway seconds): a reply the chat draws
-    /// as the bot's bubble, your own message from another device, a question or an
-    /// error. Another bot's message, this bot's messages to it, a reply the chat folds into their talk and the work
+    /// as the bot's bubble, a delivered routine report with readable owner-facing content, your own message from
+    /// another device, a question or an error. Another bot's message, this bot's messages to it, a reply the chat folds
+    /// into their talk and the work
     /// lines around them are not: a chat that only moved because two bots talked earns no unread dot (a tester,
     /// 2026-11-14). True whenever it can't be told (no times on the rows, or every row read is newer than `since`
     /// and there may be more behind them): a dot too many beats a missed reply.
@@ -125,9 +126,23 @@ nonisolated extension BotSaidRules {
             // The bot's reply, unless the chat folds it into a talk with another bot; yours and anyone else's count.
             if UpdateGroups.isBotsReply(row) { return !rows.interim(member) && !bubble.text.isEmpty }
             return true
-        case .backgroundResult:
-            // Presentation decides, not the source: cron, helper, voice and bot deliveries are folded updates.
-            return false
+        case .backgroundResult(let result):
+            // A clock line can hold a real message for the owner. Work/trigger notes and bot traffic cannot.
+            guard result.cron, !result.delivery, !result.process, !result.aside, !result.note,
+                  !result.voice, !result.scheduledWake else { return false }
+            var text = Hydration.strippingOrigin(result.result)
+            let parsed = CronDeliveries.parse(text)
+            if let parsed { text = parsed.body }
+            text = BackgroundResults.readable(text).trimmingCharacters(in: .whitespacesAndNewlines)
+            if let job = parsed?.job ?? result.cronJob {
+                // withoutJobLead deliberately retains an empty title for rendering; unread needs content instead.
+                let letters = { (s: String) in s.lowercased().filter { $0.isLetter || $0.isNumber } }
+                if letters(text) == letters(job) { return false }
+                text = CronDeliveries.withoutJobLead(text, job: job)
+            }
+            text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !text.isEmpty && !Hydration.isSilentWords(text) && text != Hydration.silentRunText
+                && BackgroundResults.fromBot(text) == nil && !TimelineNotes.isScheduledWake(text)
         case .phoneResult:
             return true
         case .error, .prompt, .slashOutput:

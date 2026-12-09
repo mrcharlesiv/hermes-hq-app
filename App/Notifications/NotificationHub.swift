@@ -317,6 +317,11 @@ import UIKit
                                    request: kind == .approval ? id : "", entry: entry, epoch: current) }
     }
 
+    #if DEBUG
+    /// Read-only seam for the local-alert admission gate; no notification authorization needed.
+    func observedLocalAlert(_ key: String) -> Bool { seen.contains(key) }
+    #endif
+
     private func remember(_ key: String) -> Bool {
         guard !seen.contains(key) else { return false }
         seen.insert(key); order.append(key)

@@ -341,7 +341,8 @@ extension AppModel {
             return
         }
         // The legacy local-alert lane can badge while the app is away, independently of refreshBadge(). Do not let
-        // a collapsed result or a reply addressed to another bot enter that extra badge set either.
+        // a work-only result or a reply addressed to another bot enter that extra badge set either. A routine's
+        // delivered owner-facing report still counts even when the chat draws it as a collapsed clock line.
         guard !PushRegistrar.shared.delivers("message.complete") else { return }
         let seats = DeliveryRoster.seats
         let own = seats.first { $0.profile == profile }

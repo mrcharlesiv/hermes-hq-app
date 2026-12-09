@@ -70,7 +70,7 @@ import Testing
         // A scheduled job's report.
         let job = Self.seen + [["id": 3, "role": "assistant", "content": "[Cron delivery: inbox-watch]\n1 new inbound email",
                                 "timestamp": .number(Self.t0 + 5)]]
-        #expect(!Self.news(job, since: Self.t0))
+        #expect(Self.news(job, since: Self.t0))
         // A turn that began before you looked and ended after: its reply's own row is the new one.
         let long: [JSONValue] = Self.seen + [
             ["id": 3, "role": "user", "content": "Ship it.", "timestamp": .number(Self.t0 - 30)],

@@ -682,6 +682,8 @@ nonisolated struct ChatMessage: Identifiable, Hashable, Sendable {
     /// the resolver pass the chat screen runs; never stored).
     var job: String? = nil
     var silentNote: Bool = false
+    /// A trigger prompt, not the routine’s delivered response (display-time only).
+    var scheduledWake: Bool = false
     /// A background process's note: what it printed (command, output), opened from its one-line title. Display-time only.
     var report: String? = nil
     /// The full phone result when this user row shows its short title.

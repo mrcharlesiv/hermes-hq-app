@@ -178,6 +178,9 @@ nonisolated struct BackgroundResultRow {
     var delivery = false
     /// [transcript] A cron run's report (clock glyph); `result` is its whole text.
     var cron = false
+    /// Retained to remove a report’s job-name lead when classifying its readable content.
+    var cronJob: String? = nil
+    var scheduledWake = false
     /// A /btw answer (a speech bubble with a question mark); a /bg result keeps the subagent's glyph.
     var aside = false
     /// [restated] A note of Hermes's own about the chat, not work that finished (a circled i).
@@ -620,6 +623,8 @@ nonisolated enum ChatRowBuilder {
                                               process: BackgroundResults.isProcess(text), expanded: expanded)
                 row.note = text == TimelineNotes.restatedTitle
                 row.cron = m.job != nil
+                row.cronJob = m.job
+                row.scheduledWake = m.scheduledWake
                 // [updates] Another bot's message filed as an update: the line names the bot, the card opens on its words.
                 if let bot = BackgroundResults.fromBot(result) {
                     // [botdm] With that bot's face and roster name, as a delivery's line.
@@ -642,11 +647,13 @@ nonisolated enum ChatRowBuilder {
                                                    text: CronDeliveries.withoutJobLead(parsed.body, job: parsed.job))
                     row.result = BackgroundResults.readable(parsed.body)
                     row.cron = true
+                    row.cronJob = parsed.job
                     RowHash.add(row.title, to: &h)
                 } else if !row.cron, let wake = TimelineNotes.scheduledWake(Hydration.strippingOrigin(result)) {
                     row.title = wake.title
                     row.result = BackgroundResults.readable(wake.detail)
                     row.cron = true
+                    row.scheduledWake = true
                     RowHash.add(row.title, to: &h)
                 }
                 if row.cron { h.combine(true) }
@@ -739,6 +746,7 @@ nonisolated enum ChatRowBuilder {
                 h.combine(expanded)
                 var row = BackgroundResultRow(title: title, result: BackgroundResults.readable(text), process: false, expanded: expanded)
                 row.cron = true
+                row.cronJob = job
                 rows.append(ChatRow(id: id, messageId: m.id, scope: input.scope, fingerprint: h.finalize(),
                                     kind: .backgroundResult(row), gapAbove: ChatMetrics.turnGap, variant: expanded ? 1 : 0))
                 return

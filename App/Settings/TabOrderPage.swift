@@ -356,7 +356,7 @@ struct TabOrderPage: View {
             // [sidebar-separators] And a separator, as many as you like, to group the places.
             return "These pages already show in the sidebar under Tools, or open from Settings. Turn one on to move it up "
                 + "to the places above. You can also \(DeviceWord.hold) a row under Tools and choose Move to Sidebar. "
-                + "A separator draws a line between the places; drag it where it should be."
+                + "Add as many separators as you like with +; each draws a line between the places, so drag it where it should be."
         }
         return full ? "The \(Self.barWord) holds \(TabOrder.limit) tabs, then More. Turn one off to add another."
                     : "Turn a page on to give it a tab of its own. Until then it opens from More."
@@ -398,20 +398,30 @@ struct TabOrderPage: View {
         }
     }
 
-    /// [sidebar-separators] A separator in the list (on: turning it off removes it), or nil: the one to add.
+    /// [sidebar-separators] A separator in the list, or nil: the one to add. A + and a − rather than a switch: a page
+    /// is in the sidebar once, so on and off fits it, but separators can be added again and again (owner's review).
     private func separatorRow(_ entry: SidebarEntry?) -> some View {
-        Toggle(isOn: Binding(get: { entry != nil }, set: { on in
-            if on { saveLayout(SidebarLayout.addingSeparator(to: layout)) }
-            else if let entry { saveLayout(SidebarLayout.removing(entry, from: layout)) }
-        })) {
+        HStack {
             Label {
                 Text(SidebarLayout.separatorTitle).foregroundStyle(Color.hqLabel)
             } icon: {
                 iconBox(symbol(SidebarLayout.separatorSymbol).foregroundStyle(Color.hqLabel2))
             }
+            Spacer()
+            Button {
+                if let entry { saveLayout(SidebarLayout.removing(entry, from: layout)) }
+                else { saveLayout(SidebarLayout.addingSeparator(to: layout)) }
+            } label: {
+                Image(systemName: entry == nil ? "plus.circle.fill" : "minus.circle.fill")
+                    .font(.title2)
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, entry == nil ? Color.green : Color.red)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(entry == nil ? "Add Separator" : "Remove Separator")
+            .accessibilityIdentifier(entry.map { "tab-order.\($0.key).remove" } ?? "tab-order.add-separator")
         }
-        .tint(Color.hqTint)
-        .accessibilityIdentifier(entry.map { "tab-order.\($0.key)" } ?? "tab-order.add-separator")
+        .accessibilityIdentifier(entry.map { "tab-order.\($0.key)" } ?? "tab-order.separator-row")
     }
 
     private func row(_ tab: TabChoice, pages: [PageChoice], isOn: Bool, enabled: Bool) -> some View {

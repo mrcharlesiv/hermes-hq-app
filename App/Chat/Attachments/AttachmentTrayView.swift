@@ -94,7 +94,7 @@ final class AttachmentTrayView: UIView {
     var isEmpty: Bool { order.isEmpty }
 
     /// Shows `attachments` in tray order (insertions and removals glide with the system spring).
-    func update(_ attachments: [DraftAttachment], staging: AttachmentStaging?, animated: Bool) {
+    func update(_ attachments: [DraftAttachment], staging: AttachmentStaging?, animated: Bool, previews: [String: UIImage] = [:]) {
         let ids = attachments.map(\.id)
         let removed = order.filter { !ids.contains($0) }
         for id in removed {
@@ -109,11 +109,11 @@ final class AttachmentTrayView: UIView {
         var inserted: [TrayTileView] = []
         for a in attachments {
             if let tile = tiles[a.id] {
-                tile.update(a, staging: staging)
+                tile.update(a, staging: staging, preview: previews[a.id])
             } else {
                 let tile = TrayTileView()
                 tile.delegate = delegate
-                tile.update(a, staging: staging)
+                tile.update(a, staging: staging, preview: previews[a.id])
                 tiles[a.id] = tile
                 scroll.addSubview(tile)
                 inserted.append(tile)
@@ -346,8 +346,11 @@ final class TrayTileView: UIView {
         return MediaKinds.detail(name: a.name, bytes: a.byteSize > 0 ? a.byteSize : nil)
     }
 
-    func update(_ a: DraftAttachment, staging: AttachmentStaging?) {
+    func update(_ a: DraftAttachment, staging: AttachmentStaging?, preview: UIImage? = nil) {
         let firstTime = attachment?.id != a.id
+        let finishedPreparing = attachment?.isPreparing == true && !a.isPreparing
+        if firstTime { thumb.image = nil }
+        if let preview { thumb.image = preview }
         attachment = a
         let isPhoto = a.kind == .image
         card.layer.cornerRadius = isPhoto ? 10 : 14
@@ -361,7 +364,7 @@ final class TrayTileView: UIView {
             name.text = a.kind == .link ? LinkText.display(a.name) : a.name
             detail.text = detailText
         }
-        if isPhoto, firstTime || thumb.image == nil { loadThumb(a, staging: staging) }
+        if isPhoto, finishedPreparing || thumb.image == nil { loadThumb(a, staging: staging) }
         if firstTime {
             progressToken = TransferProgressCenter.shared.observe(a.id) { [weak self] fraction in
                 guard let self, case .uploading? = self.attachment?.upload else { return }
@@ -396,7 +399,8 @@ final class TrayTileView: UIView {
         var thumbAlpha: CGFloat = 1
         switch a.upload {
         case .preparing(let fraction):
-            if let fraction { showRing = true; ring.progress = fraction } else { showSpinner = true }
+            if let fraction { showRing = true; ring.progress = fraction }
+            else { showSpinner = thumb.image == nil }
             thumb.backgroundColor = ChatPalette.fill3
         case .waiting:
             waiting = true

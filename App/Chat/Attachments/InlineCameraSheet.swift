@@ -583,47 +583,23 @@ nonisolated enum InlineCameraLogic {
     /// Shared by the capture delegate and the presentation regression test.
     private var deliveredCapture = false
 
+    /// Phone-only handoff. The attachment owner stages the preview and supplies the real slot.
+    var onCaptureHandoff: ((UIImage, InlineCameraSheet) -> Void)?
+
+    func captureFrame(in window: UIWindow) -> CGRect {
+        viewfinderBox.convert(viewfinderBox.bounds, to: window)
+    }
+
     func finishCapture(_ image: UIImage) {
         guard !deliveredCapture else { return }
         deliveredCapture = true
-        let captured = onCaptured
         stopSession()
-        let presentation = navigationController ?? self
-        guard navigationController is ComposerContextNavigation, let window = view.window else {
-            presentation.dismiss(animated: true) { captured(image) }
+        if navigationController is ComposerContextNavigation, let onCaptureHandoff {
+            onCaptureHandoff(image, self)
             return
         }
-        let photo = UIImageView(image: image)
-        photo.contentMode = .scaleAspectFill
-        photo.clipsToBounds = true
-        photo.layer.cornerRadius = dp(28)
-        photo.layer.cornerCurve = .continuous
-        photo.frame = viewfinderBox.convert(viewfinderBox.bounds, to: window)
-        window.addSubview(photo)
-        // The tray may not exist until import starts. Aim at its leading edge above the composer.
-        let target = CGRect(x: window.safeAreaInsets.left + dp(64),
-                            y: window.bounds.maxY - window.safeAreaInsets.bottom - dp(138),
-                            width: dp(64), height: dp(64))
-        let reduced = HQMotion.reduced
-        UIView.animate(withDuration: reduced ? 0.18 : 0.36, delay: 0,
-                       usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
-                       options: [.curveEaseInOut]) {
-            presentation.view.alpha = 0
-            if reduced { photo.alpha = 0 }
-            else { photo.frame = target; photo.layer.cornerRadius = dp(12) }
-        } completion: { _ in
-            guard presentation.presentingViewController != nil else {
-                photo.removeFromSuperview()
-                presentation.view.alpha = 1
-                captured(image)
-                return
-            }
-            presentation.dismiss(animated: false) {
-                captured(image)
-                photo.removeFromSuperview()
-                presentation.view.alpha = 1
-            }
-        }
+        let captured = onCaptured
+        (navigationController ?? self).dismiss(animated: true) { captured(image) }
     }
 
     // MARK: - Actions

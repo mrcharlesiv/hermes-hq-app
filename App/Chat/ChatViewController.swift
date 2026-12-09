@@ -1992,6 +1992,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         composer.followPosition()
+        SelectionQuoteBar.current?.refit(in: self)
         followDockSide()
         if DeviceWord.isMac {
             if abs(view.bounds.height - lastLayoutHeight) > 0.5 {
@@ -4793,6 +4794,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         if drivingLiftOffset { return }
+        SelectionQuoteBar.current?.refit(in: self)
         if scrollView.isDecelerating { lastMomentum = CACurrentMediaTime() }
         let y = scrollView.contentOffset.y
         if abs(y - lastWarmOffset) > 1 {

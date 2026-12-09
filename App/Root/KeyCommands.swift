@@ -1159,6 +1159,11 @@ extension AppDelegate {
             if KeyCommands.typing(root), root.view.window?.hqFirstResponder?.hqTypingInput?.hasText == true { enabled = false }
             #endif
         case KeyCommands.escape:
+            if SelectionQuoteBar.current != nil {
+                command.title = "Dismiss Quote Reply"
+                command.attributes = []
+                return
+            }
             if KeyCommands.dictatingKanbanTask(root) != nil {
                 enabled = true
                 #if targetEnvironment(macCatalyst)
@@ -2054,6 +2059,7 @@ extension AppDelegate {
     }
 
     @objc func hqEscape(_ sender: Any?) {
+        if let bar = SelectionQuoteBar.current { bar.dismiss(); return }
         #if targetEnvironment(macCatalyst)
         if let settings = KeyCommands.settingsInFront { escapeInSettings(settings); return }   // [mac] Mac polish #12
         if let file = KeyCommands.fileInFront { escapeInFileWindow(file); return }   // [mac-files]

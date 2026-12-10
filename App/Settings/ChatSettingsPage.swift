@@ -403,7 +403,7 @@ struct ChatSections: View {
                     }
                 } label: {
                     SettingsRowLabel(title: String(localized: "Side Button Bot"), systemImage: "button.programmable",
-                                     subtitle: notes ? "Default bot for Action Button and Shortcuts. Ask Every Time keeps the picker." : nil)
+                                     subtitle: notes ? String(localized: "Default bot for Action Button and Shortcuts. Ask Every Time keeps the picker.") : nil)
                 }
                 .accessibilityIdentifier("settings.shortcut-default-bot")
                 .revealRow(ChatSettingsRows.shortcutDefaultBot, revealed)
@@ -526,7 +526,7 @@ struct ChatSections: View {
                         .accessibilityIdentifier("settings.clear-models")
                 }
             }
-        } header: { HQSectionLabel { Text(includeAppStartup ? "Startup & Models" : "Models") } }
+        } header: { HQSectionLabel { Text(includeAppStartup ? String(localized: "Startup & Models") : String(localized: "Models")) } }
     }
 }
 

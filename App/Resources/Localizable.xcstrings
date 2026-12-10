@@ -486,7 +486,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "进行中"
+            "value": "活跃"
           }
         }
       }
@@ -5646,7 +5646,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未设置"
+            "value": "无"
           }
         }
       }
@@ -6816,7 +6816,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "加入队列"
+            "value": "排队发送"
           }
         }
       }
@@ -8346,7 +8346,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "补充指示"
+            "value": "引导当前回复"
           }
         }
       }
@@ -9616,7 +9616,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Webhook"
+            "value": "网络回调（Webhook）"
           }
         }
       }
@@ -9836,7 +9836,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在处理"
+            "value": "进行中"
           }
         }
       }
@@ -11006,7 +11006,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "最近使用"
+            "value": "最近"
           }
         }
       }
@@ -17856,7 +17856,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "其他应用的聊天"
+            "value": "外部聊天"
           }
         }
       }
@@ -24377,6 +24377,906 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在检查 API 密钥"
+          }
+        }
+      }
+    },
+    "Creating…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在创建…"
+          }
+        }
+      }
+    },
+    "Inbox Triage": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "邮件整理"
+          }
+        }
+      }
+    },
+    "A named teammate with its own memory, skills, and chat. It can message your other bots.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为你的团队添加一个智能体。它有独立的记忆、技能和聊天，也可以给其他智能体发消息。"
+          }
+        }
+      }
+    },
+    "The bot gets a shape from its name. You can change it once the bot is created.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "头像形状根据名称生成，创建后可以更改。"
+          }
+        }
+      }
+    },
+    "Lowercase letters, numbers and dashes. Spaces become dashes.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可用小写字母、数字和连字符。空格会转换为连字符。"
+          }
+        }
+      }
+    },
+    "The name shown in lists. Leave it blank to use the Name.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "列表中显示的名称。留空时使用上方的名称。"
+          }
+        }
+      }
+    },
+    "Greeting on Empty Chats": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空白聊天显示问候语"
+          }
+        }
+      }
+    },
+    "Files Button in Chats": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在聊天中显示文件按钮"
+          }
+        }
+      }
+    },
+    "Message Bar": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消息输入栏"
+          }
+        }
+      }
+    },
+    "Open Links In": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接打开方式"
+          }
+        }
+      }
+    },
+    "Send While Replying": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回复期间发送消息"
+          }
+        }
+      }
+    },
+    "Compact": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "紧凑"
+          }
+        }
+      }
+    },
+    "Classic": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典"
+          }
+        }
+      }
+    },
+    "In the App": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在应用内"
+          }
+        }
+      }
+    },
+    "Default Browser": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认浏览器"
+          }
+        }
+      }
+    },
+    "Startup & Models": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启动与模型"
+          }
+        }
+      }
+    },
+    "Default bot for Action Button and Shortcuts. Ask Every Time keeps the picker.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作按钮和快捷指令使用的默认智能体。选择「每次询问」可在使用时选取。"
+          }
+        }
+      }
+    },
+    "1 saved": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存 1 条"
+          }
+        }
+      }
+    },
+    "%lld saved": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存 %lld 条"
+          }
+        }
+      }
+    },
+    "Turn Off Read Replies Aloud": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭回复朗读"
+          }
+        }
+      }
+    },
+    "Turn On Read Replies Aloud": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启回复朗读"
+          }
+        }
+      }
+    },
+    "Watch Browser": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看浏览器"
+          }
+        }
+      }
+    },
+    "View Screen": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看屏幕"
+          }
+        }
+      }
+    },
+    "Watch Screen": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "观看屏幕"
+          }
+        }
+      }
+    },
+    "Latest Screenshots": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最新截图"
+          }
+        }
+      }
+    },
+    "Chats with %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与%@的聊天"
+          }
+        }
+      }
+    },
+    "1 chat": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 个聊天"
+          }
+        }
+      }
+    },
+    "%lld chats": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个聊天"
+          }
+        }
+      }
+    },
+    "%lld needs input": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个等待输入"
+          }
+        }
+      }
+    },
+    "%lld working": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个进行中"
+          }
+        }
+      }
+    },
+    "%lld unread": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个未读"
+          }
+        }
+      }
+    },
+    "Group By": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分组方式"
+          }
+        }
+      }
+    },
+    "Row Detail": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "列表显示内容"
+          }
+        }
+      }
+    },
+    "Filter": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "筛选"
+          }
+        }
+      }
+    },
+    "Any": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不限"
+          }
+        }
+      }
+    },
+    "Show": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示"
+          }
+        }
+      }
+    },
+    "Mark All as Read": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部标为已读"
+          }
+        }
+      }
+    },
+    "Updated": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新时间"
+          }
+        }
+      }
+    },
+    "Created": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创建时间"
+          }
+        }
+      }
+    },
+    "Tokens": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "令牌"
+          }
+        }
+      }
+    },
+    "Cost": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "费用"
+          }
+        }
+      }
+    },
+    "Manual": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动排序"
+          }
+        }
+      }
+    },
+    "Needs Input": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待输入"
+          }
+        }
+      }
+    },
+    "Unread": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未读"
+          }
+        }
+      }
+    },
+    "Draft": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "草稿"
+          }
+        }
+      }
+    },
+    "Idle": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "空闲"
+          }
+        }
+      }
+    },
+    "Background Runs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后台运行"
+          }
+        }
+      }
+    },
+    "Bot Faces": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体头像"
+          }
+        }
+      }
+    },
+    "Project Chats in Recent": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在最近列表中显示项目聊天"
+          }
+        }
+      }
+    },
+    "Reorder Projects…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新排列项目…"
+          }
+        }
+      }
+    },
+    "%lld Selected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选择 %lld 项"
+          }
+        }
+      }
+    },
+    "Updating…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在更新…"
+          }
+        }
+      }
+    },
+    "%@ is thinking…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@正在思考…"
+          }
+        }
+      }
+    },
+    "Achievements": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "成就"
+          }
+        }
+      }
+    },
+    "Morning briefing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "早间简报"
+          }
+        }
+      }
+    },
+    "A short daily briefing: today's calendar, weather, and anything urgent waiting on you.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天简要汇总当天日程、天气和等待处理的紧急事项。"
+          }
+        }
+      }
+    },
+    "Important-mail monitor": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重要邮件监控"
+          }
+        }
+      }
+    },
+    "Check your inbox periodically and ping you ONLY about mail that actually needs attention.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定期检查收件箱，只提醒真正需要处理的邮件。"
+          }
+        }
+      }
+    },
+    "Weekly review": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周回顾"
+          }
+        }
+      }
+    },
+    "A weekly recap: what got done, what's still open, and what's coming up.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周汇总已完成事项、未完成事项和接下来的安排。"
+          }
+        }
+      }
+    },
+    "Workday start reminder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作日开始提醒"
+          }
+        }
+      }
+    },
+    "A weekday nudge with your agenda and top priorities.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在工作日提醒你查看当天日程和优先事项。"
+          }
+        }
+      }
+    },
+    "Custom reminder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义提醒"
+          }
+        }
+      }
+    },
+    "A recurring reminder in your own words, on your schedule.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按你设定的时间，发送你自定义的定期提醒。"
+          }
+        }
+      }
+    },
+    "Evening wind-down": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "晚间回顾"
+          }
+        }
+      }
+    },
+    "An end-of-day check-in: tomorrow's calendar at a glance and anything you should prep tonight.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看明天的日程，并提醒你今晚需要准备的事项。"
+          }
+        }
+      }
+    },
+    "Topic news digest": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主题新闻摘要"
+          }
+        }
+      }
+    },
+    "A recurring digest on a topic you care about — deduped against what was already sent, so only genuinely new items land.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定期汇总你关注的主题，只发送尚未收到的新消息。"
+          }
+        }
+      }
+    },
+    "Bills & renewals reminder": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账单与续订提醒"
+          }
+        }
+      }
+    },
+    "A heads-up before a recurring payment, subscription renewal, or due date — so nothing auto-charges by surprise.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在定期扣款、订阅续订或截止日前提醒你。"
+          }
+        }
+      }
+    },
+    "Price & availability watch": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "价格与库存监控"
+          }
+        }
+      }
+    },
+    "Watch an exact product, flight, hotel, or listing and alert when your price or availability condition is met.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追踪指定商品、航班、酒店或房源，在满足价格或可用条件时提醒。"
+          }
+        }
+      }
+    },
+    "Competitor news watch": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "竞品动态监控"
+          }
+        }
+      }
+    },
+    "Track named companies for material news — launches, pricing, funding, filings — with a cited digest.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追踪指定公司的产品发布、定价、融资和公告，提供带来源的摘要。"
+          }
+        }
+      }
+    },
+    "Habit check-in": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "习惯打卡"
+          }
+        }
+      }
+    },
+    "A recurring nudge to keep a habit on track and reflect on whether you did it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "定期提醒你保持习惯，并回顾完成情况。"
+          }
+        }
+      }
+    },
+    "Hydration & movement nudge": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "喝水与活动提醒"
+          }
+        }
+      }
+    },
+    "A periodic nudge during the day to drink water, stand up, and stretch.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "白天定时提醒你喝水、起身和伸展。"
+          }
+        }
+      }
+    },
+    "Weekly meal plan": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周餐单"
+          }
+        }
+      }
+    },
+    "A weekly meal plan plus a consolidated grocery list, tuned to your diet and how much time you have to cook.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "根据饮食偏好和备餐时间，生成每周餐单和汇总购物清单。"
+          }
+        }
+      }
+    },
+    "Daily learning drip": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每日学习"
+          }
+        }
+      }
+    },
+    "One bite-sized lesson a day on a topic you want to learn, building progressively over time.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天学习一点你感兴趣的主题，循序渐进。"
+          }
+        }
+      }
+    },
+    "Gratitude & reflection prompt": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "感恩与反思"
+          }
+        }
+      }
+    },
+    "A gentle evening prompt to reflect on the day and note what went well.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在晚上回顾一天，并记录顺利或值得感恩的事。"
+          }
+        }
+      }
+    },
+    "On-this-day discovery": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "历史上的今天"
+          }
+        }
+      }
+    },
+    "A daily dose of curiosity: a notable historical event, fact, or word for the day.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天了解一个历史事件、一条知识或一个词。"
+          }
+        }
+      }
+    },
+    "%@ is still thinking…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@还在思考…"
+          }
+        }
+      }
+    },
+    "%@ is still working…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@仍在处理…"
+          }
+        }
+      }
+    },
+    "Couldn’t Create %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法创建%@"
+          }
+        }
+      }
+    },
+    "A bot named “%@” already exists.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名为“%@”的智能体已存在。"
           }
         }
       }

@@ -66,15 +66,15 @@ nonisolated enum SettingsSearch {
 
     /// Row names the pages and this index share (UX study #68, #69, #71: they say what the row does, and the old names
     /// stay searchable as keywords).
-    static let introSplashLabel = "Greeting on Empty Chats"
-    static let fileBrowserLabel = "Files Button in Chats"
+    static let introSplashLabel = String(localized: "Greeting on Empty Chats")
+    static let fileBrowserLabel = String(localized: "Files Button in Chats")
     /// [working-ring] Theme › Working Ring: the ring that travels round a working bot or chat.
     static let workingRingLabel = "Working Ring"
     static let workingRingNote = "Working Ring is the moving line around a bot or chat while it works. Off, its working dots and “Working…” still show."
-    static let sendWhileBusyLabel = "Send While Replying"   // [send-while-busy]
-    static let composerStyleLabel = "Message Bar"           // [compact-composer]
-    static let swipeLeftLabel = "Swipe Left in a Bot's Chat"   // [swipe-left]
-    static let openLinksInLabel = "Open Links In"   // [links-browser]
+    static let sendWhileBusyLabel = String(localized: "Send While Replying")   // [send-while-busy]
+    static let composerStyleLabel = String(localized: "Message Bar")           // [compact-composer]
+    static let swipeLeftLabel = String(localized: "Swipe Left in a Bot's Chat")   // [swipe-left]
+    static let openLinksInLabel = String(localized: "Open Links In")   // [links-browser]
     static let sessionsPageTitle = String(localized: "Archiving & Project Folder")   // UX study 2026-10-21 #117: the page's two sections
     static let markLabel = "Mark a Slow Moment"
     static let liveActivitiesLabel = String(localized: "Show Progress on Lock Screen")   // [live]

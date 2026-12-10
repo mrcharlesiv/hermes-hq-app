@@ -404,7 +404,7 @@ struct JobBlueprintPickerView: View {
             }
             Section {
                 ForEach(shown) { blueprint in
-                    JobCheckRow(title: blueprint.title, note: blueprint.description, checked: model.form.blueprintKey == blueprint.key,
+                    JobCheckRow(title: blueprint.displayTitle, note: blueprint.displayDescription, checked: model.form.blueprintKey == blueprint.key,
                                 icon: AnyView(JobSymbolTile(symbol: JobTemplateSymbol.name(blueprint), size: 30, tint: .hqTint)),
                                 identifier: "job.editor.start.\(blueprint.key)") {
                         model.chooseBlueprint(blueprint.key)

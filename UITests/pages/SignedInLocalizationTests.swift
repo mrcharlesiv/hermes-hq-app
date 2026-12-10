@@ -377,6 +377,61 @@ final class SignedInLocalizationTests: XCTestCase {
         shot("installed-plugin-detail")
     }
 
+    @MainActor func testChineseBuiltInJobTemplates() throws {
+        let app = try launchSignedIn()
+        tab("tab-jobs", titled: "定时任务", in: app)
+        let list = app.collectionViews["jobs.list"]
+        XCTAssertTrue(list.waitForExistence(timeout: 10))
+        let template = list.staticTexts["早间简报"]
+        for _ in 0..<8 where !template.isHittable { list.swipeUp(velocity: .slow) }
+        XCTAssertTrue(template.isHittable)
+        shot("job-template-list-copy")
+        template.tap()
+        XCTAssertTrue(app.buttons["job.editor.save"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["早间简报"].firstMatch.exists)
+        shot("job-template-editor-copy")
+    }
+
+    @MainActor func testChineseScreenshotMenusAndNewBot() throws {
+        let app = try launchSignedIn(resetEndpoint: "/__settings/reset")
+        tap("bots.compose", in: app)
+        tapMenuItem("新建智能体", in: app)
+        XCTAssertTrue(app.navigationBars["新建智能体"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.buttons["new-bot.create"].label, "创建")
+        XCTAssertTrue(app.staticTexts["可用小写字母、数字和连字符。空格会转换为连字符。"].exists)
+        shot("new-bot-copy")
+        app.navigationBars["新建智能体"].buttons.firstMatch.tap()
+
+        tab("tab-sessions", titled: "会话", in: app)
+        tap("sessions.filter", in: app)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "排序方式")).firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "分组方式")).firstMatch.exists)
+        shot("sessions-filter-copy")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.65)).tap()
+
+        let chat = app.cells["session-row-20260929_120000_aabbcc06"].firstMatch
+        XCTAssertTrue(chat.waitForExistence(timeout: 10))
+        chat.tap()
+        tap("chat.more", in: app)
+        XCTAssertTrue(app.buttons["chat.more.prompts"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["chat.more.prompts"].label.contains("提示词"))
+        shot("chat-conditional-actions-copy")
+
+        let settings = try openSettingsForAudit()
+        tapVisible("settings.chat-row", in: settings)
+        for (id, label) in [
+            ("settings.intro-splash", "空白聊天显示问候语"),
+            ("settings.composer-style", "消息输入栏"),
+            ("settings.open-links-in", "链接打开方式"),
+            ("settings.send-while-busy", "回复期间发送消息"),
+        ] {
+            tapVisible(id, in: settings, activate: false)
+            XCTAssertTrue(settings.descendants(matching: .any)[id].firstMatch.label.contains(label))
+        }
+        shot("chat-settings-copy")
+
+    }
+
     @MainActor func testChineseChatActionsAndNewChat() throws {
         let app = try launchSignedIn(resetEndpoint: "/__settings/reset")
         tab("tab-sessions", titled: "会话", in: app)

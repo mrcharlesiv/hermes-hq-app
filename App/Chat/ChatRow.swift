@@ -585,7 +585,8 @@ nonisolated enum ChatRowBuilder {
         // [toolnow] The newest step, in a few words ("Ivy is reading package.json…"), else "is thinking…" (before the first).
         let call = ToolNowRows.latest(input.messages.last)
         let step = call.map { ToolNowRows.phrase($0, bots: input.bots) }
-        let label = ActivityRows.waitingLabel("\(input.speakerName) is \(step ?? "thinking")…", input: input)   // [activity] §8.2
+        let words = step.map { "\(input.speakerName) is \($0)…" } ?? String(localized: "\(input.speakerName) is thinking…")
+        let label = ActivityRows.waitingLabel(words, input: input)
         // No face on it (owner, 2026-10-27): the typing dots and the words only.
         var row = WaitingRow(label: label, since: TurnClock.start(turn))
         // Only a running step keeps its own words past 60 s; a finished one held through a long think doesn't.
@@ -596,7 +597,9 @@ nonisolated enum ChatRowBuilder {
         }
         // A provider's own wait line ("Retrying in 8s…") stays as it is.
         if input.activity.providerWait?.isEmpty ?? true {
-            row.longLabel = "\(input.speakerName) is still \(call == nil ? "thinking" : "working")…"
+            row.longLabel = call == nil
+                ? String(localized: "\(input.speakerName) is still thinking…")
+                : String(localized: "\(input.speakerName) is still working…")
         }
         return ChatRow(id: "waiting", messageId: "waiting", scope: input.scope,
                        fingerprint: RowHash.of(label + "|" + (row.longLabel ?? "") + (row.opensSteps ? "|steps" : "")),

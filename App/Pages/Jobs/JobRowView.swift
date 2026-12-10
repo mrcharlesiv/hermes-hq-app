@@ -470,12 +470,12 @@ struct BlueprintRowView: View {
     var body: some View {
         HStack(spacing: dp(12)) {
             VStack(alignment: .leading, spacing: dp(4)) {
-                Text(blueprint.title)
+                Text(blueprint.displayTitle)
                     .font(Font.hq(.body))
                     .foregroundStyle(Color.hqLabel)
                     .multilineTextAlignment(.leading)
-                if !blueprint.description.isEmpty {
-                    Text(blueprint.description)
+                if !blueprint.displayDescription.isEmpty {
+                    Text(blueprint.displayDescription)
                         .font(Font.hq(.subheadline))
                         .foregroundStyle(Color.hqLabel2)
                         .lineLimit(2)

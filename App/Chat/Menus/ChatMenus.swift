@@ -799,7 +799,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             return action
         }
         let count = PromptLibrary.shared.prompts.count
-        let prompts = row("prompts", "Prompts", count == 0 ? nil : count == 1 ? "1 saved" : "\(count) saved", "text.book.closed",
+        let prompts = row("prompts", String(localized: "Prompts"), count == 0 ? nil : count == 1 ? String(localized: "1 saved") : String(localized: "\(count) saved"), "text.book.closed",
                           needsGateway: false) { $0.presentPrompts() }
         // [compact-composer] In Compact mode, Usage & Limits and Model Prices live inside + › Model's stat tiles.
         // Stock OpenClaw gateways do not expose Hermes plan usage or model price catalogs.

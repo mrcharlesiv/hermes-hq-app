@@ -108,17 +108,17 @@ import UniformTypeIdentifiers
 
         static func summary(botName: String, chats: [SessionSummary]) -> BotChatsItem {
             let trimmed = botName.trimmingCharacters(in: .whitespacesAndNewlines)
-            let title = trimmed.isEmpty ? "Chats" : "Chats with \(trimmed)"
+            let title = trimmed.isEmpty ? String(localized: "Chats") : String(localized: "Chats with \(trimmed)")
             let total = chats.count
             guard total > 0 else { return BotChatsItem(title: title, subtitle: nil) }
             let needsInput = chats.filter { $0.status == .needsInput }.count
             let working = chats.filter { $0.status != .needsInput && ($0.isRunning || $0.status == .working) }.count
             let unread = chats.filter { $0.unread && $0.status != .needsInput && !($0.isRunning || $0.status == .working) }.count
             var parts: [String] = []
-            if needsInput > 0 { parts.append("\(needsInput) needs input") }
-            if working > 0 { parts.append("\(working) working") }
-            if unread > 0 { parts.append("\(unread) unread") }
-            parts.append(total == 1 ? "1 chat" : "\(total) chats")
+            if needsInput > 0 { parts.append(String(localized: "\(needsInput) needs input")) }
+            if working > 0 { parts.append(String(localized: "\(working) working")) }
+            if unread > 0 { parts.append(String(localized: "\(unread) unread")) }
+            parts.append(total == 1 ? String(localized: "1 chat") : String(localized: "\(total) chats"))
             return BotChatsItem(title: title, subtitle: parts.joined(separator: " · "))
         }
     }

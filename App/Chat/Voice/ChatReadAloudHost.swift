@@ -211,7 +211,7 @@ import UIKit
     }
 
     static func repliesItem(on: Bool, toggle: @escaping () -> Void) -> UIAction {
-        let action = UIAction(title: "Read Replies Aloud", image: UIImage(systemName: "speaker.wave.2"), attributes: .keepsMenuPresented,
+        let action = UIAction(title: String(localized: "Read Replies Aloud"), image: UIImage(systemName: "speaker.wave.2"), attributes: .keepsMenuPresented,
                               state: on ? .on : .off) { _ in toggle() }
         action.accessibilityIdentifier = "chat.menu.read-replies"
         return action

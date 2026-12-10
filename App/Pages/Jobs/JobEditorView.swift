@@ -259,7 +259,7 @@ struct JobEditorView: View {
                         identifier: "job.editor.card.custom") { choose(nil) }
             .id("custom")
         ForEach(model.blueprints) { blueprint in
-            JobTemplateCard(title: blueprint.title, symbol: JobTemplateSymbol.name(blueprint),
+            JobTemplateCard(title: blueprint.displayTitle, symbol: JobTemplateSymbol.name(blueprint),
                             selected: model.form.blueprintKey == blueprint.key,
                             identifier: "job.editor.card.\(blueprint.key)") { choose(blueprint.key) }
                 .id(blueprint.key)

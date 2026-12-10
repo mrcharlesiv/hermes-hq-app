@@ -135,7 +135,7 @@ nonisolated enum ThreadRows {
         }
         // Started a moment ago: its first message is on its way to the gateway.
         if rows.isEmpty, thread.problem == nil {
-            let waiting = WaitingRow(label: "\(input.speakerName) is thinking…", since: thread.startedAt)
+            let waiting = WaitingRow(label: String(localized: "\(input.speakerName) is thinking…"), since: thread.startedAt)
             rows = [ChatRow(id: "waiting", messageId: "waiting", scope: thread.scope, fingerprint: RowHash.of(waiting.label),
                             kind: .waiting(waiting), gapAbove: ChatMetrics.turnGap, variant: 0)]
         }

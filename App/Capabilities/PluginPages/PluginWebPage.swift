@@ -63,7 +63,7 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
         self.client = client
         self.services = services
         super.init(nibName: nil, bundle: nil)
-        title = page.label
+        title = page.displayLabel
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -124,7 +124,7 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
             MacToolBar.setTitle(botName, on: pop)
             pop.menu = botMenu()
             pop.accessibilityLabel = "Bot: \(botName)"
-            navigationItem.leftBarButtonItem = MacToolBar.lead(title: page.label, popUp: pop)
+            navigationItem.leftBarButtonItem = MacToolBar.lead(title: page.displayLabel, popUp: pop)
             navigationItem.leftItemsSupplementBackButton = true
             navigationItem.titleView = UIView()   // the middle stays empty; `title` still names the page (VoiceOver)
         }
@@ -355,17 +355,19 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
     // MARK: The shell
 
     func shellHTML() -> Data {
-        let info: [String: String] = ["name": page.name, "label": page.label, "profile": profile == "default" ? "" : profile]
+        let locale = Bundle.main.preferredLocalizations.first ?? "en"
+        let info: [String: String] = ["name": page.name, "label": page.label, "locale": locale,
+                                      "profile": profile == "default" ? "" : profile]
         let infoJSON = (try? JSONSerialization.data(withJSONObject: info)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
         let entry = PluginDashboardPage.assetPath(name: page.name, file: page.entry, profile: profile)
         let hostCSS = Self.resource("plugin-host", "css").flatMap { String(data: $0, encoding: .utf8) } ?? ""
         let pluginCSS = page.css.map { "<link rel=\"stylesheet\" href=\"\(PluginDashboardPage.assetPath(name: page.name, file: $0, profile: profile))\">" } ?? ""
         let html = """
         <!doctype html>
-        <html lang="en"><head>
+        <html lang="\(Self.escape(locale))"><head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-        <title>\(Self.escape(page.label))</title>
+        <title>\(Self.escape(page.displayLabel))</title>
         <style id="hq-vars">\(PluginPageTheme.css(traitCollection))</style>
         <script>window.__HQ_PAGE__ = \(infoJSON);</script>
         <script src="/__hq/tailwind.js"></script>

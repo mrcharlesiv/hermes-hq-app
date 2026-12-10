@@ -49,7 +49,7 @@ enum PluginPagesMore {
                 out[page.name]?.profiles.append(bot)
             }
         }
-        return out.values.sorted { $0.page.label.localizedStandardCompare($1.page.label) == .orderedAscending }
+        return out.values.sorted { $0.page.displayLabel.localizedStandardCompare($1.page.displayLabel) == .orderedAscending }
     }
 
     static func rowID(_ name: String) -> String { "plugin-page.\(name)" }
@@ -58,7 +58,7 @@ enum PluginPagesMore {
         guard let context = MorePages.context else { return [] }
         let manyBots = context.botChoices.filter { !$0.hidden }.count > 1
         return listed().map { item in
-            var row = MoreRow(id: rowID(item.page.name), title: item.page.label, symbol: item.page.symbol, image: nil,
+            var row = MoreRow(id: rowID(item.page.name), title: item.page.displayLabel, symbol: item.page.symbol, image: nil,
                               tile: MorePages.color(tile)) {
                 open(item.page.name, profile: nil)
             }

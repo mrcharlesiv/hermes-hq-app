@@ -136,7 +136,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请保持运行 Hermes 的电脑开机且不休眠，以便 Hermes HQ 随时连接。"
+            "value": "%@：Hermes HQ 只能在这台电脑运行期间连接 Hermes，请保持它开机且不休眠。"
           }
         }
       }
@@ -1096,7 +1096,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "受阻"
+            "value": "已阻止"
           }
         }
       }
@@ -2966,7 +2966,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将设置命令复制到运行 Hermes 的电脑。"
+            "value": "将设置命令复制到 %@ 上。"
           }
         }
       }
@@ -3686,7 +3686,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "大约需要五分钟。Tailscale 只需在运行 Hermes 的电脑上安装。若中途退出，再运行一次命令即可继续。"
+            "value": "大约需要五分钟。Tailscale 只需装在 %@ 上：%@ 不用装。若中途退出，再运行一次命令即可继续。"
           }
         }
       }
@@ -6136,7 +6136,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在运行 Hermes 的电脑上打开「终端」并执行命令。"
+            "value": "在 %@ 上打开「终端」并执行命令。"
           }
         }
       }
@@ -7856,7 +7856,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在运行 Hermes 的电脑上输入以下命令。先在两台设备上用同一个账户登录 Tailscale，再在 <<管理控制台|%2$@>> 开启 MagicDNS 和 HTTPS 证书。"
+            "value": "请在运行 Hermes 的电脑上输入以下命令，不要在这台 %1$@ 上输入。先在两台设备上用同一个账户登录 Tailscale，再在 <<管理控制台|%2$@>> 开启 MagicDNS 和 HTTPS 证书。"
           }
         }
       }
@@ -8586,7 +8586,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在运行 Hermes 的 Mac 上打开「终端」，粘贴这一行。"
+            "value": "在 %@ 上打开「终端」，粘贴这一行。"
           }
         }
       }

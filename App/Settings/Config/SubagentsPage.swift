@@ -770,7 +770,7 @@ struct SubagentsView: View {
         } else if routing.loading {
             LoadingSection(text: "Loading subagent routing…")
         } else if let error = routing.loadError {
-            LoadFailureSection(title: "Couldn’t Load Delegation Routing", text: error) {
+            LoadFailureSection(title: String(localized: "Couldn’t Load Delegation Routing"), text: error) {
                 Task { await refreshAll() }
             }
         }
@@ -1014,7 +1014,7 @@ struct SubagentsView: View {
             return "Main Model (Inherited)"
         }()
         return Section {
-            ChooserRow(title: "Subagent Model", value: summary) {
+            ChooserRow(title: String(localized: "Subagent Model"), value: summary) {
                 openDefaultModelChooser(currentProvider: provider, currentModel: model)
             }
             .disabled(routing.readOnly)
@@ -1043,7 +1043,7 @@ struct SubagentsView: View {
     private func openDefaultModelChooser(currentProvider: String, currentModel: String) {
         let view = ModelChooserView(
             catalog: catalog,
-            title: "Subagent Model",
+            title: String(localized: "Subagent Model"),
             currentProvider: currentProvider,
             currentModel: currentModel,
             note: router.modelScope(bot: botName)
@@ -1051,7 +1051,7 @@ struct SubagentsView: View {
             router.closeChooser()
             Task { _ = await routing.setDefaultSubagentModel(provider: provider, model: model) }
         }
-        router.openChooser("Subagent Model", view)
+        router.openChooser(String(localized: "Subagent Model"), view)
     }
 
     // MARK: Model routes (`delegation.backends.model_map`)
@@ -1695,7 +1695,7 @@ struct ModelRouteEditorView: View {
                 }
                 return DeviceWord.isMac ? ConfigUnits.none : "Choose Model"
             }()
-            ChooserRow(title: "Provider & Model", value: modelSummary) {
+            ChooserRow(title: String(localized: "Provider & Model"), value: modelSummary) {
                 openModelChooser()
             }
             .disabled(readOnly)
@@ -1811,8 +1811,8 @@ struct ModelRouteEditorView: View {
             }
             if draft.fallbackProviders.isEmpty {
                 SwitchRow(
-                    title: "Disable Inherited Fallbacks",
-                    subtitle: "Don’t fall back to your default subagent fallback chain if this route fails.",
+                    title: String(localized: "Disable Inherited Fallbacks"),
+                    subtitle: String(localized: "Don’t fall back to your default subagent fallback chain if this route fails."),
                     isOn: $draft.disableFallbacks,
                     disabled: readOnly
                 )
@@ -1961,7 +1961,7 @@ struct ModelRouteEditorView: View {
     private func openModelChooser() {
         let view = ModelChooserView(
             catalog: catalog,
-            title: "Route Model",
+            title: String(localized: "Route Model"),
             currentProvider: draft.provider,
             currentModel: draft.model,
             note: router.modelScope(bot: botName)
@@ -1973,13 +1973,13 @@ struct ModelRouteEditorView: View {
                 draft.daybreak = false
             }
         }
-        router.openChooser("Route Model", view)
+        router.openChooser(String(localized: "Route Model"), view)
     }
 
     private func openFallbackChooser() {
         let view = ModelChooserView(
             catalog: catalog,
-            title: "Add Fallback",
+            title: String(localized: "Add Fallback"),
             currentProvider: "",
             currentModel: "",
             note: router.modelScope(bot: botName)
@@ -1988,7 +1988,7 @@ struct ModelRouteEditorView: View {
             draft.disableFallbacks = false
             draft.fallbackProviders.append(DelegationFallback(provider: provider, model: model))
         }
-        router.openChooser("Add Fallback", view)
+        router.openChooser(String(localized: "Add Fallback"), view)
     }
 
     private func removeFallback(_ index: Int) {
@@ -2052,7 +2052,7 @@ extension BotModelPages {
         let own = isDefault(bot.id)
         let router = SettingsRouter(services: services, navigation: navigation)
         let page = SettingsPageController(
-            title: "Subagents",
+            title: String(localized: "Subagents"),
             SubagentsView(store: store, router: router, botName: own ? nil : bot.name)
                 .hqMacFormSide(in: navigation)
         )

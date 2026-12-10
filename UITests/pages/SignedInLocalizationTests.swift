@@ -113,9 +113,9 @@ final class SignedInLocalizationTests: XCTestCase {
         shot("13-settings")
     }
 
-    @MainActor private func launchSignedIn() throws -> XCUIApplication {
+    @MainActor private func launchSignedIn(resetEndpoint: String = "/__fixture/reset") throws -> XCUIApplication {
         let account = try FixtureAccount.load()
-        try account.control("/__fixture/reset", [:])
+        try account.control(resetEndpoint, [:])
         let app = XCUIApplication()
         app.launchArguments = ["-HQDebugResetAccounts", "YES", "-HQDebugNoDrag", "YES",
                                "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
@@ -170,6 +170,134 @@ final class SignedInLocalizationTests: XCTestCase {
         if let directory = ProcessInfo.processInfo.environment["HQN_SHOTS_DIR"] {
             let file = URL(fileURLWithPath: directory).appendingPathComponent("\(device)-\(name).png")
             try? screenshot.pngRepresentation.write(to: file)
+        }
+    }
+
+    @MainActor func testChineseSettingsAppPages() throws {
+        let app = try openSettingsForAudit()
+        audit("settings.appearance-row", in: app, children: [
+            "settings.theme-row", "settings.chat-bubbles-row", "settings.backgrounds-row", "settings.tab-order", "settings.app-icon",
+        ])
+        audit("settings.chat-row", in: app, children: ["工具调用"])
+        audit("settings.notifications", in: app)
+        audit("settings.sounds-row", in: app, children: ["settings.sound"])
+        audit("settings.device-access", in: app, children: ["contacts", "location", "reminders", "calendar", "alarms", "photos", "health", "motion", "music", "drafts"].map { "device-access.kind.\($0)" } + ["device-access.recent"])
+        audit("settings.proactivity-beta", in: app)
+    }
+
+    @MainActor func testChineseSettingsModelAndWorkspace() throws {
+        let app = try openSettingsForAudit()
+        auditConfig("model", pages: ["main", "context", "fallbacks", "auxiliary", "moa"], in: app, extras: ["settings.tile-model"])
+        auditConfig("chat", pages: ["behavior", "attachments"], in: app)
+        auditConfig("workspace", pages: ["projects", "shell", "files"], in: app, extras: ["settings.sessions"])
+        auditConfig("safety", pages: ["approvals", "privacy", "checkpoints"], in: app)
+    }
+
+    @MainActor func testChineseSettingsRuntimeAndVoice() throws {
+        let app = try openSettingsForAudit()
+        auditConfig("browser", pages: ["profile", "network"], in: app)
+        auditConfig("memory", pages: ["persistent", "context"], in: app)
+        auditConfig("voice", pages: ["conversation", "transcription", "speech"], in: app, extras: ["settings.phone-calls"])
+        auditConfig("advanced", pages: ["runtime", "tools", "terminal", "output", "delegation"], in: app)
+    }
+
+    @MainActor func testChineseSettingsAccountsAndAbout() throws {
+        let app = try openSettingsForAudit()
+        audit("settings.gateway-card", in: app)
+        audit("settings.capabilities", in: app)
+        audit("settings.vault", in: app, children: ["passwords.provider-keys", "passwords.tool-keys"])
+        audit("settings.providers", in: app, children: ["providers.add"])
+        audit("settings.keys", in: app)
+        audit("settings.billing", in: app)
+        audit("settings.about", in: app, children: ["about.whats-new", "about.licenses", "about.diagnostics"])
+        audit("settings.backup-reset", in: app)
+    }
+
+    @MainActor private func openSettingsForAudit() throws -> XCUIApplication {
+        let app = try launchSignedIn(resetEndpoint: "/__settings/reset")
+        continueAfterFailure = true
+        tab("tab-more", titled: "更多", in: app)
+        openMoreRow("settings", titled: "设置", in: app)
+        XCTAssertTrue(app.buttons["settings.gateway-card"].waitForExistence(timeout: 10))
+        return app
+    }
+
+    @MainActor private func auditConfig(_ section: String, pages: [String], in app: XCUIApplication, extras: [String] = []) {
+        audit("settings.config.\(section)", in: app, children: pages.map { "config-page.\(section).\($0)" } + extras)
+    }
+
+    @MainActor private func audit(_ id: String, in app: XCUIApplication, children: [String] = []) {
+        XCTContext.runActivity(named: id) { activity in
+            let exact = app.buttons[id]
+            let row = exact.exists || id.contains(".") ? exact.firstMatch
+                : app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", id)).firstMatch
+            let before = app.navigationBars.firstMatch.identifier
+            for _ in 0..<8 where !row.exists || !row.isHittable { app.swipeUp(velocity: .slow) }
+            for _ in 0..<6 where !row.exists || !row.isHittable { app.swipeDown(velocity: .slow) }
+            guard row.exists, row.isHittable else {
+                XCTFail("Could not reach settings row \(id) on \(before)")
+                return
+            }
+            row.tap()
+            if id == "about.whats-new" {
+                let close = app.buttons["whats-new.close"]
+                guard close.waitForExistence(timeout: 8) else {
+                    XCTFail("What’s New sheet did not open")
+                    return
+                }
+                shot(id)
+                close.tap()
+                return
+            }
+            let navigation = app.navigationBars.firstMatch
+            let changed = NSPredicate(format: "identifier != %@", before)
+            func didNavigate(timeout: TimeInterval) -> Bool {
+                XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: changed, object: navigation)], timeout: timeout) == .completed
+            }
+            if !didNavigate(timeout: 3), row.exists, row.isHittable {
+                row.tap()
+            }
+            guard didNavigate(timeout: 5) else {
+                XCTFail("Settings row \(id) did not navigate from \(before)")
+                return
+            }
+            let title = navigation.identifier
+            XCTAssertNotNil(title.range(of: "\\p{Han}", options: .regularExpression), "\(id) opened with English title: \(title)")
+            let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            screenshot.name = id
+            screenshot.lifetime = .keepAlways
+            activity.add(screenshot)
+            let transcript = XCTAttachment(string: app.debugDescription)
+            transcript.name = "\(id)-visible-copy"
+            transcript.lifetime = .keepAlways
+            activity.add(transcript)
+            for child in children { audit(child, in: app) }
+            if id == "config-page.chat.attachments" {
+                audit("settings.attachment-limit", in: app)
+            }
+            if id == "settings.backup-reset" {
+                let reset = app.buttons["settings.reset"]
+                if reset.exists, reset.isHittable {
+                    reset.tap()
+                    let confirmation = app.alerts["要将所有设置恢复为默认值吗？"]
+                    XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+                    let cancel = confirmation.buttons["取消"]
+                    XCTAssertTrue(cancel.exists, "The reset confirmation has a localized cancel action")
+                    shot("settings-backup-reset-confirmation")
+                    if cancel.exists { cancel.tap() }
+                } else {
+                    XCTFail("Reset button was missing on Backup & Reset")
+                }
+            }
+            if id == "config-page.model.main" {
+                audit("main-model.model", in: app)
+                audit("main-model.reasoning", in: app)
+            }
+            if navigation.buttons.firstMatch.isHittable {
+                navigation.buttons.firstMatch.tap()
+            } else {
+                XCTFail("No back button on \(id)")
+            }
         }
     }
 }

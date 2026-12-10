@@ -334,15 +334,15 @@ struct CustomProviderEditor: View {
 
     private var modelsSection: some View {
         Section {
-            ChooserRow(title: "Default Model", value: draft.model.isEmpty ? nil : ModelNames.displayModelName(draft.model)) {
-                router.push("Default Model", CustomProviderModelChooser(choices: choices, current: draft.model) { picked in
+            ChooserRow(title: String(localized: "Default Model"), value: draft.model.isEmpty ? nil : ModelNames.displayModelName(draft.model)) {
+                router.push(String(localized: "Default Model"), CustomProviderModelChooser(choices: choices, current: draft.model) { picked in
                     draft.choose(picked)
                     router.navigation?.popViewController(animated: true)
                 })
             }
             .disabled(locked)
             .accessibilityIdentifier("custom-provider.model")
-            SwitchRow(title: "Find Models Automatically", isOn: $draft.discoverModels, disabled: locked)
+            SwitchRow(title: String(localized: "Find Models Automatically"), isOn: $draft.discoverModels, disabled: locked)
                 .accessibilityIdentifier("custom-provider.discover")
             ProviderFieldRow(label: "Context Window", placeholder: "Automatic", text: $draft.contextLength, keyboard: .numberPad,
                              identifier: "custom-provider.context")

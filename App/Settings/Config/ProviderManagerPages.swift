@@ -425,7 +425,7 @@ struct ProvidersPageView: View {
                 SaveFailureSection(text: failure, detail: nil, retry: nil, dismiss: { model.failure = nil; model.custom.listFailure = nil })
             }
             if !model.listReady, rows.isEmpty, let error = model.env.loadError ?? model.custom.loadError {
-                LoadFailureSection(title: "Couldn’t Load Providers", text: error) { Task { await model.load() } }
+                LoadFailureSection(title: String(localized: "Couldn’t Load Providers"), text: error) { Task { await model.load() } }
             } else if !model.listReady, rows.isEmpty {
                 LoadingSection()
             } else {
@@ -470,7 +470,7 @@ struct ProvidersPageView: View {
                 }
                 // The accounts Hermes is signed in to are missing from the list above until this reads.
                 if let error = model.accountsError {
-                    LoadFailureSection(title: "Couldn’t Load Your Sign-Ins", text: error) { Task { await model.loadAccounts() } }
+                    LoadFailureSection(title: String(localized: "Couldn’t Load Your Sign-Ins"), text: error) { Task { await model.loadAccounts() } }
                 }
             }
         }.hqMacSettingsRowInsets() }
@@ -771,7 +771,7 @@ private struct ProviderSelectBar: View {
     static func openProvider(_ providerId: String, from presenter: UIViewController?) {
         let target = CredentialPoolSupport.poolKey(for: providerId)
         let push: (SettingsRouter) -> Void = { router in
-            router.push("Providers", ProvidersPageView(router: router, openProvider: target))
+            router.push(String(localized: "Providers"), ProvidersPageView(router: router, openProvider: target))
         }
         #if targetEnvironment(macCatalyst)
         if MacSettingsWindow.open(section: .providers, rootOverride: { router in
@@ -796,7 +796,7 @@ private struct ProviderSelectBar: View {
         let message = row.endpoint != nil
             ? "Saved on \(HostWord.phrase), so the Hermes desktop app shows it too."
             : "Shown in HQ on all your devices. Hermes itself keeps calling it \(row.originalName)."
-        TextPrompt.present(title: "Rename Provider", message: message, text: current, placeholder: row.originalName, action: "Rename",
+        TextPrompt.present(title: String(localized: "Rename Provider"), message: message, text: current, placeholder: row.originalName, action: "Rename",
                            maxLength: 60, requireChange: true, identifier: "provider.rename-field", selectText: true,
                            secondary: renamed ? ("Reset to Original", {
                                model.update { $0.setProviderName(nil, provider: row.id) }
@@ -831,7 +831,7 @@ private struct ProviderSelectBar: View {
     static func renameModel(_ id: String, provider: ManagedProvider, model: ProvidersModel, router: SettingsRouter) {
         let original = ModelNames.builtInModelName(id)
         let own = model.prefs.modelName(provider: provider.id, model: id)
-        TextPrompt.present(title: "Rename Model", message: "The model’s ID stays \(id). Only HQ shows the new name.",
+        TextPrompt.present(title: String(localized: "Rename Model"), message: "The model’s ID stays \(id). Only HQ shows the new name.",
                            text: own ?? original, placeholder: original, action: "Rename", maxLength: 80, requireChange: true,
                            identifier: "provider-model.rename-field", selectText: true,
                            secondary: own != nil ? ("Reset to Original", {
@@ -911,7 +911,7 @@ struct ProviderPageView: View {
     private func onSection(_ row: ManagedProvider) -> some View {
         let off = prefs.isOff(row.id)
         return Section {
-            SwitchRow(title: "Show in Model Menus", isOn: Binding(get: { !off }, set: { on in model.setOff(!on, [row.id]) }),
+            SwitchRow(title: String(localized: "Show in Model Menus"), isOn: Binding(get: { !off }, set: { on in model.setOff(!on, [row.id]) }),
                       disabled: model.readOnly)
                 .hqRowPadding(4)
                 .accessibilityIdentifier("provider-page.on")
@@ -979,7 +979,7 @@ struct ProviderPageView: View {
             ForEach(shown, id: \.self) { id in modelRow(id, row).disabled(off).opacity(off ? 0.5 : 1) }
             if !model.readOnly, !off {
                 Button { addModel(row) } label: {
-                    if DeviceWord.isMac { MacAddRowLabel(title: "Add Model…") } else { Label("Add Model…", systemImage: "plus") }
+                    if DeviceWord.isMac { MacAddRowLabel(title: String(localized: "Add Model…")) } else { Label("Add Model…", systemImage: "plus") }
                 }
                 .disabled(locked)
                 .hqRowPadding(4)
@@ -1085,7 +1085,7 @@ struct ProviderPageView: View {
         let message = row.endpoint != nil
             ? "Type the model’s ID as the service spells it. It’s saved with this provider on \(HostWord.phrase)."
             : "Type the model’s ID as \(row.name(prefs)) spells it. HQ offers it in the model menus."
-        TextPrompt.present(title: "Add Model", message: message, placeholder: "Model ID", action: String(localized: "Add"), maxLength: 200,
+        TextPrompt.present(title: String(localized: "Add Model"), message: message, placeholder: "Model ID", action: String(localized: "Add"), maxLength: 200,
                            identifier: "provider-models.add-field", autocapitalization: .none, autocorrection: .no,
                            from: router.presenter) { typed in
             let id = typed.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1119,9 +1119,9 @@ struct ProviderPageView: View {
     @ViewBuilder private func defaultSection(_ row: ManagedProvider) -> some View {
         if let endpoint = row.endpoint {
             Section {
-                ChooserRow(title: "Default Model", value: endpoint.model.isEmpty ? nil : name(endpoint.model, row), alone: true) {
+                ChooserRow(title: String(localized: "Default Model"), value: endpoint.model.isEmpty ? nil : name(endpoint.model, row), alone: true) {
                     let choices = ProviderList.allModels(row, catalog: model.catalog.raw, found: found, prefs: prefs)
-                    router.push("Default Model", CustomProviderModelChooser(choices: choices, current: endpoint.model) { picked in
+                    router.push(String(localized: "Default Model"), CustomProviderModelChooser(choices: choices, current: endpoint.model) { picked in
                         router.navigation?.popViewController(animated: true)
                         saveEndpointModel(endpoint, picked)
                     })
@@ -1134,14 +1134,14 @@ struct ProviderPageView: View {
         } else if let catalogRow = model.catalogRow(row.id), !catalogRow.models.isEmpty {
             let mine = ProviderPrefs.providerKey(model.catalog.mainProvider) == row.id
             Section {
-                ChooserRow(title: "Default Model", value: mine ? name(model.catalog.mainModel, row) : "Another Provider", alone: true) {
-                    let view = ModelChooserView(catalog: model.catalog, title: "Default Model", currentProvider: catalogRow.slug,
+                ChooserRow(title: String(localized: "Default Model"), value: mine ? name(model.catalog.mainModel, row) : "Another Provider", alone: true) {
+                    let view = ModelChooserView(catalog: model.catalog, title: String(localized: "Default Model"), currentProvider: catalogRow.slug,
                                                 currentModel: mine ? model.catalog.mainModel : "",
                                                 note: SettingsWords.mainModelFooter(defaultBot: router.defaultBotName, otherBots: router.hasOtherBots)) { provider, picked in
                         router.closeChooser()
                         setMainModel(provider: provider, model: picked, confirm: false)
                     }
-                    router.openChooser("Default Model", view)
+                    router.openChooser(String(localized: "Default Model"), view)
                 }
                 .disabled(locked)
                 .accessibilityIdentifier("provider-page.default-model")
@@ -1197,7 +1197,7 @@ struct ProviderPageView: View {
     @ViewBuilder private func keySection(_ row: ManagedProvider) -> some View {
         if let endpoint = row.endpoint {
             Section {
-                ValueRow(title: "Address, Key and Connection", value: endpoint.hasKey ? "Key saved" : "No key") {
+                ValueRow(title: String(localized: "Address, Key and Connection"), value: endpoint.hasKey ? "Key saved" : "No key") {
                     CustomProviderPages.open(endpoint, model: model.custom, router: router)
                 }
                 .accessibilityIdentifier("provider-page.connection")

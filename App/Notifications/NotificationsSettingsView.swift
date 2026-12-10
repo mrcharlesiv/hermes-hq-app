@@ -181,7 +181,7 @@ final class NotificationsSettingsController: UIHostingController<HQScaledRoot<No
         let model = NotificationsSettingsModel(app: app)
         self.model = model
         super.init(rootView: HQScaledRoot(NotificationsSettingsView(model: model)))
-        title = "Notifications"
+        title = String(localized: "Notifications")
         navigationItem.largeTitleDisplayMode = .never
         model.host = self
     }
@@ -224,7 +224,7 @@ struct NotificationsSettingsView: View {
     /// Enable Notifications: live, or (system notifications off) held under the card explaining why.
     private var enabledSwitch: some View {
         let deniedHint = "Not in effect until notifications are allowed in \(DeviceWord.settingsApp)."
-        return SwitchRow(title: "Enable Notifications",
+        return SwitchRow(title: String(localized: "Enable Notifications"),
                   isOn: Binding(get: { model.prefs.enabled }, set: { model.setEnabled($0) }),
                   disabled: model.denied)
             .opacity(model.denied && !DeviceWord.isMac ? 0.6 : 1)   // [mac] Stress test 2026-10-28 #51 (round 6): the Mac switch row dims itself (MacSwitchLabel)

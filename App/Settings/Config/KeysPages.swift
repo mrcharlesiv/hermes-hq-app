@@ -311,12 +311,12 @@ struct EnvKeyRow: View {
     private var stateText: String {
         guard info.isSet else { return EnvKeyRow.unsetWord }
         if !info.isPassword, let value = model.revealed[info.key] { return value }
-        return EnvKeys.rowPreview(info).map { "Set · \($0)" } ?? "Set"
+        return EnvKeys.rowPreview(info).map { String(localized: "Set · \($0)") } ?? "Set"
     }
 
     /// A key with nothing saved. [mac] Stress test 2026-10-28 #101: "None", the word every other Settings page uses for
     /// an empty value on the Mac (`ConfigUnits.none`); the iPhone's pages all say "Not Set", so it does too.
-    static var unsetWord: String { DeviceWord.isMac ? ConfigUnits.none : "Not Set" }
+    static var unsetWord: String { DeviceWord.isMac ? ConfigUnits.none : String(localized: "Not Set") }
 }
 
 /// [mac] Stress test 2026-10-28 #84, #101: a plain number key (a port, a timeout) is typed in place on the Mac, as the
@@ -518,7 +518,7 @@ struct EnvKeyEditor: View {
                                    dismiss: { model.dismissFailure() })
             }
             Section {
-                LabeledContent("Status", value: info.isSet ? "Set on Your Gateway" : "Not Set")
+                LabeledContent("Status", value: info.isSet ? String(localized: "Set on Your Gateway") : String(localized: "Not Set"))
                 if info.isSet {
                     if let value = model.revealed[key] {
                         Text(value)
@@ -631,7 +631,7 @@ struct KeysPageView: View {
                                    dismiss: { model.dismissFailure() })
             }
             if let error = model.loadError, !model.loaded {
-                LoadFailureSection(title: "Couldn’t Load Keys", text: error) { Task { await model.load() } }
+                LoadFailureSection(title: String(localized: "Couldn’t Load Keys"), text: error) { Task { await model.load() } }
             } else if !model.loaded {
                 LoadingSection()
             } else {

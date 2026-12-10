@@ -312,7 +312,7 @@ struct LiveVoiceSection: View {
         alert.addAction(UIAlertAction(title: LiveVoices.keepOwnTitle(own.count), style: .default) { _ in
             save(voice, keeping: Set(own.map(\.id)))
         })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in
             asking = false
             chosen = nil   // the tick goes back to the saved voice
         })
@@ -393,7 +393,7 @@ extension BotModelPages {
         let engine = LiveVoices.engine(chosen: TalkController.chosenEngine, config: store.config)
         let own = isDefault(bot.id)
         if engine.isLive {
-            let page = SettingsPageController(title: "Voice", BotVoicePage(botName: bot.name, engine: engine, store: store)
+            let page = SettingsPageController(title: String(localized: "Voice"), BotVoicePage(botName: bot.name, engine: engine, store: store)
                                                 .hqMacFormSide(in: navigation))
             page.onDisappear = { store.flush() }
             router.push(page)

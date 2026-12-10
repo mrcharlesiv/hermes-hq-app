@@ -95,7 +95,7 @@ enum SettingsNavigator {
             router.push(ProactivityBetaPage.make(router: router, open: ProactivitySubpage.from(rootID: id)))
         case "phone-calls":
             if let client = (services as? AppModel)?.client {
-                let phone = SettingsPageController(title: "Phone Calls (Beta)", PhoneSettingsView(accountID: client.account.id))
+                let phone = SettingsPageController(title: String(localized: "Phone Calls (Beta)"), PhoneSettingsView(accountID: client.account.id))
                 let voice = VoiceSettingsScreens.makeSection(router: router)
                 if let navigation = router.navigation {
                     for page in [voice, phone] { page.navigationItem.largeTitleDisplayMode = .never }
@@ -104,8 +104,8 @@ enum SettingsNavigator {
                     router.push(phone)
                 }
             }
-        case "providers": router.push("Providers", ProvidersPageView(router: router))
-        case "keys": router.push("Keys", KeysPageView(router: router))
+        case "providers": router.push(String(localized: "Providers"), ProvidersPageView(router: router))
+        case "keys": router.push(String(localized: "Keys"), KeysPageView(router: router))
         case "vault": router.push(PasswordsPageController(router: router))   // [passwords-page] the page More › Passwords opens
         case "shopping": router.push(ShoppingPaymentsPageController(router: router))   // [shopping-payments] Stripe Link + Shop Pay
         case ComposioRow.id:   // [composio-row] the page More › Composio opens; on the Mac it lives in Capabilities (Back goes there)
@@ -114,9 +114,9 @@ enum SettingsNavigator {
             } else {
                 router.push(ConnectAppsScreens.makeRoot(services: services))
             }
-        case "billing": router.push("Billing", BillingPageView(router: router))
+        case "billing": router.push(String(localized: "Billing"), BillingPageView(router: router))
         case "browser-use-cloud":   // consolidated under Browser
-            let cloud = SettingsPageController(title: "Browser Use Cloud", BrowserCloudSettingsView(model: BrowserCloudSettingsModel(
+            let cloud = SettingsPageController(title: String(localized: "Browser Use Cloud"), BrowserCloudSettingsView(model: BrowserCloudSettingsModel(
                 service: (services as? AppModel)?.browser, router: router, setUp: BrowserCloudSettingsModel.setUp(services, router: router))))
             if let section = ConfigCatalog.section("browser"), let store = router.gatewaySettings?.configStore, let navigation = router.navigation {
                 let browser = SettingsPageController(title: ConfigScreens.displayTitle(for: section, services: services),
@@ -162,7 +162,7 @@ enum SettingsNavigator {
                 for page in [model, auxiliary] { page.navigationItem.largeTitleDisplayMode = .never }
                 navigation.setViewControllers(navigation.viewControllers + [model, auxiliary], animated: true)
             } else {
-                router.push("Auxiliary Models", AuxiliaryModelsView(router: router))
+                router.push(String(localized: "Auxiliary Models"), AuxiliaryModelsView(router: router))
             }
         case "theme": router.push(ThemeSettingsController(services: services))   // [desktoplook]
         // [theme-pages] Pages of their own beside Theme (they were its tabs); a background's search result opens its
@@ -198,20 +198,20 @@ enum SettingsNavigator {
             } else {
                 router.push(about)
             }
-        case "diagnostics": router.push("Diagnostics", DiagnosticsView(services: services, router: router))
+        case "diagnostics": router.push(String(localized: "Diagnostics"), DiagnosticsView(services: services, router: router))
         case "tool-calls": if let screen = SettingsHooks.toolCallsScreen { router.push(screen()) }
-        case "sound-picker": router.push("Sound", CompletionSoundPicker())
+        case "sound-picker": router.push(String(localized: "Sound"), CompletionSoundPicker())
         case "attachment-limit":   // [settings]
             // [mac] Stress test 2026-10-28 #81, round 2: on the Mac it is a row of Chat Behavior › Attachments.
             if DeviceWord.isMac, router.gatewaySettings?.configStore != nil, let chat = ConfigCatalog.section("chat") {
                 ConfigScreens.open(section: chat, router: router)
             } else {
-                router.push("Largest Attachment", AttachmentLimitPage { _ in })
+                router.push(String(localized: "Largest Attachment"), AttachmentLimitPage { _ in })
             }
         case "tab-order": router.push(SettingsWords.tabsPageTitle(), TabOrderPage(account: services.account))   // [taborder] Mac polish #131
         // [kanban-tab-one] The Kanban Tab picker's search result: Tabs, scrolled to the picker and marked.
         case SettingsSearch.kanbanTabTarget: router.push(SettingsWords.tabsPageTitle(), TabOrderPage(account: services.account, revealKanban: true))
-        case "app-icon": router.push("App Icon", AppIconPage())   // [app-icons]
+        case "app-icon": router.push(String(localized: "App Icon"), AppIconPage())   // [app-icons]
         default: break   // rows on the root itself ("row:…"): the root's list scrolls to them (SettingsRootView.open)
         }
     }

@@ -13,11 +13,11 @@ nonisolated enum ToolCallStyle: String, CaseIterable, Hashable, Sendable {
 
     var title: String {
         switch self {
-        case .rows: return "Rows"
-        case .line: return "One Line"
-        case .bottom: return "At the Bottom"
-        case .bubbles: return "Bubbles"
-        case .header: return "In Header"
+        case .rows: return String(localized: "Rows")
+        case .line: return String(localized: "One Line")
+        case .bottom: return String(localized: "At the Bottom")
+        case .bubbles: return String(localized: "Bubbles")
+        case .header: return String(localized: "In Header")
         }
     }
 
@@ -25,13 +25,13 @@ nonisolated enum ToolCallStyle: String, CaseIterable, Hashable, Sendable {
     /// instead of one paragraph for all four).
     var detail: String {
         switch self {
-        case .rows: return "Each run of steps is a quiet line you \(DeviceWord.tap) to open."
+        case .rows: return String(localized: "Each run of steps is a quiet line you \(DeviceWord.tap) to open.")
         // [mac] Stress test 2026-10-28 round 6: no-break spaces keep "42s ·" and "5 steps”." together, so a line never
         // starts with "· 5 steps”." (it did in the Mac sheet).
-        case .line: return "A reply’s steps fold into one line above its words, such as “Worked for 42s\u{00A0}· 5\u{00A0}steps”."
-        case .bottom: return "While the bot works, the line under the typing dots names each step as it runs. Then they fold into one line."
-        case .bubbles: return "Each step in its own bubble, commands in a code block, as Hermes posts them in Telegram."
-        case .header: return "Steps stay out of the chat. The line under the bot’s name shows the step it’s on."
+        case .line: return String(localized: "A reply’s steps fold into one line above its words, such as “Worked for 42s\u{00A0}· 5\u{00A0}steps”.")
+        case .bottom: return String(localized: "While the bot works, the line under the typing dots names each step as it runs. Then they fold into one line.")
+        case .bubbles: return String(localized: "Each step in its own bubble, commands in a code block, as Hermes posts them in Telegram.")
+        case .header: return String(localized: "Steps stay out of the chat. The line under the bot’s name shows the step it’s on.")
         }
     }
 }
@@ -39,7 +39,7 @@ nonisolated enum ToolCallStyle: String, CaseIterable, Hashable, Sendable {
 nonisolated enum ToolCallsAfterReply: String, CaseIterable, Hashable, Sendable {
     case keep, hide
 
-    var title: String { self == .keep ? "Keep" : "Hide" }
+    var title: String { self == .keep ? String(localized: "Keep") : "Hide" }
 }
 
 /// File Changes (Settings › Chat): how the "N files changed" card under a reply that edited files is drawn. Folded is
@@ -52,7 +52,7 @@ nonisolated enum FileChangesLook: String, CaseIterable, Identifiable, Hashable, 
     var title: String {
         switch self {
         case .off: return "Off"
-        case .folded: return "Folded"
+        case .folded: return String(localized: "Folded")
         case .open: return "Open"
         }
     }

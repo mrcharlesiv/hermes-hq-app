@@ -36,8 +36,8 @@ struct AddProviderChooser: View {
                 Text(sentence("127.0.0.1 is the computer Hermes runs on. If the model server is on another computer, change the address to that computer’s"))
             } }
             Section {
-                choiceRow(title: "Other Service…", detail: "Any OpenAI-compatible address", added: false, id: "add-provider.other") {
-                    open(.custom(CustomProviderDraft()), title: "New Provider")
+                choiceRow(title: String(localized: "Other Service…"), detail: String(localized: "Any OpenAI-compatible address"), added: false, id: "add-provider.other") {
+                    open(.custom(CustomProviderDraft()), title: String(localized: "New Provider"))
                 }
             } footer: { HQSectionFooter {
                 Text(sentence("A company proxy, a self-hosted server or any service that speaks the OpenAI API"))
@@ -60,7 +60,7 @@ struct AddProviderChooser: View {
 
     @ViewBuilder private var builtInSection: some View {
         if let error = env.loadError, !env.loaded {
-            LoadFailureSection(title: "Couldn’t Load Hermes’s Providers", text: error) { Task { await env.load() } }
+            LoadFailureSection(title: String(localized: "Couldn’t Load Hermes’s Providers"), text: error) { Task { await env.load() } }
         } else if !env.loaded {
             LoadingSection()
         } else {
@@ -188,7 +188,7 @@ private extension ProviderAddRoute {
     static func openFromChat(from presenter: UIViewController) {
         AppLog.note("settings", "add provider: from the model list")
         let push: (SettingsRouter) -> Void = { router in
-            router.push("Providers", ProvidersPageView(router: router, startAdding: true))
+            router.push(String(localized: "Providers"), ProvidersPageView(router: router, startAdding: true))
         }
         #if targetEnvironment(macCatalyst)
         if MacSettingsWindow.open(section: .providers, rootOverride: { router in

@@ -332,7 +332,7 @@ struct TabOrderPage: View {
     }
 
     /// [mac] The Mac shows the tabs in its sidebar, not a bar (stress test 2026-10-31).
-    private static var barName: String { DeviceWord.isMac ? "Sidebar" : "Tab Bar" }
+    private static var barName: String { DeviceWord.isMac ? "Sidebar" : String(localized: "Tab Bar") }
     /// [mac] Mac polish #131: the control is "Kanban" on the Mac, which has places, not tabs.
     private static var kanbanName: String { DeviceWord.isMac ? String(localized: "Kanban") : "Kanban Tab" }
     private static var barWord: String { DeviceWord.isMac ? "sidebar" : "bar" }
@@ -348,13 +348,13 @@ struct TabOrderPage: View {
                 + "to the places above. You can also \(DeviceWord.hold) a row under Tools and choose Move to Places."
         }
         return full ? "The \(Self.barWord) holds \(TabOrder.limit) tabs, then More. Turn one off to add another."
-                    : "Turn a page on to give it a tab of its own. Until then it opens from More."
+                    : String(localized: "Turn a page on to give it a tab of its own. Until then it opens from More.")
     }
 
     private var barFooter: String {
         var words = DeviceWord.isMac
-            ? "Bots or Sessions always stays: chats open there."
-            : "More always stays last. Bots or Sessions always stays: chats open there."
+            ? String(localized: "Bots or Sessions always stays: chats open there.")
+            : String(localized: "More always stays last. Bots or Sessions always stays: chats open there.")
         // [more-bots] The Mac has no More: its list of bots is the first of the sidebar's Tools then.
         if !shown.contains(.main(.bots)) {
             words += DeviceWord.isMac ? " With Bots hidden, the list is under Tools, and a bot’s chat opens on Sessions."

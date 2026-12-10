@@ -265,7 +265,7 @@ import UIKit
         guard remember(marker), !PushRegistrar.shared.delivers("credits"),
               UIApplication.shared.applicationState != .active else { return }
         let current = epoch
-        Task { _ = await self.post(kind: "credits", session: "", id: marker, title: "Credits", about: text, epoch: current) }
+        Task { _ = await self.post(kind: "credits", session: "", id: marker, title: String(localized: "Credits"), about: text, epoch: current) }
     }
     nonisolated static let creditKeys: Set<String> = ["credits.depleted", "credits.restored"]
 

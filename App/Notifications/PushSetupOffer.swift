@@ -1017,8 +1017,8 @@ import UserNotifications
             let alert = UIAlertController(title: "Notifications Are Ready",
                                           message: "Hermes’s notification add-on is set up. \(AppIdentity.current.displayName) can now alert you when a bot replies while you’re away. \(DeviceWord.system) asks next.",
                                           preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Not Now", style: .cancel) { _ in answer.answer(false) })
-            let go = UIAlertAction(title: "Continue", style: .default) { _ in answer.answer(true) }
+            alert.addAction(UIAlertAction(title: String(localized: "Not Now"), style: .cancel) { _ in answer.answer(false) })
+            let go = UIAlertAction(title: String(localized: "Continue"), style: .default) { _ in answer.answer(true) }
             alert.addAction(go)
             alert.preferredAction = go
             host.present(alert, animated: true)

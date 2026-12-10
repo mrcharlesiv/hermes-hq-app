@@ -1006,7 +1006,7 @@ struct ProactivityBetaView: View {
                 valueTint: clashes.any ? Color.hqOrange : nil
             ) {
                 Haptics.play(.light)
-                router.push("Quiet Hours", ProactivityQuietHoursPage(model: model))
+                router.push(String(localized: "Quiet Hours"), ProactivityQuietHoursPage(model: model))
             }
             .accessibilityIdentifier("proactivity.quiet-hours-row")
         } header: {
@@ -1110,7 +1110,7 @@ struct ProactivityBetaView: View {
             valueTint: clashes.morning ? Color.hqOrange : nil
         ) {
             Haptics.play(.light)
-            router.push("Morning Check-In", ProactivityMorningPage(model: model))
+            router.push(String(localized: "Morning Check-In"), ProactivityMorningPage(model: model))
         }
         .accessibilityIdentifier("proactivity.morning-row")
 
@@ -1130,7 +1130,7 @@ struct ProactivityBetaView: View {
             ProactivitySwitchTimeRow(
                 title: ProactivityBeta.nightBeforeTitle,
                 symbol: "moon.stars",
-                hint: clashes.evening ? ProactivityBeta.quietClashWords(status, slot: "evening") : "Only when something early tomorrow needs it",
+                hint: clashes.evening ? ProactivityBeta.quietClashWords(status, slot: "evening") : String(localized: "Only when something early tomorrow needs it"),
                 isOn: status.eveningLookahead,
                 time: status.eveningTime,
                 timeTint: clashes.evening ? Color.hqOrange : nil,
@@ -1148,7 +1148,7 @@ struct ProactivityBetaView: View {
                 value: "Off"
             ) {
                 Haptics.play(.light)
-                router.push("What It May Read", ProactivitySourcesPage(model: model))
+                router.push(String(localized: "What It May Read"), ProactivitySourcesPage(model: model))
             }
             .accessibilityIdentifier("proactivity.daytime-looks")
         } else {
@@ -1191,7 +1191,7 @@ struct ProactivityBetaView: View {
                 value: ProactivityBeta.placeWords(status.findsGoTo, botName: model.botName)
             ) {
                 Haptics.play(.light)
-                router.push("Where It Tells You", ProactivityDeliveryPage(model: model))
+                router.push(String(localized: "Where It Tells You"), ProactivityDeliveryPage(model: model))
             }
             .accessibilityIdentifier("proactivity.delivery-row")
 
@@ -1235,23 +1235,23 @@ struct ProactivityBetaView: View {
     private func watchSection(_ status: ProactivityBeta.Status) -> some View {
         Section {
             ProactivityNavRow(
-                title: "What It May Read",
+                title: String(localized: "What It May Read"),
                 systemImage: "doc.text.magnifyingglass",
                 hint: ProactivityBeta.sourcesList(status, isMainBot: model.isMainBot),
                 value: ProactivityBeta.sourcesSummary(status, isMainBot: model.isMainBot)
             ) {
                 Haptics.play(.light)
-                router.push("What It May Read", ProactivitySourcesPage(model: model))
+                router.push(String(localized: "What It May Read"), ProactivitySourcesPage(model: model))
             }
             .accessibilityIdentifier("proactivity.sources-row")
 
             ProactivityNavRow(
-                title: "Watch For & Leave Alone",
+                title: String(localized: "Watch For & Leave Alone"),
                 systemImage: "list.bullet.clipboard",
                 hint: ProactivityBeta.guidanceSubtitle(status, botName: model.botName)
             ) {
                 Haptics.play(.light)
-                router.push("Watch For & Leave Alone", ProactivityGuidancePage(model: model))
+                router.push(String(localized: "Watch For & Leave Alone"), ProactivityGuidancePage(model: model))
             }
             .accessibilityIdentifier("proactivity.guidance-row")
         } header: {

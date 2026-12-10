@@ -401,7 +401,7 @@ extension OnePasswordAllowView {
                                       done: @escaping (_ bots: Int, _ vaults: [String]) -> Void,
                                       useMasterPassword: (() -> Void)? = nil) -> UIViewController {
         let host = UIHostingController(rootView: OnePasswordAllowView(model: model, done: done, useMasterPassword: useMasterPassword))
-        host.title = "Allow in 1Password"
+        host.title = String(localized: "Allow in 1Password")
         host.view.backgroundColor = .clear
         return host
     }

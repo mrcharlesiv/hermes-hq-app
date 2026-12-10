@@ -152,7 +152,7 @@ final class GatewayPageModel {
         if services.account?.isOpenClaw == true {
             return String(localized: "The address is where HQ finds your OpenClaw gateway. You stay signed in through the \(DeviceWord.system) Keychain.")
         }
-        return String(localized: "The address is where HQ finds \(HostWord.phrase). You stay signed in through the \(DeviceWord.system) Keychain.")
+        return String(localized: "The address is where HQ finds \(HostWord.localizedPhrase). You stay signed in through the \(DeviceWord.system) Keychain.")
     }
 
     /// The gateway in use, for the Connection card's Name row (Rename without a swipe or Edit).

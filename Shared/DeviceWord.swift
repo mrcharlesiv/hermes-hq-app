@@ -46,6 +46,7 @@ nonisolated enum DeviceWord {
 /// and never "this machine" (on a phone that reads as the phone).
 nonisolated enum HostWord {
     static let phrase = "the computer running Hermes"
+    static let localizedPhrase = String(localized: "the computer running Hermes")
     static let sentence = "The computer running Hermes"
 
     /// [update-flow] The gateway in use by its name ("Studio"), so "too old" messages say "Update Hermes on Studio";

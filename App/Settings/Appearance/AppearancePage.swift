@@ -83,7 +83,7 @@ struct AppearanceSections: View {
         var title: String {
             switch self {
             case .look: "Look"
-            case .size: "Text Size"
+            case .size: String(localized: "Text Size")
             case .chats: "Chats"
             case .lists: "Bots & Sessions"
             case .app: "App"
@@ -188,7 +188,7 @@ struct AppearanceSections: View {
     }
 
     private func themeRow(_ state: ThemeState) -> some View {
-        NavRow(title: "Theme", systemImage: "paintpalette", value: state.skin.label) {
+        NavRow(title: String(localized: "Theme"), systemImage: "paintpalette", value: state.skin.label) {
             router.push(ThemeSettingsController(services: model.services))
         }
         .accessibilityIdentifier("settings.theme-row")
@@ -202,7 +202,7 @@ struct AppearanceSections: View {
             MacGlassShell.setUserTransparencyEnabled(on)
             AppLog.trace("settings", "mac window transparency \(on ? "on" : "off")")
         })) {
-            SettingsRowLabel(title: "Window Transparency", systemImage: "square.on.square")
+            SettingsRowLabel(title: String(localized: "Window Transparency"), systemImage: "square.on.square")
         }
         .tint(state.desktopLook ? Color.hqTintText : nil)
         .disabled(forcedOff)
@@ -216,7 +216,7 @@ struct AppearanceSections: View {
             Haptics.play(.selection)
             Theme.shared.setHighContrast(on)
         })) {
-            SettingsRowLabel(title: "High Contrast", systemImage: "circle.righthalf.filled")
+            SettingsRowLabel(title: String(localized: "High Contrast"), systemImage: "circle.righthalf.filled")
         }
         .tint(Color.hqTintText)
         .disabled(increaseContrast)
@@ -231,7 +231,7 @@ struct AppearanceSections: View {
             LabeledContent {
                 Text(forced.title).foregroundStyle(Color.hqLabel2)
             } label: {
-                SettingsRowLabel(title: "Light or Dark", systemImage: "circle.lefthalf.filled")
+                SettingsRowLabel(title: String(localized: "Light or Dark"), systemImage: "circle.lefthalf.filled")
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("settings.appearance")
@@ -239,7 +239,7 @@ struct AppearanceSections: View {
         } else if DeviceWord.isMac {
             // [mac] Stress test 2026-10-28 round 6: the form's bordered pop-up (`MacPopUp`), as on every Settings page.
             HStack(spacing: dp(12)) {
-                SettingsRowLabel(title: "Light or Dark", macSymbol: "circle.lefthalf.filled")
+                SettingsRowLabel(title: String(localized: "Light or Dark"), macSymbol: "circle.lefthalf.filled")
                 Spacer(minLength: 16)
                 MacPopUp(label: "Light or Dark", selection: $model.appearance, options: AppearanceSetting.allCases) { $0.title }
                     .accessibilityIdentifier("settings.appearance")
@@ -252,7 +252,7 @@ struct AppearanceSections: View {
         } else {
             // UX study 2026-10-21 #60: a menu Picker drops its Label's icon, so the title is the row's label and the
             // picker only its value, with the Menu over the row (#107).
-            SettingsMenuRowFace(label: SettingsRowLabel(title: "Light or Dark", systemImage: "circle.lefthalf.filled"), value: model.appearance.title)
+            SettingsMenuRowFace(label: SettingsRowLabel(title: String(localized: "Light or Dark"), systemImage: "circle.lefthalf.filled"), value: model.appearance.title)
                 .overlay {
                     Menu {
                         Picker("Light or Dark", selection: $model.appearance) {
@@ -294,7 +294,7 @@ struct AppearanceSections: View {
 
     /// In the Desktop Look the page holds that look's own Corners and Text Box.
     private func chatBubblesRow(_ state: ThemeState) -> some View {
-        NavRow(title: "Chat Bubbles", systemImage: "bubble.left.and.bubble.right",
+        NavRow(title: String(localized: "Chat Bubbles"), systemImage: "bubble.left.and.bubble.right",
                value: state.desktopLook ? "\(state.appliedDesktopCorners) pt" : BubbleStyles.shown(state.bubbleStyle).title) {
             SettingsNavigator.openRoot("chat-bubbles", router: router)
         }
@@ -303,7 +303,7 @@ struct AppearanceSections: View {
 
     /// Shown in the iOS look only: the Desktop Look keeps its plain pages.
     private func backgroundsRow(_ state: ThemeState) -> some View {
-        NavRow(title: "Backgrounds", systemImage: "photo.on.rectangle", value: BackdropWords.summary ?? "None") {
+        NavRow(title: String(localized: "Backgrounds"), systemImage: "photo.on.rectangle", value: BackdropWords.summary ?? "None") {
             SettingsNavigator.openRoot("backgrounds", router: router)
         }
         .accessibilityIdentifier("settings.backgrounds-row")
@@ -320,7 +320,7 @@ struct AppearanceSections: View {
         if DeviceWord.isMac {
             if model.thinkingBarShown {
                 HStack(spacing: dp(12)) {
-                    SettingsRowLabel(title: "Thinking Bar", systemImage: "gauge.with.dots.needle.67percent")
+                    SettingsRowLabel(title: String(localized: "Thinking Bar"), systemImage: "gauge.with.dots.needle.67percent")
                     Spacer(minLength: 16)
                     MacPopUp(label: "Thinking Bar", selection: drive, options: ThinkingDrive.allCases) { $0.title }
                         .accessibilityIdentifier("settings.thinking-drive")
@@ -329,7 +329,7 @@ struct AppearanceSections: View {
                 .revealRow(AppearanceRows.thinkingBar, revealed)
             }
         } else {
-            SettingsMenuRowFace(label: SettingsRowLabel(title: "Thinking Bar", systemImage: "gauge.with.dots.needle.67percent"), value: model.thinkingDrive.title)
+            SettingsMenuRowFace(label: SettingsRowLabel(title: String(localized: "Thinking Bar"), systemImage: "gauge.with.dots.needle.67percent"), value: model.thinkingDrive.title)
                 .overlay {
                     Menu {
                         Picker("Thinking Bar", selection: drive) {
@@ -403,7 +403,7 @@ struct AppearanceSections: View {
     /// [app-icons] Only an iPhone or iPad that can't change its icon goes without the row.
     @ViewBuilder private var appIconRow: some View {
         if AppIcons.canChange {
-            NavRow(title: "App Icon", systemImage: "app.badge", value: model.appIconTitle) { SettingsNavigator.openRoot("app-icon", router: router) }
+            NavRow(title: String(localized: "App Icon"), systemImage: "app.badge", value: model.appIconTitle) { SettingsNavigator.openRoot("app-icon", router: router) }
                 .accessibilityIdentifier("settings.app-icon")
         }
     }
@@ -463,7 +463,7 @@ private struct LookModePicker: View {
 
     var body: some View {
         HStack(spacing: dp(10)) {
-            card(title: "Native", isDesktop: false, selected: !desktop)
+            card(title: String(localized: "Native"), isDesktop: false, selected: !desktop)
             card(title: side.lookShortName, isDesktop: true, selected: desktop)
         }
         .hqRowPadding(4)
@@ -567,13 +567,13 @@ struct UIScaleRow: View {
         if DeviceWord.isMac {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: dp(12)) {
-                    AppearanceControlTitle(title: "UI Scale", symbol: symbol)
+                    AppearanceControlTitle(title: String(localized: "UI Scale"), symbol: symbol)
                     Spacer(minLength: dp(8))
                     picker.frame(minWidth: HQFont.scaled(276)).fixedSize()
                 }
                 VStack(alignment: .leading, spacing: dp(10)) {
                     HStack(spacing: 0) {
-                        AppearanceControlTitle(title: "UI Scale", symbol: symbol)
+                        AppearanceControlTitle(title: String(localized: "UI Scale"), symbol: symbol)
                         Spacer(minLength: 0)
                     }
                     picker
@@ -583,7 +583,7 @@ struct UIScaleRow: View {
         } else {
             VStack(alignment: .leading, spacing: dp(10)) {
                 HStack(spacing: 0) {
-                    AppearanceControlTitle(title: "UI Scale", symbol: symbol)
+                    AppearanceControlTitle(title: String(localized: "UI Scale"), symbol: symbol)
                     Spacer(minLength: 0)
                 }
                 picker
@@ -615,14 +615,14 @@ struct DensityRow: View {
         // strip goes under it at the row's width.
         ViewThatFits(in: .horizontal) {
             HStack(spacing: dp(12)) {
-                AppearanceControlTitle(title: "Density", symbol: symbol)
+                AppearanceControlTitle(title: String(localized: "Density"), symbol: symbol)
                 Spacer(minLength: dp(8))
                 picker.frame(minWidth: stripWidth).fixedSize()
             }
             .frame(minWidth: besideWidth)
             VStack(alignment: .leading, spacing: dp(10)) {
                 HStack(spacing: 0) {
-                    AppearanceControlTitle(title: "Density", symbol: symbol)
+                    AppearanceControlTitle(title: String(localized: "Density"), symbol: symbol)
                     Spacer(minLength: 0)
                 }
                 picker
@@ -652,7 +652,7 @@ struct TopEdgeRow: View {
 
     var body: some View {
         HStack(spacing: dp(12)) {
-            AppearanceControlTitle(title: "Top Edge", symbol: symbol)
+            AppearanceControlTitle(title: String(localized: "Top Edge"), symbol: symbol)
             Spacer(minLength: dp(8))
             HQSegmentedPicker("Top Edge", options: [("Soft", TopEdge.soft), ("Hard", TopEdge.hard)],
                               selection: Binding(get: { state.topEdge }, set: { next in
@@ -688,7 +688,7 @@ struct HermesCornersRow: View {
         let pillR = HQShape.desktopRadius(.capsule, base: CGFloat(points))
         VStack(alignment: .leading, spacing: dp(10)) {
             HStack(alignment: .firstTextBaseline, spacing: dp(8)) {
-                AppearanceControlTitle(title: "Corners", symbol: symbol)
+                AppearanceControlTitle(title: String(localized: "Corners"), symbol: symbol)
                 Spacer(minLength: 8)
                 Text("\(points) pt").monospacedDigit().foregroundStyle(Color.hqLabel2)
                 if points != ThemeState.defaultDesktopRadius {

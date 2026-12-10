@@ -121,7 +121,7 @@ final class DeviceAccessSettingsModel {
         guard let host = FailureAlert.topmost(navigation) else { return }
         let title = kind.scopes.first { $0.key == key }?.title ?? kind.title
         let alert = UIAlertController(title: "\(title) Isn’t Available", message: why, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
         host.present(alert, animated: true)
     }
 
@@ -173,11 +173,11 @@ final class DeviceAccessSettingsModel {
         switch gateway {
         case .checking: "Checking…"
         case .ready: center.settings.sharesAnything ? "On" : "Ready"
-        case .contactsOnly: "Contacts Only"
+        case .contactsOnly: String(localized: "Contacts Only")
         case .needsUpdate: "Update Needed"
         case .missing: "Not Installed"
-        case .unreachable: "Can’t Check Now"
-        case .signedOut: "Not Signed In"
+        case .unreachable: String(localized: "Can’t Check Now")
+        case .signedOut: String(localized: "Not Signed In")
         }
     }
 
@@ -259,8 +259,8 @@ final class DeviceAccessSettingsModel {
     static func ask(_ kind: DeviceAccess.Kind, from navigation: UINavigationController?, then allow: @escaping () -> Void) {
         guard let host = FailureAlert.topmost(navigation) else { return }
         let alert = UIAlertController(title: "Share \(kind.title) With Your Bots?", message: message(kind), preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Allow", style: .default) { _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Allow"), style: .default) { _ in
             UserDefaults.standard.set(true, forKey: prefix + kind.rawValue)
             allow()
         })
@@ -302,7 +302,7 @@ class DeviceAccessPageController<Page: View>: UIHostingController<HQScaledRoot<P
 final class DeviceAccessSettingsController: DeviceAccessPageController<DeviceAccessSettingsView> {
     init() {
         let model = DeviceAccessSettingsModel()
-        super.init(model: model, title: "Device Access", page: DeviceAccessSettingsView(model: model))
+        super.init(model: model, title: String(localized: "Device Access"), page: DeviceAccessSettingsView(model: model))
     }
 
     @MainActor required dynamic init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -327,7 +327,7 @@ final class DeviceAccessHealthCategoryController: DeviceAccessPageController<Dev
 
 final class DeviceAccessRecentController: DeviceAccessPageController<DeviceAccessRecentView> {
     init(model: DeviceAccessSettingsModel) {
-        super.init(model: model, title: "Recent Requests", page: DeviceAccessRecentView(model: model))
+        super.init(model: model, title: String(localized: "Recent Requests"), page: DeviceAccessRecentView(model: model))
     }
 
     @MainActor required dynamic init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -352,7 +352,7 @@ struct DeviceAccessSettingsView: View {
             } }
 
             Section {
-                NavRow(title: "Recent Requests", systemImage: "clock.arrow.circlepath", value: model.recentValue) { model.openRecent() }
+                NavRow(title: String(localized: "Recent Requests"), systemImage: "clock.arrow.circlepath", value: model.recentValue) { model.openRecent() }
                     .accessibilityIdentifier("device-access.recent")
             }
 
@@ -504,7 +504,7 @@ struct DeviceAccessKindView: View {
     @ViewBuilder private var locationSections: some View {
         let levels = kind.scopes.filter { DeviceAccess.locationLevels.contains($0.key) }
         Section {
-            precisionRow(title: "Off", detail: "Bots can’t ask where you are.", key: nil)
+            precisionRow(title: String(localized: "Off"), detail: "Bots can’t ask where you are.", key: nil)
             ForEach(levels, id: \.key) { scope in
                 precisionRow(title: scope.title, detail: Self.precisionDetail(scope.key), key: scope.key)
             }
@@ -512,7 +512,7 @@ struct DeviceAccessKindView: View {
 
         Section {
             Toggle(isOn: Binding(get: { settings.has(.location, "locked") }, set: { model.set(.location, "locked", on: $0) })) {
-                SettingsRowLabel(title: "While Locked", systemImage: "lock")
+                SettingsRowLabel(title: String(localized: "While Locked"), systemImage: "lock")
             }
             .disabled((denied && !settings.has(.location, "locked")) || settings.precision == nil)
             .accessibilityIdentifier("device-access.location.locked")

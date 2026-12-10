@@ -64,7 +64,7 @@ struct CapabilitiesHubView: View {
     @State private var revealed: String?
     @State private var didReveal = false
 
-    static let footer = "Each bot has its own. Choose the bot at the top of each page."
+    static let footer = String(localized: "Each bot has its own. Choose the bot at the top of each page.")
     /// [composio-row] Under the Mac's Composio row: why it is apart from the four lists.
     static let composioFooter = "Apps through your own Composio API key, shared by the bots you choose."
     /// [composio-row] Owner 2026-11-12 ("get it right"): on the Mac, where More dissolves and Connectors lives on this

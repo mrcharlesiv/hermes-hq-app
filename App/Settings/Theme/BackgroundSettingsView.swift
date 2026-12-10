@@ -52,7 +52,7 @@ enum BackdropWords {
 enum BackgroundsSettings {
     static func make() -> UIViewController {
         let opener = BackgroundOpener()
-        let page = SettingsPageController(title: "Backgrounds", BackgroundsSettingsView(opener: opener))
+        let page = SettingsPageController(title: String(localized: "Backgrounds"), BackgroundsSettingsView(opener: opener))
         opener.host = page
         page.view.accessibilityIdentifier = "settings.backgrounds"
         page.view.backgroundColor = HQPalette.page

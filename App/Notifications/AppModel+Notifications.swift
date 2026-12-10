@@ -55,7 +55,7 @@ extension AppModel {
                         Haptics.play(.warning)
                         let alert = UIAlertController(title: LocalApprovalWords.title(approve: approve), message: LocalApprovalWords.gone,
                                                       preferredStyle: .alert)
-                        alert.addAction(UIAlertAction(title: "OK", style: .default))
+                        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
                         host.present(alert, animated: true)
                     } else {
                         await PushRegistrar.shared.postLocalApprovalFeedback(request: request, title: LocalApprovalWords.title(approve: approve),
@@ -120,7 +120,7 @@ extension AppModel {
         let alert = UIAlertController(title: "From Another Gateway",
                                       message: "That alert came from \(saved.title), not the gateway you’re using now.",
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Not Now", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Not Now"), style: .cancel))
         let action = UIAlertAction(title: OfflineCopy.switchTo(saved.title), style: .default) { [weak self] _ in
             GatewaySwitchGuard.confirm(switchingTo: saved.title, from: MainTabController.current) {
                 self?.switchForAlert(to: saved.account, title: saved.title, chat: chat)
@@ -428,8 +428,8 @@ extension AppModel {
                 let alert = UIAlertController(title: "Know When a Bot Replies?",
                                               message: "\(AppIdentity.current.displayName) can tell you when a bot finishes a reply while you’re away. \(DeviceWord.system) asks next.",
                                               preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "Not Now", style: .cancel) { _ in answer.answer(false) })
-                alert.addAction(UIAlertAction(title: "Continue", style: .default) { _ in answer.answer(true) })
+                alert.addAction(UIAlertAction(title: String(localized: "Not Now"), style: .cancel) { _ in answer.answer(false) })
+                alert.addAction(UIAlertAction(title: String(localized: "Continue"), style: .default) { _ in answer.answer(true) })
                 host.present(alert, animated: true)
             }
             guard let go = answered else { return }          // [intents]
@@ -655,7 +655,7 @@ extension MainTabController {
                                               message: "It isn’t finished, and anything not saved in it is lost. Close it to open the chat.",
                                               preferredStyle: .alert)
                 alert.addAction(UIAlertAction(title: "Keep Open", style: .cancel) { _ in answer.answer(false) })
-                alert.addAction(UIAlertAction(title: "Close", style: .destructive) { _ in answer.answer(true) })
+                alert.addAction(UIAlertAction(title: String(localized: "Close"), style: .destructive) { _ in answer.answer(true) })
                 sheet.present(alert, animated: true)
             }
             guard discard else { return false }

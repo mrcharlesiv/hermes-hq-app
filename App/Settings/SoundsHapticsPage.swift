@@ -111,7 +111,7 @@ struct SoundsHapticsRowsContent: View {
                     .revealRow(SoundsHapticsRows.sound, revealed)
                 } else {
                     NavRow(title: String(localized: "Sound"), systemImage: "music.note", value: model.soundName) {
-                        router.push("Sound", CompletionSoundPicker())
+                        router.push(String(localized: "Sound"), CompletionSoundPicker())
                     }
                     .accessibilityIdentifier("settings.sound")
                     .revealRow(SoundsHapticsRows.sound, revealed)

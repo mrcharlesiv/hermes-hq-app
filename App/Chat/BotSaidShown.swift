@@ -51,13 +51,17 @@ nonisolated extension BotSaidRules {
 
     /// The messages as the bot's chat draws them, and the chat's own word on each of their rows.
     private static func chatRows(_ raw: [ChatMessage], own: DeliveryMessages.Seat,
-                                 seats: [DeliveryMessages.Seat]) -> (messages: [ChatMessage], rows: UpdateGroups.Rows) {
+                                 seats: [DeliveryMessages.Seat], meta: [String: MessageMeta] = [:]) -> (messages: [ChatMessage], rows: UpdateGroups.Rows) {
         var messages = DeliveryMessages.resolve(raw, roster: seats).messages
         messages = BotDMs.resolve(messages, roster: seats).messages
         messages = CronDeliveries.resolve(messages, roster: seats, own: own).messages
         messages = TurnErrors.withoutDuplicateTurnErrors(TimelineNotes.resolve(messages))
         var input = ChatRowBuilder.Input(messages: messages, isRunning: false, botName: own.name, expanded: [], scope: "botsaid")
         input.bots = seats
+        // Async completion metadata is part of the chat's presentation, not a normal user bubble.
+        for (id, meta) in meta {
+            if let report = meta.asyncResult { input.backgroundResults[id] = BackgroundResults.readable(report) }
+        }
         input.ownFace = ChatSender(key: own.profile, name: input.speakerName, head: own.head, profile: own.profile, colorHex: nil)
         input.activity.style = .bottom   // whatever Tool Call Style is set: the row doesn't change with it
         // The chat's own word on each reply: one inside a talk with another bot, or written to one, folds (`interim`).
@@ -67,8 +71,9 @@ nonisolated extension BotSaidRules {
     // MARK: [botunread] Is anything new in the chat for you?
 
     /// A stored tail (any order) holds something for you newer than `since` (gateway seconds): a reply the chat draws
-    /// as the bot's bubble, your own message from another device, a job's report, a helper's result, a question or an
-    /// error. Another bot's message, this bot's messages to it, a reply the chat folds into their talk and the work
+    /// as the bot's bubble, a delivered routine report with readable owner-facing content, your own message from
+    /// another device, a question or an error. Another bot's message, this bot's messages to it, a reply the chat folds
+    /// into their talk and the work
     /// lines around them are not: a chat that only moved because two bots talked earns no unread dot (a tester,
     /// 2026-11-14). True whenever it can't be told (no times on the rows, or every row read is newer than `since`
     /// and there may be more behind them): a dot too many beats a missed reply.
@@ -83,10 +88,11 @@ nonisolated extension BotSaidRules {
             guard let at = row["timestamp"]?.double, at.isFinite, at > 0 else { return nil }
             return (HistoryPage.rowId(row), at)
         }
-        guard !timed.isEmpty else { return !ordered.isEmpty }
-        guard timed.contains(where: { $0.at > since }) else { return false }
-        // Every row is new: older new ones may sit behind this tail, unless it is the whole chat.
-        if !whole, !timed.contains(where: { $0.at <= since }) { return true }
+        if !timed.isEmpty {
+            guard timed.contains(where: { $0.at > since }) else { return false }
+            // Every row is new: older new ones may sit behind this tail, unless it is the whole chat.
+            if !whole, !timed.contains(where: { $0.at <= since }) { return true }
+        }
         // A message is as new as the newest stored row folded into it (its own time is its first row's).
         let page = Hydration.fold(ordered)
         var fresh = Set<String>()
@@ -94,33 +100,54 @@ nonisolated extension BotSaidRules {
             let meta = page.meta[message.id]
             guard let first = meta?.firstRowId ?? message.rowId else { continue }
             let last = max(first, meta?.lastRowId ?? message.rowId ?? first)
-            if timed.contains(where: { row in row.id.map { first...last ~= $0 } ?? false && row.at > since }) { fresh.insert(message.id) }
+            if timed.isEmpty || timed.contains(where: { row in row.id.map { first...last ~= $0 } ?? false && row.at > since }) { fresh.insert(message.id) }
         }
-        let (messages, drawn) = chatRows(page.messages, own: own, seats: seats)
+        let (messages, drawn) = chatRows(page.messages, own: own, seats: seats, meta: page.meta)
         var carried = false     // a message with no stored row of its own (a resolver's) is as new as the one before it
         for at in messages.indices {
             let message = messages[at]
-            if message.rowId != nil || page.meta[message.id]?.firstRowId != nil { carried = fresh.contains(message.id) }
+            if timed.isEmpty { carried = true }
+            else if message.rowId != nil || page.meta[message.id]?.firstRowId != nil { carried = fresh.contains(message.id) }
             guard carried else { continue }
-            for (r, row) in drawn.at(at).enumerated() where isForYou(row, UpdateGroups.Member(message: at, row: r), in: drawn) {
+            for (r, row) in drawn.at(at).enumerated() where countsAsUnread(row, UpdateGroups.Member(message: at, row: r), in: drawn) {
                 return true
             }
         }
         return false
     }
 
+    /// The newest stored turn may produce a local reply alert while the app is away. Its badge must use the same
+    /// row classification as the lists, including the bot-talk context before that turn.
+    static func latestCountsAsUnread(rows: [JSONValue], own: DeliveryMessages.Seat,
+                                    seats: [DeliveryMessages.Seat]) -> Bool {
+        let newest = HistoryPage.newestTimestamp(rows)
+        return newsForYou(rows: rows, since: newest?.nextDown ?? 0, own: own, seats: seats, whole: true)
+    }
+
     /// One drawn row is something you'd open the chat for.
-    private static func isForYou(_ row: ChatRow, _ member: UpdateGroups.Member, in rows: UpdateGroups.Rows) -> Bool {
+    static func countsAsUnread(_ row: ChatRow, _ member: UpdateGroups.Member, in rows: UpdateGroups.Rows) -> Bool {
         switch row.kind {
         case .bubble(let bubble):
             // The bot's reply, unless the chat folds it into a talk with another bot; yours and anyone else's count.
             if UpdateGroups.isBotsReply(row) { return !rows.interim(member) && !bubble.text.isEmpty }
             return true
         case .backgroundResult(let result):
-            if UpdateGroups.isBotTalk(row) { return false }   // "From Otto" / "To Otto" are the bots' own business
-            // #612: a background process/helper completion inside a bot-to-bot turn with no reply to the user is not news for you.
-            if !result.cron && !result.voice && isInBotTalkTurn(member, in: rows) { return false }
-            return true
+            // A clock line can hold a real message for the owner. Work/trigger notes and bot traffic cannot.
+            guard result.cron, !result.delivery, !result.process, !result.aside, !result.note,
+                  !result.voice, !result.scheduledWake else { return false }
+            var text = Hydration.strippingOrigin(result.result)
+            let parsed = CronDeliveries.parse(text)
+            if let parsed { text = parsed.body }
+            text = BackgroundResults.readable(text).trimmingCharacters(in: .whitespacesAndNewlines)
+            if let job = parsed?.job ?? result.cronJob {
+                // withoutJobLead deliberately retains an empty title for rendering; unread needs content instead.
+                let letters = { (s: String) in s.lowercased().filter { $0.isLetter || $0.isNumber } }
+                if letters(text) == letters(job) { return false }
+                text = CronDeliveries.withoutJobLead(text, job: job)
+            }
+            text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !text.isEmpty && !Hydration.isSilentWords(text) && text != Hydration.silentRunText
+                && BackgroundResults.fromBot(text) == nil && !TimelineNotes.isScheduledWake(text)
         case .phoneResult:
             return true
         case .error, .prompt, .slashOutput:
@@ -132,18 +159,4 @@ nonisolated extension BotSaidRules {
         }
     }
 
-    /// True when `member` sits inside a bot-to-bot turn (preceded by a bot-talk row with no user message or cron report
-    /// in between), so background tool completions from that bot-to-bot turn do not light an unread dot (#612).
-    private static func isInBotTalkTurn(_ member: UpdateGroups.Member, in rows: UpdateGroups.Rows) -> Bool {
-        for i in stride(from: member.message, through: max(0, member.message - 8), by: -1) {
-            let own = rows.at(i)
-            let upper = i == member.message ? member.row : own.count
-            for (r, row) in own[..<upper].enumerated().reversed() {
-                if UpdateGroups.isBotTalk(row) { return true }
-                if UpdateGroups.endsTalk(row) { return false }
-                if UpdateGroups.isBotsReply(row), !rows.interim(UpdateGroups.Member(message: i, row: r)) { return false }
-            }
-        }
-        return false
-    }
 }

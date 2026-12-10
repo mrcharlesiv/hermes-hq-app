@@ -334,7 +334,36 @@ extension AppModel {
             text = String((event.payload["text"]?.string ?? event.payload["rendered"]?.string ?? "").prefix(4000))
         }
         let entry = notificationEntry(runtime: event.sessionId, profile: profile, storedId: storedId)
-        NotificationHub.shared.observeTurnEnd(runtime: event.sessionId, seq: event.seq, failed: failed, text: text, entry: entry)
+        let hub = NotificationHub.shared
+        let observed = hub.epoch
+        if failed {
+            hub.observeTurnEnd(runtime: event.sessionId, seq: event.seq, failed: true, text: text, entry: entry)
+            return
+        }
+        // The legacy local-alert lane can badge while the app is away, independently of refreshBadge(). Do not let
+        // a work-only result or a reply addressed to another bot enter that extra badge set either. A routine's
+        // delivered owner-facing report still counts even when the chat draws it as a collapsed clock line.
+        guard !PushRegistrar.shared.delivers("message.complete") else { return }
+        let seats = DeliveryRoster.seats
+        let own = seats.first { $0.profile == profile }
+            ?? DeliveryMessages.Seat(profile: profile, name: profile, head: nil)
+        let client = self.client
+        let fallback: [JSONValue] = [["id": 1, "role": "assistant", "content": .string(text)]]
+        guard BotSaidRules.latestCountsAsUnread(rows: fallback, own: own, seats: seats) else { return }
+        Task {
+            let stored = storedId ?? entry?.stored
+            let rows: [JSONValue]?
+            if let client, let stored {
+                rows = await UnreadHistory.read(client: client, session: stored, profile: profile)
+            } else { rows = nil }
+            // A failed history read preserves the legacy conservative behavior for ordinary text, while known
+            // background payloads can still be classified without context.
+            let context = rows.flatMap { $0.isEmpty ? nil : $0 } ?? fallback
+            let forYou = BotSaidRules.latestCountsAsUnread(rows: context, own: own, seats: seats)
+            guard hub.epoch == observed else { return }
+            hub.observeTurnEnd(runtime: event.sessionId, seq: event.seq, failed: false, text: text, entry: entry,
+                               countsAsUnread: forYou)
+        }
     }
 
     /// [settings] Alerts the gateway announces by event (spec §15): credits paused or restored, and a background process closing.

@@ -251,7 +251,7 @@ struct ProjectSettingsPage: View {
     @ViewBuilder private var iconGuide: some View {
         if let onIconGuide {
             Section {
-                NavRow(title: "Icon Guide", action: onIconGuide)
+                NavRow(title: String(localized: "Icon Guide"), action: onIconGuide)
                     .accessibilityIdentifier("sessions.projectSettings.iconGuide")
             }
         }

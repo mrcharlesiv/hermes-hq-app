@@ -36,7 +36,7 @@ final class MessagingPageSearch: NSObject, UISearchResultsUpdating {
 enum MessagingPages {
     static func list(_ context: MorePages.Context) -> UIViewController {
         let model = MessagingModel(context: context)
-        let page = MorePageController(title: "Messaging", identifier: "messaging.page", MessagingListView(model: model))
+        let page = MorePageController(title: String(localized: "Messaging"), identifier: "messaging.page", MessagingListView(model: model))
         model.host = page
         let search = MessagingPageSearch(page: "messaging", placeholder: String(localized: "Search")) { [weak model] in model?.query = $0 }
         let capsule = PageBarCapsule(host: page, configuration: .init(page: "messaging", search: search.controller))

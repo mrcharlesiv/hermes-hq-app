@@ -118,7 +118,7 @@ final class JobEditorHostController: UIHostingController<HQScaledRoot<JobEditorV
                 spinner.startAnimating()
                 let item = UIBarButtonItem(customView: spinner)
                 item.accessibilityIdentifier = "job.editor.saving"
-                item.accessibilityLabel = "Saving"
+                item.accessibilityLabel = String(localized: "Saving")
                 navigationItem.rightBarButtonItem = item
             }
         } else {
@@ -258,7 +258,7 @@ final class JobModelPickerViewController: JobPickerController {
         let count = withObservationTracking { model.providers.reduce(0) { $0 + $1.models.count } } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
-        setSearch(count > 20, placeholder: "Search Models")
+        setSearch(count > 20, placeholder: String(localized: "Search Models"))
     }
 }
 
@@ -273,7 +273,7 @@ final class JobBlueprintPickerViewController: JobPickerController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "job.editor.blueprints"
-        setSearch(true, placeholder: "Search Blueprints")
+        setSearch(true, placeholder: String(localized: "Search Blueprints"))
     }
 }
 

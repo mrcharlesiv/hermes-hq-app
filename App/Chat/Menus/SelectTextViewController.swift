@@ -18,7 +18,7 @@ final class SelectTextViewController: UIViewController, UITextViewDelegate {
     static func make(text: String, findInChat: ((String) -> Void)? = nil) -> UINavigationController {
         let root = SelectTextViewController(text: text)
         root.findInChat = findInChat
-        root.title = "Select Text"
+        root.title = String(localized: "Select Text")
         root.navigationItem.largeTitleDisplayMode = .never
         // The ✕ leading, as every sheet's bar (ChatSheet.wrap).
         let done = UIBarButtonItem.hqClose(action: UIAction { [weak root] _ in root?.dismiss(animated: true) })
@@ -78,7 +78,7 @@ final class SelectTextViewController: UIViewController, UITextViewDelegate {
             errorLabel.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
             errorLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -dp(4)),
         ])
-        let copyAll = UIBarButtonItem(title: "Copy All", primaryAction: UIAction { [weak self] _ in self?.copyAll() })
+        let copyAll = UIBarButtonItem(title: String(localized: "Copy All"), primaryAction: UIAction { [weak self] _ in self?.copyAll() })
         copyAll.accessibilityIdentifier = "select.copy-all"
         toolbarItems = [.flexibleSpace(), copyAll, .flexibleSpace()]
         navigationController?.isToolbarHidden = false
@@ -109,7 +109,7 @@ final class SelectTextViewController: UIViewController, UITextViewDelegate {
         guard let findInChat, ranges.count == 1, let range = Range(ranges[0].rangeValue, in: text) else { return nil }
         let selected = String(text[range])
         guard !ChatFind.normalized(selected).isEmpty else { return nil }
-        let find = UIAction(title: "Find in Chat", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
+        let find = UIAction(title: String(localized: "Find in Chat"), image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
             self?.dismiss(animated: true) { findInChat(selected) }
         }
         find.accessibilityIdentifier = "select.find-in-chat"

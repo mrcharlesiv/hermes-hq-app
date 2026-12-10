@@ -161,7 +161,7 @@ import UIKit
             memoItems.append(action)
         }
         if talkAllowed {
-            let action = UIAction(title: "Talk with \(name)", image: UIImage(systemName: "waveform")) { _ in talk() }
+            let action = UIAction(title: String(localized: "Talk with \(name)"), image: UIImage(systemName: "waveform")) { _ in talk() }
             action.accessibilityIdentifier = "composer.plus.talk"
             talkItems.append(action)
         }

@@ -37,7 +37,7 @@ final class DictationRow: UIView {
         if style == .composer {
             cancelButton = MemoRecorderStyle.button(symbol: "trash", size: 20, color: ChatPalette.red, label: "Cancel dictation",
                                                     id: "dictation.cancel")
-            doneButton = MemoRecorderStyle.button(symbol: "stop.fill", size: 18, color: ChatPalette.red, label: "Stop Dictation",
+            doneButton = MemoRecorderStyle.button(symbol: "stop.fill", size: 18, color: ChatPalette.red, label: String(localized: "Stop Dictation"),
                                                   id: "dictation.done")
         } else {
             cancelButton = MemoRecorderStyle.button(symbol: "xmark", size: 15, color: ChatPalette.label2, label: "Cancel dictation",
@@ -459,7 +459,7 @@ final class DictationBars: UIView {
             alert.addAction(UIAlertAction(title: "Keep Dictating", style: .cancel) { [weak self] _ in
                 self?.confirmingDelete = false
             })
-            alert.addAction(UIAlertAction(title: "Delete", style: .destructive) { [weak self] _ in
+            alert.addAction(UIAlertAction(title: String(localized: "Delete"), style: .destructive) { [weak self] _ in
                 self?.confirmingDelete = false
                 Haptics.play(.rigid)
                 DictationController.shared.cancel()

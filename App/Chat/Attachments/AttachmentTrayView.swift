@@ -377,13 +377,13 @@ final class TrayTileView: UIView {
 
     private func failureMenu(_ a: DraftAttachment) -> UIMenu {
         let id = a.id
-        let remove = UIAction(title: "Remove", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+        let remove = UIAction(title: String(localized: "Remove"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
             self?.delegate?.trayRemove(id)
         }
         // A final refusal (too big, refused) would only fail again: the menu offers Remove alone.
         guard a.offersRetry else { return UIMenu(title: a.failure?.reason ?? "Couldn’t upload", children: [remove]) }
         return UIMenu(title: a.failure?.reason ?? "Couldn’t upload", children: [
-            UIAction(title: "Try Again", image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in self?.delegate?.trayRetry(id) },
+            UIAction(title: String(localized: "Try Again"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in self?.delegate?.trayRetry(id) },
             remove,
         ])
     }

@@ -222,12 +222,12 @@ final class ProvidersModel {
                 self?.setOff(true, picked.map(\.id))
                 done()
             })
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
             FailureAlert.topmost(router.presenter)?.present(alert, animated: true)
             return
         }
         TextPrompt.confirm(title: can.count == 1 ? "Remove 1 Provider?" : "Remove \(can.count) Providers?",
-                           message: ProviderList.removeMessage(picked, prefs: prefs), action: "Remove", from: router.presenter) { [weak self] in
+                           message: ProviderList.removeMessage(picked, prefs: prefs), action: String(localized: "Remove"), from: router.presenter) { [weak self] in
             Task { await self?.removeSeveral(picked, done: done) }
         }
     }
@@ -282,7 +282,7 @@ final class ProvidersModel {
         case .cannot(let reason):
             Haptics.play(.warning)
             let alert = UIAlertController(title: "Can’t Remove \(name)", message: reason, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
             FailureAlert.topmost(router.presenter)?.present(alert, animated: true)
         case .deleteEndpoint:
             guard let endpoint = row.endpoint else { return }
@@ -302,7 +302,7 @@ final class ProvidersModel {
             let message = signOut
                 ? "Its key is removed from \(HostWord.phrase) and Hermes signs out of it there. Bots that use \(name) stop working until you add it again."
                 : "Its key is removed from \(HostWord.phrase). Bots that use \(name) stop working until you add it again."
-            TextPrompt.confirm(title: "Remove \(name)?", message: message, action: "Remove", from: router.presenter) { [weak self] in
+            TextPrompt.confirm(title: String(localized: "Remove \(name)?"), message: message, action: String(localized: "Remove"), from: router.presenter) { [weak self] in
                 Task { await self?.remove(row, keys: keys, signOut: signOut, done: done) }
             }
         case .signOut:
@@ -459,7 +459,7 @@ struct ProvidersPageView: View {
                     Section {
                         Button(action: openAdd) {
                             if DeviceWord.isMac {
-                                MacAddRowLabel(title: "Add Provider…")
+                                MacAddRowLabel(title: String(localized: "Add Provider…"))
                             } else {
                                 Label("Add Provider…", systemImage: "plus")
                             }
@@ -775,7 +775,7 @@ private struct ProviderSelectBar: View {
         }
         #if targetEnvironment(macCatalyst)
         if MacSettingsWindow.open(section: .providers, rootOverride: { router in
-            SettingsPageController(title: "Providers", ProvidersPageView(router: router, openProvider: target))
+            SettingsPageController(title: String(localized: "Providers"), ProvidersPageView(router: router, openProvider: target))
         }) { return }
         #endif
         guard let services = MainTabController.current?.services, let presenter else { return }
@@ -926,7 +926,7 @@ struct ProviderPageView: View {
 
     private func nameSection(_ row: ManagedProvider) -> some View {
         Section {
-            ValueRow(title: "Name", value: row.name(prefs), opensPrompt: true) { ProviderPages.rename(row, model: model, router: router, onPage: true) }
+            ValueRow(title: String(localized: "Name"), value: row.name(prefs), opensPrompt: true) { ProviderPages.rename(row, model: model, router: router, onPage: true) }
                 .disabled(model.readOnly)
                 .accessibilityIdentifier("provider-page.name")
         } footer: {
@@ -1085,7 +1085,7 @@ struct ProviderPageView: View {
         let message = row.endpoint != nil
             ? "Type the model’s ID as the service spells it. It’s saved with this provider on \(HostWord.phrase)."
             : "Type the model’s ID as \(row.name(prefs)) spells it. HQ offers it in the model menus."
-        TextPrompt.present(title: "Add Model", message: message, placeholder: "Model ID", action: "Add", maxLength: 200,
+        TextPrompt.present(title: "Add Model", message: message, placeholder: "Model ID", action: String(localized: "Add"), maxLength: 200,
                            identifier: "provider-models.add-field", autocapitalization: .none, autocorrection: .no,
                            from: router.presenter) { typed in
             let id = typed.trimmingCharacters(in: .whitespacesAndNewlines)

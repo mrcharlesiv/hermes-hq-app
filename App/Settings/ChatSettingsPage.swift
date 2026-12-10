@@ -443,7 +443,7 @@ struct ChatSections: View {
                 }
                 if model.configStore != nil {
                     Toggle(isOn: Binding(get: { model.resumeLastSession }, set: { model.setResumeLastSession($0) })) {
-                        SettingsRowLabel(title: "Reopen Last Chat on Launch", systemImage: "arrow.counterclockwise")
+                        SettingsRowLabel(title: String(localized: "Reopen Last Chat on Launch"), systemImage: "arrow.counterclockwise")
                     }
                     .help(ChatRowNotes.resumeLastChat)
                     .disabled(DeviceWord.isMac && model.launchStartPage)
@@ -455,14 +455,14 @@ struct ChatSections: View {
                     model.inAppTips = on
                     InAppTips.isOn = on
                 })) {
-                    SettingsRowLabel(title: "In-App Tips", systemImage: "lightbulb")
+                    SettingsRowLabel(title: String(localized: "In-App Tips"), systemImage: "lightbulb")
                 }
                 .accessibilityIdentifier("settings.tips")
                 .revealRow(ChatSettingsRows.tips, revealed)
                 #if targetEnvironment(macCatalyst)
-                let shareHelp = "To send files, links and text to a bot from other apps' Share menus, switch on HQ in System Settings › General › Login Items & Extensions › Sharing."
+                let shareHelp = String(localized: "To send files, links and text to a bot from other apps' Share menus, switch on HQ in System Settings › General › Login Items & Extensions › Sharing.")
                 HStack(spacing: dp(12)) {
-                    SettingsRowLabel(title: "Share Menu", systemImage: "square.and.arrow.up")
+                    SettingsRowLabel(title: String(localized: "Share Menu"), systemImage: "square.and.arrow.up")
                     Spacer(minLength: 16)
                     Button("Open System Settings") {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.ExtensionsPreferences?extensionPointIdentifier=com.apple.share-services") {
@@ -513,7 +513,7 @@ struct ChatSections: View {
             if model.services.account != nil {
                 if DeviceWord.isMac {
                     HStack(spacing: dp(12)) {
-                        SettingsRowLabel(title: "Favorite & Recent Models", systemImage: "star")
+                        SettingsRowLabel(title: String(localized: "Favorite & Recent Models"), systemImage: "star")
                         Spacer(minLength: 16)
                         Button("Clear Model Favorites…") { actions.confirmClearModels() }
                             .hqMacPushButton()

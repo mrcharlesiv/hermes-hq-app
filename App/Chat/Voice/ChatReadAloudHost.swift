@@ -372,7 +372,7 @@ final class ReadAloudStrip: UIView {
         route.isHidden = true
         route.onChange = { [weak self] in self?.routeChanged() }
         var stop = UIButton.Configuration.plain()
-        stop.title = "Stop"
+        stop.title = String(localized: "Stop")
         stop.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: dp(10), bottom: 0, trailing: dp(6))
         stop.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming

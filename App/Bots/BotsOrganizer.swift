@@ -90,7 +90,7 @@ import UIKit
     func menuNodes(for bot: Bot) -> [BotMenuNode] {
         guard let host, let editing else { return [] }
         if isOpenClaw {
-            var info: [BotMenuNode] = [.action("Bot Info", "info.circle") { [weak self] in self?.openInfo(bot) }]
+            var info: [BotMenuNode] = [.action(String(localized: "Bot Info"), "info.circle") { [weak self] in self?.openInfo(bot) }]
             if let item = BotMenuHooks.item(.newChat, bot, host) { info.append(item) }
             if !bot.hidden, BotsViewController.sessionsListed {
                 var view = BotMenuNode.action("View Sessions", "bubble.left.and.bubble.right") { [weak self] in self?.host?.openAllChats(of: bot.id) }
@@ -100,11 +100,11 @@ import UIKit
             var status: [BotMenuNode] = []
             if let mute = BotMenuHooks.item(.mute, bot, host) { status.append(mute) }
             let readToggle: BotMenuNode = bot.unread
-                ? .action("Mark as Read", BotExtrasRules.readSymbol(unread: true)) { [weak self] in
+                ? .action(String(localized: "Mark as Read"), BotExtrasRules.readSymbol(unread: true)) { [weak self] in
                     Haptics.play(.selection)
                     self?.services.markRead(bot)
                 }
-                : .action("Mark as Unread", BotExtrasRules.readSymbol(unread: false)) { [weak self] in
+                : .action(String(localized: "Mark as Unread"), BotExtrasRules.readSymbol(unread: false)) { [weak self] in
                     Haptics.play(.selection)
                     self?.settings.markUnread(bot)
                 }
@@ -124,7 +124,7 @@ import UIKit
         }
 
         // Owner 2026-11-08: changing a bot's face, one step from its menu (it sat under Edit Bot › Edit Head).
-        var info: [BotMenuNode] = [.action("Bot Info", "info.circle") { [weak self] in self?.openInfo(bot) },
+        var info: [BotMenuNode] = [.action(String(localized: "Bot Info"), "info.circle") { [weak self] in self?.openInfo(bot) },
                                    // [macpass] A Mac item that opens a picker to finish ends in "…".
                                    .action(DeviceWord.isMac ? "Change Face…" : "Change Face", "face.smiling") { [weak self] in self?.openInfo(bot, start: .face) }]
         if let item = BotMenuHooks.item(.newChat, bot, host) { info.append(item) }
@@ -137,11 +137,11 @@ import UIKit
         if let item = BotMenuHooks.item(.screen, bot, host) { info.append(item) }
 
         let readToggle: BotMenuNode = bot.unread
-            ? .action("Mark as Read", BotExtrasRules.readSymbol(unread: true)) { [weak self] in
+            ? .action(String(localized: "Mark as Read"), BotExtrasRules.readSymbol(unread: true)) { [weak self] in
                 Haptics.play(.selection)   // as Mark as Unread below, and the swipe
                 self?.services.markRead(bot)
             }
-            : .action("Mark as Unread", BotExtrasRules.readSymbol(unread: false)) { [weak self] in
+            : .action(String(localized: "Mark as Unread"), BotExtrasRules.readSymbol(unread: false)) { [weak self] in
                 Haptics.play(.selection)
                 self?.settings.markUnread(bot)
             }
@@ -187,7 +187,7 @@ import UIKit
         var nodes: [BotMenuNode] = tiles.isEmpty ? [] : [BotMenuNode(title: "", kind: .tiles(tiles))]
         nodes += [info, status, place, hide].filter { !$0.isEmpty }.map { BotMenuNode(title: "", kind: .inline($0)) }
         #else
-        status.append(BotMenuNode(title: "More", image: "ellipsis.circle", kind: .submenu(more)))
+        status.append(BotMenuNode(title: String(localized: "More"), image: "ellipsis.circle", kind: .submenu(more)))
 
         var nodes: [BotMenuNode] = tiles.isEmpty ? [] : [BotMenuNode(title: "", kind: .tiles(tiles))]
         nodes += [
@@ -301,7 +301,7 @@ import UIKit
         }
         mute.image = UIImage(systemName: item.image)
         mute.backgroundColor = Theme.inkSwipe(.systemIndigo)   // [paper-ink]
-        let more = UIContextualAction(style: .normal, title: "More") { [weak self] _, _, done in
+        let more = UIContextualAction(style: .normal, title: String(localized: "More")) { [weak self] _, _, done in
             done(true)
             RowMoreMenu.afterSwipe { [weak self] in
                 guard let self, let host = self.host else { return }
@@ -456,7 +456,7 @@ import UIKit
     func newSection(filing bot: Bot?) {
         guard let host, let editing else { return }
         let others = editing.sectionRecords.map(\.name)
-        TextPrompt.present(title: "New Section", placeholder: "e.g. Clients", action: "Create", maxLength: 40,
+        TextPrompt.present(title: "New Section", placeholder: "e.g. Clients", action: String(localized: "Create"), maxLength: 40,
                            identifier: "section.name", problem: { BotListLayout.sectionNameProblem($0, others: others) },
                            from: host) { [weak self] name in
             let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -475,7 +475,7 @@ import UIKit
     func renameSection(_ id: String) {
         guard let host, let editing, let record = editing.sectionRecords.first(where: { $0.id == id }) else { return }
         let others = editing.sectionRecords.filter { $0.id != id }.map(\.name)
-        TextPrompt.present(title: "Rename Section", text: record.name, placeholder: record.name, action: "Save", maxLength: 40,
+        TextPrompt.present(title: "Rename Section", text: record.name, placeholder: record.name, action: String(localized: "Save"), maxLength: 40,
                            requireChange: true, identifier: "section.rename",
                            problem: { BotListLayout.sectionNameProblem($0, others: others) }, from: host) { [weak self] name in
             let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -503,7 +503,7 @@ import UIKit
         // Delete Bot's is anchored on its row; Cancel is its escape (parity §3 L152).
         let header = host.headerCell(forSection: id)
         let anchor = header.map { CGRect(x: dp(20), y: $0.bounds.midY - dp(4), width: dp(120), height: dp(28)) }
-        TextPrompt.confirm(title: "Delete “\(record.name)”?",
+        TextPrompt.confirm(title: String(localized: "Delete “\(record.name)”?"),
                            message: message,
                            action: "Delete Section", style: header == nil ? .alert : .actionSheet, from: host,
                            sourceView: header, sourceRect: anchor) { [weak self] in self?.performDelete(id) }
@@ -537,10 +537,10 @@ import UIKit
     func sectionNodes(_ id: String) -> [BotMenuNode] {
         let moves = sectionMenu(id)
         return [
-            .action("Rename…", "pencil") { [weak self] in self?.renameSection(id) },
+            .action(String(localized: "Rename…"), "pencil") { [weak self] in self?.renameSection(id) },
             BotMenuNode(title: "", kind: .inline([
-                .action("Move Up", "arrow.up", disabled: !moves.canUp) { [weak self] in self?.moveSection(id, by: -1) },
-                .action("Move Down", "arrow.down", disabled: !moves.canDown) { [weak self] in self?.moveSection(id, by: 1) },
+                .action(String(localized: "Move Up"), "arrow.up", disabled: !moves.canUp) { [weak self] in self?.moveSection(id, by: -1) },
+                .action(String(localized: "Move Down"), "arrow.down", disabled: !moves.canDown) { [weak self] in self?.moveSection(id, by: 1) },
             ])),
             BotMenuNode(title: "", kind: .inline([
                 .action("Delete Section", "trash", destructive: true) { [weak self] in self?.deleteSection(id) },

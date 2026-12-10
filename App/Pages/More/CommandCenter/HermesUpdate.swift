@@ -583,7 +583,7 @@ import UserNotifications
 
     func openOutput() {
         guard let action, let sheet else { return }
-        let page = ActionOutput.make(title: "Update Output", run: action, words: ActionWords.update)
+        let page = ActionOutput.make(title: String(localized: "Update Output"), run: action, words: ActionWords.update)
         let nav = UINavigationController(rootViewController: page)
         // [mac] Mac polish #123: Done in words on the Mac (`hqClose`), not a ✓ in a circle; the iPhone's system Done as before.
         page.navigationItem.rightBarButtonItem = .hqClose(.done, action: UIAction { [weak nav] _ in nav?.dismiss(animated: true) })

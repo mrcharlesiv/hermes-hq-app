@@ -111,7 +111,7 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
         view.backgroundColor = HQPalette.groupedPage
         view.accessibilityIdentifier = "plugin-web-page"
         let reload = UIBarButtonItem(image: UIImage(systemName: "arrow.clockwise"), primaryAction: UIAction { [weak self] _ in self?.reload() })
-        reload.accessibilityLabel = "Reload"
+        reload.accessibilityLabel = String(localized: "Reload")
         reload.accessibilityIdentifier = "plugin-web-page.reload"
         navigationItem.rightBarButtonItem = reload
         // [plugin-pages-more] Whose page this is (each bot's plugin reads its own data), and a switch when several have it.
@@ -132,7 +132,7 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
         if otherBots.count > 1 {
             navigationItem.subtitle = botName
             let bots = UIBarButtonItem(image: UIImage(systemName: "person.crop.circle"), menu: botMenu())
-            bots.accessibilityLabel = "Bot"
+            bots.accessibilityLabel = String(localized: "Bot")
             bots.accessibilityValue = botName
             bots.accessibilityIdentifier = "plugin-web-page.bot"
             navigationItem.rightBarButtonItems = [reload, bots]

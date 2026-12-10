@@ -245,7 +245,7 @@ final class ProfilesModel {
                 title: "Rename Agent",
                 text: title(row),
                 placeholder: title(row),
-                action: "Save",
+                action: String(localized: "Save"),
                 maxLength: 64,
                 requireChange: true,
                 selectText: true,

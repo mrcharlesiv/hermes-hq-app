@@ -33,7 +33,7 @@ final class ChatQueueCard: UIView {
     private let header = UILabel()
     private lazy var resume: UIButton = {
         var config = UIButton.Configuration.hqGlass()   // [desktoplook3] outlined in the look
-        config.title = "Resume"
+        config.title = String(localized: "Resume")
         config.buttonSize = .small
         if !Theme.isDesktop { config.cornerStyle = .capsule }
         config.baseForegroundColor = ChatPalette.tint
@@ -396,7 +396,7 @@ final class ChatQueueCard: UIView {
             children.append(stopAndSend)
         }
         if canEdit?(item) ?? false, editing != item.id {   // [activity] a goal continuation has no words of yours to edit
-            let edit = UIAction(title: "Edit", image: UIImage(systemName: "pencil"),
+            let edit = UIAction(title: String(localized: "Edit"), image: UIImage(systemName: "pencil"),
                                 attributes: editing != nil || sending ? .disabled : []) { [weak self] _ in
                 Haptics.play(.selection)
                 self?.onEdit?(item.id)
@@ -406,7 +406,7 @@ final class ChatQueueCard: UIView {
         }
         // [voice record] A voice chat's words always reach the bot: no Delete (owner, 2026-11-18).
         if !VoiceChatRecord.isRecord(item.text) {
-            children.append(UIAction(title: "Delete", image: UIImage(systemName: "trash"),
+            children.append(UIAction(title: String(localized: "Delete"), image: UIImage(systemName: "trash"),
                                      attributes: sending ? [.destructive, .disabled] : .destructive) { [weak self] _ in
                 Haptics.play(.light)
                 self?.onDelete?(item.id)

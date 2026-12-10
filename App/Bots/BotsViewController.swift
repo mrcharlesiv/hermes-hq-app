@@ -239,7 +239,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         // until the magnifier opens it. Settings is in More, as on the web.
         searchController.searchResultsUpdater = self
         searchController.obscuresBackgroundDuringPresentation = false
-        searchController.searchBar.placeholder = DeviceWord.isMac ? "Search Bots" : String(localized: "Search")   // [mac] stress test #66
+        searchController.searchBar.placeholder = DeviceWord.isMac ? String(localized: "Search Bots") : String(localized: "Search")
         searchController.searchBar.searchTextField.accessibilityIdentifier = "bots.search.field"
         let hasOrganizer = services is SettingsServices
         bar = PageBarCapsule(host: self, configuration: .init(
@@ -280,7 +280,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         } else if !inMore {
             let account = UIBarButtonItem(image: UIImage(systemName: "person.crop.circle"),
                                           primaryAction: UIAction { [weak self] _ in self?.showAccount() })
-            account.accessibilityLabel = "Account"
+            account.accessibilityLabel = String(localized: "Account")
             navigationItem.leftBarButtonItem = account
         }
 
@@ -1295,7 +1295,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             var empty = HQEmptyState.configuration(symbol: "line.3.horizontal.decrease.circle", title: kind == .groups ? "No Group Chats" : "No Bots",   // [groups]
                                                    text: kind == .groups ? "No group chat matches \(activity.title)." : "No bot matches \(activity.title).")
             var clear = UIButton.Configuration.hqPush()
-            clear.title = "Clear Filters"
+            clear.title = String(localized: "Clear Filters")
             empty.button = clear
             empty.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.clearFilters() }
             config = empty
@@ -1738,7 +1738,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         var tail: [UIMenuElement] = []
         if !isOpenClaw, let hidden = showHiddenAction() { tail.append(hidden) }
         if activity != .all || (!isOpenClaw && kind != .all) {   // [groups]
-            tail.append(UIAction(title: "Clear Filters", image: UIImage(systemName: "xmark")) { [weak self] _ in self?.clearFilters() })
+            tail.append(UIAction(title: String(localized: "Clear Filters"), image: UIImage(systemName: "xmark")) { [weak self] _ in self?.clearFilters() })
         }
         if !tail.isEmpty { items.append(UIMenu(options: .displayInline, children: tail)) }
         return items
@@ -1781,7 +1781,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                 action.accessibilityIdentifier = "filter.sort.\(choice.rawValue)"
                 return action
             }
-            let sortMenu = UIMenu(title: "Sort By", image: UIImage(systemName: "arrow.up.arrow.down"),
+            let sortMenu = UIMenu(title: String(localized: "Sort By"), image: UIImage(systemName: "arrow.up.arrow.down"),
                                   options: .singleSelection, children: sorts)
             sortMenu.accessibilityValue = sortOrder.title
             items.append(sortMenu)
@@ -2019,8 +2019,8 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         guard let indexPath = indexPaths.first, let bot = bot(at: indexPath) else { return nil }
         if let organizer { return organizer.contextMenu(for: bot) }                 // settings stream: the full row menu
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            let open = UIAction(title: "Open Chat", image: UIImage(systemName: "bubble.left")) { _ in self?.open(bot.id) }
-            let read = UIAction(title: "Mark as Read", image: UIImage(systemName: "checkmark.message"),
+            let open = UIAction(title: String(localized: "Open Chat"), image: UIImage(systemName: "bubble.left")) { _ in self?.open(bot.id) }
+            let read = UIAction(title: String(localized: "Mark as Read"), image: UIImage(systemName: "checkmark.message"),
                                 attributes: bot.unread ? [] : .disabled) { _ in self?.markRead(bot.id) }
             return UIMenu(children: [open, read])
         }

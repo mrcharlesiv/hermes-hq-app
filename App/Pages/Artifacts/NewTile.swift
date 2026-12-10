@@ -98,7 +98,7 @@ enum NewTileSheet {
         let model = NewTileModel(services: services, bot: bot, pages: pages, currentPage: currentPage)
         model.onMake = onMake
         let host = NewTileHostController(model: model)
-        let nav = ChatSheet.wrap(host, title: "New Tile")
+        let nav = ChatSheet.wrap(host, title: String(localized: "New Tile"))
         host.installClose()
         SheetEditGuard.install(on: nav)   // [Mac UI check 2026-11-13] typed words ask before Cancel, Escape or ⌘W drop them
         nav.sheetPresentationController?.selectedDetentIdentifier = .large
@@ -114,8 +114,8 @@ final class NewTileHostController: UIHostingController<HQScaledRoot<NewTileView>
         self.model = model
         super.init(rootView: HQScaledRoot(NewTileView(model: model)))
         model.controller = self
-        title = "New Tile"
-        makeItem = UIBarButtonItem(title: "Make", primaryAction: UIAction { [weak self] _ in self?.model.make() })
+        title = String(localized: "New Tile")
+        makeItem = UIBarButtonItem(title: String(localized: "Make"), primaryAction: UIAction { [weak self] _ in self?.model.make() })
         makeItem.style = .prominent
         makeItem.accessibilityIdentifier = "tile.new.make"
         navigationItem.rightBarButtonItem = makeItem
@@ -764,7 +764,7 @@ final class TileMaker {
             AppLog.note("pages", "new tile from \(AppLog.tag(bot.id)): the reply named no page\(waitingForReply ? " (waited \(Int(Self.replyGrace)) s)" : "")")
             if let problem {
                 Haptics.play(.error)
-                offerChat(title: "Couldn’t Make the Tile",
+                offerChat(title: String(localized: "Couldn’t Make the Tile"),
                           "\(bot.name) stopped with a problem: \(Self.firstLine(problem)) Open the chat to see what happened.")
             } else {
                 offerChat("\(bot.name) didn’t hand over a tile yet. Open the chat to see what it said.")
@@ -809,10 +809,10 @@ final class TileMaker {
     private func offerChat(title: String? = nil, _ words: String, retry: ((ArtifactsViewController) -> Void)? = nil) {
         guard let page, page.viewIfLoaded?.window != nil else { return }
         let alert = UIAlertController(title: title ?? "\(bot.name) Needs You", message: words, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Not Now", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Not Now"), style: .cancel))
         // The chat is held, not the maker: a finished maker leaves `active` before this alert shows, so a weak maker was
         // gone by the time Open Chat was pressed and the button did nothing (Mac pass round 3).
-        let open = UIAlertAction(title: "Open Chat", style: .default) { [chat, weak page] _ in
+        let open = UIAlertAction(title: String(localized: "Open Chat"), style: .default) { [chat, weak page] _ in
             guard let page else { return }
             (page as? ArtifactsViewController)?.openTileChat(chat)
         }
@@ -875,7 +875,7 @@ final class TileMakingCell: UICollectionViewCell {
                                    withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(18), weight: .regular))
         stopConfig.contentInsets = NSDirectionalEdgeInsets(top: dp(6), leading: dp(6), bottom: dp(6), trailing: dp(6))
         stopButton.configuration = stopConfig
-        stopButton.accessibilityLabel = "Stop"
+        stopButton.accessibilityLabel = String(localized: "Stop")
         stopButton.accessibilityIdentifier = "tile.making.stop"
         stopButton.setContentHuggingPriority(.required, for: .horizontal)
         stopButton.addAction(UIAction { [weak self] _ in self?.onStop?() }, for: .primaryActionTriggered)

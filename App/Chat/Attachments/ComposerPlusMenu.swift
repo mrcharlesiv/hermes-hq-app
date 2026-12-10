@@ -69,11 +69,11 @@ import UniformTypeIdentifiers
 
         var favoriteItems: [UIMenuElement] = shown.map(makeFavoriteAction)
         if !overflow.isEmpty {
-            let more = UIMenu(title: "More Favorites", image: UIImage(systemName: "star"),
+            let more = UIMenu(title: String(localized: "More Favorites"), image: UIImage(systemName: "star"),
                               children: overflow.map(makeFavoriteAction))
             favoriteItems.append(more)
         }
-        return UIMenu(title: "Favorite Models", options: .displayInline, children: favoriteItems)
+        return UIMenu(title: String(localized: "Favorite Models"), options: .displayInline, children: favoriteItems)
     }
 
     /// [compact-composer] Builds the Mac + menu's Model section: top-level 1-click favorited models (with provider
@@ -94,7 +94,7 @@ import UniformTypeIdentifiers
         }
 
         let summary = card.compactStatusSummary
-        let openAll = UIAction(title: "All Models & Thinking…",
+        let openAll = UIAction(title: String(localized: "All Models & Thinking…"),
                                image: UIImage(systemName: "slider.horizontal.3")) { _ in openPanel() }
         if !summary.isEmpty { openAll.accessibilityHint = summary }
         openAll.accessibilityIdentifier = "composer.plus.model"
@@ -138,7 +138,7 @@ import UniformTypeIdentifiers
                                openInfo: @escaping () -> Void) -> [UIMenuElement] {
         var sections: [UIMenuElement] = []
         if let card {
-            let allModelsAction = UIAction(title: "All Models…",
+            let allModelsAction = UIAction(title: String(localized: "All Models…"),
                                            image: UIImage(systemName: "magnifyingglass")) { _ in openAllModels() }
             allModelsAction.accessibilityHint = "Browse & search every provider"
             allModelsAction.accessibilityIdentifier = "chat.title.allModels"
@@ -159,7 +159,7 @@ import UniformTypeIdentifiers
         }
         if let card {
             let summary = card.controlsSummary
-            let modelAction = UIAction(title: "Thinking & Controls…",
+            let modelAction = UIAction(title: String(localized: "Thinking & Controls…"),
                                        image: UIImage(systemName: "slider.horizontal.3")) { _ in openModel() }
             if !summary.isEmpty { modelAction.accessibilityHint = summary }
             modelAction.accessibilityIdentifier = "chat.title.model"
@@ -194,11 +194,11 @@ import UniformTypeIdentifiers
     static func pickers(count: Int, camera: @escaping () -> Void, photos: @escaping () -> Void, files: @escaping () -> Void,
                         hasCamera: Bool = AttachmentPickerCoordinator.cameraAvailable) -> UIMenu {
         let full = count >= AttachmentStaging.maxPerMessage
-        let cameraAction = UIAction(title: "Camera", image: UIImage(systemName: "camera")) { _ in camera() }
+        let cameraAction = UIAction(title: String(localized: "Camera"), image: UIImage(systemName: "camera")) { _ in camera() }
         cameraAction.accessibilityIdentifier = "composer.plus.camera"
-        let photosAction = UIAction(title: "Photos", image: UIImage(systemName: "photo.on.rectangle")) { _ in photos() }
+        let photosAction = UIAction(title: String(localized: "Photos"), image: UIImage(systemName: "photo.on.rectangle")) { _ in photos() }
         photosAction.accessibilityIdentifier = "composer.plus.photos"
-        let filesAction = UIAction(title: "Files", image: UIImage(systemName: "doc")) { _ in files() }
+        let filesAction = UIAction(title: String(localized: "Files"), image: UIImage(systemName: "doc")) { _ in files() }
         filesAction.accessibilityIdentifier = "composer.plus.files"
         if full {
             for a in [cameraAction, photosAction, filesAction] {
@@ -207,7 +207,7 @@ import UniformTypeIdentifiers
             }
         } else if !hasCamera {
             cameraAction.attributes = .disabled
-            cameraAction.accessibilityHint = "Unavailable"
+            cameraAction.accessibilityHint = String(localized: "Unavailable")
         }
         let shown = DeviceWord.isMac && !hasCamera ? [photosAction, filesAction] : [cameraAction, photosAction, filesAction]
         let row = UIMenu(title: "", options: .displayInline, children: shown)
@@ -224,7 +224,7 @@ import UniformTypeIdentifiers
     /// "Loading…" row between Talk and Link….
     static func paste(enabled: Bool, action: @escaping () -> Void) -> [UIMenuElement] {
         guard UIPasteboard.general.hasImages else { return [] }
-        let paste = UIAction(title: "Paste Image", image: UIImage(systemName: "doc.on.clipboard")) { _ in action() }
+        let paste = UIAction(title: String(localized: "Paste Image"), image: UIImage(systemName: "doc.on.clipboard")) { _ in action() }
         paste.accessibilityIdentifier = "composer.plus.paste"
         if !enabled { paste.attributes = .disabled; paste.accessibilityHint = limitNote }
         return [paste]
@@ -774,6 +774,17 @@ struct ComposerModelCard: Equatable {
                     .padding(.top, dp(12))
                     .padding(.bottom, dp(14))
                 }
+                .fixedSize()
+                .buttonStyle(HQPressStyle(shrink: 0.96,
+                                          rest: model.offline ? Color.hqFill3.opacity(0.56) : Color.hqTint.opacity(0.18),
+                                          pressedFill: Color.hqTint.opacity(0.32),
+                                          radius: HQRadius.pill,
+                                          edge: model.offline ? Content.cardEdge : Color.hqTint.opacity(0.32),
+                                          disabled: 0.40))
+                .padding(.trailing, dp(10))
+                .accessibilityLabel(String(localized: "All Models"))
+                .accessibilityHint("Browse and search every available model")
+                .accessibilityIdentifier("composer.plus.allModels")
             }
             .background(cardFill, in: RoundedRectangle(cornerRadius: dp(24), style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: dp(24), style: .continuous))
@@ -794,12 +805,12 @@ struct ComposerModelCard: Equatable {
         /// A tile's one word and its colour: the full title ("Talk with Hermes") is still what VoiceOver reads.
         private static func tileLook(_ id: String?, title: String) -> (word: String, ink: Color) {
             switch id {
-            case "composer.plus.camera": return ("Camera", .hqTint)
-            case "composer.plus.files": return ("Files", .hqGreen)
-            case "composer.plus.link": return ("Link", .cyan)
-            case "composer.plus.commands": return ("Commands", .hqOrange)
+            case "composer.plus.camera": return (String(localized: "Camera"), .hqTint)
+            case "composer.plus.files": return (String(localized: "Files"), .hqGreen)
+            case "composer.plus.link": return (String(localized: "Link"), .cyan)
+            case "composer.plus.commands": return (String(localized: "Commands"), .hqOrange)
             case "composer.plus.memo": return ("Memo", .hqOrange)
-            case "composer.plus.talk": return ("Talk", .purple)
+            case "composer.plus.talk": return (String(localized: "Talk"), .purple)
             default: return (title, .hqLabel)
             }
         }
@@ -844,7 +855,7 @@ struct ComposerModelCard: Equatable {
         /// leading edges; ‹ Back inside a submenu) and the bar's title: the glass button style drew a 56 pt disc with a
         /// smaller glyph, 6 pt lower and further in than every other sheet's, and an outlined box in the Desktop Look.
         private var header: some View {
-            let rootTitle = compact ? "Add" : "Add context"
+            let rootTitle = compact ? String(localized: "Add") : String(localized: "Add context")
             return ZStack {
                 Text(submenu.map { $0.title.isEmpty ? rootTitle : $0.title } ?? rootTitle)
                     .font(Font(SheetCloseDisc.titleFont))
@@ -1255,11 +1266,11 @@ final class ComposerPlusButton: UIView {
             guard let self, self.menuProvider == nil else { return }
             self.onTap?()
         }, for: .touchUpInside)
-        button.accessibilityLabel = "Attach"
+        button.accessibilityLabel = String(localized: "Attach")
         button.accessibilityIdentifier = "composer.plus"
         // [a11y] A hold at the accessibility text sizes shows the + large, named (the menu opens on a tap).
         button.showsLargeContentViewer = true
-        button.largeContentTitle = "Attach"
+        button.largeContentTitle = String(localized: "Attach")
         button.largeContentImage = UIImage(systemName: "plus")
         button.scalesLargeContentImage = true
         button.addInteraction(UILargeContentViewerInteraction())

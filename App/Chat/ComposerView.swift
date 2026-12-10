@@ -127,7 +127,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
     var showsCommands = false { didSet { setNeedsLayout() } }
     private var commandsInRow: Bool { showsCommands && !ComposerStyle.isCompact }
     var commandsEnabled = true { didSet { commandsButton.isEnabled = commandsEnabled } }
-    let commandsButton = ComposerGlassButton(symbol: "line.3.horizontal", label: "Commands", identifier: "composer.commands")
+    let commandsButton = ComposerGlassButton(symbol: "line.3.horizontal", label: String(localized: "Commands"), identifier: "composer.commands")
     // [openclaw-look] The Approvals shield (owner 2026-12-08): in the Mac's message box on an OpenClaw gateway, after ☰
     // and +. Its symbol and colour say what the gateway's exec-approval policy is (orange while nothing asks first or
     // the policy could not be read) and it takes the look's accent while an approval waits. A click opens the model
@@ -161,7 +161,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         }
     }
     var onApprovals: (() -> Void)? { didSet { shieldButton.onTap = onApprovals } }
-    let shieldButton = ComposerGlassButton(symbol: "checkmark.shield", label: "Approvals", identifier: "composer.approvals")
+    let shieldButton = ComposerGlassButton(symbol: "checkmark.shield", label: String(localized: "Approvals"), identifier: "composer.approvals")
     private var shieldInRow: Bool { DeviceWord.isMac && Self.oneBox && approvalsShield != nil }
     /// [compact-composer] The + button when installed, used as popover anchor in Compact mode.
     var plusAnchor: UIView? { leadingAccessories.first { $0 is ComposerPlusButton } ?? leadingAccessories.first }

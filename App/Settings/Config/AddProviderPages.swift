@@ -166,7 +166,7 @@ private extension ProviderAddRoute {
 }
 
 @MainActor enum ProviderAdd {
-    static let title = "Add Provider"
+    static let title = String(localized: "Add Provider")
 
     /// The chooser, pushed over the Providers page.
     static func openChooser(env: EnvKeysModel, custom: CustomProvidersModel, router: SettingsRouter) {
@@ -192,7 +192,7 @@ private extension ProviderAddRoute {
         }
         #if targetEnvironment(macCatalyst)
         if MacSettingsWindow.open(section: .providers, rootOverride: { router in
-            SettingsPageController(title: "Providers", ProvidersPageView(router: router, startAdding: true))
+            SettingsPageController(title: String(localized: "Providers"), ProvidersPageView(router: router, startAdding: true))
         }) { return }
         #endif
         guard let services = MainTabController.current?.services else { return }

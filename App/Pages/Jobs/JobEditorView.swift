@@ -229,7 +229,7 @@ struct JobEditorView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .jobStripRow()
                     .accessibilityElement(children: .contain)
-                    .accessibilityLabel("Bot")
+                    .accessibilityLabel(String(localized: "Bot"))
                     .accessibilityIdentifier("job.editor.bot")
             } else {
                 ScrollViewReader { strip in
@@ -244,7 +244,7 @@ struct JobEditorView: View {
                 }
                 .jobStripRow()
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel("Bot")
+                .accessibilityLabel(String(localized: "Bot"))
                 .accessibilityIdentifier("job.editor.bot")
             }
         } header: { JobHeader {
@@ -538,7 +538,7 @@ struct JobEditorView: View {
                     .submitLabel(.done)
                     .onSubmit { focus = nil }
                     .padding(.vertical, dp(4))
-                    .accessibilityLabel("Custom Schedule")
+                    .accessibilityLabel(String(localized: "Custom Schedule"))
                     .accessibilityIdentifier("job.editor.custom")
             }
         } footer: { HQSectionFooter {
@@ -661,7 +661,7 @@ struct JobEditorView: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Model")
+            .accessibilityLabel(String(localized: "Model"))
             .accessibilityValue(model.modelWords)
             .accessibilityAddTraits(.isButton)
             // With its children ignored, the row's own press never reached the button: VoiceOver (and an

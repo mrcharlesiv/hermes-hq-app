@@ -20,29 +20,29 @@ struct QuickActionChoice: Identifiable {
     var pin: ArtifactPin? = nil
 
     static let chats: [QuickActionChoice] = [
-        choice(.newChat, "New Chat", "bot · project · words"),
+        choice(.newChat, String(localized: "New Chat"), "bot · project · words"),
         choice(.memo, "Voice Memo", "bot"),
-        choice(.talk, "Talk", "bot"),
+        choice(.talk, String(localized: "Talk"), "bot"),
         choice(.send, "Send a Message", "bot · words"),
         choice(.openChat, "Open a Chat", "bot"),
     ]
 
     static let work: [QuickActionChoice] = [
-        choice(.addTask, "Add Task", "bot"),
-        choice(.runJob, "Run Job", "job"),
+        choice(.addTask, String(localized: "Add Task"), "bot"),
+        choice(.runJob, String(localized: "Run Job"), "job"),
     ]
 
     static let liveWidgets: [QuickActionChoice] = [
-        choice(.tasks, "Tasks List", "live checklist with check-off"),
-        choice(.goal, "Goal Progress", "ring, pace, and next step"),
-        choice(.needsYou, "Needs You", "approvals, waiting tasks, active bots"),
-        choice(.proactivity, "Proactivity", "check-ins, offered tasks & open items"),
+        choice(.tasks, String(localized: "Tasks List"), "live checklist with check-off"),
+        choice(.goal, String(localized: "Goal Progress"), "ring, pace, and next step"),
+        choice(.needsYou, String(localized: "Needs You"), "approvals, waiting tasks, active bots"),
+        choice(.proactivity, String(localized: "Proactivity"), "check-ins, offered tasks & open items"),
         choice(.approvals, "Approvals & Questions", "one-tap Allow / Deny & answers"),
-        choice(.activeRuns, "Active Now", "running bots & helpers"),
-        choice(.inlineAsk, "Inline Ask", "ask a bot right on Favorites"),
-        choice(.livePeek, "Browser & Screen", "watch bots browse or use screen"),
+        choice(.activeRuns, String(localized: "Active Now"), "running bots & helpers"),
+        choice(.inlineAsk, String(localized: "Inline Ask"), "ask a bot right on Favorites"),
+        choice(.livePeek, String(localized: "Browser & Screen"), "watch bots browse or use screen"),
         choice(.botCard, "Live Bot Card", "avatar, status, Memo & Talk"),
-        choice(.groupChat, "Group Chat", "live room card"),
+        choice(.groupChat, String(localized: "Group Chat"), "live room card"),
         choice(.chatSession, "Specific Chat", "pin an ongoing thread"),
         choice(.jobCard, "Job Status / Upcoming", "live status and Run Now"),
         choice(.kanban, "Kanban Board", "live column counts & cards"),
@@ -55,7 +55,7 @@ struct QuickActionChoice: Identifiable {
         choice(.prompt, "Saved Prompt", "from your prompt library"),
         choice(.slashCommand, "Slash Command", "run a favorite command"),
         choice(.routine, "Routine", "run several steps at once"),
-        choice(.dashboardPage, "Dashboard Page", "jump to a Tiles page"),
+        choice(.dashboardPage, String(localized: "Dashboard Page"), "jump to a Tiles page"),
         choice(.filesFolder, "Files Folder", "open a specific folder"),
         choice(.link, "Web Link", "open any URL"),
     ]
@@ -196,7 +196,7 @@ enum QuickActionAddSheet {
     static func make(choices: @escaping () -> [MoreSection], tiles: [QuickActionChoice] = [], source: FavoriteTiles? = nil,
                      onAdd: @escaping (QuickTile) -> Void) -> UINavigationController {
         let host = QuickActionAddHost(pages: QuickActionChoice.pages(choices()), tiles: tiles, source: source, onAdd: onAdd)
-        let navigation = ChatSheet.wrap(host, title: "Add Action", detents: [.large()])
+        let navigation = ChatSheet.wrap(host, title: String(localized: "Add Action"), detents: [.large()])
         navigation.view.accessibilityIdentifier = "quick-actions.add-sheet"
         return navigation
     }
@@ -660,7 +660,7 @@ enum QuickActionSetup {
     static func sheet(editing tile: QuickTile, pictures: FavoriteTilePictures? = nil, liveModel: FavoritesLiveModel? = nil,
                       onSave: @escaping (QuickTile) -> Void) -> UINavigationController {
         let host = QuickActionSetupHost(draft: QuickActionDraft(tile: tile, isNew: false, pictures: pictures, liveModel: liveModel), onSave: onSave)
-        let navigation = ChatSheet.wrap(host, title: "Edit Action", detents: [.large()])
+        let navigation = ChatSheet.wrap(host, title: String(localized: "Edit Action"), detents: [.large()])
         host.installCancel()
         SheetEditGuard.install(on: navigation)
         navigation.view.accessibilityIdentifier = "quick-actions.setup-sheet"

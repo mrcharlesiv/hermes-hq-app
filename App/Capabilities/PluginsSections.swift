@@ -165,7 +165,7 @@ struct PluginsSections: View {
                     .font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .accessibilityLabel("Show Kanban in HQ")
+        .accessibilityLabel(String(localized: "Show Kanban in HQ"))
         .accessibilityIdentifier("plugin-kanban-show")
         .padding(.vertical, dp(4))
     }
@@ -219,7 +219,7 @@ struct PluginRow: View {
                 Button("Open") { openPage(page) }
                     .font(Font.hq(.subheadline, weight: .semibold))
                     .hqRowActionButtonStyle()
-                    .accessibilityLabel("Open \(page.label)")
+                    .accessibilityLabel(String(localized: "Open \(page.label)"))
                     .accessibilityIdentifier("plugin-open-\(plugin.name)")
             }
             if let key = plugin.key, !readOnly {
@@ -409,7 +409,7 @@ final class PluginPageModel {
     func uninstall() {
         guard let store, !busy else { return }
         TextPrompt.confirm(title: "Uninstall \(name)?", message: "This deletes the plugin’s files from \(bot) on \(HostWord.phrase). You can install it again later.",
-                           action: "Uninstall", from: presenter) { [self] in
+                           action: String(localized: "Uninstall"), from: presenter) { [self] in
             busy = true
             let start = ContinuousClock.now
             Task {
@@ -659,7 +659,7 @@ final class PluginInstallState {
         let identifier = repo.trimmingCharacters(in: .whitespacesAndNewlines)
         TextPrompt.confirmPlain(title: String(localized: "Install This Plugin?"),
                                 message: "Hermes will download \(identifier) and run its code on \(HostWord.phrase) for \(model.botName).",
-                                action: "Install", from: presenter) { [weak self] in self?.run(identifier) }
+                                action: String(localized: "Install"), from: presenter) { [weak self] in self?.run(identifier) }
     }
 
     private func run(_ identifier: String) {
@@ -750,7 +750,7 @@ struct PluginInstallView: View {
                 Toggle("Replace If Already Installed", isOn: $state.force).accessibilityIdentifier("plugins.install.force")
                 TextField("Full 40-character commit SHA", text: $state.ref)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().font(Font.hqMono(.body))
-                    .accessibilityLabel("Pin to Commit (Optional)")
+                    .accessibilityLabel(String(localized: "Pin to Commit (Optional)"))
                     .accessibilityIdentifier("plugins.install.ref")
             } header: { HQSectionLabel {
                 Text("Options")

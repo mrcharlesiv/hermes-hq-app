@@ -579,7 +579,7 @@ struct JobDetailView: View {
                 .fixedSize()
                 .disabled(busy || runOut || JobWords.runIsOut(job))   // Audit 863 (08c-7), as the tile
                 .help("Run Now")
-                .accessibilityLabel("Run Now")
+                .accessibilityLabel(String(localized: "Run Now"))
                 .accessibilityIdentifier("job.run")
             Button { model.togglePause() } label: { macLabel(paused ? "Resume" : "Pause", spinning: busy && !runOut) }
                 .hqMacBordered()

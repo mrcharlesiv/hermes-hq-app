@@ -96,14 +96,14 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     private var tilesInBar: Bool { pinnedOnly && (DeviceWord.isMac || gridIsBare) }
     private lazy var newTileItem: UIBarButtonItem = {
         let item = UIBarButtonItem(image: UIImage(systemName: "plus"), primaryAction: UIAction { [weak self] _ in self?.newTile() })
-        item.accessibilityLabel = "New Tile"
+        item.accessibilityLabel = String(localized: "New Tile")
         item.accessibilityIdentifier = "tile.new"
         DesktopBars.markThin(item)
         return item
     }()
     private lazy var tilesViewItem: UIBarButtonItem = {
         let item = UIBarButtonItem(image: UIImage(systemName: PinActions.viewSymbol), menu: tilesViewMenu(openAll: false))
-        item.accessibilityLabel = "View As"
+        item.accessibilityLabel = String(localized: "View As")
         item.accessibilityIdentifier = "pins.view"
         DesktopBars.markThin(item)
         return item
@@ -752,7 +752,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             let close = UIBarButtonItem(image: UIImage(systemName: "xmark"), primaryAction: UIAction { _ in
                 MainTabController.current?.split?.closeDetail(animated: true)
             })
-            close.accessibilityLabel = "Close File"
+            close.accessibilityLabel = String(localized: "Close File")
             close.accessibilityIdentifier = "artifacts.file.close"
             page.navigationItem.leftBarButtonItem = close
             markedId = record.id
@@ -1530,7 +1530,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         button.showsMenuAsPrimaryAction = true
         button.menu = tilesViewMenu(openAll: openAll)
         button.accessibilityIdentifier = "pins.view"
-        button.accessibilityLabel = "View As"
+        button.accessibilityLabel = String(localized: "View As")
         return button
     }
 
@@ -1543,19 +1543,19 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                                                editTiles: { self?.setEditingTiles(true) }).children
             // [dashboard] New Page: the way to a second page while there is one (the names show from two).
             if let self, self.showsPages {
-                let new = UIAction(title: "New Page…", image: UIImage(systemName: "plus.rectangle.on.rectangle")) { [weak self] _ in self?.askNewPage() }
+                let new = UIAction(title: String(localized: "New Page…"), image: UIImage(systemName: "plus.rectangle.on.rectangle")) { [weak self] _ in self?.askNewPage() }
                 new.accessibilityIdentifier = "dashboard.page.new"
                 var pageActions: [UIMenuElement] = [new]
                 if self.services?.readOnlyGateway == false, self.currentPagePins().contains(where: \.isPage) {
-                    let updateAll = UIAction(title: "Update All Now", image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
+                    let updateAll = UIAction(title: String(localized: "Update All Now"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
                         self?.updateAllCurrentPageTiles()
                     }
                     updateAll.accessibilityIdentifier = "dashboard.page.update-all"
-                    let pauseAll = UIAction(title: "Pause All Updates", image: UIImage(systemName: "pause.circle")) { [weak self] _ in
+                    let pauseAll = UIAction(title: String(localized: "Pause All Updates"), image: UIImage(systemName: "pause.circle")) { [weak self] _ in
                         self?.setAllCurrentPageTilesPaused(true)
                     }
                     pauseAll.accessibilityIdentifier = "dashboard.page.pause-all"
-                    let resumeAll = UIAction(title: "Resume All Updates", image: UIImage(systemName: "play.circle")) { [weak self] _ in
+                    let resumeAll = UIAction(title: String(localized: "Resume All Updates"), image: UIImage(systemName: "play.circle")) { [weak self] _ in
                         self?.setAllCurrentPageTilesPaused(false)
                     }
                     resumeAll.accessibilityIdentifier = "dashboard.page.resume-all"
@@ -1585,7 +1585,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     private lazy var tilesMoreItem: UIBarButtonItem = {
         let item = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: tilesViewMenu(openAll: false))
         item.accessibilityIdentifier = "pins.view"
-        item.accessibilityLabel = "View As"
+        item.accessibilityLabel = String(localized: "View As")
         return item
     }()
 
@@ -1671,7 +1671,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     }
 
     private func askNewPage() {
-        askPageName(title: "New Page", name: "", action: "Add") { [weak self] name in
+        askPageName(title: String(localized: "New Page"), name: "", action: String(localized: "Add")) { [weak self] name in
             guard let self else { return }
             PagesHaptics.success()
             self.pins.addPage(named: name)
@@ -1683,7 +1683,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
         alert.addTextField { field in
             field.text = name
-            field.placeholder = "Name"
+            field.placeholder = String(localized: "Name")
             field.autocapitalizationType = .words
             field.clearButtonMode = .whileEditing
             field.accessibilityIdentifier = "dashboard.page.name"
@@ -1700,7 +1700,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
 
     /// [dashboard] A page's Rename (its hold menu and the ⋯, `DashboardPagesBand`).
     private func askRenamePage(_ page: DashboardPage) {
-        askPageName(title: "Rename Page", name: page.name, action: "Rename") { [weak self] name in
+        askPageName(title: String(localized: "Rename Page"), name: page.name, action: "Rename") { [weak self] name in
             PagesHaptics.success()
             self?.pins.renamePage(page.id, to: name)
         }
@@ -1710,11 +1710,11 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         let count = pins.pins(onPage: page.id).count
         guard count > 0 else { PagesHaptics.success(); pins.deletePage(page.id); return }
         let main = pins.pages.first?.name ?? "Main"
-        let alert = UIAlertController(title: "Delete “\(page.name)”?",
+        let alert = UIAlertController(title: String(localized: "Delete “\(page.name)”?"),
                                       message: "Its \(count == 1 ? "tile moves" : "\(count) tiles move") to \(main). Nothing is unpinned.",
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
-        alert.addAction(UIAlertAction(title: "Delete Page", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Delete Page"), style: .destructive) { [weak self] _ in
             PagesHaptics.success()
             self?.pins.deletePage(page.id)
         })
@@ -1730,8 +1730,8 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                 self?.moveTile(pin.id, to: page)
             }
         }
-        let new = UIAction(title: "New Page…", image: UIImage(systemName: "plus")) { [weak self] _ in
-            self?.askPageName(title: "New Page", name: "", action: "Add") { name in
+        let new = UIAction(title: String(localized: "New Page…"), image: UIImage(systemName: "plus")) { [weak self] _ in
+            self?.askPageName(title: String(localized: "New Page"), name: "", action: String(localized: "Add")) { name in
                 guard let self else { return }
                 PagesHaptics.success()
                 let page = self.pins.addPage(named: name)
@@ -1739,7 +1739,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             }
         }
         children.append(UIMenu(options: .displayInline, children: [new]))
-        let menu = UIMenu(title: "Move to Page", image: UIImage(systemName: "arrow.right.square"), children: children)
+        let menu = UIMenu(title: String(localized: "Move to Page"), image: UIImage(systemName: "arrow.right.square"), children: children)
         return menu
     }
 
@@ -1761,7 +1761,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         let plus = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.newTile() }).hqPad()
         plus.frame = CGRect(x: 0, y: 0, width: dp(44), height: dp(36))
         plus.accessibilityIdentifier = "tile.new"
-        plus.accessibilityLabel = "New Tile"
+        plus.accessibilityLabel = String(localized: "New Tile")
         let view = pinsHeaderButton(openAll: false)
         view.frame.origin.x = 44
         let pair = UIView(frame: CGRect(x: 0, y: 0, width: dp(88), height: dp(36)))
@@ -1804,7 +1804,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                           before: ((@escaping () -> Void) -> Void)? = nil) -> UIAction {
         // [tiles] Its bot is changing it now: the menu shows that, and opens the chat (a second change would race the first).
         if let maker = TileMaker.working(on: pin.id, accountId: store.account.id), maker.isChange {
-            let open = UIAction(title: "Changing…",
+            let open = UIAction(title: String(localized: "Changing…"),
                                 image: UIImage(systemName: "wand.and.sparkles")) { [weak self, weak maker] _ in
                 guard let self, let maker else { return }
                 let show: () -> Void = { [weak self, weak maker] in if let maker { self?.openTileChat(maker.chat) } }
@@ -1814,7 +1814,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             open.accessibilityIdentifier = "tile.change.working"
             return open
         }
-        let action = UIAction(title: "Change…", image: UIImage(systemName: "wand.and.sparkles")) { [weak self] _ in
+        let action = UIAction(title: String(localized: "Change…"), image: UIImage(systemName: "wand.and.sparkles")) { [weak self] _ in
             let ask: () -> Void = { [weak self] in
                 guard let self else { return }
                 self.askTileChange(pin, from: presenter?() ?? self)
@@ -1861,7 +1861,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     func versionsAction(_ pin: ArtifactPin, presenter: (() -> UIViewController?)? = nil,
                         before: ((@escaping () -> Void) -> Void)? = nil) -> UIAction {
         let shown = pins.pins.first { $0.id == pin.id }?.version
-        let action = UIAction(title: "Versions", image: UIImage(systemName: "square.stack.3d.up")) {
+        let action = UIAction(title: String(localized: "Versions"), image: UIImage(systemName: "square.stack.3d.up")) {
             [weak self] _ in
             let show: () -> Void = { [weak self] in
                 guard let self else { return }
@@ -2438,10 +2438,10 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                 }
                 if services != nil {
                     var second = UIButton.Configuration.hqMacPush(or: .plain())   // [mac] Mac polish #107: a push button, not a bare link
-                    second.title = "Open Artifacts"
+                    second.title = String(localized: "Open Artifacts")
                     if !DeviceWord.isMac {
                         // [empty-tidy] One quiet line under New Tile says the other way and opens it.
-                        second.title = "Or pin one from a chat or Artifacts"
+                        second.title = String(localized: "Or pin one from a chat or Artifacts")
                         second.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
                             var out = incoming
                             out.font = HQFont.preferred(.footnote)
@@ -2460,7 +2460,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         }
         let view = ArtifactIndex.view(loaded: store.loaded, visible: 0, refreshing: store.refreshing, error: store.loadError)
         if view == .error, let reason = store.loadError {
-            var config = PageStates.error(title: "Couldn’t Load Artifacts", reason: reason) { [weak self] in self?.store.refresh(explicit: true) }
+            var config = PageStates.error(title: String(localized: "Couldn’t Load Artifacts"), reason: reason) { [weak self] in self?.store.refresh(explicit: true) }
             config.directionalLayoutMargins = stateMargins(for: config)
             return config
         }
@@ -2857,11 +2857,11 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     /// menu's order (Mac audit J3: this one had no Open and put Pin first). `anchor` is what Share…'s popover points at
     /// (the row; it pointed at the page's corner).
     func menu(for record: ArtifactRecord, missing: Bool, anchor: UIView? = nil) -> UIMenu {
-        let open = UIAction(title: "Open", image: UIImage(systemName: Self.openSymbol(record))) { [weak self] _ in self?.open(record) }
-        let chat = UIAction(title: "Show in Chat", image: UIImage(systemName: "bubble.left")) { [weak self] _ in self?.showInChat(record) }
+        let open = UIAction(title: String(localized: "Open"), image: UIImage(systemName: Self.openSymbol(record))) { [weak self] _ in self?.open(record) }
+        let chat = UIAction(title: String(localized: "Show in Chat"), image: UIImage(systemName: "bubble.left")) { [weak self] _ in self?.showInChat(record) }
         var first: [UIMenuElement] = [open, chat]
         if !missing {
-            first.append(UIAction(title: "Share…", image: UIImage(systemName: "square.and.arrow.up")) { [weak self, weak anchor] _ in
+            first.append(UIAction(title: String(localized: "Share…"), image: UIImage(systemName: "square.and.arrow.up")) { [weak self, weak anchor] _ in
                 self?.share(record, from: nil, anchor: anchor)
             })
             if let save = saveAction(record, anchor: anchor) { first.append(save) }
@@ -2907,11 +2907,11 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     /// at the end and asks first (owner 2026-11-03: "destructive actions sit next to everyday ones").
     private func pinMenu(_ pin: ArtifactPin, anchor: UIView? = nil) -> UIMenu {
         let record = pin.record
-        let open = UIAction(title: "Open", image: UIImage(systemName: pin.isPage ? "safari" : "arrow.up.right.square")) { [weak self] _ in
+        let open = UIAction(title: String(localized: "Open"), image: UIImage(systemName: pin.isPage ? "safari" : "arrow.up.right.square")) { [weak self] _ in
             self?.open(pin)
         }
-        let chat = UIAction(title: "Show in Chat", image: UIImage(systemName: "bubble.left")) { [weak self] _ in self?.showInChat(record) }
-        let share = UIAction(title: "Share…", image: UIImage(systemName: "square.and.arrow.up")) { [weak self, weak anchor] _ in
+        let chat = UIAction(title: String(localized: "Show in Chat"), image: UIImage(systemName: "bubble.left")) { [weak self] _ in self?.showInChat(record) }
+        let share = UIAction(title: String(localized: "Share…"), image: UIImage(systemName: "square.and.arrow.up")) { [weak self, weak anchor] _ in
             self?.share(record, from: nil, anchor: anchor)
         }
         let copy = copyAction(pin.kind == .link, value: pin.value)
@@ -2922,7 +2922,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         var first: [UIMenuElement] = [open]
         if pin.isPage, tileHasChat(pin) {
             // [tile-chats] A tile's chat is in no list: Open Chat, beside Open.
-            let tileChat = UIAction(title: "Open Chat", image: UIImage(systemName: "bubble.left.and.bubble.right")) { [weak self] _ in
+            let tileChat = UIAction(title: String(localized: "Open Chat"), image: UIImage(systemName: "bubble.left.and.bubble.right")) { [weak self] _ in
                 self?.openChat(ofTile: pin.id)
             }
             tileChat.accessibilityIdentifier = "tile.open-chat"
@@ -2943,7 +2943,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             tile.append(versionsAction(pin))
         }
         if let maker = TileMaker.working(on: pin.id, accountId: store.account.id) {
-            let stop = UIAction(title: "Stop Updating", image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak maker] _ in
+            let stop = UIAction(title: String(localized: "Stop Updating"), image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak maker] _ in
                 PagesHaptics.selection()
                 maker?.cancel()
             }
@@ -3150,7 +3150,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     /// [tile-widgets] Add to Home Screen…, from a tile's hold menu or the opened tile's (iPhone and iPad).
     func addToHomeScreenAction(_ pin: ArtifactPin, from host: (() -> UIViewController?)? = nil) -> UIAction? {
         guard TileWidgetWriter.enabled, pin.isPage, pin.gatewayPath != nil else { return nil }
-        let action = UIAction(title: "Add to Home Screen…", image: UIImage(systemName: "apps.iphone.badge.plus")) { [weak self] _ in
+        let action = UIAction(title: String(localized: "Add to Home Screen…"), image: UIImage(systemName: "apps.iphone.badge.plus")) { [weak self] _ in
             guard let self else { return }
             AddToHomeScreenSheet.present(pin: pin, name: self.pins.name(pin), from: host?() ?? self)
         }

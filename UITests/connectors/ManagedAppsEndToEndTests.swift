@@ -366,16 +366,11 @@ final class ManagedAppsEndToEndTests: XCTestCase {
     }
 
     @MainActor func openConnectors(_ app: XCUIApplication) {
-        let more = moreTab(app)
-        let row = app.cells["more-row-capabilities"]
-        for _ in 0..<4 {
-            more.tap()
-            if row.waitForExistence(timeout: 2), row.isHittable { break }
-        }
+        moreTab(app).tap()
+        let row = app.cells["more-row-connectors"]
+        reach(app, row)
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "Connectors appears under Apps & Extensions")
         row.tap()
-        let connectors = element(app, "capabilities.row.connectors")   // [cap-pages] Capabilities' four rows
-        XCTAssertTrue(connectors.waitForExistence(timeout: 10), "Capabilities opens")
-        connectors.tap()
         XCTAssertTrue(element(app, "capabilities.list").waitForExistence(timeout: 10), "Connectors opens")
     }
 

@@ -50,7 +50,7 @@ extension CloudGatewayFlow {
             guard let host = FailureAlert.topmost(router?.presenter) else { return }
             let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
             let confirm = UIAlertAction(title: action, style: destructive ? .destructive : .default) { _ in done() }
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
             alert.addAction(confirm)
             if !destructive { alert.preferredAction = confirm }
             host.present(alert, animated: true)

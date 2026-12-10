@@ -35,6 +35,14 @@ final class SignedInLocalizationTests: XCTestCase {
         XCTAssertEqual(send.label, "发送")
         XCTAssertTrue(send.isEnabled)
         composer.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "Localization smoke".count))
+
+        tap("composer.plus", in: app)
+        let camera = app.buttons["composer.plus.camera"]
+        XCTAssertTrue(camera.waitForExistence(timeout: 8))
+        XCTAssertEqual(camera.label, "相机")
+        XCTAssertEqual(app.buttons["composer.plus.files"].label, "文件")
+        XCTAssertEqual(app.buttons["composer.plus.link"].label, "链接…")
+        shot("03a-chat-add")
     }
 
     @MainActor func testChineseJobsAndKanbanEditors() throws {

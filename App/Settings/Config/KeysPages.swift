@@ -500,7 +500,7 @@ struct EnvKeyEditor: View {
     /// the key's row on Settings › Providers.
     static func confirmRemove(_ key: String, label: String, model: EnvKeysModel) {
         let presenter = UIApplication.shared.hqKeyWindow?.rootViewController   // [mac] the Settings window when it's in front (Mac polish #36)
-        TextPrompt.confirm(title: "Remove \(label)?", message: removeFooter(key, model: model), action: "Remove Key", from: presenter) {
+        TextPrompt.confirm(title: String(localized: "Remove \(label)?"), message: removeFooter(key, model: model), action: "Remove Key", from: presenter) {
             Task { if await model.remove(key) { Haptics.play(.success) } }
         }
     }

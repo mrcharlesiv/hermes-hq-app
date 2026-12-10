@@ -64,7 +64,7 @@ final class MorePageController<Content: View>: UIHostingController<MorePageRoot<
 struct MoreSkeleton: View {
     var rows = 6
     var tile = false
-    var label = "Loading…"
+    var label = String(localized: "Loading…")
     var retry: (() -> Void)? = nil
     @State private var slow = false
     @State private var attempt = 0
@@ -158,7 +158,7 @@ struct MoreEmptyState<Actions: View>: View {
 struct MoreStateUnderPicker<State: View>: View {
     var bots: [Bot]
     @Binding var selection: String
-    var title = "Bot"
+    var title = String(localized: "Bot")
     @ViewBuilder var state: () -> State
 
     var body: some View {
@@ -184,7 +184,7 @@ extension MoreEmptyState where Actions == EmptyView {
 /// with the bot's head and name. Pages show it only when the gateway has more than one bot.
 /// `card`: drawn outside a List (a menu Picker there shows only its value), as a grouped card of its own.
 struct MoreBotPicker: View {
-    var title = "Bot"
+    var title = String(localized: "Bot")
     var bots: [Bot]
     @Binding var selection: String
     var card = false

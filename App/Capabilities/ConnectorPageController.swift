@@ -502,7 +502,7 @@ final class ConnectorPageController: UIHostingController<HQScaledRoot<ConnectorP
         }
         let refresh = UIAction(title: String(localized: "Refresh Tools"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in self?.page.check() }
         let item = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [refresh]))
-        item.accessibilityLabel = "More"
+        item.accessibilityLabel = String(localized: "More")
         item.accessibilityIdentifier = "connector.more"
         navigationItem.rightBarButtonItem = item
         // [capabilities] 3x §17.5 f: leaving with unsaved tool changes asks first; while a Save is on its way, Back waits.
@@ -789,13 +789,13 @@ struct ConnectorPageView: View {
                         .background(Color.hqTint.opacity(0.12), in: .capsule)
                     }
                     .disabled(page.saving)
-                    .accessibilityLabel("Set permission for all tools")
+                    .accessibilityLabel(String(localized: "Set permission for all tools"))
                     .accessibilityIdentifier("mcp-tools-policy-all")
                     Toggle("", isOn: Binding(get: { page.draftOff.isEmpty }, set: { page.setAll($0) }))
                         .labelsHidden()
                         .hqMacRowSwitch()
                         .disabled(page.saving)
-                        .accessibilityLabel("All Tools")
+                        .accessibilityLabel(String(localized: "All Tools"))
                         .accessibilityHint("Turn every tool on or off")
                         .accessibilityIdentifier("mcp-tool-switch-all")
                 }

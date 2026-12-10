@@ -258,10 +258,10 @@ struct MainModelView: View {
                 if DeviceWord.isMac {
                     // [mac] Stress test 2026-10-28 #51 (review): a form row with a pop-up button that opens the chooser
                     // as a sheet, not a list row that pushes a page.
-                    MacFormRow(label: "Model") { MacChooserButton(label: "Model", value: modelValue, action: openChooser) }
+                    MacFormRow(label: String(localized: "Model")) { MacChooserButton(label: String(localized: "Model"), value: modelValue, action: openChooser) }
                         .accessibilityIdentifier("main-model.model")
                 } else {
-                    ValueRow(title: "Model", value: modelValue) {
+                    ValueRow(title: String(localized: "Model"), value: modelValue) {
                         openChooser()
                     }
                     .accessibilityIdentifier("main-model.model")
@@ -344,7 +344,7 @@ struct MainModelView: View {
 
     private func openChooser() {
         // [model-scope] Owner 2026-11-03: the chooser says whose model it changes, as the page's footer does.
-        let view = ModelChooserView(catalog: catalog, title: "Model", currentProvider: catalog.mainProvider, currentModel: catalog.mainModel,
+        let view = ModelChooserView(catalog: catalog, title: String(localized: "Model"), currentProvider: catalog.mainProvider, currentModel: catalog.mainModel,
                                     note: SettingsWords.mainModelFooter(defaultBot: defaultBot, otherBots: otherBots)) { provider, model in
             router.closeChooser()
             apply(provider: provider, model: model, confirm: false)
@@ -420,7 +420,7 @@ extension TextPrompt {
                                         done: @escaping () -> Void) {
         guard let host = FailureAlert.topmost(presenter) else { return }
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         let go = UIAlertAction(title: action, style: .default) { _ in done() }
         alert.addAction(go)
         alert.preferredAction = go
@@ -828,7 +828,7 @@ struct AuxiliaryTaskView: View {
             }.hqMacSettingsRowInsets() }
             .settingsList().hqMacSettingsRows()
             .frame(maxHeight: dp(150))
-            ModelChooserView(catalog: catalog, title: "Model", currentProvider: task.followsMain ? "" : task.provider,
+            ModelChooserView(catalog: catalog, title: String(localized: "Model"), currentProvider: task.followsMain ? "" : task.provider,
                              currentModel: task.followsMain ? "" : task.model, note: note, pick: pick)
         }
         .background(Color.hqGroupedPage)
@@ -1194,8 +1194,8 @@ struct MixtureOfAgentsView: View {
 
     private func newPreset(copying name: String) {
         guard let record = model.record else { return }
-        TextPrompt.present(title: "New Preset", message: "It starts with \(ConfigText.pretty(name))’s models.", placeholder: "Name",
-                           action: "Add", maxLength: 40, identifier: "moa.preset-name", autocorrection: .no,
+        TextPrompt.present(title: "New Preset", message: "It starts with \(ConfigText.pretty(name))’s models.", placeholder: String(localized: "Name"),
+                           action: String(localized: "Add"), maxLength: 40, identifier: "moa.preset-name", autocorrection: .no,
                            problem: { MixtureRecord.nameProblem($0, in: record) }, from: router.presenter) { typed in
             guard let added = model.addPreset(typed, copying: name) else { return }
             selected = added
@@ -1211,7 +1211,7 @@ struct MixtureOfAgentsView: View {
 
     private func askDelete(_ name: String) {
         TextPrompt.confirm(title: "Delete \(ConfigText.pretty(name))?", message: "A chat set to this preset will need another model.",
-                           action: "Delete", from: router.presenter) {
+                           action: String(localized: "Delete"), from: router.presenter) {
             model.deletePreset(name)
             selected = ""
             pickedModel = nil

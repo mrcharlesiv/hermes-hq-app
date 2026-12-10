@@ -92,7 +92,7 @@ nonisolated enum BotExtrasRules {
         if UserDefaults.standard.bool(forKey: "HQDebugResetBotMutes") { BotMuteCenter.shared.resetForTests() }
         #endif
         BotMenuHooks.providers[.newChat] = { bot, host in
-            .action("New Chat", "square.and.pencil") { [weak host] in
+            .action(String(localized: "New Chat"), "square.and.pencil") { [weak host] in
                 (host as? BotsViewController)?.openNewChat(bot)
             }
         }
@@ -243,7 +243,7 @@ nonisolated enum BotExtrasRules {
     static func present(_ nodes: [BotMenuNode], title: String, from host: UIViewController, source: UIView?) {
         let sheet = UIAlertController(title: title, message: nil, preferredStyle: .actionSheet)
         add(nodes, to: sheet, host: host, source: source)
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         anchor(sheet, host: host, source: source)
         host.present(sheet, animated: true)
     }

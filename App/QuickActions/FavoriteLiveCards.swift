@@ -236,7 +236,7 @@ struct FavoriteTasksCard: View {
                                     .contentShape(Rectangle().inset(by: -6))
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Add Task")
+                            .accessibilityLabel(String(localized: "Add Task"))
                         }
                     }
                 }
@@ -1069,7 +1069,7 @@ struct FavoriteGatewayStatusCard: View {
                 }
 
                 HStack(spacing: dp(12)) {
-                    statChip(label: "Active", value: status.sessionsWords)
+                    statChip(label: String(localized: "Active"), value: status.sessionsWords)
                     if let subs = model.activeSubagents {
                         statChip(label: "Helpers", value: "\(subs)")
                     }

@@ -127,7 +127,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
         let refresh = UIRefreshControl()
         refresh.addAction(UIAction { [weak self] _ in self?.pulledToRefresh() }, for: .valueChanged)
         collectionView.hqInstallRefresh(refresh)
-        searchCapsule = PageBarCapsule.search(on: self, page: "jobs", placeholder: "Search Jobs", updater: self)   // [morepages] §5
+        searchCapsule = PageBarCapsule.search(on: self, page: "jobs", placeholder: String(localized: "Search Jobs"), updater: self)   // [morepages] §5
         configureDataSource()
         claimStore()
         slowClock.onSlow = { [weak self] in self?.setNeedsReload() }   // UX study #206

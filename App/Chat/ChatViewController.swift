@@ -242,7 +242,13 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             applyState()
         }
     }
-    private var shownTitle: String { titleOverride ?? shownName ?? session.title }
+    private var shownTitle: String {
+        switch titleOverride ?? shownName ?? session.title {
+        case "New Chat": String(localized: "New Chat")
+        case "Untitled Chat": String(localized: "Untitled Chat")
+        case let title: title
+        }
+    }
 
     var transcriptCovered = false {
         didSet {

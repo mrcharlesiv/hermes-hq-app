@@ -29,7 +29,7 @@ enum OpenClawPluginsScreen {
             let refresh = UIBarButtonItem(image: UIImage(systemName: "arrow.clockwise"), primaryAction: UIAction { [weak model] _ in
                 Task { await model?.reloadEverything() }
             })
-            refresh.accessibilityLabel = "Refresh"
+            refresh.accessibilityLabel = String(localized: "Refresh")
             refresh.accessibilityIdentifier = "openclaw.plugins.refresh"
             let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [
                 UIAction(title: String(localized: "Refresh Plugin Registry"), image: UIImage(systemName: "arrow.triangle.2.circlepath")) { [weak model] _ in
@@ -39,7 +39,7 @@ enum OpenClawPluginsScreen {
                     Task { await model?.openDocs() }
                 },
             ]))
-            more.accessibilityLabel = "More"
+            more.accessibilityLabel = String(localized: "More")
             more.accessibilityIdentifier = "openclaw.plugins.more"
             page.navigationItem.rightBarButtonItems = [more, refresh]
         }
@@ -882,7 +882,7 @@ private struct OCPluginsHeadActions: View {
         Button { Task { await model.reloadEverything() } } label: { Image(systemName: "arrow.clockwise") }
             .ocButton(.secondary, iconOnly: true)
             .disabled(model.loading)
-            .accessibilityLabel("Refresh")
+            .accessibilityLabel(String(localized: "Refresh"))
             .accessibilityIdentifier("openclaw.plugins.refresh")
     }
 }
@@ -1451,7 +1451,7 @@ private struct OCPluginsAppRow: View {
             if surface.url != nil {
                 Button("Open") { model.openingSurface = surface }
                     .ocButton()
-                    .accessibilityLabel("Open \(surface.label)")
+                    .accessibilityLabel(String(localized: "Open \(surface.label)"))
             }
         }
     }

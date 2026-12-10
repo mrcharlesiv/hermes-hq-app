@@ -232,13 +232,13 @@ nonisolated enum InlineCameraLogic {
         viewfinderBox.addSubview(closeButton)
 
         configureGlassPill(flashButton, symbol: flashMode.symbolName, title: flashMode.title)
-        flashButton.accessibilityLabel = "Flash"
+        flashButton.accessibilityLabel = String(localized: "Flash")
         flashButton.accessibilityIdentifier = "inline-camera.flash"
         flashButton.addTarget(self, action: #selector(flashTapped), for: .touchUpInside)
         viewfinderBox.addSubview(flashButton)
 
         configureGlassPill(moreButton, symbol: "ellipsis", title: nil)
-        moreButton.accessibilityLabel = "More camera options"
+        moreButton.accessibilityLabel = String(localized: "More camera options")
         moreButton.accessibilityIdentifier = "inline-camera.more"
         moreButton.showsMenuAsPrimaryAction = true
         viewfinderBox.addSubview(moreButton)
@@ -265,19 +265,19 @@ nonisolated enum InlineCameraLogic {
         view.addSubview(controls)
 
         configureBottomDisc(fullCameraButton, symbol: "arrow.up.left.and.arrow.down.right")
-        fullCameraButton.accessibilityLabel = "Open full camera"
+        fullCameraButton.accessibilityLabel = String(localized: "Open full camera")
         fullCameraButton.accessibilityIdentifier = "inline-camera.full"
         fullCameraButton.addTarget(self, action: #selector(fullCameraTapped), for: .touchUpInside)
         controls.addSubview(fullCameraButton)
 
         shutterButton.translatesAutoresizingMaskIntoConstraints = false
-        shutterButton.accessibilityLabel = "Take photo"
+        shutterButton.accessibilityLabel = String(localized: "Take photo")
         shutterButton.accessibilityIdentifier = "inline-camera.shutter"
         shutterButton.addTarget(self, action: #selector(shutterTapped), for: .touchUpInside)
         controls.addSubview(shutterButton)
 
         configureBottomDisc(flipButton, symbol: "arrow.triangle.2.circlepath")
-        flipButton.accessibilityLabel = "Switch camera"
+        flipButton.accessibilityLabel = String(localized: "Switch camera")
         flipButton.accessibilityIdentifier = "inline-camera.flip"
         flipButton.addTarget(self, action: #selector(flipTapped), for: .touchUpInside)
         controls.addSubview(flipButton)
@@ -540,16 +540,16 @@ nonisolated enum InlineCameraLogic {
 
         gridView.isHidden = !showGrid
         moreButton.menu = UIMenu(children: [
-            UIAction(title: "Full Camera…", image: UIImage(systemName: "arrow.up.left.and.arrow.down.right")) { [weak self] _ in
+            UIAction(title: String(localized: "Full Camera…"), image: UIImage(systemName: "arrow.up.left.and.arrow.down.right")) { [weak self] _ in
                 self?.fullCameraTapped()
             },
-            UIAction(title: "Grid Overlay", image: UIImage(systemName: "grid"), state: showGrid ? .on : .off) { [weak self] _ in
+            UIAction(title: String(localized: "Grid Overlay"), image: UIImage(systemName: "grid"), state: showGrid ? .on : .off) { [weak self] _ in
                 guard let self else { return }
                 Haptics.play(.selection)
                 self.showGrid.toggle()
                 self.updateControls()
             },
-            UIAction(title: "Switch Camera", image: UIImage(systemName: "arrow.triangle.2.circlepath.camera")) { [weak self] _ in
+            UIAction(title: String(localized: "Switch Camera"), image: UIImage(systemName: "arrow.triangle.2.circlepath.camera")) { [weak self] _ in
                 self?.flipTapped()
             },
         ])

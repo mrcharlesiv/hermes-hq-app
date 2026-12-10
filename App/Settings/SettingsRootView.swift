@@ -999,7 +999,7 @@ struct SettingsRootView: View {
                 // [Mac AAA 2026-11-16] The app's empty state, as Tools' and Voice's no-result pages draw it (and System
                 // Settings' search), not one grey line in a card at the top of a blank pane.
                 Section {
-                    HQEmptyStateView(symbol: "magnifyingglass", title: "No Results for “\(model.query.trimmingCharacters(in: .whitespaces))”", text: "Check the spelling or try other words.", placement: .row)
+                    HQEmptyStateView(symbol: "magnifyingglass", title: String(localized: "No Results for “\(model.query.trimmingCharacters(in: .whitespaces))”"), text: "Check the spelling or try other words.", placement: .row)
                     .listRowBackground(Color.clear)
                     .hqMacEmptyPlacement()
                     .hqMacListedEmptyState(above: 40)
@@ -1601,7 +1601,7 @@ struct SettingsRootView: View {
                 }
             } header: {
                 if !model.twoColumn {
-                    HQSectionLabel { Text(model.configStore != nil ? "Backup & About" : String(localized: "About")) }
+                    HQSectionLabel { Text(model.configStore != nil ? String(localized: "Backup & About") : String(localized: "About")) }
                 }
             }
         }
@@ -1749,7 +1749,7 @@ struct SettingsCategoryColumn: View {
                 Image(systemName: "xmark.circle.fill").font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel3)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Clear Search")
+            .accessibilityLabel(String(localized: "Clear Search"))
             .opacity(model.query.isEmpty ? 0 : 1)
             .disabled(model.query.isEmpty)
             .accessibilityHidden(model.query.isEmpty)

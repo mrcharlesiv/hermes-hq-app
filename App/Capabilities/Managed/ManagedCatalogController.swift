@@ -43,7 +43,7 @@ final class ManagedCatalogController: SearchPageHost<HQScaledRoot<ManagedCatalog
             MainActor.assumeIsolated { done(self?.menuItems() ?? []) }
         }])
         let item = UIBarButtonItem(image: UIImage(systemName: "line.3.horizontal.decrease"), menu: menu)
-        item.accessibilityLabel = "Category"
+        item.accessibilityLabel = String(localized: "Category")
         item.accessibilityIdentifier = "managed.catalog.category"
         navigationItem.rightBarButtonItem = item
     }
@@ -108,7 +108,7 @@ struct ManagedCatalogView: View {
         if let failure = managed.catalogFailure {
             Section {
                 NoticeRow(text: failure.words(fallback: "The app catalog is unavailable right now. Try again later."), symbol: "exclamationmark.circle.fill",
-                          tint: .orange, action: "Try Again") { managed.load(force: true) }
+                          tint: .orange, action: String(localized: "Try Again")) { managed.load(force: true) }
             }
         }
         if apps.isEmpty {

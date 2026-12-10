@@ -167,10 +167,10 @@ final class BotChatsPanel: UIViewController, UITableViewDataSource, UITableViewD
         let currentId = onBotChat ? nil : live?.storedSessionId
         var out: [Row] = []
         if let bot {
-            out.append(Row(kind: .botChat, id: bot.canonicalSessionId ?? "", title: "Bot Chat", tip: "Your ongoing chat with \(bot.name)",
+            out.append(Row(kind: .botChat, id: bot.canonicalSessionId ?? "", title: String(localized: "Bot Chat"), tip: "Your ongoing chat with \(bot.name)",
                            working: bot.isWorking, unread: bot.unread && !onBotChat, current: onBotChat))
         }
-        out.append(Row(kind: .newChat, id: "", title: "New Chat"))
+        out.append(Row(kind: .newChat, id: "", title: String(localized: "New Chat")))
         let chats = SessionStripRules.chats(bot: bot, sessions: app.sessionsOutsideKeptProjects(keeping: currentId), profile: profile)
         var chatIndex = 0
         for group in SessionStripRules.groups(chats) {

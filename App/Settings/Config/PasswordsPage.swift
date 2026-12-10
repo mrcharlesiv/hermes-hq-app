@@ -84,7 +84,7 @@ final class PasswordsPageController: UIHostingController<HQScaledRoot<PasswordsP
         self.vault = vault
         let keys = EnvKeysModel(api: router.gatewaySettings?.settingsAPI, readOnly: router.gatewaySettings?.isReadOnlyGateway ?? false)
         super.init(rootView: HQScaledRoot(PasswordsPageView(router: router, model: vault, keys: keys)))
-        title = "Passwords"
+        title = String(localized: "Passwords")
         navigationItem.largeTitleDisplayMode = .never
         // The iPhone's one way to add is the + in the bar (as the Passwords app); the Mac has its add row in the list.
         if !DeviceWord.isMac, vault.api != nil {
@@ -349,7 +349,7 @@ struct PasswordsPageView: View {
                 }
                 .accessibilityIdentifier("passwords.sign-in")
             }
-            NavRow(title: "Composio Key", systemImage: "powerplug", value: composio.saved ? "····\(composio.hint)" : "Not Set") {
+            NavRow(title: String(localized: "Composio Key"), systemImage: "powerplug", value: composio.saved ? "····\(composio.hint)" : "Not Set") {
                 router.push(ConnectAppsScreens.makeRoot(services: router.services))
             }
             .accessibilityIdentifier("passwords.composio")
@@ -379,7 +379,7 @@ struct PasswordsPageView: View {
     private func confirmDisconnect() {
         TextPrompt.confirm(title: "Disconnect 1Password?",
                            message: "Your bots stop filling logins from 1Password. To cancel the key itself, remove the “Hermes HQ” service account at 1Password.com › Developer.",
-                           action: "Disconnect", from: router.presenter) {
+                           action: String(localized: "Disconnect"), from: router.presenter) {
             Task {
                 if await OnePasswordAllowModel.disconnect() { Haptics.play(.success) } else { Haptics.play(.error) }
                 onePassword = await OnePasswordAllowModel.status()
@@ -389,8 +389,8 @@ struct PasswordsPageView: View {
     }
 
     private func confirmRemove(_ item: VaultItem) {
-        TextPrompt.confirm(title: "Delete “\(item.label)”?", message: "Bots can’t fill it any more. This can’t be undone.",
-                           action: "Delete", from: router.presenter) {
+        TextPrompt.confirm(title: String(localized: "Delete “\(item.label)”?"), message: "Bots can’t fill it any more. This can’t be undone.",
+                           action: String(localized: "Delete"), from: router.presenter) {
             Task {
                 if await model.remove(item) { Haptics.play(.success) }
             }

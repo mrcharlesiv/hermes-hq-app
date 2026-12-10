@@ -84,7 +84,7 @@ final class NewBotController: UIHostingController<HQScaledRoot<NewBotView>>, Edi
             self.view.endEditing(true)
             self.confirmLeaving { [weak self] in self?.dismiss(animated: true) }
         })
-        createItem = UIBarButtonItem(title: "Create", style: .prominent, target: self, action: #selector(create))
+        createItem = UIBarButtonItem(title: String(localized: "Create"), style: .prominent, target: self, action: #selector(create))
         createItem.accessibilityIdentifier = "new-bot.create"
         navigationItem.rightBarButtonItem = createItem
         observe()

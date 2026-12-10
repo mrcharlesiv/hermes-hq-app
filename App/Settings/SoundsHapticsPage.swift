@@ -78,7 +78,7 @@ struct SoundsHapticsRowsContent: View {
 
     var body: some View {
         if SettingsHooks.completionCueWired {
-            Toggle(isOn: $model.completionSound) { SettingsRowLabel(title: "Completion Sound", systemImage: "speaker.wave.2") }
+            Toggle(isOn: $model.completionSound) { SettingsRowLabel(title: String(localized: "Completion Sound"), systemImage: "speaker.wave.2") }
                 .accessibilityIdentifier("settings.completion-sound")
                 .onChange(of: model.completionSound) { _, value in
                     Haptics.play(.selection)
@@ -88,7 +88,7 @@ struct SoundsHapticsRowsContent: View {
             if model.completionSound {
                 if DeviceWord.isMac {
                     HStack(spacing: dp(12)) {
-                        SettingsRowLabel(title: "Sound", systemImage: "music.note")
+                        SettingsRowLabel(title: String(localized: "Sound"), systemImage: "music.note")
                         Spacer(minLength: 16)
                         Button { CompletionCue.preview(CompletionCue.variant) } label: {
                             Image(systemName: "play.circle")
@@ -100,7 +100,7 @@ struct SoundsHapticsRowsContent: View {
                         .buttonStyle(.borderless)
                         .help("Play \(model.soundName)")
                         .accessibilityLabel("Play \(model.soundName)")
-                        MacPopUp(label: "Sound", selection: Binding(get: { CompletionSoundVariant.preset(CompletionCue.variant).id }, set: { id in
+                        MacPopUp(label: String(localized: "Sound"), selection: Binding(get: { CompletionSoundVariant.preset(CompletionCue.variant).id }, set: { id in
                             CompletionCue.variant = id
                             model.soundName = CompletionSoundVariant.preset(id).name
                             CompletionCue.preview(id)
@@ -110,7 +110,7 @@ struct SoundsHapticsRowsContent: View {
                     }
                     .revealRow(SoundsHapticsRows.sound, revealed)
                 } else {
-                    NavRow(title: "Sound", systemImage: "music.note", value: model.soundName) {
+                    NavRow(title: String(localized: "Sound"), systemImage: "music.note", value: model.soundName) {
                         router.push("Sound", CompletionSoundPicker())
                     }
                     .accessibilityIdentifier("settings.sound")

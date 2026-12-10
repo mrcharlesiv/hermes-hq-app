@@ -355,7 +355,7 @@ struct ProactivityMorningPage: View {
                     let quietMorningHelp = "Send a one-line all-clear when nothing needs you."
                     Section {
                         ProactivityChoiceRow(
-                            label: "Time",
+                            label: String(localized: "Time"),
                             symbol: "clock",
                             id: "proactivity.checkin-time",
                             selection: status.checkinTime,
@@ -411,7 +411,6 @@ struct ProactivityMorningPage: View {
     }
 }
 
-// MARK: - 2. Quiet Hours
 
 struct ProactivityQuietHoursPage: View {
     @Bindable var model: ProactivityBetaModel

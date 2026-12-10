@@ -128,7 +128,7 @@ final class ArtifactTextViewController: UIViewController, UITextViewDelegate {
                                      loadingLabel.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
                                      loadingLabel.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor)])
         let share = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), primaryAction: UIAction { [weak self] _ in self?.share() })
-        share.accessibilityLabel = "Share"
+        share.accessibilityLabel = String(localized: "Share")
         share.isEnabled = false
         navigationItem.rightBarButtonItem = share
         shareButton = share
@@ -193,7 +193,7 @@ final class ArtifactTextViewController: UIViewController, UITextViewDelegate {
         config.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.reload() }
         if let openInQuickLook, !ArtifactFiles.isMissing(error) {
             var ql = UIButton.Configuration.plain()
-            ql.title = "Open in Quick Look"
+            ql.title = String(localized: "Open in Quick Look")
             config.secondaryButton = ql
             config.secondaryButtonProperties.primaryAction = UIAction { _ in openInQuickLook() }
         }
@@ -317,7 +317,7 @@ final class ArtifactTextViewController: UIViewController, UITextViewDelegate {
             guard let self, let url = self.htmlPreview else { return }
             HTMLPageSheet.present(url, title: self.title, from: self)
         })
-        item.accessibilityLabel = "Open in Window"
+        item.accessibilityLabel = String(localized: "Open in Window")
         item.accessibilityIdentifier = "artifact.page.window"
         return item
     }()

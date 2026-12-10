@@ -373,7 +373,7 @@ final class ChatTextSelector: NSObject, UIGestureRecognizerDelegate {
     /// is named "Copy Message" beside it, so the two never read the same (coordinator, 2026-11-02).
     static func nameWholeCopy(in menu: UIMenu) {
         for child in menu.children {
-            if let action = child as? UIAction, action.title == "Copy" { action.title = "Copy Message" }
+            if let action = child as? UIAction, action.title == "Copy" { action.title = String(localized: "Copy Message") }
             if let sub = child as? UIMenu { nameWholeCopy(in: sub) }
         }
     }

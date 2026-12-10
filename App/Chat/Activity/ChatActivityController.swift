@@ -867,7 +867,7 @@ import UIKit
         let ranTools = !turnSteps(endingAt: messageId).isEmpty
         if ToolCallSettings.style == .header {
             guard ranTools else { return nil }
-            return UIAction(title: "Show Steps", image: UIImage(systemName: "list.bullet")) { [weak self] _ in
+            return UIAction(title: String(localized: "Show Steps"), image: UIImage(systemName: "list.bullet")) { [weak self] _ in
                 self?.openStepsSheet(forMessage: messageId)
             }
         }
@@ -881,11 +881,11 @@ import UIKit
         }
         guard hasSteps else { return nil }
         if revealed.contains(messageId) {
-            return UIAction(title: "Hide Steps", image: UIImage(systemName: "list.bullet")) { [weak self] _ in self?.hideSteps(messageId) }
+            return UIAction(title: String(localized: "Hide Steps"), image: UIImage(systemName: "list.bullet")) { [weak self] _ in self?.hideSteps(messageId) }
         }
         let working = StepRules.isWorking(m, at: index, in: messages, running: chat.session.isRunning, turnAnchor: provider?.hiddenTurnAnchor)
         guard StepRules.state(m.parts, working: working) == .done else { return nil }
-        return UIAction(title: "Show Steps", image: UIImage(systemName: "list.bullet")) { [weak self] _ in self?.showSteps(messageId) }
+        return UIAction(title: String(localized: "Show Steps"), image: UIImage(systemName: "list.bullet")) { [weak self] _ in self?.showSteps(messageId) }
     }
 
     private func showSteps(_ id: String) {
@@ -951,7 +951,7 @@ import UIKit
         }
         stepsSheet = list
         stepsSheetMessage = .some(messageId)
-        chat.present(ChatSheet.wrap(list, title: "Steps"), animated: true)
+        chat.present(ChatSheet.wrap(list, title: String(localized: "Steps")), animated: true)
     }
 
     /// [mac-layout] The inspector's Steps: the latest turn's, kept live as the sheet is.
@@ -1882,16 +1882,16 @@ import UIKit
         guard let chat else { return }
         let alert = UIAlertController(title: "Add Criterion", message: nil, preferredStyle: .alert)
         alert.addTextField { field in
-            field.placeholder = "Enter criterion text…"
+            field.placeholder = String(localized: "Enter criterion text…")
             field.accessibilityIdentifier = "goal.criterion-field"
         }
-        let add = UIAlertAction(title: "Add", style: .default) { [weak self, weak alert] _ in
+        let add = UIAlertAction(title: String(localized: "Add"), style: .default) { [weak self, weak alert] _ in
             let text = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !text.isEmpty else { return }
             self?.run("subgoal.add", ["text": .string(text)])
         }
         add.isEnabled = false
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(add)
         #if targetEnvironment(macCatalyst)
         alert.preferredAction = nil
@@ -1913,7 +1913,7 @@ import UIKit
     private func confirm(title: String, message: String, action: String, _ run: @escaping () -> Void) {
         guard let chat else { return }
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: action, style: .destructive) { _ in run() })
         chat.present(alert, animated: true)
     }

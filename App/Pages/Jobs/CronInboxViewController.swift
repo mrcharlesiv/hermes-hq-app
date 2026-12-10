@@ -39,7 +39,7 @@ struct CronInboxView: View {
         List {
             Section {
                 HQSegmentedPicker("Filter", options: [
-                    (title: "All", value: Filter.all),
+                    (title: String(localized: "All"), value: Filter.all),
                     (title: store.unreadCount > 0 ? "Unread (\(store.unreadCount))" : "Unread", value: Filter.unread),
                 ], selection: $filter)
                 .hqRowPadding(4)

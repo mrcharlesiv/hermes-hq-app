@@ -109,11 +109,11 @@ struct MediaSource {
     static func showSaveDenied(on vc: UIViewController) {
         Haptics.play(.error)   // as the save's other failures
         // [mac] Mac polish #11: System Settings › Privacy & Security › Photos on the Mac (`PrivacySettingsLink`).
-        let alert = UIAlertController(title: "Couldn’t Save",
+        let alert = UIAlertController(title: String(localized: "Couldn’t Save"),
                                       message: "Allow \(AppIdentity.current.displayName) to add photos in \(PrivacySettingsLink.place), then try again.",
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: PrivacySettingsLink.openTitle, style: .default) { _ in PrivacySettingsLink.open(.photos) })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         vc.present(alert, animated: true)
     }
 
@@ -121,8 +121,8 @@ struct MediaSource {
     static func showFailure(_ title: String, message: String, on vc: UIViewController, retry: @escaping @MainActor () -> Void) {
         Haptics.play(.error)
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Try Again", style: .default) { _ in retry() })
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Try Again"), style: .default) { _ in retry() })
         vc.present(alert, animated: true)
     }
 
@@ -298,7 +298,7 @@ struct MediaSource {
             },
         ]
         return UIMenu(children: photos + saving + [
-            UIAction(title: "Share…", image: UIImage(systemName: "square.and.arrow.up")) { [weak vc, weak anchor] _ in
+            UIAction(title: String(localized: "Share…"), image: UIImage(systemName: "square.and.arrow.up")) { [weak vc, weak anchor] _ in
                 guard let vc else { return }
                 Task { @MainActor in await share(source, from: vc, anchor: anchor) }
             },

@@ -532,7 +532,7 @@ final class CapabilitiesModel {
         let bot = botName
         TextPrompt.confirmPlain(title: "Install \(DisplayName.title(skill.name)) for \(bot)?",
                                 message: "\(bot) can use it in new chats. The gateway downloads it and checks it before it is installed.",
-                                action: "Install", from: presenter) { [weak self] in self?.runInstall(skill) }
+                                action: String(localized: "Install"), from: presenter) { [weak self] in self?.runInstall(skill) }
     }
 
     // MARK: [hub] The Skills Hub
@@ -586,7 +586,7 @@ final class CapabilitiesModel {
             : "It comes from \(skill.sourceWord). "
         TextPrompt.confirmPlain(title: "Install \(DisplayName.title(skill.name)) for \(bot)?",
                                 message: source + "The gateway downloads it and checks it before it is installed. \(bot) can use it in new chats.",
-                                action: "Install", from: presenter) { [weak self] in
+                                action: String(localized: "Install"), from: presenter) { [weak self] in
             self?.runInstall(OfficialSkill(name: skill.name, description: skill.description, identifier: skill.identifier, category: nil,
                                            installed: false)) { [weak self] in self?.hubInstalled.insert(skill.identifier) }
         }

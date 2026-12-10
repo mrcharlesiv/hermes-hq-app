@@ -106,7 +106,7 @@ import UIKit
             guard let host = FailureAlert.topmost(nav?.topViewController) else { return }
             let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
             let confirm = UIAlertAction(title: action, style: destructive ? .destructive : .default) { _ in done() }
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
             alert.addAction(confirm)
             if !destructive { alert.preferredAction = confirm }
             host.present(alert, animated: true)
@@ -870,7 +870,7 @@ enum CloudCopy {
         night.memoryMB = 2048; night.cpus = 2
         agents = state == "first" ? [] : [research, night]
         spend = ["a1": CloudSpend(toDate: 3.24, monthly: 32.7), "a2": CloudSpend(toDate: 0.41, monthly: 0.9)]
-        fields = [CloudField(name: "size", title: "Size", detail: "", choices: ["standard", "pro", "max"],
+        fields = [CloudField(name: "size", title: String(localized: "Size"), detail: "", choices: ["standard", "pro", "max"],
                              choiceTitles: ["standard": "Standard · 2 GB", "pro": "Pro · 4 GB"], defaultValue: "standard", required: false, kind: .choice),
                   CloudField(name: "region", title: "Region", detail: "", choices: ["iad", "sjc", "lhr", "nrt", "syd", "gru"],
                              choiceTitles: CloudToolSchema.regionNames, defaultValue: "iad", required: false, kind: .choice)]

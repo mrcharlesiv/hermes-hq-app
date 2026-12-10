@@ -60,20 +60,20 @@ final class ArtifactImageViewer: UIViewController, UIPageViewControllerDataSourc
             guard let self, let share else { return }
             self.share(self.records[self.index], share)
         }
-        share.accessibilityLabel = "Share"
+        share.accessibilityLabel = String(localized: "Share")
         let chat = UIBarButtonItem(image: UIImage(systemName: "bubble.left"), primaryAction: UIAction { [weak self] _ in
             guard let self else { return }
             let record = self.records[self.index]
             self.dismiss(animated: true) { self.showInChat(record) }
         })
-        chat.accessibilityLabel = "Show in Chat"
+        chat.accessibilityLabel = String(localized: "Show in Chat")
         let markup = UIBarButtonItem(image: UIImage(systemName: "pencil.tip.crop.circle"), primaryAction: UIAction { [weak self] _ in
             self?.openMarkup()
         })
-        markup.accessibilityLabel = "Mark Up"
+        markup.accessibilityLabel = String(localized: "Mark Up")
         markup.accessibilityIdentifier = "artifact.image.markup"
         let info = UIBarButtonItem(image: UIImage(systemName: "info.circle"), primaryAction: UIAction { [weak self] _ in self?.showInfo() })
-        info.accessibilityLabel = "Info"
+        info.accessibilityLabel = String(localized: "Info")
         toolbarItems = [share, .flexibleSpace(), markup, .flexibleSpace(), chat, .flexibleSpace(), info]
         // Fling up or down to close (owner 2026-11-19): the image follows the finger and flies off the way it's thrown.
         fling = PhotoFling(host: self, directions: [.up, .down], flyOff: true, content: { [weak self] in self?.pages.view },
@@ -170,8 +170,8 @@ final class ArtifactImageViewer: UIViewController, UIPageViewControllerDataSourc
         let record = records[index]
         let when = Date(timeIntervalSince1970: record.timestamp / 1000)
         let message = [record.label, record.sessionTitle, JobWords.relativeDateTime(when), record.value].joined(separator: "\n")
-        let sheet = UIAlertController(title: "Info", message: message, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "Copy Path", style: .default) { [weak self] _ in
+        let sheet = UIAlertController(title: String(localized: "Info"), message: message, preferredStyle: .actionSheet)
+        sheet.addAction(UIAlertAction(title: String(localized: "Copy Path"), style: .default) { [weak self] _ in
             UIPasteboard.general.string = record.value
             PagesHaptics.success()
             if let self { HQToast.copied(in: self) }
@@ -274,7 +274,7 @@ final class ZoomImagePage: UIViewController, UIScrollViewDelegate {
     private func addOpenButton() {
         guard let url = URL(string: record.value), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
         var config = UIButton.Configuration.hqGlass()
-        config.title = "Open"
+        config.title = String(localized: "Open")
         config.image = UIImage(systemName: "safari")
         config.imagePadding = 6
         let button = UIButton(configuration: config, primaryAction: UIAction { _ in LinkOpener.openOutside(url) }).hqPad()

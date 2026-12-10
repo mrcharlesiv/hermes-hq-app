@@ -46,7 +46,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
         controller.obscuresBackgroundDuringPresentation = false
         controller.hidesNavigationBarDuringPresentation = false
         controller.searchResultsUpdater = self
-        controller.searchBar.placeholder = "Search Favorites"
+        controller.searchBar.placeholder = String(localized: "Search Favorites")
         return controller
     }()
 
@@ -76,7 +76,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     private lazy var editItem: UIBarButtonItem = {
-        let item = UIBarButtonItem(title: "Edit", primaryAction: UIAction { [weak self] _ in
+        let item = UIBarButtonItem(title: String(localized: "Edit"), primaryAction: UIAction { [weak self] _ in
             guard let self else { return }
             self.setEditing(!self.isEditing, animated: true)
         })
@@ -88,14 +88,14 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
         let item = UIBarButtonItem(image: UIImage(systemName: "plus"), primaryAction: UIAction { [weak self] _ in
             self?.showGallery()
         })
-        item.accessibilityLabel = "Add to Favorites"
+        item.accessibilityLabel = String(localized: "Add to Favorites")
         item.accessibilityIdentifier = "quick-actions.add"
         return item
     }()
 
     private lazy var moreBarItem: UIBarButtonItem = {
         let item = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: makePageMenu())
-        item.accessibilityLabel = "Favorites Options"
+        item.accessibilityLabel = String(localized: "Favorites Options")
         item.accessibilityIdentifier = "quick-actions.more"
         return item
     }()
@@ -109,9 +109,9 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
 
     override var keyCommands: [UIKeyCommand]? {
         var commands: [UIKeyCommand] = [
-            UIKeyCommand(title: "Add to Favorites", action: #selector(keyAdd), input: "n", modifierFlags: [.command, .shift]),
-            UIKeyCommand(title: "Refresh Favorites", action: #selector(keyRefresh), input: "r", modifierFlags: .command),
-            UIKeyCommand(title: "Search Favorites", action: #selector(keySearch), input: "f", modifierFlags: [.command, .alternate]),
+            UIKeyCommand(title: String(localized: "Add to Favorites"), action: #selector(keyAdd), input: "n", modifierFlags: [.command, .shift]),
+            UIKeyCommand(title: String(localized: "Refresh Favorites"), action: #selector(keyRefresh), input: "r", modifierFlags: .command),
+            UIKeyCommand(title: String(localized: "Search Favorites"), action: #selector(keySearch), input: "f", modifierFlags: [.command, .alternate]),
         ]
         // ⌥⌘1–⌥⌘9 trigger the first 9 non-section tiles on the current page without colliding with global ⌘1–⌘9 tab switching.
         let actionable = displayedTiles().filter { $0.known != .section }
@@ -576,13 +576,13 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
             contentUnavailableConfiguration = PageStates.searchMiss(trimmed)
             return
         }
-        let pageTitle = list.allPages.first(where: { $0.id == currentPageId })?.name ?? "Favorites"
-        let titleText = list.hasMultiplePages ? "Nothing on \(pageTitle)" : "No Favorites"
+        let pageTitle = list.allPages.first(where: { $0.id == currentPageId })?.name ?? String(localized: "Favorites")
+        let titleText = list.hasMultiplePages ? String(localized: "Nothing on \(pageTitle)") : String(localized: "No Favorites")
         var empty = PageStates.empty(symbol: "star.circle", title: titleText,
                                      text: "Add actions, live widgets, Dashboard tiles, and pages.")
         if traitCollection.preferredContentSizeCategory.isAccessibilityCategory { empty.image = nil }
         var button = UIButton.Configuration.hqEmptyAction()
-        button.title = "Add to Favorites"
+        button.title = String(localized: "Add to Favorites")
         empty.button = button
         empty.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.showGallery() }
         contentUnavailableConfiguration = empty
@@ -591,31 +591,31 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
     // MARK: Page Options Menu, Pages, Search & Presets
 
     private func makePageMenu() -> UIMenu {
-        let searchAction = UIAction(title: searching ? "Hide Search" : "Search Favorites",
+        let searchAction = UIAction(title: searching ? String(localized: "Hide Search") : String(localized: "Search Favorites"),
                                     image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
             guard let self else { return }
             self.toggleSearch(!self.searching)
         }
-        let customTile = UIAction(title: "Build Custom Tile…", image: UIImage(systemName: "sparkles")) { [weak self] _ in
+        let customTile = UIAction(title: String(localized: "Build Custom Tile…"), image: UIImage(systemName: "sparkles")) { [weak self] _ in
             self?.createCustomTile()
         }
-        let addSection = UIAction(title: "Add Section Header", image: UIImage(systemName: "line.3.horizontal")) { [weak self] _ in
+        let addSection = UIAction(title: String(localized: "Add Section Header"), image: UIImage(systemName: "line.3.horizontal")) { [weak self] _ in
             self?.promptNewSection()
         }
-        let newPage = UIAction(title: "New Page…", image: UIImage(systemName: "rectangle.stack.badge.plus")) { [weak self] _ in
+        let newPage = UIAction(title: String(localized: "New Page…"), image: UIImage(systemName: "rectangle.stack.badge.plus")) { [weak self] _ in
             self?.promptNewPage()
         }
-        let presets = UIAction(title: "Starter Layouts…", image: UIImage(systemName: "sparkles.rectangle.stack")) { [weak self] _ in
+        let presets = UIAction(title: String(localized: "Starter Layouts…"), image: UIImage(systemName: "sparkles.rectangle.stack")) { [weak self] _ in
             self?.showPresets()
         }
         let hidesOther = QuickTileStore.hidesOtherGateways()
-        let gwFilter = UIAction(title: "This Gateway Only",
+        let gwFilter = UIAction(title: String(localized: "This Gateway Only"),
                                 image: UIImage(systemName: hidesOther ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"),
                                 state: hidesOther ? .on : .off) { _ in
             PagesHaptics.selection()
             QuickTileStore.setHidesOtherGateways(!hidesOther)
         }
-        let refresh = UIAction(title: "Refresh Live Cards", image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
+        let refresh = UIAction(title: String(localized: "Refresh Live Cards"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
             Task { await self?.liveModel.refreshAll(); self?.reload() }
         }
         return UIMenu(children: [
@@ -658,13 +658,13 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
     }
 
     private func promptNewPage() {
-        let alert = UIAlertController(title: "New Favorites Page", message: "Group actions and widgets into a separate space.", preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "New Favorites Page"), message: String(localized: "Group actions and widgets into a separate space."), preferredStyle: .alert)
         alert.addTextField { field in
-            field.placeholder = "Work, Daily, Ops…"
+            field.placeholder = String(localized: "Work, Daily, Ops…")
             field.autocapitalizationType = .words
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Create", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Create"), style: .default) { [weak self] _ in
             guard let self, let name = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return }
             PagesHaptics.success()
             var createdId = FavoritePage.mainId
@@ -675,13 +675,13 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
     }
 
     private func promptRenamePage(_ page: FavoritePage) {
-        let alert = UIAlertController(title: "Rename Page", message: nil, preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "Rename Page"), message: nil, preferredStyle: .alert)
         alert.addTextField { field in
             field.text = page.name
             field.autocapitalizationType = .words
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Save", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Save"), style: .default) { [weak self] _ in
             guard let name = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return }
             self?.change { $0.renamePage(page.id, name: name) }
         })
@@ -691,9 +691,9 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
     private func confirmDeletePage(_ page: FavoritePage) {
         let count = list.tiles(on: page.id).count
         let msg = count == 0 ? "This page has no tiles." : "Its \(count) \(count == 1 ? "tile" : "tiles") will move back to Home."
-        let alert = UIAlertController(title: "Delete “\(page.name)”?", message: msg, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Delete Page", style: .destructive) { [weak self] _ in
+        let alert = UIAlertController(title: String(localized: "Delete “\(page.name)”?"), message: msg, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Delete Page"), style: .destructive) { [weak self] _ in
             guard let self else { return }
             if self.currentPageId == page.id {
                 self.currentPageId = FavoritePage.mainId
@@ -705,13 +705,13 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
     }
 
     private func promptNewSection() {
-        let alert = UIAlertController(title: "New Section Header", message: "Drag tiles under a section to organize them.", preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "New Section Header"), message: String(localized: "Drag tiles under a section to organize them."), preferredStyle: .alert)
         alert.addTextField { field in
-            field.placeholder = "Today, My Bots, Metrics…"
+            field.placeholder = String(localized: "Today, My Bots, Metrics…")
             field.autocapitalizationType = .words
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Add", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Add"), style: .default) { [weak self] _ in
             guard let self, let name = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return }
             var tile = QuickTile(kind: .section, name: name)
             if self.currentPageId != FavoritePage.mainId { tile.pageId = self.currentPageId }
@@ -771,7 +771,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
         moveHold.isEnabled = editing
         reload()
         for cell in collectionView.visibleCells { (cell as? QuickTileCell)?.setWiggling(editing) }
-        HQAnnounce.say(editing ? "Editing Favorites" : nil)
+        HQAnnounce.say(editing ? String(localized: "Editing Favorites") : nil)
     }
 
     private func remove(_ id: String) {
@@ -1419,7 +1419,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
         cell.style(inSheet: inSheet, dashed: true, dimmed: false)
         cell.accessibilityIdentifier = "quick-actions.add-tile"
         cell.isAccessibilityElement = true
-        cell.accessibilityLabel = "Add Action"
+        cell.accessibilityLabel = String(localized: "Add Action")
         cell.accessibilityValue = nil
         cell.accessibilityTraits = .button
         cell.accessibilityCustomActions = nil
@@ -1546,14 +1546,14 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
         let wideScreen = (lastLayout?.columns ?? 2) >= 3
         return UIContextMenuConfiguration(identifier: id as NSString, previewProvider: nil) { [weak self] _ in
             guard let self else { return nil }
-            let edit = UIAction(title: "Edit…", image: UIImage(systemName: "slider.horizontal.3")) { _ in self.showSetup(editing: id) }
-            let dup = UIAction(title: "Duplicate", image: UIImage(systemName: "plus.square.on.square")) { _ in self.duplicate(id) }
-            let remove = UIAction(title: self.isPicture(tile) ? "Remove from Favorites" : "Remove",
+            let edit = UIAction(title: String(localized: "Edit…"), image: UIImage(systemName: "slider.horizontal.3")) { _ in self.showSetup(editing: id) }
+            let dup = UIAction(title: String(localized: "Duplicate"), image: UIImage(systemName: "plus.square.on.square")) { _ in self.duplicate(id) }
+            let remove = UIAction(title: self.isPicture(tile) ? String(localized: "Remove from Favorites") : "Remove",
                                   image: UIImage(systemName: "minus.circle"), attributes: .destructive) { _ in self.remove(id) }
 
             if tile.known == .section {
                 let collapsed = tile.collapsed == true
-                let toggle = UIAction(title: collapsed ? "Expand Section" : "Collapse Section",
+                let toggle = UIAction(title: collapsed ? String(localized: "Expand Section") : String(localized: "Collapse Section"),
                                       image: UIImage(systemName: collapsed ? "chevron.down" : "chevron.up")) { _ in self.toggleSection(id) }
                 return UIMenu(children: [toggle, UIMenu(options: .displayInline, children: [edit, remove])])
             }
@@ -1566,12 +1566,12 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
                         self.change { $0.moveTile(id, toPage: page.id) }
                     }
                 }
-                moveMenu = [UIMenu(title: "Move to Page", image: UIImage(systemName: "rectangle.stack"), children: pageActions)]
+                moveMenu = [UIMenu(title: String(localized: "Move to Page"), image: UIImage(systemName: "rectangle.stack"), children: pageActions)]
             }
 
             // Dashboard tiles & live widgets: Open, Size (Small / Wide / Vertical / Large … — never Tall/Short!), Edit…, Duplicate, Move, Remove
             if self.isWidget(tile) {
-                let open = UIAction(title: "Open", image: UIImage(systemName: "arrow.up.forward.app")) { [weak self] _ in
+                let open = UIAction(title: String(localized: "Open"), image: UIImage(systemName: "arrow.up.forward.app")) { [weak self] _ in
                     guard let self else { return }
                     QuickActionsRouter.run(tile, from: self, live: self.liveModel) { [weak self] said in self?.say(said) }
                 }
@@ -1593,25 +1593,25 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
             // Action & page tiles: Mini / Small / Wide (+ Banner on wide screens), Tall / Short, Edit…, Duplicate, Move, Remove
             let current = tile.effectiveSize
             var widthItems: [UIAction] = [
-                UIAction(title: "Mini", image: UIImage(systemName: "square.grid.2x2"), state: current == .mini ? .on : .off) { _ in
+                UIAction(title: String(localized: "Mini"), image: UIImage(systemName: "square.grid.2x2"), state: current == .mini ? .on : .off) { _ in
                     self.setSize(id, .mini)
                 },
-                UIAction(title: "Small", image: UIImage(systemName: "square"), state: current == .small ? .on : .off) { _ in
+                UIAction(title: String(localized: "Small"), image: UIImage(systemName: "square"), state: current == .small ? .on : .off) { _ in
                     self.setWide(id, false)
                 },
-                UIAction(title: "Wide", image: UIImage(systemName: "rectangle"), state: current == .wide ? .on : .off) { _ in
+                UIAction(title: String(localized: "Wide"), image: UIImage(systemName: "rectangle"), state: current == .wide ? .on : .off) { _ in
                     self.setWide(id, true)
                 },
             ]
             if wideScreen {
-                widthItems.append(UIAction(title: "Banner", image: UIImage(systemName: "rectangle.split.1x2"), state: current == .banner ? .on : .off) { _ in
+                widthItems.append(UIAction(title: String(localized: "Banner"), image: UIImage(systemName: "rectangle.split.1x2"), state: current == .banner ? .on : .off) { _ in
                     self.setSize(id, .banner)
                 })
             }
-            let tall = UIAction(title: "Tall", image: UIImage(systemName: "rectangle.portrait"), state: tile.short ? .off : .on) { _ in
+            let tall = UIAction(title: String(localized: "Tall"), image: UIImage(systemName: "rectangle.portrait"), state: tile.short ? .off : .on) { _ in
                 self.setShort(id, false)
             }
-            let short = UIAction(title: "Short", image: UIImage(systemName: "rectangle.compress.vertical"), state: tile.short ? .on : .off) { _ in
+            let short = UIAction(title: String(localized: "Short"), image: UIImage(systemName: "rectangle.compress.vertical"), state: tile.short ? .on : .off) { _ in
                 self.setShort(id, true)
             }
             return UIMenu(children: [

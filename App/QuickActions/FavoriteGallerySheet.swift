@@ -30,7 +30,7 @@ enum FavoriteGallerySheet {
             onApplyPreset: onApplyPreset,
             onCreateCustomTile: onCreateCustomTile
         )
-        let nav = ChatSheet.wrap(host, title: "Add to Favorites", detents: [.large()])
+        let nav = ChatSheet.wrap(host, title: String(localized: "Add to Favorites"), detents: [.large()])
         nav.sheetPresentationController?.selectedDetentIdentifier = .large
         nav.view.accessibilityIdentifier = "favorites.gallery-sheet"
         return nav
@@ -89,7 +89,7 @@ private final class FavoriteGalleryHost: UIHostingController<HQScaledRoot<Favori
         )
         super.init(rootView: HQScaledRoot(view))
         weakSelf = self
-        title = "Add to Favorites"
+        title = String(localized: "Add to Favorites")
         navigationItem.largeTitleDisplayMode = .never
         let close = UIBarButtonItem.hqClose(.close, action: UIAction { [weak self] _ in self?.dismiss(animated: true) })
         close.accessibilityIdentifier = "favorites.gallery.close"
@@ -172,35 +172,35 @@ private struct FavoriteGalleryView: View {
 
     private var widgetSpecs: [WidgetPreviewSpec] {
         let all: [WidgetPreviewSpec] = [
-            .init(id: "needs-you", kind: .needsYou, title: "Needs You", subtitle: "Approvals, tasks & failed jobs", defaultSize: .wide,
+            .init(id: "needs-you", kind: .needsYou, title: String(localized: "Needs You"), subtitle: "Approvals, tasks & failed jobs", defaultSize: .wide,
                   choice: Self.makeChoice(.needsYou, "Needs You", "Waiting bots, tasks & jobs")),
-            .init(id: "tasks", kind: .tasks, title: "Today’s Tasks", subtitle: "Live checklist with check-off", defaultSize: .wide,
+            .init(id: "tasks", kind: .tasks, title: String(localized: "Today’s Tasks"), subtitle: "Live checklist with check-off", defaultSize: .wide,
                   choice: Self.makeChoice(.tasks, "Tasks List", "Today, Upcoming, or any list")),
-            .init(id: "proactivity", kind: .proactivity, title: "Proactivity", subtitle: "Check-ins, offered tasks & open items", defaultSize: .wide,
+            .init(id: "proactivity", kind: .proactivity, title: String(localized: "Proactivity"), subtitle: "Check-ins, offered tasks & open items", defaultSize: .wide,
                   choice: Self.makeChoice(.proactivity, "Proactivity", "Check-ins, offered tasks & open items")),
-            .init(id: "approvals", kind: .approvals, title: "Approvals", subtitle: "One-tap Allow / Deny & questions", defaultSize: .wide,
+            .init(id: "approvals", kind: .approvals, title: String(localized: "Approvals"), subtitle: "One-tap Allow / Deny & questions", defaultSize: .wide,
                   choice: Self.makeChoice(.approvals, "Approvals & Questions", "Approve tools & answer bots inline")),
-            .init(id: "inline-ask", kind: .inlineAsk, title: "Inline Ask", subtitle: "Ask a bot right on Favorites", defaultSize: .wide,
+            .init(id: "inline-ask", kind: .inlineAsk, title: String(localized: "Inline Ask"), subtitle: "Ask a bot right on Favorites", defaultSize: .wide,
                   choice: Self.makeChoice(.inlineAsk, "Inline Ask", "Type and read replies in place")),
-            .init(id: "active-runs", kind: .activeRuns, title: "Active Now", subtitle: "Live bots & running helpers", defaultSize: .wide,
+            .init(id: "active-runs", kind: .activeRuns, title: String(localized: "Active Now"), subtitle: "Live bots & running helpers", defaultSize: .wide,
                   choice: Self.makeChoice(.activeRuns, "Active Now", "Running bots & subagents")),
-            .init(id: "bot-card", kind: .botCard, title: "Live Bot", subtitle: "Status + Memo / Talk / New pills", defaultSize: .wide,
+            .init(id: "bot-card", kind: .botCard, title: String(localized: "Live Bot"), subtitle: "Status + Memo / Talk / New pills", defaultSize: .wide,
                   choice: Self.makeChoice(.botCard, "Live Bot Card", "Bot status & quick actions")),
-            .init(id: "goal", kind: .goal, title: "Goal Progress", subtitle: "Ring, pace & next task tick", defaultSize: .wide,
+            .init(id: "goal", kind: .goal, title: String(localized: "Goal Progress"), subtitle: "Ring, pace & next task tick", defaultSize: .wide,
                   choice: Self.makeChoice(.goal, "Goal Progress", "Ring, pace & inline check-off")),
-            .init(id: "gateway-status", kind: .gatewayStatus, title: "Gateway", subtitle: "Health, sessions & platforms", defaultSize: .small,
+            .init(id: "gateway-status", kind: .gatewayStatus, title: String(localized: "Gateway"), subtitle: "Health, sessions & platforms", defaultSize: .small,
                   choice: Self.makeChoice(.gatewayStatus, "Gateway", "Health, sessions & platforms")),
-            .init(id: "usage", kind: .usage, title: "Usage", subtitle: "Tokens, cost & sparkline", defaultSize: .small,
+            .init(id: "usage", kind: .usage, title: String(localized: "Usage"), subtitle: "Tokens, cost & sparkline", defaultSize: .small,
                   choice: Self.makeChoice(.usage, "Usage", "Tokens, cost & chart")),
-            .init(id: "job-card", kind: .jobCard, title: "Jobs", subtitle: "Upcoming jobs or Run Now", defaultSize: .wide,
+            .init(id: "job-card", kind: .jobCard, title: String(localized: "Jobs"), subtitle: "Upcoming jobs or Run Now", defaultSize: .wide,
                   choice: Self.makeChoice(.jobCard, "Job Status", "Single job or upcoming overview")),
-            .init(id: "kanban", kind: .kanban, title: "Kanban", subtitle: "Board counts & top cards", defaultSize: .wide,
+            .init(id: "kanban", kind: .kanban, title: String(localized: "Kanban"), subtitle: "Board counts & top cards", defaultSize: .wide,
                   choice: Self.makeChoice(.kanban, "Kanban Board", "Live board or column counts")),
-            .init(id: "live-peek", kind: .livePeek, title: "Browser & Screen", subtitle: "Watch bots browse or use screen", defaultSize: .wide,
+            .init(id: "live-peek", kind: .livePeek, title: String(localized: "Browser & Screen"), subtitle: "Watch bots browse or use screen", defaultSize: .wide,
                   choice: Self.makeChoice(.livePeek, "Browser & Screen", "Live peek & one-tap Watch")),
-            .init(id: "group-chat", kind: .groupChat, title: "Group Chat", subtitle: "Live room status & preview", defaultSize: .small,
+            .init(id: "group-chat", kind: .groupChat, title: String(localized: "Group Chat"), subtitle: "Live room status & preview", defaultSize: .small,
                   choice: Self.makeChoice(.groupChat, "Group Chat", "Live group chat card")),
-            .init(id: "chat-session", kind: .chatSession, title: "Pinned Chat", subtitle: "Pin any specific conversation", defaultSize: .small,
+            .init(id: "chat-session", kind: .chatSession, title: String(localized: "Pinned Chat"), subtitle: "Pin any specific conversation", defaultSize: .small,
                   choice: Self.makeChoice(.chatSession, "Pinned Chat", "Jump straight to one session")),
         ]
         guard !trimmed.isEmpty else { return all }

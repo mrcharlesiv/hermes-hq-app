@@ -1667,9 +1667,9 @@ struct ModelRouteEditorView: View {
 
     private var identitySection: some View {
         Section {
-            fieldRow(label: "Name", placeholder: "e.g. fast, deep, local", text: $draft.name,
+            fieldRow(label: String(localized: "Name"), placeholder: "e.g. fast, deep, local", text: $draft.name,
                      monospaced: true, capitalize: false, id: "subagents.route-editor.name")
-            fieldRow(label: "Description", placeholder: "What tasks should use this route", text: $draft.description,
+            fieldRow(label: String(localized: "Description"), placeholder: "What tasks should use this route", text: $draft.description,
                      monospaced: false, capitalize: true, id: "subagents.route-editor.description")
         } header: { HQSectionLabel {
             Text("Route")

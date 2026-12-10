@@ -306,9 +306,9 @@ struct ProviderAccountsSection: View {
 
     private func confirmRemove(_ item: CredentialPoolAccountView) {
         TextPrompt.confirm(
-            title: "Remove \(item.displayName)?",
+            title: String(localized: "Remove \(item.displayName)?"),
             message: "Hermes removes this credential from \(providerTitle)’s rotation on \(HostWord.phrase).",
-            action: "Remove",
+            action: String(localized: "Remove"),
             from: router.presenter
         ) {
             Task {

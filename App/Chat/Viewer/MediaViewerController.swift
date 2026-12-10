@@ -80,17 +80,17 @@ final class MediaViewerController: UIViewController, UIPageViewControllerDataSou
 
         // [mac] Owner 2026-11-18: a filled Done on the Mac (`PhotoViewerChrome`).
         let close = PhotoViewerChrome.close(action: UIAction { [weak self] _ in self?.dismiss(animated: true) })
-        close.accessibilityLabel = "Close"
+        close.accessibilityLabel = String(localized: "Close")
         close.accessibilityIdentifier = "viewer.close"
         navigationItem.hqPlaceClose(close)   // [mac] Stress test 2026-10-28 #55: trailing on the Mac
         shareItem = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), primaryAction: UIAction { [weak self] _ in self?.share() })
-        shareItem.accessibilityLabel = "Share"
+        shareItem.accessibilityLabel = String(localized: "Share")
         shareItem.accessibilityIdentifier = "viewer.share"
         saveItem = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.down"), primaryAction: UIAction { [weak self] _ in self?.save() })
-        saveItem.accessibilityLabel = "Save"
+        saveItem.accessibilityLabel = String(localized: "Save")
         saveItem.accessibilityIdentifier = "viewer.save"
         let item = UIBarButtonItem(image: UIImage(systemName: "pencil.tip.crop.circle"), primaryAction: UIAction { [weak self] _ in self?.openMarkup() })
-        item.accessibilityLabel = "Mark Up"
+        item.accessibilityLabel = String(localized: "Mark Up")
         item.accessibilityIdentifier = "viewer.markup"
         markupItem = item
         rebuildToolbar()
@@ -386,7 +386,7 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate {
             var config = HQEmptyState.configuration(symbol: "photo", title: "Couldn’t Load the Photo", text: message)
             if canRetry {
                 var button = UIButton.Configuration.hqGlass()
-                button.title = "Try Again"
+                button.title = String(localized: "Try Again")
                 config.button = button
                 config.buttonProperties.primaryAction = retry
             }

@@ -141,7 +141,7 @@ enum SettingsNavigator {
         case "capabilities": router.push(CapabilitiesHubController(services: services, settingsPage: true))
         case "tile-model":   // [tile-models] consolidated under Models
             guard let account = services.account else { return }
-            let tile = SettingsPageController(title: "Tile Model", TileModelView(router: router, accountId: account.id))
+            let tile = SettingsPageController(title: String(localized: "Tile Model"), TileModelView(router: router, accountId: account.id))
             if let section = ConfigCatalog.section("model"), let store = router.gatewaySettings?.configStore, let navigation = router.navigation {
                 let models = SettingsPageController(title: ConfigScreens.displayTitle(for: section, services: services),
                                                     ConfigSectionView(section: section, store: store, router: router))
@@ -191,7 +191,7 @@ enum SettingsNavigator {
             // [macpass-settings2] The search result "Open-Source Licenses" opened About and left the row to be found:
             // the list itself now, About under it so Back goes there.
             let about = AboutController(services: services, router: router)
-            let licenses = SettingsPageController(title: "Open-Source Licenses", LicensesView(router: router))
+            let licenses = SettingsPageController(title: String(localized: "Open-Source Licenses"), LicensesView(router: router))
             if let navigation = router.navigation {
                 for page in [about, licenses] { page.navigationItem.largeTitleDisplayMode = .never }
                 navigation.setViewControllers(navigation.viewControllers + [about, licenses], animated: true)
@@ -260,7 +260,7 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
                 }
             } catch {
                 AppLog.note("settings", "export failed: \(type(of: error))")
-                FailureAlert.present(title: "Couldn’t Export Settings", reason: SettingsErrorText.load(error), from: router.presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Export Settings"), reason: SettingsErrorText.load(error), from: router.presenter)
             }
         }
     }
@@ -282,7 +282,7 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
     func importFile(_ data: Data?) {
         guard let store else { return }
         guard let data, let file = try? JSONValue.parse(data), file.object != nil else {
-            FailureAlert.present(title: "Couldn’t Import Settings", reason: "That file isn’t a Hermes settings file.", from: router.presenter)
+            FailureAlert.present(title: String(localized: "Couldn’t Import Settings"), reason: String(localized: "That file isn’t a Hermes settings file."), from: router.presenter)
             return
         }
         Task { [weak self] in
@@ -293,7 +293,7 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
                 let patch = ConfigPath.diff(current, next)
                 let changes = SettingsImportWords.changeCount(patch)
                 if ConfigPath.clearsEnabledToolsets(current, next) {
-                    TextPrompt.confirm(title: "Remove All Tool Groups?",
+                    TextPrompt.confirm(title: String(localized: "Remove All Tool Groups?"),
                                        message: "This file turns off memory, terminal, web search, subagents and most other tools.",
                                        action: "Import Anyway", from: router.presenter) { [weak self] in self?.applyImport(patch, store: store) }
                 } else if changes == 0 {
@@ -308,7 +308,7 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
                 }
             } catch {
                 AppLog.note("settings", "import read failed: \(type(of: error))")
-                FailureAlert.present(title: "Couldn’t Import Settings", reason: SettingsErrorText.load(error), from: router.presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Import Settings"), reason: SettingsErrorText.load(error), from: router.presenter)
             }
         }
     }
@@ -329,7 +329,7 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
                 }
             } catch {
                 AppLog.note("settings", "import apply failed: \(type(of: error))")
-                FailureAlert.present(title: "Couldn’t Import Settings", reason: SettingsErrorText.save(error), from: router.presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Import Settings"), reason: SettingsErrorText.save(error), from: router.presenter)
             }
         }
     }
@@ -342,21 +342,21 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
         onStatus?(nil)
         let prefs = ModelPrefs(accountId: account.id)
         let words = SettingsWords.clearModelsMessage(favorites: prefs.favorites.count, recents: prefs.recents.count)
-        TextPrompt.confirm(title: "Clear Favorite & Recent Models?", message: words,
+        TextPrompt.confirm(title: String(localized: "Clear Favorite & Recent Models?"), message: words,
                            action: "Clear", from: router.presenter) { [weak self] in
             prefs.clearFavoritesAndRecents()
             Haptics.play(.success)
             AppLog.note("settings", "model favourites and recents cleared")
-            self?.onStatus?("Favorite and recent models cleared.")
+            self?.onStatus?(String(localized: "Favorite and recent models cleared."))
         }
     }
 
     func confirmReset() {
         guard !resetting else { return }
         onStatus?(nil)
-        TextPrompt.confirm(title: "Reset All Settings to Defaults?",
-                           message: "Every setting on \(HostWord.phrase) goes back to its Hermes default. Keys, bots and chats stay. Export Settings… first to keep a copy.",
-                           action: "Reset to Defaults", from: router.presenter) { [weak self] in self?.reset() }
+        TextPrompt.confirm(title: String(localized: "Reset All Settings to Defaults?"),
+                           message: String(localized: "Every setting on \(HostWord.phrase) goes back to its Hermes default. Keys, bots and chats stay. Export Settings… first to keep a copy."),
+                           action: String(localized: "Reset to Defaults"), from: router.presenter) { [weak self] in self?.reset() }
     }
 
     /// UX study 2026-10-21 #209: while the reset's two gateway calls run, the row says so and can't be tapped again.
@@ -422,7 +422,7 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
             } catch {
                 AppLog.note("settings", "settings reset failed: \(type(of: error))")
                 onStatus?(nil)
-                FailureAlert.present(title: "Couldn’t Reset Settings", reason: SettingsErrorText.save(error), from: router.presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Reset Settings"), reason: SettingsErrorText.save(error), from: router.presenter)
             }
         }
     }

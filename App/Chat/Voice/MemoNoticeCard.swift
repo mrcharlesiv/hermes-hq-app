@@ -70,7 +70,7 @@ final class MemoNoticeCard: UIView {
         copyButton.accessibilityIdentifier = "memo.notice.copy"
         closeButton.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(13), weight: .semibold)), for: .normal)
         closeButton.tintColor = ChatPalette.label2
-        closeButton.accessibilityLabel = "Close"
+        closeButton.accessibilityLabel = String(localized: "Close")
         closeButton.accessibilityIdentifier = "memo.notice.close"
         closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
 

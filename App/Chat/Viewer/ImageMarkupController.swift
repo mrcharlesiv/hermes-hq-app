@@ -412,10 +412,10 @@ final class ImageMarkupController: UIViewController, UITextFieldDelegate {
         super.viewDidLoad()
         view.backgroundColor = .black
         overrideUserInterfaceStyle = .dark
-        title = "Mark Up"
+        title = String(localized: "Mark Up")
         view.accessibilityIdentifier = "markup.editor"
 
-        let cancel = UIBarButtonItem(title: "Cancel", primaryAction: UIAction { [weak self] _ in
+        let cancel = UIBarButtonItem(title: String(localized: "Cancel"), primaryAction: UIAction { [weak self] _ in
             self?.cancelTapped()
         })
         cancel.accessibilityIdentifier = "markup.cancel"
@@ -425,7 +425,7 @@ final class ImageMarkupController: UIViewController, UITextFieldDelegate {
             self?.canvas.document.undo()
             Haptics.play(.selection)
         })
-        undoItem.accessibilityLabel = "Undo"
+        undoItem.accessibilityLabel = String(localized: "Undo")
         undoItem.accessibilityIdentifier = "markup.undo"
 
         redoItem = UIBarButtonItem(image: UIImage(systemName: "arrow.uturn.forward"), primaryAction: UIAction { [weak self] _ in
@@ -555,7 +555,7 @@ final class ImageMarkupController: UIViewController, UITextFieldDelegate {
         noteRow.alignment = .center
         noteRow.spacing = dp(8)
 
-        noteField.placeholder = "Add edit note (optional)…"
+        noteField.placeholder = String(localized: "Add edit note (optional)…")
         noteField.font = HQFont.preferred(.subheadline)
         noteField.adjustsFontForContentSizeCategory = true
         noteField.textColor = .white
@@ -650,14 +650,14 @@ final class ImageMarkupController: UIViewController, UITextFieldDelegate {
             field.text = existing?.note ?? ""
             field.accessibilityIdentifier = "markup.pin.field"
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         if let existing {
             alert.addAction(UIAlertAction(title: "Remove Pin", style: .destructive) { [weak self] _ in
                 self?.canvas.document.removePin(id: existing.id)
                 Haptics.play(.selection)
             })
         }
-        alert.addAction(UIAlertAction(title: "Save", style: .default) { [weak self, weak alert] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Save"), style: .default) { [weak self, weak alert] _ in
             guard let self else { return }
             let text = alert?.textFields?.first?.text ?? ""
             if let existing {
@@ -690,7 +690,7 @@ final class ImageMarkupController: UIViewController, UITextFieldDelegate {
         guard !canvas.document.isEmpty || hasNote else { dismiss(animated: true); return }
         let sheet = UIAlertController(title: nil, message: "Discard your markup?", preferredStyle: .actionSheet)
         sheet.addAction(UIAlertAction(title: "Discard Markup", style: .destructive) { [weak self] _ in self?.dismiss(animated: true) })
-        sheet.addAction(UIAlertAction(title: "Keep Editing", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Keep Editing"), style: .cancel))
         sheet.popoverPresentationController?.barButtonItem = navigationItem.leftBarButtonItem
         present(sheet, animated: true)
     }

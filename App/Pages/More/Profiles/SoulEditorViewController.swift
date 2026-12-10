@@ -218,7 +218,7 @@ final class SoulEditorViewController: UIViewController, UITextViewDelegate, Esca
         let alert = UIAlertController(title: "Restore Unsaved Changes?",
                                       message: "You were editing \(botName)’s Instructions and your changes were not saved.",
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Discard", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Discard"), style: .destructive) { [weak self] _ in
             guard let self else { return }
             self.drafts.remove(account: account, profile: self.profile)
         })

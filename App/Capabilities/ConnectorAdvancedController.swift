@@ -84,8 +84,8 @@ struct ConnectorAdvancedView: View {
                     // push button under the form, as Delete Bot.
                     let shown = page.server.map { page.parent.title(of: $0) } ?? page.name
                     Button("Remove \(shown)", role: .destructive) {
-                        TextPrompt.confirm(title: "Remove \(shown)?", message: "\(page.bot) stops using it. Nothing else is deleted from \(HostWord.phrase).",
-                                           action: "Remove", style: .actionSheet, from: router.presenter) {
+                        TextPrompt.confirm(title: String(localized: "Remove \(shown)?"), message: "\(page.bot) stops using it. Nothing else is deleted from \(HostWord.phrase).",
+                                           action: String(localized: "Remove"), style: .actionSheet, from: router.presenter) {
                             page.remove {
                                 guard let navigation = router.navigation,
                                       let list = navigation.viewControllers.last(where: { $0 is CapabilitiesViewController }) else { return }
@@ -231,7 +231,7 @@ final class ConnectorLogsController: UIHostingController<HQScaledRoot<ConnectorL
         super.init(rootView: HQScaledRoot(ConnectorLogsView(logs: logs)))
         title = "Logs"
         navigationItem.largeTitleDisplayMode = .never
-        let copy = UIBarButtonItem(title: "Copy", primaryAction: UIAction { [weak self] _ in
+        let copy = UIBarButtonItem(title: String(localized: "Copy"), primaryAction: UIAction { [weak self] _ in
             guard let self, !self.logs.lines.isEmpty else { return }
             UIPasteboard.general.string = self.logs.text
             Haptics.play(.success)

@@ -156,7 +156,7 @@ final class MacThinkingSteps: UIControl {
         ring.layer.cornerCurve = .continuous
         addSubview(ring)
         isAccessibilityElement = true
-        accessibilityLabel = "Thinking"
+        accessibilityLabel = String(localized: "Thinking")
         accessibilityTraits = .adjustable
         accessibilityIdentifier = "model.panel.thinking"
         MacHover.drawsOwnHover(self)
@@ -540,7 +540,7 @@ final class MacThinkingSteps: UIControl {
             approvalReach.text = exec.canEdit ? "this gateway" : "this gateway · admin only"
             let words = exec.saving ? "Saving…" : exec.summary
             approvalButton.configuration?.attributedTitle = AttributedString(words, attributes: AttributeContainer([.font: MacType.row]))
-            approvalButton.accessibilityLabel = "Approvals"
+            approvalButton.accessibilityLabel = String(localized: "Approvals")
             approvalButton.accessibilityValue = [words, "This gateway", exec.error].compactMap { $0 }.joined(separator: ", ")
             approvalButton.toolTip = "When this gateway asks before a command runs"
             execError.text = exec.error
@@ -564,7 +564,7 @@ final class MacThinkingSteps: UIControl {
         } else {
             approvalButton.configuration?.attributedTitle = nil
         }
-        approvalButton.accessibilityLabel = "Approval Mode"
+        approvalButton.accessibilityLabel = String(localized: "Approval Mode")
         approvalButton.accessibilityValue = [ModelPanelModel.approvalValue(mode: mode), reach].compactMap { $0 }.joined(separator: ", ")
         yolo.warning = state.yolo
         setNeedsLayout()

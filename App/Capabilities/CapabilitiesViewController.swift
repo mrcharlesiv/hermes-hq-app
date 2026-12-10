@@ -39,7 +39,7 @@ final class CapabilitiesViewController: UIHostingController<HQScaledRoot<Capabil
             MainActor.assumeIsolated { done(self?.menuItems() ?? []) }
         }])
         let item = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: menu)
-        item.accessibilityLabel = "More"
+        item.accessibilityLabel = String(localized: "More")
         item.accessibilityIdentifier = "capabilities.more"
         navigationItem.rightBarButtonItems = [item, searchCapsule?.searchItem].compactMap { $0 }   // [morepages] ⋯ at the edge, Search inside it
     }

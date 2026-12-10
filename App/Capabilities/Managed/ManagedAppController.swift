@@ -195,7 +195,7 @@ final class ManagedAppController: UIHostingController<HQScaledRoot<ManagedAppVie
             MainActor.assumeIsolated { done(self?.menuItems() ?? []) }
         }])
         let item = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: menu)
-        item.accessibilityLabel = "More"
+        item.accessibilityLabel = String(localized: "More")
         item.accessibilityIdentifier = "managed.app.more"
         navigationItem.rightBarButtonItem = item
         navigationItem.backAction = UIAction { [weak self] _ in self?.leave() }
@@ -225,7 +225,7 @@ final class ManagedAppController: UIHostingController<HQScaledRoot<ManagedAppVie
         guard let managed = page.managed else { return }
         let slug = page.slug
         TextPrompt.confirm(title: String(localized: "Disconnect \(page.name)?"), message: String(localized: "Hermes stops acting as this account. You can connect again at any time."),
-                           action: "Disconnect", from: self) { managed.disconnect(slug) }
+                           action: String(localized: "Disconnect"), from: self) { managed.disconnect(slug) }
     }
 
     // MARK: Named accounts
@@ -235,7 +235,7 @@ final class ManagedAppController: UIHostingController<HQScaledRoot<ManagedAppVie
         guard let managed = page.managed else { return }
         let siblings = (page.app?.accounts ?? []) + (page.app?.retired ?? [])
         TextPrompt.present(title: String(localized: "Rename \(account.name)"), message: problem ?? AccountWords.aliasHint, text: draft ?? account.alias ?? "",
-                           placeholder: "Account name", action: "Save", maxLength: 32, requireChange: draft == nil,
+                           placeholder: String(localized: "Account name"), action: String(localized: "Save"), maxLength: 32, requireChange: draft == nil,
                            identifier: "managed-account-name", autocapitalization: .none, autocorrection: .no, from: self) { [weak self] raw in
             let alias = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard let self, alias != (account.alias ?? "") else { return }
@@ -253,7 +253,7 @@ final class ManagedAppController: UIHostingController<HQScaledRoot<ManagedAppVie
     func addAccount(draft: String? = nil, problem: String? = nil) {
         guard let managed = page.managed, let app = page.app else { return }
         TextPrompt.present(title: String(localized: "Add Another \(app.name) Account"), message: problem ?? AccountWords.aliasHint, text: draft ?? "",
-                           placeholder: "Account name", action: "Connect", maxLength: 32, identifier: "managed-account-name",
+                           placeholder: String(localized: "Account name"), action: String(localized: "Connect"), maxLength: 32, identifier: "managed-account-name",
                            autocapitalization: .none, autocorrection: .no, from: self) { [weak self] raw in
             let alias = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             if let local = ConnectorAccountRow.aliasProblem(alias, among: app.accounts + app.retired) {
@@ -275,7 +275,7 @@ final class ManagedAppController: UIHostingController<HQScaledRoot<ManagedAppVie
     func confirmRemove(_ account: ConnectorAccountRow) {
         guard let managed = page.managed else { return }
         TextPrompt.confirm(title: AccountWords.removeTitle(app: page.name, name: account.name), message: AccountWords.removeBody,
-                           action: "Remove", from: self) { managed.remove(account) }
+                           action: String(localized: "Remove"), from: self) { managed.remove(account) }
     }
 
     private func pop() { hqBackOut() }

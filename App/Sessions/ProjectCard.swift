@@ -1231,12 +1231,12 @@ struct ProjectCardHeader: View {
                     Button(action: onTap) { Label("New Chat in \(title)", systemImage: "square.and.pencil") }
                     Button(action: onPickBot) { Label("New Chat With…", systemImage: "person.2") }
                 }
-                .accessibilityLabel("New Chat in \(title)")
+                .accessibilityLabel(String(localized: "New Chat in \(title)"))
                 .accessibilityIdentifier("sessions.project.quickNew.\(title)")
         } else {
             Button(action: onTap) { icon }
                 .buttonStyle(.plain)
-                .accessibilityLabel("New Chat in \(title)")
+                .accessibilityLabel(String(localized: "New Chat in \(title)"))
                 .accessibilityIdentifier("sessions.project.quickNew.\(title)")
         }
     }
@@ -1596,7 +1596,7 @@ struct ProjectNewChatRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("New Chat in \(title)")
+        .accessibilityLabel(String(localized: "New Chat in \(title)"))
         .accessibilityValue(picked.map { "With \($0.name)" } ?? "")
         .accessibilityIdentifier("sessions.project.newChat")
         .overlay(alignment: .trailing) {

@@ -10,7 +10,7 @@ extension MorePages {
         factories["star-map"] = { context in
             let model = StarMapModel(context: context)
             let stage = StarMapStage()
-            let page = MorePageController(title: "Star Map", identifier: "starmap.page", StarMapPage(model: model, stage: stage))
+            let page = MorePageController(title: String(localized: "Star Map"), identifier: "starmap.page", StarMapPage(model: model, stage: stage))
             page.retained = [model, stage]
             page.keyRefresh = { [weak model] in Task { await model?.refresh() } }   // [Mac UI check 2026-11-13] ⌘R, as a pull (the Mac has no pull)
             page.onAppear = { model.start() }

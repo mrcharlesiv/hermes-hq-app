@@ -304,7 +304,7 @@ final class ChatNoticeCard: UIView {
         copyButton.accessibilityIdentifier = identifier + ".copy"
         copyButton.addTarget(self, action: #selector(copyTapped), for: .touchUpInside)
         closeButton.tintColor = ChatPalette.label2
-        closeButton.accessibilityLabel = "Close"
+        closeButton.accessibilityLabel = String(localized: "Close")
         closeButton.accessibilityIdentifier = identifier + ".close"
         closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
 

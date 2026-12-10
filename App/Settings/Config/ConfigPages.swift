@@ -213,7 +213,7 @@ struct ConfigSectionView: View {
                         .accessibilityIdentifier("config-page.\(page.key)")
                 }
                 if section.id == "model", let account = router.services.account {
-                    ValueRow(title: "Tile Model", value: tileModelSummary ?? TileModels.defaultValue(TileModelSettings(accountId: account.id).defaultModel),
+                    ValueRow(title: String(localized: "Tile Model"), value: tileModelSummary ?? TileModels.defaultValue(TileModelSettings(accountId: account.id).defaultModel),
                              systemImage: "rectangle.3.group") {
                         router.push("Tile Model", TileModelView(router: router.copy(botSettingsOverride: nil), accountId: account.id))
                     }
@@ -739,13 +739,13 @@ struct ConfigFieldEditor: View {
         guard let host = FailureAlert.topmost(presenter) else { return }
         Haptics.play(.error)
         let alert = UIAlertController(title: "\(label) Wasn’t Saved", message: reason, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
         host.present(alert, animated: true)
     }
 
     private func confirmToolsetsWipe(_ next: JSONValue) {
         let presenter = UIApplication.shared.hqKeyWindow?.rootViewController   // [mac] the Settings window when it's in front (Mac polish #36)
-        TextPrompt.confirm(title: "Remove All Tool Groups?",
+        TextPrompt.confirm(title: String(localized: "Remove All Tool Groups?"),
                            message: "This turns off memory, terminal, web search, subagents and most other tools until you turn them on again.",
                            action: "Remove All", from: presenter) { [store, key] in
             store.set(key, next)

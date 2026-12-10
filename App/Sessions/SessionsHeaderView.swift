@@ -814,7 +814,7 @@ struct SessionsHeaderView: View {
     private func projectRail(underTopRow: Bool) -> some View {
         BotPillRail(bots: [], picked: model.pickedProjectId,
                     allPicked: model.pickedProjects.isEmpty && model.status == nil && !model.botPicked,
-                    identifier: "sessions.chip", label: "Projects", allCaption: "All", allName: String(localized: "All Projects"),
+                    identifier: "sessions.chip", label: String(localized: "Projects"), allCaption: "All", allName: String(localized: "All Projects"),
                     topPadding: underTopRow ? 0 : nil, leading: nil,
                     showsAll: true, scroll: pillScroll, onPick: { _ in },
                     onPickAll: model.onPickAll) {
@@ -907,7 +907,7 @@ struct SessionsHeaderView: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Bots")
+        .accessibilityLabel(String(localized: "Bots"))
         .accessibilityIdentifier("sessions.chips")
     }
 
@@ -1604,7 +1604,7 @@ extension SessionsHeaderModel {
             var out: [UIMenuElement] = [all]
             if !live.isEmpty { out.append(UIMenu(options: .displayInline, children: live)) }
             if !archived.isEmpty {
-                out.append(UIMenu(title: "Archived", image: UIImage(systemName: "archivebox"), children: archived))
+                out.append(UIMenu(title: String(localized: "Archived"), image: UIImage(systemName: "archivebox"), children: archived))
             }
             return out
         }

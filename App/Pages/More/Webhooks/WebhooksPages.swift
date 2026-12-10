@@ -195,7 +195,7 @@ final class WebhooksModel {
     func askDelete(_ route: WebhookRoute, then: (() -> Void)? = nil) {
         guard canWrite else { return }
         TextPrompt.confirm(title: "Delete Webhook?", message: "This will permanently remove \(route.name). This can’t be undone.",
-                           action: "Delete", from: front ?? host) { [weak self] in self?.delete(route, then: then) }
+                           action: String(localized: "Delete"), from: front ?? host) { [weak self] in self?.delete(route, then: then) }
     }
 
     private func delete(_ route: WebhookRoute, then: (() -> Void)?) {
@@ -224,7 +224,7 @@ final class WebhooksModel {
 enum WebhooksPages {
     static func list(_ context: MorePages.Context) -> UIViewController {
         let model = WebhooksModel(context: context)
-        let page = MorePageController(title: "Webhooks", identifier: "webhooks.page", WebhooksListView(model: model))
+        let page = MorePageController(title: String(localized: "Webhooks"), identifier: "webhooks.page", WebhooksListView(model: model))
         model.host = page
         let search = MessagingPageSearch(page: "webhooks", placeholder: String(localized: "Search")) { [weak model] in model?.query = $0 }
         let capsule = PageBarCapsule(host: page, configuration: .init(

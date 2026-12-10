@@ -27,7 +27,7 @@ enum ImportSessionsScreens {
     static func makeList(_ context: MorePages.Context) -> UIViewController {
         let store = ForeignSessionsStore(client: context.client, profile: MoreBotChoice.read(row, context: context))
         let coordinator = ImportSessionsCoordinator(context: context, store: store)
-        let page = MorePageController(title: "Import Sessions", identifier: "import-sessions.page",
+        let page = MorePageController(title: String(localized: "Import Sessions"), identifier: "import-sessions.page",
                                       ImportSessionsView(store: store, coordinator: coordinator))
         coordinator.host = page
         store.onFirstRead = { error in MorePages.noteRead(row, error: error) }

@@ -519,7 +519,7 @@ struct DefaultProjectFolderField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        MacFormRow(label: "Folder") {
+        MacFormRow(label: String(localized: "Folder")) {
             VStack(alignment: .leading, spacing: dp(4)) {
                 HStack(spacing: dp(6)) {
                     TextField("Folder", text: $text, prompt: MacField.prompt("/Users/you/Projects/app"))

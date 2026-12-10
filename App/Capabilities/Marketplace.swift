@@ -295,7 +295,7 @@ final class MarketplaceController: SearchPageHost<HQScaledRoot<MarketplaceView>>
         let search = UISearchController(searchResultsController: nil)
         search.obscuresBackgroundDuringPresentation = false
         search.searchResultsUpdater = self
-        search.searchBar.placeholder = "Search skills, plugins and authors"
+        search.searchBar.placeholder = String(localized: "Search skills, plugins and authors")
         search.searchBar.text = query
         state.typeQuery = { [weak search] words in search?.searchBar.text = words }
         search.searchBar.searchTextField.accessibilityIdentifier = "marketplace.search"
@@ -313,7 +313,7 @@ final class MarketplaceController: SearchPageHost<HQScaledRoot<MarketplaceView>>
         let bar = UISearchBar()
         bar.searchBarStyle = .minimal
         // Mac polish #102: words that fit the field ("Search skills, plugins an…" was cut off).
-        bar.placeholder = "Search Marketplace"
+        bar.placeholder = String(localized: "Search Marketplace")
         bar.text = query
         bar.delegate = self
         bar.searchTextField.accessibilityIdentifier = "marketplace.search"
@@ -353,13 +353,13 @@ final class MarketplaceController: SearchPageHost<HQScaledRoot<MarketplaceView>>
         let state = self.state
         let menu = UIMenu(children: [UIDeferredMenuElement.uncached { done in
             MainActor.assumeIsolated {
-                done([UIMenu(title: "Sort By", options: .displayInline, children: MarketplaceSort.allCases.map { sort in
+                done([UIMenu(title: String(localized: "Sort By"), options: .displayInline, children: MarketplaceSort.allCases.map { sort in
                     UIAction(title: sort.title, state: state.sort == sort ? .on : .off) { _ in state.sort = sort }
                 })])
             }
         }])
         let item = UIBarButtonItem(image: UIImage(systemName: "arrow.up.arrow.down"), menu: menu)
-        item.accessibilityLabel = "Sort By"
+        item.accessibilityLabel = String(localized: "Sort By")
         item.accessibilityIdentifier = "marketplace.sort"
         navigationItem.rightBarButtonItem = item
     }
@@ -867,7 +867,7 @@ struct MarketplaceView: View {
                 : from + "Hermes installs the exact version Nous checked."
             TextPrompt.confirmPlain(title: "Install \(entry.title) for \(model.botName)?",
                                     message: words,
-                                    action: "Install", from: model.presenter) { openPlugin(entry, install: true) }
+                                    action: String(localized: "Install"), from: model.presenter) { openPlugin(entry, install: true) }
         })
     }
 
@@ -1146,7 +1146,7 @@ struct MarketplaceView: View {
         let close = UIBarButtonItem(image: UIImage(systemName: "xmark"), primaryAction: UIAction { _ in
             MainTabController.current?.split?.closeDetail(animated: true)
         })
-        close.accessibilityLabel = "Close"
+        close.accessibilityLabel = String(localized: "Close")
         close.accessibilityIdentifier = "marketplace.detail.close"
         page.navigationItem.leftBarButtonItem = close
         return true
@@ -1414,7 +1414,7 @@ struct MarketplaceView: View {
     }
 
     private func moreButton(left: Int, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { BrowseRowLabel(title: "Show More", count: left) }
+        Button(action: action) { BrowseRowLabel(title: String(localized: "Show More"), count: left) }
             .buttonStyle(.plain)
             .accessibilityLabel("Show more, \(left) left")
             .accessibilityIdentifier(id)
@@ -1634,7 +1634,7 @@ extension CapabilitiesModel {
         let from = entry.isOfficial ? "It comes from Nous. " : "It comes from \(entry.sourceWord), listed in the Hermes Marketplace. "
         TextPrompt.confirmPlain(title: "Install \(entry.name) for \(bot)?",
                                 message: from + "The gateway downloads it and checks it before it is installed. \(bot) can use it in new chats.",
-                                action: "Install", from: presenter) { [weak self] in
+                                action: String(localized: "Install"), from: presenter) { [weak self] in
             self?.runInstall(OfficialSkill(name: entry.name, description: entry.description, identifier: entry.installIdentifier,
                                            category: nil, installed: false)) { [weak self] in
                 self?.hubInstalled.insert(entry.installIdentifier)
@@ -1918,7 +1918,7 @@ struct MarketplaceCarousel: View {
             HStack {
                 rowArrow("chevron.left", label: "Previous", enabled: at > 0) { step(to: at - 1) }
                 Spacer()
-                rowArrow("chevron.right", label: "Next", enabled: at < entries.count - 1) { step(to: at + 1) }
+                rowArrow("chevron.right", label: String(localized: "Next"), enabled: at < entries.count - 1) { step(to: at + 1) }
             }
             // [mac] Kept inside the carousel's bounds so the trailing arrow never overhangs into the vertical scroll bar lane.
             .padding(.horizontal, dp(8))

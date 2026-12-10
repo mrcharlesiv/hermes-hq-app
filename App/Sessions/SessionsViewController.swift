@@ -2609,7 +2609,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
             return busy.contains(id) ? nil : organizer.contextMenu(for: session, key: id, row: item)
         }
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            UIMenu(children: [UIAction(title: "Open Chat", image: UIImage(systemName: "bubble.left")) { _ in self?.open(id) }])
+            UIMenu(children: [UIAction(title: String(localized: "Open Chat"), image: UIImage(systemName: "bubble.left")) { _ in self?.open(id) }])
         }
     }
 }
@@ -3455,7 +3455,12 @@ extension SessionsViewController {
             }
             updateMacBarScope(shown: false)
         }
-        barCapsule?.composeItem?.accessibilityLabel = composeIn.map { "New Chat in \($0)" + (composeBot.map { " with \($0)" } ?? "") } ?? "New Chat"
+        barCapsule?.composeItem?.accessibilityLabel = composeIn.map { project in
+            if let bot = composeBot {
+                return String(localized: "New Chat in \(project) with \(bot)")
+            }
+            return String(localized: "New Chat in \(project)")
+        } ?? String(localized: "New Chat")
         if DeviceWord.isMac { syncMacUnderlineTabs(animated: viewIfLoaded?.window != nil) }
         if headerChanged { view.setNeedsLayout() }
     }
@@ -3490,7 +3495,7 @@ extension SessionsViewController {
                     button.configuration = config
                     button.addAction(UIAction { [weak self] _ in self?.openProjectFromSidebar(nil) }, for: .touchUpInside)
                     let item = UIBarButtonItem(customView: button)
-                    item.accessibilityLabel = "Back to All Chats"
+                    item.accessibilityLabel = String(localized: "Back to All Chats")
                     item.accessibilityIdentifier = "sessions.projectPage.back"
                     navigationItem.leftBarButtonItem = item
                 }
@@ -3692,7 +3697,7 @@ extension SessionsViewController {
             guard let self else { return }
             self.reload(animated: true)
             guard !failures.isEmpty else { return }
-            FailureAlert.present(title: "Couldn’t Mark All as Read", reason: SessionWriteFailure.alertReason(failures), from: self) { [weak self] in
+            FailureAlert.present(title: String(localized: "Couldn’t Mark All as Read"), reason: SessionWriteFailure.alertReason(failures), from: self) { [weak self] in
                 self?.markAllRead(only: failures)
             }
         }

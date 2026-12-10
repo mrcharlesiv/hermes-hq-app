@@ -11,7 +11,7 @@ final class AboutController: UIHostingController<HQScaledRoot<AboutView>> {
     /// marked as the root's rows are.
     init(services: any AppServices, router: SettingsRouter, reveal: String? = nil) {
         super.init(rootView: HQScaledRoot(AboutView(services: services, router: router, reveal: reveal)))
-        title = "About"
+        title = String(localized: "About")
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -49,28 +49,28 @@ struct AboutView: View {
                 Text("Your personal agent, based on Hermes Agent by Nous Research (MIT).")
             } }
             Section {
-                NavRow(title: "What’s New") {
+                NavRow(title: String(localized: "What’s New")) {
                     WhatsNewCoordinator.shared.showWhatsNew(from: router.presenter)
                 }
                 .accessibilityIdentifier("about.whats-new")
                 .revealRow("about.whats-new", revealed)
                 if WhatsNewGate.supportsReviewScreen(isMac: DeviceWord.isMac) {
-                    NavRow(title: "Rate HQ") {
+                    NavRow(title: String(localized: "Rate HQ")) {
                         WhatsNewCoordinator.shared.showReview(from: router.presenter)
                     }
                     .accessibilityIdentifier("about.rate")
                     .revealRow("about.rate", revealed)
                 }
-                LinkRow(title: "Support", url: URL(string: "https://gethermeshq.com/support")!)
-                LinkRow(title: "Privacy Policy", url: URL(string: "https://gethermeshq.com/privacy")!)
-                NavRow(title: "Open-Source Licenses") {
+                LinkRow(title: String(localized: "Support"), url: URL(string: "https://gethermeshq.com/support")!)
+                LinkRow(title: String(localized: "Privacy Policy"), url: URL(string: "https://gethermeshq.com/privacy")!)
+                NavRow(title: String(localized: "Open-Source Licenses")) {
                     router.push("Open-Source Licenses", LicensesView(router: router))
                 }
                 .accessibilityIdentifier("about.licenses")
             }
             let isOpenClaw = services.account?.isOpenClaw == true
             Section {
-                NavRow(title: "Diagnostics") {
+                NavRow(title: String(localized: "Diagnostics")) {
                     router.push("Diagnostics", DiagnosticsView(services: services, router: router))
                 }
                 .accessibilityIdentifier("about.diagnostics")

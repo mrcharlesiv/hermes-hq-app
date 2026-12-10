@@ -518,7 +518,7 @@ private struct OpenClawDeviceRow: View {
                 if let caps = entry.node?.caps, !caps.isEmpty {
                     OpenClawCapabilityChips(caps: caps).padding(.top, dp(2))
                 }
-                OpenClawGatewayDisclosure(title: "Details", isOpen: $detailsOpen)
+                OpenClawGatewayDisclosure(title: String(localized: "Details"), isOpen: $detailsOpen)
                     .accessibilityLabel("Details for \(entry.name)")
                 if detailsOpen { details }
             }

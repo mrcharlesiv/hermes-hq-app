@@ -567,10 +567,10 @@ extension ChatProgressCard: UIContextMenuInteractionDelegate {
             guard let self else { return nil }
             var children: [UIMenuElement] = []
             if self.canRefresh {
-                children.append(UIAction(title: "Refresh", image: UIImage(systemName: "arrow.clockwise"),
+                children.append(UIAction(title: String(localized: "Refresh"), image: UIImage(systemName: "arrow.clockwise"),
                                          attributes: self.refreshing ? .disabled : []) { [weak self] _ in self?.onRefresh?() })
             }
-            children.append(UIAction(title: "Dismiss", image: UIImage(systemName: "xmark")) { [weak self] _ in self?.onDismiss?() })
+            children.append(UIAction(title: String(localized: "Dismiss"), image: UIImage(systemName: "xmark")) { [weak self] _ in self?.onDismiss?() })
             return UIMenu(children: children)
         }
     }

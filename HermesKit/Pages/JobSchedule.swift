@@ -74,9 +74,9 @@ nonisolated struct JobTimeFields: Equatable, Sendable {
 }
 
 nonisolated enum JobSchedule {
-    static let clockNote = "Times follow the clock on \(HostWord.phrase)."
-    static let customPlaceholder = "0 9 * * * or weekdays at 9am"
-    static let customHint = "Cron expression, or phrases like \"every hour\" or \"weekdays at 9am\"."
+    static let clockNote = String(localized: "Times follow the clock on \(HostWord.phrase).")
+    static let customPlaceholder = String(localized: "0 9 * * * or weekdays at 9am")
+    static let customHint = String(localized: "Cron expression, or phrases like \"every hour\" or \"weekdays at 9am\".")
 
     private static func normalized(_ expr: String) -> String {
         expr.split(whereSeparator: \.isWhitespace).joined(separator: " ")

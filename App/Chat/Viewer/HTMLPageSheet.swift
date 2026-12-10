@@ -287,7 +287,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
                 notice.text = "Couldn’t Open \(self.tile?.name ?? name)"
                 notice.secondaryText = (error as? MediaLoadError)?.fileMessage ?? MediaLoadError.unreachable.fileMessage
                 var button = UIButton.Configuration.bordered()
-                button.title = "Try Again"
+                button.title = String(localized: "Try Again")
                 notice.button = button
                 notice.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.tileRead?() }
                 self.contentUnavailableConfiguration = notice
@@ -508,7 +508,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [
             UIDeferredMenuElement.uncached { [weak self] done in done(self?.moreActions() ?? []) },
         ]))
-        more.accessibilityLabel = "More"
+        more.accessibilityLabel = String(localized: "More")
         more.accessibilityIdentifier = "page.more"
         moreItem = more
         items.append(more)
@@ -527,7 +527,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
                 }
             } else {
                 let updates = UIBarButtonItem(image: UIImage(systemName: "clock.arrow.circlepath"), menu: tile.menu(self))
-                updates.accessibilityLabel = "Updates"
+                updates.accessibilityLabel = String(localized: "Updates")
                 updates.accessibilityIdentifier = "tile.updates.button"
                 items.append(updates)
                 // [tile-chats] Owner 2026-11-21: "an easy way to be able to open the session attached to a Tile".
@@ -536,7 +536,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
                         guard let self else { return }
                         openChat(self)
                     })
-                    chat.accessibilityLabel = "Open Chat"
+                    chat.accessibilityLabel = String(localized: "Open Chat")
                     chat.accessibilityIdentifier = "tile.chat.button"
                     items.append(chat)
                 }
@@ -857,7 +857,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
             UIAction(title: "Find in Page", image: UIImage(systemName: "magnifyingglass"), attributes: painted || showsSource ? [] : .disabled) { [weak self] _ in self?.find() },
         ]
         if source != nil || tileRead != nil {
-            page.append(UIAction(title: "Reload", image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in self?.readAgain(note: nil) })
+            page.append(UIAction(title: String(localized: "Reload"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in self?.readAgain(note: nil) })
         }
         out.append(UIMenu(options: .displayInline, children: page))
         var away: [UIMenuElement] = []
@@ -866,7 +866,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
             away.append(UIAction(title: "Open in \(app)", image: UIImage(systemName: "safari")) { _ in _ = MacFileWindow.openInDefaultApp(file) })
         }
         #endif
-        away.append(UIAction(title: "Share…", image: UIImage(systemName: "square.and.arrow.up"), attributes: file == nil ? .disabled : []) { [weak self] _ in self?.share() })
+        away.append(UIAction(title: String(localized: "Share…"), image: UIImage(systemName: "square.and.arrow.up"), attributes: file == nil ? .disabled : []) { [weak self] _ in self?.share() })
         out.append(UIMenu(options: .displayInline, children: away))
         return out
     }

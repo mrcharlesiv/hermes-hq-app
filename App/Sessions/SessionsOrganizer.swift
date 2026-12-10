@@ -53,11 +53,11 @@ extension AppModel: SessionsServices {}
                     .action(MenuWords.share, "square.and.arrow.up") { [weak self] in self?.share(session) },
                 ]
                 let main: [BotMenuNode] = [
-                    .action("Side Chat (/btw)", "bubble.left.and.text.bubble.right") { [weak self] in self?.openOpenClawSideChat(session) },
-                    .action("Compact Session", "arrow.down.right.and.arrow.up.left") { [weak self] in self?.compactOpenClawSession(session) },
-                    .action("Reset Session…", "arrow.counterclockwise") { [weak self] in self?.resetOpenClawSession(session) },
+                    .action(String(localized: "Side Chat (/btw)"), "bubble.left.and.text.bubble.right") { [weak self] in self?.openOpenClawSideChat(session) },
+                    .action(String(localized: "Compact Session"), "arrow.down.right.and.arrow.up.left") { [weak self] in self?.compactOpenClawSession(session) },
+                    .action(String(localized: "Reset Session…"), "arrow.counterclockwise") { [weak self] in self?.resetOpenClawSession(session) },
                     .action(Self.exportTitle, "square.and.arrow.down") { [weak self] in self?.exportJSON(session) },
-                    .action("Copy Chat ID", "doc.on.doc") { [weak self] in self?.copyID(session) },
+                    .action(String(localized: "Copy Chat ID"), "doc.on.doc") { [weak self] in self?.copyID(session) },
                 ]
                 return [
                     BotMenuNode(title: "", kind: .tiles(tiles)),
@@ -72,11 +72,11 @@ extension AppModel: SessionsServices {}
                 .action(MenuWords.share, "square.and.arrow.up") { [weak self] in self?.share(session) },
             ]
             var main: [BotMenuNode] = [
-                .action("Rename…", "pencil") { [weak self] in self?.rename(session) },
-                .action("Fork Chat", "arrow.triangle.branch") { [weak self] in self?.forkOpenClawSession(session) },
+                .action(String(localized: "Rename…"), "pencil") { [weak self] in self?.rename(session) },
+                .action(String(localized: "Fork Chat"), "arrow.triangle.branch") { [weak self] in self?.forkOpenClawSession(session) },
             ]
             if session.isSnoozed() {
-                main.append(.action("Unsnooze", "bell") { [weak self] in self?.snoozeOpenClawSession(session, until: nil) })
+                main.append(.action(String(localized: "Unsnooze"), "bell") { [weak self] in self?.snoozeOpenClawSession(session, until: nil) })
             } else {
                 let presets = OpenClawSnoozePreset.availablePresets().map { item in
                     BotMenuNode.action(item.preset.title, "moon.zzz") { [weak self] in
@@ -84,7 +84,7 @@ extension AppModel: SessionsServices {}
                     }
                 }
                 if !presets.isEmpty {
-                    main.append(BotMenuNode(title: "Snooze", image: "moon.zzz", kind: .submenu(presets)))
+                    main.append(BotMenuNode(title: String(localized: "Snooze"), image: "moon.zzz", kind: .submenu(presets)))
                 }
             }
             do {
@@ -96,24 +96,24 @@ extension AppModel: SessionsServices {}
                 }
                 if session.openClawGroupId != nil {
                     groupItems.append(BotMenuNode(title: "", kind: .inline([
-                        .action("Remove from Group", "folder.badge.minus") { [weak self] in
+                        .action(String(localized: "Remove from Group"), "folder.badge.minus") { [weak self] in
                             self?.moveOpenClawSession(session, toGroup: nil)
                         },
                     ])))
                 }
                 groupItems.append(BotMenuNode(title: "", kind: .inline([
-                    .action("Manage Groups…", "folder.badge.gearshape") { [weak self] in
+                    .action(String(localized: "Manage Groups…"), "folder.badge.gearshape") { [weak self] in
                         self?.openOpenClawGroupsManager()
                     },
                 ])))
-                main.append(BotMenuNode(title: "Move to Group", image: "folder", kind: .submenu(groupItems)))
+                main.append(BotMenuNode(title: String(localized: "Move to Group"), image: "folder", kind: .submenu(groupItems)))
             }
             main += [
-                .action("Compact Session", "arrow.down.right.and.arrow.up.left") { [weak self] in self?.compactOpenClawSession(session) },
-                .action("Reset Session…", "arrow.counterclockwise") { [weak self] in self?.resetOpenClawSession(session) },
-                .action("Session Tools (Diff, PR, Branches)…", "wrench.and.screwdriver") { [weak self] in self?.openOpenClawSessionTools(session) },
+                .action(String(localized: "Compact Session"), "arrow.down.right.and.arrow.up.left") { [weak self] in self?.compactOpenClawSession(session) },
+                .action(String(localized: "Reset Session…"), "arrow.counterclockwise") { [weak self] in self?.resetOpenClawSession(session) },
+                .action(String(localized: "Session Tools (Diff, PR, Branches)…"), "wrench.and.screwdriver") { [weak self] in self?.openOpenClawSessionTools(session) },
                 .action(Self.exportTitle, "square.and.arrow.down") { [weak self] in self?.exportJSON(session) },
-                .action("Copy Chat ID", "doc.on.doc") { [weak self] in self?.copyID(session) },
+                .action(String(localized: "Copy Chat ID"), "doc.on.doc") { [weak self] in self?.copyID(session) },
             ]
             let end: [BotMenuNode] = [
                 .action(archiveWords(session).menu, archiveWords(session).symbol) { [weak self] in
@@ -121,7 +121,7 @@ extension AppModel: SessionsServices {}
                 },
             ]
             let delete: [BotMenuNode] = [
-                .action("Delete Chat", "trash", destructive: true) { [weak self] in self?.deleteChat(session) },
+                .action(String(localized: "Delete Chat"), "trash", destructive: true) { [weak self] in self?.deleteChat(session) },
             ]
             return [
                 BotMenuNode(title: "", kind: .tiles(tiles)),
@@ -148,31 +148,31 @@ extension AppModel: SessionsServices {}
         for start in stride(from: 0, to: swatches.count, by: 6) {
             palette.append(BotMenuNode(title: start == 0 ? "Color" : "", kind: .palette(Array(swatches[start..<min(start + 6, swatches.count)]))))
         }
-        palette.append(.action("No Color", "circle.slash", checked: session.color == nil) { [weak self] in self?.setColor(session, nil) })
+        palette.append(.action(String(localized: "No Color"), "circle.slash", checked: session.color == nil) { [weak self] in self?.setColor(session, nil) })
         let more: [BotMenuNode] = [
             BotMenuNode(title: "", kind: .inline(palette)),
             .action(Self.exportTitle, "square.and.arrow.down") { [weak self] in self?.exportJSON(session) },
-            .action("Copy Chat ID", "doc.on.doc") { [weak self] in self?.copyID(session) },
+            .action(String(localized: "Copy Chat ID"), "doc.on.doc") { [weak self] in self?.copyID(session) },
         ]
         let shortcut = BotChatsUnder.shortcutNode(session, services: services)
         let main: [BotMenuNode] = [shortcut].compactMap { $0 } + [
-            .action("Rename…", "pencil") { [weak self] in self?.rename(session) },
-            .action("Branch in New Chat", "arrow.triangle.branch") { [weak self] in self?.branch(session) },
+            .action(String(localized: "Rename…"), "pencil") { [weak self] in self?.rename(session) },
+            .action(String(localized: "Branch in New Chat"), "arrow.triangle.branch") { [weak self] in self?.branch(session) },
             FavoritesPinAction.sessionNode(session, from: host),
         ] + (store?.project(of: session).map { project in
-            [BotMenuNode.action("New Chat in \(project.label)", "square.and.pencil") { [weak self] in
+            [BotMenuNode.action(String(localized: "New Chat in \(project.label)"), "square.and.pencil") { [weak self] in
                 self?.newChat(profile: session.profile, folder: project.root)
             }]
         } ?? []) + [
-            BotMenuNode(title: "Move to Project", image: "folder", kind: .submenu(moveNodes(for: session))),
-            BotMenuNode(title: "More", image: "ellipsis.circle", kind: .submenu(more)),
+            BotMenuNode(title: String(localized: "Move to Project"), image: "folder", kind: .submenu(moveNodes(for: session))),
+            BotMenuNode(title: String(localized: "More"), image: "ellipsis.circle", kind: .submenu(more)),
         ]
         // [manual-order] Sort By Manual: the chat's place in its group, without the drag (VoiceOver, Switch Control).
         // [pinned-in-project] Opened on a pinned chat's row in its project card, they move it there, not in Pinned.
         let item = row ?? SessionListPipeline.key(session)
         let order: [BotMenuNode] = host?.chatMoves(item).map { moves in [
-            .action("Move Up", "arrow.up", disabled: !moves.up) { [weak self] in self?.host?.moveChat(item, by: -1) },
-            .action("Move Down", "arrow.down", disabled: !moves.down) { [weak self] in self?.host?.moveChat(item, by: 1) },
+            .action(String(localized: "Move Up"), "arrow.up", disabled: !moves.up) { [weak self] in self?.host?.moveChat(item, by: -1) },
+            .action(String(localized: "Move Down"), "arrow.down", disabled: !moves.down) { [weak self] in self?.host?.moveChat(item, by: 1) },
         ] } ?? []
         let end: [BotMenuNode] = prMarkNodes(for: session) + [
             .action(archiveWords(session).menu, archiveWords(session).symbol) { [weak self] in
@@ -182,7 +182,7 @@ extension AppModel: SessionsServices {}
         // [safer-deletes] Delete Chat alone at the end, as the Bots, Jobs and Kanban menus keep Delete (owner 2026-11-03:
         // "destructive actions sit next to everyday ones").
         let delete: [BotMenuNode] = [
-            .action("Delete Chat", "trash", destructive: true) { [weak self] in self?.deleteChat(session) },
+            .action(String(localized: "Delete Chat"), "trash", destructive: true) { [weak self] in self?.deleteChat(session) },
         ]
         return [
             BotMenuNode(title: "", kind: .tiles(tiles)),
@@ -206,7 +206,7 @@ extension AppModel: SessionsServices {}
 
     /// Move to Project ›: the profile's projects (read as the submenu opens), each but the chat's own, then New Project….
     private func moveNodes(for session: SessionSummary) -> [BotMenuNode] {
-        let newProject = BotMenuNode.action("New Project…", "folder.badge.plus") { [weak self] in self?.newProjectThenMove(session) }
+        let newProject = BotMenuNode.action(String(localized: "New Project…"), "folder.badge.plus") { [weak self] in self?.newProjectThenMove(session) }
         let load: @MainActor (@escaping @MainActor ([BotMenuNode]) -> Void) -> Void = { [weak self] completion in
             guard let self, let store = self.store else { completion([newProject]); return }
             Task { @MainActor in
@@ -237,7 +237,7 @@ extension AppModel: SessionsServices {}
             let menu = self.uiMenu(for: session, row: row)
             #if !targetEnvironment(macCatalyst)
             if row != nil, let branch = self.host?.branchLead(for: session), SessionRowView.branchShown(branch) != branch {
-                let copy = UIAction(title: "Copy Branch Name", image: UIImage(systemName: "doc.on.doc")) { _ in
+                let copy = UIAction(title: String(localized: "Copy Branch Name"), image: UIImage(systemName: "doc.on.doc")) { _ in
                     UIPasteboard.general.string = branch
                     Haptics.play(.selection)
                 }
@@ -299,13 +299,13 @@ extension AppModel: SessionsServices {}
 
     /// Trailing, outermost first for UIKit: Archive, Delete, More. A full swipe archives (UX study #66), as Mail's does.
     func trailingActions(for session: SessionSummary, key: String) -> UISwipeActionsConfiguration {
-        let delete = UIContextualAction(style: .normal, title: "Delete") { [weak self] _, _, done in
+        let delete = UIContextualAction(style: .normal, title: String(localized: "Delete")) { [weak self] _, _, done in
             done(true)
             self?.deleteChat(session)
         }
         delete.image = UIImage(systemName: "trash.fill")
         delete.backgroundColor = .systemRed
-        let more = UIContextualAction(style: .normal, title: "More") { [weak self] _, _, done in
+        let more = UIContextualAction(style: .normal, title: String(localized: "More")) { [weak self] _, _, done in
             done(true)
             RowMoreMenu.afterSwipe { self?.openMenu(key: key) }
         }
@@ -386,7 +386,7 @@ extension AppModel: SessionsServices {}
             } catch {
                 pill?.dismiss(animated: true)
                 Haptics.play(.error)
-                FailureAlert.present(title: "Couldn’t Snooze Chat", reason: SessionActionText.reason(error, owner: session.owner), detail: SessionActionText.detail(error), from: surface)
+                FailureAlert.present(title: String(localized: "Couldn’t Snooze Chat"), reason: SessionActionText.reason(error, owner: session.owner), detail: SessionActionText.detail(error), from: surface)
             }
         }
     }
@@ -432,8 +432,8 @@ extension AppModel: SessionsServices {}
             message: "This clears the session’s conversation context on your OpenClaw gateway so you can start fresh.",
             preferredStyle: .alert
         )
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Reset", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Reset"), style: .destructive) { [weak self] _ in
             guard let self else { return }
             Task { @MainActor in
                 do {
@@ -485,7 +485,7 @@ extension AppModel: SessionsServices {}
             }
         }
         add(nodes)
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         if let popover = sheet.popoverPresentationController {
             let cell = host.cell(forKey: key)
             let source = cell ?? (surface ?? host).view
@@ -585,7 +585,7 @@ extension AppModel: SessionsServices {}
         // [ipad-polish] Two panes: a pop-over off the compose button, as tall as its rows.
         PanePopover.hangNext(on: host.composeAnchor?.bar, rect: host.composeAnchor?.rect, arrow: .up, from: host,
                              size: CGSize(width: dp(400), height: dp(640)), bar: false)
-        let sheet = ChatSheet.wrap(page, title: "New Chat", detents: [fit, .large()])
+        let sheet = ChatSheet.wrap(page, title: String(localized: "New Chat"), detents: [fit, .large()])
         box.sheet = sheet
         host.present(sheet, animated: true)
     }
@@ -682,7 +682,7 @@ extension AppModel: SessionsServices {}
                 let retry: (() -> Void)? = reason == SessionActionText.projectsUnsupported ? nil : { [weak self] in
                     self?.addProjectThenChat(profile: profile, name: name, folder: folder, start: start)
                 }
-                FailureAlert.present(title: "Couldn’t Start a New Chat", reason: reason, detail: SessionActionText.detail(error),
+                FailureAlert.present(title: String(localized: "Couldn’t Start a New Chat"), reason: reason, detail: SessionActionText.detail(error),
                                      from: self.host, retry: retry)
             }
         }
@@ -702,8 +702,8 @@ extension AppModel: SessionsServices {}
         var groups = [ChooseBotView.Group(title: nil, bots: ordered)]
         if let project {
             let own = ordered.filter { project.bots.contains($0.id) }, others = ordered.filter { !project.bots.contains($0.id) }
-            groups = own.isEmpty ? [.init(title: "In \(project.name)", bots: ordered)]
-                : [.init(title: "In \(project.name)", bots: own)] + (others.isEmpty ? [] : [.init(title: "Other Bots", bots: others)])
+            groups = own.isEmpty ? [.init(title: String(localized: "In \(project.name)"), bots: ordered)]
+                : [.init(title: String(localized: "In \(project.name)"), bots: own)] + (others.isEmpty ? [] : [.init(title: String(localized: "Other Bots"), bots: others)])
         }
         // The sheet itself is dismissed, not `host.presentedViewController` (which can be nil or another controller: a
         // search the page keeps in its presentation context, a sheet still arriving), and the pick is delivered once,
@@ -723,7 +723,7 @@ extension AppModel: SessionsServices {}
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { deliver(bot.id) }
         }))
         picker.view.backgroundColor = HQPalette.sheetPage   // [glass] the glass shows around the rows
-        let chooser = ChatSheet.wrap(picker, title: project == nil ? "Choose a Bot" : "New Chat")
+        let chooser = ChatSheet.wrap(picker, title: project == nil ? String(localized: "Choose a Bot") : String(localized: "New Chat"))
         box.sheet = chooser
         host.present(chooser, animated: true)
     }
@@ -742,7 +742,7 @@ extension AppModel: SessionsServices {}
             return
         }
         guard let store else { return }
-        run("Couldn’t Start a New Chat", {
+        run(String(localized: "Couldn’t Start a New Chat"), {
             let made = try await store.newChat(profile: profile, folder: folder, start: start)
             let summary = SessionSummary(id: made.storedId, profile: made.profile, title: "New Chat", preview: nil, lastActive: Date(),
                                          source: nil, unread: false, isRunning: false)
@@ -777,13 +777,13 @@ extension AppModel: SessionsServices {}
         guard onProjectPage, let store, store.prManage, store.isCodingSession(profile: session.profile, cwd: session.cwd) else { return [] }
         let status = store.pullRequest(profile: session.profile, id: session.id) ?? session.pullRequest
         if status?.manual == true {
-            return [BotMenuNode(title: "Reopen", image: "arrow.uturn.backward.circle", identifier: "sessions.row.prReopen",
+            return [BotMenuNode(title: String(localized: "Reopen"), image: "arrow.uturn.backward.circle", identifier: "sessions.row.prReopen",
                                 kind: .action({ [weak self] in self?.markPRClosed(session, false) }))]
         }
         // [pr-multi] An add-on that lists items (0.9.75) labels an open pull request too; an older one doesn't.
         let marks: Set<SessionPRStatus.State> = status?.items != nil ? [.draft, .open, .none, .unknown] : [.draft, .none, .unknown]
         guard let state = status?.state, marks.contains(state) else { return [] }
-        return [BotMenuNode(title: "Mark as Closed", image: "xmark.circle", identifier: "sessions.row.prClose",
+        return [BotMenuNode(title: String(localized: "Mark as Closed"), image: "xmark.circle", identifier: "sessions.row.prClose",
                             kind: .action({ [weak self] in self?.markPRClosed(session, true) }))]
     }
 
@@ -835,7 +835,7 @@ extension AppModel: SessionsServices {}
         guard let store else { return }
         Haptics.play(.selection)
         if session.archived {
-            run("Couldn’t Unarchive Chat", owner: session.owner, { try await store.setArchived(session, false) },
+            run(String(localized: "Couldn’t Unarchive Chat"), owner: session.owner, { try await store.setArchived(session, false) },
                 done: { [weak self] in MenusHUD.show(self?.onProjectPage == true ? "Back in Active" : "Unarchived", in: self?.surface?.view) },
                 retry: { [weak self] in self?.archive(session) })
             return
@@ -849,7 +849,7 @@ extension AppModel: SessionsServices {}
                 guard (try? await archiving.value) != nil else { return }     // it failed: the row is back already
                 var archived = session
                 archived.archived = true
-                self?.run("Couldn’t Unarchive Chat", owner: session.owner) { try await store.setArchived(archived, false) }
+                self?.run(String(localized: "Couldn’t Unarchive Chat"), owner: session.owner) { try await store.setArchived(archived, false) }
             }
         }
         Task { [weak self] in
@@ -859,7 +859,7 @@ extension AppModel: SessionsServices {}
             } catch {
                 pill?.dismiss(animated: true)
                 guard let self else { return }
-                FailureAlert.present(title: "Couldn’t Archive Chat", reason: SessionActionText.reason(error, owner: session.owner), detail: SessionActionText.detail(error), from: self.host) { [weak self] in
+                FailureAlert.present(title: String(localized: "Couldn’t Archive Chat"), reason: SessionActionText.reason(error, owner: session.owner), detail: SessionActionText.detail(error), from: self.host) { [weak self] in
                     self?.archive(session)
                 }
             }
@@ -883,7 +883,7 @@ extension AppModel: SessionsServices {}
             try await store.delete(session)
         }, failed: { [weak self] error in
             guard let self else { return }
-            FailureAlert.present(title: "Couldn’t Delete Chat", reason: SessionActionText.reason(error, owner: session.owner),
+            FailureAlert.present(title: String(localized: "Couldn’t Delete Chat"), reason: SessionActionText.reason(error, owner: session.owner),
                                  detail: SessionActionText.detail(error), from: self.host) { [weak self] in self?.deleteChat(session) }
         })
     }
@@ -894,7 +894,7 @@ extension AppModel: SessionsServices {}
         guard let store else { return }
         let key = SessionsViewController.key(session)
         host?.setBusy(key, true)
-        run("Couldn’t Delete Chat", owner: session.owner, { try await store.delete(session) },
+        run(String(localized: "Couldn’t Delete Chat"), owner: session.owner, { try await store.delete(session) },
             done: { [weak self] in
                 Haptics.play(.success)
                 self?.host?.setBusy(key, false)
@@ -907,11 +907,11 @@ extension AppModel: SessionsServices {}
     /// Rename… : a prompt with the title, Save off until it changes.
     func rename(_ session: SessionSummary) {
         guard let host, let store else { return }
-        TextPrompt.present(title: "Rename Chat", text: session.title, placeholder: "Untitled Chat", action: "Save", requireChange: true,
+        TextPrompt.present(title: String(localized: "Rename Chat"), text: session.title, placeholder: String(localized: "Untitled Chat"), action: String(localized: "Save"), requireChange: true,
                            identifier: "session.rename", selectText: true, from: host) { [weak self] text in
             let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard typed != session.title.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-            self?.run("Couldn’t Rename Chat", owner: session.owner, { try await store.rename(session, to: typed) }, done: {
+            self?.run(String(localized: "Couldn’t Rename Chat"), owner: session.owner, { try await store.rename(session, to: typed) }, done: {
                 Haptics.play(.success)
             })
         }
@@ -920,7 +920,7 @@ extension AppModel: SessionsServices {}
     /// A project header's hold › Rename Project…: the new name goes to every bot that holds the project's folder.
     func renameProject(key: String, title: String) {
         guard let host, let store else { return }
-        TextPrompt.present(title: "Rename Project", text: title, placeholder: "Project Name", action: "Save", requireChange: true,
+        TextPrompt.present(title: String(localized: "Rename Project"), text: title, placeholder: String(localized: "Project Name"), action: String(localized: "Save"), requireChange: true,
                            identifier: "project.rename", selectText: true, from: host) { [weak self] text in
             let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !typed.isEmpty, typed != title.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
@@ -936,7 +936,7 @@ extension AppModel: SessionsServices {}
         guard let host, let store else { return }
         let folder = showFolder && !key.hasPrefix("id:") ? "Folder: \(key)\n\n" : ""
         let scope = showFolder ? "It is removed for every bot that has it.\n\n" : ""
-        TextPrompt.confirm(title: "Delete “\(title)”?",
+        TextPrompt.confirm(title: String(localized: "Delete “\(title)”?"),
                            message: folder + scope + "Its chats and its folder are kept. Chats still in the folder will show under the folder’s name instead.",
                            action: "Delete Project", from: host) { [weak self] in
             self?.run("Couldn’t Delete Project", { try await store.deleteProject(key: key) }, done: { [weak self] in
@@ -1040,7 +1040,7 @@ extension AppModel: SessionsServices {}
                     let retry: (() -> Void)? = reason == SessionActionText.projectsUnsupported ? nil : { [weak self] in
                         self?.newProject(profile: profile, name: name, folder: folder, look: look, startsChat: startsChat)
                     }
-                    FailureAlert.present(title: "Couldn’t Create Project", reason: reason, detail: SessionActionText.detail(error),
+                    FailureAlert.present(title: String(localized: "Couldn’t Create Project"), reason: reason, detail: SessionActionText.detail(error),
                                          from: self.host, retry: retry)
                 }
             }
@@ -1058,7 +1058,7 @@ extension AppModel: SessionsServices {}
     func branch(_ session: SessionSummary) {
         guard let store else { return }
         let hud = slowHUD("Branching…")
-        run("Couldn’t Branch Chat", {
+        run(String(localized: "Couldn’t Branch Chat"), {
             defer { hud() }
             let made = try await store.branch(session)
             var opened = session
@@ -1092,7 +1092,7 @@ extension AppModel: SessionsServices {}
             } catch {
                 hud()
                 guard let self else { return }
-                FailureAlert.present(title: "Couldn’t Share Chat", reason: SessionActionText.reason(error), detail: SessionActionText.detail(error), from: self.host) { [weak self] in
+                FailureAlert.present(title: String(localized: "Couldn’t Share Chat"), reason: SessionActionText.reason(error), detail: SessionActionText.detail(error), from: self.host) { [weak self] in
                     self?.share(session)
                 }
             }
@@ -1103,7 +1103,7 @@ extension AppModel: SessionsServices {}
     func exportJSON(_ session: SessionSummary) {
         guard let store else { return }
         let hud = slowHUD("Preparing Export…")
-        run("Couldn’t Export Chat", {
+        run(String(localized: "Couldn’t Export Chat"), {
             defer { hud() }
             let data = try await store.exportJSON(session)
             let folder = FileManager.default.temporaryDirectory.appending(path: "session-export", directoryHint: .isDirectory)
@@ -1358,7 +1358,7 @@ struct NewChatSheetView: View {
             .padding(.horizontal, ListGutter.side)
             .padding(.top, dp(8))
             .padding(.bottom, dp(6))
-            .accessibilityLabel("Start Chat with \(botName)")
+            .accessibilityLabel(String(localized: "Start Chat with \(botName)"))
             .accessibilityIdentifier("new-chat-start")
         }
     }
@@ -1479,7 +1479,7 @@ final class NewChatKeysPage: UIHostingController<AnyView> {
     override var keyCommands: [UIKeyCommand]? {
         var commands = super.keyCommands ?? []
         if onReturn != nil {
-            let start = UIKeyCommand(title: "Start Chat", action: #selector(returnPressed), input: "\r")
+            let start = UIKeyCommand(title: String(localized: "Start Chat"), action: #selector(returnPressed), input: "\r")
             start.wantsPriorityOverSystemBehavior = true
             commands.append(start)
         }

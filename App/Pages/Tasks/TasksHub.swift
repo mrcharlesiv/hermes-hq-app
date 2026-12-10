@@ -426,8 +426,18 @@ enum TaskChatLinks {
         }
     }
 
-    /// The bot with the task's context: its helper, else the bot whose chat it came from or that added it, else Hermes.
-    static func bot(for task: TodoTask, bots: [Bot]) -> Bot? {
+    /// A task with a helper or the watcher shown in its who row offers its own chat. Existing links remain usable
+    /// separately, even after the helper or watcher goes away.
+    static func offersChat(for task: TodoTask, sections: [TodoUserSection]) -> Bool {
+        TodoViews.hasTeammate(task) || TodoLists.watchingBot(task, sections: sections) != nil
+    }
+
+    /// Prefer the assignee; on your own task use exactly the displayed watcher, not its creator or source bot.
+    /// Keep the older fallback for explicit Ask to Help requests on tasks without a teammate or watcher.
+    static func bot(for task: TodoTask, bots: [Bot], sections: [TodoUserSection] = []) -> Bot? {
+        if task.helper == nil, let watcher = TodoLists.watchingBot(task, sections: sections) {
+            return bots.first { $0.id == watcher }
+        }
         let picks = [task.helper, task.source?.profile, task.createdBy, "default"].compactMap { $0 }
         for pick in picks { if let bot = bots.first(where: { $0.id == pick }) { return bot } }
         return bots.first

@@ -1,7 +1,8 @@
 // [tasks-first] Owner 2026-11-12 ("pure task management first, agent stuff second"; mockups 3 and 4): only a task with
-// a bot on it (or a conversation it already had) is a chat's page. A task of your own stands alone (`TodoSheetHost`):
-// no bot's name, no message box. On a shared task the bar names the task's list, not its bot, and the chat's own
-// message box shows with the chat only: the task's view has a one-line box of its own that opens it.
+// a bot assigned to or watching it (or a conversation it already had) is a chat's page. A task of your own with
+// neither stands alone (`TodoSheetHost`): no bot's name, no message box. On a shared task the bar names the task's
+// list, not its bot, and the chat's own message box shows with the chat only: the task's view has a one-line box of
+// its own that opens it.
 //
 // [tasks] A task's page is the task's own chat (owner 2026-11-05, "Yes" to: the task's chat on the task page itself,
 // not sliding over it). Owner 2026-11-07 (Pinned Task, step 3): the task's brief (TodoSheetView) is pinned under the
@@ -116,7 +117,8 @@ enum TaskPage {
     static func make(model sheet: TodoSheetModel) -> ChatViewController? {
         let store = sheet.store, context = sheet.context
         guard let task = store.task(sheet.taskID) else { return nil }
-        guard TodoViews.hasTeammate(task) || TaskChatLinks.link(task, account: context.account) != nil else { return nil }
+        guard TaskChatLinks.offersChat(for: task, sections: store.sections)
+            || TaskChatLinks.link(task, account: context.account) != nil else { return nil }
         guard let chatModel = chatModel(task, store: store, context: context),
               let chat = context.makeChat(chatModel) as? ChatViewController else { return nil }
         sheet.embedded = true
@@ -227,7 +229,8 @@ enum TaskPage {
     static func makeBeside(model sheet: TodoSheetModel) -> ChatViewController? {
         let store = sheet.store, context = sheet.context
         guard let task = store.task(sheet.taskID) else { return nil }
-        guard TodoViews.hasTeammate(task) || TaskChatLinks.link(task, account: context.account) != nil else { return nil }
+        guard TaskChatLinks.offersChat(for: task, sections: store.sections)
+            || TaskChatLinks.link(task, account: context.account) != nil else { return nil }
         guard let chatModel = chatModel(task, store: store, context: context),
               let chat = context.makeChat(chatModel) as? ChatViewController else { return nil }
         sheet.split = true
@@ -265,7 +268,7 @@ enum TaskPage {
             model = context.pages.chat(for: SessionSummary(id: link.sessionId, profile: link.profile, title: task.title, preview: nil,
                                                            lastActive: nil, source: nil, unread: false, isRunning: false))
         } else {
-            guard let bot = TaskChatLinks.bot(for: task, bots: context.bots) else { return nil }
+            guard let bot = TaskChatLinks.bot(for: task, bots: context.bots, sections: store.sections) else { return nil }
             let id = task.id
             model = context.pages.taskChat(for: bot, sessionTitle: TaskChatLinks.sessionTitle(task), shownTitle: task.title) { stored in
                 let made = TodoChat(profile: bot.id, sessionId: stored)

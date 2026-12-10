@@ -737,7 +737,7 @@ final class TodoSheetModel {
     /// The bot the task's chat is (or will be) with.
     func chatBot(_ task: TodoTask) -> String {
         if let link = chatLink(task), task.helper == nil || link.profile == task.helper { return link.profile }
-        return TaskChatLinks.bot(for: task, bots: context.bots)?.id ?? "default"
+        return TaskChatLinks.bot(for: task, bots: context.bots, sections: store.sections)?.id ?? "default"
     }
 
 }

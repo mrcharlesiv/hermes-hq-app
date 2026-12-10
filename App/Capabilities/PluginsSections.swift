@@ -160,12 +160,12 @@ struct PluginsSections: View {
         let on = model.kanbanShown
         return Toggle(isOn: Binding(get: { on }, set: { model.setKanbanShown($0) })) {
             VStack(alignment: .leading, spacing: dp(4)) {
-                Text("Show in Hermes HQ").foregroundStyle(Color.hqLabel)
+                Text("Show in HQ").foregroundStyle(Color.hqLabel)
                 Text(on ? "A task board your bots work from. It’s the Kanban tab." : "A task board your bots work from. Turn it on to add a Kanban tab.")
                     .font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .accessibilityLabel("Show Kanban in Hermes HQ")
+        .accessibilityLabel("Show Kanban in HQ")
         .accessibilityIdentifier("plugin-kanban-show")
         .padding(.vertical, dp(4))
     }
@@ -217,7 +217,7 @@ struct PluginRow: View {
             }
             if let page {
                 Button("Open") { openPage(page) }
-                    .font(Font.hq(.subheadline).weight(.semibold))
+                    .font(Font.hq(.subheadline, weight: .semibold))
                     .hqRowActionButtonStyle()
                     .accessibilityLabel("Open \(page.label)")
                     .accessibilityIdentifier("plugin-open-\(plugin.name)")
@@ -483,7 +483,7 @@ struct PluginPageView: View {
                 if let shown = page.parent.dashboardPage(for: plugin), let router = page.router {
                     Section {
                         Button { PluginPagesSection.open(shown, model: page.parent, router: router) } label: {
-                            Text("Open \(shown.label)").font(Font.hq(.body).weight(.semibold))
+                            Text("Open \(shown.label)").font(Font.hq(.body, weight: .semibold))
                                 .frame(maxWidth: .infinity, minHeight: dp(34))
                         }
                         .hqGlassProminentButtonStyle()
@@ -574,7 +574,7 @@ struct PluginPageView: View {
             case "json":
                 label(field)
                 TextEditor(text: Binding(get: { page.texts[field.key] ?? "" }, set: { page.texts[field.key] = $0 }))
-                    .font(Font.hq(.footnote).monospaced()).frame(minHeight: dp(80), maxHeight: dp(220))
+                    .font(Font.hqMono(.footnote)).frame(minHeight: dp(80), maxHeight: dp(220))
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .disabled(!editable).accessibilityIdentifier(id)
             case "string", "number":
@@ -749,7 +749,7 @@ struct PluginInstallView: View {
                 Toggle("Turn On After Installing", isOn: $state.enable).accessibilityIdentifier("plugins.install.enable")
                 Toggle("Replace If Already Installed", isOn: $state.force).accessibilityIdentifier("plugins.install.force")
                 TextField("Full 40-character commit SHA", text: $state.ref)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled().font(Font.hq(.body).monospaced())
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().font(Font.hqMono(.body))
                     .accessibilityLabel("Pin to Commit (Optional)")
                     .accessibilityIdentifier("plugins.install.ref")
             } header: { HQSectionLabel {

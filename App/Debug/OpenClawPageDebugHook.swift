@@ -7,11 +7,20 @@
 //                                   `worktrees`, `cloud-workers` (the Systems family opened on that page), `usage`
 //                                   (More › Usage), `jobs` (the first job's page; `jobs-list` the Jobs tab),
 //                                   `sessions` (Session Tools for the main chat), `session-groups` (the Session Groups
-//                                   sheet), `agent-files` (= `files`), `chats` (the Chats tab; `chats-end` its foot), `chat` / `chat:<bot>`
-//                                   (a bot's Main chat; otto when none is named)
+//                                   sheet), `agent-files` (= `files`), `chats` (the Chats tab; `chats-end` its foot, `chats-mid` scrolled
+//                                   past the Main chats, `chats-archived` its Archived side, `chats-group` its first own
+//                                   group opened: the open state is kept, so a second run closes it), `more-root` (the
+//                                   More tab at its root), `chat` / `chat:<bot>`
+//                                   (a bot's Main chat; otto when none is named), `side:<session key>` (a side chat,
+//                                   e.g. `side:agent:otto:hq-trip`, once the Chats list has it)
 // - `-HQDebugOpenClawTab <title>`   …and pick the tab with that name on it ("Devices", "Run history"). Any `OCTabs`
 //                                   bar that has a tab of that name takes it, once. Several names, split by commas,
 //                                   reach tabs inside tabs ("Sources,Wiki")
+// - `-HQDebugOpenClawScroll <pt>`  …and scroll the page that far down once it has loaded (4 s), for the bar's
+//                                   scrolled look (its standard appearance, not the scroll-edge one at rest)
+// - `-HQDebugOpenClawSend <text>`  [openclaw-look] …and, in a chat route, send that text once it is open (a turn at
+//                                   work; the stand-in holds "APPROVE_ME" ones)
+// - `-HQDebugOpenClawStatus <text>` …and, in a chat route, put that text in the status capsule under the bar, 5 s in
 // - `-HQDebugOpenClawShot <path>`   [mac] …and write the window as a PNG to that path once the page has had
 //                                   `-HQDebugOpenClawShotDelay <s>` (default 6) to load (the Mac has no `simctl io`)
 
@@ -55,6 +64,9 @@ enum OpenClawPageDebugHook {
             }
             try? await Task.sleep(for: .seconds(1))
             await open(route, root: root)
+            scrollIfAsked(root)
+            sendIfAsked(root)
+            statusIfAsked(root)
             shootIfAsked(root)
         }
     }
@@ -77,16 +89,42 @@ enum OpenClawPageDebugHook {
             }
             return
         }
-        // The Chats tab, and a bot's Main chat (`chat`, or `chat:<bot>`) opened as a tapped alert opens it.
-        if route == "chats" || route == "chats-end" {
+        // The More tab at its root (the tab bar over a tab's own page).
+        if route == "more-root" {
+            root.select(.more)
+            (root.selectedViewController as? UINavigationController)?.popToRootViewController(animated: false)
+            return
+        }
+        // The Chats tab with its first own group ("Your groups") opened, as a tap on its row opens it.
+        if route == "chats-group" {
             root.select(.sessions)
-            guard route == "chats-end" else { return }
-            // The foot of the list (Messages, Groups, the folds), once its rows are in.
+            for _ in 0..<40 {
+                let list = root.sessionsViewController
+                if let group = list.groups.first(where: { SessionListPipeline.isOpenClawGroup($0.id) }) {
+                    list.toggleGroup(group.id)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            return
+        }
+        // The Chats tab, and a bot's Main chat (`chat`, or `chat:<bot>`) opened as a tapped alert opens it.
+        if route == "chats" || route == "chats-end" || route == "chats-mid" || route == "chats-archived" {
+            root.select(.sessions)
+            if route == "chats-archived" {
+                try? await Task.sleep(for: .seconds(2))
+                root.sessionsViewController.pickArchivedSide(true)
+                return
+            }
+            guard route != "chats" else { return }
+            // The foot of the list (Messages, Groups, the folds), or its middle (Pinned, Your groups), once its rows are in.
             try? await Task.sleep(for: .seconds(3))
             guard let list = root.sessionsViewController.collectionView else { return }
             list.layoutIfNeeded()
-            let bottom = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
-            list.setContentOffset(CGPoint(x: 0, y: max(-list.adjustedContentInset.top, bottom)), animated: false)
+            let top = -list.adjustedContentInset.top
+            let bottom = max(top, list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height)
+            let y = route == "chats-end" ? bottom : min(bottom, top + list.bounds.height * 0.42)
+            list.setContentOffset(CGPoint(x: 0, y: y), animated: false)
             return
         }
         if route == "chat" || route.hasPrefix("chat:") {
@@ -99,6 +137,24 @@ enum OpenClawPageDebugHook {
             screen.hidesBottomBarWhenPushed = true
             screen.navigationItem.largeTitleDisplayMode = .never
             ChatViewController.push(screen, on: navigation) {}
+            return
+        }
+        if route.hasPrefix("side:") {
+            let key = String(route.dropFirst("side:".count))
+            root.select(.sessions)
+            guard let navigation = root.sessionsViewController.navigationController else { return }
+            for _ in 0..<40 {   // the Chats list arrives after sign-in
+                if let row = app.sessions.first(where: { $0.id == key }) {
+                    navigation.popToRootViewController(animated: false)
+                    let screen = app.makeChatScreen(app.chat(for: row))
+                    screen.hidesBottomBarWhenPushed = true
+                    screen.navigationItem.largeTitleDisplayMode = .never
+                    ChatViewController.push(screen, on: navigation) {}
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            AppLog.note("debug", "openclaw side chat \(key): not in the list")
             return
         }
         if route == "session-groups" {
@@ -133,6 +189,49 @@ enum OpenClawPageDebugHook {
             let stack = UINavigationController(rootViewController: page)
             stack.modalPresentationStyle = .fullScreen
             root.present(stack, animated: false)
+        }
+    }
+
+    /// `-HQDebugOpenClawScroll <pt>`: the front page's tallest scroll view moved that far down (as far as it goes).
+    private static func scrollIfAsked(_ root: MainTabController) {
+        let distance = defaults.double(forKey: "HQDebugOpenClawScroll")
+        guard distance > 0 else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(4))
+            guard let stack = root.selectedViewController as? UINavigationController,
+                  let page = stack.topViewController else { return }
+            // A chat follows its newest row: its own debug scroll leaves that (toward older rows), as `-HQDebugScrollChat`.
+            if let chat = page as? ChatViewController { chat.debugScroll(by: CGFloat(distance)); return }
+            var found: [UIScrollView] = []
+            func walk(_ view: UIView) {
+                if let scroll = view as? UIScrollView, scroll.contentSize.height > scroll.bounds.height { found.append(scroll) }
+                view.subviews.forEach(walk)
+            }
+            walk(page.view)
+            guard let list = found.max(by: { $0.bounds.height < $1.bounds.height }) else { return }
+            let top = -list.adjustedContentInset.top
+            let bottom = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
+            list.setContentOffset(CGPoint(x: 0, y: min(top + distance, max(top, bottom))), animated: true)
+        }
+    }
+
+    /// `-HQDebugOpenClawSend <text>`: the front chat sends that text (the composer's own submit), 3 s in.
+    private static func sendIfAsked(_ root: MainTabController) {
+        guard let text = defaults.string(forKey: "HQDebugOpenClawSend"), !text.isEmpty else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            guard let chat = (root.selectedViewController as? UINavigationController)?.topViewController as? ChatViewController else { return }
+            chat.composer.text = text
+            chat.composer.submit()
+        }
+    }
+
+    /// `-HQDebugOpenClawStatus <text>`: the front chat's status capsule shows that text (until the chat next sets its own).
+    private static func statusIfAsked(_ root: MainTabController) {
+        guard let text = defaults.string(forKey: "HQDebugOpenClawStatus"), !text.isEmpty else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5))
+            ((root.selectedViewController as? UINavigationController)?.topViewController as? ChatViewController)?.debugStatus(text)
         }
     }
 

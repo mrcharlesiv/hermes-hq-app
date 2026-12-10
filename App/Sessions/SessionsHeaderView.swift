@@ -101,6 +101,9 @@ final class SessionsHeaderModel {
     /// [openclaw-chats] On an OpenClaw gateway the iPhone's switch is Active | Archived: its first side (`.bots`) is
     /// the active chats, its second (`.projects`) the archived ones alone (the Done chip's list).
     var archiveSwitch = false
+    /// [openclaw-look] The OpenClaw Look's iPhone rail (an OpenClaw gateway's switch, in the look): the switch, All Bots
+    /// and the status pills are chats.html's capsules (`.sw`, `.pill`, `.tp`), not the Desktop Look's boxes.
+    var ocPills: Bool { Theme.touch(); return Theme.isDesktop && archiveSwitch }
     /// The side of the switch that is shown.
     func switchShows(_ view: SessionPills) -> Bool {
         archiveSwitch ? (view == .projects) == (status == .done) : pills == view
@@ -270,7 +273,7 @@ struct SessionsHeaderView: View {
                 Image(uiImage: face).resizable().frame(width: side, height: side)
             }
             Text(title)
-                .font(Font.hq(.footnote).weight(.medium))
+                .font(Font.hq(.footnote, weight: .medium))
                 .foregroundStyle(Color.hqLabel)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -355,7 +358,7 @@ struct SessionsHeaderView: View {
                     .monospacedDigit()
                     .lineLimit(1)
             }
-            .font(Font.hq(.footnote).weight(picked || chip == .needsYou ? .medium : .regular))
+            .font(Font.hq(.footnote, weight: picked || chip == .needsYou ? .medium : .regular))
             .foregroundStyle(ink)
             .padding(.horizontal, dp(8))
             .frame(height: SessionsMacControl.height)
@@ -537,7 +540,8 @@ struct SessionsHeaderView: View {
         let _ = BotFaces.shared.version
         let pickedBot = model.picked.flatMap { id in model.bots.first { $0.id == id } }
         let title = pickedBot?.name ?? "All Bots"
-        let height = SessionPill<EmptyView>.height
+        let oc = model.ocPills
+        let height = oc ? HQFont.scaled(34) : SessionPill<EmptyView>.height   // [openclaw-look] chats.html `.pill`: 34 pt
         let side = SessionPill<EmptyView>.faceSize
         let active = pickedBot != nil
         return HStack(spacing: dp(6)) {
@@ -546,21 +550,23 @@ struct SessionsHeaderView: View {
                           working: pickedBot.isWorking, phase: HeadView.phase(for: pickedBot.id))
             }
             Text(title)
-                .font(Font.hq(Theme.isDesktop ? .footnote : .subheadline).weight(.medium))
-                .foregroundStyle(active ? Theme.pickedPillInk : Color.hqLabel)
+                .font(Font.hq(Theme.isDesktop ? .footnote : .subheadline, weight: .medium))
+                .foregroundStyle(active && !oc ? Theme.pickedPillInk : Color.hqLabel)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             Image(systemName: "chevron.down")
-                .font(Font.hq(.caption2).weight(.semibold))
-                .foregroundStyle(active ? Theme.pickedPillInk.opacity(0.68) : Color.hqLabel2)
+                .font(Font.hq(.caption2, weight: .semibold))
+                .foregroundStyle(active && !oc ? Theme.pickedPillInk.opacity(0.68) : Color.hqLabel2)
         }
-        .padding(.leading, pickedBot != nil ? (height - side) / 2 : dp(12))
+        .padding(.leading, pickedBot != nil ? (height - side) / 2 : dp(oc ? 13 : 12))
         .padding(.trailing, dp(10))
         .padding(.vertical, dp(4))
         .frame(minHeight: height)
         .background {
-            if Theme.isDesktop {
+            if oc {
+                OCPillCapsule(picked: active)
+            } else if Theme.isDesktop {
                 RoundedRectangle(cornerRadius: DesktopRows.radius, style: .continuous).fill(active ? Color.hqTint : Color.hqFill3)
             }
         }
@@ -626,25 +632,28 @@ struct SessionsHeaderView: View {
         case .done: "Done"
         }
         let picked = model.status == chip
-        let pillHeight = SessionPill<EmptyView>.height
+        let oc = model.ocPills
+        let pillHeight = oc ? HQFont.scaled(28) : SessionPill<EmptyView>.height   // [openclaw-look] chats.html `.tp`: 28 pt
         return Button {
             model.onPickStatus(picked ? nil : chip)
         } label: {
             HStack(spacing: words ? dp(6) : dp(4)) {
-                StatusChipMark(chip: chip, picked: picked)
+                StatusChipMark(chip: chip, picked: picked && !oc)   // [openclaw-look] on the wash, its own colour
                 Text(words ? "\(count) \(shortWord)" : "\(count)")
-                    .font(Font.hq(Theme.isDesktop ? .footnote : .subheadline).weight(.medium))
+                    .font(Font.hq(Theme.isDesktop ? .footnote : .subheadline, weight: .medium))
                     .monospacedDigit()
-                    .foregroundStyle(picked ? Theme.pickedPillInk : Color.hqLabel)
+                    .foregroundStyle(picked && !oc ? Theme.pickedPillInk : Color.hqLabel)
                     .lineLimit(1)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .fixedSize()
             }
-            .padding(.horizontal, words ? dp(12) : dp(10))
+            .padding(.horizontal, oc ? dp(11) : words ? dp(12) : dp(10))   // scale-ok: chats.html .tp padding
             .padding(.vertical, dp(4))
             .frame(minHeight: pillHeight)
             .background {
-                if Theme.isDesktop {
+                if oc {
+                    OCPillCapsule(picked: picked)
+                } else if Theme.isDesktop {
                     RoundedRectangle(cornerRadius: DesktopRows.radius, style: .continuous).fill(picked ? Color.hqTint : Color.hqFill3)
                 }
             }
@@ -784,7 +793,7 @@ struct SessionsHeaderView: View {
             if reduceMotion { position.scrollTo(x: target) } else { withAnimation(.easeInOut(duration: HQMotion.pane)) { position.scrollTo(x: target) } }
         } label: {
             Image(systemName: forward ? "chevron.forward" : "chevron.backward")
-                .font(Font.hq(.footnote).weight(.semibold))
+                .font(Font.hq(.footnote, weight: .semibold))
                 .foregroundStyle(Color.hqLabel2)
                 .frame(width: dp(24), height: dp(24))
                 .background(Circle().fill(Color.hqPage))
@@ -864,7 +873,7 @@ private struct SessionChip<Face: View>: View {
                         }
                     }
                 Text(caption)
-                    .font(Font.hq(.caption2).weight(picked && !DeviceWord.isMac ? .semibold : .regular))   // [type] Mac: the ring shows the pick
+                    .font(Font.hq(.caption2, weight: picked && !DeviceWord.isMac ? .semibold : .regular))   // [type] Mac: the ring shows the pick
                     .foregroundStyle(picked ? Color.hqLabel : Color.hqLabel2)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -914,7 +923,7 @@ struct SessionPill<Face: View>: View {
             HStack(spacing: dp(6)) {
                 if hasFace { face() }
                 Text(caption)
-                    .font(Font.hq(Theme.isDesktop ? .footnote : .subheadline).weight(.medium))
+                    .font(Font.hq(Theme.isDesktop ? .footnote : .subheadline, weight: .medium))
                     .foregroundStyle(picked ? Theme.pickedPillInk : Color.hqLabel)
                     .lineLimit(1)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -1456,7 +1465,7 @@ extension SessionsHeaderModel {
             func row(_ project: SessionProjectPill) -> UIAction {
                 let action = UIAction(title: project.label, image: UIImage(systemName: "folder"),
                                       state: one == project.key ? .on : .off) { [weak self] _ in self?.onPickProject(project.key) }
-                action.subtitle = Self.projectWords(project)
+                if let words = Self.projectWords(project) { action.accessibilityHint = words }
                 return action
             }
             let live = projects.filter { !$0.archived }.map(row)
@@ -1479,14 +1488,14 @@ extension SessionsHeaderModel {
         }
         var total: [SessionStatusChip: Int] = [:]
         for counts in botCounts.values { for (chip, count) in counts { total[chip, default: 0] += count } }
-        all.subtitle = Self.countWords(total)
+        if let words = Self.countWords(total) { all.accessibilityHint = words }
         let sortedBots = SessionsHeaderView.urgencySorted(bots, counts: botCounts)
         let rows: [UIMenuElement] = sortedBots.map { bot in
             let image = face(bot.id, 18, dark, scale)?.withRenderingMode(.alwaysOriginal)
             let action = UIAction(title: bot.name, image: image, state: picked == bot.id ? .on : .off) { [weak self] _ in
                 self?.onPick(bot.id)
             }
-            action.subtitle = Self.countWords(botCounts[bot.id] ?? [:])
+            if let words = Self.countWords(botCounts[bot.id] ?? [:]) { action.accessibilityHint = words }
             return action
         }
         return [all, UIMenu(options: .displayInline, children: rows)]
@@ -1521,7 +1530,7 @@ extension SessionsHeaderModel {
     /// Uses `MacForm.controlHeight` so the Sessions controls stay one height across Native and Desktop looks (no 13% drift).
     static var height: CGFloat { MacForm.controlHeight }
     static let radius: CGFloat = MacRadius.chip
-    static var font: Font { Font.hq(.subheadline).weight(.medium) }
+    static var font: Font { Font.hq(.subheadline, weight: .medium) }
 }
 
 struct SessionsPillsSwitch: View {
@@ -1543,34 +1552,42 @@ struct SessionsPillsSwitch: View {
     /// iPhone.
     private var macBody: some View {
         let inner = SessionsMacControl.radius - dp(2)
-        return HStack(spacing: 0) {
-            ForEach([SessionPills.bots, .projects], id: \.self) { view in
-                let here = model.switchShows(view)
-                Button { model.onSwitch(view) } label: {
-                    HStack(spacing: dp(4)) {
-                        if macIcons {
-                            Image(systemName: model.switchSymbol(view)).font(Font.hqSystem(size: HQFont.scaled(11), weight: .medium))
-                        }
-                        Text(model.switchWord(view)).lineLimit(1).fixedSize()
-                    }
-                    .font(SessionsMacControl.font)
-                    .foregroundStyle(here ? Color.hqLabel : Color.hqLabel2)
-                    .padding(.horizontal, macIcons ? dp(8) : dp(8))
-                    .frame(maxHeight: .infinity)
-                    .background {
-                        if here { RoundedRectangle(cornerRadius: inner, style: .continuous).fill(Color.hqLabel.opacity(0.12)) }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(here ? model.switchWord(view) + ": back to the top" : "Show " + model.switchWord(view))
-                .modifier(SwitchSideAccessibility(word: model.switchWord(view), identifier: model.switchIdentifier(view), here: here))
-            }
+        let selectedIndex = model.switchShows(.projects) ? 1 : 0
+        return SegmentedThumbLayout(selectedIndex: selectedIndex) {
+            RoundedRectangle(cornerRadius: inner, style: .continuous)
+                .fill(Color.hqLabel.opacity(0.12))
+            macSwitchButton(.bots)
+            macSwitchButton(.projects)
         }
+        .animation(HQMotion.swiftUI(Self.switchSpring), value: selectedIndex)
         .padding(dp(2))
         .frame(height: SessionsMacControl.height)
         .background(Color.hqFill3, in: RoundedRectangle(cornerRadius: SessionsMacControl.radius, style: .continuous))
     }
+
+    private func macSwitchButton(_ view: SessionPills) -> some View {
+        let here = model.switchShows(view)
+        return Button { model.onSwitch(view) } label: {
+            HStack(spacing: dp(4)) {
+                if macIcons {
+                    Image(systemName: model.switchSymbol(view)).font(Font.hqSystem(size: HQFont.scaled(11), weight: .medium))
+                }
+                Text(model.switchWord(view)).lineLimit(1).fixedSize()
+            }
+            .font(SessionsMacControl.font)
+            .foregroundStyle(here ? Color.hqLabel : Color.hqLabel2)
+            .padding(.horizontal, dp(8))
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(here ? model.switchWord(view) + ": back to the top" : "Show " + model.switchWord(view))
+        .modifier(SwitchSideAccessibility(word: model.switchWord(view), identifier: model.switchIdentifier(view), here: here))
+    }
+
+    /// Fluid spring for the sliding selection pill: matches the 0.36 s list pager slide with a gentle cushion
+    /// (~0.5 pt overshoot, staying well inside the 2 pt track inset). Always wrapped in `HQMotion.swiftUI(...)`.
+    private static let switchSpring: Animation = .spring(duration: 0.36, bounce: 0.14)
 
     /// Joined Liquid Glass toggle (`[Chats | Projects]`) styled to match the app-wide `SessionPill` chrome on Tiles,
     /// Tasks, and Favorites: clear untinted Liquid Glass track (matching `[All Bots ⌄]` and unselected page pills) with
@@ -1581,7 +1598,11 @@ struct SessionsPillsSwitch: View {
             let glass = !Theme.isDesktop && !flatPicks && !Theme.flatPills
             let dark = colorScheme == .dark
             let paper = Theme.paperPills
+            let quiet = quietPick
             let thumbFill: Color = {
+                // [openclaw-look] chats.png's Active | Archived: the side shown is a quiet raised grey (`--sw-on`), as
+                // the look's own segments (`OCColor.chosenSegment`), never the accent.
+                if quiet { return OCColor.hover }
                 if !Theme.isDesktop && (flatPicks || Theme.flatPills), paper == .soft {
                     return Color(uiColor: HQPalette.iconTile)
                 }
@@ -1593,27 +1614,55 @@ struct SessionsPillsSwitch: View {
                 }
                 return Color.hqTint
             }()
-            let side: CGFloat = Theme.isDesktop ? HQFont.scaled(24) : HQFont.scaled(30)
+            // [openclaw-look] chats.html `.sw`: 34 pt tall with 3 pt round the chosen side.
+            let side: CGFloat = quiet ? HQFont.scaled(28) : Theme.isDesktop ? HQFont.scaled(24) : HQFont.scaled(30)
             let half = side + dp(8)
             // Each side's touch reaches this far past the capsule (into the rail's margin, and the gap before the
             // next control), so it is 44 pt wide as every pill's is.
             let reach = max(0, 44 - half - 2)
             let touch: CGFloat = dp(44)
             let views: [SessionPills] = [.bots, .projects]
-            HStack(spacing: 0) {
-                ForEach(views, id: \.self) { view in
-                    let here = model.switchShows(view)
-                    switchSide(view, here: here, half: half, side: side)
-                        .background {
-                            if here {
-                                thumbBackground(fill: thumbFill)
+            let selectedIndex = model.switchShows(.projects) ? 1 : 0
+            let opaqueThumb = !quiet && paper != .soft
+            Group {
+                if opaqueThumb {
+                    // Single persistent blue pill sliding smoothly across the track, with the selected white ink
+                    // masked to the exact sliding pill so every pixel inside the pill stays crisp white mid-flight.
+                    SegmentedThumbLayout(selectedIndex: selectedIndex) {
+                        thumbBackground(fill: thumbFill)
+                            .zIndex(1)
+                        switchSide(.bots, here: false, half: half, side: side)
+                            .zIndex(0)
+                        switchSide(.projects, here: false, half: half, side: side)
+                            .zIndex(0)
+                    }
+                    .overlay {
+                        HStack(spacing: 0) {
+                            switchSide(.bots, here: true, half: half, side: side)
+                            switchSide(.projects, here: true, half: half, side: side)
+                        }
+                        .mask {
+                            SegmentedThumbLayout(selectedIndex: selectedIndex) {
+                                thumbBackground(fill: .black)
+                                switchSide(.bots, here: false, half: half, side: side).hidden()
+                                switchSide(.projects, here: false, half: half, side: side).hidden()
                             }
                         }
+                    }
+                } else {
+                    SegmentedThumbLayout(selectedIndex: selectedIndex) {
+                        thumbBackground(fill: thumbFill)
+                        switchSide(.bots, here: selectedIndex == 0, half: half, side: side)
+                        switchSide(.projects, here: selectedIndex == 1, half: half, side: side)
+                    }
                 }
             }
-            .padding(dp(2))
+            .animation(HQMotion.swiftUI(Self.switchSpring), value: selectedIndex)
+            .padding(quiet ? dp(3) : dp(2))   // scale-ok: chats.html .sw padding
             .background {
-                if Theme.isDesktop {
+                if quiet {
+                    OCPillCapsule(picked: false)
+                } else if Theme.isDesktop {
                     RoundedRectangle(cornerRadius: DesktopRows.radius, style: .continuous).fill(Color.hqFill3)
                 }
             }
@@ -1640,10 +1689,12 @@ struct SessionsPillsSwitch: View {
                 }
                 .fixedSize()
             }
-            .animation(HQMotion.reduced ? nil : .snappy(duration: 0.2), value: model.pills)
-            .animation(HQMotion.reduced ? nil : .snappy(duration: 0.2), value: model.archiveSwitch && model.status == .done)
         }
     }
+
+    /// [openclaw-look] The OpenClaw Look's Active | Archived (an OpenClaw gateway's switch, in the look): the side
+    /// shown in the theme's ink on a quiet grey, the other in the muted grey (chats.html `.sw`).
+    private var quietPick: Bool { model.ocPills }
 
     /// [chats-switch] A tester, 2026-11-20: the switch's left side is "Chats", told apart from the bots themselves (the
     /// Bots tab, a bot's own sessions), with the Sessions tab's chat bubbles for its glyph; it was "Bots" and the
@@ -1654,7 +1705,9 @@ struct SessionsPillsSwitch: View {
 
     /// [switch-thumb] The side shown: concentric with the track (the Desktop Look's box, else the glass capsule).
     @ViewBuilder private func thumbBackground(fill: Color) -> some View {
-        if Theme.isDesktop {
+        if quietPick {
+            Capsule().fill(fill)   // [openclaw-look] `.sw .on`: a capsule in the capsule
+        } else if Theme.isDesktop {
             RoundedRectangle(cornerRadius: max(2, DesktopRows.radius - 2), style: .continuous).fill(fill)
         } else {
             Capsule().fill(fill)
@@ -1666,20 +1719,58 @@ struct SessionsPillsSwitch: View {
         HStack(spacing: dp(6)) {
             if phoneIcons {
                 Image(systemName: model.switchSymbol(view))
-                    .font(Font.hq(Theme.isDesktop ? .caption : .footnote).weight(.semibold))
-                    .foregroundStyle(here ? Theme.pickedPillInk : Color.hqLabel2)
+                    .font(Font.hq(Theme.isDesktop ? .caption : .footnote, weight: .semibold))
+                    .foregroundStyle(here ? (quietPick ? Color.hqLabel : Theme.pickedPillInk) : Color.hqLabel2)
             }
             Text(model.switchWord(view))
-                .font(Font.hq(Theme.isDesktop ? .footnote : .subheadline).weight(.medium))
-                .foregroundStyle(here ? Theme.pickedPillInk : Color.hqLabel)
+                .font(Font.hq(Theme.isDesktop ? .footnote : .subheadline, weight: quietPick && here ? .semibold : .medium))
+                .foregroundStyle(here ? (quietPick ? Color.hqLabel : Theme.pickedPillInk) : (quietPick ? Color.hqLabel2 : Color.hqLabel))
                 .lineLimit(1)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .fixedSize()
         }
-        .padding(.horizontal, phoneIcons ? dp(10) : dp(12))
+        .padding(.horizontal, quietPick ? dp(13) : phoneIcons ? dp(10) : dp(12))   // scale-ok: chats.html .sw span padding
         .frame(minWidth: half, minHeight: side, maxHeight: side)
     }
 
+}
+
+/// [chats-switch] Places two horizontal segments side by side and a single persistent thumb view aligned to the
+/// selected segment. Changing `selectedIndex` smoothly animates both the thumb's x-origin and width across the track
+/// without tearing down or crossfading the thumb, preserving spring velocity on rapid toggles.
+private struct SegmentedThumbLayout: Layout {
+    var selectedIndex: Int
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count >= 3 else { return .zero }
+        let first = subviews[1].sizeThatFits(ProposedViewSize(width: nil, height: proposal.height))
+        let second = subviews[2].sizeThatFits(ProposedViewSize(width: nil, height: proposal.height))
+        return CGSize(width: first.width + second.width, height: max(first.height, second.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count >= 3 else { return }
+        let first = subviews[1].sizeThatFits(ProposedViewSize(width: nil, height: bounds.height))
+        let second = subviews[2].sizeThatFits(ProposedViewSize(width: nil, height: bounds.height))
+        let height = bounds.height
+        let thumbX = selectedIndex == 0 ? bounds.minX : bounds.minX + first.width
+        let thumbWidth = selectedIndex == 0 ? first.width : second.width
+        subviews[0].place(
+            at: CGPoint(x: thumbX, y: bounds.minY),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: thumbWidth, height: height)
+        )
+        subviews[1].place(
+            at: CGPoint(x: bounds.minX, y: bounds.minY),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: first.width, height: height)
+        )
+        subviews[2].place(
+            at: CGPoint(x: bounds.minX + first.width, y: bounds.minY),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: second.width, height: height)
+        )
+    }
 }
 
 /// [projects-tidy] The scope menu's name, never narrower than `least` (or than itself, when shorter): "All Projects"
@@ -1714,5 +1805,17 @@ private struct SwitchSideAccessibility: ViewModifier {
             .accessibilityAddTraits(here ? .isSelected : [])
             .accessibilityHint(here ? "Back to the top of " + word : "")
             .accessibilityIdentifier(identifier)
+    }
+}
+
+/// [openclaw-look] chats.html's iPhone `.sw`, `.pill` and `.tp`: a capsule of the page's faint white (`--glass`) in its
+/// 1 pt ring (`--glass-bd`); a picked pill in the accent's wash and ring (`.pill.on`), its words still the label's.
+private struct OCPillCapsule: View {
+    var picked: Bool
+
+    var body: some View {
+        Capsule()
+            .fill(picked ? Color.hqTint.opacity(HQAlpha.border) : OCColor.glass)
+            .overlay(Capsule().strokeBorder(picked ? Color.hqTint.opacity(HQAlpha.borderStrong) : OCColor.glassEdge, lineWidth: 1))
     }
 }

@@ -75,6 +75,17 @@ import UIKit
     /// The chosen segment's pill on the look's segment track.
     static var chosenSegment: Color { Color.hqLabel.opacity(HQAlpha.border) }
     static var pressed: Color { themed(\.cellPressed) }
+    /// [openclaw-look] The mockups' `--glass` (#ffffff0d) and `--glass-bd` (#ffffff14): a capsule's fill and its 1 pt
+    /// ring on the page (chats.html `.sw`, `.pill`, `.tp`); black at the same weights on a light page.
+    static let glass = Color(uiColor: UIColor { @Sendable traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.05) : UIColor(white: 0, alpha: 0.04)   // scale-ok: the mockup's --glass
+    })
+    static let glassEdge = Color(uiColor: UIColor { @Sendable traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.08) : UIColor(white: 0, alpha: 0.08)   // scale-ok: the mockup's --glass-bd
+    })
+    /// [openclaw-look] The mockups' `--bg-hover` (#1f2330 on Claw dark): the raised surface a step further from the
+    /// page, cool as the theme's own surfaces (a chosen segment, a group's folder tile).
+    static var hover: Color { themed(\.elevated).mix(with: Color.hqLabel, by: 0.035) }
     /// The accent: the theme's (coral on Claw) in the look, iOS's tint with it off.
     static var accent: Color { Color.hqTint }
     static var accentText: Color { Color.hqTintText }
@@ -133,6 +144,8 @@ struct OCPage<Actions: View, Content: View>: View {
             .frame(maxWidth: .infinity, alignment: wide ? .top : .topLeading)
         }
         .background(OCColor.page.ignoresSafeArea())
+        // [openclaw-look] The page it stands in takes the look's page-coloured bar with round buttons (`OCLookBar`).
+        .background(OCBarMarker().frame(width: 0, height: 0).accessibilityHidden(true))
         .tint(OCColor.accentText)
         .scrollDismissesKeyboard(.interactively)
     }
@@ -155,7 +168,7 @@ struct OCPageHead<Actions: View>: View {
             VStack(alignment: .leading, spacing: dp(4)) {
                 if let title {
                     Text(title)
-                        .font(Font.hq(DeviceWord.isMac ? .title3 : .title2).weight(.semibold))
+                        .font(Font.hq(DeviceWord.isMac ? .title3 : .title2, weight: .semibold))
                         .foregroundStyle(Color.hqLabel)
                         .accessibilityAddTraits(.isHeader)
                 }
@@ -188,7 +201,7 @@ struct OCLabel: View {
         let look = OCLook.on
         HStack(spacing: dp(6)) {
             Text(look ? text.uppercased() : text)
-                .font(Font.hq(look ? .caption2 : .footnote).weight(look ? .semibold : .regular))
+                .font(Font.hq(look ? .caption2 : .footnote, weight: look ? .semibold : .regular))
                 .tracking(look ? 0.9 : 0)
                 .foregroundStyle(Color.hqLabel2)
             if let count {
@@ -387,7 +400,7 @@ struct OCRow<Leading: View, Trailing: View>: View {
             trailing
             if chevron {
                 Image(systemName: "chevron.right")
-                    .font(Font.hq(.footnote).weight(.semibold))
+                    .font(Font.hq(.footnote, weight: .semibold))
                     .foregroundStyle(Color.hqLabel3)
                     .accessibilityHidden(true)
             }
@@ -478,8 +491,11 @@ extension View {
 
 // MARK: - Tabs
 
-/// A page's tabs: an underline strip in the look (it scrolls when the tabs run long); iOS's segments with it off, or
-/// a strip of capsules when there are more than four.
+/// A page's tabs: an underline strip in the look; iOS's segments with it off, or a row of capsules when there are more
+/// than four. Every tab shows without scrolling (owner 2026-12-09: Agent Files' Memory, Activity's Artifacts and
+/// Session Tools' Storage sat off the edge): the row steps down to a smaller size and closer spacing while that is
+/// what it takes to fit (the mockups' phone strips: all seven Agent Files tabs on one line in small type), and only
+/// when the smallest step still runs past the column do the tabs wrap onto a second line. Labels are never cut.
 struct OCTabs<Tab: Hashable>: View {
     var tabs: [Tab]
     var title: (Tab) -> String
@@ -507,6 +523,44 @@ struct OCTabs<Tab: Hashable>: View {
         #endif
     }
 
+    /// How large the row's labels are and how close they stand: the first step whose row fits is drawn.
+    enum Step: CaseIterable {
+        case regular, tight, small, smallest
+
+        var font: Font.TextStyle {
+            switch self {
+            case .regular: .subheadline
+            case .tight: .footnote
+            case .small: .caption
+            case .smallest: .caption2
+            }
+        }
+        /// Between the look's underline tabs.
+        var lookSpacing: CGFloat {
+            switch self {
+            case .regular: 18
+            case .tight: 14
+            case .small: 10
+            case .smallest: 8
+            }
+        }
+        /// Inside a capsule (the look off), each side.
+        var capsulePadding: CGFloat {
+            switch self {
+            case .regular: 14
+            case .tight: 12
+            case .small, .smallest: 10
+            }
+        }
+    }
+
+    /// The steps a row may take: a phone's many tabs start a step smaller; the look off never goes below Caption
+    /// (capsules of 11 pt words read as chips, not tabs), and wraps instead.
+    private func steps(look: Bool) -> [Step] {
+        let all: [Step] = tight ? [.tight, .small, .smallest] : Step.allCases
+        return look ? all : all.filter { $0 != .smallest }
+    }
+
     @ViewBuilder private var bar: some View {
         let look = OCLook.on
         if !look && tabs.count <= 4 {
@@ -514,27 +568,14 @@ struct OCTabs<Tab: Hashable>: View {
             HQSegmentedTabs(tabs: tabs, title: { tab in count?(tab).map { "\(title(tab)) \($0.formatted())" } ?? title(tab) },
                             selection: $selection, identifier: identifier)
         } else {
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: dp(look ? (tight ? 14 : 18) : 6)) {
-                        ForEach(tabs, id: \.self) { tab in
-                            Button {
-                                guard selection != tab else { return }
-                                Haptics.play(.selection)
-                                selection = tab
-                            } label: { label(tab, look: look) }
-                            .buttonStyle(.plain)
-                            .id(tab)
-                            .accessibilityAddTraits(selection == tab ? .isSelected : [])
-                        }
-                    }
-                    .padding(.horizontal, dp(1))
+            let steps = steps(look: look)
+            ViewThatFits(in: .horizontal) {
+                ForEach(steps, id: \.self) { step in row(step, look: look) }
+                // Nothing fits on one line (a large text size): the tabs wrap, at the first step's size.
+                OCFlowLayout(spacing: dp(look ? steps[0].lookSpacing : 6)) {
+                    ForEach(tabs, id: \.self) { tab in button(tab, step: steps[0], look: look) }
                 }
-                .onAppear { proxy.scrollTo(selection, anchor: .center) }
-                .onChange(of: selection) { _, tab in
-                    if HQMotion.reduced { proxy.scrollTo(tab, anchor: .center) }
-                    else { withAnimation(.easeOut(duration: HQMotion.fade)) { proxy.scrollTo(tab, anchor: .center) } }
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .overlay(alignment: .bottom) {
                 if look { Rectangle().fill(OCColor.edge).frame(height: HQShape.hairline).allowsHitTesting(false) }
@@ -544,20 +585,40 @@ struct OCTabs<Tab: Hashable>: View {
         }
     }
 
-    /// Many tabs on a phone: a step smaller, closer together, so more of them show before the strip scrolls.
+    private func row(_ step: Step, look: Bool) -> some View {
+        HStack(spacing: dp(look ? step.lookSpacing : (step == .regular ? 6 : 4))) {
+            ForEach(tabs, id: \.self) { tab in button(tab, step: step, look: look) }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func button(_ tab: Tab, step: Step, look: Bool) -> some View {
+        Button {
+            guard selection != tab else { return }
+            Haptics.play(.selection)
+            selection = tab
+        } label: { label(tab, step: step, look: look) }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selection == tab ? .isSelected : [])
+    }
+
+    /// Many tabs on a phone: a step smaller from the start, so the row does not jump between sizes as it loads.
     private var tight: Bool { !DeviceWord.isMac && tabs.count > 4 }
 
-    @ViewBuilder private func label(_ tab: Tab, look: Bool) -> some View {
+    @ViewBuilder private func label(_ tab: Tab, step: Step, look: Bool) -> some View {
         let chosen = selection == tab
-        let words = HStack(spacing: dp(6)) {
-            Text(title(tab))
-            if let number = count?(tab) {
-                Text(number.formatted()).monospacedDigit().foregroundStyle(chosen && !look ? Color.hqOnTint.opacity(0.8) : Color.hqLabel3)
-            }
+        // As wide as its semibold self whichever tab is chosen: picking one never changes the row's width (nor so
+        // its step).
+        let words = ZStack {
+            words(tab, chosen: true, look: look).hidden()
+            words(tab, chosen: chosen, look: look)
         }
+        .font(Font.hq(step.font))
+        .lineLimit(1)
+        .fixedSize()
         if look {
             words
-                .font(Font.hq(tight ? .footnote : .subheadline).weight(chosen ? .semibold : .regular))
                 .foregroundStyle(chosen ? Color.hqLabel : Color.hqLabel2)
                 .padding(.top, dp(8))
                 .padding(.bottom, dp(10))
@@ -567,15 +628,24 @@ struct OCTabs<Tab: Hashable>: View {
                 .contentShape(Rectangle())
         } else {
             words
-                .font(Font.hq(tight ? .footnote : .subheadline).weight(chosen ? .semibold : .regular))
                 .foregroundStyle(chosen ? Color.hqOnTint : Color.hqLabel)
-                .padding(.horizontal, dp(tight ? 12 : 14))
+                .padding(.horizontal, dp(step.capsulePadding))
                 .frame(minHeight: dp(DeviceWord.isMac ? 26 : 32))
                 .background(chosen ? OCColor.accent : OCColor.inset, in: Capsule())
                 .contentShape(Capsule())
                 .padding(.vertical, DeviceWord.isMac ? 0 : dp(6))   // drawn 32 pt, touched over 44 pt
                 .contentShape(Rectangle())
         }
+    }
+
+    private func words(_ tab: Tab, chosen: Bool, look: Bool) -> some View {
+        HStack(spacing: dp(6)) {
+            Text(title(tab))
+            if let number = count?(tab) {
+                Text(number.formatted()).monospacedDigit().foregroundStyle(chosen && !look ? Color.hqOnTint.opacity(0.8) : Color.hqLabel3)
+            }
+        }
+        .fontWeight(chosen ? .semibold : .regular)
     }
 }
 
@@ -626,7 +696,7 @@ struct OCSeg<Value: Hashable>: View {
                     else { withAnimation(.easeOut(duration: HQMotion.quick)) { selection = option.value } }
                 } label: {
                     Text(option.title)
-                        .font(Font.hq(.footnote).weight(chosen ? .semibold : .regular))
+                        .font(Font.hq(.footnote, weight: chosen ? .semibold : .regular))
                         .foregroundStyle(chosen ? Color.hqLabel : Color.hqLabel2)
                         .lineLimit(1)
                         // Never cut ("Me…" for Medium): a spread track gives each label its own width first.
@@ -686,7 +756,7 @@ struct OCStat: View {
                 .foregroundStyle(Color.hqLabel2)
                 .lineLimit(1)
             Text(value)
-                .font(look ? Font.hqSystem(.title3, design: .monospaced) : Font.hq(.title3).weight(.semibold))
+                .font(look ? Font.hqSystem(.title3, design: .monospaced) : Font.hq(.title3, weight: .semibold))
                 .foregroundStyle(tone == .neutral ? Color.hqLabel : tone.color)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -843,7 +913,7 @@ private struct OCButtonBody<Label: View>: View {
         // A switched-off main action is a grey box with grey words: the accent faded to 40 % read as a smudge.
         let greyed = !enabled && kind == .primary
         label
-            .font(Font.hq(.subheadline).weight(.semibold))
+            .font(Font.hq(.subheadline, weight: .semibold))
             .lineLimit(1)
             .foregroundStyle(greyed ? Color.hqLabel3 : ink(look))
             .padding(.horizontal, iconOnly ? 0 : dp(13))
@@ -976,7 +1046,7 @@ struct OCFieldGroup<Field: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: dp(6)) {
-            Text(label).font(Font.hq(.footnote).weight(.medium)).foregroundStyle(Color.hqLabel)
+            Text(label).font(Font.hq(.footnote, weight: .medium)).foregroundStyle(Color.hqLabel)
             field
             if let hint { OCHint(hint) }
         }
@@ -995,7 +1065,7 @@ struct OCMenuLabel: View {
             if let systemImage { Image(systemName: systemImage).accessibilityHidden(true) }
             Text(text).lineLimit(1)
             Image(systemName: OCLook.on ? "chevron.down" : "chevron.up.chevron.down")
-                .font(Font.hq(.caption2).weight(.semibold)).foregroundStyle(Color.hqLabel3)
+                .font(Font.hq(.caption2, weight: .semibold)).foregroundStyle(Color.hqLabel3)
                 .accessibilityHidden(true)
         }
         .font(Font.hq(.subheadline))
@@ -1102,7 +1172,7 @@ struct OCEmpty<Action: View>: View {
                 Image(systemName: systemImage).font(Font.hq(.title2)).foregroundStyle(Color.hqLabel3).padding(.bottom, dp(4))
                     .accessibilityHidden(true)
             }
-            Text(title).font(Font.hq(.subheadline).weight(.semibold)).foregroundStyle(Color.hqLabel)
+            Text(title).font(Font.hq(.subheadline, weight: .semibold)).foregroundStyle(Color.hqLabel)
             if let message {
                 Text(message).font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1163,7 +1233,7 @@ struct OCFold<Content: View>: View {
             if let systemImage { OCRowIcon(systemName: systemImage, tone: .accent) }
         } trailing: {
             Image(systemName: "chevron.right")
-                .font(Font.hq(.footnote).weight(.semibold))
+                .font(Font.hq(.footnote, weight: .semibold))
                 .foregroundStyle(Color.hqLabel3)
                 .rotationEffect(.degrees(isOpen ? 90 : 0))
                 .accessibilityHidden(true)

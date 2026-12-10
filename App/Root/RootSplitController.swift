@@ -58,7 +58,8 @@ final class RootSplitController: UIViewController {
     /// [mac] Rounded, clipped card holding the list, detail, and inspector panes.
     /// [refine 2026-12-08] Its drop shadow and the host view that carried it are gone: the shadow spilled above the
     /// card's top edge and fell away under the tab row, a dark fringe outside the rim. The card reads by its own
-    /// tone and one hairline (`MacGlassShell.canvasBorderColor`).
+    /// tone and one hairline (`MacGlassShell.canvasBorderColor`), inside the window's see-through lip
+    /// (`MacGlassShell.canvasInset`; owner after 1630: keep the lip).
     let macCanvas = UIView()
     /// [mac-settings-in-window] In-window Settings mode: swaps the sidebar to the Settings nav and `macCanvas` to
     /// the Settings detail stack, keeping the user's chats/tabs/inspector untouched underneath.
@@ -271,6 +272,7 @@ final class RootSplitController: UIViewController {
     #endif
 
     override var childForStatusBarStyle: UIViewController? { tabs }
+    override var childForStatusBarHidden: UIViewController? { tabs }   // a chat can hide it (its chats drawer)
     override var childForHomeIndicatorAutoHidden: UIViewController? { tabs }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .all }
 
@@ -736,10 +738,22 @@ final class RootSplitController: UIViewController {
     }
 
     /// Empties the right pane (the placeholder shows).
+    /// [start-page] On the Mac, with the bots in the sidebar, the Bots place has no list of its own: closing its chat left
+    /// the whole card saying "No Chat Open". A new start page takes the pane instead (closing a start page itself, still
+    /// untouched, does leave the pane empty).
     func closeDetail(animated: Bool) {
         guard !detailIsEmpty else { return }
         settleMoves()
-        let swap = { self.detail.setViewControllers([DetailPlaceholderViewController()], animated: false) }
+        var empty: UIViewController = DetailPlaceholderViewController()
+        #if targetEnvironment(macCatalyst)
+        let closing = detail.viewControllers.first as? ChatViewController
+        if isDouble, tabs.shownTab == .bots, MacSidebar.botsInSidebar, closing?.isUntouchedStartPage != true,
+           let bots = tabs.listStack(.bots), origin == nil || origin === bots, let start = tabs.makeStartPage() {
+            empty = start
+            origin = bots
+        }
+        #endif
+        let swap = { self.detail.setViewControllers([empty], animated: false) }
         if animated, isDouble, detail.viewIfLoaded?.window != nil, !HQMotion.reduced {
             UIView.transition(with: detail.view, duration: HQMotion.quick, options: [.transitionCrossDissolve, .allowUserInteraction]) {
                 UIView.performWithoutAnimation(swap)

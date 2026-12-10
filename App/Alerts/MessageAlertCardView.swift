@@ -50,10 +50,13 @@ nonisolated struct MessageAlertCardGeometry: @unchecked Sendable {
 // MARK: - Layout
 
 nonisolated enum MessageAlertCardLayout {
-    static let side: CGFloat = 16
-    static let padH: CGFloat = 14
-    static let padV: CGFloat = 12
+    // [alerts] The same edge as the approval and travel cards above it, at the Mac idiom's scale too.
+    static var side: CGFloat { PromptLayout.cardSide }
+    static var padH: CGFloat { dp(14) }
+    static var padV: CGFloat { dp(12) }
     static let bodyClampLines = 4
+    /// A folded card's subject: two lines, so it never outweighs the words under it.
+    static let titleClampLines = 2
     /// How far a text action's hit area reaches past its words on each side.
     static let hitPad: CGFloat = 10
 
@@ -81,7 +84,7 @@ nonisolated enum MessageAlertCardLayout {
 
     private static func font(_ style: UIFont.TextStyle, _ category: UIContentSizeCategory,
                              weight: UIFont.Weight = .regular, cap: CGFloat? = nil) -> UIFont {
-        let stepped = HQFont.drawn(weight, bold: HQAccessibility.stepsDrawnWeights)
+        let stepped = HQFont.drawnSans(weight)
         return PromptFonts.font(style, category, weight: stepped, cap: cap)
     }
 
@@ -241,6 +244,7 @@ nonisolated enum MessageAlertCardLayout {
         var wordsCut = false
         var wordsLong = false
         let clamp = card.bodyExpanded ? 0 : bodyClampLines
+        let titleClamp = card.bodyExpanded ? 0 : titleClampLines
         let titleFont = font(.subheadline, category, weight: .semibold)
 
         if !a.body.isEmpty {
@@ -263,8 +267,11 @@ nonisolated enum MessageAlertCardLayout {
             let contentX = x + dp(12)
             let contentW = max(60, innerW - dp(12))
             if !a.title.isEmpty {
-                let (titleLayout, _) = PromptLayout.clamped(PromptLayout.text(a.title, titleFont, ChatPalette.label),
-                                                            width: contentW, maxLines: 2)
+                // [alerts] A long subject keeps to two lines, and More shows all of it.
+                let titleAttr = PromptLayout.text(a.title, titleFont, ChatPalette.label)
+                let (titleLayout, titleCut) = PromptLayout.clamped(titleAttr, width: contentW, maxLines: titleClamp)
+                wordsCut = wordsCut || titleCut
+                wordsLong = wordsLong || (card.bodyExpanded && PromptLayout.clamped(titleAttr, width: contentW, maxLines: titleClampLines).1)
                 texts.append(PromptPlacedText(text: titleLayout,
                                               frame: CGRect(x: contentX, y: y, width: contentW, height: titleLayout.size.height)))
                 spoken.append(a.title)
@@ -283,8 +290,10 @@ nonisolated enum MessageAlertCardLayout {
             // Note-only alert (the bot's words, nothing quoted): plain lines, no rail.
             y += dp(8)
             if !a.title.isEmpty {
-                let (titleLayout, _) = PromptLayout.clamped(PromptLayout.text(a.title, titleFont, ChatPalette.label),
-                                                            width: innerW, maxLines: 2)
+                let titleAttr = PromptLayout.text(a.title, titleFont, ChatPalette.label)
+                let (titleLayout, titleCut) = PromptLayout.clamped(titleAttr, width: innerW, maxLines: titleClamp)
+                wordsCut = wordsCut || titleCut
+                wordsLong = wordsLong || (card.bodyExpanded && PromptLayout.clamped(titleAttr, width: innerW, maxLines: titleClampLines).1)
                 texts.append(PromptPlacedText(text: titleLayout,
                                               frame: CGRect(x: x, y: y, width: innerW, height: titleLayout.size.height)))
                 spoken.append(a.title)
@@ -293,8 +302,8 @@ nonisolated enum MessageAlertCardLayout {
             if !a.note.isEmpty {
                 let noteAttr = bodyAttributed(a.note, category, color: ChatPalette.label)
                 let (noteLayout, cut) = PromptLayout.clamped(noteAttr, width: innerW, maxLines: clamp)
-                wordsCut = cut
-                wordsLong = card.bodyExpanded && PromptLayout.clamped(noteAttr, width: innerW, maxLines: bodyClampLines).1
+                wordsCut = wordsCut || cut
+                wordsLong = wordsLong || (card.bodyExpanded && PromptLayout.clamped(noteAttr, width: innerW, maxLines: bodyClampLines).1)
                 texts.append(PromptPlacedText(text: noteLayout,
                                               frame: CGRect(x: x, y: y, width: innerW, height: noteLayout.size.height)))
                 spoken.append(noteAttr.string)
@@ -326,18 +335,20 @@ nonisolated enum MessageAlertCardLayout {
             let m = ceil(min(20, max(14, statusFont.pointSize * 1.1)))
             let firstH = max(ceil(statusFont.lineHeight), m)
 
-            let retryHint = a.action == .none ? "Not sent" : "Not sent — tap \(a.action.buttonTitle) to try again"
             let statusMeta: (icon: String, style: PromptSymbol.Style, color: UIColor, lead: String) = {
                 switch reply.delivery {
-                case .sent: ("checkmark.circle.fill", .success, ChatPalette.label2, a.action.receiptLead)
+                // [alerts] Sent to the bot, not yet done by it: a plain arrow, never a green check.
+                case .sent: ("arrow.up.circle", .quiet, ChatPalette.label2, a.action.receiptLead)
                 case .sending: ("clock", .quiet, ChatPalette.label2, a.action.sendingLead)
                 case .queued: ("clock", .quiet, ChatPalette.label2, a.action.queuedLead)
-                case .failed: ("exclamationmark.circle", .dim, ChatPalette.red, retryHint)
+                // [alerts] On a live chat a reply kept with an error mark may well have gone (a refused one is
+                // removed), so it reads as the ask cards do, never as a retry.
+                case .failed: ("exclamationmark.circle", .quiet, ChatPalette.label2, "Delivery unconfirmed")
                 }
             }()
 
             let statusAttr = NSMutableAttributedString(attributedString: PromptLayout.text(statusMeta.lead, statusFont, statusMeta.color))
-            if reply.delivery != .failed && !reply.text.isEmpty {
+            if !reply.text.isEmpty {
                 let preview = reply.text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
                 statusAttr.append(PromptLayout.text(" · " + preview, quietFont, ChatPalette.label2))
             }
@@ -353,7 +364,7 @@ nonisolated enum MessageAlertCardLayout {
                 name: statusMeta.icon, style: statusMeta.style
             ))
             y += firstH
-            spoken.append(reply.delivery == .failed ? statusMeta.lead : "\(statusMeta.lead): \(reply.text)")
+            spoken.append(reply.text.isEmpty ? statusMeta.lead : "\(statusMeta.lead): \(reply.text)")
         }
 
         // 6. Action line, words on small soft pills: Reply / Respond / Investigate, Thread, More … Open / Join at the trailing edge.

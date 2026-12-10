@@ -682,7 +682,7 @@ struct BotInfoView: View {
                     // [compact] 80 pt (was 96): the header filled half the sheet (owner 2026-10-17).
                     BotInfoFace(model: model, size: Theme.isDesktop ? 96 : 80)
                     Text(bot.name)
-                        .font(Font.hq(.title2).weight(.semibold))
+                        .font(Font.hq(.title2, weight: .semibold))
                         .foregroundStyle(Color.hqLabel)
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier("bot-info.name")
@@ -818,9 +818,9 @@ struct EditFaceBadge: View {
     var body: some View {
         Image(systemName: "pencil")
             .font(Font.hqSystem(size: height * 0.5, weight: .bold))
-            .foregroundStyle(Color.hqOnTint)   // [paper-ink]
+            .foregroundStyle(Color.hqOnTintFill)   // [paper-ink]
             .frame(width: height, height: height)
-            .background(Circle().fill(Color.hqTint))
+            .background(Circle().fill(Color.hqTintFill))
             .background(Circle().fill(Color.hqGroupedPage).padding(-dp(2)))
             .accessibilityHidden(true)
     }
@@ -1007,7 +1007,7 @@ struct BotInfoStatusLine: View {
                         // A 44 pt target (UX study #169) that doesn't make the line taller when Watch comes and goes.
                         Text("Watch").padding(.vertical, dp(14)).contentShape(Rectangle())
                     }
-                        .font(Font.hq(.footnote).weight(.semibold))
+                        .font(Font.hq(.footnote, weight: .semibold))
                         .buttonStyle(.borderless)
                         .padding(.vertical, -dp(14))
                         .accessibilityIdentifier("bot-info.watch")
@@ -1056,7 +1056,7 @@ struct BotInfoAbout: View {
                 HStack {
                     Spacer(minLength: 0)
                     Button(expanded ? "Less" : "More") { Haptics.play(.selection); expanded.toggle() }
-                        .font(Font.hq(.footnote).weight(.semibold))
+                        .font(Font.hq(.footnote, weight: .semibold))
                         .buttonStyle(.borderless)
                         .frame(minHeight: dp(44))
                         .contentShape(Rectangle())
@@ -1180,7 +1180,8 @@ struct BotInfoConversations: View {
     var body: some View {
         let bot = model.bot
         Section {
-            action("Bot Chat", detail: "Your ongoing chat with \(bot.name)", id: "bot-info.bot-chat") { model.openBotChat() }
+            // Uniform 1-line rows across Conversations: keep contextual notes in VoiceOver instead of mixing 1- and 2-line rows.
+            action("Bot Chat", hint: "Your ongoing chat with \(bot.name)", id: "bot-info.bot-chat") { model.openBotChat() }
             ForEach(model.recent.prefix(3), id: \.id) { session in
                 Button { model.openRecent(session) } label: { recentLabel(session) }
                     .accessibilityIdentifier("bot-info.recent")
@@ -1188,7 +1189,7 @@ struct BotInfoConversations: View {
             // Three is all the sheet reads: with a full three there may be more, which Sessions lists with this bot's
             // chip picked (UX study #191). A hidden bot has no chip, so Sessions would drop the filter: no row.
             if model.recent.count >= 3 && !model.bot.hidden && BotsViewController.sessionsListed {   // [Mac UI check 2026-11-13]
-                action("All Chats with \(bot.name)", detail: BotInfoWords.allChatsSubtitle, id: "bot-info.all-chats") {
+                action("All Chats with \(bot.name)", spokenDetail: BotInfoWords.allChatsSubtitle, id: "bot-info.all-chats") {
                     model.openAllChats()
                 }
             }
@@ -1201,19 +1202,13 @@ struct BotInfoConversations: View {
         } header: { HQSectionLabel { Text("Conversations") } }
     }
 
-    /// [botinfo-chats] An action row: the title in the list's tint (no foregroundStyle, so it matches the read row and
-    /// Duplicate Bot in both looks and dims when disabled), with an optional plain subtitle under it.
-    private func action(_ title: String, detail: String? = nil, id: String, run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            VStack(alignment: .leading, spacing: dp(2)) {
-                Text(title)
-                if let detail {
-                    Text(detail).font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
-                }
-            }
-            .padding(.vertical, detail == nil ? 0 : dp(4))
-        }
-        .accessibilityIdentifier(id)
+    /// [botinfo-chats] A 1-line action row in the list's tint, matching the read row and Duplicate Bot.
+    private func action(_ title: String, hint: String? = nil, spokenDetail: String? = nil, id: String, run: @escaping () -> Void) -> some View {
+        Button(title, action: run)
+            .accessibilityLabel(spokenDetail.map { "\(title), \($0)" } ?? title)
+            .accessibilityHint(hint ?? "")
+            .help(hint ?? spokenDetail ?? "")
+            .accessibilityIdentifier(id)
     }
 
     /// A recent chat: title and time on one line; at accessibility sizes the time goes under the title, since side by

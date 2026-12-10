@@ -332,6 +332,12 @@ extension SessionStripRules {
             guard let screen, let app else { return nil }
             return BotChatsPanel(screen: screen, app: app)
         }
+        #else
+        // Right-edge slide-over drawer listing the bot's main chat and all eligible chats owned by this bot.
+        screen.makeBotChatsDrawer = { [weak screen, weak app] in
+            guard let screen, let app, screen.menus?.isTaskChat != true else { return nil }
+            return PhoneBotChatsDrawer.install(on: screen, app: app)
+        }
         #endif
     }
 
@@ -1203,12 +1209,21 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
             macDesktopFrost.effectView.isHidden = solid
             macDesktopFrost.color = HQPalette.barSurface
             macDesktopFrost.tintAlpha = solid ? 1 : DesktopFrost.barTintAlpha
+            #if targetEnvironment(macCatalyst)
+            // [portal] Under the chat's bar it is the same frosted stage band (`DesktopFrost.portalChatBar`).
+            if ThemeTable.portalDesktop {
+                macDesktopFrost.color = DesktopFrost.portalStage
+                macDesktopFrost.tintAlpha = DesktopFrost.macPortalBarAlpha
+            }
+            #endif
             rule.backgroundColor = Self.ruleColor
             leftRule.backgroundColor = Self.ruleColor
             rightRule.backgroundColor = Self.ruleColor
             return
         }
-        rule.isHidden = !desktop
+        // [openclaw-look] The OpenClaw Look's chat has no line under its top (chat.html: the strip stands on the page
+        // colour, the rows fade out under it), so the Desktop Look's rule stays off there.
+        rule.isHidden = !desktop || screen?.ocLookChat == true
         rule.backgroundColor = Self.ruleColor
         phoneRule.backgroundColor = Self.ruleColor
     }

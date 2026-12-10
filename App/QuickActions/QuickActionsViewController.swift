@@ -1155,15 +1155,24 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
                     },
                     onCheckIn: { [weak self] profile in
                         guard let self, !self.isEditing else { return }
-                        self.liveModel.checkInProactivity(profile: profile) { [weak self] ok, words in
-                            self?.say(ok ? .done(words) : .failed(words))
-                        }
+                        self.checkInProactivity(profile: profile)
                     },
                     onTurnOn: { [weak self] profile in
                         guard let self, !self.isEditing else { return }
-                        self.liveModel.enableProactivity(profile: profile) { [weak self] ok, words in
-                            self?.say(ok ? .done(words) : .failed(words))
+                        self.confirmTurnOnProactivity(profile: profile)
+                    },
+                    onOpenChat: { [weak self] profile in   // [proactivity-080] a row opens the chat at its newest deck
+                        guard let self, !self.isEditing else { return }
+                        QuickActionsRouter.openProactivityChat(profile: profile, from: self)
+                    },
+                    onNotice: { [weak self] said in   // [proactivity-080] "Hidden · Fewer like this", maybe with Undo
+                        guard let self else { return }
+                        if let action = said.action {
+                            self.notice.show(said.words, seconds: ProactiveDeckCards.undoSeconds, action: (action.title, action.run))
+                        } else {
+                            self.notice.show(said.words)
                         }
+                        HQAnnounce.say(said.words)
                     }
                 )
             default:
@@ -1400,7 +1409,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
     private func configureAdd(_ cell: QuickTileCell) {
         cell.contentConfiguration = UIHostingConfiguration {
             VStack(spacing: dp(6)) {
-                Image(systemName: "plus").font(Font.hq(.title3).weight(.semibold)).foregroundStyle(Color.hqTint)
+                Image(systemName: "plus").font(Font.hq(.title3, weight: .semibold)).foregroundStyle(Color.hqTint)
                 Text("Add Action").font(Font.hq(.headline)).foregroundStyle(Color.hqTintText)
             }
             .frame(maxWidth: .infinity, minHeight: HQFont.scaled(104))
@@ -1472,6 +1481,46 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
         if isEditing { return showSetup(editing: id) }
         Haptics.play(.selection)
         QuickActionsRouter.run(tile, from: self, live: liveModel) { [weak self] said in self?.say(said) }
+    }
+
+    // MARK: [proactivity-080] Proactivity from its Live Card
+
+    /// Check In Now: "Check-in started" with Open Chat, so the answer is one tap away.
+    private func checkInProactivity(profile: String) {
+        liveModel.checkInProactivity(profile: profile) { [weak self] ok, words in
+            guard let self else { return }
+            guard ok else { return self.say(.failed(words)) }
+            PagesHaptics.success()
+            self.notice.show(words, action: (ProactivityBeta.openChatTitle, { [weak self] in
+                guard let self else { return }
+                QuickActionsRouter.openProactivityChat(profile: profile, from: self)
+            }))
+            HQAnnounce.say(words)
+        }
+    }
+
+    /// Turn On from the card: first says what it is and what it reads (the same disclosure as Settings and the
+    /// catalog), then "First check-in tomorrow at 8:00 AM." with Check In Now.
+    private func confirmTurnOnProactivity(profile: String) {
+        let name = liveModel.botName(profile)
+        let alert = UIAlertController(title: "Turn On Proactivity for \(name)?",
+                                      message: "\(ProactivityBeta.featureSentence)\n\n\(ProactivityBeta.disclosure)",
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        let turnOn = UIAlertAction(title: "Turn On", style: .default) { [weak self] _ in
+            self?.liveModel.enableProactivity(profile: profile) { [weak self] ok, words in
+                guard let self else { return }
+                guard ok else { return self.say(.failed(words)) }
+                PagesHaptics.success()
+                self.notice.show(words, seconds: 8, action: (ProactivityBeta.checkInNowTitle, { [weak self] in
+                    self?.checkInProactivity(profile: profile)
+                }))
+                HQAnnounce.say(words)
+            }
+        }
+        alert.addAction(turnOn)
+        alert.preferredAction = turnOn
+        present(alert, animated: true)
     }
 
     func say(_ said: QuickActionsRouter.Said) {
@@ -1750,8 +1799,8 @@ final class QuickTileCell: UICollectionViewCell {
         ])
         var sizeConfig = UIButton.Configuration.filled()
         sizeConfig.cornerStyle = .capsule
-        sizeConfig.baseBackgroundColor = HQPalette.tint
-        sizeConfig.baseForegroundColor = HQPalette.onTint
+        sizeConfig.baseBackgroundColor = HQPalette.tintFill
+        sizeConfig.baseForegroundColor = HQPalette.onTintFill
         sizeConfig.contentInsets = .zero
         resize.configuration = sizeConfig
         resize.isHidden = true
@@ -1876,7 +1925,7 @@ private struct FavoriteTopBannerView: View {
                         ProgressView().controlSize(.small)
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Building “\(maker.what)”")
-                                .font(Font.hq(.footnote).weight(.semibold))
+                                .font(Font.hq(.footnote, weight: .semibold))
                                 .foregroundStyle(Color.hqLabel)
                                 .lineLimit(1)
                             Text("\(maker.bot.name) · \(maker.stepWords)")
@@ -1886,7 +1935,7 @@ private struct FavoriteTopBannerView: View {
                         }
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right")
-                            .font(Font.hq(.caption2).weight(.semibold))
+                            .font(Font.hq(.caption2, weight: .semibold))
                             .foregroundStyle(Color.hqLabel3)
                     }
                     .padding(.horizontal, dp(12))
@@ -1906,11 +1955,11 @@ private struct FavoriteTopBannerView: View {
             } else if model.showExplore {
                 HStack(spacing: dp(10)) {
                     Image(systemName: "sparkles")
-                        .font(Font.hq(.subheadline).weight(.semibold))
+                        .font(Font.hq(.subheadline, weight: .semibold))
                         .foregroundStyle(Color.hqTint)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Make Favorites yours")
-                            .font(Font.hq(.footnote).weight(.semibold))
+                            .font(Font.hq(.footnote, weight: .semibold))
                             .foregroundStyle(Color.hqLabel)
                             .lineLimit(1)
                         Text("Live cards, layouts & custom tiles")
@@ -1921,17 +1970,17 @@ private struct FavoriteTopBannerView: View {
                     Spacer(minLength: 4)
                     Button { onExplore() } label: {
                         Text("Explore")
-                            .font(Font.hq(.caption).weight(.semibold))
-                            .foregroundStyle(Color.hqOnTint)
+                            .font(Font.hq(.caption, weight: .semibold))
+                            .foregroundStyle(Color.hqOnTintFill)
                             .padding(.horizontal, dp(10))
                             .padding(.vertical, dp(6))
-                            .background(Capsule().fill(Color.hqTint))
+                            .background(Capsule().fill(Color.hqTintFill))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("favorites.banner.explore")
                     Button { onDismissExplore() } label: {
                         Image(systemName: "xmark")
-                            .font(Font.hq(.caption2).weight(.semibold))
+                            .font(Font.hq(.caption2, weight: .semibold))
                             .foregroundStyle(Color.hqLabel3)
                             .padding(dp(6))
                             .contentShape(Rectangle())

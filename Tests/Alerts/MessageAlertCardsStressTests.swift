@@ -457,17 +457,19 @@ struct MessageAlertCardsStressTests {
             #expect(!DraftCards.isNormalHumanTurn(uMsg))
         }
 
-        // Delivery states: queued -> sending -> sent -> failed, positional on duplicate alert #4 (not #1!)
+        // Delivery states: queued -> sending -> sent -> failed. [alerts] Duplicates #1 and #4 are the same message, so a
+        // reply to either marks both (every card with that id above the reply); the other cards stay open.
         let dupWire = MessageAlertCards.replyMessage(cards[3].1.alert, text: "Ship it!")
         let queuedCards = alertRows(in: [msg], queued: [dupWire])
-        #expect(queuedCards[0].1.reply == nil)
+        #expect(queuedCards[0].1.reply == MessageAlertCards.RowReply(text: "Ship it!", delivery: .queued))
+        #expect(queuedCards[1].1.reply == nil && queuedCards[2].1.reply == nil)
         #expect(queuedCards[3].1.reply == MessageAlertCards.RowReply(text: "Ship it!", delivery: .queued))
 
         var failedReply = ChatMessage(id: "u-fail", role: .user, parts: [.text(dupWire)], timestamp: Date(), rowId: 52)
         failedReply.error = "Offline"
         let failedCards = alertRows(in: [msg, failedReply])
         #expect(failedCards[3].1.reply?.delivery == .failed)
-        #expect(!failedCards[3].1.hasReplied)
+        #expect(failedCards[3].1.hasReplied, "unconfirmed: it may have gone, so the card never sends it again")
 
         // Reach lookback finds alert message when a later user reply arrives
         let spacer = ChatMessage(id: "sp", role: .assistant, parts: [.text("Noted.")], timestamp: Date(), rowId: 53)
@@ -639,6 +641,41 @@ struct MessageAlertCardsStressTests {
             #expect(threadCount == 1)
         }
         view.cancelLoads()
+    }
+
+    @Test func widePaneReconfigureKeepsAlertOverlayAlignedWithCard() throws {
+        let paneWidth: CGFloat = 1100
+        let fit = ReadableColumn.fit(pane: paneWidth)
+        #expect(fit.margin > 0)
+
+        let alert = try #require(MessageAlertCards.parse(toolCall([
+            "app": .string("Slack"), "workspace": .string("Acme"), "from": .string("Dana Reyes"),
+            "where": .string("#launch"), "when": .string("11:03 AM"),
+            "body": .string((1...10).map { "Line \($0): status update for the pilot rollout." }.joined(separator: "\n")),
+            "url": .string("https://example.com/archives/C1/p1"),
+        ])))
+        let collapsedCard = MessageAlertCardRow(alert: alert, rowId: "r-wide", messageId: "m-wide", bodyExpanded: false)
+        let expandedCard = MessageAlertCardRow(alert: alert, rowId: "r-wide", messageId: "m-wide", bodyExpanded: true)
+        let collapsedRow = PromptRows.row(id: "r-wide", messageId: "m-wide", kind: .alert(collapsedCard), scope: "stress")
+        let expandedRow = PromptRows.row(id: "r-wide", messageId: "m-wide", kind: .alert(expandedCard), scope: "stress")
+
+        let collapsedLayout = MessageAlertCardLayout.make(collapsedCard, gap: 6, width: fit.width, category: .large)
+        let expandedLayout = MessageAlertCardLayout.make(expandedCard, gap: 6, width: fit.width, category: .large)
+
+        let cell = ChatPromptCell(style: .default, reuseIdentifier: ChatPromptCell.reuse)
+        cell.frame = CGRect(x: 0, y: 0, width: paneWidth, height: collapsedLayout.height)
+        cell.configure(collapsedRow, layout: collapsedLayout)
+        cell.setNeedsLayout()
+        cell.layoutIfNeeded()
+        #expect(cell.contentView.bounds.origin.x == -fit.margin)
+
+        // Clicking More reconfigures the already-shifted cell; the overlay must keep origin .zero.
+        cell.frame = CGRect(x: 0, y: 0, width: paneWidth, height: expandedLayout.height)
+        cell.configure(expandedRow, layout: expandedLayout)
+        let overlay = try #require(cell.alertViews.view)
+        #expect(overlay.frame.origin == .zero)
+        #expect(overlay.frame.size == cell.contentView.bounds.size)
+        overlay.cancelLoads()
     }
 
     // MARK: - 8. Extreme Layout Geometry (Unicode/RTL/Long Words/AX) & ReDoS Performance

@@ -33,6 +33,19 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     var onWorkingDirectoryChanged: (() -> Void)?
     let session: any ChatSessionModel
 
+    /// [start-page] The Mac's start page (owner 2026-12-09: "loads on a page where a user can just start a task"): a new
+    /// chat not made on the gateway yet, its message box in the middle of the pane under the bot's face and name until
+    /// the first message, then at the foot as in any chat. Set before the view loads.
+    var startPage = false
+    /// [start-page] The bots the face and name change the start page to (nil: no menu).
+    var startBotMenu: (() -> UIMenu?)? { didSet { if isViewLoaded { placeholder.botMenu = startPage ? startBotMenu : nil } } }
+    /// [start-page] The message box's own distance from the view's foot with the keys down (`restingBottomConstraints`).
+    private var composerRest: NSLayoutConstraint?
+    /// [start-page] The message box is in the middle of the pane (the chat is still empty).
+    private(set) var startLifted = false
+    /// [start-page] True until the start page has its first row: the pane still counts as a place to begin, not a chat.
+    var isUntouchedStartPage: Bool { startPage && rows.isEmpty && session.messages.isEmpty }
+
     /// A view drawn left of the name in the title (the bot's head, added at integration). 34 pt.
     var titleAccessoryView: UIView? { didSet { titleView.accessory = titleHidesFace ? nil : titleAccessoryView; sizeTitle(); noteTitleHead() } }
     /// [tasks-first] The bar's title stands without the bot's face (a task's view: the title is the task's list).
@@ -84,7 +97,8 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         #if targetEnvironment(macCatalyst)
         guard let item = navigationItem.rightBarButtonItems?.first(where: { $0.accessibilityIdentifier == "chat.in-app-browser" }) else { return }
         let open = isInAppBrowserOpen?() == true
-        item.tintColor = open ? ChatPalette.tint : nil
+        // [mac-polish-1209] Closed, it keeps the header glyphs' quiet ink (nil put back the bar's full white/black).
+        item.tintColor = open ? ChatPalette.tint : Self.headerInk
         #endif
     }
     /// MENUS: Find in chat, made on first use (App/Chat/Find/ChatFindController.swift).
@@ -114,8 +128,10 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private(set) var drawer: ComposerDrawerController?
     private let jumpButton = JumpButton()
     private lazy var jumpWidth = jumpButton.widthAnchor.constraint(equalToConstant: ChatMetrics.jumpSize)
-    /// [Mac UI check 2026-11-13] V8: the Mac's arrow, from the composer's trailing edge to the box's (`placeMacJump`).
-    private lazy var macJumpTrailing = jumpButton.trailingAnchor.constraint(equalTo: composer.trailingAnchor, constant: -dp(28))
+    /// Horizontal offset of `jumpButton` from `columnGuide.centerXAnchor`: 0 when centred alone, or shifted right of
+    /// a centred floating bubble (`placeJumpButton`).
+    private lazy var jumpCenterX = jumpButton.centerXAnchor.constraint(equalTo: columnGuide.centerXAnchor)
+    private var jumpBottom: NSLayoutConstraint?
     private lazy var statusPillTop = statusPill.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor,
                                                                      constant: ChatMetrics.statusPillTop)
     private lazy var jumpHeight = jumpButton.heightAnchor.constraint(equalToConstant: ChatMetrics.jumpSize)
@@ -266,17 +282,33 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private var topEdgeBottom: NSLayoutConstraint!
     /// [edge-fade-height] 24 in the iOS look on the iPhone (the fade there is the stand-in, at full strength until its
     /// last 26 pt); 30 under the system's edge (Desktop Look, Mac).
-    @MainActor static var topEdgeBelowShownStatus: CGFloat { DeviceWord.isMac || Theme.isDesktop ? dp(30) : 24 }
+    @MainActor static var topEdgeBelowShownStatus: CGFloat { topEdgeBelowShownStatus(hardTop: Theme.isDesktop) }
+    /// [openclaw-look] `hardTop`: the Desktop Look's hard band is drawn (not in the OpenClaw Look's chat, `ocLookChat`).
+    @MainActor static func topEdgeBelowShownStatus(hardTop: Bool) -> CGFloat { DeviceWord.isMac || hardTop ? dp(30) : 24 }
     /// [edge-fade-height] Owner 2026-11-17: "Our fade … from the top of the screen goes down too far" (Grok's is
     /// shorter). With no status showing the element ran on past the empty status row and 10 pt more, 28 pt under the
     /// bar, and the blur frosted the first message well below the pills. It ends at the bar's foot now.
     /// The Desktop Look's hard band keeps its old foot, 10 pt under the (empty) status row.
     /// The Mac keeps it too (its chat bar draws its own band, `updateTopBand`).
-    @MainActor static var topEdgeBelowStatus: CGFloat {
-        // [refine 2026-12-08] The Mac's iOS look ends its edge at the bar's foot as the iPhone does (`macSoftTop`).
-        if Theme.isDesktop { return 10 }
-        return -(ChatMetrics.statusLineHeight + ChatMetrics.statusPillTop) + topEdgeTail
+    @MainActor static var topEdgeBelowStatus: CGFloat { topEdgeBelowStatus(hardTop: Theme.isDesktop) }
+    @MainActor static func topEdgeBelowStatus(hardTop: Bool) -> CGFloat {
+        // [refine 2026-12-08] The Mac's iOS look uses a frosted sheet ending cleanly at the bar's foot (no 10 pt
+        // overhang below the bar).
+        if hardTop { return 10 }
+        let tail: CGFloat = DeviceWord.isMac ? 0 : topEdgeTail
+        return -(ChatMetrics.statusLineHeight + ChatMetrics.statusPillTop) + tail
     }
+    /// The chat is on an OpenClaw gateway.
+    private var isOpenClawChat: Bool { (session as? LiveChatSession)?.client.account.isOpenClaw == true }
+    /// [openclaw-look] Owner's Main chat mockup (chat.html, "Kept from HQ"): "The top of the chat fades softly under
+    /// the bar. No hard band." In the OpenClaw Look the iPhone's chat top is the iOS look's soft edge (`edgeStandIn`
+    /// kept, the system's edge off), not the Desktop Look's frosted band cut off on a hairline; its buttons stand on
+    /// discs (`applyChatLook`). Every other chat in the Desktop Look keeps the hard band; the Mac is untouched.
+    var ocLookChat: Bool { !DeviceWord.isMac && Theme.isDesktop && isOpenClawChat }
+    /// [openclaw-look] How far under the bar's foot the OpenClaw chat's page-coloured top fades out: the soft fade the
+    /// Main chat mockup asks for in place of the Desktop Look's hard band: chat.html's iPhone transcript mask,
+    /// `.tr{-webkit-mask-image:linear-gradient(#0000 0,#000 46px)}`, a 46 pt run from clear to whole.
+    static let ocTopEdgeTail: CGFloat = 46
     /// How far past the bar's foot the fade runs out (the system's ran ~30 pt).
     static let topEdgeTail: CGFloat = MacIdiom.pt(10)
     /// The chat has finished its first appearance (the stand-in's hand-over to the system's edge is due from then on).
@@ -294,6 +326,11 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// A still (non-scrolling) scroll view holding the inverted table. The bar's scroll edge effect needs a
     /// scroll view whose top is the screen's top; the flipped table's own top is the screen's bottom.
     private let edgeHost = UIScrollView()
+    /// [portal] The stage under the message box on the iPhone and iPad (`PortalDockBand`); hidden in every other state.
+    private let portalDock = PortalDockBand()
+    private var portalDockTop: NSLayoutConstraint?
+    /// [portal] Extra visual-bottom inset anchoring short Portal chats to the top of the stage (`PortalTranscript.topAnchorSlack`).
+    private var portalTopSlack: CGFloat = 0
     /// [status-bar-top] Takes the status bar's tap (the flipped table can't) and goes to the oldest message loaded.
     private let topCatcher = StatusBarTopCatcher()
     /// [status-bar-top] A tap's climb to the top: the old end's rows come into the table only as the reader nears them,
@@ -449,6 +486,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private var goalOffersWatch: NSObjectProtocol?
     /// [chat-mark-done] A task a close card names changed (done, kept, gone, read): the rows are built again.
     private var taskCloseWatch: NSObjectProtocol?
+    /// [proactive-deck] The app came to the front again: the deck on screen reads its states once.
+    private var deckFrontWatch: NSObjectProtocol?
+    private var deckWasFrontmost = true
     /// [goals step 3] This chat is that goal's own chat (Change It puts the cursor here).
     var goalChatID: String?
     private var introWatch: NSObjectProtocol?   // [settings] Intro Splash
@@ -507,6 +547,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// "Waiting for your reply").
     private var promptStackTop: NSLayoutConstraint?
     private weak var promptChip: UIView?
+    private var promptChipCenterX: NSLayoutConstraint?
     private var promptGapPending = false
     /// Message id for which the user already sent or dismissed the inline verification-code AutoFill bar.
     private var dismissedCodeMessageId: String?
@@ -564,6 +605,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         if let a11yToken { NotificationCenter.default.removeObserver(a11yToken) }   // [a11y]
         if let goalOffersWatch { NotificationCenter.default.removeObserver(goalOffersWatch) }   // [goals step 3]
         if let taskCloseWatch { NotificationCenter.default.removeObserver(taskCloseWatch) }   // [chat-mark-done]
+        if let deckFrontWatch { NotificationCenter.default.removeObserver(deckFrontWatch) }   // [proactive-deck]
         if let introWatch { NotificationCenter.default.removeObserver(introWatch) }   // [settings]
         if let composerStyleWatch { NotificationCenter.default.removeObserver(composerStyleWatch) }   // [compact-composer]
         filesWatch.forEach { NotificationCenter.default.removeObserver($0) }   // [settings]
@@ -959,6 +1001,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         backdrop.frame = view.bounds
         backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.insertSubview(backdrop, at: 0)
+        PortalGrainView.install(.stage, in: view, above: backdrop)   // [portal] the desktop stage's grain, under the messages
         if !DeviceWord.isMac {
             // [status-bar-top] Under everything (the backdrop covers it, so it never takes a touch), along the top.
             topCatcher.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: 1)
@@ -1088,6 +1131,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         }
         placeholder.isHidden = true
         placeholder.onRetry = { [weak self] in self?.retryOpen() }
+        if startPage { placeholder.botMenu = startBotMenu }   // [start-page]
         // [talk] the intro's capsules (§5.6); Talk with the composer's light tap
         placeholder.onTalk = { [weak self] in Haptics.play(.light); self?.beginTalk() }
         placeholder.onInfo = { [weak self] in self?.voice.talkShowBotInfo() }   // [talk]
@@ -1123,6 +1167,19 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         sendHasAttachments = { [weak self] in self?.attachments?.hasAttachments == true }       // MENUS × [attachments]
         // On iPhone and iPad the composer owns the system scroll edge.
         if !DeviceWord.isMac {
+            // [portal] Under the desktop's card the stage takes that edge's place (`PortalDockBand`), from a fade
+            // above the box to the screen's foot.
+            portalDock.translatesAutoresizingMaskIntoConstraints = false
+            portalDock.isHidden = !ComposerView.portalCard
+            view.insertSubview(portalDock, aboveSubview: edgeHost)
+            let dockTop = portalDock.topAnchor.constraint(equalTo: composer.topAnchor, constant: -(PortalDockBand.fade + PortalDockBand.boxRise))
+            portalDockTop = dockTop
+            NSLayoutConstraint.activate([
+                portalDock.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                portalDock.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                dockTop,
+                portalDock.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            ])
             let composerEdge = UIScrollEdgeElementContainerInteraction()
             composerEdge.scrollView = edgeHost
             composerEdge.edge = .bottom
@@ -1190,8 +1247,22 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             guard let self else { return }
             self.jumpWidth.constant = self.jumpButton.preferredWidth
             self.jumpHeight.constant = self.jumpButton.preferredHeight
-            self.activity.jumpWidthChanged(self.jumpButton.preferredWidth)   // [activity] the capsule may crowd a chip
+            self.placeJumpButton()
             self.view.setNeedsLayout()
+        }
+        jumpButton.onShownChange = { [weak self] _, animated in
+            guard let self else { return }
+            let apply = {
+                if self.placeJumpButton() {
+                    self.view.layoutIfNeeded()
+                    self.activity.shelf.layoutIfNeeded()
+                }
+            }
+            if animated && self.view.window != nil && !HQMotion.reduced {
+                UIView.animate(withDuration: HQMotion.fade, delay: 0, options: [.curveEaseOut, .beginFromCurrentState, .allowUserInteraction], animations: apply)
+            } else {
+                apply()
+            }
         }
         view.addSubview(jumpButton)
         view.addSubview(statusPill)
@@ -1231,6 +1302,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // these swap cleanly to `keyboardLayoutGuide.topAnchor`.
         let followResting = composer.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -ChatMetrics.composerBottomDown)
         followResting.priority = .defaultHigh
+        composerRest = followResting
         restingBottomConstraints = [
             edgeHost.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             followResting,
@@ -1243,6 +1315,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // at a tie a tall shelf + queue card + keyboard let the button's top limit squash the composer and the queue
         // card instead (verify round 1: the field dropped half under the keys while Stop stayed put).
         jumpAboveQueue.priority = UILayoutPriority(UILayoutPriority.defaultHigh.rawValue - 10)
+        jumpBottom = jumpAboveQueue
         for docked in [composer, queueCard, progressCard, approvalCard, memoNotice, composerNotices] as [UIView] {
             docked.setContentCompressionResistancePriority(UILayoutPriority(UILayoutPriority.defaultHigh.rawValue + 10), for: .vertical)
         }
@@ -1277,11 +1350,8 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             composer.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -ChatMetrics.composerBottomDown),
             jumpWidth,
             jumpHeight,
-            // [Mac UI check 2026-11-13] V8, owner ("Put it on the right … remove the background behind it"): on the Mac
-            // the arrow floats just above the message box's top-right corner, its edge on the box's right edge
-            // (`placeMacJump` sets the distance each layout pass); the iPhone keeps the column's trailing margin.
-            DeviceWord.isMac ? macJumpTrailing
-                : jumpButton.trailingAnchor.constraint(equalTo: columnGuide.trailingAnchor, constant: -ChatMetrics.jumpTrailing),
+            // Centred in the readable column when alone; shifts to the right of centred floating bubbles (`placeJumpButton`).
+            jumpCenterX,
             queueGap, queueCollapsed,
             progressGap, progressCollapsed,   // [openclaw-look]
             approvalGap, approvalCollapsed,   // [openclaw-look]
@@ -1314,6 +1384,12 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         let owner = botName.trimmingCharacters(in: .whitespaces)
         titleView.subtitle = titleOverride != nil || owner.isEmpty || owner == shownTitle.trimmingCharacters(in: .whitespaces) ? nil : owner
         if titleOverride == nil, let line = (session as? LiveChatSession)?.headerSubtitle { titleView.subtitle = line }   // [openclaw-from]
+        if let crumb = phoneCrumb() {   // [openclaw-chat] "otto" over "• Main"
+            titleView.title = crumb.bot
+            titleView.subtitle = crumb.chat
+            titleView.subtitleDot = crumb.dotColor
+            titleView.crumbPair = true
+        }
         titleView.onTap = onTitleTap
         syncTitleMenu()
         syncCrumb()   // [openclaw-chat]
@@ -1330,7 +1406,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // UX study #248: muting the bot (here, in Bot Info, on the Bots list) or its mute running out: the title's bell.
         muteWatch = BotMuteCenter.shared.observe { [weak self] in self?.updateTitleMute() }
         updateTitleMute()
-        // [desktoplook] A theme change that moves text (the look, UI Scale, the skin's typeface, High Contrast's reply
+        // [desktoplook] A theme change that moves text (the look, UI Scale, the typeface, High Contrast's reply
         // boxes) lays the chat out again, as a Dynamic Type change does. A skin change is colours only: a redraw.
         themeWatch = NotificationCenter.default.addObserver(forName: Theme.didChange, object: nil, queue: .main) { [weak self] note in
             let layout = (note.userInfo?["layout"] as? Bool) ?? true
@@ -1381,6 +1457,17 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 self.activityRebuildAll()
             }
         }
+        // [proactive-deck] Back in front with the link up: what another device did to the deck (and a Hide made with no
+        // signal) is caught up. With the link down, its return below does it instead.
+        deckFrontWatch = NotificationCenter.default.addObserver(forName: AppVisibility.didChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let front = AppVisibility.shared.isFrontmost
+                defer { self.deckWasFrontmost = front }
+                guard front, !self.deckWasFrontmost, self.wasLinkReady else { return }
+                self.syncProactiveDeckOnScreen()
+            }
+        }
         // [a11y] Bold Text flipped while the chat is open: the drawn text is re-measured with the other weights.
         a11yToken = NotificationCenter.default.addObserver(forName: HQAccessibility.didChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -1397,7 +1484,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
         // [activity] The shelf (subagents, goal, previous tasks) above the queue card and the memo notice. Before the
         // prompts: a tucked prompt's chip sits over the shelf.
-        activity.install(queueCard: queueCard, jumpBottom: jumpAboveQueue, statusAnchor: view.safeAreaLayoutGuide.topAnchor,
+        activity.install(queueCard: queueCard, statusAnchor: view.safeAreaLayoutGuide.topAnchor,
                          shelfBase: voice.notice)
         // [questions] Approvals, questions and password prompts (spec 1x §4).
         if let prompting = session as? ChatPrompting {
@@ -1508,6 +1595,13 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private func emptyIntro() -> ChatPlaceholderView.Intro {
         var intro = voice.talkIntro()
         intro.name = menus?.canName ?? false
+        // [start-page] Only who it is: the box under it is the way to start, and Talk is the box's own button.
+        if startPage, DeviceWord.isMac {
+            intro.start = true
+            intro.talk = false
+            intro.info = false
+            intro.name = false
+        }
         return intro
     }
 
@@ -1542,6 +1636,11 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             }
         }
         roomChrome?.setEmpty(rows.isEmpty)   // [groups] an empty room draws its own centre
+        if startPage {
+            var lifted = false
+            if let mode { switch mode { case .empty, .blank: lifted = true; default: break } }
+            setStartLift(lifted, animated: animated)
+        }
         guard mode != placeholder.mode else { return }
         let wasSkeleton = placeholder.mode == .loading && !placeholder.isHidden
         let fade = animated && view.window != nil && !HQMotion.reduced && UIView.areAnimationsEnabled
@@ -1582,6 +1681,42 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             placeholder.mode = nil
             tableView.alpha = 1
         }
+    }
+
+    /// [start-page] Lifts the message box to the middle of the pane, or lets it down to the foot (the first message).
+    private func setStartLift(_ lifted: Bool, animated: Bool) {
+        guard startPage, DeviceWord.isMac, lifted != startLifted else { return }
+        startLifted = lifted
+        // The first message: the pane is a chat now (the inspector may follow it, the lists mark it).
+        if !lifted {
+            DispatchQueue.main.async {
+                MainTabController.current?.paneSelectionChanged()
+                #if targetEnvironment(macCatalyst)
+                MainTabController.current?.split?.macWorkspaceBar.sync()   // its tab joins the strip
+                #endif
+            }
+        }
+        guard animated, view.window != nil, !HQMotion.reduced, UIView.areAnimationsEnabled else { return placeStartLift() }
+        view.layoutIfNeeded()
+        UIView.animate(withDuration: 0.34, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState, .allowUserInteraction]) {   // motion-ok: the box settles to its place once
+            self.placeStartLift()
+            self.view.layoutIfNeeded()
+        }
+    }
+
+    /// [start-page] The box's foot: a little above the pane's middle while lifted (the intro rests on it), else the
+    /// chat's own gap. A pane too short for both keeps the box at the foot.
+    private func placeStartLift() {
+        guard let composerRest else { return }
+        let room = view.bounds.height
+        // The face, the name and the box read as one group a little above the pane's middle.
+        var down = startLifted && room > 480 ? max(ChatMetrics.composerBottomDown, (room * 0.52).rounded() - dp(84)) : ChatMetrics.composerBottomDown
+        if startLifted, room > 480, PortalComposer.drawsCard(ThemeTable.current.state) {
+            // [portal] The desktop centres its card 15 px above the stage's middle (app/chat/stage.css:61-66).
+            let rise = ChatMetrics.portalPoints(PortalComposer.landingRise - PortalComposer.cardHeight / 2)
+            down = max(ChatMetrics.composerBottomDown, (room / 2).rounded() + rise + composer.boxRise)
+        }
+        if composerRest.constant != -down { composerRest.constant = -down }
     }
 
     /// The queue card's and the memo notice's side constraints (constant = the dock's side inset).
@@ -1808,7 +1943,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// [Mac AAA 2026-11-17] How far the arrow's drawn circle sits inside its 44 pt tap area (the Desktop Look's 36 pt
     /// circle): the arrow's visible gap to the box is the activity pill's.
     var jumpCircleInset: CGFloat {
-        jumpButton.desktop && !jumpButton.approvalMode ? (ChatMetrics.jumpSize - JumpButton.desktopDiameter) / 2 : 0
+        jumpButton.desktop && !jumpButton.mode.isCapsule ? (ChatMetrics.jumpSize - JumpButton.desktopDiameter) / 2 : 0
     }
 
     /// Clip only the scrolling rows. The header, composer and floating controls keep their own backgrounds.
@@ -2007,7 +2142,6 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         #if targetEnvironment(macCatalyst)
         keepHeaderTips()   // [Mac UI check 2026-11-13] V24
         pinBarStyle()      // [Mac AAA 2026-11-17]
-        placeMacJump()     // [Mac UI check 2026-11-13] V8
         if pendingReadingSpot != nil { goToReadingSpot() }   // [tab-memory] held on its row while rows settle
         // [Mac AAA 2026-11-16] The title's room follows the window (`ChatTitleView.maxWidth`): measured before the chat
         // was in a window it kept the phone's width, and a resize never measured it again.
@@ -2032,8 +2166,18 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         if tableView.center != center { tableView.center = center }
         // [m9/ipad] Rows are laid out for the readable column (the pane's width up to 760 pt), centred in the pane.
         let column = ReadableColumn.fit(pane: tableView.bounds.width)
-        if composer.columnMargin != column.margin {
-            composer.columnMargin = column.margin
+        // [start-page] In the middle of the pane the box is a narrower one (at most 680 pt), as a search field is.
+        var boxMargin = startLifted
+            ? max(column.margin, ((tableView.bounds.width - 680) / 2).rounded() - ChatMetrics.composerSideDown) : column.margin
+        if DeviceWord.isMac, PortalComposer.drawsCard(ThemeTable.current.state) {
+            // [portal] The desktop's card: its conversation column (960) inside a 16 pt gutter, and its landing
+            // column (640) on the start page (`PortalComposer.cardWidth`). The box reaches `boxOutset` past the row.
+            let pane = tableView.bounds.width, screen = ChatMetrics.portalScreen
+            let card = PortalComposer.cardWidth(pane: pane * screen, landing: startLifted) / screen
+            boxMargin = max(0, ((pane - card) / 2).rounded() + composer.boxOutset - ChatMetrics.composerSideDown)
+        }
+        if composer.columnMargin != boxMargin {
+            composer.columnMargin = boxMargin
             // The composer and the cards on its edges (the Talk tip, the docks) take the new column in this same pass:
             // they were placed above with the old margin, and nothing laid the screen out again, so after Hide Sidebar
             // the Talk tip stuck out past the composer on both sides (stress test 2026-10-31).
@@ -2069,6 +2213,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         if promptDock != nil { updateJumpButton() }   // [questions] a dock that grew may leave it no room
         voice.layout()   // VOICE: the recorder's circle rides the keyboard
         TalkAwayPill.anchorChanged()   // [talk] the pill rides whatever sits above the composer
+        placeJumpButton()
         // [perf] A hidden placeholder isn't resized: each size change re-runs its stack's fitting pass, and the keyboard
         // moves the dock on every frame of a swipe-down. It takes the current frame as it un-hides.
         if !placeholder.isHidden { updatePlaceholderFrame() }
@@ -2099,6 +2244,12 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             makeTopStrip = nil
             if topAccessory == nil, let strip = make() { setTopAccessory(strip) }
         }
+        #if !targetEnvironment(macCatalyst)
+        if let make = makeBotChatsDrawer {
+            makeBotChatsDrawer = nil
+            botChatsDrawer = make()
+        }
+        #endif
         ChatPerf.mark("chat.viewWillAppear")
         claimLandsNext()   // [notify] a kept screen, shown again for a tapped alert
         applyChatColour()   // [bot-colour] the face may have changed while this chat was covered
@@ -2120,6 +2271,10 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         }
         #endif
         super.viewWillDisappear(animated)
+        TalkAwayPill.setHorizontalOffset(0, animated: false)
+        #if !targetEnvironment(macCatalyst)
+        botChatsDrawer?.dismissImmediately()
+        #endif
         if isMovingFromParent { fadeBottomBarWithTabBar(appearing: false) }
         #if targetEnvironment(macCatalyst)
         keepReadingSpot()   // [tab-memory]
@@ -2193,12 +2348,19 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         if !firstContentLogged { ChatPerf.mark("chat.viewWillLayoutSubviews") }
+        if startPage { placeStartLift() }   // [start-page] the lifted box follows the pane's height
     }
 
     /// [keys-return] Every pop-up the chat opens passes here: one opened over the keys gets them back when it closes.
     override func present(_ controller: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {
         noteKeys(for: controller)
         super.present(controller, animated: animated, completion: completion)
+    }
+
+    /// [proactive-deck] Only the chat being looked at reads the deck's states (`viewDidAppear` does the first read).
+    private func syncProactiveDeckOnScreen() {
+        guard chatAppeared, viewOnScreen, view.window != nil else { return }
+        syncProactiveDeckIfConnected()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -2208,6 +2370,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         #endif
         ChatPerf.mark("chat.viewDidAppear")
         chatAppeared = true
+        if isUntouchedStartPage, DeviceWord.isMac { focusComposer() }   // [start-page] ready for a message as it shows
         syncProactiveDeckIfConnected()   // [proactive-deck] announce card support + sync hidden/started states
         DroppedFilesHandOff.claim(self)   // [spring-drop] files let go on this chat's row in a list
         edgeStandIn.handOver()
@@ -2301,7 +2464,10 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         }
         if unseen > 0 { AppLog.note("chat", "left with \(unseen) new message(s) below the screen") }   // [diagnostics]
         AppLog.trace("chatui", "close \(logTag): \(rows.count) rows, \(unseen) unseen, following=\(following)")
-        cancelQueueEdit()   // [composer] leaving the chat while a queued message is edited is Cancel (spec §15.5)
+        // [composer] Leaving the chat ends a strip: a queued message's edit is Cancel (spec §15.5); any other strip closes
+        // (an ask's card would stay held otherwise) and what you typed in it stays in the field; [drafts] a draft's or
+        // an ask reply's edit keeps its words on the card (`onLeave`).
+        endEditStrip(leaving: true)
         session.stopObserving()
         activity.setAttached(false)      // [activity]
         TileMaker.screenClosed(session)  // [dashboard] a New Tile still being made keeps watching
@@ -2309,6 +2475,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         stopGlide()
         stopStreamGlide()
         stopComposerExpandAnimation(finish: true)
+        #if !targetEnvironment(macCatalyst)
+        botChatsDrawer?.dismissImmediately()
+        #endif
         throttledApply?.invalidate()
         throttledApply = nil
         trimTimer?.invalidate()
@@ -2319,8 +2488,11 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// inside the bar's own layout or constraint pass: a text-size change reaches the title view while
     /// `_UINavigationBarTitleControl` is updating its constraints, and pulling the view out of the bar at that moment
     /// makes UIKit activate a constraint against a view that is no longer in the bar (NSGenericException, the
-    /// Large <-> Extra Large crash). So: nothing happens when the size is unchanged, and a changed size is installed
-    /// on the next turn of the main run loop, once, however many callers asked.
+    /// Large <-> Extra Large crash). This also happens when a modal `UINavigationController` (such as a goal or task
+    /// sheet) or a cold-launch stack enters a window whose Dynamic Type category differs from off-window defaults:
+    /// the bar enters the window and lays out `_UINavigationBarTitleControl` while `viewIfLoaded?.window` is still
+    /// `nil`. So only size synchronously before the title view belongs to any bar or navigation controller; once in
+    /// one, reinstall on the next turn of the main run loop, once, however many callers asked.
     private func sizeTitle() {
         let size = titleView.intrinsicContentSize
         guard titleInBar else {
@@ -2330,11 +2502,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             return
         }
         guard size != installedTitleSize else { return }
-        if viewIfLoaded?.window == nil {
+        if titleView.superview == nil, titleView.window == nil, navigationController == nil {
             installedTitleSize = size
             titleView.frame.size = size
-            takeTitleDown()
-            putTitleInBar()
             return
         }
         guard !titleReinstallQueued else { return }
@@ -2342,6 +2512,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.titleReinstallQueued = false
+            guard self.titleInBar else { return }
             let size = self.titleView.intrinsicContentSize
             guard size != self.installedTitleSize else { return }
             self.installedTitleSize = size
@@ -2413,14 +2584,21 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// [chat-header-flat] The chat header's trailing glyphs. On the Mac they are plain bar glyphs (no capsule: owner
     /// 2026-12-07, "need to not have that weird background … should be more flat"), a size under the bar's own so they
     /// read lighter than the bot's name; they still follow UI Scale. The iPhone keeps `barImage`.
+    /// [mac-polish-1209] `15 * max(1, macChrome)` threw away the Mac idiom's 0.77, so at 100 % the ⋯ and ◨ drew a
+    /// size over the bar's other glyphs (about 23 × 18 px, louder than the bot's name). They take the one chrome glyph
+    /// size (`MacGlyph.bar`, a whole 14 pt at 100 %, following UI Scale) at the medium scale, in both looks.
     static func headerImage(_ name: String) -> UIImage? {
         #if targetEnvironment(macCatalyst)
-        let side = (15 * max(1, ChatTitleView.macChrome)).rounded()
-        return UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: side, weight: .regular))
+        let config = MacGlyph.bar(weight: .regular).applying(UIImage.SymbolConfiguration(scale: .medium))
+        return UIImage(systemName: name, withConfiguration: config)
         #else
         return barImage(name)
         #endif
     }
+    #if targetEnvironment(macCatalyst)
+    /// [mac-polish-1209] The chat header's glyph ink on the Mac, both looks: the theme's secondary label.
+    static var headerInk: UIColor { HQPalette.label2 }
+    #endif
     /// The UI Scale the bar's buttons were made at (`themeWatch` makes them again when it changes).
     private var barButtonsChrome: CGFloat = 1
 
@@ -2442,7 +2620,14 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             #if targetEnvironment(macCatalyst)
             readAloudButtonShown = showsReadAloudButton
             let browserItem = onToggleInAppBrowser != nil ? [makeInAppBrowserButton()] : []
-            navigationItem.rightBarButtonItems = [makeInspectorButton()] + browserItem + items + ocTrailing + (readAloudButtonShown ? [makeReadAloudButton()] : [])
+            let readAloudItem = readAloudButtonShown ? [makeReadAloudButton()] : []
+            let headerItems = [makeInspectorButton()] + browserItem + items + readAloudItem
+            // [mac-polish-1209] The header's own glyphs read in the secondary ink in both looks (the iOS look drew
+            // them in full white, louder than the bot's name; only the Desktop Look's bar tint quietened them). Set
+            // before they join the bar, so the Desktop Look's resize leaves them at `headerImage`'s size. An item
+            // with its own tint (the open Browser's accent) keeps it. Still flat glyphs, no plate.
+            for headerItem in headerItems where headerItem.tintColor == nil { headerItem.tintColor = Self.headerInk }
+            navigationItem.rightBarButtonItems = [headerItems[0]] + browserItem + items + ocTrailing + readAloudItem
             tipHeader()
             #else
             navigationItem.rightBarButtonItems = items + ocTrailing
@@ -2454,6 +2639,201 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             readAloudButtonShown = false
             #endif
         }
+    }
+
+    /// Places `jumpButton` horizontally centred above the composer/dock when nothing occupies the centre space, or
+    /// paired beside the lowest centred bubble that fits on one line — matching its visible height and centring the
+    /// `[ bubble ] + gap + [ jump ]` pair as one combined entity while `jumpButton.isShown` is true (leaving the bubble
+    /// dead-centred when the jump button is hidden). Steps above all bubbles centred if the pair doesn't fit.
+    @discardableResult
+    func placeJumpButton() -> Bool {
+        guard isViewLoaded, let jumpBottom else { return false }
+        let safe = view.bounds.inset(by: view.safeAreaInsets)
+        let column = columnGuide.layoutFrame.width > 1 ? columnGuide.layoutFrame : safe
+        guard column.width > 1 else { return false }
+        let centerX = column.midX
+        let minLeadingX: CGFloat
+        let maxTrailingX: CGFloat
+        if DeviceWord.isMac, let box = composer.macBoxFrame {
+            let boxInView = composer.convert(box, to: view)
+            minLeadingX = boxInView.minX
+            maxTrailingX = boxInView.maxX
+        } else {
+            minLeadingX = column.minX + ChatMetrics.jumpTrailing
+            maxTrailingX = column.maxX - ChatMetrics.jumpTrailing
+        }
+        let memoTop = voice.notice.frame.minY > 0 ? voice.notice.frame.minY : bottomChromeTop
+        let circleInset = jumpCircleInset
+        let jumpW = jumpButton.preferredWidth
+        let jumpH = jumpButton.preferredHeight
+
+        var floorAboveNotice: CGFloat = 0
+        var bubbles: [JumpButtonLayout.Bubble] = []
+
+        if let roomTop = roomChrome?.fullWidthDockTop(in: view), memoTop > 0 {
+            floorAboveNotice = max(floorAboveNotice, max(0, memoTop - roomTop))
+        }
+        if let paused = roomChrome?.pausedCapsuleFrame(in: view), memoTop > 0 {
+            bubbles.append(JumpButtonLayout.Bubble(
+                id: .roomPaused,
+                naturalCenterX: paused.midX,
+                width: paused.width,
+                bottomAboveNotice: max(0, memoTop - paused.maxY),
+                height: paused.height,
+                visualHeight: paused.height,
+                topAboveNotice: max(0, memoTop - paused.minY)
+            ))
+        }
+        if let cont = roomChrome?.continueCapsuleFrame(in: view), memoTop > 0 {
+            bubbles.append(JumpButtonLayout.Bubble(
+                id: .roomContinue,
+                naturalCenterX: cont.midX,
+                width: cont.width,
+                bottomAboveNotice: max(0, memoTop - cont.maxY),
+                height: cont.height,
+                visualHeight: cont.height,
+                topAboveNotice: max(0, memoTop - cont.minY)
+            ))
+        }
+
+        let shelfH = activity.shelfHeightValue
+        let shelfGap = activity.currentShelfGap
+        if activity.shelf.hasActivity, shelfH > 0.5 {
+            if activity.shelf.expanded || activity.shelf.showsCallNotice {
+                floorAboveNotice = max(floorAboveNotice, shelfGap + shelfH)
+            } else {
+                let shelfW = activity.currentShelfWidth
+                let pillW = activity.shelf.collapsedWidth(for: shelfW)
+                let shelfCenterX = activity.shelf.frame.width > 1 ? activity.shelf.frame.midX : centerX
+                let pillVisualH = max(dp(32), shelfH - 2 * ActivityShelfView.pillMargin)
+                let topOffset = shelfGap + shelfH - (DeviceWord.isMac ? ActivityShelfView.pillMargin : 0)
+                bubbles.append(JumpButtonLayout.Bubble(
+                    id: .activityShelf,
+                    naturalCenterX: shelfCenterX,
+                    width: pillW,
+                    bottomAboveNotice: shelfGap,
+                    height: shelfH,
+                    visualHeight: pillVisualH,
+                    topAboveNotice: topOffset
+                ))
+            }
+        }
+
+        if let chip = promptChip, !chip.isHidden, chip.alpha > 0.01 {
+            let chipW: CGFloat
+            let chipH: CGFloat
+            let bottomOffset: CGFloat
+            if chip.frame.width > 1, chip.frame.height > 1 {
+                chipW = chip.frame.width
+                chipH = chip.frame.height
+                bottomOffset = memoTop > 0 ? max(0, memoTop - chip.frame.maxY) : (shelfH > 0.5 ? shelfGap + shelfH + (dp(8) - ActivityShelfView.gap) : dp(8))
+            } else {
+                let fit = chip.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+                chipW = min(dp(256), min(max(0, view.bounds.width - dp(32)), ceil(fit.width)))
+                chipH = max(dp(34), ceil(fit.height))
+                bottomOffset = shelfH > 0.5 ? shelfGap + shelfH + (dp(8) - ActivityShelfView.gap) : dp(8)
+            }
+            bubbles.append(JumpButtonLayout.Bubble(
+                id: .promptChip,
+                naturalCenterX: view.bounds.midX,
+                width: chipW,
+                bottomAboveNotice: bottomOffset,
+                height: chipH,
+                visualHeight: chipH,
+                topAboveNotice: bottomOffset + chipH
+            ))
+        }
+
+        if let strip = voice.readAloudStripFrame, memoTop > 0 {
+            bubbles.append(JumpButtonLayout.Bubble(
+                id: .readAloudStrip,
+                naturalCenterX: strip.midX,
+                width: strip.width,
+                bottomAboveNotice: max(0, memoTop - strip.maxY),
+                height: strip.height,
+                visualHeight: strip.height,
+                topAboveNotice: max(0, memoTop - strip.minY)
+            ))
+        }
+
+        if TalkAwayPill.isShowing, view.window != nil, memoTop > 0 {
+            let pillInWindow = TalkAwayPill.naturalFrameInWindow
+            if !pillInWindow.isNull {
+                let pill = view.convert(pillInWindow, from: nil)
+                if pill.maxX > centerX - jumpW / 2 - dp(8), pill.minX < centerX + jumpW / 2 + dp(8), pill.maxY <= memoTop + 2 {
+                    bubbles.append(JumpButtonLayout.Bubble(
+                        id: .talkAwayPill,
+                        naturalCenterX: pill.midX,
+                        width: pill.width,
+                        bottomAboveNotice: max(0, memoTop - pill.maxY),
+                        height: pill.height,
+                        visualHeight: pill.height,
+                        topAboveNotice: max(0, memoTop - pill.minY)
+                    ))
+                }
+            }
+        }
+
+        if let caption = voice.talkCaptionFrame, memoTop > 0, bubbles.isEmpty {
+            floorAboveNotice = max(floorAboveNotice, max(0, memoTop - caption.minY))
+        }
+
+        let soloGap: CGFloat = DeviceWord.isMac ? ChatMetrics.macFloatGap - circleInset : ChatMetrics.jumpAboveComposer
+        let aboveBubbleGap: CGFloat = DeviceWord.isMac ? ChatMetrics.macFloatGap - circleInset : dp(8)
+        let minBottomMargin: CGFloat = DeviceWord.isMac ? 2 : 4
+
+        let result = JumpButtonLayout.solve(
+            columnCenterX: centerX,
+            minLeadingX: minLeadingX,
+            maxTrailingX: maxTrailingX,
+            jumpWidth: jumpW,
+            jumpHeight: jumpH,
+            defaultCircleInset: circleInset,
+            isCapsule: jumpButton.mode.isCapsule,
+            jumpShown: jumpButton.isShown,
+            soloBottomGap: soloGap,
+            aboveBubbleGap: aboveBubbleGap,
+            minBottomMargin: minBottomMargin,
+            floorAboveNotice: floorAboveNotice,
+            bubbles: bubbles
+        )
+
+        var changed = false
+        if jumpButton.matchedVisualHeight != result.matchedVisualHeight {
+            jumpButton.matchedVisualHeight = result.matchedVisualHeight
+            changed = true
+        }
+        if abs(jumpCenterX.constant - result.centerXOffset) > 0.5 {
+            jumpCenterX.constant = result.centerXOffset
+            changed = true
+        }
+        let bottomConstant = -result.bottomAboveNotice
+        if abs(jumpBottom.constant - bottomConstant) > 0.5 {
+            jumpBottom.constant = bottomConstant
+            changed = true
+        }
+
+        let shelfShift: CGFloat = result.pairedBubbleID == .activityShelf ? result.pairedBubbleShiftX : 0
+        if abs(activity.shelf.pillCenterOffset - shelfShift) > 0.25 {
+            activity.shelf.pillCenterOffset = shelfShift
+            changed = true
+        }
+        let chipShift: CGFloat = result.pairedBubbleID == .promptChip ? result.pairedBubbleShiftX : 0
+        if let promptChipCenterX, abs(promptChipCenterX.constant - chipShift) > 0.25 {
+            promptChipCenterX.constant = chipShift
+            changed = true
+        }
+        let readAloudShift: CGFloat = result.pairedBubbleID == .readAloudStrip ? result.pairedBubbleShiftX : 0
+        voice.setReadAloudCenterOffset(readAloudShift)
+        let pausedShift: CGFloat = result.pairedBubbleID == .roomPaused ? result.pairedBubbleShiftX : 0
+        let continueShift: CGFloat = result.pairedBubbleID == .roomContinue ? result.pairedBubbleShiftX : 0
+        roomChrome?.setCapsuleOffsets(paused: pausedShift, continue: continueShift)
+        let talkPillShift: CGFloat = result.pairedBubbleID == .talkAwayPill ? result.pairedBubbleShiftX : 0
+        if TalkAwayPill.isShowing {
+            TalkAwayPill.setHorizontalOffset(talkPillShift, animated: UIView.inheritedAnimationDuration > 0)
+        }
+
+        return changed
     }
 
     #if targetEnvironment(macCatalyst)
@@ -2476,16 +2856,6 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 return
             }
         }
-    }
-
-    /// [Mac UI check 2026-11-13] V8: the arrow's visible right edge on the message box's right edge (the Desktop Look's
-    /// 36 pt circle sits inside its 44 pt tap area; the glass circle fills it).
-    private func placeMacJump() {
-        guard DeviceWord.isMac else { return }
-        let boxRight = composer.macBoxFrame?.maxX ?? (composer.bounds.width - composer.currentSideInset)
-        let inset = jumpButton.desktop && !jumpButton.approvalMode ? (ChatMetrics.jumpSize - JumpButton.desktopDiameter) / 2 : 0
-        let constant = (boxRight - composer.bounds.width + inset).rounded()
-        if abs(macJumpTrailing.constant - constant) > 0.5 { macJumpTrailing.constant = constant }
     }
 
     /// The bar's trailing buttons, from the edge in (the bar's own private button views).
@@ -2690,7 +3060,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// memo recording):
     /// Task progress keeps to its one line, as drawn on the mockup's three iPhones.
     private var progressHeld: Bool {
-        promptDock != nil || composer.editBanner != nil || composer.recorderContent != nil || approvalCard.hasContent
+        promptDock != nil || composer.editBanner != nil || composer.replyBanner != nil || composer.recorderContent != nil || approvalCard.hasContent
     }
 
     private func syncProgressHeld() {
@@ -2860,7 +3230,16 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // [refine 2026-12-08] On the Mac the status capsule is its own opaque plate, so the edge never runs on past
         // it: it ends at the bar's foot whether a status shows or not.
         let macSoft = DeviceWord.isMac && !Theme.isDesktop
-        let edge = statusPill.text == nil || macSoft ? Self.topEdgeBelowStatus : Self.topEdgeBelowShownStatus
+        let hardTop = Theme.isDesktop && !ocLookChat   // [openclaw-look] the OpenClaw chat keeps the soft fade
+        var edge = statusPill.text == nil || macSoft ? Self.topEdgeBelowStatus(hardTop: hardTop) : Self.topEdgeBelowShownStatus(hardTop: hardTop)
+        // [openclaw-look] The OpenClaw chat's page-coloured top runs out over `ocTopEdgeTail` under the bar's foot
+        // (`ChatEdgeStandIn.pageBarTail`), or under the status capsule while one shows.
+        if ocLookChat {
+            edge += Self.ocTopEdgeTail - (statusPill.text == nil ? Self.topEdgeTail : Self.topEdgeBelowShownStatus(hardTop: false))
+        }
+        #if !targetEnvironment(macCatalyst)
+        edgeStandIn.pageBarTail = ocLookChat ? Self.ocTopEdgeTail : 0
+        #endif
         if let topEdgeBottom, topEdgeBottom.constant != edge { topEdgeBottom.constant = edge }
     }
 
@@ -2872,18 +3251,36 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// 2026-10-18); in the Desktop Look its bar stays clear over them (the look's other bars are frosted, ThemeChrome;
     /// on the Mac the chat's is frosted too, mac-audit #5)
     /// and the jump is a flat round button (the glass circle off the look, same place).
+    #if targetEnvironment(macCatalyst)
+    /// The Desktop Look's chat bar on the Mac: the look's frost, [portal] and in Portal the stage's own fill down to a
+    /// hairline, not the look's lighter band (`DesktopFrost.portalChatBar`).
+    private func macDesktopBar() -> UINavigationBarAppearance {
+        let bar = ThemeChrome.solidBar(frosted: true)
+        if ThemeTable.portalDesktop { DesktopFrost.portalChatBar(bar) }
+        return bar
+    }
+    #endif
+
     private func applyChatLook() {
         let desktop = Theme.isDesktop
         keysGaps.forEach { $0.constant = -ChatMetrics.composerBottomUp }
         jumpButton.applyLook()
         jumpWidth.constant = jumpButton.preferredWidth
         jumpHeight.constant = jumpButton.preferredHeight
-        activity.jumpWidthChanged(jumpButton.preferredWidth)
+        placeJumpButton()
         statusPillTop.constant = ChatMetrics.statusPillTop + macTitleOverhang
         updateTopEdgeReach()
         var clear: UINavigationBarAppearance? = desktop ? ThemeChrome.solidBar() : nil
         #if !targetEnvironment(macCatalyst)
         updateMobileTopEdgeLook()
+        // [openclaw-look] The OpenClaw chat's ‹ and ⋯ on round discs in the bar's ink (chat.html's `.navbtn`), drawn
+        // only while the look is on (`OCLookBar.active`); its bar stays clear over the soft fade.
+        let round = isOpenClawChat
+        if OCLookBar.isRound(navigationItem) != round {
+            OCLookBar.setRound(navigationItem, round)
+            navigationController?.navigationBar.setNeedsLayout()
+        }
+        if let clear, ocLookChat { clear.titleTextAttributes[.foregroundColor] = OCLookBar.ink }
         #endif
         #if targetEnvironment(macCatalyst)
         // [mac-audit #5] Owner 2026-11-02: in the Desktop Look the chat's bar showed the list pane's band (and a
@@ -2892,14 +3289,16 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // after the host's first size change (nothing scrolls it, so nothing brings it back). The chat takes the list
         // pane's own bar instead (the look's frost, no hairline, `ListBarAppearance`), and that edge stays off.
         edgeHost.topEdgeEffect.isHidden = true   // [Mac AAA 2026-11-17] in both looks (see `viewDidLoad`'s still view)
-        // [refine 2026-12-08] The iOS look's see-through top: the iPhone's soft edge, kept for good (no system edge
-        // takes over here). The Desktop Look's frosted bar needs none.
-        edgeStandIn.hard = false
+        // [refine 2026-12-09] Match iOS's hard-line frosted backdrop (`hard = true`, `showsHairline = true`, unmasked
+        // `.systemThinMaterial` `nativeSheet`) so scrolling messages blur cleanly behind the bar with a crisp bottom
+        // edge. The Desktop Look's frosted nav bar needs none.
+        edgeStandIn.hard = true
+        edgeStandIn.showsHairline = true
         edgeStandIn.keeps = true
         edgeStandIn.isHidden = desktop
         view.setNeedsLayout()   // The transcript clip follows the header appearance.
         if desktop {
-            clear = ThemeChrome.solidBar(frosted: true)
+            clear = macDesktopBar()
             // [mac-ui-audit] When the session strip sits directly under the bar in Hermes Look, the strip draws the
             // one horizontal rule at its foot (aligned with the inspector's rule); hide the bar's own rule so two
             // parallel lines don't stack.
@@ -2920,6 +3319,8 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         navigationItem.scrollEdgeAppearance = clear
         navigationItem.compactAppearance = clear
         navigationItem.compactScrollEdgeAppearance = clear
+        updatePortalDockFade()
+        if viewIfLoaded?.window != nil { updateInsets() }
     }
 
     #if !targetEnvironment(macCatalyst)
@@ -2927,13 +3328,19 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// its frosted bar): the hard edge, a frosted band cut off on a straight line, instead of the soft fade. The Native look
     /// keeps the soft fade ([chat-soft-edge]), except when a bot chat's extra-chats strip is active at the top — then
     /// the top banner becomes the same solid translucent sheet so the extra chats live cleanly inside it.
+    /// [openclaw-look] Never in the OpenClaw Look's chat, strip or not: its page-coloured top (`pageBarTail`) runs
+    /// whole down past the strip to the status row and fades out under it, so the chats strip stands on the page as
+    /// the bar does (the frosted `barSurface` band with its hairline was the band chat.html asks to lose).
     private var usesHardTopBanner: Bool {
-        Theme.isDesktop || (topAccessory as? SessionStripController)?.hasBanner == true
+        guard !ocLookChat else { return false }
+        return Theme.isDesktop || (topAccessory as? SessionStripController)?.hasBanner == true
     }
 
     private func updateMobileTopEdgeLook() {
-        let desktop = Theme.isDesktop
+        let desktop = Theme.isDesktop && !ocLookChat
         let hardTop = usesHardTopBanner
+        portalDock.isHidden = !ComposerView.portalCard   // [portal]
+        updateBottomEdge()
         let edgeStyle: UIScrollEdgeEffect.Style = desktop ? .hard : .soft
         if edgeHost.topEdgeEffect.style != edgeStyle { edgeHost.topEdgeEffect.style = edgeStyle }
         edgeStandIn.hard = hardTop
@@ -2985,7 +3392,8 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         #endif
         let under = tableView.contentOffset.y - minOffset - ChatMetrics.composerContentGap > 0.5
         // The Mac field floats over the rows and supplies its own surface.
-        let hide = (following && glideLink == nil) || !under || DeviceWord.isMac
+        // [portal] Nor under the desktop's card, which stands on the stage itself (`portalDock`).
+        let hide = (following && glideLink == nil) || !under || DeviceWord.isMac || ComposerView.portalCard
         guard edgeHost.bottomEdgeEffect.isHidden != hide else { return }
         if Self.traceScroll { print("[Scroll] bottom edge \(hide ? "hidden" : "shown")") }
         if view.window != nil && !HQMotion.reduced && UIView.areAnimationsEnabled {
@@ -3024,11 +3432,16 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         let bottomChromeReady = promptDock.map { $0.bounds.height > 0 } ?? (composer.bounds.height > 0)
         guard view.bounds.height > 0, bottomChromeReady else { return }
         let dockTop = transcriptBottom   // [questions] composer or dock, queue card, prompt chip; VOICE memo notice; [activity] shelf
-        let bottom = max(0, view.bounds.maxY - dockTop) + ChatMetrics.composerContentGap
+        let dockBottom = max(0, view.bounds.maxY - dockTop) + ChatMetrics.composerContentGap
         // [Mac AAA 2026-11-17] The Find bar standing in the empty status line's place (`findGap`) takes that much less.
         let findRoom = findInset > 0 && findGap < 0 ? max(0, findInset + findGap) : findInset
         let top = max(view.safeAreaInsets.top + macTitleOverhang + ChatMetrics.statusLineHeight - dp(4) + ChatMetrics.transcriptTopGap + findRoom,
                       earlierRoom)
+        let viewport = max(0, tableView.bounds.height - dockBottom - top)
+        let slack = PortalTranscript.topAnchorSlack(portal: ThemeTable.portalDesktop, hasLead: lead != nil, hasRows: !rows.isEmpty,
+                                                    contentHeight: tableView.contentSize.height, viewportHeight: viewport)
+        let bottom = dockBottom + slack
+        portalTopSlack = slack
         let old = tableView.contentInset
         // The scroll bar runs the whole height the rows can show in: down behind the composer to the screen's bottom
         // edge (above the home indicator), or to the keys when they're up. Owner 2026-11-01: ended at the composer's
@@ -3502,6 +3915,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             (session as? ChatOlderPaging)?.retryOlder()
             // [attachments] §7.4: failed photos on screen retry too (off-screen ones retry when they scroll back).
             for case let cell as ChatBubbleCell in tableView.visibleCells { cell.retryFailedMedia() }
+            syncProactiveDeckOnScreen()   // [proactive-deck] states and waiting actions, once per return
         }
         wasLinkReady = linkReady
         loadOlderIfNear()
@@ -3594,11 +4008,29 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             modelBadge = nil
         }
         syncCrumb()   // [openclaw-chat]
+        // [openclaw-chat] The iPhone's and iPad's side of the Mac's breadcrumb (the Main chat mock-up, both looks): the
+        // bot's name over the chat's, "otto" over "• Main", or a side chat's own title. The model leaves the bar, as the
+        // mock-up draws it (no model on the iPhone): tapping the title opens the menu whose model card says and changes
+        // it. The Compact bar shows no model chip; the Classic bar's chip shows only while the box is open.
+        var title = shownTitle
+        var projectShown = projectSubtitle
+        var dot: UIColor?
+        if let crumb = phoneCrumb() {
+            title = crumb.bot
+            subtitle = crumb.chat
+            projectShown = nil
+            modelBadge = nil
+            dot = crumb.dotColor
+        }
         titleView.pullRequest = titleOverride == nil ? sessionPR : nil
-        if titleView.title != shownTitle || titleView.subtitle != subtitle || titleView.subtitleProject != projectSubtitle || titleView.subtitleModel != modelBadge {
-            let renamed = titleView.title != shownTitle
-            titleView.title = shownTitle
-            titleView.subtitleProject = projectSubtitle
+        if titleView.title != title || titleView.subtitle != subtitle || titleView.subtitleProject != projectShown
+            || titleView.subtitleModel != modelBadge || titleView.subtitleDot != dot
+            || titleView.crumbPair != (phoneCrumb() != nil) {
+            let renamed = titleView.title != title
+            titleView.title = title
+            titleView.subtitleProject = projectShown
+            titleView.subtitleDot = dot
+            titleView.crumbPair = phoneCrumb() != nil
             titleView.subtitle = subtitle
             titleView.subtitleModel = modelBadge
             sizeTitle()
@@ -3611,19 +4043,30 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// then Main or the side chat's own title, the dot green while a turn runs, and who is in the chat while helpers
     /// work. A Hermes gateway's chat, a group room, a task's page and a title with words or a menu of its own keep the
     /// title as it was (nil), as do the iPhone and iPad.
+    private func openClawCrumb() -> ChatCrumb? {
+        guard let live = session as? LiveChatSession, live.client.account.isOpenClaw, titleOverride == nil, titleMenu == nil,
+              menus?.isTaskChat != true, !(session is ChatRoomSurface) else { return nil }
+        let main = live.isBotChat
+        let bot = live.botName.trimmingCharacters(in: .whitespaces)
+        let chat = main ? ChatCrumb.mainName : shownTitle.trimmingCharacters(in: .whitespaces)
+        guard !bot.isEmpty, !chat.isEmpty, main || bot != chat else { return nil }
+        return ChatCrumb(bot: bot, chat: chat, isMain: main, working: session.isRunning,
+                         helpers: (session as? ChatActivityProviding)?.activity.liveSubagents.count ?? 0)
+    }
+
+    /// [openclaw-chat] The breadcrumb's words for the iPhone's and iPad's two-line title; nil on the Mac (its bar draws
+    /// the breadcrumb itself) and wherever the Mac keeps the title as it was.
+    private func phoneCrumb() -> ChatCrumb? {
+        #if targetEnvironment(macCatalyst)
+        return nil
+        #else
+        return openClawCrumb()
+        #endif
+    }
+
     private func syncCrumb() {
         #if targetEnvironment(macCatalyst)
-        var crumb: ChatCrumb?
-        if let live = session as? LiveChatSession, live.client.account.isOpenClaw, titleOverride == nil, titleMenu == nil,
-           menus?.isTaskChat != true, !(session is ChatRoomSurface) {
-            let main = live.isBotChat
-            let bot = live.botName.trimmingCharacters(in: .whitespaces)
-            let chat = main ? ChatCrumb.mainName : shownTitle.trimmingCharacters(in: .whitespaces)
-            if !bot.isEmpty, !chat.isEmpty, main || bot != chat {
-                crumb = ChatCrumb(bot: bot, chat: chat, isMain: main, working: session.isRunning,
-                                  helpers: (session as? ChatActivityProviding)?.activity.liveSubagents.count ?? 0)
-            }
-        }
+        let crumb = openClawCrumb()
         if let crumb, crumb.helpers > 0, titleView.crumbFace == nil {
             let face = HeadView(side: dp(18))
             face.configure(raw: session.head, profile: session.profile)
@@ -3907,6 +4350,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 arrived = d.inserts
             }
             growth = restore(anchor, carry: glideCarry)
+            if ThemeTable.portalDesktop || portalTopSlack > 0 { updateInsets() }
             landOnReplyIfAsked()   // [notify] a reply's alert: its top, as the rows come
         }
         AppLog.trace("chatui", "apply \(logTag): \(d.inserts.count) inserted, \(d.deletes.count) removed, \(d.changed.count) updated, "
@@ -3928,7 +4372,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         } else if case .bottom = anchor, following, glideLink == nil {
             if pendingLift != nil, beginLift(growth: max(0, growth) + glideCarry) {
                 // The send lift carries the rows above and the new bubble (spec 06 §5.2: no stream glide during it).
-            } else if growth > 0.5 && isLiveForGlide {
+            } else if portalTopSlack == 0, growth > 0.5 && isLiveForGlide {
                 startStreamGlide(carry: glideCarry, growth: growth)
             } else if glideCarry > 0 {
                 startStreamGlide(carry: glideCarry, growth: 0)
@@ -4921,8 +5365,21 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         view.insertSubview(jumpButton, belowSubview: panel)
     }
 
+    private func updatePortalDockFade() {
+        #if !targetEnvironment(macCatalyst)
+        guard !portalDock.isHidden else { return }
+        let wantScrolled = jumpButton.isShown
+        let target = -((wantScrolled ? PortalDockBand.scrolledFade : PortalDockBand.fade) + PortalDockBand.boxRise)
+        if portalDock.scrolled != wantScrolled { portalDock.scrolled = wantScrolled }
+        if portalDockTop?.constant != target { portalDockTop?.constant = target }
+        #endif
+    }
+
     private func updateJumpButton() {
-        defer { voice.talkTipCheck() }   // [talk] the Talk tip steps aside for the jump button
+        defer {
+            voice.talkTipCheck()   // [talk] the Talk tip steps aside for the jump button
+            updatePortalDockFade()
+        }
         if streamLink != nil || lift != nil { jumpButton.setShown(false); return }
         if promptDockCrowdsJump { jumpButton.setShown(false); return }   // [questions]
         if transcriptCovered { jumpButton.setShown(false); return }   // [tasks] the task covers the chat
@@ -5292,10 +5749,16 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     /// [tasks] A card's own message (Ask Hermes to Help): goes out as a typed one would, with `display` in your bubble.
     /// `engage: false` ([tasks] an answer tapped on the task's view): the words go out, and the task's view stays.
-    /// `scrollToBottom: false` ([asks] answering an inline ask above the fold keeps the user's reading position).
-    func sendFromCard(_ text: String, display: String, engage: Bool = true, scrollToBottom shouldScroll: Bool = true) {
-        if composer.viewOnlyReason != nil { return }
-        if let roomChrome, roomChrome.refuses(text) { return }
+    /// `holding:` the tapped card's row ([rich-cards] every card family): a card acted on above the fold stays where
+    /// you are reading; at the newest end the chat follows the reply as a typed send does.
+    /// False when the chat refused the words (a view-only chat, a room with nobody to take them); true once they are
+    /// sent or queued.
+    @discardableResult
+    func sendFromCard(_ text: String, display: String, engage: Bool = true, holding rowId: String? = nil) -> Bool {
+        if composer.viewOnlyReason != nil { return false }
+        if let roomChrome, roomChrome.refuses(text) { return false }
+        let shouldScroll = !Self.cardSendHolds(rowId: rowId, atBottom: isAtBottom)
+        if !shouldScroll, let rowId { holdRowIfNeeded(rowId) }
         leadPinEnded = true   // [tasks] a send: the newest end wins over the task's details
         endLanding()
         if engage { onEngage?(.send) }
@@ -5310,7 +5773,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         let before = session.messages.last?.id
         if composer.sendsToQueue { (session as? ChatSendQueueing)?.queuesNextSend = true }
         if let live = session as? LiveChatSession { live.send(text, display: display) } else { session.send(text) }
-        guard let sent = session.messages.last, sent.id != before, sent.role == .user else { return }
+        guard let sent = session.messages.last, sent.id != before, sent.role == .user else { return true }
         (session as? ChatChangeFlushing)?.flushChanges()
         if flushScheduled {
             syncApply = true
@@ -5322,6 +5785,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             guard let self, self.session.messages.last(where: { $0.id == id })?.isPending == true else { return }
             self.rebuildMessage(id)
         }
+        return true
     }
 
     private func send(_ text: String) {
@@ -5385,7 +5849,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private func takeReplyQuote(into text: String) -> String {
         guard let quote = replyQuote else { return text }
         replyQuote = nil
-        composer.editBanner = nil
+        composer.replyBanner = nil
         return text.isEmpty ? quote : quote + "\n\n" + text
     }
 
@@ -5723,13 +6187,15 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         rebuildMessage(row.messageId)
     }
 
+    /// [rich-cards] A card's send holds the reader's place when it names its row and the chat is not at the newest end.
+    nonisolated static func cardSendHolds(rowId: String?, atBottom: Bool) -> Bool {
+        rowId != nil && !atBottom
+    }
+
     /// [asks] Hold `rowId` steady across a height change when not pinned at the newest end.
     func holdRowIfNeeded(_ rowId: String) {
         if !(following && rows.first?.id == rowId) { holdRowId = rowId }
     }
-
-    /// [asks] Whether the chat is currently scrolled to the newest bottom end.
-    var isScrolledToBottom: Bool { isAtBottom }
 
     /// Rebuilds one message's rows in place (an expansion changed), however deep in history it is.
     func rebuildMessage(_ messageId: String) {
@@ -5977,6 +6443,15 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     #if DEBUG
     /// [desktop-frost] Layout tests: the jump's frame and the visible frames docked over the composer it must not meet.
     var jumpFrameForTests: CGRect { jumpButton.frame }
+    var jumpVisibleFrameForTests: CGRect { jumpButton.convert(jumpButton.visibleShapeFrame, to: view) }
+    func setJumpShownForTests(_ shown: Bool) {
+        loadViewIfNeeded()
+        view.layoutIfNeeded()
+        jumpButton.setShown(shown, animated: false)
+        placeJumpButton()
+        view.layoutIfNeeded()
+        activity.shelf.layoutIfNeeded()
+    }
     var isAtBottomForTests: Bool { isAtBottom }
     var followingForTests: Bool { following }
     var distanceFromBottomForTests: CGFloat { tableView.contentOffset.y - minOffset }
@@ -5989,7 +6464,11 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         if !progressCard.isHidden, progressCard.frame.height > 0 { out["progress"] = progressCard.frame }
         if !approvalCard.isHidden, approvalCard.frame.height > 0 { out["approval"] = approvalCard.frame }
         if !voice.notice.isHidden, voice.notice.frame.height > 0 { out["memo"] = voice.notice.frame }
-        if !activity.shelf.isHidden, activity.shelf.frame.height > 0 { out["shelf"] = activity.shelf.frame }
+        if !activity.shelf.isHidden, activity.shelf.frame.height > 0 {
+            out["shelf"] = activity.shelf.expanded || activity.shelf.showsCallNotice
+                ? activity.shelf.frame
+                : activity.shelf.convert(activity.shelf.summaryHeader.frame, to: view)
+        }
         out["composer"] = composer.frame
         return out
     }
@@ -6045,6 +6524,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         guard isViewLoaded else { return }
         view.setNeedsLayout()
         view.layoutIfNeeded()
+        if placeJumpButton() { view.layoutIfNeeded() }
     }
 
     private func closePromptGap(_ growth: CGFloat) {
@@ -6062,10 +6542,12 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         promptChip = chip
         chip.translatesAutoresizingMaskIntoConstraints = false
         view.insertSubview(chip, belowSubview: noticeToast)
+        let chipCenterX = chip.centerXAnchor.constraint(equalTo: view.centerXAnchor)
+        promptChipCenterX = chipCenterX
         let chipAboveNotice = chip.bottomAnchor.constraint(equalTo: voice.notice.topAnchor, constant: -dp(8))   // VOICE: over the memo notice too
         chipAboveNotice.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            chip.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            chipCenterX,
             chipAboveNotice,
             // [activity] and over the shelf when it shows (an empty shelf's top is 6 pt above the notice's)
             chip.bottomAnchor.constraint(lessThanOrEqualTo: activity.shelf.topAnchor, constant: ActivityShelfView.gap - dp(8)),
@@ -6101,7 +6583,11 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     func roomChromeChanged(animated: Bool) {
         guard isViewLoaded else { return }
         applyState()
-        let changes = { self.view.layoutIfNeeded(); self.updateInsets() }
+        let changes = {
+            self.view.layoutIfNeeded()
+            if self.placeJumpButton() { self.view.layoutIfNeeded() }
+            self.updateInsets()
+        }
         if animated, view.window != nil, !HQMotion.reduced, UIView.areAnimationsEnabled {
             UIView.animate(withDuration: HQMotion.pane, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: changes)
         } else {
@@ -6481,6 +6967,11 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// [session-strip] The bot's other chats under the bar (SessionStrip.swift), offered as the screen is made and
     /// taken when it first appears, unless something else (a task's page) has put its own panel there by then.
     var makeTopStrip: (() -> UIViewController?)?
+    #if !targetEnvironment(macCatalyst)
+    /// Right-edge slide-over drawer showing the bot's chats (`PhoneBotChatsDrawer.swift`).
+    var makeBotChatsDrawer: (() -> PhoneBotChatsDrawer?)?
+    private(set) var botChatsDrawer: PhoneBotChatsDrawer?
+    #endif
     #if targetEnvironment(macCatalyst)
     /// [bot-chat-sessions] The Mac inspector's Chats tab for this chat (every chat of its bot's); nil for a chat with
     /// no bot of its own (a group room).
@@ -6546,7 +7037,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             let wantClear = visibleSessionStripHeight > 0
             let hasClear = navigationItem.standardAppearance?.shadowColor == .clear
             if wantClear != hasClear {
-                let look = ThemeChrome.solidBar(frosted: true)
+                let look = macDesktopBar()
                 if wantClear { look.shadowColor = .clear }
                 navigationItem.standardAppearance = look
                 navigationItem.scrollEdgeAppearance = look
@@ -6817,7 +7308,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     /// [Mac AAA 2026-11-17] Tours: the status capsule's words through its own path (nil: gone).
-    func debugStatus(_ text: String?) { statusPill.set(text) }
+    func debugStatus(_ text: String?) { statusPill.set(text); updateTopEdgeReach() }
 
     /// [Mac AAA 2026-11-17] Tours: the Search Earlier pill in a state, as at the top of what is loaded.
     func debugEarlier(_ state: ChatEarlierPill.State) {
@@ -6983,6 +7474,7 @@ extension ChatViewController: TalkPillAnchoring {
 
     #if !targetEnvironment(macCatalyst)
     fileprivate func timestampPeekShouldBegin(_ pan: UIPanGestureRecognizer) -> Bool {
+        guard botChatsDrawer?.isPresented != true else { return false }
         let v = pan.velocity(in: view)
         // A left drag on an eligible own bubble quotes; elsewhere it reveals the transcript's timestamps.
         guard ReplySwipe.canPeek(velocity: v, claimsReply: false) else { return false }

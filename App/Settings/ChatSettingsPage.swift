@@ -45,6 +45,10 @@ enum ChatSettingsRows {
 enum ChatSettingsPage {
     static let title = "Chat"
 
+    static func showsCameraSection(idiom: UIUserInterfaceIdiom) -> Bool {
+        idiom == .phone
+    }
+
     static func make(model: SettingsRootModel, router: SettingsRouter, actions: SettingsFileActions, reveal: String? = nil) -> UIViewController {
         let page = SettingsPageController(title: title, ChatSettingsPageView(model: model, router: router, actions: actions, reveal: reveal))
         page.view.accessibilityIdentifier = "settings.chat-page"
@@ -96,11 +100,16 @@ struct ChatSections: View {
     /// false in Mac two-column mode (where they live under General › App & Sharing).
     var includeAppStartup = true
 
+    @AppStorage(CameraPreferences.rememberFlashKey) private var rememberFlash = false
+
     private var notes: Bool { DeviceWord.isMac }
 
     var body: some View {
         conversationDisplaySection
         toolbarAndNavigationSection
+        if ChatSettingsPage.showsCameraSection(idiom: UIDevice.current.userInterfaceIdiom) {
+            cameraSection
+        }
         sendingAndNewChatsSection
         startupAndModelsSection
     }
@@ -382,6 +391,18 @@ struct ChatSections: View {
                 .revealRow(ChatSettingsRows.shortcutDefaultBot, revealed)
             }
         } header: { HQSectionLabel { Text("Sending & New Chats") } }
+    }
+
+    private var cameraSection: some View {
+        Section {
+            Toggle(isOn: $rememberFlash) {
+                SettingsRowLabel(title: "Remember Flash Setting", systemImage: "bolt.badge.automatic")
+            }
+            .accessibilityIdentifier("settings.remember-flash")
+        } header: { HQSectionLabel { Text("Camera") } }
+        footer: {
+            Text("When off, the camera always opens with flash on Auto. This setting applies only to this device.")
+        }
     }
 
     // MARK: 4. Startup & Models

@@ -30,6 +30,14 @@ protocol SignInDriving: AnyObject {
     // [openclaw] OpenClaw gateway sign-in (with default stub so Hermes-only test fakes keep compiling).
     func signInWithOpenClaw(address: String, token: String?, password: String?, label: String?, existingKey: Data?) async throws
     func signInWithOpenClaw(address: String, token: String?, bootstrapToken: String?, password: String?, label: String?, existingKey: Data?) async throws
+
+    // [ssh] A Hermes reached through an SSH tunnel (docs/spec/3x-onboarding.md §20), also with defaults.
+    /// This device's SSH key as the line for `~/.ssh/authorized_keys`; nil when it can't be read right now.
+    func sshPublicKey() -> String?
+    /// The identity the computer at that SSH address shows, and whether a saved gateway already trusts it.
+    func sshHostKey(_ target: SSHTarget) async throws -> (key: String, known: Bool)
+    /// Brings the tunnel up (this device's key, or `password` once) and signs in to the Hermes at its end.
+    func signInOverSSH(_ target: SSHTarget, hostKey: String, password: String?, label: String?) async throws
 }
 
 extension SignInDriving {
@@ -45,6 +53,13 @@ extension SignInDriving {
     }
     func signInWithOpenClaw(address: String, token: String?, bootstrapToken: String?, password: String?, label: String?, existingKey: Data?) async throws {
         try await signInWithOpenClaw(address: address, token: token ?? bootstrapToken, password: password, label: label, existingKey: existingKey)
+    }
+    func sshPublicKey() -> String? { nil }
+    func sshHostKey(_ target: SSHTarget) async throws -> (key: String, known: Bool) {
+        throw SignInError("gateway-error", detail: "SSH sign-in is not available.")
+    }
+    func signInOverSSH(_ target: SSHTarget, hostKey: String, password: String?, label: String?) async throws {
+        throw SignInError("gateway-error", detail: "SSH sign-in is not available.")
     }
 }
 
@@ -122,7 +137,7 @@ nonisolated enum SignInCopy {
         "keychain-unavailable": "\(device) couldn’t open your saved sign-in. Try again.",
         "gateway-error": "Couldn’t sign in. Check the Hermes address and try again.",
         "tailscale-off": "Turn on Tailscale to reach your Hermes, then try again.",
-        "gateway-outdated": "\(HostWord.sentence) runs a version of Hermes that’s too old for Hermes HQ. Update Hermes on it, then try again.",
+        "gateway-outdated": "\(HostWord.sentence) runs a version of Hermes that’s too old for HQ. Update Hermes on it, then try again.",
         "host-rejected": "Hermes doesn’t accept connections at this address yet. On the computer running Hermes, set HERMES_DASHBOARD_PUBLIC_URL in ~/.hermes/.env to this exact address, restart the Hermes dashboard, then try again.",
         "nous-unavailable": "This Hermes doesn’t offer Sign in with Nous yet. Sign in with its username and password, or finish the Mac setup: \(DeviceWord.tap) Need help connecting? below.",
         "nous-cancelled": "",
@@ -246,7 +261,7 @@ nonisolated enum SignInCopy {
     enum OwnLogin {
         static let subtitleOnly = "This Hermes uses its own sign-in page. Use the account it was set up with."
         static let subtitleBoth = "This Hermes has its own sign-in page, and a username and password."
-        static let footnote = "You sign in on your own sign-in page, in a secure sheet; Hermes HQ never sees that password. Your session stays in \(DeviceWord.system) Keychain to reconnect."
+        static let footnote = "You sign in on your own sign-in page, in a secure sheet; HQ never sees that password. Your session stays in \(DeviceWord.system) Keychain to reconnect."
         static let messages: [String: String] = [
             "nous-failed": "The sign-in didn’t finish. Try again.",
             "not-owner": "This account isn’t allowed in. Sign in with the one this Hermes was set up for.",
@@ -287,8 +302,8 @@ nonisolated enum SignInCopy {
 
     static func footnote(_ ways: SignInWays?) -> String {
         ways == .nous
-            ? "Nous handles the sign-in in a secure sheet; Hermes HQ never sees your Nous password. Your session stays in \(DeviceWord.system) Keychain to reconnect."
-            : "Hermes HQ keeps your session in \(DeviceWord.system) Keychain to reconnect. Your password is never stored."
+            ? "Nous handles the sign-in in a secure sheet; HQ never sees your Nous password. Your session stays in \(DeviceWord.system) Keychain to reconnect."
+            : "HQ keeps your session in \(DeviceWord.system) Keychain to reconnect. Your password is never stored."
     }
 }
 

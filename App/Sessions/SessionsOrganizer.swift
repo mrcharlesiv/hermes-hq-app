@@ -45,19 +45,80 @@ extension AppModel: SessionsServices {}
     /// Up / Move Down act in the group that row is in; nil is the chat's own row.
     func menuNodes(for session: SessionSummary, row: String? = nil) -> [BotMenuNode] {
         if isOpenClaw {
+            if session.isMainChat {
+                let tiles: [BotMenuNode] = [
+                    .action(Self.readTitle(unread: session.unread), session.unread ? "envelope.open" : "envelope.badge") { [weak self] in
+                        self?.toggleRead(session)
+                    },
+                    .action(MenuWords.share, "square.and.arrow.up") { [weak self] in self?.share(session) },
+                ]
+                let main: [BotMenuNode] = [
+                    .action("Side Chat (/btw)", "bubble.left.and.text.bubble.right") { [weak self] in self?.openOpenClawSideChat(session) },
+                    .action("Compact Session", "arrow.down.right.and.arrow.up.left") { [weak self] in self?.compactOpenClawSession(session) },
+                    .action("Reset Session…", "arrow.counterclockwise") { [weak self] in self?.resetOpenClawSession(session) },
+                    .action(Self.exportTitle, "square.and.arrow.down") { [weak self] in self?.exportJSON(session) },
+                    .action("Copy Chat ID", "doc.on.doc") { [weak self] in self?.copyID(session) },
+                ]
+                return [
+                    BotMenuNode(title: "", kind: .tiles(tiles)),
+                    BotMenuNode(title: "", kind: .inline(main)),
+                ]
+            }
             let tiles: [BotMenuNode] = [
+                .action(Self.pinned(session) ? "Unpin" : "Pin", Self.pinned(session) ? "pin.slash" : "pin") { [weak self] in self?.pin(session) },
                 .action(Self.readTitle(unread: session.unread), session.unread ? "envelope.open" : "envelope.badge") { [weak self] in
                     self?.toggleRead(session)
                 },
                 .action(MenuWords.share, "square.and.arrow.up") { [weak self] in self?.share(session) },
             ]
-            let main: [BotMenuNode] = [
-                .action("Session Tools (Diff, PR, Branches)…", "wrench.and.screwdriver") { [weak self] in self?.openOpenClawSessionTools(session) },
+            var main: [BotMenuNode] = [
                 .action("Rename…", "pencil") { [weak self] in self?.rename(session) },
+                .action("Fork Chat", "arrow.triangle.branch") { [weak self] in self?.forkOpenClawSession(session) },
+            ]
+            if session.isSnoozed() {
+                main.append(.action("Unsnooze", "bell") { [weak self] in self?.snoozeOpenClawSession(session, until: nil) })
+            } else {
+                let presets = OpenClawSnoozePreset.availablePresets().map { item in
+                    BotMenuNode.action(item.preset.title, "moon.zzz") { [weak self] in
+                        self?.snoozeOpenClawSession(session, until: item.wakeAt)
+                    }
+                }
+                if !presets.isEmpty {
+                    main.append(BotMenuNode(title: "Snooze", image: "moon.zzz", kind: .submenu(presets)))
+                }
+            }
+            do {
+                let customGroups = store?.openClawGroups ?? []
+                var groupItems = customGroups.map { group in
+                    BotMenuNode(title: group.name, image: "folder", checked: session.openClawGroupId == group.id, kind: .action({ [weak self] in
+                        self?.moveOpenClawSession(session, toGroup: group.id)
+                    }))
+                }
+                if session.openClawGroupId != nil {
+                    groupItems.append(BotMenuNode(title: "", kind: .inline([
+                        .action("Remove from Group", "folder.badge.minus") { [weak self] in
+                            self?.moveOpenClawSession(session, toGroup: nil)
+                        },
+                    ])))
+                }
+                groupItems.append(BotMenuNode(title: "", kind: .inline([
+                    .action("Manage Groups…", "folder.badge.gearshape") { [weak self] in
+                        self?.openOpenClawGroupsManager()
+                    },
+                ])))
+                main.append(BotMenuNode(title: "Move to Group", image: "folder", kind: .submenu(groupItems)))
+            }
+            main += [
                 .action("Compact Session", "arrow.down.right.and.arrow.up.left") { [weak self] in self?.compactOpenClawSession(session) },
                 .action("Reset Session…", "arrow.counterclockwise") { [weak self] in self?.resetOpenClawSession(session) },
+                .action("Session Tools (Diff, PR, Branches)…", "wrench.and.screwdriver") { [weak self] in self?.openOpenClawSessionTools(session) },
                 .action(Self.exportTitle, "square.and.arrow.down") { [weak self] in self?.exportJSON(session) },
                 .action("Copy Chat ID", "doc.on.doc") { [weak self] in self?.copyID(session) },
+            ]
+            let end: [BotMenuNode] = [
+                .action(archiveWords(session).menu, archiveWords(session).symbol) { [weak self] in
+                    self?.archive(session)
+                },
             ]
             let delete: [BotMenuNode] = [
                 .action("Delete Chat", "trash", destructive: true) { [weak self] in self?.deleteChat(session) },
@@ -65,6 +126,7 @@ extension AppModel: SessionsServices {}
             return [
                 BotMenuNode(title: "", kind: .tiles(tiles)),
                 BotMenuNode(title: "", kind: .inline(main)),
+                BotMenuNode(title: "", kind: .inline(end)),
                 BotMenuNode(title: "", destructive: true, kind: .inline(delete)),
             ]
         }
@@ -228,7 +290,7 @@ extension AppModel: SessionsServices {}
         }
         pin.image = UIImage(systemName: Self.pinned(session) ? "pin.slash.fill" : "pin.fill")
         pin.backgroundColor = .systemOrange
-        var list = isOpenClaw ? [read] : [read, pin]
+        var list = (isOpenClaw && session.isMainChat) ? [read] : [read, pin]
         if let quickPR { list.insert(quickPR, at: 0) }
         let actions = UISwipeActionsConfiguration(actions: list)
         actions.performsFirstActionWithFullSwipe = quickPR == nil
@@ -249,8 +311,8 @@ extension AppModel: SessionsServices {}
         }
         more.image = UIImage(systemName: "ellipsis.circle.fill")
         more.backgroundColor = .systemGray
-        if isOpenClaw {
-            let actions = UISwipeActionsConfiguration(actions: [delete, more])
+        if isOpenClaw && session.isMainChat {
+            let actions = UISwipeActionsConfiguration(actions: [more])
             actions.performsFirstActionWithFullSwipe = false
             return actions
         }
@@ -264,6 +326,78 @@ extension AppModel: SessionsServices {}
         let actions = UISwipeActionsConfiguration(actions: [archive, delete, more])
         actions.performsFirstActionWithFullSwipe = true
         return actions
+    }
+
+    /// OpenClaw native `/btw` Side Chat sheet for this session.
+    private func openOpenClawSideChat(_ session: SessionSummary) {
+        NotificationCenter.default.post(
+            name: .hqOpenClawOpenSideChat,
+            object: nil,
+            userInfo: ["sessionKey": session.id, "title": SessionRowView.title(session)]
+        )
+    }
+
+    /// OpenClaw native `sessions.fork`: clones the session into a new side thread and opens it.
+    private func forkOpenClawSession(_ session: SessionSummary) {
+        guard let store else { return }
+        let hud = slowHUD("Forking…")
+        run("Couldn’t Fork Chat", {
+            defer { hud() }
+            let newKey = try await store.forkOpenClawSession(session)
+            var opened = session
+            opened.id = newKey
+            opened.isMainChat = false
+            opened.unread = false
+            opened.pinned = false
+            opened.archived = false
+            opened.openClawSnoozedUntil = nil
+            opened.color = nil
+            opened.searchSnippet = nil
+            opened.lastActive = Date()
+            self.host?.openChat(opened)
+        })
+    }
+
+    /// OpenClaw native snooze / unsnooze (`sessions.patch({ snoozedUntil })`) with Undo pill.
+    private func snoozeOpenClawSession(_ session: SessionSummary, until wakeDate: Date?) {
+        guard let store else { return }
+        Haptics.play(.selection)
+        guard let wakeDate else {
+            run("Couldn’t Unsnooze Chat", owner: session.owner, { try await store.setSnoozed(session, until: nil) },
+                done: { [weak self] in MenusHUD.show("Unsnoozed", in: self?.surface?.view) })
+            return
+        }
+        let snoozing = Task { try await store.setSnoozed(session, until: wakeDate) }
+        let pill = store.readOnlyGateway ? nil : UndoPill.show(
+            label: "Snoozed “\(SessionRowView.title(session))”",
+            // [openclaw-chats] Snoozed is always a folded line at the foot of the list (Show › Snoozed is gone).
+            wayBack: "Find it in Snoozed at the foot of the list.",
+            showsWayBack: true,
+            in: surface
+        ) { [weak self] in
+            Task { [weak self] in
+                guard (try? await snoozing.value) != nil else { return }
+                self?.run("Couldn’t Unsnooze Chat", owner: session.owner) { try await store.setSnoozed(session, until: nil) }
+            }
+        }
+        Task {
+            do {
+                try await snoozing.value
+            } catch {
+                pill?.dismiss(animated: true)
+                Haptics.play(.error)
+                FailureAlert.present(title: "Couldn’t Snooze Chat", reason: SessionActionText.reason(error, owner: session.owner), detail: SessionActionText.detail(error), from: surface)
+            }
+        }
+    }
+
+    /// OpenClaw custom group assignment (`sessions.patch({ category })`).
+    private func moveOpenClawSession(_ session: SessionSummary, toGroup groupId: String?) {
+        guard let store else { return }
+        Haptics.play(.selection)
+        run("Couldn’t Move Chat", owner: session.owner) {
+            try await store.setOpenClawGroup(session, groupId: groupId)
+        }
     }
 
     /// OpenClaw native `sessions.reset`: clears the session's conversation history while keeping its session key.
@@ -1181,7 +1315,7 @@ struct NewChatSheetView: View {
                     Text(Self.allTitle(projects)).foregroundStyle(Color.hqLabel2)
                     Spacer(minLength: 8)
                     Text("\(projects.count)").foregroundStyle(Color.hqLabel2)
-                    Image(systemName: "chevron.right").font(Font.hq(.footnote).weight(.semibold)).foregroundStyle(Color.hqLabel3)
+                    Image(systemName: "chevron.right").font(Font.hq(.footnote, weight: .semibold)).foregroundStyle(Color.hqLabel3)
                 }
                 .frame(height: HQFont.scaled(44))
                 .contentShape(Rectangle())
@@ -1193,7 +1327,7 @@ struct NewChatSheetView: View {
                 if listed.more, shownFolders.isEmpty { allRow }
                 // With no saved project the row that makes one stands in their place.
                 if !hasProjects { newProjectRow }
-            } header: { HQSectionLabel { Text("In a project ") + Text("(optional)").fontWeight(.regular) } }
+            } header: { HQSectionLabel { Text("In a project ") + Text("(optional)").hqWeight(.regular, portal: Font.hqSystem(size: HQFont.legibleLiteral(DesktopRows.labelSize * HQFont.dynamicRatio(nil)))) } }
             .hqSheetRows()
             if !shownFolders.isEmpty {
                 Section {
@@ -1215,7 +1349,7 @@ struct NewChatSheetView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button { start(bot, nil) } label: {
                 Text("Start Chat")
-                    .font(Font.hq(.body).weight(.semibold))
+                    .font(Font.hq(.body, weight: .semibold))
                     .frame(maxWidth: .infinity)
                     .frame(height: HQFont.scaled(34))
             }
@@ -1251,7 +1385,7 @@ private struct NewChatProjectRow: View {
                 Spacer(minLength: 8)
                 if last {
                     Text("Last Used")
-                        .font(Font.hq(.caption2).weight(.semibold))
+                        .font(Font.hq(.caption2, weight: .semibold))
                         .foregroundStyle(Color.hqTintText)
                         .padding(.horizontal, dp(8)).padding(.vertical, dp(4))
                         .background(Color.hqTint.opacity(0.18), in: RoundedRectangle(cornerRadius: dp(8), style: .continuous))

@@ -34,6 +34,7 @@ enum MacSettingsSection: Hashable, Identifiable {
     case capabilities
     // Accounts & Keys
     case passwords
+    case shopping
     case providers
     case keys
     case billing
@@ -57,6 +58,7 @@ enum MacSettingsSection: Hashable, Identifiable {
         case .config(let id): "config:\(id)"
         case .capabilities: "capabilities"
         case .passwords: "vault"
+        case .shopping: "shopping"
         case .providers: "providers"
         case .keys: "keys"
         case .billing: "billing"
@@ -87,6 +89,7 @@ enum MacSettingsSection: Hashable, Identifiable {
         case "proactivity-beta": self = .proactivity
         case "capabilities": self = .capabilities
         case "vault": self = .passwords
+        case "shopping": self = .shopping
         case "providers": self = .providers
         case "keys": self = .keys
         case "billing": self = .billing
@@ -101,7 +104,7 @@ enum MacSettingsSection: Hashable, Identifiable {
         case .gateway: nil
         case .appearance, .chat, .notifications, .sounds, .deviceAccess, .proactivity: .app
         case .config, .capabilities: .hermes
-        case .passwords, .providers, .keys, .billing: .accounts
+        case .passwords, .shopping, .providers, .keys, .billing: .accounts
         case .more: .channels
         case .backup, .about: .system
         }
@@ -120,6 +123,7 @@ enum MacSettingsSection: Hashable, Identifiable {
             ConfigCatalog.section(id).map { ConfigScreens.displayTitle(for: $0, services: services) } ?? id.capitalized
         case .capabilities: "Capabilities"
         case .passwords: "Passwords"
+        case .shopping: "Shopping & Payments"
         case .providers: "Providers"
         case .keys: "Keys"
         case .billing: "Billing"
@@ -141,6 +145,7 @@ enum MacSettingsSection: Hashable, Identifiable {
         case .config(let id): ConfigCatalog.section(id)?.symbol ?? "gearshape"
         case .capabilities: "square.grid.2x2"
         case .passwords: "person.badge.key"
+        case .shopping: "bag"
         case .providers: "bolt"
         case .keys: "key"
         case .billing: "creditcard"
@@ -172,7 +177,7 @@ enum MacSettingsSection: Hashable, Identifiable {
         case .appearance: .appearance
         case .chat: .chat
         case .gateway, .config, .backup: .gateway
-        case .passwords, .providers, .keys, .billing: .accounts
+        case .passwords, .shopping, .providers, .keys, .billing: .accounts
         case .capabilities, .more: .tools
         case .about: .about
         }
@@ -197,6 +202,7 @@ enum MacSettingsSection: Hashable, Identifiable {
         case "sounds", "sound-picker": return .sounds
         case "device-access": return .deviceAccess
         case "proactivity-beta": return .proactivity
+        case let id where ProactivitySubpage.from(rootID: id) != nil: return .proactivity   // [proactivity-080]
         case "tile-model", "auxiliary-models": return .config("model")
         case "attachment-limit": return .config("chat")
         case "sessions": return .config("workspace")
@@ -204,6 +210,7 @@ enum MacSettingsSection: Hashable, Identifiable {
         case "phone-calls": return .config("voice")
         case "capabilities", "skills", "connectors", "tools", "plugins", ComposioRow.id: return .capabilities
         case "vault": return .passwords
+        case "shopping": return .shopping
         case "providers": return .providers
         case "keys": return .keys
         case "billing": return .billing
@@ -296,7 +303,7 @@ final class MacSettingsNavigationController: UINavigationController {
         appearance.configureWithOpaqueBackground()
         appearance.backgroundColor = solidSurface
         appearance.shadowColor = hairline
-        appearance.titleTextAttributes = [.foregroundColor: HQPalette.label, .font: MacType.pageTitle]
+        appearance.titleTextAttributes = ThemeChrome.titleAttributes(MacType.pageTitle).merging([.foregroundColor: HQPalette.label]) { _, new in new }
 
         navigationBar.scrollEdgeAppearance = appearance
         navigationBar.compactScrollEdgeAppearance = appearance
@@ -311,7 +318,7 @@ final class MacSettingsNavigationController: UINavigationController {
     }
 }
 
-/// Forwards `paneStack` delegate callbacks to `PushedPageTitles.shared` while keeping a consistent circular `✕` close
+/// Forwards `paneStack` delegate callbacks to `PushedPageTitles.shared` while keeping a consistent "Done" close
 /// button in the top-right corner of every root and pushed Settings page inside the modal sheet.
 @MainActor
 private final class MacSettingsPaneDelegate: NSObject, UINavigationControllerDelegate {
@@ -338,14 +345,27 @@ private final class MacSettingsPaneDelegate: NSObject, UINavigationControllerDel
     private func installCloseButton(on page: UIViewController) {
         let existing = page.navigationItem.rightBarButtonItems ?? []
         if existing.contains(where: { $0.accessibilityIdentifier == Self.closeID }) { return }
-        let side = dp(28)
-        let button = UIButton(type: .system).hqPad()
-        button.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: dp(11.5), weight: .semibold)), for: .normal)
-        button.tintColor = HQPalette.label2
-        button.backgroundColor = HQPalette.fill3
-        button.layer.cornerRadius = side / 2
-        button.layer.cornerCurve = .continuous
-        button.clipsToBounds = true
+        // [portal] In Portal Settings closes as every other Mac sheet does there, on the desktop's primary button
+        // (`MacCloseItem.drawsPrimary`), not a word in the accent.
+        if MacCloseItem.drawsPrimary(semibold: true) {
+            let closeAction = onClose
+            let item = MacCloseItem(word: "Done", semibold: true, action: UIAction { _ in closeAction?() })
+            item.accessibilityIdentifier = Self.closeID
+            item.accessibilityLabel = "Close Settings"
+            item.customView?.accessibilityIdentifier = Self.closeID
+            item.customView?.accessibilityLabel = "Close Settings"
+            (item.customView as? UIButton)?.toolTip = "Close Settings (Esc)"
+            page.navigationItem.rightBarButtonItems = [item] + existing
+            return
+        }
+        // [mac-polish-1209] A plain "Done" where a grey ✕ disc stood: Mac sheets close with a word (docs/mac.md,
+        // "Controls drawn the Mac way"). Unconfigured, so the Mac draws bare words, no push-button bezel.
+        // Custom, not system: a system button took the window's dimmed tint and drew the word mid-grey (112 on 13).
+        let button = UIButton(type: .custom).hqPad()
+        button.setTitle("Done", for: .normal)
+        button.titleLabel?.font = MacSidebar.font(MacSidebar.placeSize, weight: .medium)
+        button.setTitleColor(HQPalette.tintText, for: .normal)
+        button.setTitleColor(HQPalette.tintText.withAlphaComponent(0.56), for: .highlighted)
         button.isPointerInteractionEnabled = true
         button.accessibilityIdentifier = Self.closeID
         button.accessibilityLabel = "Close Settings"
@@ -353,13 +373,16 @@ private final class MacSettingsPaneDelegate: NSObject, UINavigationControllerDel
         let closeAction = onClose
         button.addAction(UIAction { _ in closeAction?() }, for: .touchUpInside)
         button.translatesAutoresizingMaskIntoConstraints = false
-        let box = UIView(frame: CGRect(x: 0, y: 0, width: side, height: side))
+        // Whole points, so the word's box lands on whole pixels at 1x.
+        let fit = button.intrinsicContentSize
+        let width = (fit.width + dp(8)).rounded(.up), height = max(dp(28), fit.height).rounded(.up)
+        let box = UIView(frame: CGRect(x: 0, y: 0, width: width, height: height))
         box.addSubview(button)
         NSLayoutConstraint.activate([
-            box.widthAnchor.constraint(equalToConstant: side),
-            box.heightAnchor.constraint(equalToConstant: side),
-            button.widthAnchor.constraint(equalToConstant: side),
-            button.heightAnchor.constraint(equalToConstant: side),
+            box.widthAnchor.constraint(equalToConstant: width),
+            box.heightAnchor.constraint(equalToConstant: height),
+            button.widthAnchor.constraint(equalToConstant: width),
+            button.heightAnchor.constraint(equalToConstant: height),
             button.centerXAnchor.constraint(equalTo: box.centerXAnchor),
             button.centerYAnchor.constraint(equalTo: box.centerYAnchor),
         ])
@@ -419,8 +442,12 @@ final class MacSettingsModalController: UIViewController {
     private var themeToken: NSObjectProtocol?
     private var lastShadowBounds: CGRect = .zero
 
-    static let sidebarSurface = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(rgb: 0x1E1E20) : UIColor(rgb: 0xF3F3F1)
+    /// [portal] In Portal the column is the desktop's window canvas, as its rail is (`ThemeResolver.portalCanvas`,
+    /// measured #0D0D1B / #F2F2F2): the neutral grey below read as another app's panel on the navy sheet.
+    static let sidebarSurface = UIColor { @Sendable traits in
+        let dark = traits.userInterfaceStyle == .dark
+        if ThemeTable.set(generation: traits[ThemeGenerationTrait.self]).isPortalDesktop { return ThemeResolver.portalCanvas(dark: dark).uiColor }
+        return dark ? UIColor(rgb: 0x1E1E20) : UIColor(rgb: 0xF3F3F1)
     }
 
     init(sidebarNav: MacSettingsNavigationController, paneStack: MacSettingsNavigationController, onDismiss: @escaping () -> Void) {
@@ -925,6 +952,10 @@ final class MacSettingsController {
             select(.gateway)
             if let open = SettingsHooks.commandCenter?() { router.push(open()) }
             return true
+        case let id where ProactivitySubpage.from(rootID: id) != nil:
+            // [proactivity-080] Proactivity's page as the pane's root, opening the subpage search found once loaded.
+            select(.proactivity, customRoot: ProactivityBetaPage.make(router: router, open: ProactivitySubpage.from(rootID: id)))
+            return true
         case "licenses":
             select(.about)
             router.push("Open-Source Licenses", LicensesView(router: router))
@@ -958,6 +989,7 @@ final class MacSettingsController {
         case "proactivity-beta": return .proactivity
         case "capabilities": return .capabilities
         case "vault": return .passwords
+        case "shopping": return .shopping
         case "providers": return .providers
         case "keys": return .keys
         case "billing": return .billing
@@ -996,6 +1028,8 @@ final class MacSettingsController {
             return CapabilitiesHubController(services: model.services, settingsPage: true, settingsModel: model, reveal: reveal)
         case .passwords:
             return PasswordsPageController(router: router)
+        case .shopping:
+            return ShoppingPaymentsPageController(router: router)
         case .providers:
             return SettingsPageController(title: "Providers", ProvidersPageView(router: router))
         case .keys:
@@ -1034,10 +1068,10 @@ private struct MacSettingsSidebarView: View {
 
     private static var selectionFill: Color { Color(uiColor: MacSelection.accent) }
     private static var selectionRadius: CGFloat { MacSelection.radius }
+    private static var titleFont: UIFont { HQFont.displayTitle(HQFont.portalDisplayPanel) ?? MacSidebar.font(22, weight: .bold) }
 
     private var isSearching: Bool { !model.query.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    private var headingInk: Color { Color.hqLabel.opacity(scheme == .dark ? 0.68 : 0.62) }
     private var subtitleInk: Color { Color.hqLabel.opacity(scheme == .dark ? 0.72 : 0.66) }
     private var rowMinHeight: CGFloat { max(MacSidebar.openRowHeight, (38 * MacSidebar.chrome).rounded()) }
 
@@ -1045,7 +1079,10 @@ private struct MacSettingsSidebarView: View {
         let _ = Theme.touch()
         VStack(alignment: .leading, spacing: 0) {
             Text("Settings")
-                .font(Font(MacSidebar.font(22, weight: .bold)))
+                // [portal] A panel's heading is a display title on the desktop: Oswald at the 32 px its "Chats" panel
+                // heading measures, tracked -1 px (`HQFont.portalDisplayPanel`; desktop-measurements.txt:39).
+                .font(Font(Self.titleFont))
+                .tracking(ThemeChrome.titleAttributes(Self.titleFont)[.kern] as? CGFloat ?? 0)
                 .foregroundStyle(Color.hqLabel)
                 .padding(.horizontal, MacSidebar.inset + dp(2))
                 .padding(.top, dp(20))
@@ -1118,8 +1155,23 @@ private struct MacSettingsSidebarView: View {
         }
         .padding(.horizontal, dp(12))
         .frame(minHeight: (36 * MacSidebar.chrome).rounded())
-        .background(Color.hqLabel.opacity(scheme == .dark ? 0.10 : 0.065), in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.hqLabel.opacity(scheme == .dark ? 0.16 : 0.12), lineWidth: HQShape.hairline))
+        .background {
+            // [portal] The desktop's search field is a square-cornered input, not a capsule: the field fill inside
+            // its field line on the 3 pt control corner (portal-controls.css:262-266; desktop-05a).
+            if ThemeTable.portalOwnShape {
+                RoundedRectangle(cornerRadius: DesktopRows.controlRadius, style: .continuous).fill(Color(uiColor: HQPalette.searchFill))
+            } else {
+                Capsule().fill(Color.hqLabel.opacity(scheme == .dark ? 0.10 : 0.065))
+            }
+        }
+        .overlay {
+            if ThemeTable.portalOwnShape {
+                RoundedRectangle(cornerRadius: DesktopRows.controlRadius, style: .continuous)
+                    .strokeBorder(Color(uiColor: HQPalette.fieldStroke), lineWidth: HQShape.hairline)
+            } else {
+                Capsule().strokeBorder(Color.hqLabel.opacity(scheme == .dark ? 0.16 : 0.12), lineWidth: HQShape.hairline)
+            }
+        }
     }
 
     // MARK: Gateway Row
@@ -1239,11 +1291,22 @@ private struct MacSettingsSidebarView: View {
         }
         // Accounts & Keys
         if model.configStore != nil, !model.isOpenClaw {
-            sectionGroup(.accounts, items: [.passwords, .providers, .keys, .billing])
+            sectionGroup(.accounts, items: [.passwords, .shopping, .providers, .keys, .billing])
         }
-        // OpenClaw (Mac-only OpenClaw gateway management & setup pages)
+        // OpenClaw (grouped to match iOS Settings categories instead of one flat 26-row wall)
         if model.isOpenClaw, !state.moreRows.isEmpty {
-            sectionGroup(.channels, title: "OpenClaw", items: state.moreRows.map { .more($0.id) })
+            let openClawCore = state.moreRows.filter { SettingsRootView.openClawSettingsGroupTitle(forMoreRowID: $0.id) == "OpenClaw" }
+            let openClawAccount = state.moreRows.filter { SettingsRootView.openClawSettingsGroupTitle(forMoreRowID: $0.id) == "Secrets & Profile" }
+            let openClawWorkspace = state.moreRows.filter { SettingsRootView.openClawSettingsGroupTitle(forMoreRowID: $0.id) == "Extensions & Workspace" }
+            if !openClawCore.isEmpty {
+                sectionGroup(.hermes, title: "OpenClaw", items: openClawCore.map { .more($0.id) })
+            }
+            if !openClawAccount.isEmpty {
+                sectionGroup(.accounts, title: "Secrets & Profile", items: openClawAccount.map { .more($0.id) })
+            }
+            if !openClawWorkspace.isEmpty {
+                sectionGroup(.channels, title: "Extensions & Workspace", items: openClawWorkspace.map { .more($0.id) })
+            }
         }
         // Bots & Channels (Mac-only dissolved More pages on Hermes)
         if !model.isOpenClaw, !state.moreRows.isEmpty {
@@ -1282,9 +1345,11 @@ private struct MacSettingsSidebarView: View {
 
     private func sectionGroup(_ group: MacSettingsGroup, title: String? = nil, items: [MacSettingsSection]) -> some View {
         VStack(alignment: .leading, spacing: dp(4)) {
+            // [mac-polish-1209] The main sidebar's group heading (`MacSidebarHeading`: 11 medium, label 2): at 15.5
+            // semibold it outweighed the rows under it.
             Text(title ?? group.title)
-                .font(Font(MacSidebar.font(15.5, weight: .semibold)))
-                .foregroundStyle(headingInk)
+                .font(Font(MacSidebar.headingFont))   // [portal] the desktop's section label in Portal
+                .foregroundStyle(Color(uiColor: MacSidebar.headingInk))
                 .padding(.horizontal, MacSidebar.iconLeading)
                 .padding(.top, dp(16))
                 .padding(.bottom, dp(6))
@@ -1303,8 +1368,9 @@ private struct MacSettingsSidebarView: View {
             HStack(spacing: dp(10)) {
                 sidebarIcon(symbol: symbol, selected: on)
                 Text(title)
-                    .font(Font(MacSidebar.font(MacSidebar.placeSize, weight: on ? .semibold : .medium)))
-                    .foregroundStyle(on && !Theme.isDesktop ? Color.hqTintText : Color.hqLabel)
+                    // [mac-polish-1209] Regular at rest, medium when chosen (was medium/semibold): one step, as the main sidebar.
+                    .font(Font(MacSidebar.font(MacSidebar.placeSize, weight: on ? .medium : .regular)))
+                    .foregroundStyle(on && !Theme.isDesktop ? Color.hqTintText : Color(uiColor: MacSidebar.nameInk(marked: on)))   // [portal] the rail's ink
                     .lineLimit(1)
                     .minimumScaleFactor(0.88)
                     .truncationMode(.tail)

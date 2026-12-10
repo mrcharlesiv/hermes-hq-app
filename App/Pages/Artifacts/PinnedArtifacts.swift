@@ -78,7 +78,7 @@ struct PinCardView: View {
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(pin.name)
-                        .font(Font.hq(.subheadline).weight(.semibold))
+                        .font(Font.hq(.subheadline, weight: .semibold))
                         .foregroundStyle(Color.hqLabel)
                         .lineLimit(1).truncationMode(.middle)
                     Text(subtitle)
@@ -173,6 +173,8 @@ struct PinTileView: View {
     var editing = false
     /// [live-tiles] The tile's page running live (its picture stays under it until the page has drawn).
     var live: WKWebView? = nil
+    /// [mac-tiles] How much the live page is grown, as its picture is (`ArtifactsViewController.tileZoom`).
+    var liveZoom: CGFloat = 1
     /// [tiles-v2] True when this tile wants to run live but is temporarily static because the 8-live-tile cap is full.
     var liveCapped = false
     /// [mac] The pointer is over it (`PinHover`).
@@ -222,7 +224,7 @@ struct PinTileView: View {
                                 .foregroundStyle(failed ? Color.hqLabel3 : Color.hqTint)
                             if !showsName && (failed || !pin.isPage && pin.kind != .image) {
                                 Text(pin.name)
-                                    .font(Font(Self.nameFont as CTFont).weight(.medium))
+                                    .font(Font.hqWeighted(Self.nameFont, .medium))
                                     .foregroundStyle(Color.hqLabel)
                                     .multilineTextAlignment(.center)
                                     .lineLimit(3).truncationMode(.middle)
@@ -232,7 +234,7 @@ struct PinTileView: View {
                     }
                 }
                 .overlay {
-                    if let live, !editing { LiveTileHost(web: live) }   // [live-tiles]
+                    if let live, !editing { LiveTileHost(web: live, zoom: liveZoom) }   // [live-tiles]
                 }
                 .overlay { if let working { TileChangingVeil(words: working) } }   // [tiles]
                 .overlay { if ringed { TileChangedRing() } }

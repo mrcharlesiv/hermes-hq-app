@@ -8,7 +8,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
     /// The ⋯ rows in their fixed order (spec 1x §4.1). Later streams fill their slot through `slotItems` without moving
     /// the others.
     enum Slot: Int, CaseIterable {
-        case tiles = 0, model = 10, tools = 15, pin = 20, unread = 30, rename = 40, phone = 45, readAloud = 50, more = 60, danger = 70, browser = 80, screen = 90
+        case tiles = 0, model = 10, openClaw = 12, tools = 15, pin = 20, unread = 30, rename = 40, phone = 45, readAloud = 50, more = 60, danger = 70, browser = 80, screen = 90
     }
 
     private(set) weak var screen: ChatViewController?
@@ -72,6 +72,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                 }
                 PhoneChatChip.install(on: screen, live: live)   // [phone-calls] a call on shows on the chat's shelf
             }
+            menus.installApprovalsShield()         // [openclaw-look] the Mac box's shield on an OpenClaw gateway
             screen.composer.showsCommands = true   // [m9/ipad] D12: iPad has the same one composer, so ☰ shows there too
             screen.composer.onCommands = { [weak screen] in screen?.presentCommandsSheet() }
             // [composer-expand] The two-row bar's model chip; [model-panel] a tap opens the model panel.
@@ -144,6 +145,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                 if let row = newChatRow() { out.append(row) }
                 if let row = modelRow() { out.append(row) }
             case .tools: out += toolRows()
+            case .openClaw: out += openClawRows()
             case .pin: if actions != nil, let row = rows.first(where: { $0.id == .pin }) { out.append(menuAction(row)) }
             case .unread: if actions != nil, let row = rows.first(where: { $0.id == .unread }) { out.append(menuAction(row)) }
             case .rename: if session is ChatSessionActions, let row = rows.first(where: { $0.id == .rename }) { out.append(menuAction(row)) }
@@ -184,6 +186,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             UIMenu(title: "", options: .displayInline, preferredElementSize: .medium, children: menu.tiles.map(menuAction)),
         ]
         out += bySlot[.model] ?? []
+        out += bySlot[.openClaw] ?? []   // [openclaw-from] Side Chat, and the chat a side chat came from
         // Owner 2026-11-15, round 2: "so that More doesn't have to scroll": Prompts, Usage & Limits and Model Prices
         // sit under Model (their subtitles read the model), which leaves More ▸ short enough to show whole.
         out += bySlot[.tools] ?? []
@@ -229,11 +232,38 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             }
             return children.isEmpty ? nil : UIMenu(title: "", options: .displayInline, children: children)
         }
-        let groups = [section([.model, .pin, .unread, .rename]), section([.readAloud, .browser, .screen, .phone]), section([.tools, .more]),
+        let groups = [section([.model, .openClaw, .pin, .unread, .rename]), section([.readAloud, .browser, .screen, .phone]), section([.tools, .more]),
                       section([.danger])]
         return (bySlot[.tiles] ?? []) + groups.compactMap { $0 }
     }
     #endif
+
+    /// [openclaw-from] OpenClaw chats: Side Chat (/btw) asks about this chat without interrupting it, and a side chat
+    /// opens the chat it came from. Nothing on Hermes accounts.
+    private func openClawRows() -> [UIMenuElement] {
+        guard let live, live.client.account.isOpenClaw, !isTaskChat, !(session is ChatRoomSurface) else { return [] }
+        var out: [UIMenuElement] = []
+        let side = UIAction(title: "Side Chat", subtitle: "Ask without interrupting (/btw)",
+                            image: UIImage(systemName: "bubble.left.and.text.bubble.right")) { [weak live] _ in
+            guard let live else { return }
+            let key = live.readSessionId ?? live.storedSessionId ?? live.runtimeSessionId ?? ""
+            guard !key.isEmpty else { return }
+            NotificationCenter.default.post(name: .hqOpenClawOpenSideChat, object: nil,
+                                            userInfo: ["sessionKey": key, "title": live.title])
+        }
+        side.accessibilityIdentifier = "chat.more.sideChat"
+        out.append(side)
+        if live.openClawParentId != nil, let screen, let app = host as? AppModel {
+            let title = live.openClawParentTitle ?? "Main chat"
+            let back = UIAction(title: "Open \(title)", image: UIImage(systemName: "arrow.turn.up.left")) { [weak live, weak screen, weak app] _ in
+                guard let live, let screen, let app else { return }
+                app.openOpenClawParent(of: live, replacing: screen)
+            }
+            back.accessibilityIdentifier = "chat.more.openParent"
+            out.append(back)
+        }
+        return out
+    }
 
     /// Reuses /new's navigation and focus path; opening a menu never creates a session.
     private func newChatRow() -> UIAction? {
@@ -296,11 +326,12 @@ final class ChatMenus: NSObject, ModelSwitchUI {
     private func modelRow() -> UIAction? {
         guard !ComposerStyle.isCompact, let context, switcher != nil else { return nil }
         let node = ModelMenuModel.build(context.input())
-        let row = UIAction(title: node.title, subtitle: node.subtitle, image: UIImage(systemName: "cpu")) { [weak self] _ in
+        let row = UIAction(title: node.title, image: UIImage(systemName: "cpu")) { [weak self] _ in
             Haptics.play(.selection)
             // After the ⋯ has gone, so the bar grows into its two rows with nothing over it.
             DispatchQueue.main.async { self?.presentModelPanel() }
         }
+        if !node.subtitle.isEmpty { row.accessibilityHint = node.subtitle }
         row.accessibilityIdentifier = "chat.more.model"
         return row
     }
@@ -324,7 +355,8 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                                  fastOn: state.fastSupported && state.fastOn, yoloOn: state.yolo,
                                  contextSummary: contextSummary, weeklySummary: weeklySummary,
                                  headRaw: screen.session.head, profile: screen.session.profile, offline: state.offline,
-                                 favorites: ComposerModelCard.makeFavorites(from: state.favorites))
+                                 favorites: ComposerModelCard.makeFavorites(from: state.favorites),
+                                 efforts: state.efforts, effort: state.effort)
     }
 
     /// [compact-composer] Summary and opener for "Chats with <Bot>" in a bot's own chat on iPhone/iPad (available even
@@ -395,6 +427,17 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             screen?.composer.refreshModelChip()
             screen?.refreshModelChrome()
         }
+    }
+
+    /// [compact-composer] Sets this chat's thinking effort directly from the + sheet's Thinking slider.
+    func setEffort(_ level: String) async {
+        guard let switcher, let screen else { return }
+        #if DEBUG
+        Self.debugSampleEffort = level
+        #endif
+        _ = await switcher.setReasoning(level)
+        screen.composer.refreshModelChip()
+        screen.refreshModelChrome()
     }
 
     /// [compact-composer] Pushes the full Model controls sheet inside the + sheet's navigation container on iPhone.
@@ -592,8 +635,64 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                     open()
                 }
             },
-            bot: Self.debugBot(self.host?.botInfo(for: screen.session, over: screen)))
+            bot: Self.debugBot(self.host?.botInfo(for: screen.session, over: screen)),
+            execApprovals: execApprovals)
     }
+
+    // MARK: Approvals on an OpenClaw gateway [openclaw-look]
+
+    /// The chat's gateway's exec-approval policy (the shield in the Mac's message box, the Approvals row of the model
+    /// selector and card); nil on a Hermes gateway.
+    var execApprovals: ChatExecApprovals? { live.flatMap { ChatExecApprovals.shared(for: $0.client) } }
+
+    private var execWatch: NSObjectProtocol?
+
+    isolated deinit {
+        if let execWatch { NotificationCenter.default.removeObserver(execWatch) }
+    }
+
+    /// The shield in the Mac's message box: it follows the gateway's policy and the chat's waiting approvals.
+    private func installApprovalsShield() {
+        guard DeviceWord.isMac, execWatch == nil, let store = execApprovals, let screen else { return }
+        screen.composer.onApprovals = { [weak self] in self?.presentExecApprovals() }
+        execWatch = NotificationCenter.default.addObserver(forName: ChatExecApprovals.didChange, object: store, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.syncApprovalsShield() }
+        }
+        syncApprovalsShield()
+        Task { @MainActor in await store.load() }
+    }
+
+    /// The policy was read or saved, or the chat's open approvals changed: the shield's symbol, colour and words.
+    func syncApprovalsShield() {
+        guard DeviceWord.isMac, let screen, let store = execApprovals else { return }
+        let waiting = screen.promptsUI?.prompts.approvals.contains { !$0.leaving } ?? false
+        let shield = store.shield
+        let words = waiting ? "An approval is waiting" : (store.error ?? store.summary)
+        screen.composer.approvalsShield = .init(symbol: shield.symbol, warning: shield.warning, waiting: waiting, words: words)
+    }
+
+    /// The shield: the Mac's model selector opens with the Approvals row's choices out. (The iPhone has no shield; its
+    /// model card carries the row.)
+    func presentExecApprovals() {
+        guard execApprovals != nil else { return }
+        #if targetEnvironment(macCatalyst)
+        presentMacModelPicker(query: nil)
+        // Once the pop-over has come up: a menu asked of a button that is not in a window yet does not open. It is
+        // asked again every 0.1 s for up to 1.5 s, so a slow first layout still opens it.
+        openExecApprovalsWhenShown(tries: 15)
+        #else
+        presentModelPanel()
+        #endif
+    }
+
+    #if targetEnvironment(macCatalyst)
+    private func openExecApprovalsWhenShown(tries: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self, let models = self.macModels else { return }
+            if !models.openExecApprovals(), tries > 1 { self.openExecApprovalsWhenShown(tries: tries - 1) }
+        }
+    }
+    #endif
 
     /// [Mac model selector] Screenshots of a long bot name (`-HQDebugModelPanelBotName <name>`); otherwise as given.
     private static func debugBot(_ bot: (name: String, open: () -> Void)?) -> (name: String, open: () -> Void)? {
@@ -635,13 +734,15 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         let picker = MacModelsPanel(anchor: anchor, clearOf: screen.composer, context: context, query: query, bot: bot?.name,
                                     selector: .init(actions: actions, head: (screen.session.head, screen.session.profile), chip: onChip ? chip : nil),
                                     onPick: { _ in }, onCancel: { [weak screen] in screen?.focusComposer() })
-        if let top = MenusSheet.top(screen), MacPickPanel.present(picker.panel, from: top) { macPicker = picker.panel }
+        if let top = MenusSheet.top(screen), MacPickPanel.present(picker.panel, from: top) { macPicker = picker.panel; macModels = picker }
         AppLog.trace("chatui", "model selector opened \(AppLog.tag(logScope))")
         // A context window models.dev lists shows on the next open once its copy is fetched (a day old at most).
         Task { _ = await ModelsDevCache.shared.load() }
     }
 
     private weak var macPicker: MacPickPanel?
+    /// [openclaw-look] The selector's own object, for the shield (it opens the foot's Approvals choices).
+    private weak var macModels: MacModelsPanel?
     #endif
 
     /// [Mac model selector] Chat › Choose Model… can open the selector: a live chat whose model can be switched.
@@ -683,14 +784,15 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         guard live != nil, let context else { return [] }
         let options = context.options
         let current = context.current()
-        func row(_ id: String, _ title: String, _ subtitle: String?, _ symbol: String, needsGateway: Bool,
+        func row(_ id: String, _ title: String, _ hint: String?, _ symbol: String, needsGateway: Bool,
                  _ open: @escaping (ChatMenus) -> Void) -> UIAction {
             let off = needsGateway && offline
-            let action = UIAction(title: title, subtitle: off ? "Offline" : subtitle, image: UIImage(systemName: symbol),
+            let action = UIAction(title: title, image: UIImage(systemName: symbol),
                                   attributes: off ? .disabled : []) { [weak self] _ in
                 Haptics.play(.selection)
                 if let self { open(self) }
             }
+            if let note = off ? "Offline" : hint { action.accessibilityHint = note }
             action.accessibilityIdentifier = "chat.more.\(id)"
             return action
         }
@@ -1052,7 +1154,9 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         ctx.running = session.isRunning
         ctx.offline = offline
         if you {
-            ctx.canEdit = actions?.canRewind(messageId) ?? false
+            // [cards] A card's answer has no Edit or Rewind to Here: rerun, it would answer the card again (a second Pay).
+            let cardAnswer = CardWire.isAnswer(ChatTranscript.messageText(message))
+            ctx.canEdit = !cardAnswer && (actions?.canRewind(messageId) ?? false)
             ctx.canRewind = ctx.canEdit
             ctx.undelivered = actions != nil && message.error != nil && !message.isPending
         } else {
@@ -1203,12 +1307,14 @@ final class ChatMenus: NSObject, ModelSwitchUI {
 
     /// What Copy, Share and Select Text take from a message: its Markdown; for your voice memo, the words said and
     /// anything typed with it, never the `MEDIA:` directive and the gateway's file path (M1's Copy, ChatRow.swift).
-    /// A reply's hidden thinking (`<think>…</think>` written into its words) is never copied or shared.
+    /// A reply's hidden thinking (`<think>…</think>` written into its words) is never copied or shared. [cards] Your
+    /// answer to a card is what its bubble says ("Pay $140.39"), never its wire text.
     static func copyText(_ message: ChatMessage) -> String {
         let markdown = ChatTranscript.messageText(message)
         if message.role == .assistant { return ReasoningTags.strip(markdown) }
-        guard message.role == .user, let memo = VoiceMemo.parse(markdown) else { return markdown }
-        return memo.copyText
+        guard message.role == .user else { return markdown }
+        if let memo = VoiceMemo.parse(markdown) { return memo.copyText }
+        return RosterPreview.cardBubbleWords(markdown) ?? markdown
     }
 
     func shareMessage(_ markdown: String, from source: UIView?) {

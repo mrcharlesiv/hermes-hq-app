@@ -60,6 +60,9 @@ struct ModelPanelActions {
     /// The bot's name and its Bot Info (its default, fallback and auxiliary models), opened by a tap on its face; nil
     /// where there is no Bot Info to open.
     var bot: (name: String, open: () -> Void)? = nil
+    /// [openclaw-look] An OpenClaw gateway's exec-approval policy (Ask: Off / On miss / Always); nil on a Hermes
+    /// gateway, whose Approval Mode rows are the ones above.
+    var execApprovals: ChatExecApprovals? = nil
 }
 
 final class ModelPanelView: UIView {
@@ -125,6 +128,17 @@ final class ModelPanelView: UIView {
     private let approvalsTile = PanelRow(symbol: "checkmark.shield.fill", name: "Approval Mode", end: .menu)
     private let skipTile = PanelRow(symbol: "shield.slash.fill", name: "YOLO", end: .toggle)
     private lazy var settings = PanelGroup(rows: [fastTile, approvalsTile, skipTile])
+    /// [openclaw-look] On an OpenClaw gateway: its own Approvals row, alone on the card (Fast, Approval Mode and YOLO
+    /// are Hermes'). Why a read or a save failed shows under the card.
+    private let execTile = PanelRow(symbol: "checkmark.shield.fill", name: "Approvals", end: .menu)
+    private lazy var execSettings = PanelGroup(rows: [execTile])
+    private let execError = UILabel()
+    private var execWatch: NSObjectProtocol?
+    private var exec: ChatExecApprovals? { state.showsSettings ? nil : actions.execApprovals }
+
+    isolated deinit {
+        if let execWatch { NotificationCenter.default.removeObserver(execWatch) }
+    }
     /// Each block, for the staggered entrance.
     private var blocks: [[UIView]] = []
 
@@ -360,6 +374,7 @@ final class ModelPanelView: UIView {
             makerLabel.textAlignment = .center
             factStrip.tiles = true
             settings.onSheet()
+            execSettings.onSheet()
             closeButton.accessibilityIdentifier = "model.panel.close"
             closeButton.addAction(UIAction { [weak self] _ in self?.close() }, for: .primaryActionTriggered)
             content.addSubview(closeButton)
@@ -367,6 +382,27 @@ final class ModelPanelView: UIView {
         }
         for view in [nameLabel, tagPill, makerLabel, switchChevrons, switchSpinner, switchButton, offlineLabel, face, contextCard, factStrip, thinking, settings] as [UIView] {
             content.addSubview(view)
+        }
+        // [openclaw-look] The gateway's Approvals row.
+        execTile.accessibilityIdentifier = "model.panel.exec"
+        execTile.note = "This gateway"
+        execTile.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in
+            completion(self?.exec?.menuItems { saved in if !saved { Haptics.play(.error) } } ?? [])
+        }])
+        execSettings.isHidden = true
+        execError.numberOfLines = 0
+        execError.font = HQFont.preferred(.footnote)
+        execError.adjustsFontForContentSizeCategory = true
+        execError.textColor = ChatPalette.red
+        execError.isHidden = true
+        execError.accessibilityIdentifier = "model.panel.exec.error"
+        content.addSubview(execSettings)
+        content.addSubview(execError)
+        if let store = actions.execApprovals {
+            execWatch = NotificationCenter.default.addObserver(forName: ChatExecApprovals.didChange, object: store, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.showExec(); self?.setNeedsLayout() }
+            }
+            Task { @MainActor in await store.load() }
         }
         restyle()
     }
@@ -437,15 +473,45 @@ final class ModelPanelView: UIView {
         approvalsTile.isEnabled = !next.offline
         skipTile.isEnabled = !next.offline
         settings.isHidden = !next.showsSettings
+        showExec()
         switchButton.isEnabled = !next.offline
         switchChevrons.alpha = next.offline ? 0.45 : 1
         // Usage & Limits and Model Prices read the gateway: offline their facts open nothing.
         factStrip.isEnabled = !next.offline
         contextCard.isEnabled = !next.offline
         blocks = style == .sheet
-            ? [[closeButton, nameLabel, makerLabel, switchChevrons, offlineLabel, face], [thinkingCard, thinking], [contextCard], [factStrip], [settings]]
-            : [[nameLabel, tagPill, makerLabel, switchChevrons, offlineLabel, face], [contextCard], [factStrip], [thinking], [settings]]
+            ? [[closeButton, nameLabel, makerLabel, switchChevrons, offlineLabel, face], [thinkingCard, thinking], [contextCard], [factStrip], [settings, execSettings, execError]]
+            : [[nameLabel, tagPill, makerLabel, switchChevrons, offlineLabel, face], [contextCard], [factStrip], [thinking], [settings, execSettings, execError]]
         setNeedsLayout()
+    }
+
+    /// [openclaw-look] The gateway's Approvals row: "Ask: On miss", its shield orange while nothing asks first or the
+    /// policy could not be read; the reason for a failed read or save under the card.
+    private func showExec() {
+        guard let exec else {
+            execSettings.isHidden = true
+            execError.isHidden = true
+            return
+        }
+        execSettings.isHidden = false
+        let shield = exec.shield
+        execTile.setSymbol(shield.symbol + ".fill", warning: shield.warning)
+        execTile.value = exec.saving ? "Saving…" : exec.summary
+        execTile.note = exec.canEdit ? "This gateway" : "This gateway · admin only"
+        execTile.isEnabled = !state.offline && !exec.saving
+        execError.text = exec.error
+        execError.isHidden = exec.error == nil
+    }
+
+    /// The Approvals card and the reason under it, laid out from `y`; returns the height they took (0 when away).
+    private func layoutExec(x: CGFloat, y: CGFloat, width: CGFloat) -> CGFloat {
+        guard !execSettings.isHidden else { return 0 }
+        let h = execSettings.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        execSettings.frame = CGRect(x: x, y: y, width: width, height: h)
+        guard !execError.isHidden else { return h }
+        let words = execError.sizeThatFits(CGSize(width: width - dp(28), height: .greatestFiniteMagnitude)).height
+        execError.frame = CGRect(x: x + dp(14), y: y + h + dp(6), width: width - dp(28), height: ceil(words))
+        return h + dp(6) + ceil(words)
     }
 
     // MARK: Fast and Approvals
@@ -564,7 +630,7 @@ final class ModelPanelView: UIView {
         }
         if groups.count == 1 { return groups[0].rows.map { menuAction($0, maker: false) } }
         return groups.map { group in
-            UIMenu(title: group.title, subtitle: group.rows.count == 1 ? "1 model" : "\(group.rows.count) models",
+            UIMenu(title: ModelNames.shortProviderName(group.title),
                    children: group.rows.map { menuAction($0, maker: false) })
         }
     }
@@ -583,8 +649,8 @@ final class ModelPanelView: UIView {
 
     private func menuAction(_ row: ModelPanelState.Row, maker: Bool) -> UIAction {
         let action = UIAction(title: [row.name, row.tag].compactMap { $0 }.joined(separator: " "),
-                              subtitle: maker ? ModelNames.shortProviderName(row.provider) : nil,
                               state: row.current ? .on : .off) { [weak self] _ in self?.switchTo(row) }
+        if maker { action.accessibilityHint = ModelNames.shortProviderName(row.provider) }
         action.accessibilityIdentifier = "model.panel.pick.\(row.model.provider)::\(row.model.id)"
         return action
     }
@@ -688,6 +754,7 @@ final class ModelPanelView: UIView {
             settings.frame = CGRect(x: pad, y: y, width: inner, height: settingsH)
             y += settingsH + pad
         } else {
+            y += layoutExec(x: pad, y: y, width: inner)   // [openclaw-look] the gateway's Approvals row
             y += pad
         }
         content.frame = CGRect(x: 0, y: 0, width: width, height: y)
@@ -762,6 +829,7 @@ final class ModelPanelView: UIView {
             settings.frame = CGRect(x: pad, y: y, width: inner, height: settingsH)
             y += settingsH + 8   // the sheet adds the home indicator's room under it
         } else {
+            y += layoutExec(x: pad, y: y, width: inner)   // [openclaw-look] the gateway's Approvals row
             y += 8
         }
         content.frame = CGRect(x: 0, y: 0, width: width, height: y)
@@ -1520,13 +1588,13 @@ final class ThinkingBar: UIControl {
     private func restyle() {
         let t = traitCollection
         track.strokeColor = ChatPalette.label.resolvedColor(with: t).withAlphaComponent(0.12).cgColor
-        lit.strokeColor = ChatPalette.tint.resolvedColor(with: t).cgColor
-        litStops.fillColor = ChatPalette.onTint.resolvedColor(with: t).withAlphaComponent(0.92).cgColor
+        lit.strokeColor = ChatPalette.tintFill.resolvedColor(with: t).cgColor
+        litStops.fillColor = ChatPalette.onTintFill.resolvedColor(with: t).withAlphaComponent(0.92).cgColor
         darkStops.fillColor = ChatPalette.label.resolvedColor(with: t).withAlphaComponent(0.32).cgColor
-        knob.backgroundColor = ChatPalette.tint
-        knob.layer.borderColor = ChatPalette.onTint.resolvedColor(with: t).cgColor
+        knob.backgroundColor = ChatPalette.tintFill
+        knob.layer.borderColor = ChatPalette.onTintFill.resolvedColor(with: t).cgColor
         knob.layer.shadowColor = ChatPalette.tint.resolvedColor(with: t).cgColor
-        comets.ink = ChatPalette.onTint.resolvedColor(with: t)
+        comets.ink = ChatPalette.onTintFill.resolvedColor(with: t)
         titleLabel.font = ModelPanelView.font(.subheadline, .semibold)
         titleLabel.textColor = ChatPalette.label
         relabel(animated: false, force: true)
@@ -1936,9 +2004,12 @@ final class ThinkingBar: UIControl {
 
     // MARK: The clock
 
+    private var lastTickTimestamp: CFTimeInterval?
+
     private func startLink() {
         // Under Reduce Motion the clock still runs while a finger holds the bar, for the drive's beat (felt, not seen).
-        guard !HQMotion.reduced || (dragging && rev != nil), link == nil, window != nil else { return }
+        guard !HQMotion.reduced || (dragging && rev != nil), link == nil, window != nil, !AppVisibility.shared.isOccludedOrAway else { return }
+        lastTickTimestamp = nil
         let link = CADisplayLink(target: BarLinkProxy(self), selector: #selector(BarLinkProxy.tick(_:)))   // motion-ok: guarded by HQMotion.reduced above
         link.preferredFrameRateRange = HQMotion.interactiveFrameRate
         link.add(to: .main, forMode: .common)
@@ -1946,7 +2017,15 @@ final class ThinkingBar: UIControl {
     }
 
     fileprivate func tick(_ link: CADisplayLink) {
-        var dt = CGFloat(min(1.0 / 30, max(0, link.targetTimestamp - link.timestamp)))
+        if AppVisibility.shared.isOccludedOrAway {
+            link.invalidate()
+            self.link = nil
+            lastTickTimestamp = nil
+            return
+        }
+        let rawDt = lastTickTimestamp.map { link.timestamp - $0 } ?? (link.targetTimestamp - link.timestamp)
+        lastTickTimestamp = link.timestamp
+        var dt = CGFloat(min(1.0 / 30, max(0, rawDt)))
         #if DEBUG
         if UserDefaults.standard.string(forKey: "HQDebugWarpFreeze") != nil {
             if debugFrozen { return }
@@ -2855,11 +2934,11 @@ final class PanelGroup: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         var y: CGFloat = 0
-        let hair = HQShape.pixel(traitCollection.displayScale)
         for (i, row) in rows.enumerated() {
             let h = row.sizeThatFits(bounds.size).height
             row.frame = CGRect(x: 0, y: y, width: bounds.width, height: h)
-            if i > 0 { lines[i - 1].frame = CGRect(x: 14 + 26 + 12, y: y - hair / 2, width: bounds.width - 52, height: hair) }
+            // [mac-polish-1209] One whole screen pixel on the Mac (was half a pixel off, two soft rows at 1x).
+            if i > 0 { lines[i - 1].frame = HQShape.rule(x: 14 + 26 + 12, y: y, width: bounds.width - 52, scale: traitCollection.displayScale, in: self) }
             y += h
         }
     }

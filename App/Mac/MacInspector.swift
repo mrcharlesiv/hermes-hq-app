@@ -240,15 +240,14 @@ final class MacInspector: UIViewController {
     private let stripChoice = InspectorTabChoice()
     private let holder = UIView()
     private let edge = UIView()
-    /// [mac-ui-issues] Desktop Look: the chat bar's frosted band stopped at the panel's edge. The same band (the frost
-    /// over the chat's page colour) runs across the panel's top, as tall as the chat's bar (`bandBottom`, from the split).
-    private let band = UIView()
-    private let bandFrost = DesktopFrostView()
-    private lazy var bandHeight = band.heightAnchor.constraint(equalToConstant: 0)
+    /// Where the chat's bar ends beside the panel, in the panel's own points (from the split): the rule under the
+    /// tabs sits there (`placeRule`).
+    /// [refine 2026-12-08] The band that ran across the panel's top in the Desktop Look (a blur and the card's colour
+    /// at 55 %, as tall as the chat's bar) is deleted. Nothing scrolls under the tabs, so it blurred nothing: the
+    /// tabs stand on the panel's own page, over the rule.
     var bandBottom: CGFloat = 0 {
         didSet {
             guard isViewLoaded, bandBottom != oldValue else { return }
-            bandHeight.constant = bandBottom + (bandBottom > 0 ? stripHeight : 0)
             placeRule()
             alignTabs()
         }
@@ -265,7 +264,6 @@ final class MacInspector: UIViewController {
     var stripHeight: CGFloat = 0 {
         didSet {
             guard isViewLoaded, stripHeight != oldValue else { return }
-            bandHeight.constant = bandBottom + (bandBottom > 0 ? stripHeight : 0)   // the Desktop Look's band runs on with the strip's frost
             placeRule()
             alignTabs()
             view.setNeedsLayout()
@@ -324,6 +322,7 @@ final class MacInspector: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = HQPalette.panePage
         view.accessibilityIdentifier = "mac.inspector"
+        PortalGrainView.install(.panel, in: view)   // [portal] the desktop's file and review panes carry its panel grain
         edge.backgroundColor = HQPalette.paneLine
         edge.isUserInteractionEnabled = false
         tabs.selectedIndex = shownTab.rawValue
@@ -424,16 +423,10 @@ final class MacInspector: UIViewController {
         grip.addGestureRecognizer(gripReset)
         grip.addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(hovered(_:))))
         grip.accessibilityIdentifier = "mac.inspector.grip"
-        band.isUserInteractionEnabled = false
-        band.accessibilityIdentifier = "mac.inspector.band"
-        bandFrost.frame = band.bounds
-        bandFrost.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        band.addSubview(bandFrost)
-        bandHeight.constant = bandBottom + (bandBottom > 0 ? stripHeight : 0)
         // [inspector] Owner 2026-11-09: a rule under the tabs, so the tab's rows start under a line, not under air.
         rule.backgroundColor = HQPalette.paneLine
         rule.isUserInteractionEnabled = false
-        for sub in [band, holder, tabsRow, rule, edge, empty, grip] {
+        for sub in [holder, tabsRow, rule, edge, empty, grip] {
             sub.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(sub)
         }
@@ -444,10 +437,6 @@ final class MacInspector: UIViewController {
         let segments = segmentsHeight
         segments.priority = UILayoutPriority(999)
         NSLayoutConstraint.activate([
-            band.topAnchor.constraint(equalTo: view.topAnchor),
-            band.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            band.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            bandHeight,
             edge.topAnchor.constraint(equalTo: view.topAnchor),
             edge.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             edge.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -545,11 +534,6 @@ final class MacInspector: UIViewController {
         browserRow.isHidden = !browser
         taskTitle.isHidden = !Self.taskMode
         holderTop.constant = browser ? 0 : dp(8)
-        // Under transparent Mac glass, keep the Inspector header seamless with the canvas surface so it doesn't
-        // paint a mismatched opaque band above `panePage` in Hermes Look.
-        band.isHidden = !desktop || MacGlassShell.isTransparencyEnabled
-        band.backgroundColor = .clear
-        bandFrost.color = MacGlassShell.canvasBaseColor
         strip?.view.isHidden = !desktop || Self.taskMode || thread || browser
         alignTabs()
         placeTabUnderline(animated: false)
@@ -948,8 +932,9 @@ private final class NativeInspectorTabs: UIView {
     }
 
     private func refreshButtons() {
-        let activeFont = HQFont.face(ofSize: fontSize, weight: .semibold)
-        let inactiveFont = HQFont.face(ofSize: fontSize, weight: .medium)
+        // [mac-polish-1209] Resting tabs regular, the chosen one medium (were medium / semibold): one step, as the sidebar.
+        let activeFont = HQFont.face(ofSize: fontSize, weight: .medium)
+        let inactiveFont = HQFont.face(ofSize: fontSize, weight: .regular)
         for (index, button) in buttons.enumerated() {
             let active = index == selectedIndex
             let hovered = index == hoveredIndex

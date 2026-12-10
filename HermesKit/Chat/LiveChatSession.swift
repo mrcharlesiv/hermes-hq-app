@@ -241,6 +241,13 @@ final class LiveChatSession: ChatSessionModel {
     var openedAsRunningInbox: Bool = false
     /// The model answering ("Waiting for <model>"), from the roster; nil when unknown.
     var modelName: String?
+    /// [openclaw-from] An OpenClaw side chat: the header's line under its title ("↳ Main chat · Otto", "Side chat · Otto")
+    /// in place of the bot's name; nil everywhere else.
+    var headerSubtitle: String?
+    /// [openclaw-from] The chat this side chat came from (its key), for the ⋯'s "Open Main chat"; nil for none.
+    var openClawParentId: String?
+    /// [openclaw-from] What that chat is called ("Main chat", a side chat's title).
+    var openClawParentTitle: String?
     /// The screen began (true) or stopped (false) observing this chat.
     var onObservingChange: ((Bool) -> Void)?
     /// The open finished: `true` when fresh history from the gateway was applied (a cached paint alone is `false`).
@@ -348,6 +355,7 @@ final class LiveChatSession: ChatSessionModel {
         set { statusGrace.grace = newValue }
     }
     var statusRecheck: Task<Void, Never>?
+    private var statusRecheckDeadline: ContinuousClock.Instant?
     var resumeStartedAt: ContinuousClock.Instant?
     /// "Waking up…" becomes "Still waking up…" after this long.
     var stillWakingAfter: Duration = .seconds(20)
@@ -1256,8 +1264,44 @@ final class LiveChatSession: ChatSessionModel {
         if let usage = SessionUsage.decodePayload(result) {
             menus.usage = SessionUsage.merge(previous: menus.usage, next: usage)
         }
+        applyQueueHeld(from: result) // [v1.0.0] Stop-hold queue (`queue_held` on CanonicalSnapshot)
         activityBound(result)        // [activity] bind the runtime id in the ActivityStore, apply `todo_state`
         mirrorReactionsSwitch()      // Message Reactions: the bot learns the switch once it has been used
+    }
+
+    /// [v1.0.0] Tracks whether the backend advertises `queue_held` (proving `hold_queue` / `prompt.resume_queue` support).
+    private(set) var queueHoldSupported = false
+    private(set) var serverQueueHeld = false
+
+    func applyQueueHeld(from snapshot: JSONValue) {
+        guard let held = snapshot["queue_held"]?.bool else { return }
+        queueHoldSupported = true
+        serverQueueHeld = held
+        if held {
+            isQueueParked = true
+            changes.markState()
+        }
+    }
+
+    /// [v1.0.0] Releases a server-held queue (`prompt.resume_queue`) after a Stop with `hold_queue: true`.
+    func resumeServerQueue() {
+        guard queueHoldSupported || serverQueueHeld, let rid = runtimeSessionId else {
+            serverQueueHeld = false
+            return
+        }
+        serverQueueHeld = false
+        var params: [String: JSONValue] = ["session_id": .string(rid)]
+        if let profileParam { params["profile"] = .string(profileParam) }
+        let client = self.client
+        Task { [weak self] in
+            do {
+                _ = try await client.call("prompt.resume_queue", .object(params), timeout: .seconds(15))
+            } catch let error as RPCError where error.code == -32601 {
+                self?.queueHoldSupported = false
+            } catch {
+                AppLog.swallowed("send", "prompt.resume_queue", error)
+            }
+        }
     }
 
     // MARK: Send (04 §2)
@@ -1355,8 +1399,9 @@ final class LiveChatSession: ChatSessionModel {
             return
         }
         // [threads] §9 proactive routing: when this chat is already known to be unavailable (external run or latched
-        // busy thread), send directly into the thread with zero wait and no main-chat bubble teleport.
-        if !toQueue, !defersForLink, !turn.busy, queuedMessages.isEmpty || isQueueParked,
+        // busy thread), send directly into the thread with zero wait and no main-chat bubble teleport. [cards] A card's
+        // answer stays with its card: it queues or sends here.
+        if !toQueue, !defersForLink, !turn.busy, queuedMessages.isEmpty || isQueueParked, !CardWire.isAnswer(text),
            shouldRouteToBusyThread?() == true,
            deliverToBusyThread(BusyThreadPayload(text: text, display: display, attachments: attachments, localId: nil,
                                                  reason: externalWorking ? .backgroundTask : nil, proactive: true)) {
@@ -1490,7 +1535,7 @@ final class LiveChatSession: ChatSessionModel {
             let hasHandler = onBusyThreadSend != nil || (!isMemo && onBusyThread != nil && attachments.isEmpty && draft == text)
             return hasHandler && (!queued || allowBusyThread) && !interrupted && !voiceHold
                 && voiceLiveSends[localId] == nil && rewindParams(for: localId) == nil
-                && !VoiceChatRecord.isRecord(text)
+                && !VoiceChatRecord.isRecord(text) && !CardWire.isAnswer(text)   // [cards] refused in its own chat
         }
         func threadTakes(reason: OwnerWait?) -> Bool {
             guard stopEpoch == epoch, threadable() else { return false }
@@ -1972,6 +2017,7 @@ final class LiveChatSession: ChatSessionModel {
 
     func refuseSend(localId: String, text: String, reason: String, queued: Bool,   // VOICE: internal
                     attachments: [DraftAttachment] = []) {
+        let isCard = CardWire.isAnswer(text)   // [cards] read before the memo remap below
         AppLog.note("send", "send \(AppLog.tag(localId)) refused in \(logIds): \(AppLog.scrub(String((reason.split(separator: "\n").first ?? "").prefix(100)))); queued=\(queued), attachments=\(attachments.count), \(observing ? "on screen" : "off screen"), queue parked (\(queuedMessages.count))")
         // MENUS: a refused rewind puts the transcript back as it was and says why (no error card, no draft).
         if rewindRefused(localId: localId, reason: reason) { return }
@@ -1990,12 +2036,16 @@ final class LiveChatSession: ChatSessionModel {
         // [transcript] §6.3 DECISION: one failure, one place. The refusal is said in the "Couldn’t Send" card at the
         // composer (as on the web), not in an error card in the transcript as well. The state lives on the session, so
         // a send refused while the chat was off screen shows its card when the chat is next on screen.
-        sendFailure = SendFailure.make(reason: reason)
+        // [cards] A card's answer never comes back to the field: sent from there, its wire words would answer the card
+        // again. The card above is live once more (the bubble is gone), so a notice says to tap it again, and there is
+        // no "Couldn’t Send" card, whose words say the message is still in the box.
+        if !isCard { sendFailure = SendFailure.make(reason: reason) }
         settleFlags()
         changes.markState()
         scheduleFlush()
-        if !attachments.isEmpty { returnAttachments(attachments, text: text, refused: true) }                  // [attachments]
-        else { returnWordsToDraft(text) }   // verify round 3: refused off screen (a queue drained away)
+        if !attachments.isEmpty { returnAttachments(attachments, text: isCard ? nil : text, refused: true) }   // [attachments]
+        else if !isCard { returnWordsToDraft(text) }   // verify round 3: refused off screen (a queue drained away)
+        if isCard { onDraftReturned?("", CardWire.refusedNotice(reason)); return }
         onDraftReturned?(text, reason.isEmpty ? "Your message wasn’t sent." : reason)
     }
 
@@ -2197,8 +2247,10 @@ final class LiveChatSession: ChatSessionModel {
         guard let rid = runtimeSessionId else { return }
         var params: [String: JSONValue] = ["session_id": .string(rid)]
         if let profileParam { params["profile"] = .string(profileParam) }
+        if queueHoldSupported { params["hold_queue"] = .bool(true) }
         do {
             _ = try await client.call("session.interrupt", .object(params), timeout: interruptTimeout)
+            if queueHoldSupported && !queuedMessages.isEmpty { serverQueueHeld = true }
             AppLog.trace("turn", "stop: interrupt accepted on rt \(AppLog.tag(rid))")
         } catch let error as RPCError where error.code == 4064 {
             AppLog.note("turn", "stop: 4064 profile gone, settled")
@@ -2439,15 +2491,34 @@ final class LiveChatSession: ChatSessionModel {
         activityFrame()              // [activity] reasoning timing, Stop mirror
         // [external-turn] A turn of ours started: its own state says what runs from here.
         if externalWork != nil, turn.busy, turn.waitingForOwner == nil { endExternalWork("a turn of ours started") }
+        refreshWaitingCard()         // [waiting-cards] a turn settled or history came in: does a card wait on you?
         // [transcript] A word that only says "wait" shows after a grace period (§6.4), so a short blip shows nothing.
-        let graced = statusGrace.next(raw: computeStatus(), now: .now)
+        let now = ContinuousClock.Instant.now
+        let graced = statusGrace.next(raw: computeStatus(), now: now)
         let status = graced.shown
-        statusRecheck?.cancel()
-        statusRecheck = graced.recheckAfter.map { wait in
-            Task { [weak self] in
-                try? await Task.sleep(for: wait + .milliseconds(20))
-                if !Task.isCancelled { self?.scheduleFlush() }
+        if let wait = graced.recheckAfter {
+            let target = now + wait + .milliseconds(20)
+            let needsReschedule: Bool
+            if let existing = statusRecheckDeadline {
+                let delta = existing.duration(to: target)
+                needsReschedule = delta < .milliseconds(-25) || delta > .milliseconds(25)
+            } else {
+                needsReschedule = true
             }
+            if needsReschedule {
+                statusRecheck?.cancel()
+                statusRecheckDeadline = target
+                statusRecheck = Task { [weak self] in
+                    try? await Task.sleep(for: wait + .milliseconds(20))
+                    guard let self, !Task.isCancelled else { return }
+                    self.statusRecheckDeadline = nil
+                    self.scheduleFlush()
+                }
+            }
+        } else if statusRecheck != nil {
+            statusRecheck?.cancel()
+            statusRecheck = nil
+            statusRecheckDeadline = nil
         }
         if status != statusText {
             statusText = status
@@ -2462,7 +2533,10 @@ final class LiveChatSession: ChatSessionModel {
         onTaskActivity?()  // [tasks] the task view observes running/message updates without 1 Hz polling
         onThreadChange?()  // [threads]
         guard !changes.isEmpty else { return }
-        watchForDoubledReply()                                   // [doubled-reply]
+        // Only scan recent messages for doubled replies on structural changes or when idle — never on 30 Hz token deltas.
+        if changes.reset || !changes.appended.isEmpty || !changes.removed.isEmpty || !turn.busy {
+            watchForDoubledReply()                                   // [doubled-reply]
+        }
         let emitted = changes.emissions()
         changes = ChangeSet()
         guard let onChange else { return }

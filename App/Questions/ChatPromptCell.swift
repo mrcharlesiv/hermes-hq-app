@@ -43,9 +43,12 @@ import UIKit
     func alertCardOpen(_ card: MessageAlertCardRow)
     func alertCardThread(_ card: MessageAlertCardRow)
     func alertCardToggle(rowId: String, key: String)
-    /// [proactive-deck] Start or silently Hide a task from the proactive task deck.
-    func proactiveDeck(_ card: ProactiveDeckRow, start task: ProactiveDeckCards.Task)
-    func proactiveDeck(_ card: ProactiveDeckRow, hide task: ProactiveDeckCards.Task)
+    /// [proactive-deck] Start or silently Hide a task from the proactive task deck. True when the action was taken
+    /// (false: refused, and the card goes back in the middle).
+    func proactiveDeck(_ card: ProactiveDeckRow, start task: ProactiveDeckCards.Task) -> Bool
+    func proactiveDeck(_ card: ProactiveDeckRow, hide task: ProactiveDeckCards.Task) -> Bool
+    /// [deck-undo] Undo tapped on the "Hidden · Fewer like this" pill (shown only when the Hide can be taken back).
+    func proactiveDeckUndoHide(_ card: ProactiveDeckRow)
 }
 
 extension ChatPromptCellHandling {
@@ -60,14 +63,18 @@ extension ChatPromptCellHandling {
     func alertCardOpen(_ card: MessageAlertCardRow) {}
     func alertCardThread(_ card: MessageAlertCardRow) {}
     func alertCardToggle(rowId: String, key: String) { draftCardToggle(rowId: rowId) }
-    func proactiveDeck(_ card: ProactiveDeckRow, start task: ProactiveDeckCards.Task) {}
-    func proactiveDeck(_ card: ProactiveDeckRow, hide task: ProactiveDeckCards.Task) {}
+    func proactiveDeck(_ card: ProactiveDeckRow, start task: ProactiveDeckCards.Task) -> Bool { false }
+    func proactiveDeck(_ card: ProactiveDeckRow, hide task: ProactiveDeckCards.Task) -> Bool { false }
+    func proactiveDeckUndoHide(_ card: ProactiveDeckRow) {}
 }
 
 final class ChatPromptCell: ChatBaseCell {
     static let reuse = "prompt"
     private let card = UIView()
     var askHostCard: UIView { card }
+    /// Row-coordinate frame for full-row overlay subviews (never `contentView.bounds`: `ChatBaseCell.applyContentShift()`
+    /// moves `contentView.bounds.origin.x` to `-margin` on wide panes, which would shift overlay subviews left on reconfigure).
+    var overlayFrame: CGRect { CGRect(origin: .zero, size: contentView.bounds.size) }
     private var textViews: [TextDrawView] = []
     private var symbols: [PromptSymbol] = []
     private var symbolViews: [UIImageView] = []
@@ -88,6 +95,7 @@ final class ChatPromptCell: ChatBaseCell {
     private var toggleRowId: String?                         // [calm-chat] rowId targeted by `draftToggle`
     private let draftBrandTile = AppBrandTileView()          // [asks] real app icon on Draft cards (sibling congruence)
     private var usesDecisionSurface = false                  // [asks] Ask & Draft cards share elevated decision surface
+    private var flatDecisionSurface = false                  // [alerts] an alert card is news, not a decision: same surface, no shadow
     private let threadToggle = UIControl()
     private var settled: SettledClarifyCard?                 // [questions] a settled question card
     private let answerNow = UIButton(type: .system).hqPad()
@@ -198,6 +206,7 @@ final class ChatPromptCell: ChatBaseCell {
         approval = nil
         draft = nil
         usesDecisionSurface = false
+        flatDecisionSurface = false
         draftBrandTile.cancel()
         draftBrandTile.isHidden = true
         toggleRowId = nil
@@ -232,6 +241,7 @@ final class ChatPromptCell: ChatBaseCell {
             }
         }
         usesDecisionSurface = (l.ask != nil || l.draft != nil || l.alert != nil)
+        flatDecisionSurface = l.alert != nil
         if let frame = l.cardFrame {
             card.isHidden = false
             card.frame = frame
@@ -364,6 +374,7 @@ final class ChatPromptCell: ChatBaseCell {
         PointerEffects.outlineDidLayout(showAll)
         var shown = Set<ApprovalButton>()
         var ordered: [UIButton] = []
+        ApprovalTapGuard.shown(a.id)   // the next card in a stack takes taps only after a moment
         for (kind, frame) in al.buttons {
             let button = buttons[kind] ?? makeButton(kind)
             buttons[kind] = button
@@ -415,7 +426,10 @@ final class ChatPromptCell: ChatBaseCell {
             card.layer.borderColor = edge.cgColor
             card.layer.borderWidth = edge.cgColor.alpha > 0 ? (highContrast ? max(hair, 1) : hair) : 0
             // Soft Grok-style ambient elevation in Light Mode (iOS look only); dark & Desktop Look use hairline alone.
-            let showShadow = !card.isHidden && traitCollection.userInterfaceStyle != .dark && !Theme.isDesktop && !highContrast
+            // [refine 2026-12-08] Not on the Mac: the card has its fill and its hairline, and dark and the Desktop Look
+            // already stand on the hairline alone. The iPhone keeps the light-mode shadow.
+            let showShadow = !card.isHidden && traitCollection.userInterfaceStyle != .dark && !Theme.isDesktop && !highContrast && !flatDecisionSurface
+                && !DeviceWord.isMac
             if showShadow, !card.bounds.isEmpty {
                 card.layer.shadowColor = UIColor(hex: 0x1F2328).cgColor
                 card.layer.shadowOpacity = 0.075
@@ -472,7 +486,7 @@ final class ChatPromptCell: ChatBaseCell {
                 v.tintColor = ChatPalette.label3
             case .picked:
                 // The dock's picked mark: a tint disc with a white check.
-                config = config.applying(UIImage.SymbolConfiguration(paletteColors: [ChatPalette.onTint, ChatPalette.tint]))
+                config = config.applying(UIImage.SymbolConfiguration(paletteColors: [ChatPalette.onTintFill, ChatPalette.tintFill]))
                 v.tintColor = ChatPalette.tint
             case .quiet:
                 v.tintColor = ChatPalette.label2
@@ -524,8 +538,8 @@ final class ChatPromptCell: ChatBaseCell {
         switch kind {
         case .run:
             c = .filled()
-            c.baseBackgroundColor = ChatPalette.tint
-            c.baseForegroundColor = ChatPalette.onTint   // [paper-ink]
+            c.baseBackgroundColor = ChatPalette.tintFill
+            c.baseForegroundColor = ChatPalette.onTintFill   // [paper-ink]
         case .more, .session, .always:
             c = .filled()
             c.baseBackgroundColor = ChatPalette.fill2
@@ -555,20 +569,28 @@ final class ChatPromptCell: ChatBaseCell {
     }
 
     private func moreMenu(_ a: ApprovalCardRow) -> UIMenu {
-        // No Reject in the menu on touch (fe-convo-gates.ts:483).
+        // No Reject in the menu on touch (fe-convo-gates.ts:483). The menu answers the card it opened on: the row is
+        // the same while a stack moves on, so a choice picked after its card went must not answer the next one.
         var items: [UIMenuElement] = []
+        let id = a.id
         if a.allowSession {
-            items.append(UIAction(title: PromptLayout.buttonTitle(.session)) { [weak self] _ in self?.tapped(.session) })
+            items.append(UIAction(title: PromptLayout.buttonTitle(.session)) { [weak self] _ in self?.approvalTap(id, .session) })
         }
         if a.allowAlways {
-            items.append(UIAction(title: PromptLayout.buttonTitle(.always)) { [weak self] _ in self?.tapped(.always) })
+            items.append(UIAction(title: PromptLayout.buttonTitle(.always)) { [weak self] _ in self?.approvalTap(id, .always) })
         }
         return UIMenu(children: items)
     }
 
     private func tapped(_ kind: ApprovalButton) {
-        guard let a = approval, a.answering == nil, !a.leaving else { return }
-        handler?.promptCard(a.id, tapped: kind)
+        guard let a = approval else { return }
+        approvalTap(a.id, kind)
+    }
+
+    /// Only while card `id` is the one shown, open, and past its first moment on screen (as the docked card does).
+    private func approvalTap(_ id: String, _ kind: ApprovalButton) {
+        guard let a = approval, a.id == id, a.answering == nil, !a.leaving, ApprovalTapGuard.ready(id) else { return }
+        handler?.promptCard(id, tapped: kind)
     }
 
     @objc private func showAllTapped() {
@@ -590,8 +612,8 @@ final class ChatPromptCell: ChatBaseCell {
         answerNow.isHidden = false
         answerNow.frame = frame
         var c = UIButton.Configuration.filled()
-        c.baseBackgroundColor = ChatPalette.tint
-        c.baseForegroundColor = ChatPalette.onTint   // [paper-ink] read on Paper's ivory accent in dark
+        c.baseBackgroundColor = ChatPalette.tintFill
+        c.baseForegroundColor = ChatPalette.onTintFill   // [paper-ink] read on Paper's ivory accent in dark
         c.cornerStyle = .capsule
         c.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: dp(14), bottom: 0, trailing: dp(14))
         c.title = PromptLayout.answerNowTitle
@@ -689,7 +711,7 @@ final class ChatPromptCell: ChatBaseCell {
         let button = UIButton(type: .system).hqPad()
         button.accessibilityIdentifier = "draft.\(kind)"
         button.addAction(UIAction { [weak self] _ in
-            guard let self, let draft = self.draft, draft.state == .waiting, !draft.editing else { return }
+            guard let self, let draft = self.draft, draft.sendable, !draft.editing else { return }   // [drafts] unsent folds reopen live
             self.handler?.draftCard(draft, tapped: kind)
         }, for: .primaryActionTriggered)
         contentView.addSubview(button)
@@ -708,8 +730,8 @@ final class ChatPromptCell: ChatBaseCell {
         switch kind {
         case .send:
             c = .filled()
-            c.baseBackgroundColor = ChatPalette.tint
-            c.baseForegroundColor = ChatPalette.onTint   // [paper-ink]
+            c.baseBackgroundColor = ChatPalette.tintFill
+            c.baseForegroundColor = ChatPalette.onTintFill   // [paper-ink]
         case .edit:
             c = .filled()
             c.baseBackgroundColor = ChatPalette.fill2
@@ -760,7 +782,42 @@ final class ChatPromptCell: ChatBaseCell {
 extension ChatPromptCell: UIContextMenuInteractionDelegate {
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
                                 configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        guard !card.isHidden, card.frame.contains(location), let menu = askContextMenu() ?? alertContextMenu() else { return nil }
+        // The drawn row, not the card: a folded receipt or draft has no card and still has its menu.
+        guard contentView.bounds.contains(location),
+              let menu = askContextMenu() ?? alertContextMenu() ?? draftContextMenu() ?? approvalContextMenu() else { return nil }
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu }
+    }
+
+    /// One copy item with the row menus' feedback (ChatMenus `chatCellRowMenu`): a success tap and "Copied". Every
+    /// card's menu copies through it (drafts, approvals, asks, alerts), so each says it worked the same way.
+    func copyAction(_ title: String, _ text: String, id: String, image: String = "doc.on.doc") -> UIAction {
+        let action = UIAction(title: title, image: UIImage(systemName: image)) { [weak self] _ in
+            UIPasteboard.general.string = text
+            Haptics.play(.success)
+            HQToast.copied(over: self?.window)
+        }
+        action.accessibilityIdentifier = id
+        return action
+    }
+
+    /// [drafts] A draft's words are drawn, not selectable: Copy Text (your saved edit when there is one, as the card
+    /// shows it) and, when it has one, Copy Subject.
+    private func draftContextMenu() -> UIMenu? {
+        guard let d = draft else { return nil }
+        var actions = [copyAction("Copy Text", d.body, id: "draft.copyText")]
+        if !d.draft.subject.isEmpty { actions.append(copyAction("Copy Subject", d.draft.subject, id: "draft.copySubject")) }
+        return UIMenu(children: actions)
+    }
+
+    /// [approvals] The command as it would run (the host of a network request, the path of a file access).
+    private func approvalContextMenu() -> UIMenu? {
+        guard let a = approval else { return nil }
+        let copy: (title: String, text: String) = switch a.kind {
+        case .network: ("Copy Host", a.host ?? a.command)
+        case .access: ("Copy Path", a.path ?? a.command)
+        case .command: ("Copy Command", a.command)
+        }
+        guard !copy.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return UIMenu(children: [copyAction(copy.title, copy.text, id: "approval.copyCommand")])
     }
 }

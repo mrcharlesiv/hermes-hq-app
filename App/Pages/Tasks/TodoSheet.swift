@@ -849,16 +849,16 @@ final class TodoSheetHost: UIHostingController<HQScaledRoot<TodoSheetView>> {
 
         // Status: the five, as the page's capsule had them; Done is Mark Done (the page goes, the list offers Undo).
         let statuses = ["open", "working", "ready", "needs_you", "done"]
-        var details: [UIMenuElement] = [
-            UIMenu(title: "Status", subtitle: TodoWords.statusLabel(task.status), image: UIImage(systemName: TodoSheetView.statusSymbol(task.status)),
-                   children: [UIMenu(options: [.displayInline, .singleSelection], children: statuses.map { status in
-                       UIAction(title: TodoWords.statusLabel(status), image: UIImage(systemName: TodoSheetView.statusSymbol(status)),
-                                state: task.status == status ? .on : .off) { _ in
-                           guard status != task.status else { return }
-                           if status == "done" { model.markDone() } else { model.setStatus(status) }
-                       }
-                   })]),
-        ]
+        let statusMenu = UIMenu(title: "Status", image: UIImage(systemName: TodoSheetView.statusSymbol(task.status)),
+                                children: [UIMenu(options: [.displayInline, .singleSelection], children: statuses.map { status in
+                                    UIAction(title: TodoWords.statusLabel(status), image: UIImage(systemName: TodoSheetView.statusSymbol(status)),
+                                             state: task.status == status ? .on : .off) { _ in
+                                        guard status != task.status else { return }
+                                        if status == "done" { model.markDone() } else { model.setStatus(status) }
+                                    }
+                                })])
+        statusMenu.accessibilityValue = TodoWords.statusLabel(task.status)
+        var details: [UIMenuElement] = [statusMenu]
         // [tasks-first] Who does it, Repeat and the notes have their own rows on the page (one place for each).
         if task.whoKind != .me {
             let name = model.botName(task.helper)
@@ -981,7 +981,7 @@ struct TodoSheetView: View {
         var out = AttributedString(text)
         if let colon = text.firstIndex(of: ":"), text.distance(from: text.startIndex, to: colon) <= 12,
            let range = out.range(of: String(text[...colon])) {
-            out[range].font = Font.hq(.subheadline).weight(.semibold)
+            out[range].font = Font.hq(.subheadline, weight: .semibold)
             out[range].foregroundColor = Color.hqLabel
         }
         return out
@@ -1125,7 +1125,7 @@ struct TodoNoteView: View {
 
     private func noteLabel(_ words: String, symbol: String) -> some View {
         HStack(spacing: dp(6)) { Image(systemName: symbol).accessibilityHidden(true); Text(words) }
-            .font(Font.hq(.subheadline).weight(.semibold))
+            .font(Font.hq(.subheadline, weight: .semibold))
             .frame(maxWidth: .infinity, minHeight: dp(40))
     }
 }

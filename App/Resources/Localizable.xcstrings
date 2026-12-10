@@ -41,6 +41,26 @@
         }
       }
     },
+    "%@ Didn’t Start": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@未能启动"
+          }
+        }
+      }
+    },
+    "%@ Stopped": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@已停止"
+          }
+        }
+      }
+    },
     "%@ at %@": {
       "localizations": {
         "zh-Hans": {
@@ -57,6 +77,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 未能完成此回复"
+          }
+        }
+      }
+    },
+    "%@ is installed, but Hermes loads a plugin’s web routes only when its web server starts. Restart Hermes once and this page will work.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@已安装。Hermes 仅在 Web 服务器启动时载入插件路由。重启 Hermes 后即可打开此页面。"
           }
         }
       }
@@ -441,6 +471,16 @@
         }
       }
     },
+    "Acknowledge & Install": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认并安装"
+          }
+        }
+      }
+    },
     "Active": {
       "localizations": {
         "zh-Hans": {
@@ -491,6 +531,26 @@
         }
       }
     },
+    "Add Another %@ Account": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加另一个 %@ 账户"
+          }
+        }
+      }
+    },
+    "Add Another Account…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加另一个账户…"
+          }
+        }
+      }
+    },
     "Add Attachment": {
       "localizations": {
         "zh-Hans": {
@@ -527,6 +587,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加待办事项"
+          }
+        }
+      }
+    },
+    "Add Your Own": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加自定义连接器"
+          }
+        }
+      }
+    },
+    "Add Your Own…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加自定义项目…"
           }
         }
       }
@@ -691,6 +771,16 @@
         }
       }
     },
+    "Advanced": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高级"
+          }
+        }
+      }
+    },
     "Agent Files & Workspace": {
       "localizations": {
         "zh-Hans": {
@@ -711,12 +801,32 @@
         }
       }
     },
+    "All": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部"
+          }
+        }
+      }
+    },
     "All Bots": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "所有智能体"
+          }
+        }
+      }
+    },
+    "All Categories": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有类别"
           }
         }
       }
@@ -757,6 +867,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "所有标签"
+          }
+        }
+      }
+    },
+    "All Tools": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有工具"
           }
         }
       }
@@ -871,6 +991,16 @@
         }
       }
     },
+    "Apps": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用"
+          }
+        }
+      }
+    },
     "Apps & Extensions": {
       "localizations": {
         "zh-Hans": {
@@ -931,6 +1061,16 @@
         }
       }
     },
+    "Ask Hermes to Restart": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求重启 Hermes"
+          }
+        }
+      }
+    },
     "Ask OpenClaw": {
       "localizations": {
         "zh-Hans": {
@@ -957,6 +1097,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "随时发起请求，完成后立即收到通知。"
+          }
+        }
+      }
+    },
+    "Asking…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在请求…"
           }
         }
       }
@@ -1017,6 +1167,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "附件"
+          }
+        }
+      }
+    },
+    "Available": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可用"
+          }
+        }
+      }
+    },
+    "Available from Hermes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hermes 提供"
           }
         }
       }
@@ -1201,6 +1371,26 @@
         }
       }
     },
+    "Broken connections first.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接异常的应用优先显示。"
+          }
+        }
+      }
+    },
+    "Browse Apps": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浏览应用"
+          }
+        }
+      }
+    },
     "Browser": {
       "localizations": {
         "zh-Hans": {
@@ -1217,6 +1407,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "独立完成"
+          }
+        }
+      }
+    },
+    "By web address or command": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过网址或命令连接"
           }
         }
       }
@@ -1301,12 +1501,32 @@
         }
       }
     },
+    "Category": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "类别"
+          }
+        }
+      }
+    },
     "Changes": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "变更"
+          }
+        }
+      }
+    },
+    "Changes apply to new chats.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改适用于新对话。"
           }
         }
       }
@@ -1377,6 +1597,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "请打开应用查看"
+          }
+        }
+      }
+    },
+    "Check for Updates": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查更新"
           }
         }
       }
@@ -1581,6 +1811,16 @@
         }
       }
     },
+    "Clear the Search": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除搜索"
+          }
+        }
+      }
+    },
     "Click **Next: Sign In** and paste it with [[⌘ V]].": {
       "localizations": {
         "zh-Hans": {
@@ -1771,6 +2011,16 @@
         }
       }
     },
+    "Configure MCP servers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置 MCP 服务器"
+          }
+        }
+      }
+    },
     "Connect": {
       "localizations": {
         "zh-Hans": {
@@ -1807,6 +2057,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在连接…"
+          }
+        }
+      }
+    },
+    "Connectors": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接器"
           }
         }
       }
@@ -1921,6 +2181,26 @@
         }
       }
     },
+    "Couldn’t Install Plugin": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法安装插件"
+          }
+        }
+      }
+    },
+    "Couldn’t Load Connectors": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法加载连接器"
+          }
+        }
+      }
+    },
     "Couldn’t Load Inbox": {
       "localizations": {
         "zh-Hans": {
@@ -1937,6 +2217,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法加载定时任务"
+          }
+        }
+      }
+    },
+    "Couldn’t Load Plugins": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法加载插件"
+          }
+        }
+      }
+    },
+    "Couldn’t Load Skills": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法加载技能"
           }
         }
       }
@@ -1981,12 +2281,62 @@
         }
       }
     },
+    "Couldn’t Open %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开%@"
+          }
+        }
+      }
+    },
+    "Couldn’t Refresh": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法刷新"
+          }
+        }
+      }
+    },
+    "Couldn’t Save": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存"
+          }
+        }
+      }
+    },
     "Couldn’t load the other places.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "无法加载其他投递位置。"
+          }
+        }
+      }
+    },
+    "Couldn’t reach the managed apps.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问托管应用。"
+          }
+        }
+      }
+    },
+    "Couldn’t refresh. Showing the last list.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法刷新，正在显示上次的列表。"
           }
         }
       }
@@ -2007,6 +2357,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "创建"
+          }
+        }
+      }
+    },
+    "Curated": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "精选"
+          }
+        }
+      }
+    },
+    "Curated plugins": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "精选插件"
+          }
+        }
+      }
+    },
+    "Curated plugins that ship with OpenClaw": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenClaw 随附的精选插件"
           }
         }
       }
@@ -2261,6 +2641,16 @@
         }
       }
     },
+    "Details and settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "详情与设置"
+          }
+        }
+      }
+    },
     "Device Access": {
       "localizations": {
         "zh-Hans": {
@@ -2277,6 +2667,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "设备与节点"
+          }
+        }
+      }
+    },
+    "Disable Unused": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停用未使用的技能"
+          }
+        }
+      }
+    },
+    "Discard": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放弃"
+          }
+        }
+      }
+    },
+    "Discard Changes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放弃更改"
+          }
+        }
+      }
+    },
+    "Discard Changes?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要放弃更改吗？"
+          }
+        }
+      }
+    },
+    "Disconnect": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "断开连接"
+          }
+        }
+      }
+    },
+    "Disconnect %@?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要断开与 %@ 的连接吗？"
           }
         }
       }
@@ -2691,6 +3141,16 @@
         }
       }
     },
+    "Everything On": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部开启"
+          }
+        }
+      }
+    },
     "Exec Approvals & Grants": {
       "localizations": {
         "zh-Hans": {
@@ -2711,12 +3171,42 @@
         }
       }
     },
+    "Explore plugins": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "探索插件"
+          }
+        }
+      }
+    },
     "Exported files leave out keys, tokens and passwords.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "导出的文件不含密钥、令牌或密码。"
+          }
+        }
+      }
+    },
+    "Extend your Claw with tools": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为 OpenClaw 添加工具"
+          }
+        }
+      }
+    },
+    "Extensions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扩展"
           }
         }
       }
@@ -2771,6 +3261,16 @@
         }
       }
     },
+    "Find Plugins": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查找插件"
+          }
+        }
+      }
+    },
     "Find Previous": {
       "localizations": {
         "zh-Hans": {
@@ -2787,6 +3287,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "查找…"
+          }
+        }
+      }
+    },
+    "Finish the sign-in in your browser.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在浏览器中完成登录。"
           }
         }
       }
@@ -2851,6 +3361,16 @@
         }
       }
     },
+    "From Hermes HQ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自 Hermes HQ"
+          }
+        }
+      }
+    },
     "Gateway": {
       "localizations": {
         "zh-Hans": {
@@ -2907,6 +3427,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "通用"
+          }
+        }
+      }
+    },
+    "Get": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "获取"
           }
         }
       }
@@ -3191,6 +3721,26 @@
         }
       }
     },
+    "Hermes Marketplace": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hermes 市场"
+          }
+        }
+      }
+    },
+    "Hermes cannot call it any more.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hermes 无法再调用它。"
+          }
+        }
+      }
+    },
     "Hermes didn’t accept that username or password.": {
       "localizations": {
         "zh-Hans": {
@@ -3297,6 +3847,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hermes 在你的电脑上运行。"
+          }
+        }
+      }
+    },
+    "Hermes stops acting as this account. You can connect again at any time.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hermes 将停止使用此账户执行操作。你可以随时重新连接。"
           }
         }
       }
@@ -3561,6 +4121,26 @@
         }
       }
     },
+    "Install": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装"
+          }
+        }
+      }
+    },
+    "Install Policy Warning": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装策略警告"
+          }
+        }
+      }
+    },
     "Install Tailscale on both.": {
       "localizations": {
         "zh-Hans": {
@@ -3571,12 +4151,52 @@
         }
       }
     },
+    "Install This Plugin?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要安装此插件吗？"
+          }
+        }
+      }
+    },
+    "Install from Git…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 Git 安装…"
+          }
+        }
+      }
+    },
     "Install it on a computer": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "安装到电脑"
+          }
+        }
+      }
+    },
+    "Installed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已安装"
+          }
+        }
+      }
+    },
+    "Installed plugins": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已安装的插件"
           }
         }
       }
@@ -3691,6 +4311,46 @@
         }
       }
     },
+    "Its page hit an error": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页面出错"
+          }
+        }
+      }
+    },
+    "Its page hit an error while loading": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页面加载时出错"
+          }
+        }
+      }
+    },
+    "Its page loaded but never showed itself. It may need a newer version of Hermes HQ, or of the plugin.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页面已加载，但未能显示。可能需要更新 Hermes HQ 或此插件。"
+          }
+        }
+      }
+    },
+    "Its page took too long to load. Try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页面加载超时，请重试。"
+          }
+        }
+      }
+    },
     "I’d Rather Do It Myself": {
       "localizations": {
         "zh-Hans": {
@@ -3767,6 +4427,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "保留"
+          }
+        }
+      }
+    },
+    "Keep Editing": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续编辑"
           }
         }
       }
@@ -3861,6 +4531,26 @@
         }
       }
     },
+    "Learn More": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "了解更多"
+          }
+        }
+      }
+    },
+    "Learn more": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "了解更多"
+          }
+        }
+      }
+    },
     "Leave Tailscale connected on this %@: the address works only on your Tailscale network. Works when Hermes runs on a Mac or Linux, servers included.": {
       "localizations": {
         "zh-Hans": {
@@ -3921,6 +4611,16 @@
         }
       }
     },
+    "Loading plugins…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在加载插件…"
+          }
+        }
+      }
+    },
     "Loading run transcript…": {
       "localizations": {
         "zh-Hans": {
@@ -3967,6 +4667,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "低"
+          }
+        }
+      }
+    },
+    "MCP Servers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 服务器"
           }
         }
       }
@@ -4061,6 +4771,26 @@
         }
       }
     },
+    "Managed Apps": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "托管应用"
+          }
+        }
+      }
+    },
+    "Managed Apps Need a Newer Hermes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "托管应用需要更新版本的 Hermes"
+          }
+        }
+      }
+    },
     "Manual Setup": {
       "localizations": {
         "zh-Hans": {
@@ -4107,6 +4837,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "按标题或 ID 将 Hermes HQ 中的待办事项标记为完成。"
+          }
+        }
+      }
+    },
+    "Marketplace": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "市场"
           }
         }
       }
@@ -4277,6 +5017,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "更多选项"
+          }
+        }
+      }
+    },
+    "More Ways to Connect": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多连接方式"
           }
         }
       }
@@ -4731,6 +5481,16 @@
         }
       }
     },
+    "No Matching Apps": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有匹配的应用"
+          }
+        }
+      }
+    },
     "No Milestone": {
       "localizations": {
         "zh-Hans": {
@@ -4821,6 +5581,16 @@
         }
       }
     },
+    "No apps connected yet. Connect Gmail, GitHub, Slack and more through Nous.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未连接应用。你可以通过 Nous 连接 Gmail、GitHub、Slack 等应用。"
+          }
+        }
+      }
+    },
     "No lists yet.": {
       "localizations": {
         "zh-Hans": {
@@ -4847,6 +5617,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "暂无消息，打个招呼吧。"
+          }
+        }
+      }
+    },
+    "No plugin apps are available for this agent.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此助手没有可用的插件应用。"
+          }
+        }
+      }
+    },
+    "No plugins found": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到插件"
           }
         }
       }
@@ -4967,6 +5757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "通知"
+          }
+        }
+      }
+    },
+    "Nous apps follow your account, not the bot.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nous 应用与账户关联，可由同一账户下的机器人共用。"
           }
         }
       }
@@ -5221,6 +6021,16 @@
         }
       }
     },
+    "Open": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开"
+          }
+        }
+      }
+    },
     "Open **Terminal**: press [[⌘ Space]], type **Terminal**, then press [[Return]].": {
       "localizations": {
         "zh-Hans": {
@@ -5321,6 +6131,16 @@
         }
       }
     },
+    "Open Plugins": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开插件页"
+          }
+        }
+      }
+    },
     "Open Quickly…": {
       "localizations": {
         "zh-Hans": {
@@ -5351,12 +6171,62 @@
         }
       }
     },
+    "Open an app directly, without sending a message to your agent.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无需向助手发送消息，即可直接打开应用。"
+          }
+        }
+      }
+    },
+    "Open in Plugins": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在插件页中打开"
+          }
+        }
+      }
+    },
     "Open the **Camera** app and point it at the QR code on the screen.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "打开 **相机**，对准屏幕上的二维码。"
+          }
+        }
+      }
+    },
+    "Open the Connectors Admin": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开连接器管理页面"
+          }
+        }
+      }
+    },
+    "Open the Link Again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新打开链接"
+          }
+        }
+      }
+    },
+    "Open the Marketplace": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开市场"
           }
         }
       }
@@ -5441,6 +6311,16 @@
         }
       }
     },
+    "Opening %@…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在打开%@…"
+          }
+        }
+      }
+    },
     "Opens the Hermes guide. Follow it on a Mac, Linux, Windows or a server.": {
       "localizations": {
         "zh-Hans": {
@@ -5487,6 +6367,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "选填，例如「家里的 Mac」"
+          }
+        }
+      }
+    },
+    "Options": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选项"
           }
         }
       }
@@ -5547,6 +6437,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "配对审批"
+          }
+        }
+      }
+    },
+    "Part of this plugin shows only in Hermes on a computer.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此插件的部分内容仅在电脑端的 Hermes 中显示。"
           }
         }
       }
@@ -5691,12 +6591,32 @@
         }
       }
     },
+    "Pin to Commit (Optional)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "固定到提交（可选）"
+          }
+        }
+      }
+    },
     "Pings are on.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "通知已开启。"
+          }
+        }
+      }
+    },
+    "Plugin Pages": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插件页面"
           }
         }
       }
@@ -5711,12 +6631,52 @@
         }
       }
     },
+    "Plugin apps": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插件应用"
+          }
+        }
+      }
+    },
     "Plugins": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "插件"
+          }
+        }
+      }
+    },
+    "Plugins add tools, memory, models and more. Changes take effect after your gateway restarts.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "插件可添加工具、记忆、模型等功能。重启网关后更改生效。"
+          }
+        }
+      }
+    },
+    "Plugins from ClawHub": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ClawHub 插件"
+          }
+        }
+      }
+    },
+    "Popular": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "热门"
           }
         }
       }
@@ -5861,6 +6821,16 @@
         }
       }
     },
+    "Quick Choices": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快捷设置"
+          }
+        }
+      }
+    },
     "Reachable": {
       "localizations": {
         "zh-Hans": {
@@ -5881,6 +6851,16 @@
         }
       }
     },
+    "Read Only": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读"
+          }
+        }
+      }
+    },
     "Read it all": {
       "localizations": {
         "zh-Hans": {
@@ -5891,12 +6871,32 @@
         }
       }
     },
+    "Read the README": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阅读说明"
+          }
+        }
+      }
+    },
     "Read-only access": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "只读权限"
+          }
+        }
+      }
+    },
+    "Reading the tool list": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取工具列表"
           }
         }
       }
@@ -5931,6 +6931,16 @@
         }
       }
     },
+    "Reconnect": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新连接"
+          }
+        }
+      }
+    },
     "Reconnecting…": {
       "localizations": {
         "zh-Hans": {
@@ -5961,12 +6971,52 @@
         }
       }
     },
+    "Refresh Plugin Registry": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新插件列表"
+          }
+        }
+      }
+    },
+    "Refresh Tools": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新工具"
+          }
+        }
+      }
+    },
     "Reject": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "拒绝"
+          }
+        }
+      }
+    },
+    "Reload": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新加载"
+          }
+        }
+      }
+    },
+    "Reload Their Version": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "载入对方的版本"
           }
         }
       }
@@ -5991,6 +7041,26 @@
         }
       }
     },
+    "Remove…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除…"
+          }
+        }
+      }
+    },
+    "Rename %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重命名 %@"
+          }
+        }
+      }
+    },
     "Rename List": {
       "localizations": {
         "zh-Hans": {
@@ -6007,6 +7077,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "重命名清单…"
+          }
+        }
+      }
+    },
+    "Rename…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重命名…"
           }
         }
       }
@@ -6041,12 +7121,32 @@
         }
       }
     },
+    "Repository": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仓库"
+          }
+        }
+      }
+    },
     "Reschedule Overdue": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "重新安排逾期事项"
+          }
+        }
+      }
+    },
+    "Restart Hermes to Finish": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重启 Hermes 以完成操作"
           }
         }
       }
@@ -6087,6 +7187,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "审核"
+          }
+        }
+      }
+    },
+    "Rules cannot be changed right now.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前无法修改规则。"
           }
         }
       }
@@ -6217,6 +7327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存"
+          }
+        }
+      }
+    },
+    "Save Over Their Version": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "覆盖对方的版本"
           }
         }
       }
@@ -6367,6 +7487,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "查看全部"
+          }
+        }
+      }
+    },
+    "See All Apps": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看所有应用"
+          }
+        }
+      }
+    },
+    "See All Results": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看所有结果"
           }
         }
       }
@@ -6631,6 +7771,16 @@
         }
       }
     },
+    "Set All": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部设置"
+          }
+        }
+      }
+    },
     "Set It Up Myself": {
       "localizations": {
         "zh-Hans": {
@@ -6667,6 +7817,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "自行设置"
+          }
+        }
+      }
+    },
+    "Set permission for all tools": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为所有工具设置权限"
           }
         }
       }
@@ -6711,12 +7871,62 @@
         }
       }
     },
+    "Show All %lld Matches": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示全部 %lld 项结果"
+          }
+        }
+      }
+    },
     "Show All Chats": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "显示所有聊天"
+          }
+        }
+      }
+    },
+    "Show For": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择机器人"
+          }
+        }
+      }
+    },
+    "Show Kanban in Hermes HQ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Hermes HQ 中显示看板"
+          }
+        }
+      }
+    },
+    "Show all %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示全部 %lld 项"
+          }
+        }
+      }
+    },
+    "Show in Hermes HQ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Hermes HQ 中显示"
           }
         }
       }
@@ -6751,6 +7961,16 @@
         }
       }
     },
+    "Sign In to Nous": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录 Nous"
+          }
+        }
+      }
+    },
     "Sign in to Hermes to continue.": {
       "localizations": {
         "zh-Hans": {
@@ -6767,6 +7987,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "登录 Hermes"
+          }
+        }
+      }
+    },
+    "Sign in to Nous to read the tool list.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录 Nous 后即可读取工具列表。"
+          }
+        }
+      }
+    },
+    "Sign in to read the latest tool list.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录后即可读取最新的工具列表。"
           }
         }
       }
@@ -6821,6 +8061,16 @@
         }
       }
     },
+    "Sign-ins are kept.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录状态会保留。"
+          }
+        }
+      }
+    },
     "Signed Out": {
       "localizations": {
         "zh-Hans": {
@@ -6861,12 +8111,32 @@
         }
       }
     },
+    "Skills": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能"
+          }
+        }
+      }
+    },
     "Skills & Channels": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "技能与频道"
+          }
+        }
+      }
+    },
+    "Skills & Tools": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能与工具"
           }
         }
       }
@@ -6897,6 +8167,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "以后再做"
+          }
+        }
+      }
+    },
+    "Someone changed this rule while you were editing.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你编辑时，有人修改了这条规则。"
+          }
+        }
+      }
+    },
+    "Sort": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排序"
           }
         }
       }
@@ -7137,6 +8427,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "停止回复"
+          }
+        }
+      }
+    },
+    "Stop Waiting": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止等待"
           }
         }
       }
@@ -7421,6 +8721,16 @@
         }
       }
     },
+    "That doesn’t look like a repository address.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这似乎不是有效的仓库地址。"
+          }
+        }
+      }
+    },
     "That setup code expired or was already used. Run /pair qr in your OpenClaw chat or openclaw qr in your terminal for a fresh code.": {
       "localizations": {
         "zh-Hans": {
@@ -7457,6 +8767,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "智能体会在聊天中收到每次运行的结果，并可据此采取行动。"
+          }
+        }
+      }
+    },
+    "The configuration and logs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配置与日志"
           }
         }
       }
@@ -7601,6 +8921,16 @@
         }
       }
     },
+    "This connector is no longer on your gateway.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此网关中已没有此连接器。"
+          }
+        }
+      }
+    },
     "This device doesn’t trust your gateway’s HTTPS certificate.": {
       "localizations": {
         "zh-Hans": {
@@ -7617,6 +8947,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "网关地址必须以 https:// 开头。"
+          }
+        }
+      }
+    },
+    "This gateway is read-only.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此网关为只读。"
+          }
+        }
+      }
+    },
+    "This gateway is read-only. Install from a gateway you can change.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此网关为只读。请从有修改权限的网关安装。"
           }
         }
       }
@@ -7761,6 +9111,16 @@
         }
       }
     },
+    "Tool list unavailable.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具列表不可用。"
+          }
+        }
+      }
+    },
     "Tools": {
       "localizations": {
         "zh-Hans": {
@@ -7787,6 +9147,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "重试"
+          }
+        }
+      }
+    },
+    "Try a different search or choose another filter.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请尝试其他搜索词或筛选条件。"
+          }
+        }
+      }
+    },
+    "Turn Off Destructive": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭破坏性操作"
           }
         }
       }
@@ -7841,6 +9221,16 @@
         }
       }
     },
+    "Turned Off": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭"
+          }
+        }
+      }
+    },
     "Type the Address Instead": {
       "localizations": {
         "zh-Hans": {
@@ -7867,6 +9257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "撤销"
+          }
+        }
+      }
+    },
+    "Uninstall": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卸载"
           }
         }
       }
@@ -7911,12 +9311,42 @@
         }
       }
     },
+    "Update": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新"
+          }
+        }
+      }
+    },
     "Update Add-on": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "更新附加组件"
+          }
+        }
+      }
+    },
+    "Update All": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部更新"
+          }
+        }
+      }
+    },
+    "Update Available": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有可用更新"
           }
         }
       }
@@ -7947,6 +9377,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "5 分钟前更新"
+          }
+        }
+      }
+    },
+    "Updates Available": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有可用更新"
+          }
+        }
+      }
+    },
+    "Updating skills…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在更新技能…"
           }
         }
       }
@@ -8111,6 +9561,16 @@
         }
       }
     },
+    "Waiting for your gateway…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在等待网关响应…"
+          }
+        }
+      }
+    },
     "Waiting on You": {
       "localizations": {
         "zh-Hans": {
@@ -8217,6 +9677,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "每周"
+          }
+        }
+      }
+    },
+    "What It Shares": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享内容"
           }
         }
       }

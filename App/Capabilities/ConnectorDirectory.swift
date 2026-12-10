@@ -129,7 +129,7 @@ struct ConnectorsSections: View {
                 } header: { HQSectionLabel { Text("Connected") } }
             }
         } else if let error = model.serversError {
-            LoadErrorSection(title: "Couldn’t Load Connectors", reason: error) { Task { await model.reloadServers() } }
+            LoadErrorSection(title: String(localized: "Couldn’t Load Connectors"), reason: error) { Task { await model.reloadServers() } }
         } else if !model.isConnected {
             Section { Text("Waiting for your gateway…").foregroundStyle(Color.hqLabel2).padding(.vertical, dp(12)) }
         } else {
@@ -170,7 +170,7 @@ struct ConnectorsSections: View {
                 let all = model.catalogAvailable.count
                 if all > model.catalogPopular.count {
                     Button { router.push(CatalogBrowseController(model: model, router: router)) } label: {
-                        BrowseRowLabel(title: "See All Apps", count: all)
+                        BrowseRowLabel(title: String(localized: "See All Apps"), count: all)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("See all \(all) apps")
@@ -204,7 +204,7 @@ struct ConnectorsSections: View {
         if query.isEmpty, !model.readOnly, model.servers != nil || model.catalog != nil {
             Section {
                 Button { (model.presenter as? CapabilitiesViewController)?.addConnector() } label: {
-                    ConnectorWayRow(title: "Add Your Own", detail: "By web address or command", symbol: "plus")
+                    ConnectorWayRow(title: String(localized: "Add Your Own"), detail: String(localized: "By web address or command"), symbol: "plus")
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("connectors.add")

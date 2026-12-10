@@ -15,6 +15,14 @@ final class ManagedAppsEndToEndTests: XCTestCase {
 
     // MARK: - Browse and search
 
+    @MainActor func testChineseAppsCatalog() throws {
+        let app = launch(language: "zh-Hans")
+        openCatalog(app)
+        XCTAssertTrue(app.navigationBars["应用"].waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "managed-row-github").waitForExistence(timeout: 5))
+        shot(app, "catalog-zh-Hans")
+    }
+
     @MainActor func testM1_BrowseAndSearch() throws {
         let app = launch()
         openConnectors(app)
@@ -350,6 +358,8 @@ final class ManagedAppsEndToEndTests: XCTestCase {
     @MainActor func moreTab(_ app: XCUIApplication) -> XCUIElement {
         let tab = app.tabBars.buttons["More"]
         if tab.waitForExistence(timeout: 5) { return tab }
+        let chinese = app.tabBars.buttons["更多"]
+        if chinese.exists { return chinese }
         let any = app.buttons["More"].firstMatch
         XCTAssertTrue(any.waitForExistence(timeout: 5), "More")
         return any
@@ -396,12 +406,15 @@ final class ManagedAppsEndToEndTests: XCTestCase {
         entry.tap()
     }
 
-    @MainActor func launch(environment: [String: String] = [:]) -> XCUIApplication {
+    @MainActor func launch(environment: [String: String] = [:], language: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         let dark = ProcessInfo.processInfo.environment["HQN_SHOTS_DARK"] == "1"
         let desktop = ProcessInfo.processInfo.environment["HQN_DESKTOP_LOOK"] == "1"
         app.launchArguments = ["-HQDebugResetAccounts", "YES", "-HQDebugNoDrag", "YES"] + (dark ? ["-hqn.appearance", "dark"] : [])
             + ["-HQDebugDesktopLook", desktop ? "YES" : "NO"]
+        if let language {
+            app.launchArguments += ["-AppleLanguages", "(\(language))", "-AppleLocale", "zh_CN"]
+        }
         app.launchEnvironment = ["HQN_SIGNIN_URL": gateway.url, "HQN_SIGNIN_USERNAME": gateway.username, "HQN_SIGNIN_PASSWORD": gateway.password]
             .merging(environment) { _, new in new }
         app.launch()

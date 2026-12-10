@@ -90,7 +90,7 @@ struct PluginsSections: View {
                 HermesUpdateButton()
             }
         } else if let error = model.pluginsError {
-            LoadErrorSection(title: "Couldn’t Load Plugins", reason: error) { Task { await model.reloadPlugins() } }
+            LoadErrorSection(title: String(localized: "Couldn’t Load Plugins"), reason: error) { Task { await model.reloadPlugins() } }
         } else if !model.isConnected {
             Section { Text("Waiting for your gateway…").foregroundStyle(Color.hqLabel2).padding(.vertical, dp(12)) }
         } else {
@@ -447,9 +447,9 @@ final class PluginPageController: UIHostingController<HQScaledRoot<PluginPageVie
         navigationItem.backAction = UIAction { [weak self] _ in
             guard let self else { return }
             guard self.page.canEdit, self.page.dirty else { self.hqBackOut(); return }
-            let alert = UIAlertController(title: "Discard Changes?", message: nil, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Discard", style: .destructive) { _ in self.hqBackOut() })
-            alert.addAction(UIAlertAction(title: "Keep Editing", style: .cancel))
+            let alert = UIAlertController(title: String(localized: "Discard Changes?"), message: nil, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: String(localized: "Discard"), style: .destructive) { _ in self.hqBackOut() })
+            alert.addAction(UIAlertAction(title: String(localized: "Keep Editing"), style: .cancel))
             self.present(alert, animated: true)
         }
     }
@@ -657,7 +657,7 @@ final class PluginInstallState {
     func ask() {
         guard canInstall else { return }
         let identifier = repo.trimmingCharacters(in: .whitespacesAndNewlines)
-        TextPrompt.confirmPlain(title: "Install This Plugin?",
+        TextPrompt.confirmPlain(title: String(localized: "Install This Plugin?"),
                                 message: "Hermes will download \(identifier) and run its code on \(HostWord.phrase) for \(model.botName).",
                                 action: "Install", from: presenter) { [weak self] in self?.run(identifier) }
     }
@@ -695,7 +695,7 @@ final class PluginInstallState {
                     Task { try? await Task.sleep(for: .seconds(30)); lockedUntil = nil }
                 } else {
                     AppLog.note("capabilities", "plugin install \(tag) failed after \(AppLog.ms(since: start)) ms: \(detail)")
-                    FailureAlert.present(title: "Couldn’t Install Plugin", reason: String(McpEntryMask.phone.text(detail).prefix(600)), from: presenter)
+                    FailureAlert.present(title: String(localized: "Couldn’t Install Plugin"), reason: String(McpEntryMask.phone.text(detail).prefix(600)), from: presenter)
                 }
             }
         }

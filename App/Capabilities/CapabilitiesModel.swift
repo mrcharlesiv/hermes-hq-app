@@ -10,10 +10,10 @@ enum CapabilitiesTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .skills: "Skills"
+        case .skills: String(localized: "Skills")
         case .tools: "Tools"
-        case .connectors: "Connectors"
-        case .plugins: "Plugins"
+        case .connectors: String(localized: "Connectors")
+        case .plugins: String(localized: "Plugins")
         }
     }
     var prompt: String { "Search \(title)" }

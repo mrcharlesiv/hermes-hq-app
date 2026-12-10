@@ -16,7 +16,7 @@ import UIKit
 enum OpenClawPluginsScreen {
     static func make(client: any GatewayClient, account: GatewayAccount) -> UIViewController {
         let model = OpenClawPluginsModel(client: client, account: account)
-        let page = MorePageController(title: "Plugins", identifier: "openclaw.plugins.page", OpenClawPluginsView(model: model))
+        let page = MorePageController(title: String(localized: "Plugins"), identifier: "openclaw.plugins.page", OpenClawPluginsView(model: model))
         page.retained = [model]
         model.host = page
         page.keyRefresh = { [weak model] in Task { await model?.loadInstalled() } }
@@ -32,10 +32,10 @@ enum OpenClawPluginsScreen {
             refresh.accessibilityLabel = "Refresh"
             refresh.accessibilityIdentifier = "openclaw.plugins.refresh"
             let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [
-                UIAction(title: "Refresh Plugin Registry", image: UIImage(systemName: "arrow.triangle.2.circlepath")) { [weak model] _ in
+                UIAction(title: String(localized: "Refresh Plugin Registry"), image: UIImage(systemName: "arrow.triangle.2.circlepath")) { [weak model] _ in
                     Task { await model?.refreshRegistryIfAllowed() }
                 },
-                UIAction(title: "Learn more", image: UIImage(systemName: "book")) { [weak model] _ in
+                UIAction(title: String(localized: "Learn more"), image: UIImage(systemName: "book")) { [weak model] _ in
                     Task { await model?.openDocs() }
                 },
             ]))
@@ -611,7 +611,7 @@ final class OpenClawPluginsModel {
                 )
             } else if OpenClawPluginsSupport.needsInstallPolicyWarningAck(error) {
                 policyWarningPrompt = PolicyWarningPrompt(
-                    title: "Install Policy Warning",
+                    title: String(localized: "Install Policy Warning"),
                     message: OpenClawErrors.message(for: error),
                     retryAction: { [weak self] in
                         await self?.installCatalogItem(item, mode: mode, acknowledgePolicyWarning: true, reviewToken: reviewToken)
@@ -832,7 +832,7 @@ struct OpenClawPluginsView: View {
 
     var body: some View {
         OCPage {
-            OCHubHead(title: "Plugins", subtitle: "Extend your Claw with tools", learnMore: { model.openDocs() }) {
+            OCHubHead(title: String(localized: "Plugins"), subtitle: String(localized: "Extend your Claw with tools"), learnMore: { model.openDocs() }) {
                 if DeviceWord.isMac { OCPluginsHeadActions(model: model) }
             }
             OCSkillsHubTabs(current: .plugins) { model.openHub($0) }
@@ -1091,12 +1091,12 @@ private struct OCPluginsShelves: View {
         let all = model.installedPlugins
         let room = wide ? 4 : 2
         let shown = model.showAllInstalled ? all : Array(all.prefix(room))
-        OCPluginsShelfHead(title: "Installed plugins",
-                           link: all.count > room ? (model.showAllInstalled ? "Hide" : "Show all \(all.count)") : nil) {
+        OCPluginsShelfHead(title: String(localized: "Installed plugins"),
+                           link: all.count > room ? (model.showAllInstalled ? String(localized: "Hide") : String(localized: "Show all \(all.count)")) : nil) {
             model.showAllInstalled.toggle()
         }
         if model.loading && all.isEmpty {
-            OCPluginsLoading(text: "Loading plugins…")
+            OCPluginsLoading(text: String(localized: "Loading plugins…"))
         } else if all.isEmpty {
             OCCard { OCEmpty("No optional plugins installed", systemImage: "puzzlepiece.extension") }
         } else {
@@ -1114,7 +1114,7 @@ private struct OCPluginsShelves: View {
     }
 
     @ViewBuilder private var available: some View {
-        OCPluginsShelfHead(title: "Available", note: wide ? "Curated plugins that ship with OpenClaw" : "Curated plugins",
+        OCPluginsShelfHead(title: String(localized: "Available"), note: wide ? String(localized: "Curated plugins that ship with OpenClaw") : String(localized: "Curated plugins"),
                            count: model.availablePlugins.count)
         OCPluginsCardGrid(wide: wide) {
             ForEach(model.availablePlugins) { plugin in OCPluginsAvailableCard(model: model, plugin: plugin) }
@@ -1122,11 +1122,11 @@ private struct OCPluginsShelves: View {
     }
 
     @ViewBuilder private var explore: some View {
-        OCPluginsShelfHead(title: "Explore plugins")
+        OCPluginsShelfHead(title: String(localized: "Explore plugins"))
         if model.browsing && model.catalogItems.isEmpty {
-            OCPluginsLoading(text: "Loading plugins…")
+            OCPluginsLoading(text: String(localized: "Loading plugins…"))
         } else if model.catalogItems.isEmpty {
-            OCCard { OCEmpty("No plugins found", message: "Try a different search or choose another filter.") }
+            OCCard { OCEmpty(String(localized: "No plugins found"), message: String(localized: "Try a different search or choose another filter.")) }
         } else {
             OCPluginsCardGrid(wide: wide) {
                 ForEach(model.catalogItems) { item in OCPluginsCatalogCard(model: model, item: item) }
@@ -1153,9 +1153,9 @@ private struct OCPluginsResults: View {
         let items = model.catalogItems.filter { item in !(item.pluginId.map(installedIds.contains) ?? false) }
         OCPluginsShelfHead(title: title, count: installed.count + items.count)
         if model.browsing && installed.isEmpty && items.isEmpty {
-            OCPluginsLoading(text: "Loading plugins…")
+            OCPluginsLoading(text: String(localized: "Loading plugins…"))
         } else if installed.isEmpty && items.isEmpty {
-            OCCard { OCEmpty("No plugins found", message: "Try a different search or choose another filter.") }
+            OCCard { OCEmpty(String(localized: "No plugins found"), message: String(localized: "Try a different search or choose another filter.")) }
         } else {
             OCPluginsCardGrid(wide: wide) {
                 ForEach(installed) { plugin in OCPluginsInstalledCard(model: model, plugin: plugin) }
@@ -1469,12 +1469,12 @@ struct OpenClawPluginShelfView: View {
 
     var body: some View {
         let wide = sizeClass == .regular
-        OCPage(shelf.title, subtitle: "Plugins from ClawHub") {
+        OCPage(shelf.title, subtitle: String(localized: "Plugins from ClawHub")) {
             OCPluginsBanners(model: model, catalogWarning: false)
             if loading && items.isEmpty {
-                OCPluginsLoading(text: "Loading plugins…")
+                OCPluginsLoading(text: String(localized: "Loading plugins…"))
             } else if items.isEmpty {
-                OCCard { OCEmpty("No plugins found", message: "Try a different search or choose another filter.") }
+                OCCard { OCEmpty(String(localized: "No plugins found"), message: String(localized: "Try a different search or choose another filter.")) }
             } else {
                 OCPluginsCardGrid(wide: wide) {
                     ForEach(items) { item in OCPluginsCatalogCard(model: model, item: item) }

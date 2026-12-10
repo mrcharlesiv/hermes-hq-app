@@ -8,7 +8,7 @@ import UIKit
 final class ConnectorAdvancedController: UIHostingController<HQScaledRoot<ConnectorAdvancedView>> {
     init(page: ConnectorPageModel, router: SettingsRouter) {
         super.init(rootView: HQScaledRoot(ConnectorAdvancedView(page: page, router: router)))
-        title = "Advanced"
+        title = String(localized: "Advanced")
         navigationItem.largeTitleDisplayMode = .never
     }
 

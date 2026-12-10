@@ -131,45 +131,45 @@ import UIKit
         // Apps & Extensions:
         // - Hermes: Marketplace, Capabilities, Connectors, Composio (plus Messaging & Webhooks appended by MorePages).
         // - OpenClaw: Skills & Tools, Plugins, MCP Servers (plus Channels appended by MorePages).
-        PagesTabs.registerMoreSection(MoreSection(id: "apps", header: "Apps & Extensions") {
+        PagesTabs.registerMoreSection(MoreSection(id: "apps", header: String(localized: "Apps & Extensions")) {
             guard let model = M2Wiring.model else { return [] }
             if let account = model.account, account.isOpenClaw {
                 guard model.gateway != nil else { return [] }
-                let skills = MoreRow(id: "openclaw-skills", title: "Skills & Tools", symbol: "sparkles", image: nil,
+                let skills = MoreRow(id: "openclaw-skills", title: String(localized: "Skills & Tools"), symbol: "sparkles", image: nil,
                                      tile: UIColor(red: 0x0A / 255, green: 0x84 / 255, blue: 1, alpha: 1)) { [weak model] in
                     guard let model, let client = model.gateway, let account = model.account else { return nil }
                     return OpenClawSkillsScreen.make(client: client, account: account)
                 }
-                let workshop = MoreRow(id: "openclaw-skill-workshop", title: "Skill Workshop", symbol: "hammer.fill", image: nil,
+                let workshop = MoreRow(id: "openclaw-skill-workshop", title: String(localized: "Skill Workshop"), symbol: "hammer.fill", image: nil,
                                        tile: UIColor(red: 0xFF / 255, green: 0x6B / 255, blue: 0x35 / 255, alpha: 1)) { [weak model] in
                     guard let model, let client = model.gateway, let account = model.account else { return nil }
                     return OpenClawSkillWorkshopScreen.make(client: client, account: account, bots: model.bots)
                 }
-                let plugins = MoreRow(id: "openclaw-plugins", title: "Plugins", symbol: "puzzlepiece.extension.fill", image: nil,
+                let plugins = MoreRow(id: "openclaw-plugins", title: String(localized: "Plugins"), symbol: "puzzlepiece.extension.fill", image: nil,
                                       tile: UIColor(red: 0x34 / 255, green: 0xC7 / 255, blue: 0x59 / 255, alpha: 1)) { [weak model] in
                     guard let model, let client = model.gateway, let account = model.account else { return nil }
                     return OpenClawPluginsScreen.make(client: client, account: account)
                 }
-                let mcp = MoreRow(id: "openclaw-mcp", title: "MCP Servers", symbol: "powerplug.fill", image: nil,
+                let mcp = MoreRow(id: "openclaw-mcp", title: String(localized: "MCP Servers"), symbol: "powerplug.fill", image: nil,
                                   tile: UIColor(red: 1, green: 0x9F / 255, blue: 0x0A / 255, alpha: 1)) { [weak model] in
                     guard let model, let client = model.gateway, let account = model.account else { return nil }
                     return OpenClawMCPScreen.make(client: client, account: account)
                 }
                 return [skills, workshop, plugins, mcp]
             }
-            var capabilities = MoreRow(id: "capabilities", title: "Capabilities", symbol: "square.grid.2x2.fill", image: nil,
+            var capabilities = MoreRow(id: "capabilities", title: String(localized: "Capabilities"), symbol: "square.grid.2x2.fill", image: nil,
                                        tile: UIColor(red: 0x0A / 255, green: 0x84 / 255, blue: 1, alpha: 1)) { [weak model] in
                 guard let model else { return nil }
                 return CapabilitiesHubController(services: model)
             }
             capabilities.status = { CapabilitiesIssues.moreStatus() }
             guard model.account != nil else { return [capabilities] }
-            let market = MoreRow(id: "marketplace", title: "Marketplace", symbol: "bag.fill", image: nil,
+            let market = MoreRow(id: "marketplace", title: String(localized: "Marketplace"), symbol: "bag.fill", image: nil,
                                  tile: UIColor(red: 0x34 / 255, green: 0xC7 / 255, blue: 0x59 / 255, alpha: 1)) { [weak model] in
                 guard let model else { return nil }
                 return MarketplaceController.page(services: model)
             }
-            let connectors = MoreRow(id: "connectors", title: "Connectors", symbol: "powerplug.fill", image: nil,
+            let connectors = MoreRow(id: "connectors", title: String(localized: "Connectors"), symbol: "powerplug.fill", image: nil,
                                      tile: UIColor(red: 1, green: 0x9F / 255, blue: 0x0A / 255, alpha: 1)) { [weak model] in
                 guard let model else { return nil }
                 return CapabilitiesPages.page(.connectors, services: model)

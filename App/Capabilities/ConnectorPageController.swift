@@ -436,17 +436,17 @@ final class ConnectorPageModel {
                     AppLog.trace("connect", "connector \(name) tool policies saved in \(AppLog.ms(since: start)) ms, \(disabled.count) blocked of \(discovered.count)")
                 case .gone:
                     AppLog.note("connect", "connector \(name) tool rules save: connector gone")
-                    FailureAlert.present(title: "Couldn’t Save", reason: "This connector is no longer on your gateway.", from: presenter)
+                    FailureAlert.present(title: String(localized: "Couldn’t Save"), reason: String(localized: "This connector is no longer on your gateway."), from: presenter)
                     await parent.reloadServers()
                     onGone?()
                 case .rolledBack(let reason):
                     AppLog.note("connect", "connector \(name) tool rules save rolled back: \(McpEntryMask.phone.text(reason))")
-                    FailureAlert.present(title: "Couldn’t Save", reason: "Those tool rules were not saved. \(McpEntryMask.phone.text(reason))", from: presenter)
+                    FailureAlert.present(title: String(localized: "Couldn’t Save"), reason: "Those tool rules were not saved. \(McpEntryMask.phone.text(reason))", from: presenter)
                     await parent.reloadServers()
                 case .lost(let reason):
                     lostEntry = before
                     AppLog.note("connect", "connector \(name) tool rules save lost the entry: \(McpEntryMask.phone.text(reason))")
-                    FailureAlert.present(title: "Couldn’t Save",
+                    FailureAlert.present(title: String(localized: "Couldn’t Save"),
                                          reason: "\(name) was taken off \(bot) while saving and could not be put back. Add it again under Connectors.",
                                          detail: McpEntryMask.phone.text(reason), from: presenter)
                     await parent.reloadServers()
@@ -454,11 +454,11 @@ final class ConnectorPageModel {
             } catch let error as BotWriteError {
                 if error.reason.contains("can be changed on the computer running Hermes") { redacted = true }
                 AppLog.note("connect", "connector \(name) tool rules save failed after \(AppLog.ms(since: start)) ms: \(error.reason)")
-                FailureAlert.present(title: "Couldn’t Save", reason: error.reason, from: presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Save"), reason: error.reason, from: presenter)
             } catch {
                 let reason = McpEntryMask.phone.text(CapabilitiesStore.detail(error))
                 AppLog.note("connect", "connector \(name) tool rules save failed after \(AppLog.ms(since: start)) ms: \(reason)")
-                FailureAlert.present(title: "Couldn’t Save", reason: "Those tool rules were not saved. \(reason)",
+                FailureAlert.present(title: String(localized: "Couldn’t Save"), reason: "Those tool rules were not saved. \(reason)",
                                      from: presenter)
             }
         }
@@ -500,7 +500,7 @@ final class ConnectorPageController: UIHostingController<HQScaledRoot<ConnectorP
             guard let self, let navigation = self.navigationController, let index = navigation.viewControllers.firstIndex(of: self), index > 0 else { return }
             navigation.popToViewController(navigation.viewControllers[index - 1], animated: true)
         }
-        let refresh = UIAction(title: "Refresh Tools", image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in self?.page.check() }
+        let refresh = UIAction(title: String(localized: "Refresh Tools"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in self?.page.check() }
         let item = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [refresh]))
         item.accessibilityLabel = "More"
         item.accessibilityIdentifier = "connector.more"
@@ -518,13 +518,13 @@ final class ConnectorPageController: UIHostingController<HQScaledRoot<ConnectorP
         if page.saving { page.leaveAfterSave = true; return }
         guard page.dirty, page.canEditTools else { pop(); return }
         guard presentedViewController == nil else { return }
-        let alert = UIAlertController(title: "Discard Changes?", message: "Your changes to \(page.name)’s tools haven’t been saved.", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Discard Changes", style: .destructive) { [weak self] _ in
+        let alert = UIAlertController(title: String(localized: "Discard Changes?"), message: "Your changes to \(page.name)’s tools haven’t been saved.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Discard Changes"), style: .destructive) { [weak self] _ in
             guard let self, !self.page.saving else { return }
             self.page.discard()
             self.pop()
         })
-        alert.addAction(UIAlertAction(title: "Keep Editing", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Keep Editing"), style: .cancel))
         present(alert, animated: true)
     }
 

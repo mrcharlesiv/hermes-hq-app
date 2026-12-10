@@ -12,7 +12,7 @@ import UIKit
 @MainActor
 enum PluginPagesMore {
     static let section = "plugins"
-    static let header = "Plugin Pages"
+    static let header = String(localized: "Plugin Pages")
     /// One tile colour for every plugin page (Settings icons' rule: colours from a table); each keeps its own symbol.
     static let tile: UInt32 = 0x00C7BE
 

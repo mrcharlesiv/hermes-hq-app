@@ -17,7 +17,7 @@ enum MarketplaceKind: String, CaseIterable, Identifiable {
     /// to find"): the apps a bot can be connected to, beside Plugins and Skills, not a row under the last shelf.
     case connectors
     var id: String { rawValue }
-    var title: String { switch self { case .all: "All"; case .plugins: "Plugins"; case .skills: "Skills"; case .connectors: "Connectors" } }
+    var title: String { switch self { case .all: String(localized: "All"); case .plugins: String(localized: "Plugins"); case .skills: String(localized: "Skills"); case .connectors: String(localized: "Connectors") } }
 
     /// The kinds the switch offers. The Mac's store front keeps its three (Connectors is one of its sidebar's Tools).
     @MainActor static var shown: [MarketplaceKind] { DeviceWord.isMac ? [.all, .plugins, .skills] : allCases }
@@ -285,7 +285,7 @@ final class MarketplaceController: SearchPageHost<HQScaledRoot<MarketplaceView>>
         // on the whole page: over two of them (the side list and the cards) SwiftUI logged "Multiple scroll views were
         // found" every time the page changed, and watched the first one only.
         super.init(rootView: HQScaledRoot(MarketplaceView(model: model, state: state, router: router), softEdgeOnlyScrolled: false))
-        title = "Marketplace"
+        title = String(localized: "Marketplace")
         navigationItem.largeTitleDisplayMode = .never
         model.presenter = model.presenter ?? self
         if DeviceWord.isMac {
@@ -541,7 +541,7 @@ struct MarketplaceView: View {
                         if !state.query.isEmpty { state.query = ""; state.typeQuery?("") }
                         state.choose(.all); state.clear(); state.sort = .stars
                     }
-                    sideHead("Plugins")
+                    sideHead(String(localized: "Plugins"))
                     sideRow("All Plugins", symbol: "puzzlepiece.extension", count: plugins.entries?.count,
                             on: state.kind == .plugins && state.categories.isEmpty, id: "plugins") { state.choose(.plugins) }
                     ForEach(PluginCatalogCategory.allCases.filter { pluginCounts[$0] != nil }.sorted { $0.title < $1.title }) { category in
@@ -550,7 +550,7 @@ struct MarketplaceView: View {
                             state.choose(.plugins); state.categories = [category.rawValue]
                         }
                     }
-                    sideHead("Skills")
+                    sideHead(String(localized: "Skills"))
                     sideRow("All Skills", symbol: "sparkles", count: skills.entries?.count,
                             on: state.kind == .skills && state.categories.isEmpty, id: "skills") { state.choose(.skills) }
                     ForEach(skillRows, id: \.key) { row in

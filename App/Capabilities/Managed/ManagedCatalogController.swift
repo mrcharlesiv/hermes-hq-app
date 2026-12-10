@@ -22,7 +22,7 @@ final class ManagedCatalogController: SearchPageHost<HQScaledRoot<ManagedCatalog
         let state = ManagedCatalogState(query: query)
         self.state = state
         super.init(rootView: HQScaledRoot(ManagedCatalogView(model: model, state: state, router: router)))
-        title = "Apps"
+        title = String(localized: "Apps")
         navigationItem.largeTitleDisplayMode = .never
         let search = UISearchController(searchResultsController: nil)
         search.obscuresBackgroundDuringPresentation = false
@@ -51,12 +51,12 @@ final class ManagedCatalogController: SearchPageHost<HQScaledRoot<ManagedCatalog
     private func menuItems() -> [UIMenuElement] {
         let state = self.state
         let categories = ManagedJoin.categories(model.managed?.apps ?? [])
-        let all = UIAction(title: "All Categories", state: state.category == nil ? .on : .off) { _ in state.category = nil }
+        let all = UIAction(title: String(localized: "All Categories"), state: state.category == nil ? .on : .off) { _ in state.category = nil }
         let picks = categories.map { name in
             UIAction(title: name, state: state.category == name ? .on : .off) { _ in state.category = name }
         }
-        let refresh = UIAction(title: "Refresh", image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in self?.model.managed?.load(force: true) }
-        return [UIMenu(title: "Category", options: .displayInline, children: [all] + picks), refresh]
+        let refresh = UIAction(title: String(localized: "Refresh"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in self?.model.managed?.load(force: true) }
+        return [UIMenu(title: String(localized: "Category"), options: .displayInline, children: [all] + picks), refresh]
     }
 
     override func viewWillAppear(_ animated: Bool) {

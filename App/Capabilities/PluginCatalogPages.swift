@@ -77,7 +77,7 @@ struct PluginFindSection: View {
                         PluginCatalogRow(entry: entry, installed: false) { open(entry) }
                     }
                     Button { router.push(MarketplaceController(model: model, router: router, kind: .plugins)) } label: {
-                        BrowseRowLabel(title: "Open the Marketplace", count: entries.count)
+                        BrowseRowLabel(title: String(localized: "Open the Marketplace"), count: entries.count)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Open the Marketplace, \(entries.count) plugins")
@@ -99,7 +99,7 @@ struct PluginFindSection: View {
                     }
                     if matches.count > 8 {
                         Button { router.push(MarketplaceController(model: model, router: router, kind: .plugins, query: query)) } label: {
-                            BrowseRowLabel(title: "See All Results", count: matches.count)
+                            BrowseRowLabel(title: String(localized: "See All Results"), count: matches.count)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("plugins.find.more")

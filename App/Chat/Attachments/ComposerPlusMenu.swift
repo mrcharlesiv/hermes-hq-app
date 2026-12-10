@@ -472,7 +472,20 @@ struct ComposerModelCard: Equatable {
             Haptics.play(.selection)
             onAllModels?()
         }
-        /// The sheet sizes to its content (up to the large detent), so nothing sits under its bottom edge.
+        @ObservationIgnored private(set) var contentHeight: CGFloat = 0
+        @ObservationIgnored private(set) var attachmentHeight: CGFloat = 0
+
+        func fitContent(_ height: CGFloat) {
+            contentHeight = height
+            fit(contentHeight + attachmentHeight)
+        }
+
+        func fitAttachment(_ height: CGFloat) {
+            attachmentHeight = height
+            fit(contentHeight + attachmentHeight)
+        }
+
+        /// Include the bottom accessory in the detent; when capped, the content scrolls above it.
         func fit(_ height: CGFloat) {
             guard height > 0 else { return }
             fittedHeight = height
@@ -517,6 +530,19 @@ struct ComposerModelCard: Equatable {
         @State private var attaching = false
         @State private var submenu: UIMenu?
 
+        init(tiles: [UIMenuElement], rows: [UIMenuElement], canAttach: Bool, compact: Bool,
+             bridge: Bridge, onPhoto: @escaping ([NSItemProvider]) -> Void,
+             selection: PhotoSelection, selectedProviders: [NSItemProvider] = []) {
+            self.tiles = tiles
+            self.rows = rows
+            self.canAttach = canAttach
+            self.compact = compact
+            self.bridge = bridge
+            self.onPhoto = onPhoto
+            _selection = State(initialValue: selection)
+            _selectedProviders = State(initialValue: selectedProviders)
+        }
+
         /// The tiles' and the card's fill and thin edge: the sheets' frosted card (`HQPalette.sheetCard`, `glassEdge`), as
         /// Commands' rows ([popup-consistency] owner 2026-11-19: every pop-up the lighter grey glass of Commands).
         private var cardFill: Color { Color(uiColor: HQPalette.sheetCard) }
@@ -535,7 +561,32 @@ struct ComposerModelCard: Equatable {
             return find(tiles)
         }
 
+        static func usesScrollingConfirmation(for idiom: UIUserInterfaceIdiom) -> Bool { idiom == .phone }
+
         var body: some View {
+            Group {
+                if Self.usesScrollingConfirmation(for: UIDevice.current.userInterfaceIdiom) {
+                    VStack(spacing: 0) {
+                        ScrollView {
+                            sheetContent
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        attachmentConfirmation
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bridge.fitAttachment($0) }
+                    }
+                    .frame(maxHeight: .infinity, alignment: .top)
+                } else {
+                    // Preserve the existing iPad sheet; Mac continues to use its native menu.
+                    sheetContent
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .overlay(alignment: .bottom) { attachmentConfirmation }
+                }
+            }
+            .clipped()
+            .hqGlassSheetPage()
+        }
+
+        private var sheetContent: some View {
             VStack(spacing: dp(14)) {
                 header.padding(.bottom, dp(2))
                 if let submenu {
@@ -575,9 +626,12 @@ struct ComposerModelCard: Equatable {
             .padding(.top, SheetCloseDisc.inset)
             .padding(.bottom, dp(20))
             .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bridge.fit($0) }
-            .frame(maxHeight: .infinity, alignment: .top)
-            .overlay(alignment: .bottom) {
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bridge.fitContent($0) }
+        }
+
+        /// A layout sibling, never an overlay: its full measured height reduces the scroll viewport.
+        private var attachmentConfirmation: some View {
+            VStack(spacing: 0) {
                 if !selectedProviders.isEmpty {
                     VStack(spacing: dp(6)) {
                         if selection.identifiers.count == selection.limit {
@@ -606,8 +660,7 @@ struct ComposerModelCard: Equatable {
                     .transition(HQMotion.reduced ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .clipped()
-            .hqGlassSheetPage()   // [glass-audit] the fitted (half-height) sheet sits on the app's glass
+            .fixedSize(horizontal: false, vertical: true)
         }
 
         /// [compact-composer] Model card at the foot of the + sheet: header row pairs the bot face, model name (and

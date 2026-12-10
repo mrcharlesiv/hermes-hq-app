@@ -92,6 +92,7 @@ import UIKit
         let presenter = UIViewController()
         let composer = ComposerView()
         let tray = AttachmentTrayView()
+        tray.tileCornerRadius = 19
         presenter.view.addSubview(composer)
         composer.translatesAutoresizingMaskIntoConstraints = false
         composer.topAccessory = tray
@@ -133,6 +134,8 @@ import UIKit
         let flight = try #require(window.subviews.compactMap { $0 as? UIImageView }.first { $0.image === captured })
         #expect(composer.bounds.height > shortHeight)
         #expect(flight.frame == tile.convert(tile.bounds, to: window), "Flight uses the laid-out real slot, not a guessed screen coordinate")
+        #expect((tile as? TrayTileView)?.tileCornerRadius == tray.tileCornerRadius)
+        #expect(flight.layer.cornerRadius == tray.tileCornerRadius, "Flight matches the inline bubble's concentric tile corners")
         #expect(tile.alpha == 0, "Only one copy of the photo is drawn during flight")
         #expect(composer.primary == .disabled)
         try await Task.sleep(for: .seconds(1))

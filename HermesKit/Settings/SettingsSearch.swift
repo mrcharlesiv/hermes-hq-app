@@ -73,6 +73,7 @@ nonisolated enum SettingsSearch {
     static let workingRingNote = "Working Ring is the moving line around a bot or chat while it works. Off, its working dots and “Working…” still show."
     static let sendWhileBusyLabel = "Send While Replying"   // [send-while-busy]
     static let composerStyleLabel = "Message Bar"           // [compact-composer]
+    static let swipeLeftLabel = "Swipe Left in a Bot's Chat"   // [swipe-left]
     static let openLinksInLabel = "Open Links In"   // [links-browser]
     static let sessionsPageTitle = "Archiving & Project Folder"   // UX study 2026-10-21 #117: the page's two sections
     static let markLabel = "Mark a Slow Moment"
@@ -163,6 +164,7 @@ nonisolated enum SettingsSearch {
         .init(id: "app:tool-call-style", label: "Tool Call Style", context: "Chat", keywords: ["tool calls", "steps", "bubbles", "rows", "telegram", "commands"], target: .root("tool-calls")),
         .init(id: "app:tool-calls", label: "Tool Calls After Reply", context: "Chat", keywords: ["tool calls", "steps", "hide steps", "keep"], target: .root("tool-calls")),
         .init(id: "app:send-while-busy", label: sendWhileBusyLabel, context: "Chat", keywords: ["steer", "queue", "send mode", "busy", "while running", "interrupt", "busy input mode", "command return", "default send", ChatRowNotes.sendWhileBusy()], target: .root("row:send-while-busy")),   // [send-while-busy]
+        .init(id: "app:swipe-left", label: swipeLeftLabel, context: "Chat", keywords: ["swipe", "swipe left", "edge", "right edge", "gesture", "drawer", "chats", "side question", "btw", "threads", "browser", "off", "tab"], target: .root("row:swipe-left")),   // [swipe-left]
         .init(id: "app:composer-style", label: composerStyleLabel, context: "Chat", keywords: ["composer", "input", "message bar", "text box", "compact", "classic", "single row", "two row", "model selector", "plus menu", ChatRowNotes.composerStyle()], target: .root("row:composer-style")),   // [compact-composer]
         .init(id: "app:open-links-in", label: openLinksInLabel, context: "Chat", keywords: ["browser", "links", "urls", "web", "safari", "chrome", "firefox", "edge", "brave", "external browser", "default browser", "in-app browser", ChatRowNotes.openLinksIn], target: .root("row:open-links-in")),   // [links-browser]
         .init(id: "app:new-chat-mode", label: "⌘N Opens", context: "Chat", keywords: ["command n", "cmd n", "shortcut", "keyboard", "bot chat", "new session", "persistent", "existing chat", "focus", ChatRowNotes.newChatMode(botChat: true), ChatRowNotes.newChatMode(botChat: false)], target: .root("row:new-chat-mode")),
@@ -217,7 +219,8 @@ nonisolated enum SettingsSearch {
                                     // [provider-manager] What its pages do: rename a provider or a model, show or hide models.
                                     "models", "rename model", "hide model", "show model", "model names", "custom provider"]),
         ("keys", "Keys", ["api keys", "tools", "tokens", "environment", "env"]),
-        ("vault", "Passwords", ["vault", "passwords", "logins", "cards", "addresses", "keychain", "1password", "bitwarden"]),
+        ("vault", "Passwords", ["vault", "passwords", "logins", "cards", "addresses", "keychain", "1password", "bitwarden", "stripe", "link", "wallet"]),
+        ("shopping", "Shopping & Payments", ["shopping", "payments", "checkout", "wallet", "stripe", "link", "stripe link", "shop pay", "shop", "shopify", "buy", "order", "orders", "cards", "credit card", "pay"]),
         ("billing", "Billing", ["balance", "credits", "plan", "nous portal", "usage"]),
         ("browser-use-cloud", "Browser Use Cloud", ["browser use", "cloud browser", "api key", "all bots", "watch", "take over"]),
         ("phone-calls", "Phone Calls (Beta)", ["phone", "calls", "samplehost", "voicemail", "voice calls"]),
@@ -252,7 +255,7 @@ nonisolated enum SettingsSearch {
                                   "command-line", "cli", "teammate bots", "watch bots"]),
         ("morning", "Morning Check-In", ["morning check-in", "check-in time", "quiet morning", "all-clear", "daily brief"]),
         ("quiet-hours", "Quiet Hours", ["quiet hours", "do not disturb", "night"]),
-        ("sources", "What It May Read", ["what it may read", "connected apps", "1:1 chats", "other bots", "sources"]),
+        ("sources", "What It May Read", ["what it may read", "connected apps", "1:1 chats", "other bots", "sources", "gbrain", "knowledge base"]),
         ("delivery", "Where It Tells You", ["where it tells you", "only on the proactivity page", "ideas", "look into it first",
                                             "dashboard only"]),
         ("guidance", "Watch For & Leave Alone", ["watch for", "leave alone", "ignore", "highlight"]),
@@ -264,7 +267,7 @@ nonisolated enum SettingsSearch {
     /// [cap-pages] Capabilities' four lists, each a page of its own under it (a result opens it over Capabilities).
     static let capabilitiesPages: [SettingsSearchEntry] = [
         ("skills", "Skills", ["skills"]), ("tools", "Tools", ["toolsets", "tools", "web search", "terminal"]),
-        ("connectors", "Connectors", ["mcp", "connectors", "servers"]),
+        ("connectors", "Connectors", ["mcp", "connectors", "servers", "shop pay", "shopify", "stripe link"]),
         ("plugins", "Plugins", ["plugins", "add-ons", "addons", "extensions", "find plugins", "install plugin", "catalog"]),   // [find-plugins]
     ].map { SettingsSearchEntry(id: "page:\($0.0)", label: $0.1, context: "Capabilities", keywords: $0.2, target: .root($0.0), isPage: true) }
 
@@ -322,7 +325,7 @@ nonisolated enum SettingsSearch {
     /// gateway: [portal] a search on an OpenClaw gateway asks for OpenClaw's, so the Theme row never brings the Hermes
     /// side's theme names ("nous", "hermes portal") to it while the saved side lags behind the account.
     static func index(schema: [String: ConfigFieldSchema] = [:], side: ThemeSide = .current) -> [SettingsSearchEntry] {
-        rootPages + configEntries(schema: schema) + appRows(for: side).filter { (hasHaptics || $0.id != "app:haptics") && (liveActivities || ($0.id != "app:live-activities" && $0.id != "app:live-activities-group")) && (!hasHaptics || !$0.id.hasPrefix("app:new-chat-")) && (hasHaptics || $0.id != "app:shortcut-default-bot") } + actions
+        rootPages + configEntries(schema: schema) + appRows(for: side).filter { (hasHaptics || $0.id != "app:haptics") && (liveActivities || ($0.id != "app:live-activities" && $0.id != "app:live-activities-group")) && (!hasHaptics || !$0.id.hasPrefix("app:new-chat-")) && (hasHaptics || $0.id != "app:shortcut-default-bot") && (hasHaptics || $0.id != "app:swipe-left") } + actions
     }
 
     /// Root targets that apply to a stock OpenClaw gateway. Allowlist so Hermes-only features
@@ -339,7 +342,7 @@ nonisolated enum SettingsSearch {
         "row:haptics", "row:completion-sound", "row:thinking-drive",
         "row:wait-for-models", "row:send-while-busy", "row:composer-style",
         "row:open-links-in", "row:new-chat-mode", "row:new-chat-key", "row:shortcut-default-bot",
-        "row:tips", "row:session-strip", "row:intro-splash",
+        "row:tips", "row:session-strip", "row:intro-splash", "row:swipe-left",
         "row:share-menu", "row:window-transparency",
     ]
 

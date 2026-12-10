@@ -34,7 +34,7 @@ import UIKit
                 host.layoutIfNeeded()
                 if let tile, !reduced {
                     photo.frame = tile.convert(tile.bounds, to: window)
-                    photo.layer.cornerRadius = dp(10)
+                    photo.layer.cornerRadius = (tile as? TrayTileView)?.tileCornerRadius ?? dp(10)
                 }
                 cover?.alpha = 0
                 if reduced || tile == nil { photo.alpha = 0 }

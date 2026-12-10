@@ -29,12 +29,13 @@ enum ChatSettingsRows {
     static let sessionStrip = "row:session-strip"
     static let messageReactions = "row:message-reactions"
     static let composerStyle = "row:composer-style"
+    static let swipeLeft = "row:swipe-left"
 
     static func contains(_ row: String) -> Bool {
         switch row {
         case showFileChanges, newChatAsksProject, waitForModels, desktopModelSync, attachmentLimit,
              sendWhileBusy, openLinksIn, newChatMode, newChatKey, newChatProject, shortcutDefaultBot,
-             resumeLastChat, tips, introSplash, fileBrowser, sessionStrip, messageReactions, composerStyle:
+             resumeLastChat, tips, introSplash, fileBrowser, sessionStrip, messageReactions, composerStyle, swipeLeft:
             true
         default:
             false
@@ -44,6 +45,10 @@ enum ChatSettingsRows {
 
 enum ChatSettingsPage {
     static let title = "Chat"
+
+    static func showsCameraSection(idiom: UIUserInterfaceIdiom) -> Bool {
+        idiom == .phone
+    }
 
     static func make(model: SettingsRootModel, router: SettingsRouter, actions: SettingsFileActions, reveal: String? = nil) -> UIViewController {
         let page = SettingsPageController(title: title, ChatSettingsPageView(model: model, router: router, actions: actions, reveal: reveal))
@@ -96,11 +101,17 @@ struct ChatSections: View {
     /// false in Mac two-column mode (where they live under General › App & Sharing).
     var includeAppStartup = true
 
+    @AppStorage(CameraPreferences.rememberFlashKey) private var rememberFlash = false
+
     private var notes: Bool { DeviceWord.isMac }
 
     var body: some View {
         conversationDisplaySection
         toolbarAndNavigationSection
+        if !DeviceWord.isMac { swipeLeftSection }
+        if ChatSettingsPage.showsCameraSection(idiom: UIDevice.current.userInterfaceIdiom) {
+            cameraSection
+        }
         sendingAndNewChatsSection
         startupAndModelsSection
     }
@@ -260,6 +271,18 @@ struct ChatSections: View {
         } header: { HQSectionLabel { Text("Toolbar & Navigation") } }
     }
 
+    // MARK: 2b. Swipe Left in a Bot's Chat (iPhone and iPad)
+
+    private var swipeLeftSection: some View {
+        Section {
+            ChatSwipeLeftPicker(revealed: revealed == ChatSettingsRows.swipeLeft)
+        } header: {
+            HQSectionLabel { Text(SettingsSearch.swipeLeftLabel) }
+        } footer: {
+            Text("Swiping in from the right edge of a bot's chat opens this. So does a tap on the small tab at that edge.")
+        }
+    }
+
     // MARK: 3. Sending & New Chats
 
     private var sendingAndNewChatsSection: some View {
@@ -384,6 +407,18 @@ struct ChatSections: View {
         } header: { HQSectionLabel { Text("Sending & New Chats") } }
     }
 
+    private var cameraSection: some View {
+        Section {
+            Toggle(isOn: $rememberFlash) {
+                SettingsRowLabel(title: "Remember Flash Setting", systemImage: "bolt.badge.automatic")
+            }
+            .accessibilityIdentifier("settings.remember-flash")
+        } header: { HQSectionLabel { Text("Camera") } }
+        footer: {
+            Text("When off, the camera always opens with flash on Auto. This setting applies only to this device.")
+        }
+    }
+
     // MARK: 4. Startup & Models
 
     private var startupAndModelsSection: some View {
@@ -490,5 +525,48 @@ struct ChatSections: View {
                 }
             }
         } header: { HQSectionLabel { Text(includeAppStartup ? "Startup & Models" : "Models") } }
+    }
+}
+
+/// [swipe-left] Settings › Chat › Swipe Left in a Bot's Chat: native checkmark rows matching the rest of the page.
+struct ChatSwipeLeftPicker: View {
+    var revealed = false
+    @State private var chosen = ChatSwipeLeft.chosen
+
+    var body: some View {
+        ForEach(ChatSwipeLeft.allCases) { option in
+            row(option)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ChatSwipeLeft.didChange)) { _ in chosen = ChatSwipeLeft.chosen }
+    }
+
+    private func row(_ option: ChatSwipeLeft) -> some View {
+        let selected = option == chosen
+        return Button {
+            Haptics.play(.selection)
+            chosen = option
+            ChatSwipeLeft.chosen = option
+        } label: {
+            HStack(spacing: dp(12)) {
+                SettingsRowLabel(title: option.title, systemImage: option.symbol, subtitle: option.subtitle)
+                Spacer(minLength: dp(8))
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(Font.hq(.body, weight: .semibold))
+                        .foregroundStyle(Color.hqTint)
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .modifier(RevealMark(on: revealed && option == .chats))
+        .id(option == .chats ? ChatSettingsRows.swipeLeft : "swipe-left.\(option.rawValue)")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(option.title)
+        .accessibilityHint(option.subtitle)
+        .accessibilityValue(selected ? "Selected" : "")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("settings.swipe-left.\(option.rawValue)")
     }
 }

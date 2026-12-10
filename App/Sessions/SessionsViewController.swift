@@ -8,6 +8,13 @@ import SwiftUI
 import UIKit
 
 final class SessionsViewController: UIViewController, UICollectionViewDelegate, UISearchResultsUpdating {
+    /// [portal] The row's words follow the chosen state (`RowSelectedTrait`). Read through the cell's traits: asking
+    /// `traitOverrides` for a trait it has no override for raises.
+    static func markChosen(_ cell: UICollectionViewCell, _ selected: Bool) {
+        let chosen = selected && ThemeTable.portalDesktop
+        if cell.traitCollection[RowSelectedTrait.self] != chosen { cell.traitOverrides[RowSelectedTrait.self] = chosen }
+    }
+
     private let services: any AppServices
     private let makeChat: (any ChatSessionModel) -> UIViewController
     var onDataChange: (() -> Void)?
@@ -288,10 +295,11 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = HQPalette.panePage
+        view.backgroundColor = HQPalette.listPanel   // [portal] the desktop's panel on the Mac; `panePage` elsewhere
+        if DeviceWord.isMac { PortalGrainView.install(.panel, in: view) }
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: makeLayout())
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        collectionView.backgroundColor = HQPalette.panePage
+        collectionView.backgroundColor = HQPalette.listPanelRows
         collectionView.delegate = self
         collectionView.alwaysBounceVertical = true
         collectionView.accessibilityIdentifier = "sessions.list"
@@ -728,6 +736,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
             }
             #endif
             cell.configurationUpdateHandler = { cell, state in
+                Self.markChosen(cell, state.isSelected)
                 if card != nil {
                     let wasHovered = (cell.backgroundConfiguration?.customView as? ProjectCardSliceView)?.hovered == true
                     let bg = ProjectCard.background(
@@ -3122,11 +3131,21 @@ extension SessionsViewController {
         oldList.isUserInteractionEnabled = false
         superview.insertSubview(oldList, aboveSubview: list)
 
+        let isPager = motion == .toProjects || motion == .toBots
+        let oldPills = headerModel.pills
+        var pendingPills: SessionPills?
+
         // Apply state + header height synchronously without a competing height animation so Row 1 (`[Chats | Projects]`)
-        // never shifts vertically, never doubles, and never clips behind the navigation bar.
+        // never shifts vertically, never doubles, and never clips behind the navigation bar. Keep the switch's active
+        // side at `oldPills` until after this non-animated layout pass (and any Row 2 snapshot) finishes so the blue
+        // selection pill animates smoothly across the toggle in sync with the pager slide instead of snapping.
         suppressHeaderAnimation = true
         UIView.performWithoutAnimation {
             change()
+            if isPager, headerModel.pills != oldPills {
+                pendingPills = headerModel.pills
+                headerModel.pills = oldPills
+            }
             headerHost?.view.setNeedsLayout()
             headerHost?.view.layoutIfNeeded()
             layoutHeader()
@@ -3142,7 +3161,6 @@ extension SessionsViewController {
         let newRailHeight = newRailFrame.height
         let width = list.bounds.width
         let path = motion.path(width: width)
-        let isPager = motion == .toProjects || motion == .toBots
 
         // Optional auxiliary header slices so Row 2 moves with its list in a pager switch and `oldRail` pushes cleanly
         // beneath an incoming Project Page instead of floating ghosted on top.
@@ -3251,6 +3269,11 @@ extension SessionsViewController {
             railCut?.layer.removeAllAnimations()
             railRevealCut?.layer.removeAllAnimations()
             finish()
+        }
+        // Commit the switch's new side outside `performWithoutAnimation` (and after any Row 2 snapshot) so SwiftUI
+        // slides the selection pill fluidly across `[Chats | Projects]` in sync with the list pager spring.
+        if let pendingPills {
+            headerModel.pills = pendingPills
         }
         // One spring moves every piece, so the page's edge, Row 2, and the cut beneath stay together to the pixel.
         UIView.animate(withDuration: motion.duration, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,   // motion-ok: guarded above (Reduce Motion: crossfade)

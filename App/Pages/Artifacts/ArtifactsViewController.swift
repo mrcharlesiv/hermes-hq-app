@@ -159,7 +159,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         previews = ArtifactPreviews(client: store.client, account: store.account)
         pins = ArtifactPins.of(accountId: store.account.id)
         super.init(nibName: nil, bundle: nil)
-        title = pinnedOnly ? "Tiles" : "Artifacts"   // Owner 2026-11-03: Pinned → Dashboard → Tiles ("Dashboard" too long in the bar); "pin" stays the verb
+        title = pinnedOnly ? String(localized: "Tiles") : String(localized: "Artifacts")   // Owner 2026-11-03: Pinned → Dashboard → Tiles ("Dashboard" too long in the bar); "pin" stays the verb
         filter = UserDefaults.standard.string(forKey: filterKey).flatMap(ArtifactRecord.Kind.init(rawValue:))
         if isGrid { Self.live.add(self) }
     }
@@ -267,7 +267,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         refresh.addAction(UIAction { [weak self] _ in self?.pulled() }, for: .valueChanged)
         collectionView.hqInstallRefresh(refresh)
         searchCapsule = PageBarCapsule.search(on: self, page: pinnedOnly ? "pinned" : "artifacts",
-                                              placeholder: pinnedOnly ? "Search Tiles" : "Search Artifacts", updater: self)   // [morepages] §5
+                                              placeholder: pinnedOnly ? String(localized: "Search Tiles") : String(localized: "Search Artifacts"), updater: self)   // [morepages] §5
         configureDataSource()
         if barFilterHost { placeBarFilter() }
         if !pinnedOnly { claimStore() }
@@ -1080,7 +1080,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         }
         let showAllCell = UICollectionView.CellRegistration<SoftCardListCell, Int> { cell, _, count in
             var content = UIListContentConfiguration.cell().hqScaled()
-            content.text = "Show All \(count) Images"
+            content.text = String(localized: "Show All \(count) Images")
             content.textProperties.color = HQPalette.tint
             cell.contentConfiguration = content
             cell.accessories = [Self.showAllChevron]
@@ -1097,7 +1097,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         }
         let toggleCell = UICollectionView.CellRegistration<SoftCardListCell, Int> { [weak self] cell, _, count in
             var content = UIListContentConfiguration.cell().hqScaled()
-            content.text = "Unavailable (\(count))"
+            content.text = String(localized: "Unavailable (\(count))")
             content.textProperties.color = HQPalette.label2
             if DeviceWord.isMac {
                 // [mac-ten] Owner 2026-11-11 ("weird UI issues"): it folds a group, as Images, Today and Sunday name
@@ -1160,7 +1160,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         }
         let allPinsCell = UICollectionView.CellRegistration<SoftCardListCell, Int> { cell, _, count in
             var content = UIListContentConfiguration.cell().hqScaled()
-            content.text = "See All \(count)"
+            content.text = String(localized: "See All \(count)")
             content.textProperties.color = HQPalette.tint
             cell.contentConfiguration = content
             cell.accessories = [Self.showAllChevron]
@@ -1177,7 +1177,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             var content = UIListContentConfiguration.header().hqScaled()
             switch self.dataSource.sectionIdentifier(for: path.section) {
             case .day(let day)?: content.text = day
-            case .images?: content.text = "Images"
+            case .images?: content.text = String(localized: "Images")
             case .pinned?: content.text = self.pinnedOnly ? self.dashboardHeader() : "Tiles"
             default: return
             }
@@ -1700,7 +1700,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
 
     /// [dashboard] A page's Rename (its hold menu and the ⋯, `DashboardPagesBand`).
     private func askRenamePage(_ page: DashboardPage) {
-        askPageName(title: String(localized: "Rename Page"), name: page.name, action: "Rename") { [weak self] name in
+        askPageName(title: String(localized: "Rename Page"), name: page.name, action: String(localized: "Rename")) { [weak self] name in
             PagesHaptics.success()
             self?.pins.renamePage(page.id, to: name)
         }
@@ -2430,7 +2430,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                 // [Mac AAA 2026-11-16] New Tile is the page's one primary action: the Mac's accent push button (as
                 // Terminal's Turn On), not a grey twin of Open Artifacts under it.
                 if DeviceWord.isMac, services != nil { button = MacPush.configuration(.prominent) }
-                button.title = services == nil ? "Open Artifacts" : "New Tile"
+                button.title = services == nil ? String(localized: "Open Artifacts") : String(localized: "New Tile")
                 config.button = button
                 config.buttonProperties.primaryAction = UIAction { [weak self] _ in
                     guard let self else { return }
@@ -2452,7 +2452,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                     config.secondaryButtonProperties.primaryAction = UIAction { [weak self] _ in self?.openArtifactsPage() }
                 }
             } else {
-                config.text = "No Results"
+                config.text = String(localized: "No Results")
                 config.secondaryText = "No tile matches “\(words)”."
             }
             config.directionalLayoutMargins = stateMargins(for: config)
@@ -3578,7 +3578,8 @@ struct ArtifactRowView: View {
 /// The segments, whole at every text size (`MEM/segmented-labels-whole.md`): one row whose segments size to their
 /// labels, two rows of two at accessibility sizes. Labels follow Dynamic Type.
 final class ArtifactFilterBar: UIView {
-    private static let titles = ["All", "Images", "Files", "Links"]
+    private static let titles = [String(localized: "All"), String(localized: "Images"),
+                                 String(localized: "Files"), String(localized: "Links")]
     private let stack = UIStackView()
     private var controls: [UISegmentedControl] = []
     private var selected = 0

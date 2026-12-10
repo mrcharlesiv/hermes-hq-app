@@ -172,35 +172,35 @@ private struct FavoriteGalleryView: View {
 
     private var widgetSpecs: [WidgetPreviewSpec] {
         let all: [WidgetPreviewSpec] = [
-            .init(id: "needs-you", kind: .needsYou, title: String(localized: "Needs You"), subtitle: "Approvals, tasks & failed jobs", defaultSize: .wide,
+            .init(id: "needs-you", kind: .needsYou, title: String(localized: "Needs You"), subtitle: String(localized: "Approvals, tasks & failed jobs"), defaultSize: .wide,
                   choice: Self.makeChoice(.needsYou, "Needs You", "Waiting bots, tasks & jobs")),
-            .init(id: "tasks", kind: .tasks, title: String(localized: "Today’s Tasks"), subtitle: "Live checklist with check-off", defaultSize: .wide,
+            .init(id: "tasks", kind: .tasks, title: String(localized: "Today’s Tasks"), subtitle: String(localized: "Live checklist with check-off"), defaultSize: .wide,
                   choice: Self.makeChoice(.tasks, "Tasks List", "Today, Upcoming, or any list")),
-            .init(id: "proactivity", kind: .proactivity, title: String(localized: "Proactivity"), subtitle: "Check-ins, offered tasks & open items", defaultSize: .wide,
-                  choice: Self.makeChoice(.proactivity, "Proactivity", "Check-ins, offered tasks & open items")),
-            .init(id: "approvals", kind: .approvals, title: String(localized: "Approvals"), subtitle: "One-tap Allow / Deny & questions", defaultSize: .wide,
+            .init(id: "proactivity", kind: .proactivity, title: String(localized: "Proactivity"), subtitle: String(localized: "Check-ins, offered tasks & open items"), defaultSize: .wide,
+                  choice: Self.makeChoice(.proactivity, "Proactivity", String(localized: "Check-ins, offered tasks & open items"))),
+            .init(id: "approvals", kind: .approvals, title: String(localized: "Approvals"), subtitle: String(localized: "One-tap Allow / Deny & questions"), defaultSize: .wide,
                   choice: Self.makeChoice(.approvals, "Approvals & Questions", "Approve tools & answer bots inline")),
-            .init(id: "inline-ask", kind: .inlineAsk, title: String(localized: "Inline Ask"), subtitle: "Ask a bot right on Favorites", defaultSize: .wide,
+            .init(id: "inline-ask", kind: .inlineAsk, title: String(localized: "Inline Ask"), subtitle: String(localized: "Ask a bot right on Favorites"), defaultSize: .wide,
                   choice: Self.makeChoice(.inlineAsk, "Inline Ask", "Type and read replies in place")),
-            .init(id: "active-runs", kind: .activeRuns, title: String(localized: "Active Now"), subtitle: "Live bots & running helpers", defaultSize: .wide,
+            .init(id: "active-runs", kind: .activeRuns, title: String(localized: "Active Now"), subtitle: String(localized: "Live bots & running helpers"), defaultSize: .wide,
                   choice: Self.makeChoice(.activeRuns, "Active Now", "Running bots & subagents")),
-            .init(id: "bot-card", kind: .botCard, title: String(localized: "Live Bot"), subtitle: "Status + Memo / Talk / New pills", defaultSize: .wide,
+            .init(id: "bot-card", kind: .botCard, title: String(localized: "Live Bot"), subtitle: String(localized: "Status + Memo / Talk / New pills"), defaultSize: .wide,
                   choice: Self.makeChoice(.botCard, "Live Bot Card", "Bot status & quick actions")),
-            .init(id: "goal", kind: .goal, title: String(localized: "Goal Progress"), subtitle: "Ring, pace & next task tick", defaultSize: .wide,
+            .init(id: "goal", kind: .goal, title: String(localized: "Goal Progress"), subtitle: String(localized: "Ring, pace & next task tick"), defaultSize: .wide,
                   choice: Self.makeChoice(.goal, "Goal Progress", "Ring, pace & inline check-off")),
-            .init(id: "gateway-status", kind: .gatewayStatus, title: String(localized: "Gateway"), subtitle: "Health, sessions & platforms", defaultSize: .small,
-                  choice: Self.makeChoice(.gatewayStatus, "Gateway", "Health, sessions & platforms")),
-            .init(id: "usage", kind: .usage, title: String(localized: "Usage"), subtitle: "Tokens, cost & sparkline", defaultSize: .small,
+            .init(id: "gateway-status", kind: .gatewayStatus, title: String(localized: "Gateway"), subtitle: String(localized: "Health, sessions & platforms"), defaultSize: .small,
+                  choice: Self.makeChoice(.gatewayStatus, "Gateway", String(localized: "Health, sessions & platforms"))),
+            .init(id: "usage", kind: .usage, title: String(localized: "Usage"), subtitle: String(localized: "Tokens, cost & sparkline"), defaultSize: .small,
                   choice: Self.makeChoice(.usage, "Usage", "Tokens, cost & chart")),
-            .init(id: "job-card", kind: .jobCard, title: String(localized: "Jobs"), subtitle: "Upcoming jobs or Run Now", defaultSize: .wide,
+            .init(id: "job-card", kind: .jobCard, title: String(localized: "Jobs"), subtitle: String(localized: "Upcoming jobs or Run Now"), defaultSize: .wide,
                   choice: Self.makeChoice(.jobCard, "Job Status", "Single job or upcoming overview")),
-            .init(id: "kanban", kind: .kanban, title: String(localized: "Kanban"), subtitle: "Board counts & top cards", defaultSize: .wide,
+            .init(id: "kanban", kind: .kanban, title: String(localized: "Kanban"), subtitle: String(localized: "Board counts & top cards"), defaultSize: .wide,
                   choice: Self.makeChoice(.kanban, "Kanban Board", "Live board or column counts")),
-            .init(id: "live-peek", kind: .livePeek, title: String(localized: "Browser & Screen"), subtitle: "Watch bots browse or use screen", defaultSize: .wide,
+            .init(id: "live-peek", kind: .livePeek, title: String(localized: "Browser & Screen"), subtitle: String(localized: "Watch bots browse or use screen"), defaultSize: .wide,
                   choice: Self.makeChoice(.livePeek, "Browser & Screen", "Live peek & one-tap Watch")),
-            .init(id: "group-chat", kind: .groupChat, title: String(localized: "Group Chat"), subtitle: "Live room status & preview", defaultSize: .small,
+            .init(id: "group-chat", kind: .groupChat, title: String(localized: "Group Chat"), subtitle: String(localized: "Live room status & preview"), defaultSize: .small,
                   choice: Self.makeChoice(.groupChat, "Group Chat", "Live group chat card")),
-            .init(id: "chat-session", kind: .chatSession, title: String(localized: "Pinned Chat"), subtitle: "Pin any specific conversation", defaultSize: .small,
+            .init(id: "chat-session", kind: .chatSession, title: String(localized: "Pinned Chat"), subtitle: String(localized: "Pin any specific conversation"), defaultSize: .small,
                   choice: Self.makeChoice(.chatSession, "Pinned Chat", "Jump straight to one session")),
         ]
         guard !trimmed.isEmpty else { return all }
@@ -211,11 +211,11 @@ private struct FavoriteGalleryView: View {
 
     private var actionGroups: [(title: String, items: [QuickActionChoice])] {
         let base: [(String, [QuickActionChoice])] = [
-            ("Quick Actions", QuickActionChoice.chats + QuickActionChoice.work),
-            ("Smart Shortcuts & Organize", QuickActionChoice.shortcuts + QuickActionChoice.organize),
+            (String(localized: "Quick Actions"), QuickActionChoice.chats + QuickActionChoice.work),
+            (String(localized: "Smart Shortcuts & Organize"), QuickActionChoice.shortcuts + QuickActionChoice.organize),
         ]
         let pages = QuickActionChoice.pages(pageSections)
-        let combined = pages.isEmpty ? base : base + [("App Pages", pages)]
+        let combined = pages.isEmpty ? base : base + [(String(localized: "App Pages"), pages)]
         guard !trimmed.isEmpty else { return combined }
         return combined.compactMap { title, items in
             let hit = items.filter { $0.matches(trimmed) }
@@ -239,7 +239,7 @@ private struct FavoriteGalleryView: View {
 
                 if !widgetSpecs.isEmpty {
                     VStack(alignment: .leading, spacing: dp(10)) {
-                        galleryHeader("Live Cards", detail: "Tap a preview to customize, or + to add right away")
+                        galleryHeader(String(localized: "Live Cards"), detail: String(localized: "Tap a preview to customize, or + to add right away"))
                             .padding(.horizontal, dp(16))
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(alignment: .top, spacing: dp(12)) {
@@ -254,7 +254,7 @@ private struct FavoriteGalleryView: View {
 
                 if trimmed.isEmpty {
                     VStack(alignment: .leading, spacing: dp(10)) {
-                        galleryHeader("Starter Layouts", detail: "Complete setups you can drop onto this page")
+                        galleryHeader(String(localized: "Starter Layouts"), detail: String(localized: "Complete setups you can drop onto this page"))
                             .padding(.horizontal, dp(16))
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(alignment: .top, spacing: dp(12)) {
@@ -333,7 +333,7 @@ private struct FavoriteGalleryView: View {
             .padding(.vertical, dp(12))
         }
         .background(Color(uiColor: HQPalette.sheetPage))
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search widgets, tiles, actions & pages")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search widgets, tiles, actions & pages"))
         .task { liveModel.ensureProactivityLoaded(for: nil) }
     }
 

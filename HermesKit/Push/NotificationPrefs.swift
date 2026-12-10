@@ -21,26 +21,26 @@ nonisolated struct NotificationPrefs: Equatable, Sendable {
 
     static func label(_ kind: String) -> String {
         switch kind {
-        case "approval": "Approval Needed"
-        case "input": "Input Needed"
-        case "turnDone": "Response Ready"
-        case "turnError": "Turn Failed"
-        case "backgroundDone": "Background Task Finished"
-        case "credits": "Credit Alerts"
-        case "plugin": "Plugin Notifications"
+        case "approval": String(localized: "Approval Needed")
+        case "input": String(localized: "Input Needed")
+        case "turnDone": String(localized: "Response Ready")
+        case "turnError": String(localized: "Turn Failed")
+        case "backgroundDone": String(localized: "Background Task Finished")
+        case "credits": String(localized: "Credit Alerts")
+        case "plugin": String(localized: "Plugin Notifications")
         default: kind
         }
     }
 
     static func detail(_ kind: String) -> String {
         switch kind {
-        case "approval": "A command is waiting for you to approve or reject it."
-        case "input": "Hermes asked a question or needs a password or secret."
-        case "turnDone": "A bot finished a reply while you were somewhere else."
-        case "turnError": "A reply couldn’t finish."
-        case "backgroundDone": "A backgrounded terminal command completed."
-        case "credits": "Credit access is paused or restored."
-        case "plugin": "A gateway plugin sent a notification."
+        case "approval": String(localized: "A command is waiting for you to approve or reject it.")
+        case "input": String(localized: "Hermes asked a question or needs a password or secret.")
+        case "turnDone": String(localized: "A bot finished a reply while you were somewhere else.")
+        case "turnError": String(localized: "A reply couldn’t finish.")
+        case "backgroundDone": String(localized: "A backgrounded terminal command completed.")
+        case "credits": String(localized: "Credit access is paused or restored.")
+        case "plugin": String(localized: "A gateway plugin sent a notification.")
         default: ""
         }
     }
@@ -70,9 +70,9 @@ nonisolated struct NotificationPrefs: Equatable, Sendable {
 
     /// Why Send Test Notification can't send yet, or nil (notification-settings-state.ts testNotificationBlocker).
     static func testBlocker(denied: Bool, prefs: NotificationPrefs) -> String? {
-        if denied { return "Allow notifications for \(AppIdentity.current.displayName) in \(DeviceWord.settingsApp) first (Open Settings, above)." }
-        if !prefs.enabled { return "Turn on Enable Notifications to send a test." }
-        if prefs.kinds["turnDone"] == false { return "Turn on Response Ready to send a test." }
+        if denied { return String(localized: "Allow notifications for \(AppIdentity.current.displayName) in \(DeviceWord.settingsApp) first (Open Settings, above).") }
+        if !prefs.enabled { return String(localized: "Turn on Enable Notifications to send a test.") }
+        if prefs.kinds["turnDone"] == false { return String(localized: "Turn on Response Ready to send a test.") }
         return nil
     }
 }

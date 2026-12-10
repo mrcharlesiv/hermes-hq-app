@@ -66,7 +66,7 @@ nonisolated enum ChatMenuModel {
     /// Pin, Mark as Read/Unread, Rename… (under Model ▸).
     static func rows(_ s: ChatMenuState) -> [ChatMenuRow] {
         guard !s.taskChat else { return [] }
-        var out: [ChatMenuRow] = s.openClaw ? [] : [row(.pin, s.pinned ? "Unpin" : "Pin", s.pinned ? "pin.slash" : "pin", writing: true, s)]
+        var out: [ChatMenuRow] = s.openClaw ? [] : [row(.pin, s.pinned ? String(localized: "Unpin") : String(localized: "Pin"), s.pinned ? "pin.slash" : "pin", writing: true, s)]
         if !s.empty || s.unread {
             out.append(row(.unread, s.unread ? String(localized: "Mark as Read") : String(localized: "Mark as Unread"), s.unread ? "envelope.open" : "envelope.badge", writing: true, s))
         }

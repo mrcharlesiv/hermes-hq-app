@@ -60,13 +60,13 @@ import UIKit
     /// as on the web.
     func composeMenu() -> [UIMenuElement] {
         if isOpenClaw {
-            return [UIAction(title: "New Agent", image: UIImage(systemName: "plus")) { [weak self] _ in self?.newBot() }]
+            return [UIAction(title: String(localized: "New Agent"), image: UIImage(systemName: "plus")) { [weak self] _ in self?.newBot() }]
         }
-        var first: [UIMenuElement] = [UIAction(title: "New Bot", image: UIImage(systemName: "plus")) { [weak self] _ in self?.newBot() }]
+        var first: [UIMenuElement] = [UIAction(title: String(localized: "New Bot"), image: UIImage(systemName: "plus")) { [weak self] _ in self?.newBot() }]
         if let group = BotMenuHooks.newGroupChat, let host {
             // [groups] `person.2`, and disabled with its reason (fewer than 2 bots, or offline).
             let reason = BotMenuHooks.newGroupChatDisabledReason?()
-            let item = UIAction(title: "New Group Chat", image: UIImage(systemName: "person.2"),
+            let item = UIAction(title: String(localized: "New Group Chat"), image: UIImage(systemName: "person.2"),
                                 attributes: reason == nil ? [] : .disabled) { [weak host] _ in
                 if let host { group(host) }
             }
@@ -74,7 +74,7 @@ import UIKit
             item.accessibilityIdentifier = "compose.new-group"
             first.append(item)
         }
-        let section = UIAction(title: "New Section…", image: UIImage(systemName: "folder.badge.plus")) { [weak self] _ in
+        let section = UIAction(title: String(localized: "New Section…"), image: UIImage(systemName: "folder.badge.plus")) { [weak self] _ in
             self?.newSection(filing: nil)
         }
         return first + [UIMenu(options: .displayInline, children: [section])]
@@ -93,7 +93,7 @@ import UIKit
             var info: [BotMenuNode] = [.action(String(localized: "Bot Info"), "info.circle") { [weak self] in self?.openInfo(bot) }]
             if let item = BotMenuHooks.item(.newChat, bot, host) { info.append(item) }
             if !bot.hidden, BotsViewController.sessionsListed {
-                var view = BotMenuNode.action("View Sessions", "bubble.left.and.bubble.right") { [weak self] in self?.host?.openAllChats(of: bot.id) }
+                var view = BotMenuNode.action(String(localized: "View Sessions"), "bubble.left.and.bubble.right") { [weak self] in self?.host?.openAllChats(of: bot.id) }
                 view.identifier = "bot-menu.view-sessions"
                 info.append(view)
             }
@@ -120,17 +120,17 @@ import UIKit
         if let memo = BotMenuHooks.item(.memo, bot, host) { tiles.append(memo) }
         // A hidden bot's pin would show nowhere (hidden bots are never tiles): it offers Show in Bots, not Pin.
         if !bot.hidden || bot.pinned {
-            tiles.append(.action(bot.pinned ? "Unpin" : "Pin", bot.pinned ? "pin.slash" : "pin") { [weak self] in self?.pin(bot, !bot.pinned) })
+            tiles.append(.action(bot.pinned ? String(localized: "Unpin") : String(localized: "Pin"), bot.pinned ? "pin.slash" : "pin") { [weak self] in self?.pin(bot, !bot.pinned) })
         }
 
         // Owner 2026-11-08: changing a bot's face, one step from its menu (it sat under Edit Bot › Edit Head).
         var info: [BotMenuNode] = [.action(String(localized: "Bot Info"), "info.circle") { [weak self] in self?.openInfo(bot) },
                                    // [macpass] A Mac item that opens a picker to finish ends in "…".
-                                   .action(DeviceWord.isMac ? "Change Face…" : "Change Face", "face.smiling") { [weak self] in self?.openInfo(bot, start: .face) }]
+                                   .action(DeviceWord.isMac ? String(localized: "Change Face…") : String(localized: "Change Face"), "face.smiling") { [weak self] in self?.openInfo(bot, start: .face) }]
         if let item = BotMenuHooks.item(.newChat, bot, host) { info.append(item) }
         // [chats-under] Sessions with this bot's chip picked (tester, 2026-11-08). A hidden bot has no chip.
         if !bot.hidden, BotsViewController.sessionsListed {   // [Mac UI check 2026-11-13] not while Sessions is hidden
-            var view = BotMenuNode.action("View Sessions", "bubble.left.and.bubble.right") { [weak self] in self?.host?.openAllChats(of: bot.id) }
+            var view = BotMenuNode.action(String(localized: "View Sessions"), "bubble.left.and.bubble.right") { [weak self] in self?.host?.openAllChats(of: bot.id) }
             view.identifier = "bot-menu.view-sessions"
             info.append(view)
         }
@@ -147,8 +147,8 @@ import UIKit
             }
         var more: [BotMenuNode] = []
         if let item = BotMenuHooks.item(.watchBrowser, bot, host) { more.append(item) }
-        more.append(.action("Edit Bot", "pencil") { [weak self] in self?.openInfo(bot, start: .editBot) })
-        more.append(BotMenuNode(title: "Move to Section", image: "folder", kind: .submenu(moveNodes(for: bot, editing: editing))))
+        more.append(.action(String(localized: "Edit Bot"), "pencil") { [weak self] in self?.openInfo(bot, start: .editBot) })
+        more.append(BotMenuNode(title: String(localized: "Move to Section"), image: "folder", kind: .submenu(moveNodes(for: bot, editing: editing))))
         // [a11y] A pinned tile's place, without the drag (VoiceOver, Switch Control, and the rows at accessibility sizes).
         more += pinMoves(for: bot).map { move in .action(move.title, move.image) { [weak self] in self?.movePin(bot, by: move.delta) } }
         // [manualorder] A row's place in its block without the drag; picks Sort By › Manual.
@@ -159,11 +159,11 @@ import UIKit
         var status: [BotMenuNode] = []
         if let mute = BotMenuHooks.item(.mute, bot, host) { status.append(mute) }
         if bot.hidden {
-            status.append(.action("Show in Bots", "eye") { [weak self] in self?.hide(bot, false) })
+            status.append(.action(String(localized: "Show in Bots"), "eye") { [weak self] in self?.hide(bot, false) })
             more.append(readToggle)
         } else {
             status.append(readToggle)
-            more.append(.action("Hide from Bots", "eye.slash") { [weak self] in self?.hide(bot, true) })
+            more.append(.action(String(localized: "Hide from Bots"), "eye.slash") { [weak self] in self?.hide(bot, true) })
         }
         // [chats-under] What this bot lists under its row (a hidden bot lists nothing).
         if !bot.hidden { status.append(chatsUnderNode(for: bot)) }
@@ -172,9 +172,9 @@ import UIKit
         // [mac-menu] Owner 2026-11-02 (Mac audit): a right click has room for the whole menu, so the iPhone's More ▸ is
         // laid out flat in separated groups: Edit Bot… beside Bot Info, then the bot's state, then where it sits (Move
         // to Section ▸, its moves, Add to Group, Duplicate), then Hide. The iPhone keeps More ▸ (its menu is a sheet).
-        info.insert(.action("Edit Bot…", "pencil") { [weak self] in self?.openInfo(bot, start: .editBot) }, at: 1)
+        info.insert(.action(String(localized: "Edit Bot…"), "pencil") { [weak self] in self?.openInfo(bot, start: .editBot) }, at: 1)
         if let item = BotMenuHooks.item(.watchBrowser, bot, host) { info.append(item) }
-        var place: [BotMenuNode] = [BotMenuNode(title: "Move to Section", image: "folder", kind: .submenu(moveNodes(for: bot, editing: editing)))]
+        var place: [BotMenuNode] = [BotMenuNode(title: String(localized: "Move to Section"), image: "folder", kind: .submenu(moveNodes(for: bot, editing: editing)))]
         place += pinMoves(for: bot).map { move in .action(move.title, move.image) { [weak self] in self?.movePin(bot, by: move.delta) } }
         place += rowMoves(for: bot).map { move in .action(move.title, move.image) { [weak self] in self?.moveRow(bot, by: move.delta) } }
         if let item = BotMenuHooks.item(.addToGroup, bot, host) { place.append(item) }
@@ -182,12 +182,12 @@ import UIKit
         if let item = BotMenuHooks.item(.duplicate, bot, host) { place.append(item) }
         var hide: [BotMenuNode] = []
         if bot.hidden { status.append(readToggle) } else {
-            hide.append(.action("Hide from Bots", "eye.slash") { [weak self] in self?.hide(bot, true) })
+            hide.append(.action(String(localized: "Hide from Bots"), "eye.slash") { [weak self] in self?.hide(bot, true) })
         }
         var nodes: [BotMenuNode] = tiles.isEmpty ? [] : [BotMenuNode(title: "", kind: .tiles(tiles))]
         nodes += [info, status, place, hide].filter { !$0.isEmpty }.map { BotMenuNode(title: "", kind: .inline($0)) }
         #else
-        status.append(BotMenuNode(title: String(localized: "More"), image: "ellipsis.circle", kind: .submenu(more)))
+        status.append(BotMenuNode(title: String(localized: "More"), image: "ellipsis.circle", identifier: BotMenuNode.moreIdentifier, kind: .submenu(more)))
 
         var nodes: [BotMenuNode] = tiles.isEmpty ? [] : [BotMenuNode(title: "", kind: .tiles(tiles))]
         nodes += [
@@ -209,7 +209,7 @@ import UIKit
         let children = BotChatsChoice.menuNodes(current: current, own: own != nil, all: all) { [weak self] picked in
             self?.host?.setChatsUnder(picked, for: bot.id)
         }
-        var node = BotMenuNode(title: "Chats Under \(bot.name)", image: "bubble.left.and.bubble.right", kind: .submenu(children))
+        var node = BotMenuNode(title: String(localized: "Chats Under \(bot.name)"), image: "bubble.left.and.bubble.right", kind: .submenu(children))
         node.identifier = "bot-menu.chats-under"
         return node
     }
@@ -220,9 +220,9 @@ import UIKit
             BotMenuNode.action(record.name, shown == record.id ? nil : "folder", disabled: shown == record.id,
                                checked: shown == record.id) { [weak self] in self?.move(bot, to: record.id) }
         }
-        var tail: [BotMenuNode] = [.action("New Section…", "folder.badge.plus") { [weak self] in self?.newSection(filing: bot) }]
+        var tail: [BotMenuNode] = [.action(String(localized: "New Section…"), "folder.badge.plus") { [weak self] in self?.newSection(filing: bot) }]
         if shown != nil {
-            tail.append(.action("Remove from Section", "tray") { [weak self] in self?.move(bot, to: nil) })
+            tail.append(.action(String(localized: "Remove from Section"), "tray") { [weak self] in self?.move(bot, to: nil) })
         }
         nodes.append(BotMenuNode(title: "", kind: .inline(tail)))
         return nodes
@@ -241,12 +241,12 @@ import UIKit
             }
         }
         if shown != nil {
-            nodes.append(BotMenuNode(title: "", kind: .inline([.action("Remove from Section", "tray") {
+            nodes.append(BotMenuNode(title: "", kind: .inline([.action(String(localized: "Remove from Section"), "tray") {
                 Haptics.play(.light)
                 store.setSection(room.id, nil)
             }])))
         }
-        return BotMenuNode(title: "Move to Section", image: "folder", kind: .submenu(nodes))
+        return BotMenuNode(title: String(localized: "Move to Section"), image: "folder", kind: .submenu(nodes))
     }
 
     func contextMenu(for bot: Bot) -> UIContextMenuConfiguration {
@@ -446,7 +446,7 @@ import UIKit
 
     func move(_ bot: Bot, to section: String?) {
         guard let editing else { return }
-        run("Couldn’t Move \(bot.name)", { try await editing.move(bot, toSection: section) }) {
+        run(String(localized: "Couldn’t Move \(bot.name)"), { try await editing.move(bot, toSection: section) }) {
             Haptics.play(.success)
         }
     }
@@ -456,13 +456,13 @@ import UIKit
     func newSection(filing bot: Bot?) {
         guard let host, let editing else { return }
         let others = editing.sectionRecords.map(\.name)
-        TextPrompt.present(title: "New Section", placeholder: "e.g. Clients", action: String(localized: "Create"), maxLength: 40,
+        TextPrompt.present(title: String(localized: "New Section"), placeholder: "e.g. Clients", action: String(localized: "Create"), maxLength: 40,
                            identifier: "section.name", problem: { BotListLayout.sectionNameProblem($0, others: others) },
                            from: host) { [weak self] name in
             let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !clean.isEmpty, BotListLayout.sectionNameProblem(clean, others: others) == nil, let self else { return }
             if let bot, editing.isReadOnly {
-                FailureAlert.present(title: "Couldn’t Move \(bot.name)", reason: BotWriteError.readOnlyReason, from: self.host)
+                FailureAlert.present(title: String(localized: "Couldn’t Move \(bot.name)"), reason: BotWriteError.readOnlyReason, from: self.host)
                 return
             }
             Haptics.play(.selection)
@@ -475,7 +475,7 @@ import UIKit
     func renameSection(_ id: String) {
         guard let host, let editing, let record = editing.sectionRecords.first(where: { $0.id == id }) else { return }
         let others = editing.sectionRecords.filter { $0.id != id }.map(\.name)
-        TextPrompt.present(title: "Rename Section", text: record.name, placeholder: record.name, action: String(localized: "Save"), maxLength: 40,
+        TextPrompt.present(title: String(localized: "Rename Section"), text: record.name, placeholder: record.name, action: String(localized: "Save"), maxLength: 40,
                            requireChange: true, identifier: "section.rename",
                            problem: { BotListLayout.sectionNameProblem($0, others: others) }, from: host) { [weak self] name in
             let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -513,7 +513,7 @@ import UIKit
     /// the section back, takes the pill away and offers Try Again (which deletes it again, without asking).
     private func performDelete(_ id: String) {
         guard let editing, let record = editing.sectionRecords.first(where: { $0.id == id }) else { return }
-        let title = "Couldn’t Delete “\(record.name)”"
+        let title = String(localized: "Couldn’t Delete “\(record.name)”")
         let deletion: SectionDeletion
         do {
             guard let made = try editing.beginDeleteSection(id) else { return }
@@ -523,7 +523,7 @@ import UIKit
             return
         }
         host?.reload(animated: true)
-        let pill = UndoPill.show(label: "Deleted “\(record.name)”", duration: 8, in: host) { [weak self] in
+        let pill = UndoPill.show(label: String(localized: "Deleted “\(record.name)”"), duration: 8, in: host) { [weak self] in
             editing.undoDeleteSection(deletion)
             self?.host?.reload(animated: true)
         }
@@ -543,7 +543,7 @@ import UIKit
                 .action(String(localized: "Move Down"), "arrow.down", disabled: !moves.canDown) { [weak self] in self?.moveSection(id, by: 1) },
             ])),
             BotMenuNode(title: "", kind: .inline([
-                .action("Delete Section", "trash", destructive: true) { [weak self] in self?.deleteSection(id) },
+                .action(String(localized: "Delete Section"), "trash", destructive: true) { [weak self] in self?.deleteSection(id) },
             ])),
         ]
     }

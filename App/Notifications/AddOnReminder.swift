@@ -182,8 +182,8 @@ import UIKit
     /// "Gym", "Gym and Ivy", "Gym, Ivy and 3 more".
     nonisolated static func names(_ names: [String]) -> String {
         let shown = Array(names.prefix(2)), rest = names.count - shown.count
-        if rest > 0 { return shown.joined(separator: ", ") + " and \(rest) more" }
-        return shown.count == 2 ? "\(shown[0]) and \(shown[1])" : shown.first ?? ""
+        if rest > 0 { return String(localized: "\(shown.joined(separator: ", ")) and \(rest) more") }
+        return shown.count == 2 ? String(localized: "\(shown[0]) and \(shown[1])") : shown.first ?? ""
     }
 }
 

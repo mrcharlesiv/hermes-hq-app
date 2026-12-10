@@ -357,7 +357,7 @@ nonisolated enum TodoViews {
 
     /// A picked day with nothing on it: "Nothing due today.", "Nothing on Fri, Nov 13."
     static func dayEmptyText(_ key: String, now: Date, calendar: Calendar = .current) -> String {
-        if key == dayKey(calendar.startOfDay(for: now), calendar: calendar) { return "Nothing due today." }
+        if key == dayKey(calendar.startOfDay(for: now), calendar: calendar) { return String(localized: "Nothing due today.") }
         let heading = dayHeading(key, now: now, calendar: calendar)
         return "Nothing on \(heading.detail ?? heading.title)."
     }
@@ -573,7 +573,7 @@ nonisolated enum TodoViews {
     /// What a view says with nothing in it.
     static func emptyText(_ view: TodoView, listName: String?) -> String {
         switch view {
-        case .today: return "Nothing due today."
+        case .today: return String(localized: "Nothing due today.")
         case .upcoming: return "Nothing coming up. A task with a date shows here."
         case .inbox: return "Nothing left to file. A task in no list lands here."
         case .list: return "No tasks in \(listName ?? "this list") yet."

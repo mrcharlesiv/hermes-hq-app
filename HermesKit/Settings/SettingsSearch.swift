@@ -77,10 +77,10 @@ nonisolated enum SettingsSearch {
     static let openLinksInLabel = "Open Links In"   // [links-browser]
     static let sessionsPageTitle = String(localized: "Archiving & Project Folder")   // UX study 2026-10-21 #117: the page's two sections
     static let markLabel = "Mark a Slow Moment"
-    static let liveActivitiesLabel = "Show Progress on Lock Screen"   // [live]
-    static let groupLiveActivitiesLabel = "Group Into One Card"       // [live-grouped]
-    static let autoPluginUpdateChecksLabel = "Automatic Plugin Update Checks"
-    static let checkPluginUpdatesLabel = "Check for Plugin Updates"
+    static let liveActivitiesLabel = String(localized: "Show Progress on Lock Screen")   // [live]
+    static let groupLiveActivitiesLabel = String(localized: "Group Into One Card")       // [live-grouped]
+    static let autoPluginUpdateChecksLabel = String(localized: "Automatic Plugin Update Checks")
+    static let checkPluginUpdatesLabel = String(localized: "Check for Plugin Updates")
     // [mac] No Haptics switch on the Mac: Completion Sound lives in General there, and Sounds & Haptics is its own page on iOS.
     #if targetEnvironment(macCatalyst)
     static let hasHaptics = false, soundsSection = "Sounds"
@@ -104,8 +104,8 @@ nonisolated enum SettingsSearch {
     static let appRows: [SettingsSearchEntry] = appRowsAlways + (ThemeFeature.desktopLook ? [
         // [appearance-groups] A row of Appearance's Look group (it headed Theme).
         .init(id: "app:desktop-look", label: "Hermes Look", context: "Appearance", keywords: ["native", "look", "desktop look", "desktop app", "square corners", "flat"], target: .root("row:desktop-look")),
-        .init(id: "app:high-contrast", label: "High Contrast", context: "Appearance", keywords: ["contrast", "borders", "crisp", "hermes look", "desktop look"], target: .root("row:high-contrast")),
-        .init(id: "app:desktop-radius", label: "Corners", context: "Appearance", keywords: ["border radius", "corner radius", "corners", "rounded", "boxy", "square", "hermes look", "desktop look"], target: .root("row:desktop-radius")),
+        .init(id: "app:high-contrast", label: String(localized: "High Contrast"), context: "Appearance", keywords: ["contrast", "borders", "crisp", "hermes look", "desktop look"], target: .root("row:high-contrast")),
+        .init(id: "app:desktop-radius", label: String(localized: "Corners"), context: "Appearance", keywords: ["border radius", "corner radius", "corners", "rounded", "boxy", "square", "hermes look", "desktop look"], target: .root("row:desktop-radius")),
     ] : [])
 
     /// [openclaw-themes] The rows for a side: on OpenClaw's, the look is the OpenClaw Look and Theme finds its themes.
@@ -121,49 +121,49 @@ nonisolated enum SettingsSearch {
     }
 
     private static let appRowsAlways: [SettingsSearchEntry] = [
-        .init(id: "app:diagnostics", label: "Diagnostics", context: "About", keywords: ["errors", "bug report", "debug", "logs", "connection details", "copy"], target: .root("diagnostics")),
+        .init(id: "app:diagnostics", label: String(localized: "Diagnostics"), context: "About", keywords: ["errors", "bug report", "debug", "logs", "connection details", "copy"], target: .root("diagnostics")),
         // [macpass-settings2] About opens with the row itself scrolled to and marked ("about:<row>").
-        .init(id: "app:whats-new", label: "What’s New", context: "About", keywords: ["whats new", "release notes", "changelog", "updates", "features", "version"], target: .root("about:whats-new")),
-        .init(id: "app:perf-log", label: "Send Performance Logs to Hermes", context: "About", keywords: ["performance", "logs", "timings"], target: .root("about:perf-log")),
-        .init(id: "app:detailed-log", label: "Detailed Logging", context: "About", keywords: ["logs", "debug", "diagnostics", "verbose"], target: .root("about:detailed-log")),
+        .init(id: "app:whats-new", label: String(localized: "What’s New"), context: "About", keywords: ["whats new", "release notes", "changelog", "updates", "features", "version"], target: .root("about:whats-new")),
+        .init(id: "app:perf-log", label: String(localized: "Send Performance Logs to Hermes"), context: "About", keywords: ["performance", "logs", "timings"], target: .root("about:perf-log")),
+        .init(id: "app:detailed-log", label: String(localized: "Detailed Logging"), context: "About", keywords: ["logs", "debug", "diagnostics", "verbose"], target: .root("about:detailed-log")),
         .init(id: "app:mark", label: markLabel, context: "About", keywords: ["janky", "lag", "slow", "stutter", "marker"], target: .root("about:mark")),
-        .init(id: "app:share-logs", label: "Share Logs", context: "Diagnostics", keywords: ["crash", "logs", "zip"], target: .root("diagnostics")),
+        .init(id: "app:share-logs", label: String(localized: "Share Logs"), context: "Diagnostics", keywords: ["crash", "logs", "zip"], target: .root("diagnostics")),
         // [desktoplook]
-        .init(id: "app:theme", label: "Theme", context: "Appearance", keywords: themeKeywords, target: .root("theme")),
+        .init(id: "app:theme", label: String(localized: "Theme"), context: "Appearance", keywords: themeKeywords, target: .root("theme")),
         // [density] On Theme, with UI Scale (both looks).
         // [working-ring] On Theme, beside Density (both looks).
         .init(id: "app:working-ring", label: workingRingLabel, context: "Appearance", keywords: ["working animation", "ring", "arc", "outline", "glow", "spinner", "busy", "running", "motion"], target: .root("row:working-ring")),
-        .init(id: "app:density", label: "Density", context: "Appearance", keywords: ["compact", "dense", "smaller rows", "fit more", "ui scale", "zoom", "smaller text"], target: .root("row:density")),
+        .init(id: "app:density", label: String(localized: "Density"), context: "Appearance", keywords: ["compact", "dense", "smaller rows", "fit more", "ui scale", "zoom", "smaller text"], target: .root("row:density")),
         // [macpass-settings] The control's own name: "scale" found only Density and Desktop Look.
-        .init(id: "app:ui-scale", label: "UI Scale", context: "Theme", keywords: ["text size", "bigger text", "smaller text", "larger", "zoom", "make text bigger", "font", "font size", "type size"], target: .root("row:ui-scale")),
+        .init(id: "app:ui-scale", label: String(localized: "UI Scale"), context: "Theme", keywords: ["text size", "bigger text", "smaller text", "larger", "zoom", "make text bigger", "font", "font size", "type size"], target: .root("row:ui-scale")),
         // [theme-pages] Rows of their own beside Theme (they were its tabs); a background opens its own page.
-        .init(id: "app:chat-bubbles", label: "Chat Bubbles", context: "Appearance", keywords: ["bubble corners", "rounded corners", "message corners", "glass bubbles", "tinted bubbles", "reply bubbles", "plain replies"], target: .root("chat-bubbles")),
+        .init(id: "app:chat-bubbles", label: String(localized: "Chat Bubbles"), context: "Appearance", keywords: ["bubble corners", "rounded corners", "message corners", "glass bubbles", "tinted bubbles", "reply bubbles", "plain replies"], target: .root("chat-bubbles")),
         // [message-colour] On Chat Bubbles; "color" as most people type it.
         .init(id: "app:message-colour", label: "Message Color", context: "Chat Bubbles", keywords: ["color", "message color", "bubble colour", "bubble color", "my messages", "blue", "graphite", "custom colour"], target: .root("chat-bubbles")),
         .init(id: "app:app-background", label: "App Background", context: "Backgrounds", keywords: ["wallpaper", "background picture", "page picture"], target: .root("background:app")),
         .init(id: "app:chat-background", label: "Chat Background", context: "Backgrounds", keywords: ["wallpaper", "background picture", "chat picture"], target: .root("background:chats")),
-        .init(id: "app:backgrounds", label: "Backgrounds", context: "Appearance", keywords: ["wallpapers", "pictures"], target: .root("backgrounds")),   // [theme-pages] after its rows: "app background" finds the row first
+        .init(id: "app:backgrounds", label: String(localized: "Backgrounds"), context: "Appearance", keywords: ["wallpapers", "pictures"], target: .root("backgrounds")),   // [theme-pages] after its rows: "app background" finds the row first
         // [status-page] Said "Gateway", the page these open (its title, and its row in Settings and More), not a fourth
         // name for it ("Gateway Connection"); "connection" still finds them (owner 2026-11-03: one home per page).
-        .init(id: "app:gateways", label: "Gateways", context: "Gateway", keywords: ["switch gateway", "add gateway", "another gateway", "accounts", "servers", "connection"], target: .root("gateway")),
-        .init(id: "app:sign-out", label: "Sign Out", context: "Gateway", keywords: ["log out", "logout", "signout", "account", "disconnect", "connection"], target: .root("gateway")),
+        .init(id: "app:gateways", label: String(localized: "Gateways"), context: "Gateway", keywords: ["switch gateway", "add gateway", "another gateway", "accounts", "servers", "connection"], target: .root("gateway")),
+        .init(id: "app:sign-out", label: String(localized: "Sign Out"), context: "Gateway", keywords: ["log out", "logout", "signout", "account", "disconnect", "connection"], target: .root("gateway")),
         .init(id: "app:keychain", label: "Saved Sign-In (\(DeviceWord.system) Keychain)", context: "Gateway", keywords: ["keychain", "password", "credentials", "remember me", "login", "connection"], target: .root("gateway")),
-        .init(id: "app:test-notification", label: "Send Test Notification", context: "Notifications", keywords: ["test notification", "alert", "push", "notify"], target: .root("notifications")),
+        .init(id: "app:test-notification", label: String(localized: "Send Test Notification"), context: "Notifications", keywords: ["test notification", "alert", "push", "notify"], target: .root("notifications")),
         // UX study 2026-10-21 #113: the switches on the root and on Notifications are found too.
-        .init(id: "app:dictation-shortcut", label: "Dictate with Hermes", context: "Chat › Keyboard Shortcuts", keywords: ["dictation", "keyboard", "shortcut", "record", "command", "clear", "none"], target: .root("row:dictation-shortcut")),
-        .init(id: "app:tasks", label: "Tasks", context: "Workspace & Tasks", keywords: ["tasks", "to do", "todo", "turn off tasks", "disable tasks", "task list"], target: .root("row:tasks")),
-        .init(id: "app:show-file-changes", label: "File Changes", context: "Chat", keywords: ["show file changes", "folded", "collapse", "files changed", "file changed", "changes", "edits", "review", "card", "diff", ChatRowNotes.showFileChanges], target: .root("row:show-file-changes")),
-        .init(id: "app:new-chat-asks-project", label: "New Chat Asks for a Project", context: "Chat", keywords: ["new chat", "project", "no project", "ask", "choose project", "folder", ChatRowNotes.newChatAsksProject], target: .root("row:new-chat-asks-project")),
-        .init(id: "app:wait-for-models", label: "Favorites Wait for Models", context: "Chat", keywords: ["favorites", "favourites", "hide favorites", "starred models", "ghost", "removed provider", "model list"], target: .root("row:wait-for-models")),
-        .init(id: "app:desktop-model-sync", label: "Sync with Hermes Desktop", context: "Chat", keywords: ["hermes desktop", "sync", "favorites", "favourites", "model lists", "ui-preferences", "folder"], target: .root("row:desktop-model-sync")),
-        .init(id: "app:enable-notifications", label: "Enable Notifications", context: "Notifications", keywords: ["notifications", "alerts", "push", "turn off", "notify"], target: .root("notifications")),
-        .init(id: "app:previews", label: "Show Previews", context: "Notifications", keywords: ["previews", "alerts", "message text", "lock screen"], target: .root("notifications")),
-        .init(id: "app:banners", label: "Bot Activity Banners", context: "Notifications", keywords: ["banners", "alerts", "peek", "in-app"], target: .root("notifications")),
+        .init(id: "app:dictation-shortcut", label: String(localized: "Dictate with Hermes"), context: "Chat › Keyboard Shortcuts", keywords: ["dictation", "keyboard", "shortcut", "record", "command", "clear", "none"], target: .root("row:dictation-shortcut")),
+        .init(id: "app:tasks", label: String(localized: "Tasks"), context: "Workspace & Tasks", keywords: ["tasks", "to do", "todo", "turn off tasks", "disable tasks", "task list"], target: .root("row:tasks")),
+        .init(id: "app:show-file-changes", label: String(localized: "File Changes"), context: "Chat", keywords: ["show file changes", "folded", "collapse", "files changed", "file changed", "changes", "edits", "review", "card", "diff", ChatRowNotes.showFileChanges], target: .root("row:show-file-changes")),
+        .init(id: "app:new-chat-asks-project", label: String(localized: "New Chat Asks for a Project"), context: "Chat", keywords: ["new chat", "project", "no project", "ask", "choose project", "folder", ChatRowNotes.newChatAsksProject], target: .root("row:new-chat-asks-project")),
+        .init(id: "app:wait-for-models", label: String(localized: "Favorites Wait for Models"), context: "Chat", keywords: ["favorites", "favourites", "hide favorites", "starred models", "ghost", "removed provider", "model list"], target: .root("row:wait-for-models")),
+        .init(id: "app:desktop-model-sync", label: String(localized: "Sync with Hermes Desktop"), context: "Chat", keywords: ["hermes desktop", "sync", "favorites", "favourites", "model lists", "ui-preferences", "folder"], target: .root("row:desktop-model-sync")),
+        .init(id: "app:enable-notifications", label: String(localized: "Enable Notifications"), context: "Notifications", keywords: ["notifications", "alerts", "push", "turn off", "notify"], target: .root("notifications")),
+        .init(id: "app:previews", label: String(localized: "Show Previews"), context: "Notifications", keywords: ["previews", "alerts", "message text", "lock screen"], target: .root("notifications")),
+        .init(id: "app:banners", label: String(localized: "Bot Activity Banners"), context: "Notifications", keywords: ["banners", "alerts", "peek", "in-app"], target: .root("notifications")),
         // [live] Only in a build with the widget extension (`liveActivities`, filtered in `index`).
         .init(id: "app:live-activities", label: liveActivitiesLabel, context: "Notifications", keywords: ["live activity", "live activities", "lock screen", "dynamic island", "progress", "running"], target: .root("notifications")),
         .init(id: "app:live-activities-group", label: groupLiveActivitiesLabel, context: "Notifications", keywords: ["group", "grouped", "combine", "live activity", "live activities", "lock screen", "dynamic island", "one card", "stack"], target: .root("notifications")),
-        .init(id: "app:tool-call-style", label: "Tool Call Style", context: "Chat", keywords: ["tool calls", "steps", "bubbles", "rows", "telegram", "commands"], target: .root("tool-calls")),
-        .init(id: "app:tool-calls", label: "Tool Calls After Reply", context: "Chat", keywords: ["tool calls", "steps", "hide steps", "keep"], target: .root("tool-calls")),
+        .init(id: "app:tool-call-style", label: String(localized: "Tool Call Style"), context: "Chat", keywords: ["tool calls", "steps", "bubbles", "rows", "telegram", "commands"], target: .root("tool-calls")),
+        .init(id: "app:tool-calls", label: String(localized: "Tool Calls After Reply"), context: "Chat", keywords: ["tool calls", "steps", "hide steps", "keep"], target: .root("tool-calls")),
         .init(id: "app:send-while-busy", label: sendWhileBusyLabel, context: "Chat", keywords: ["steer", "queue", "send mode", "busy", "while running", "interrupt", "busy input mode", "command return", "default send", ChatRowNotes.sendWhileBusy()], target: .root("row:send-while-busy")),   // [send-while-busy]
         .init(id: "app:swipe-left", label: swipeLeftLabel, context: "Chat", keywords: ["swipe", "swipe left", "edge", "right edge", "gesture", "drawer", "chats", "side question", "btw", "threads", "browser", "off", "tab"], target: .root("row:swipe-left")),   // [swipe-left]
         .init(id: "app:composer-style", label: composerStyleLabel, context: "Chat", keywords: ["composer", "input", "message bar", "text box", "compact", "classic", "single row", "two row", "model selector", "plus menu", ChatRowNotes.composerStyle()], target: .root("row:composer-style")),   // [compact-composer]
@@ -171,10 +171,10 @@ nonisolated enum SettingsSearch {
         .init(id: "app:new-chat-mode", label: "⌘N Opens", context: "Chat", keywords: ["command n", "cmd n", "shortcut", "keyboard", "bot chat", "new session", "persistent", "existing chat", "focus", ChatRowNotes.newChatMode(botChat: true), ChatRowNotes.newChatMode(botChat: false)], target: .root("row:new-chat-mode")),
         .init(id: "app:new-chat-key", label: "⌘N Bot", context: "Chat", keywords: ["command n", "cmd n", "shortcut", "keyboard", "new chat", "new session", "default bot", "default profile", "new chat here"], target: .root("row:new-chat-key")),
         .init(id: "app:new-chat-project", label: "⌘N Project", context: "Chat", keywords: ["command n", "cmd n", "shortcut", "default project", "folder", "workspace"], target: .root("row:new-chat-project")),   // [cmd-n] Mac only (filtered in `index`)
-        .init(id: "app:shortcut-default-bot", label: "Side Button Bot", context: "Chat", keywords: ["side button", "action button", "power button", "shortcut", "shortcuts", "default bot", "live talk", "siri"], target: .root("row:shortcut-default-bot")),   // [#559] iOS only (filtered in `index`)
-        .init(id: "app:resume", label: "Reopen Last Chat on Launch", context: "Chat", keywords: ["resume", "restore", "last session", "startup", "launch", ChatRowNotes.resumeLastChat], target: .root("row:resume-last-chat")),
-        .init(id: "app:tips", label: "In-App Tips", context: "Chat", keywords: ["tips", "hints", "help"], target: .root("row:tips")),
-        .init(id: "app:appearance", label: "Light or Dark", context: "Appearance", keywords: ["appearance", "dark", "light", "theme", "mode"], target: .root("row:appearance")),
+        .init(id: "app:shortcut-default-bot", label: String(localized: "Side Button Bot"), context: "Chat", keywords: ["side button", "action button", "power button", "shortcut", "shortcuts", "default bot", "live talk", "siri"], target: .root("row:shortcut-default-bot")),   // [#559] iOS only (filtered in `index`)
+        .init(id: "app:resume", label: String(localized: "Reopen Last Chat on Launch"), context: "Chat", keywords: ["resume", "restore", "last session", "startup", "launch", ChatRowNotes.resumeLastChat], target: .root("row:resume-last-chat")),
+        .init(id: "app:tips", label: String(localized: "In-App Tips"), context: "Chat", keywords: ["tips", "hints", "help"], target: .root("row:tips")),
+        .init(id: "app:appearance", label: String(localized: "Light or Dark"), context: "Appearance", keywords: ["appearance", "dark", "light", "theme", "mode"], target: .root("row:appearance")),
         // [mac] Mac polish #131: the page is Sidebar on the Mac, and its Kanban Tab control Kanban.
         .init(id: "app:tab-order", label: SettingsWords.tabsPageTitle(), context: "Appearance", keywords: ["tabs", "tab bar", "tab order", "reorder", "rearrange", "organize", "move tabs", "sessions first", "sidebar", "hide tabs", "hide bots", "custom tabs", "add a tab", "files tab"], target: .root("tab-order")),   // [taborder]
         // [kanban-tab-one] Owner 2026-11-03 (one home per page): the one Kanban Tab picker is on Tabs, with the other tab
@@ -183,20 +183,20 @@ nonisolated enum SettingsSearch {
         .init(id: "app:kanban", label: DeviceWord.isMac ? "Kanban" : "Kanban Tab", context: SettingsWords.tabsPageTitle(), keywords: ["kanban", "board", "tab", "tasks", "artifacts", "kanban or artifacts"], target: .root(kanbanTabTarget)),
         // [settings]
         // [app-icons] App Icon: the Home Screen's on the iPhone and iPad, the Dock's on the Mac (`MacDockIcon`).
-        .init(id: "app:app-icon", label: "App Icon", context: "Appearance", keywords: ["icon", "home screen", "dock", "alternate icon", "feather", "original", "pearl", "black and white", "hermes", "winged", "god", "shapes", "matrix", "robot", "change icon"], target: .root("app-icon")),
-        .init(id: "app:haptics", label: "Haptics", context: soundsSection, keywords: ["vibration", "taptic", "taps", "buzz", "feedback"], target: .root("row:haptics")),
-        .init(id: "app:attachment-limit", label: "Largest Attachment", context: "Chat Behavior", keywords: ["megabytes", "size", "file size", "limit", "mb", "upload"], target: .root("attachment-limit")),
+        .init(id: "app:app-icon", label: String(localized: "App Icon"), context: "Appearance", keywords: ["icon", "home screen", "dock", "alternate icon", "feather", "original", "pearl", "black and white", "hermes", "winged", "god", "shapes", "matrix", "robot", "change icon"], target: .root("app-icon")),
+        .init(id: "app:haptics", label: String(localized: "Haptics"), context: soundsSection, keywords: ["vibration", "taptic", "taps", "buzz", "feedback"], target: .root("row:haptics")),
+        .init(id: "app:attachment-limit", label: String(localized: "Largest Attachment"), context: "Chat Behavior", keywords: ["megabytes", "size", "file size", "limit", "mb", "upload"], target: .root("attachment-limit")),
         .init(id: "app:file-browser", label: fileBrowserLabel, context: "Chat", keywords: ["file browser", "files", "folder", "project folder", "workspace"], target: .root("row:file-browser")),
         // [session-strip]
-        .init(id: "app:session-strip", label: "Other Chats at the Top", context: "Chat", keywords: ["session strip", "sessions", "chats", "switch chats", "pills", "top bar", "move between chats", "other sessions"], target: .root("row:session-strip")),
-        .init(id: "app:message-reactions", label: "Message Reactions", context: "Chat", keywords: ["reactions", "tapback", "tapbacks", "emoji", "react", "like", ChatRowNotes.messageReactions], target: .root("row:message-reactions")),
+        .init(id: "app:session-strip", label: String(localized: "Other Chats at the Top"), context: "Chat", keywords: ["session strip", "sessions", "chats", "switch chats", "pills", "top bar", "move between chats", "other sessions"], target: .root("row:session-strip")),
+        .init(id: "app:message-reactions", label: String(localized: "Message Reactions"), context: "Chat", keywords: ["reactions", "tapback", "tapbacks", "emoji", "react", "like", ChatRowNotes.messageReactions], target: .root("row:message-reactions")),
         .init(id: "app:intro-splash", label: introSplashLabel, context: "Chat", keywords: ["intro splash", "intro", "greeting", "empty chat", "face", "welcome"], target: .root("row:intro-splash")),
-        .init(id: "app:completion-sound", label: "Completion Sound", context: soundsSection, keywords: ["sound", "chime", "cue", "reply finished"], target: .root("row:completion-sound")),
-        .init(id: "app:sound", label: "Sound", context: soundsSection, keywords: ["chime", "preset", "preview", "tone"], target: .root("sound-picker")),
-        .init(id: "app:thinking-drive", label: "Thinking Bar", context: "Appearance", keywords: ["lightspeed", "afterburner", "calm", "hyperspace", "warp", "thinking", "effort", "reasoning", "slider", "model panel", "animation"], target: .root("row:thinking-drive")),   // [thinking-drive]
-        .init(id: "app:licenses", label: "Open-Source Licenses", context: "About", keywords: ["licence", "license", "open source"], target: .root("licenses")),
-        .init(id: "app:default-folder", label: "Default Project Folder", context: sessionsPageTitle, keywords: ["folder", "directory", "project", "workspace", "cwd", "new chat"], target: .root("sessions")),
-        .init(id: "app:auto-archive", label: "Auto-Archive Stale Chats", context: sessionsPageTitle, keywords: ["archive", "old chats", "retention", "inactive"], target: .root("sessions")),
+        .init(id: "app:completion-sound", label: String(localized: "Completion Sound"), context: soundsSection, keywords: ["sound", "chime", "cue", "reply finished"], target: .root("row:completion-sound")),
+        .init(id: "app:sound", label: String(localized: "Sound"), context: soundsSection, keywords: ["chime", "preset", "preview", "tone"], target: .root("sound-picker")),
+        .init(id: "app:thinking-drive", label: String(localized: "Thinking Bar"), context: "Appearance", keywords: ["lightspeed", "afterburner", "calm", "hyperspace", "warp", "thinking", "effort", "reasoning", "slider", "model panel", "animation"], target: .root("row:thinking-drive")),   // [thinking-drive]
+        .init(id: "app:licenses", label: String(localized: "Open-Source Licenses"), context: "About", keywords: ["licence", "license", "open source"], target: .root("licenses")),
+        .init(id: "app:default-folder", label: String(localized: "Default Project Folder"), context: sessionsPageTitle, keywords: ["folder", "directory", "project", "workspace", "cwd", "new chat"], target: .root("sessions")),
+        .init(id: "app:auto-archive", label: String(localized: "Auto-Archive Stale Chats"), context: sessionsPageTitle, keywords: ["archive", "old chats", "retention", "inactive"], target: .root("sessions")),
         .init(id: "app:plugin-update-checks", label: autoPluginUpdateChecksLabel, context: DeviceWord.isMac ? "Capabilities" : "Bots & Tools", keywords: ["plugin", "plugins", "updates", "automatic", "background", "manual", "slow", "check"], target: .root("row:plugin-update-checks")),
         .init(id: "app:check-plugin-updates", label: checkPluginUpdatesLabel, context: DeviceWord.isMac ? "Capabilities" : "Bots & Tools", keywords: ["plugin", "plugins", "updates", "check", "manual"], target: .root("row:check-plugin-updates")),
     ] + shareMenuRow + VoiceSettingsCatalog.searchRows
@@ -204,8 +204,8 @@ nonisolated enum SettingsSearch {
     /// [macpass-settings2] The Mac's Share Menu row (General) and Window Transparency row (Appearance).
     #if targetEnvironment(macCatalyst)
     private static let shareMenuRow: [SettingsSearchEntry] = [
-        .init(id: "app:share-menu", label: "Share Menu", context: "Chat", keywords: ["share", "share sheet", "share extension", "send to bot", "other apps"], target: .root("row:share-menu")),
-        .init(id: "app:window-transparency", label: "Window Transparency", context: "Appearance", keywords: ["transparency", "translucent", "glass", "frosted", "vibrancy", "opaque", "solid", "window", "sidebar"], target: .root("row:window-transparency")),
+        .init(id: "app:share-menu", label: String(localized: "Share Menu"), context: "Chat", keywords: ["share", "share sheet", "share extension", "send to bot", "other apps"], target: .root("row:share-menu")),
+        .init(id: "app:window-transparency", label: String(localized: "Window Transparency"), context: "Appearance", keywords: ["transparency", "translucent", "glass", "frosted", "vibrancy", "opaque", "solid", "window", "sidebar"], target: .root("row:window-transparency")),
     ]
     #else
     private static let shareMenuRow: [SettingsSearchEntry] = []
@@ -276,10 +276,10 @@ nonisolated enum SettingsSearch {
     private static let actionsContext = "Backup & Reset"
 
     static let actions: [SettingsSearchEntry] = [
-        .init(id: "action:export", label: "Export Settings…", context: actionsContext, keywords: ["export", "backup", "save settings", "download"], target: .action("export")),
-        .init(id: "action:import", label: "Import Settings…", context: actionsContext, keywords: ["import", "restore", "load settings", "upload"], target: .action("import")),
+        .init(id: "action:export", label: String(localized: "Export Settings…"), context: actionsContext, keywords: ["export", "backup", "save settings", "download"], target: .action("export")),
+        .init(id: "action:import", label: String(localized: "Import Settings…"), context: actionsContext, keywords: ["import", "restore", "load settings", "upload"], target: .action("import")),
         .init(id: "action:clear-models", label: DeviceWord.isMac ? "Clear Model Favorites…" : "Clear Favorite & Recent Models…", context: "Chat", keywords: ["favorites", "favourites", "starred models", "recent models", "unstar", "clear"], target: .action("clear-models")),
-        .init(id: "action:reset", label: "Reset to Defaults…", context: actionsContext, keywords: ["reset", "defaults", "factory", "restore defaults"], target: .action("reset")),
+        .init(id: "action:reset", label: String(localized: "Reset to Defaults…"), context: actionsContext, keywords: ["reset", "defaults", "factory", "restore defaults"], target: .action("reset")),
     ]
 
     /// [context-window] The words people use for a page that its title doesn't have (owner 2026-11-01 had to ask where
@@ -351,94 +351,94 @@ nonisolated enum SettingsSearch {
     /// Kept separate from Hermes `index()` so Hermes search stays byte-identical and disconnected OpenClaw
     /// accounts never advertise gateway pages that aren't currently shown.
     static let openClawPages: [SettingsSearchEntry] = [
-        .init(id: "openclaw:models", label: "Model Providers", context: "OpenClaw",
+        .init(id: "openclaw:models", label: String(localized: "Model Providers"), context: "OpenClaw",
               keywords: ["models", "providers", "api key", "oauth", "openai", "anthropic", "claude", "gemini", "ollama", "fallback"],
               target: .root("openclaw:models"), isPage: true),
-        .init(id: "openclaw:search", label: "Web Search", context: "OpenClaw",
+        .init(id: "openclaw:search", label: String(localized: "Web Search"), context: "OpenClaw",
               keywords: ["search", "web search", "brave", "perplexity", "tavily", "exa", "firecrawl"],
               target: .root("openclaw:search"), isPage: true),
-        .init(id: "openclaw:config", label: "Gateway Config", context: "OpenClaw",
+        .init(id: "openclaw:config", label: String(localized: "Gateway Config"), context: "OpenClaw",
               keywords: ["config", "json", "json5", "gateway config", "schema", "communications", "automation", "security", "infrastructure", "advanced"],
               target: .root("openclaw:config"), isPage: true),
-        .init(id: "openclaw:approvals", label: "Exec Approvals & Grants", context: "OpenClaw",
+        .init(id: "openclaw:approvals", label: String(localized: "Exec Approvals & Grants"), context: "OpenClaw",
               keywords: ["approvals", "exec", "allowlist", "grants", "security", "permissions", "confirm"],
               target: .root("openclaw:approvals"), isPage: true),
-        .init(id: "openclaw:questions", label: "Questions", context: "OpenClaw",
+        .init(id: "openclaw:questions", label: String(localized: "Questions"), context: "OpenClaw",
               keywords: ["questions", "ask", "clarify", "inbox", "prompts", "secret store"],
               target: .root("openclaw:questions"), isPage: true),
-        .init(id: "openclaw:voice", label: "Voice & Speech", context: "OpenClaw",
+        .init(id: "openclaw:voice", label: String(localized: "Voice & Speech"), context: "OpenClaw",
               keywords: ["voice", "speech", "tts", "talk", "voice wake", "audio", "elevenlabs"],
               target: .root("openclaw:voice"), isPage: true),
-        .init(id: "openclaw:devices", label: "Devices & Nodes", context: "OpenClaw",
+        .init(id: "openclaw:devices", label: String(localized: "Devices & Nodes"), context: "OpenClaw",
               keywords: ["devices", "nodes", "pairing", "qr", "setup code", "tokens", "companion"],
               target: .root("openclaw:devices"), isPage: true),
-        .init(id: "openclaw:status", label: "Status, Updates & Logs", context: "OpenClaw",
+        .init(id: "openclaw:status", label: String(localized: "Status, Updates & Logs"), context: "OpenClaw",
               keywords: ["status", "updates", "logs", "health", "version", "tail", "connection"],
               target: .root("openclaw:status"), isPage: true),
-        .init(id: "openclaw:labs", label: "Labs", context: "OpenClaw",
+        .init(id: "openclaw:labs", label: String(localized: "Labs"), context: "OpenClaw",
               keywords: ["labs", "experimental", "code mode", "tool search", "feature flags"],
               target: .root("openclaw:labs"), isPage: true),
-        .init(id: "openclaw:debug", label: "Debug & Diagnostics", context: "OpenClaw",
+        .init(id: "openclaw:debug", label: String(localized: "Debug & Diagnostics"), context: "OpenClaw",
               keywords: ["debug", "diagnostics", "rpc", "lanes", "events", "presence", "profile"],
               target: .root("openclaw:debug"), isPage: true),
-        .init(id: "openclaw:about", label: "About OpenClaw", context: "OpenClaw",
+        .init(id: "openclaw:about", label: String(localized: "About OpenClaw"), context: "OpenClaw",
               keywords: ["about", "version", "runtime", "docs", "github", "changelog", "diagnostics"],
               target: .root("openclaw:about"), isPage: true),
-        .init(id: "openclaw:secrets", label: "Secrets & Env", context: "Secrets & Profile",
+        .init(id: "openclaw:secrets", label: String(localized: "Secrets & Env"), context: "Secrets & Profile",
               keywords: ["secrets", "env", "environment", "api keys", "credentials", "dotenv", "vault"],
               target: .root("openclaw:secrets"), isPage: true),
-        .init(id: "openclaw:profile", label: "Profile, GitHub & Artifacts", context: "Secrets & Profile",
+        .init(id: "openclaw:profile", label: String(localized: "Profile, GitHub & Artifacts"), context: "Secrets & Profile",
               keywords: ["profile", "github", "artifacts", "users", "avatar", "display name", "personal"],
               target: .root("openclaw:profile"), isPage: true),
-        .init(id: "openclaw:skills", label: "Skills, Workshop & Tools", context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:skills", label: String(localized: "Skills, Workshop & Tools"), context: "Skills, Plugins & Tools",
               keywords: ["skills", "clawhub", "library", "tools", "catalog"],
               target: .root("openclaw:skills"), isPage: true),
-        .init(id: "openclaw:skill-workshop", label: "Skill Workshop", context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:skill-workshop", label: String(localized: "Skill Workshop"), context: "Skills, Plugins & Tools",
               keywords: ["workshop", "proposals", "self-learning", "skill proposals"],
               target: .root("openclaw:skill-workshop"), isPage: true),
-        .init(id: "openclaw:plugins", label: "Plugins", context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:plugins", label: String(localized: "Plugins"), context: "Skills, Plugins & Tools",
               keywords: ["plugins", "extensions", "marketplace", "add-ons"],
               target: .root("openclaw:plugins"), isPage: true),
-        .init(id: "openclaw:mcp", label: "MCP Servers & Apps", context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:mcp", label: String(localized: "MCP Servers & Apps"), context: "Skills, Plugins & Tools",
               keywords: ["mcp", "servers", "apps", "connectors", "oauth"],
               target: .root("openclaw:mcp"), isPage: true),
-        .init(id: "openclaw:channels", label: "Channels & Pairing", context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:channels", label: String(localized: "Channels & Pairing"), context: "Skills, Plugins & Tools",
               keywords: ["channels", "whatsapp", "telegram", "discord", "slack", "signal", "imessage", "pairing", "qr"],
               target: .root("openclaw:channels"), isPage: true),
-        .init(id: "openclaw:dreaming", label: "Dreaming", context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:dreaming", label: String(localized: "Dreaming"), context: "Skills, Plugins & Tools",
               keywords: ["dreaming", "dreams", "dream diary", "sleep", "consolidate", "memory health", "embeddings"],
               target: .root("openclaw:dreaming"), isPage: true),
-        .init(id: "openclaw:memory", label: "Memory & Wiki", context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:memory", label: String(localized: "Memory & Wiki"), context: "Skills, Plugins & Tools",
               keywords: ["memory", "wiki", "search", "embeddings", "active memory", "memory engine"],
               target: .root("openclaw:memory"), isPage: true),
-        .init(id: "openclaw:memory-import", label: "Memory Import", context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:memory-import", label: String(localized: "Memory Import"), context: "Skills, Plugins & Tools",
               keywords: ["memory import", "migration", "claude", "codex", "backfill", "session backfill"],
               target: .root("openclaw:memory-import"), isPage: true),
-        .init(id: "openclaw:workboard", label: "Workboard", context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:workboard", label: String(localized: "Workboard"), context: "Skills, Plugins & Tools",
               keywords: ["workboard", "kanban", "board", "cards", "tasks", "sessions board"],
               target: .root("openclaw:workboard"), isPage: true),
-        .init(id: "openclaw:dashboards", label: "Dashboards", context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:dashboards", label: String(localized: "Dashboards"), context: "Skills, Plugins & Tools",
               keywords: ["dashboards", "widgets", "boards", "progress cards"],
               target: .root("openclaw:dashboards"), isPage: true),
-        .init(id: "openclaw:activity", label: "Activity", context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:activity", label: String(localized: "Activity"), context: "Skills, Plugins & Tools",
               keywords: ["activity", "audit", "runs", "suggestions", "timeline"],
               target: .root("openclaw:activity"), isPage: true),
-        .init(id: "openclaw:systems", label: "Systems, Workers & Worktrees", context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:systems", label: String(localized: "Systems, Workers & Worktrees"), context: "Skills, Plugins & Tools",
               keywords: ["systems", "cloud workers", "crabbox", "worktrees", "backup", "storage", "portals", "environments"],
               target: .root("openclaw:systems"), isPage: true),
-        .init(id: "openclaw:portals", label: "Portals", context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:portals", label: String(localized: "Portals"), context: "Skills, Plugins & Tools",
               keywords: ["portals", "preview", "localhost", "web app", "port", "tunnel"],
               target: .root("openclaw:portals"), isPage: true),
-        .init(id: "openclaw:live", label: "Terminal, Browser & Desktop", context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:live", label: String(localized: "Terminal, Browser & Desktop"), context: "Skills, Plugins & Tools",
               keywords: ["terminal", "browser", "desktop", "shell", "screencast", "live workspace"],
               target: .root("openclaw:live"), isPage: true),
-        .init(id: "openclaw:custodian", label: "Ask OpenClaw (Custodian)", context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:custodian", label: String(localized: "Ask OpenClaw (Custodian)"), context: "Skills, Plugins & Tools",
               keywords: ["custodian", "ask openclaw", "system agent", "assistant", "changes"],
               target: .root("openclaw:custodian"), isPage: true),
-        .init(id: "openclaw:meetings", label: "Meetings & Logbook", context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:meetings", label: String(localized: "Meetings & Logbook"), context: "Skills, Plugins & Tools",
               keywords: ["meetings", "transcripts", "logbook", "standup", "timeline"],
               target: .root("openclaw:meetings"), isPage: true),
-        .init(id: "openclaw:files", label: "Agent Files & Workspace", context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:files", label: String(localized: "Agent Files & Workspace"), context: "Skills, Plugins & Tools",
               keywords: ["agent files", "soul", "memory.md", "workspace", "bootstrap", "files"],
               target: .root("openclaw:files"), isPage: true),
     ]

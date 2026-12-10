@@ -1328,19 +1328,19 @@ nonisolated enum FavoritePreset: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .commandCenter: "Command Center"
-        case .dailyFocus: "Daily Focus"
-        case .voiceFirst: "Voice & Capture"
-        case .builderOps: "Builder & Ops"
+        case .commandCenter: String(localized: "Command Center")
+        case .dailyFocus: String(localized: "Daily Focus")
+        case .voiceFirst: String(localized: "Voice & Capture")
+        case .builderOps: String(localized: "Builder & Ops")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .commandCenter: "Needs You, Today’s tasks, live bot, quick strip, and status."
-        case .dailyFocus: "Today’s tasks, active goal, quick capture, and voice."
-        case .voiceFirst: "One-tap Memo, Talk, Quick Ask, and Add Task."
-        case .builderOps: "Gateway, Usage, Active Now, Upcoming Jobs, and Kanban."
+        case .commandCenter: String(localized: "Needs You, Today’s tasks, live bot, quick strip, and status.")
+        case .dailyFocus: String(localized: "Today’s tasks, active goal, quick capture, and voice.")
+        case .voiceFirst: String(localized: "One-tap Memo, Talk, Quick Ask, and Add Task.")
+        case .builderOps: String(localized: "Gateway, Usage, Active Now, Upcoming Jobs, and Kanban.")
         }
     }
 

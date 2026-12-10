@@ -227,7 +227,7 @@ final class ArtifactTextViewController: UIViewController, UITextViewDelegate {
             control = host.view
         } else {
             nextHost = nil
-            let segments = HQSegmentedControl(items: ["Preview", "Source"])
+            let segments = HQSegmentedControl(items: [String(localized: "Preview"), String(localized: "Source")])
             segments.selectedSegmentIndex = mode.index
             segments.addAction(UIAction { [weak self, weak segments] _ in
                 guard let self, let segments else { return }
@@ -628,7 +628,7 @@ private struct ArtifactModeStrip: View {
     let changed: () -> Void
 
     var body: some View {
-        DesktopSegmentStrip(options: [("Preview", 0), ("Source", 1)],
+        DesktopSegmentStrip(options: [(String(localized: "Preview"), 0), (String(localized: "Source"), 1)],
                             selection: Binding(get: { choice.index }, set: { choice.index = $0; changed() }), wholeLabels: true)
             .frame(minWidth: dp(180))
     }

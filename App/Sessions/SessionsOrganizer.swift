@@ -65,7 +65,7 @@ extension AppModel: SessionsServices {}
                 ]
             }
             let tiles: [BotMenuNode] = [
-                .action(Self.pinned(session) ? "Unpin" : "Pin", Self.pinned(session) ? "pin.slash" : "pin") { [weak self] in self?.pin(session) },
+                .action(Self.pinned(session) ? String(localized: "Unpin") : String(localized: "Pin"), Self.pinned(session) ? "pin.slash" : "pin") { [weak self] in self?.pin(session) },
                 .action(Self.readTitle(unread: session.unread), session.unread ? "envelope.open" : "envelope.badge") { [weak self] in
                     self?.toggleRead(session)
                 },
@@ -131,7 +131,7 @@ extension AppModel: SessionsServices {}
             ]
         }
         let tiles: [BotMenuNode] = [
-            .action(Self.pinned(session) ? "Unpin" : "Pin", Self.pinned(session) ? "pin.slash" : "pin") { [weak self] in self?.pin(session) },
+            .action(Self.pinned(session) ? String(localized: "Unpin") : String(localized: "Pin"), Self.pinned(session) ? "pin.slash" : "pin") { [weak self] in self?.pin(session) },
             // UX study 2026-10-19 #35: a verb, as the Bots menus say it; "Mark Read" (not "Mark as Read") fits a third of
             // the tile row at Extra Large text. The swipe buttons keep their short titles.
             .action(Self.readTitle(unread: session.unread), session.unread ? "envelope.open" : "envelope.badge") { [weak self] in
@@ -146,7 +146,7 @@ extension AppModel: SessionsServices {}
         }
         // Six to a row so all twelve show (a palette row scrolls the rest away); "Color" heads the first.
         for start in stride(from: 0, to: swatches.count, by: 6) {
-            palette.append(BotMenuNode(title: start == 0 ? "Color" : "", kind: .palette(Array(swatches[start..<min(start + 6, swatches.count)]))))
+            palette.append(BotMenuNode(title: start == 0 ? String(localized: "Color") : "", kind: .palette(Array(swatches[start..<min(start + 6, swatches.count)]))))
         }
         palette.append(.action(String(localized: "No Color"), "circle.slash", checked: session.color == nil) { [weak self] in self?.setColor(session, nil) })
         let more: [BotMenuNode] = [
@@ -197,11 +197,11 @@ extension AppModel: SessionsServices {}
     // Chat menu and the Bots menus do (the Mac's menu shows rows, not the phone's narrow tiles), and "Export Chat…" as
     // the ⋯ and the Chat menu do (a save panel follows).
     #if targetEnvironment(macCatalyst)
-    private static func readTitle(unread: Bool) -> String { unread ? "Mark as Read" : "Mark as Unread" }
-    private static let exportTitle = "Export Chat…"
+    private static func readTitle(unread: Bool) -> String { unread ? String(localized: "Mark as Read") : String(localized: "Mark as Unread") }
+    private static let exportTitle = String(localized: "Export Chat…")
     #else
-    private static func readTitle(unread: Bool) -> String { unread ? "Mark Read" : "Mark Unread" }
-    private static let exportTitle = "Export Chat"
+    private static func readTitle(unread: Bool) -> String { unread ? String(localized: "Mark Read") : String(localized: "Mark Unread") }
+    private static let exportTitle = String(localized: "Export Chat")
     #endif
 
     /// Move to Project ›: the profile's projects (read as the submenu opens), each but the chat's own, then New Project….
@@ -242,7 +242,7 @@ extension AppModel: SessionsServices {}
                     Haptics.play(.selection)
                 }
                 copy.accessibilityIdentifier = "session-copy-branch"
-                copy.accessibilityLabel = "Copy branch name, \(branch)"
+                copy.accessibilityLabel = String(localized: "Copy Branch Name: \(branch)")
                 let section = UIMenu(title: branch, options: .displayInline, children: [copy])
                 return menu.replacingChildren([section] + menu.children)
             }
@@ -284,7 +284,7 @@ extension AppModel: SessionsServices {}
         read.image = UIImage(systemName: session.unread ? "envelope.open.fill" : "envelope.badge.fill")
         read.backgroundColor = HQPalette.tint
         read.accessibilityLabel = session.unread ? "Mark as Read" : "Mark as Unread"
-        let pin = UIContextualAction(style: .normal, title: Self.pinned(session) ? "Unpin" : "Pin") { [weak self] _, _, done in
+        let pin = UIContextualAction(style: .normal, title: Self.pinned(session) ? String(localized: "Unpin") : String(localized: "Pin")) { [weak self] _, _, done in
             self?.pin(session)
             done(true)
         }
@@ -341,7 +341,7 @@ extension AppModel: SessionsServices {}
     private func forkOpenClawSession(_ session: SessionSummary) {
         guard let store else { return }
         let hud = slowHUD("Forking…")
-        run("Couldn’t Fork Chat", {
+        run(String(localized: "Couldn’t Fork Chat"), {
             defer { hud() }
             let newKey = try await store.forkOpenClawSession(session)
             var opened = session
@@ -363,13 +363,13 @@ extension AppModel: SessionsServices {}
         guard let store else { return }
         Haptics.play(.selection)
         guard let wakeDate else {
-            run("Couldn’t Unsnooze Chat", owner: session.owner, { try await store.setSnoozed(session, until: nil) },
+            run(String(localized: "Couldn’t Unsnooze Chat"), owner: session.owner, { try await store.setSnoozed(session, until: nil) },
                 done: { [weak self] in MenusHUD.show("Unsnoozed", in: self?.surface?.view) })
             return
         }
         let snoozing = Task { try await store.setSnoozed(session, until: wakeDate) }
         let pill = store.readOnlyGateway ? nil : UndoPill.show(
-            label: "Snoozed “\(SessionRowView.title(session))”",
+            label: String(localized: "Snoozed “\(SessionRowView.title(session))”"),
             // [openclaw-chats] Snoozed is always a folded line at the foot of the list (Show › Snoozed is gone).
             wayBack: "Find it in Snoozed at the foot of the list.",
             showsWayBack: true,
@@ -377,7 +377,7 @@ extension AppModel: SessionsServices {}
         ) { [weak self] in
             Task { [weak self] in
                 guard (try? await snoozing.value) != nil else { return }
-                self?.run("Couldn’t Unsnooze Chat", owner: session.owner) { try await store.setSnoozed(session, until: nil) }
+                self?.run(String(localized: "Couldn’t Unsnooze Chat"), owner: session.owner) { try await store.setSnoozed(session, until: nil) }
             }
         }
         Task {
@@ -395,7 +395,7 @@ extension AppModel: SessionsServices {}
     private func moveOpenClawSession(_ session: SessionSummary, toGroup groupId: String?) {
         guard let store else { return }
         Haptics.play(.selection)
-        run("Couldn’t Move Chat", owner: session.owner) {
+        run(String(localized: "Couldn’t Move Chat"), owner: session.owner) {
             try await store.setOpenClawGroup(session, groupId: groupId)
         }
     }
@@ -419,7 +419,7 @@ extension AppModel: SessionsServices {}
                 self.services.refreshSessions()
             } catch {
                 Haptics.play(.error)
-                FailureAlert.present(error, fallbackTitle: "Couldn’t Compact Session", from: self.surface)
+                FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Compact Session"), from: self.surface)
             }
         }
     }
@@ -428,8 +428,8 @@ extension AppModel: SessionsServices {}
         guard let host, let top = FailureAlert.topmost(host) else { return }
         let name = SessionRowView.title(session)
         let alert = UIAlertController(
-            title: "Reset “\(name)”?",
-            message: "This clears the session’s conversation context on your OpenClaw gateway so you can start fresh.",
+            title: String(localized: "Reset “\(name)”?"),
+            message: String(localized: "This clears the session’s conversation context on your OpenClaw gateway so you can start fresh."),
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
@@ -443,7 +443,7 @@ extension AppModel: SessionsServices {}
                     self.services.refreshSessions()
                 } catch {
                     Haptics.play(.error)
-                    FailureAlert.present(error, fallbackTitle: "Couldn’t Reset Session", from: self.surface)
+                    FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Reset Session"), from: self.surface)
                 }
             }
         })
@@ -744,7 +744,7 @@ extension AppModel: SessionsServices {}
         guard let store else { return }
         run(String(localized: "Couldn’t Start a New Chat"), {
             let made = try await store.newChat(profile: profile, folder: folder, start: start)
-            let summary = SessionSummary(id: made.storedId, profile: made.profile, title: "New Chat", preview: nil, lastActive: Date(),
+            let summary = SessionSummary(id: made.storedId, profile: made.profile, title: String(localized: "New Chat"), preview: nil, lastActive: Date(),
                                          source: nil, unread: false, isRunning: false)
             self.host?.openChat(summary, fresh: true)
         })
@@ -822,9 +822,9 @@ extension AppModel: SessionsServices {}
     var onProjectPage: Bool { host?.isProjectPage == true && surface === host }
     func archiveWords(_ session: SessionSummary) -> (menu: String, swipe: String, symbol: String) {
         if onProjectPage {
-            return session.archived ? ("Mark as Not Done", "Not Done", "arrow.uturn.backward.circle") : ("Mark as Done", "Done", "checkmark.circle")
+            return session.archived ? (String(localized: "Mark as Not Done"), String(localized: "Not Done"), "arrow.uturn.backward.circle") : (String(localized: "Mark as Done"), String(localized: "Done"), "checkmark.circle")
         }
-        return session.archived ? ("Unarchive", "Unarchive", "tray.and.arrow.up") : ("Archive", "Archive", "archivebox")
+        return session.archived ? (String(localized: "Unarchive"), String(localized: "Unarchive"), "tray.and.arrow.up") : (String(localized: "Archive"), String(localized: "Archive"), "archivebox")
     }
 
     /// Archive asks nothing: the row goes and "Archived “<title>” · Undo" shows at the tap, with Filter › Archived as
@@ -924,7 +924,7 @@ extension AppModel: SessionsServices {}
                            identifier: "project.rename", selectText: true, from: host) { [weak self] text in
             let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !typed.isEmpty, typed != title.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-            self?.run("Couldn’t Rename Project", { try await store.renameProject(key: key, to: typed) }, done: {
+            self?.run(String(localized: "Couldn’t Rename Project"), { try await store.renameProject(key: key, to: typed) }, done: {
                 Haptics.play(.success)
                 store.loadProjects(force: true)
             })
@@ -939,7 +939,7 @@ extension AppModel: SessionsServices {}
         TextPrompt.confirm(title: String(localized: "Delete “\(title)”?"),
                            message: folder + scope + "Its chats and its folder are kept. Chats still in the folder will show under the folder’s name instead.",
                            action: "Delete Project", from: host) { [weak self] in
-            self?.run("Couldn’t Delete Project", { try await store.deleteProject(key: key) }, done: { [weak self] in
+            self?.run(String(localized: "Couldn’t Delete Project"), { try await store.deleteProject(key: key) }, done: { [weak self] in
                 Haptics.play(.success)
                 MenusHUD.show("Deleted \(title)", in: self?.surface?.view)
                 store.loadProjects(force: true)
@@ -963,7 +963,7 @@ extension AppModel: SessionsServices {}
 
     func move(_ session: SessionSummary, to project: SessionProject) {
         guard let store else { return }
-        run("Couldn’t Move Chat", { try await store.move(session, to: project) }) { [weak self] in
+        run(String(localized: "Couldn’t Move Chat"), { try await store.move(session, to: project) }) { [weak self] in
             Haptics.play(.success)
             MenusHUD.show("Moved to \(project.label)", in: self?.surface?.view)
         }
@@ -978,7 +978,7 @@ extension AppModel: SessionsServices {}
             move(session, to: held.project)
             return
         }
-        run("Couldn’t Move Chat", {
+        run(String(localized: "Couldn’t Move Chat"), {
             let project = try await store.createProject(name: label, folder: key, profile: session.profile)
             store.loadProjects(force: true, also: [session.profile])
             try await store.move(session, to: project)
@@ -992,7 +992,7 @@ extension AppModel: SessionsServices {}
     func newProjectThenMove(_ session: SessionSummary) {
         guard let store else { return }
         askNewProject(profile: session.profile) { [weak self] name, folder, look in
-            self?.run("Couldn’t Move Chat", {
+            self?.run(String(localized: "Couldn’t Move Chat"), {
                 let project = try await store.createProject(name: name, folder: folder, profile: session.profile)
                 if !look.isEmpty {
                     store.setProjectLook(SessionProjects.key(project, profile: session.profile), look)

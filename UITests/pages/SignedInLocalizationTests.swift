@@ -113,12 +113,14 @@ final class SignedInLocalizationTests: XCTestCase {
         shot("13-settings")
     }
 
-    @MainActor private func launchSignedIn(resetEndpoint: String = "/__fixture/reset") throws -> XCUIApplication {
-        let account = try FixtureAccount.load()
-        try account.control(resetEndpoint, [:])
+    @MainActor private func launchSignedIn(resetEndpoint: String = "/__fixture/reset",
+                                          credentialsKey: String = "HQN_UI_CREDENTIALS",
+                                          extraArguments: [String] = []) throws -> XCUIApplication {
+        let account = try FixtureAccount.load(credentialsKey: credentialsKey)
+        try account.control(resetEndpoint, resetEndpoint == "/__seed" ? ["reset": true] : [:])
         let app = XCUIApplication()
         app.launchArguments = ["-HQDebugResetAccounts", "YES", "-HQDebugNoDrag", "YES",
-                               "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+                               "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"] + extraArguments
         app.launchEnvironment = ["HQN_SIGNIN_URL": account.url, "HQN_SIGNIN_USERNAME": account.username,
                                  "HQN_SIGNIN_PASSWORD": account.password]
         app.launch()
@@ -134,6 +136,11 @@ final class SignedInLocalizationTests: XCTestCase {
         XCTAssertTrue(item.waitForExistence(timeout: 10), id)
         XCTAssertEqual(item.label, title)
         item.tap()
+        if id == "tab-more" {
+            let list = app.collectionViews["more.list"]
+            for _ in 0..<2 where !list.waitForExistence(timeout: 2) { item.tap() }
+            XCTAssertTrue(list.exists)
+        }
     }
 
     @MainActor private func tap(_ id: String, in app: XCUIApplication) {
@@ -201,6 +208,12 @@ final class SignedInLocalizationTests: XCTestCase {
         auditConfig("advanced", pages: ["runtime", "tools", "terminal", "output", "delegation"], in: app)
     }
 
+    @MainActor func testChineseAboutAndBackupConfirmation() throws {
+        let app = try openSettingsForAudit()
+        audit("settings.about", in: app, children: ["about.whats-new", "about.licenses", "about.diagnostics"])
+        audit("settings.backup-reset", in: app)
+    }
+
     @MainActor func testChineseSettingsAccountsAndAbout() throws {
         let app = try openSettingsForAudit()
         audit("settings.gateway-card", in: app)
@@ -211,6 +224,196 @@ final class SignedInLocalizationTests: XCTestCase {
         audit("settings.billing", in: app)
         audit("settings.about", in: app, children: ["about.whats-new", "about.licenses", "about.diagnostics"])
         audit("settings.backup-reset", in: app)
+    }
+
+    @MainActor func testChineseNotificationCopy() throws {
+        let app = try openSettingsForAudit()
+        tapVisible("settings.notifications", in: app)
+        XCTAssertTrue(app.navigationBars.staticTexts["通知"].firstMatch.waitForExistence(timeout: 8))
+        let approval = app.staticTexts["有命令等待你批准或拒绝。"].firstMatch
+        XCTAssertTrue(approval.waitForExistence(timeout: 6))
+        shot("notifications-types-and-explanations")
+        tapVisible("notifications.previews", in: app, activate: false)
+        shot("notifications-preview-and-footer")
+    }
+
+    @MainActor func testChineseProactivitySubpages() throws {
+        let app = try openSettingsForAudit()
+        tapVisible("settings.proactivity-beta", in: app)
+        let morning = app.buttons["proactivity.morning-row"]
+        XCTAssertTrue(morning.waitForExistence(timeout: 15))
+        shot("proactivity-overview")
+        for (page, copy) in [("morning", "时间安排"), ("midday", "时间安排"), ("quiet-hours", "免打扰时段"),
+                             ("behavior", "模式"), ("delivery", "发送位置"), ("sources", "信息来源"), ("guidance", "关注")] {
+            audit("proactivity.\(page)-row", in: app, expectedCopy: copy)
+        }
+    }
+
+    @MainActor func testChineseBotAndSessionMenus() throws {
+        let app = try launchSignedIn(resetEndpoint: "/__settings/reset")
+        let bot = app.cells["bot-row-ivy"]
+        XCTAssertTrue(bot.waitForExistence(timeout: 12))
+        bot.press(forDuration: 1)
+        tapMenuItem("更多", in: app)
+        XCTAssertTrue(app.buttons["编辑智能体"].firstMatch.waitForExistence(timeout: 6))
+        shot("bot-more")
+        tapMenuItem("编辑智能体", in: app)
+        XCTAssertTrue(app.buttons["edit-bot.save"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.navigationBars["编辑智能体"].firstMatch.exists)
+        shot("bot-more-edit")
+        app.navigationBars["编辑智能体"].buttons.firstMatch.tap()
+        if app.buttons["bot-info.close"].firstMatch.isHittable { app.buttons["bot-info.close"].firstMatch.tap() }
+
+        XCTAssertTrue(bot.waitForExistence(timeout: 8))
+        bot.press(forDuration: 1)
+        tapMenuItem("更多", in: app)
+        tapMenuItem("移动到分组", in: app)
+        shot("bot-more-move")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+
+        tab("tab-sessions", titled: "会话", in: app)
+        let session = app.cells["session-row-20260929_120000_aabbcc06"].firstMatch
+        for _ in 0..<5 where !session.isHittable { app.collectionViews["sessions.list"].swipeUp(velocity: .slow) }
+        XCTAssertTrue(session.isHittable)
+        session.press(forDuration: 1)
+        tapMenuItem("更多", in: app)
+        XCTAssertTrue(app.buttons["导出聊天"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["复制聊天 ID"].firstMatch.exists)
+        shot("session-more")
+    }
+
+    @MainActor func testChineseArtifactFiltersAndSearch() throws {
+        let app = try launchSignedIn(credentialsKey: "HQN_UI_PAGES_CREDENTIALS")
+        if app.tabButton(id: "tab-artifacts", label: "产物").exists {
+            tab("tab-artifacts", titled: "产物", in: app)
+        } else {
+            tab("tab-more", titled: "更多", in: app)
+            openMoreRow("artifacts", titled: "产物", in: app)
+        }
+        let list = app.collectionViews["artifacts.list"]
+        XCTAssertTrue(list.waitForExistence(timeout: 10))
+        let filters = app.segmentedControls["artifacts.filter"]
+        for name in ["图片", "文件", "链接", "全部"] {
+            let filter = filters.buttons[name]
+            XCTAssertTrue(filter.waitForExistence(timeout: 5))
+            filter.tap()
+            shot("artifacts-filter-\(name)")
+        }
+        let sample = list.cells["artifact-row-summary.md"]
+        for _ in 0..<6 where !sample.isHittable { list.swipeUp(velocity: .slow) }
+        XCTAssertTrue(sample.isHittable)
+        sample.tap()
+        XCTAssertTrue(app.textViews["artifact.text.body"].waitForExistence(timeout: 8))
+        let modes = app.segmentedControls["artifact.text.mode"]
+        XCTAssertTrue(modes.buttons["预览"].firstMatch.exists)
+        let source = modes.buttons["源文本"].firstMatch
+        XCTAssertTrue(source.exists)
+        source.tap()
+        shot("artifact-source")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        tap("artifacts.search", in: app)
+        let search = app.searchFields["artifacts.search.field"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 6))
+        XCTAssertEqual(search.placeholderValue, "搜索产物")
+        search.tap()
+        search.typeText("zznomatchingartifact")
+        XCTAssertTrue(app.staticTexts["没有与“zznomatchingartifact”匹配的结果"].firstMatch.waitForExistence(timeout: 6))
+        shot("artifacts-no-results")
+    }
+
+    @MainActor func testChinesePluginUpdate() throws {
+        let app = try launchSignedIn(resetEndpoint: "/__seed", credentialsKey: "HQN_UI_PLUGIN_CREDENTIALS")
+        tab("tab-more", titled: "更多", in: app)
+        openMoreRow("capabilities", titled: "能力", in: app)
+        tap("capabilities.row.plugins", in: app)
+        XCTAssertTrue(app.descendants(matching: .any)["plugin-row-web-clipper"].firstMatch.waitForExistence(timeout: 10))
+        shot("plugins-list")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        openMoreRow("settings", titled: "设置", in: app)
+        let row = app.buttons["settings.plugin-update"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 12))
+        XCTAssertTrue(row.label.contains("有可用的插件更新"))
+        XCTAssertTrue(app.staticTexts["Web Clipper有新版本。"].firstMatch.exists)
+        shot("plugin-update-settings")
+        row.tap()
+        XCTAssertTrue(app.buttons["addon-update.go"].firstMatch.waitForExistence(timeout: 12))
+        XCTAssertTrue(app.staticTexts["要更新Web Clipper吗？"].firstMatch.exists)
+        XCTAssertTrue(app.navigationBars["更新插件"].firstMatch.exists)
+        XCTAssertEqual(app.buttons["addon-update.go"].firstMatch.label, "更新")
+        XCTAssertTrue(app.staticTexts["安装更新"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["更新内容"].firstMatch.exists)
+        shot("plugin-update-confirmation")
+        tap("addon-update.close", in: app)
+    }
+
+    @MainActor func testChineseFavoritesAndConnectors() throws {
+        let app = try launchSignedIn(resetEndpoint: "/__seed", credentialsKey: "HQN_UI_PLUGIN_CREDENTIALS",
+                                     extraArguments: ["-HQDebugResetQuickActions", "YES", "-HQDebugResetConnectApps", "YES"])
+        tab("tab-more", titled: "更多", in: app)
+        openMoreRow("quick-actions", titled: "收藏", in: app)
+        XCTAssertTrue(app.collectionViews["quick-actions.grid"].waitForExistence(timeout: 8))
+        shot("favorites")
+        tap("quick-actions.add", in: app)
+        XCTAssertTrue(app.buttons["favorites.gallery.create-custom-tile"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["实时卡片"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["初始布局"].firstMatch.exists)
+        shot("favorites-gallery")
+        app.navigationBars.buttons.firstMatch.tap()
+        returnToMore(in: app)
+
+        openMoreRow("composio", titled: "Composio", in: app)
+        let key = app.secureTextFields["connect-apps.key"]
+        XCTAssertTrue(key.waitForExistence(timeout: 8))
+        XCTAssertEqual(app.buttons["connect-apps.continue"].firstMatch.label, "继续")
+        shot("composio-setup")
+        returnToMore(in: app)
+
+        openMoreRow("capabilities", titled: "能力", in: app)
+        tap("capabilities.row.plugins", in: app)
+        tap("plugin-row-web-clipper", in: app)
+        XCTAssertTrue(app.descendants(matching: .any)["plugin-page"].firstMatch.waitForExistence(timeout: 10))
+        shot("installed-plugin-detail")
+    }
+
+    @MainActor func testChineseChatActionsAndNewChat() throws {
+        let app = try launchSignedIn(resetEndpoint: "/__settings/reset")
+        tab("tab-sessions", titled: "会话", in: app)
+        tap("sessions.compose", in: app)
+        XCTAssertTrue(app.navigationBars["新建聊天"].firstMatch.waitForExistence(timeout: 8))
+        shot("session-new-chat-form")
+        app.navigationBars["新建聊天"].buttons.firstMatch.tap()
+
+        let chat = app.cells["session-row-20260929_120000_aabbcc06"].firstMatch
+        for _ in 0..<5 where !chat.isHittable { app.collectionViews["sessions.list"].swipeUp(velocity: .slow) }
+        XCTAssertTrue(chat.isHittable)
+        chat.tap()
+        tap("chat.more", in: app)
+        XCTAssertTrue(app.buttons["chat.more.newChat"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertEqual(app.buttons["chat.more.newChat"].firstMatch.label, "新建聊天")
+        shot("chat-actions")
+        tapMenuItem("更多", in: app)
+        XCTAssertTrue(app.buttons["chat.more.files"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertEqual(app.buttons["chat.more.files"].firstMatch.label, "文件")
+        shot("chat-actions-more")
+    }
+
+    @MainActor private func tapMenuItem(_ title: String, in app: XCUIApplication) {
+        let item = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", title, "tab-more")).firstMatch
+        if item.waitForExistence(timeout: 4) {
+            item.tap()
+        } else {
+            tap(title, in: app)
+        }
+    }
+
+    @MainActor private func tapVisible(_ id: String, in app: XCUIApplication, activate: Bool = true) {
+        let row = app.descendants(matching: .any)[id].firstMatch
+        for _ in 0..<8 where !row.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0..<6 where !row.isHittable { app.swipeDown(velocity: .slow) }
+        XCTAssertTrue(row.isHittable, id)
+        if activate { row.tap() }
     }
 
     @MainActor private func openSettingsForAudit() throws -> XCUIApplication {
@@ -226,7 +429,7 @@ final class SignedInLocalizationTests: XCTestCase {
         audit("settings.config.\(section)", in: app, children: pages.map { "config-page.\(section).\($0)" } + extras)
     }
 
-    @MainActor private func audit(_ id: String, in app: XCUIApplication, children: [String] = []) {
+    @MainActor private func audit(_ id: String, in app: XCUIApplication, children: [String] = [], expectedCopy: String? = nil) {
         XCTContext.runActivity(named: id) { activity in
             let exact = app.buttons[id]
             let row = exact.exists || id.contains(".") ? exact.firstMatch
@@ -263,6 +466,10 @@ final class SignedInLocalizationTests: XCTestCase {
             }
             let title = navigation.identifier
             XCTAssertNotNil(title.range(of: "\\p{Han}", options: .regularExpression), "\(id) opened with English title: \(title)")
+            if let expectedCopy {
+                let copy = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", expectedCopy)).firstMatch
+                XCTAssertTrue(copy.waitForExistence(timeout: 4), "\(id) should show \(expectedCopy)")
+            }
             let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             screenshot.name = id
             screenshot.lifetime = .keepAlways
@@ -293,11 +500,18 @@ final class SignedInLocalizationTests: XCTestCase {
                 audit("main-model.model", in: app)
                 audit("main-model.reasoning", in: app)
             }
-            if navigation.buttons.firstMatch.isHittable {
-                navigation.buttons.firstMatch.tap()
-            } else {
-                XCTFail("No back button on \(id)")
+            let returned = NSPredicate(format: "identifier == %@", before)
+            func didReturn(timeout: TimeInterval) -> Bool {
+                XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: returned, object: navigation)], timeout: timeout) == .completed
             }
+            for _ in 0..<2 {
+                if navigation.identifier == before { return }
+                let back = navigation.buttons["BackButton"].firstMatch
+                let button = back.exists ? back : navigation.buttons.firstMatch
+                if button.isHittable { button.tap() }
+                if didReturn(timeout: 3) { return }
+            }
+            XCTFail("Could not return from \(id) to \(before)")
         }
     }
 }

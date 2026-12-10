@@ -579,7 +579,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
         let pageTitle = list.allPages.first(where: { $0.id == currentPageId })?.name ?? String(localized: "Favorites")
         let titleText = list.hasMultiplePages ? String(localized: "Nothing on \(pageTitle)") : String(localized: "No Favorites")
         var empty = PageStates.empty(symbol: "star.circle", title: titleText,
-                                     text: "Add actions, live widgets, Dashboard tiles, and pages.")
+                                     text: String(localized: "Add actions, live widgets, Dashboard tiles, and pages."))
         if traitCollection.preferredContentSizeCategory.isAccessibilityCategory { empty.image = nil }
         var button = UIButton.Configuration.hqEmptyAction()
         button.title = String(localized: "Add to Favorites")

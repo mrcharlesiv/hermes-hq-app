@@ -1033,6 +1033,16 @@ def handler(gateway):
                 answer = onepassword_route('GET', path, {})
                 if answer is not None:
                     return self.reply(*answer)
+                if path == '/api/plugins/hermes-hq-proactive/status' and os.environ.get('HQN_FIXTURE_PROACTIVITY') == '1':
+                    return self.reply(200, {
+                        'version': '0.9.99', 'enabled': True, 'autonomy_mode': 'prep',
+                        'settings': {
+                            'morning_checkin': True, 'morning_all_clear': True, 'midday_checkin': True,
+                            'live_radar_hours': 3, 'scout_tools_enabled': True, 'scan_recent_chats': True,
+                            'watch_all_bots': True, 'finds_go_to': 'chat', 'focus_note': '',
+                            'skip_note': '', 'in_turn_enabled': True, 'quiet_start': '22:00', 'quiet_end': '08:00',
+                        },
+                    })
                 if path == '/api/profiles':
                     # More › Bot Profiles reads the roster over REST: this fixture's own bots, as its `profiles.list`
                     # gives them. Unanswered here, the reference fixture answered with its two (Hermes and Sam), so the

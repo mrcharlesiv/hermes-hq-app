@@ -145,6 +145,8 @@ nonisolated enum BotListLayout {
 
 /// One menu, drawn as a `UIMenu` (long press) or as SwiftUI `Menu` content (the row's ⋯ button).
 struct BotMenuNode: Identifiable {
+    static let moreIdentifier = "bot-menu.more"
+
     enum Kind {
         case action(() -> Void)
         case submenu([BotMenuNode])

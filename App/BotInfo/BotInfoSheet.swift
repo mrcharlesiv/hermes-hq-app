@@ -26,7 +26,7 @@ enum BotInfoTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .about: "About"
+        case .about: String(localized: "About")
         case .brain: "Brain"
         case .chats: "Chats"
         case .artifacts: "Artifacts"
@@ -147,12 +147,12 @@ extension EditingPage {
         // as the Prompts editor's is ("Discard Changes?"), Keep Editing its default for Return and Escape.
         let sheet = UIAlertController(title: DeviceWord.isMac ? "Discard Changes?" : nil, message: nil,
                                       preferredStyle: DeviceWord.isMac ? .alert : .actionSheet)
-        sheet.addAction(UIAlertAction(title: "Discard Changes", style: .destructive) { [weak page] _ in
+        sheet.addAction(UIAlertAction(title: String(localized: "Discard Changes"), style: .destructive) { [weak page] _ in
             // Never out from under a Save that started while the question was up.
             if let navigation = page?.navigationController, isSaving(in: navigation) { return }
             leave()
         })
-        sheet.addAction(UIAlertAction(title: "Keep Editing", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Keep Editing"), style: .cancel))
         if let popover = sheet.popoverPresentationController {
             // From the Cancel button, as system editors do; the page's top edge when there is none.
             if let cancel = page.navigationItem.leftBarButtonItem {
@@ -297,7 +297,7 @@ final class BotInfoModel {
     func move(to section: String?) {
         guard let editing else { return }
         let bot = self.bot
-        run("Couldn’t Move \(bot.name)", action: "move to section", { try await editing.move(bot, toSection: section) }) {
+        run(String(localized: "Couldn’t Move \(bot.name)"), action: "move to section", { try await editing.move(bot, toSection: section) }) {
             Haptics.play(.success)
         }
     }
@@ -543,12 +543,12 @@ final class BotInfoModel {
         guard let editing else { return }
         let bot = self.bot
         let others = editing.sectionRecords.map(\.name)
-        TextPrompt.present(title: "New Section", placeholder: "e.g. Clients", action: "Create", maxLength: 40,
+        TextPrompt.present(title: String(localized: "New Section"), placeholder: "e.g. Clients", action: "Create", maxLength: 40,
                            problem: { BotListLayout.sectionNameProblem($0, others: others) }, from: host) { [weak self] name in
             let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !clean.isEmpty, BotListLayout.sectionNameProblem(clean, others: others) == nil, let self else { return }
             if editing.isReadOnly {
-                FailureAlert.present(title: "Couldn’t Move \(bot.name)", reason: BotWriteError.readOnlyReason, from: self.host)
+                FailureAlert.present(title: String(localized: "Couldn’t Move \(bot.name)"), reason: BotWriteError.readOnlyReason, from: self.host)
                 return
             }
             // Made once; the filing is the write (its Try Again moves the bot again, never makes a second section).
@@ -568,7 +568,7 @@ final class BotInfoController: UIHostingController<HQScaledRoot<BotInfoView>> {
         self.model = model
         super.init(rootView: HQScaledRoot(BotInfoView(model: model)))
         model.host = self
-        title = "Bot Info"
+        title = String(localized: "Bot Info")
         navigationItem.largeTitleDisplayMode = .never
         let close = UIBarButtonItem.hqClose(action: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
@@ -908,7 +908,7 @@ struct BotInfoSettingsTab: View {
         // [bot voices] Owner 2026-11-21: this bot's own voice ("choose a voice for each bot").
         if model.modelPagesAvailable {
             Section {
-                ValueRow(title: "Voice", value: model.voiceValue) { model.openVoice() }
+                ValueRow(title: String(localized: "Voice"), value: model.voiceValue) { model.openVoice() }
                     .accessibilityIdentifier("bot-info.voice")
                     .disabled(!model.online)
             } header: { HQSectionLabel {
@@ -1011,7 +1011,7 @@ struct BotInfoStatusLine: View {
                         .buttonStyle(.borderless)
                         .padding(.vertical, -dp(14))
                         .accessibilityIdentifier("bot-info.watch")
-                        .accessibilityHint("Shows what it is doing on its computer.")
+                        .accessibilityHint(String(localized: "Shows what it is doing on its computer."))
                 }
             }
         }
@@ -1055,13 +1055,13 @@ struct BotInfoAbout: View {
             if cut {
                 HStack {
                     Spacer(minLength: 0)
-                    Button(expanded ? "Less" : "More") { Haptics.play(.selection); expanded.toggle() }
+                    Button(expanded ? String(localized: "Less") : String(localized: "More")) { Haptics.play(.selection); expanded.toggle() }
                         .font(Font.hq(.footnote, weight: .semibold))
                         .buttonStyle(.borderless)
                         .frame(minHeight: dp(44))
                         .contentShape(Rectangle())
                         .accessibilityIdentifier("bot-info.about.toggle")
-                        .accessibilityHint("Shows the whole description.")
+                        .accessibilityHint(expanded ? String(localized: "Collapses the description.") : String(localized: "Shows the whole description."))
                 }
             }
         }
@@ -1084,7 +1084,7 @@ struct BotInfoTiles: View {
         let muted = model.mute != nil
         var actions: [QuickAction] = []
         if model.talkAvailable {   // [talk]
-            actions.append(QuickAction(id: "talk", label: "Talk", symbol: "waveform", disabled: !model.online,
+            actions.append(QuickAction(id: "talk", label: String(localized: "Talk"), symbol: "waveform", disabled: !model.online,
                                        identifier: "bot-info.tile.talk") { model.talk() })
         }
         if model.memoAvailable {
@@ -1114,7 +1114,7 @@ struct BotInfoModelSection: View {
     var body: some View {
         let info = model.modelInfo
         Section {
-            ValueRow(title: "Default Model", value: model.modelChange.value(model.bot)) { model.openDefaultModel() }
+            ValueRow(title: String(localized: "Default Model"), value: model.modelChange.value(model.bot)) { model.openDefaultModel() }
                 .accessibilityIdentifier("bot-info.default-model")
                 .disabled(!model.online || !model.modelChange.available || model.modelChange.switching != nil)
             // Item 5: the display name these providers use for their API key cards, not the gateway's lowercase slug.
@@ -1122,12 +1122,12 @@ struct BotInfoModelSection: View {
             // Tester 2026-10-30: this bot's own, not only the default bot's under Settings › Model.
             if model.modelPagesAvailable {
                 // [context-window] Owner 2026-11-01: "If I have to ask you, then I'm sure others may not ever even find it."
-                ValueRow(title: "Context Window", value: model.contextWindow) { model.openContextWindow() }
+                ValueRow(title: String(localized: "Context Window"), value: model.contextWindow) { model.openContextWindow() }
                     .accessibilityIdentifier("bot-info.context-window")
                     .disabled(!model.online)
                 link("Fallback Models", id: "bot-info.fallbacks") { model.openFallbacks() }
                 link("Auxiliary Models", id: "bot-info.auxiliary") { model.openAuxiliary() }
-                ValueRow(title: "Subagents", value: model.subagentsSummary) { model.openSubagents() }
+                ValueRow(title: String(localized: "Subagents"), value: model.subagentsSummary) { model.openSubagents() }
                     .accessibilityIdentifier("bot-info.subagents")
                     .disabled(!model.online)
             }
@@ -1181,7 +1181,7 @@ struct BotInfoConversations: View {
         let bot = model.bot
         Section {
             // Uniform 1-line rows across Conversations: keep contextual notes in VoiceOver instead of mixing 1- and 2-line rows.
-            action("Bot Chat", hint: "Your ongoing chat with \(bot.name)", id: "bot-info.bot-chat") { model.openBotChat() }
+            action("Bot Chat", hint: String(localized: "Your ongoing chat with \(bot.name)"), id: "bot-info.bot-chat") { model.openBotChat() }
             ForEach(model.recent.prefix(3), id: \.id) { session in
                 Button { model.openRecent(session) } label: { recentLabel(session) }
                     .accessibilityIdentifier("bot-info.recent")

@@ -305,7 +305,7 @@ struct ConnectAppsSetupView: View {
         model.setupNotice = nil
         triedGatewayKey = false
         guard UIPasteboard.general.hasStrings else {
-            pasteNotice = .init(title: String(localized: "Nothing to Paste"), message: "Copy your key in Composio first, then \(DeviceWord.tap) Paste.", isError: false); return
+            pasteNotice = .init(title: String(localized: "Nothing to Paste"), message: String(localized: "Copy your key in Composio first, then \(DeviceWord.tap) Paste."), isError: false); return
         }
         guard let text = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
             pasteNotice = .init(title: String(localized: "Couldn’t Paste"), message: "\(DeviceWord.Tap) the field and paste the key there instead.", isError: false); return

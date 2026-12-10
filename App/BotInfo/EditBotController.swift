@@ -149,13 +149,13 @@ final class EditBotController: UIHostingController<HQScaledRoot<EditBotView>>, E
         super.init(rootView: HQScaledRoot(EditBotView(model: model, editHead: {}, choosePhoto: { _ in })))
         rootView = HQScaledRoot(EditBotView(model: model, editHead: { [weak self] in self?.openEditHead() },
                                choosePhoto: { [weak self] source in self?.choosePhoto(source) }))       // [photoheads]
-        title = "Edit Bot"
+        title = String(localized: "Edit Bot")
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.hidesBackButton = true
         navigationItem.leftBarButtonItem = UIBarButtonItem.hqClose(.cancel, action: UIAction { [weak self] _ in
             self?.confirmLeaving { self?.navigationController?.popViewController(animated: true) }
         })
-        saveItem = UIBarButtonItem(title: "Save", style: .prominent, target: self, action: #selector(save))
+        saveItem = UIBarButtonItem(title: String(localized: "Save"), style: .prominent, target: self, action: #selector(save))
         saveItem.accessibilityIdentifier = "edit-bot.save"
         navigationItem.rightBarButtonItem = saveItem
         model.submit = { [weak self] in self?.save() }
@@ -183,7 +183,7 @@ final class EditBotController: UIHostingController<HQScaledRoot<EditBotView>>, E
     }
 
     private func refreshBar() {
-        saveItem.title = model.saving ? "Saving…" : "Save"
+        saveItem.title = model.saving ? String(localized: "Saving…") : String(localized: "Save")
         saveItem.setProminentEnabled(model.hasChanges && !model.saving)
         navigationItem.leftBarButtonItem?.isEnabled = !model.saving
         updateModalLock()
@@ -223,7 +223,7 @@ final class EditBotController: UIHostingController<HQScaledRoot<EditBotView>>, E
     }
 
     override var keyCommands: [UIKeyCommand]? {
-        var commands = (super.keyCommands ?? []) + (saveItem?.isEnabled == true ? [.save("Save", #selector(save))] : [])
+        var commands = (super.keyCommands ?? []) + (saveItem?.isEnabled == true ? [.save(String(localized: "Save"), #selector(save))] : [])
         #if targetEnvironment(macCatalyst)
         for back in [false, true] {
             let tab = UIKeyCommand(input: "\t", modifierFlags: back ? .shift : [],
@@ -266,10 +266,10 @@ final class EditBotController: UIHostingController<HQScaledRoot<EditBotView>>, E
                                          detail: outcome.pictureDetail, from: self) { self.save() }
                 } else if outcome.titleApplied == false || outcome.pictureKindApplied == false {
                     AppLog.note("botinfo", "bot \(tag) edit save: title/kind refused after \(AppLog.ms(since: start)) ms: \(outcome.reason ?? BotWriteError.notSavedReason)")
-                    FailureAlert.present(title: "Couldn’t Save Changes", reason: outcome.reason ?? BotWriteError.notSavedReason, from: self) { self.save() }
+                    FailureAlert.present(title: String(localized: "Couldn’t Save Changes"), reason: outcome.reason ?? BotWriteError.notSavedReason, from: self) { self.save() }
                 } else if outcome.descriptionApplied == false {
                     AppLog.note("botinfo", "bot \(tag) edit save: description refused after \(AppLog.ms(since: start)) ms: \(outcome.reason ?? BotWriteError.notSavedReason)")
-                    FailureAlert.present(title: "Couldn’t Save the Description", reason: outcome.reason ?? BotWriteError.notSavedReason,
+                    FailureAlert.present(title: String(localized: "Couldn’t Save the Description"), reason: outcome.reason ?? BotWriteError.notSavedReason,
                                          from: self) { self.save() }
                 } else {
                     AppLog.trace("botinfo", "bot \(tag) edit save ok in \(AppLog.ms(since: start)) ms")
@@ -279,7 +279,7 @@ final class EditBotController: UIHostingController<HQScaledRoot<EditBotView>>, E
                 }
             } catch {
                 AppLog.note("botinfo", "bot \(tag) edit save failed after \(AppLog.ms(since: start)) ms: \(type(of: error))")
-                FailureAlert.present(error, fallbackTitle: "Couldn’t Save Changes", from: self) { self.save() }
+                FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Save Changes"), from: self) { self.save() }
             }
         }
     }
@@ -426,7 +426,7 @@ struct EditBotView: View {
 
     @ViewBuilder private var pictureTabs: some View {
         if Theme.isDesktop {   // [desktoplook2] the desktop's outlined strip
-            DesktopSegmentStrip(options: [("Head", PictureTab.head), ("Upload", PictureTab.upload)], selection: $model.pictureTab)
+            DesktopSegmentStrip(options: [(String(localized: "Head"), PictureTab.head), (String(localized: "Upload"), PictureTab.upload)], selection: $model.pictureTab)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("edit-bot.picture-tabs")
         } else if typeSize.isAccessibilitySize {
@@ -435,8 +435,8 @@ struct EditBotView: View {
             // says "Type" itself (it read "Picture, Type, Head").
             LabeledContent {
                 Picker("Type", selection: $model.pictureTab) {
-                    Text("Head").tag(PictureTab.head)
-                    Text("Upload").tag(PictureTab.upload)
+                    Text(String(localized: "Head")).tag(PictureTab.head)
+                    Text(String(localized: "Upload")).tag(PictureTab.upload)
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
@@ -446,7 +446,7 @@ struct EditBotView: View {
             }
         } else {
             // [ui-sizing] `HQSegmentedPicker`: its titles follow UI Scale (iOS's own segments at 100 %).
-            HQSegmentedPicker("Picture", options: [("Head", PictureTab.head), ("Upload", PictureTab.upload)],
+            HQSegmentedPicker("Picture", options: [(String(localized: "Head"), PictureTab.head), (String(localized: "Upload"), PictureTab.upload)],
                               selection: $model.pictureTab)
                 .labelsHidden()
                 .accessibilityIdentifier("edit-bot.picture-tabs")
@@ -508,12 +508,12 @@ enum HeadNote: Equatable {
     case saved, reset
     var text: String {
         switch self {
-        case .saved: "Head saved. It’s on every device on this gateway."
-        case .reset: "Head reset. Every device on this gateway shows its default head."
+        case .saved: String(localized: "Head saved. It’s on every device on this gateway.")
+        case .reset: String(localized: "Head reset. Every device on this gateway shows its default head.")
         }
     }
 
-    static let sameEverywhereText = "Your other devices and desktop Hermes show the same picture."
+    static let sameEverywhereText = String(localized: "Your other devices and desktop Hermes show the same picture.")
     /// [photoheads] While the face is a photo: said before the tap, because saving a head replaces the photo.
-    static let photoText = "This bot shows a photo. Saving a head replaces it."
+    static let photoText = String(localized: "This bot shows a photo. Saving a head replaces it.")
 }

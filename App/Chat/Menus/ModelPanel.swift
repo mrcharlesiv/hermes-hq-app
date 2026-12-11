@@ -1837,6 +1837,50 @@ final class ThinkingBar: UIControl {
         settle()
     }
 
+    // MARK: External scrubbing ([quick-thinking])
+
+    private var externalScrubbing = false
+
+    /// Starts a scrub driven by an external gesture (e.g. swipe-up from the message box), engaging the drive and haptics.
+    func beginExternalScrub() {
+        guard isEnabled, stops.count > 1, !dragging else { return }
+        layoutIfNeeded()
+        startStop = stop
+        velocity = 0
+        externalScrubbing = true
+        AppLog.trace("thinking", "bar: external scrub began at level \(stop), drive \(drive.rawValue), draws \(drawsDrive)")
+        engage()
+        startLink()
+    }
+
+    /// Advances the knob by a horizontal finger delta from the external gesture, starting from the current level so the
+    /// knob never jolts to the finger's absolute x coordinate on reveal.
+    func scrubExternal(byDeltaX dx: CGFloat) {
+        guard externalScrubbing, isEnabled, stops.count > 1 else { return }
+        let span = max(1, (shape.to - shape.from) * 0.78)
+        setPosition(min(1, max(0, position + dx / span)))
+        if link == nil { draw() }
+    }
+
+    /// Finishes an external scrub: commits the level (triggering `.primaryActionTriggered`) or reverts to `startStop`.
+    func endExternalScrub(commit: Bool) {
+        guard externalScrubbing else { return }
+        externalScrubbing = false
+        if commit {
+            AppLog.trace("thinking", "bar: external scrub committed at level \(stop) (from \(startStop))")
+            settle()
+            sendActions(for: .primaryActionTriggered)
+        } else {
+            AppLog.trace("thinking", "bar: external scrub ended without commit at level \(stop) (back to \(startStop))")
+            if stop != startStop {
+                stop = startStop
+                relabel(animated: true)
+                sendActions(for: .valueChanged)
+            }
+            settle()
+        }
+    }
+
     /// A finger on the bar: the drive starts, its first beat at once.
     private func engage() {
         dragging = true

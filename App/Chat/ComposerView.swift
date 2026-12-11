@@ -649,6 +649,11 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
 
     /// [keyboard] The pull down on the message box that puts the keyboard away (see `init`).
     private let pullGate = ComposerPullGate()
+    /// [quick-thinking] The pull up on the message box that opens and scrubs the quick thinking slider (see `init`).
+    var onThinkingPull: ((UIPanGestureRecognizer) -> Void)?
+    /// [quick-thinking] VoiceOver action to open the pinned quick thinking slider.
+    var onQuickThinkingAction: (() -> Void)? { didSet { syncThinkingAccessibilityAction() } }
+    private let thinkingPullGate = ComposerThinkingPullGate()
 
     /// Downward, steeper than it is sideways, while the field has the keys and no memo holds the circle; in a field
     /// with more lines than it shows, only from its first line (further down the drag scrolls the words).
@@ -658,6 +663,44 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         guard v.y > 0, v.y > abs(v.x) * 1.5 else { return false }
         let scrolls = textView.contentSize.height > textView.bounds.height + 1
         return !scrolls || textView.contentOffset.y <= 0 || !textView.bounds.contains(pan.location(in: textView))
+    }
+
+    /// Upward, steeper than it is sideways, while no voice memo / dictation owns the bar and not starting on the mic
+    /// or primary button (so hold-and-slide-up-to-lock voice memos never conflict). In a scrollable multi-line field,
+    /// only once scrolled to the bottom (or when starting outside the text view), mirroring `pullMayBegin`.
+    func canBeginThinkingPull(velocity: CGPoint, locationInSelf: CGPoint, locationInTextView: CGPoint) -> Bool {
+        guard onThinkingPull != nil else { return false }
+        guard memoPrimary == .normal, !memoActive, recorderContent == nil, memoChip == nil, !dictating else { return false }
+        guard velocity.y < 0, -velocity.y > abs(velocity.x) * 1.35 else { return false }
+        if !mic.isHidden, mic.alpha > 0.01, mic.frame.insetBy(dx: -dp(6), dy: -dp(6)).contains(locationInSelf) { return false }
+        if !primaryButton.isHidden, primaryButton.alpha > 0.01, primaryButton.frame.contains(locationInSelf) { return false }
+        if !dictateButton.isHidden, dictateButton.alpha > 0.01, dictateButton.frame.contains(locationInSelf) { return false }
+        let scrolls = textView.contentSize.height > textView.bounds.height + 1
+        let atBottom = textView.contentOffset.y >= textView.contentSize.height - textView.bounds.height - 1
+        return !scrolls || atBottom || !textView.bounds.contains(locationInTextView)
+    }
+
+    private func thinkingPullMayBegin(_ pan: UIPanGestureRecognizer) -> Bool {
+        canBeginThinkingPull(
+            velocity: pan.velocity(in: self),
+            locationInSelf: pan.location(in: self),
+            locationInTextView: pan.location(in: textView)
+        )
+    }
+
+    @objc private func pulledUpForThinking(_ pan: UIPanGestureRecognizer) {
+        onThinkingPull?(pan)
+    }
+
+    private func syncThinkingAccessibilityAction() {
+        var actions = (textView.accessibilityCustomActions ?? []).filter { $0.name != "Adjust Thinking Level" }
+        if let handler = onQuickThinkingAction {
+            actions.append(UIAccessibilityCustomAction(name: "Adjust Thinking Level") { _ in
+                handler()
+                return true
+            })
+        }
+        textView.accessibilityCustomActions = actions.isEmpty ? nil : actions
     }
 
     @objc private func pulledDown(_ pan: UIPanGestureRecognizer) {
@@ -723,6 +766,12 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
             pull.delegate = pullGate
             pullGate.begins = { [weak self] pan in self?.pullMayBegin(pan) ?? false }
             addGestureRecognizer(pull)
+
+            let upPull = UIPanGestureRecognizer(target: self, action: #selector(pulledUpForThinking(_:)))
+            upPull.cancelsTouchesInView = true
+            upPull.delegate = thinkingPullGate
+            thinkingPullGate.begins = { [weak self] pan in self?.thinkingPullMayBegin(pan) ?? false }
+            addGestureRecognizer(upPull)
         }
         // [m9/composer] The keyboard behaves as in Messages (web `autocorrect-gates.ts`; docs/spec/3x-composer.md §2.2).
         // Set one by one so a later change cannot drop them without a test noticing (`ComposerKeyboard`).
@@ -2554,6 +2603,19 @@ final class ComposerPullGate: NSObject, UIGestureRecognizerDelegate {
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+}
+
+/// [quick-thinking] Gates the message box's pull-up for the quick thinking slider: once it claims an upward pull,
+/// simultaneous scrolling in the text view or transcript stays off so the finger cleanly scrubs the slider.
+final class ComposerThinkingPullGate: NSObject, UIGestureRecognizerDelegate {
+    var begins: ((UIPanGestureRecognizer) -> Bool)?
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        (gestureRecognizer as? UIPanGestureRecognizer).flatMap { begins?($0) } ?? false
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { false }
 }
 
 /// [bar-over-picture] Owner 2026-11-18, on a chat in Dark over a picture that glows bright behind the message bar: "the

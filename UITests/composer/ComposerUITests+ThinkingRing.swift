@@ -240,4 +240,24 @@ extension ComposerUITests {
         IPad.shot(app, "composer-stop-glass", in: self)
         _ = try? account.control("/__fixture/finish", ["profile": "default", "text": "Done."])
     }
+
+    /// [quick-thinking] Swiping up from the message box opens the compact thinking slider above the composer:
+    /// a quick flick pins it open for direct dragging, and tapping outside dismisses it.
+    @MainActor func test35_SwipeUpFromMessageBoxAdjustsThinkingLevel() throws {
+        let (account, app) = try start(arguments: ["-HQDebugModelPanelSample", "YES", "-HQDebugComposerStyle", "compact"])
+        let field = app.textViews["composer.text"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        let center = field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        center.press(forDuration: 0.05, thenDragTo: center.withOffset(CGVector(dx: 0, dy: -80)), withVelocity: .fast, thenHoldForDuration: 0)
+        let card = app.descendants(matching: .any)["quick.thinking"]
+        XCTAssertTrue(card.waitForExistence(timeout: 6), "quick flick up pins the compact thinking card open")
+        let bar = app.descendants(matching: .any)["quick.thinking.bar"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 4))
+        let middle = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1)).withOffset(CGVector(dx: 0, dy: -17))
+        middle.press(forDuration: 0.1, thenDragTo: middle.withOffset(CGVector(dx: 200, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(IPad.waitUntil(timeout: 8) { self.reasoningSent(account).last == "ultra" },
+                      "dragging the quick thinking bar sends the new reasoning level (sent \(reasoningSent(account)))")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+        XCTAssertTrue(IPad.waitUntil(timeout: 5) { !card.exists }, "tapping outside dismisses the quick thinking card")
+    }
 }

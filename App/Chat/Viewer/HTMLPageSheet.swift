@@ -1449,7 +1449,8 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         :where(input,select,textarea,button){font:inherit;color:inherit}\
         :where(label:has(>input[type=checkbox],>input[type=radio])){display:inline-flex;align-items:baseline;gap:.4em}\
         :where(a){color:var(--accent)}:where(pre){white-space:pre-wrap}\
-        :where(hr){border:0;border-top:1px solid var(--border)}:where(iframe){max-width:100%;border:0}
+        :where(hr){border:0;border-top:1px solid var(--border)}:where(iframe){max-width:100%;border:0}\
+        *{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
         """
     }
 

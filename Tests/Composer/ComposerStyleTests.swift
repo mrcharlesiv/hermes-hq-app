@@ -100,6 +100,28 @@ import UIKit
         #expect(!composer.modelChip.isHidden, "Classic bar shows the model chip")
     }
 
+    @Test func macCompactBoxDoesNotReserveHiddenModelChipWidth() {
+        // Compact mode hides the inline model chip into + outside Portal, so Mac's one-box text span must not
+        // reserve trailing width for it.
+        #expect(!ComposerView.showsMacBoxChip(mac: true, oneBox: true, portalCard: false, compactBar: true,
+                                              hasRecorder: false, hasMemoChip: false))
+        // Portal card on Mac keeps its inline model pill in Compact and Classic alike.
+        #expect(ComposerView.showsMacBoxChip(mac: true, oneBox: true, portalCard: true, compactBar: true,
+                                             hasRecorder: false, hasMemoChip: false))
+        // Classic mode on Mac keeps the inline model chip across looks.
+        #expect(ComposerView.showsMacBoxChip(mac: true, oneBox: true, portalCard: false, compactBar: false,
+                                             hasRecorder: false, hasMemoChip: false))
+        #expect(ComposerView.showsMacBoxChip(mac: true, oneBox: true, portalCard: true, compactBar: false,
+                                             hasRecorder: false, hasMemoChip: false))
+        // Active recorder, draft memo chip, or non-Mac never reserves Mac box chip width.
+        #expect(!ComposerView.showsMacBoxChip(mac: true, oneBox: true, portalCard: false, compactBar: false,
+                                              hasRecorder: true, hasMemoChip: false))
+        #expect(!ComposerView.showsMacBoxChip(mac: true, oneBox: true, portalCard: false, compactBar: false,
+                                              hasRecorder: false, hasMemoChip: true))
+        #expect(!ComposerView.showsMacBoxChip(mac: false, oneBox: true, portalCard: false, compactBar: false,
+                                              hasRecorder: false, hasMemoChip: false))
+    }
+
     @Test func plusMenuDeduplicatesVoiceInCompactAndPreservesClassicOrder() {
         let menu = ComposerPlusMenu()
         menu.register(.pickers) {
@@ -336,7 +358,9 @@ import UIKit
 
         let allRow = try #require(items[1] as? UIAction)
         #expect(allRow.title == "All Models & Thinking…")
-        #expect(allRow.subtitle == "Model 8 · Medium · Fast")
+        #expect(allRow.subtitle == nil)
+        #expect(allRow.accessibilityHint == "Model 8 · Medium · Fast")
+        #expect(topActions.allSatisfy { $0.subtitle == nil })
     }
 
     @Test func everyHermesProviderResolvesAndRendersAVectorLogo() {
@@ -347,6 +371,14 @@ import UIKit
             let darkImg = ProviderLogo.image(provider: slug, size: 14, dark: true)
             #expect(lightImg.size == CGSize(width: 14, height: 14))
             #expect(darkImg.size == CGSize(width: 14, height: 14))
+        }
+        // Every brand but Mixture of Agents and custom draws its real mark from the asset catalog in both modes.
+        for brand in ProviderBrand.allCases {
+            guard let asset = brand.assetName else { continue }
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                #expect(UIImage(named: "ProviderLogos/\(asset)", in: .main, compatibleWith: UITraitCollection(userInterfaceStyle: style)) != nil,
+                        "Missing ProviderLogos/\(asset) asset")
+            }
         }
         // Fallback inference when provider slug is empty.
         #expect(ProviderBrand.resolve(provider: "", modelId: "claude-opus-5-5") == .anthropic)
@@ -399,7 +431,9 @@ import UIKit
 
         let allModelsAction = favGroupActions[3]
         #expect(allModelsAction.title == "All Models…")
-        #expect(allModelsAction.subtitle == "Browse & search every provider")
+        #expect(allModelsAction.subtitle == nil)
+        #expect(allModelsAction.accessibilityHint == "Browse & search every provider")
+        #expect(favActions.allSatisfy { $0.subtitle == nil })
         #expect(allModelsAction.image != nil)
         #expect(allModelsAction.accessibilityIdentifier == "chat.title.allModels")
         let trigger = UIButton(type: .system)
@@ -410,7 +444,8 @@ import UIKit
         let footer = try #require(items[1] as? UIMenu)
         let footerActions = footer.children.compactMap { $0 as? UIAction }
         #expect(footerActions.map(\.title) == ["Thinking & Controls…", "Bot Info"])
-        #expect(footerActions[0].subtitle == "High · YOLO · 18% context")
+        #expect(footerActions.allSatisfy { $0.subtitle == nil })
+        #expect(footerActions[0].accessibilityHint == "High · YOLO · 18% context")
         #expect(footerActions[0].image != nil)
         #expect(footerActions[0].accessibilityIdentifier == "chat.title.model")
 
@@ -464,7 +499,8 @@ import UIKit
         let botFooter = try #require(botItems[1] as? UIMenu)
         let botFooterActions = botFooter.children.compactMap { $0 as? UIAction }
         #expect(botFooterActions.map(\.title) == ["Chats with Otto", "Thinking & Controls…", "Bot Info"])
-        #expect(botFooterActions[0].subtitle == "1 needs input · 1 working · 1 unread · 4 chats")
+        #expect(botFooterActions.allSatisfy { $0.subtitle == nil })
+        #expect(botFooterActions[0].accessibilityHint == "1 needs input · 1 working · 1 unread · 4 chats")
         #expect(botFooterActions[0].accessibilityIdentifier == "chat.title.botChats")
         let chatsTrigger = UIButton(type: .system)
         chatsTrigger.addAction(botFooterActions[0], for: .touchUpInside)
@@ -516,8 +552,30 @@ import UIKit
         #expect(ModelNames.headerBadgeName("gpt-5.4-nano-preview-20260731-abliterated", provider: "openai") == "GPT 5.4 Nano")
         #expect(ModelNames.headerBadgeName("gpt-4o-mini", provider: "openai") == "GPT 4o Mini")
         #expect(ModelNames.headerBadgeName("openai/gpt-oss-20b:free", provider: "openrouter") == "GPT OSS 20B")
-        #expect(ModelNames.headerBadgeName("gemini-2.5-pro", provider: "gemini") == "Gemini 2.5 Pro")
-        #expect(ModelNames.headerBadgeName("gemini-2.5-flash", provider: "gemini") == "Gemini 2.5")
+        // Gemini leads with its line too, and never loses Flash.
+        #expect(ModelNames.headerBadgeName("gemini-2.5-pro", provider: "gemini") == "Pro 2.5")
+        #expect(ModelNames.headerBadgeName("gemini-2.5-flash", provider: "gemini") == "Flash 2.5")
+        #expect(ModelNames.headerBadgeName("gemini-3-flash-preview", provider: "gemini") == "Flash 3")
+        #expect(ModelNames.headerBadgeName("google/gemini-3-pro-preview", provider: "openrouter") == "Pro 3")
+        #expect(ModelNames.headerBadgeName("gemini-2.5-flash-lite", provider: "gemini") == "Flash Lite 2.5")
+        #expect(ModelNames.headerBadgeName("gemini-2.5-pro-preview-tts", provider: "gemini") == "Pro 2.5")
+        #expect(ModelNames.headerBadgeName("gemini-3", provider: "gemini") == "Gemini 3")
+        #expect(ModelNames.headerBadgeName("gemini-4-neon", provider: "gemini") == "Neon 4")
+        #expect(ModelNames.headerBadgeName("gemini-4-carbon", provider: "gemini") == "Carbon 4")
+        #expect(ModelNames.headerBadgeName("google/gemini-4-argon-preview", provider: "openrouter") == "Argon 4")
+        #expect(ModelNames.headerBadgeName("gemini-4.5-neon-fast", provider: "gemini") == "Neon 4.5")
+        #expect(ModelNames.headerBadgeName("gemini-flash-latest", provider: "gemini") == "Gemini Flash")
+        // A GPT model with its own name shows the name, not just "GPT 6": the logo beside it already says GPT.
+        #expect(ModelNames.headerBadgeName("gpt-6.2-sol", provider: "openai-codex") == "Sol 6.2")
+        #expect(ModelNames.headerBadgeName("gpt-6.1-terra", provider: "openai-codex") == "Terra 6.1")
+        #expect(ModelNames.headerBadgeName("gpt-6-luna", provider: "openai") == "Luna 6")
+        #expect(ModelNames.headerBadgeName("openai/gpt-6.2-astra", provider: "openrouter") == "Astra 6.2")
+        #expect(ModelNames.headerBadgeName("gpt-6.2-sol-fast", provider: "openai-codex") == "Sol 6.2")
+        #expect(ModelNames.headerBadgeName("gpt-6.2-sol-mini", provider: "openai") == "Sol 6.2 Mini")
+        #expect(ModelNames.headerBadgeName("gpt-6", provider: "openai") == "GPT 6")
+        #expect(ModelNames.headerBadgeName("gpt-6-mini", provider: "openai") == "GPT 6 Mini")
+        #expect(ModelNames.headerBadgeName("gpt-4-vision-preview", provider: "openai") == "GPT 4")
+        #expect(ModelNames.headerBadgeName("gpt-4o-realtime-preview", provider: "openai") == "GPT 4o")
         #expect(ModelNames.headerBadgeName("deepseek-v4.1-flash-0731-abliterated", provider: "deepseek") == "DeepSeek V4.1")
         #expect(ModelNames.headerBadgeName("deepseek-4.1-flash-0731-obliterated", provider: "deepseek") == "DeepSeek 4.1")
         #expect(ModelNames.headerBadgeName("deepseek-chat", provider: "deepseek") == "DeepSeek Chat")
@@ -556,5 +614,130 @@ import UIKit
         longChat.subtitleModel = ChatModelBadge(providerSlug: "anthropic", modelId: "claude-opus-4-6", name: "Opus 4.6")
         #expect(longChat.intrinsicContentSize.width > shortBot.intrinsicContentSize.width,
                 "Long session titles are still allowed to grow past the model-subtitle cap")
+    }
+
+    @Test func plusSheetShowsThinkingSliderUnderModelInfoAndCommitsEffort() async throws {
+        let prior = resetStyle()
+        defer { restoreStyle(prior) }
+
+        func findThinkingBar(in view: UIView) -> ThinkingBar? {
+            if let bar = view as? ThinkingBar { return bar }
+            for sub in view.subviews {
+                if let found = findThinkingBar(in: sub) { return found }
+            }
+            return nil
+        }
+
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        defer { window.isHidden = true }
+
+        let withoutEfforts = ComposerModelCard(name: "GPT 6.2 Sol", provider: "ChatGPT or Codex Subscription",
+                                               providerSlug: "openai-codex", modelId: "gpt-6.2-sol",
+                                               thinkingLabel: nil, fastOn: false, yoloOn: false,
+                                               contextSummary: nil, weeklySummary: nil, headRaw: nil,
+                                               profile: "default", offline: false, efforts: [], effort: "")
+        #expect(!withoutEfforts.showsThinkingSlider)
+
+        let sheetNoSlider = ComposerContextSheet(tiles: [], rows: [], canAttach: false, compact: true, modelCard: withoutEfforts) { _ in }
+        window.rootViewController = sheetNoSlider
+        window.makeKeyAndVisible()
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(findThinkingBar(in: sheetNoSlider.view) == nil)
+        let heightWithoutSlider = sheetNoSlider.bridge.fittedHeight
+
+        var cardWithEfforts = withoutEfforts
+        cardWithEfforts.thinkingLabel = "Medium"
+        cardWithEfforts.efforts = ["none", "low", "medium", "high", "xhigh"]
+        cardWithEfforts.effort = "medium"
+        #expect(cardWithEfforts.showsThinkingSlider)
+
+        var committed: [String] = []
+        let sheet = ComposerContextSheet(tiles: [], rows: [], canAttach: false, compact: true, modelCard: cardWithEfforts) { _ in }
+        sheet.bridge.onSetEffort = { level in committed.append(level) }
+        window.rootViewController = sheet
+        try await Task.sleep(for: .milliseconds(250))
+
+        let bar = try #require(findThinkingBar(in: sheet.view))
+        #expect(bar.accessibilityIdentifier == "composer.plus.thinking")
+        #expect(bar.stops == ["none", "low", "medium", "high", "xhigh"])
+        #expect(bar.level == "medium")
+        #expect(bar.isEnabled)
+        #expect(sheet.bridge.fittedHeight > heightWithoutSlider + 40,
+                "Adding the thinking slider expands the fitted sheet height")
+
+        // Stepping up updates both the live badge on the model card and commits the new effort.
+        bar.accessibilityIncrement()
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(bar.level == "high")
+        #expect(sheet.bridge.modelCard?.effort == "high")
+        #expect(sheet.bridge.modelCard?.thinkingLabel == "High")
+        #expect(committed == ["high"])
+
+        // Previewing "none" clears the thinking badge; committing the same level again does not duplicate calls.
+        sheet.bridge.previewEffort("none")
+        #expect(sheet.bridge.modelCard?.thinkingLabel == nil)
+        sheet.bridge.commitEffort("high")
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(committed == ["high"])
+
+        // Offline disables the inline thinking bar.
+        var offlineCard = cardWithEfforts
+        offlineCard.offline = true
+        sheet.bridge.modelCard = offlineCard
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(!bar.isEnabled)
+    }
+
+    @Test func plusSheetExpandsBeyondDefaultDetentWithPasteRowLongModelInfoAndThinkingSlider() async throws {
+        let prior = resetStyle()
+        defer { restoreStyle(prior) }
+
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        defer { window.isHidden = true }
+
+        let card = ComposerModelCard(
+            name: "Gemini 4 Neon",
+            provider: "Google AI Ultra plan",
+            providerSlug: "gemini",
+            modelId: "gemini-4-neon",
+            thinkingLabel: "Medium",
+            fastOn: false,
+            yoloOn: false,
+            contextSummary: "10% context",
+            weeklySummary: "62% left",
+            headRaw: nil,
+            profile: "default",
+            offline: false,
+            efforts: ["none", "low", "medium", "high", "xhigh"],
+            effort: "medium"
+        )
+        let tiles: [UIMenuElement] = [
+            UIAction(title: "Camera", image: UIImage(systemName: "camera")) { _ in },
+            UIAction(title: "Files", image: UIImage(systemName: "doc")) { _ in },
+            UIAction(title: "Link", image: UIImage(systemName: "link")) { _ in },
+            UIAction(title: "Commands", image: UIImage(systemName: "slash.circle")) { _ in },
+        ]
+        let pasteRow = UIAction(title: "Paste Image", image: UIImage(systemName: "doc.on.clipboard")) { _ in }
+        let photosTile = UIAction(title: "Photos", image: UIImage(systemName: "photo")) { _ in }
+        photosTile.accessibilityIdentifier = ComposerContextSheet.Content.photosID
+
+        let sheet = ComposerContextSheet(
+            tiles: tiles + [photosTile],
+            rows: [pasteRow],
+            canAttach: true,
+            compact: true,
+            modelCard: card
+        ) { _ in }
+        let navigation = ComposerContextNavigation(context: sheet)
+        let presenter = UIViewController()
+        window.rootViewController = presenter
+        window.makeKeyAndVisible()
+        presenter.present(navigation, animated: false)
+        try await Task.sleep(for: .milliseconds(350))
+
+        #expect(sheet.bridge.fittedHeight > 540,
+                "Sheet grows past the 500 pt initial detent instead of compressing the model info (got \(sheet.bridge.fittedHeight))")
     }
 }

@@ -243,6 +243,19 @@ Owner: "I do not like the circle over the bots… a box shadow behind the bots�
 Owner, after the layout study (docs/studies/2026-11-03-mac-layout.md): "Yes I like the bots in the sidebar" / no
 Activity place / "I'd like to see it all built". Mac only; the iPhone and iPad keep their layout.
 
+- **Start page** (owner 2026-12-09: "loads on a page where a user can just start a task"): a cold launch opens on a new
+  chat in the Bots place, whose list is the sidebar, so the page has the whole card: the bot's face and name, and the
+  message box in the middle of the pane with the caret in it (`MainTabController.startLaunchPage`,
+  `ChatViewController.startPage`). The bot is ⌘N's (Settings › Chat › New Chat, Hermes while that asks every time); a
+  click on the face or name lists the other bots. No chat is made on the gateway until the first message
+  (`AppModel.startChat`, `LiveChatSession.opensOnFirstSend`, as a task's chat), so a launch leaves nothing behind; on that
+  message the box settles to the foot and the page is a chat like any other. Until then it has no tab in the strip, the
+  inspector stays put away, and it is not written over the chat remembered for "Reopen Last Chat on Launch".
+  Settings › Chat › Startup & Models › **Open on a New Chat** (on by default, `LaunchStartPage`) turns it off: the last chat reopens as
+  before, and the start page shows only when there is none to reopen. Closing the Bots place's chat (⌘W) shows a start
+  page instead of "No Chat Open" (`RootSplitController.closeDetail`); closing an untouched start page leaves the pane
+  empty. A launch from an alert, a link or a shortcut opens what it names. `-HQDemoLists -HQDemoStartPage YES` shows it
+  with no gateway. Not on the iPhone or iPad. ⌘N and the sidebar's New Chat are unchanged.
 - **Sidebar**: Search (⌘K) and New Chat at the top, then the places, then **Tools** (`MacSidebar.addTools`), then the
   bots in their folding groups (`MacSidebarHeading`, folds kept in `HQMacSidebarFoldedGroups`). No Bots list column:
   `RootSplitController.listFolded` is true while Bots is on show, open or folded.
@@ -272,12 +285,14 @@ Activity place / "I'd like to see it all built". Mac only; the iPhone and iPad k
   own: Move to Places and Add to Sidebar did the same thing, and moves stopped at the line. Now the places keep
   Settings › Tabs' order as saved, main places and pages mixed, and a **separator** is an entry of the list: Add to
   Sidebar ▸ Layout ▸ Separator (or Settings › Tabs' Separator row) adds one at the end; it moves (Move Up/Down, a
-  drag) and goes (Remove Separator, or its switch in Settings › Tabs) as a place does, as many as wanted. The places
-  stay in `TabOrder` (the iPhone's and iPad's bar never sees a separator); each separator is stored in
-  `hqn.sidebarSeparators` as the key of the place before it (`HermesKit/Settings/SidebarLayout.swift`), and a removed
-  place leaves its separator after the place before it. The first launch carries the old line over: the places in the
-  order it drew them and one separator where it stood (`SidebarLayout.migrateIfNeeded`). ⌘1…⌘9 follow the sidebar's
-  order. Check: `-HQDebugMacShots <name> -HQDebugMacShotsDivider YES` against `scripts/fixtures/morepages-gateway.py`.
+  drag) and goes (Remove Separator, or its − in Settings › Tabs; + adds another) as a place does, as many as wanted.
+  The places stay in per-gateway `TabOrder` (the iPhone's and iPad's bar never sees a separator); each separator is
+  stored in `hqn.sidebarSeparators.<account.id>` as the key of the place before it, with the old global
+  `hqn.sidebarSeparators` as fallback (`HermesKit/Settings/SidebarLayout.swift`), and a removed place leaves its
+  separator after the place before it. Each gateway's first launch carries the old line over: the places in the
+  order it drew them and one separator where it stood (`SidebarLayout.migrateIfNeeded`). The folded slim rail keeps
+  Chats and Bots pinned together above its chrome hairline; opening it restores the saved editable order. ⌘1…⌘9
+  follow the saved sidebar order. Check: `-HQDebugMacShots <name> -HQDebugMacShotsDivider YES` against `scripts/fixtures/morepages-gateway.py`.
 - **Add to Sidebar offers the Tools again** (owner 2026-11-22, `[sidebar-add-tools]`, the menu showing only setup
   pages: "There is a lot that I cannot add to the sidebar"; Mac calls Q11 had left them out). After the other pages,
   under "From Tools", in the Tools' order; added, a Tool leaves Tools for the places (as its own Move to Sidebar

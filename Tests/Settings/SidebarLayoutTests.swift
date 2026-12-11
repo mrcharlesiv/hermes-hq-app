@@ -95,6 +95,53 @@ import Testing
         #expect(SidebarLayout.entries(in: defaults) == [sessions, jobs, tasks, files])
     }
 
+    @Test func gatewayEditsAreIsolatedAndEmptyOverridesFallback() {
+        let defaults = defaults()
+        let global: [SidebarEntry] = [sessions, .separator(0), jobs]
+        SidebarLayout.set(global, in: defaults)
+        #expect(SidebarLayout.entries(for: "demo-a", in: defaults) == global)
+        SidebarLayout.set([sessions, jobs], for: "demo-a", in: defaults)
+        #expect(SidebarLayout.anchors(for: "demo-a", in: defaults) == [])
+        #expect(SidebarLayout.entries(for: "demo-a", in: defaults) == [sessions, jobs])
+        #expect(SidebarLayout.entries(for: "demo-b", in: defaults) == global)
+        SidebarLayout.set([jobs, .separator(0), sessions], for: "demo-b", in: defaults)
+        #expect(TabOrder.tabs(for: "demo-b", in: defaults) == [.main(.jobs), .main(.sessions)])
+        #expect(SidebarLayout.entries(for: "demo-a", in: defaults) == [sessions, jobs])
+        #expect(SidebarLayout.entries(in: defaults) == global)
+        #expect(!SidebarLayout.set([sessions, jobs], for: "demo-a", in: defaults))
+    }
+
+    @Test func eachGatewayMigratesItsOwnOldDividerOnce() {
+        let defaults = defaults()
+        TabOrder.set([.main(.sessions), .page("tasks"), .main(.jobs)], for: "demo-a", in: defaults)
+        TabOrder.set([.main(.sessions), .main(.jobs)], for: "demo-b", in: defaults)
+        SidebarLayout.migrateIfNeeded(for: "demo-a", in: defaults, botsHaveRow: true)
+        #expect(SidebarLayout.entries(for: "demo-a", in: defaults) == [sessions, jobs, .separator(0), tasks])
+        #expect(defaults.object(forKey: SidebarLayout.key) == nil)
+        SidebarLayout.migrateIfNeeded(for: "demo-b", in: defaults, botsHaveRow: true)
+        #expect(SidebarLayout.entries(for: "demo-b", in: defaults) == [sessions, jobs])
+        SidebarLayout.set([tasks, sessions, jobs], for: "demo-a", in: defaults)
+        SidebarLayout.migrateIfNeeded(for: "demo-a", in: defaults, botsHaveRow: true)
+        #expect(SidebarLayout.entries(for: "demo-a", in: defaults) == [tasks, sessions, jobs])
+    }
+
+    @Test func migrationKeepsLegacySeparatorsAndResetClearsEveryScope() {
+        let defaults = defaults()
+        let global: [SidebarEntry] = [sessions, .separator(0), jobs]
+        SidebarLayout.set(global, in: defaults)
+        SidebarLayout.migrateIfNeeded(for: "demo-a", in: defaults, botsHaveRow: true)
+        #expect(SidebarLayout.entries(for: "demo-a", in: defaults) == global)
+        #expect(defaults.object(forKey: SidebarLayout.key(for: "demo-a")) == nil)
+        SidebarLayout.set([jobs, sessions, .separator(0)], for: "demo-b", in: defaults)
+        defaults.set("untouched", forKey: "demo.unrelated")
+        SidebarLayout.resetAll(in: defaults)
+        TabOrder.resetAll(in: defaults)
+        #expect(SidebarLayout.anchors(in: defaults) == nil)
+        #expect(SidebarLayout.anchors(for: "demo-b", in: defaults) == nil)
+        #expect(SidebarLayout.entries(for: "demo-b", in: defaults) == TabOrder.defaultTabs.map(SidebarEntry.place))
+        #expect(defaults.string(forKey: "demo.unrelated") == "untouched")
+    }
+
     @Test func noSeparatorWhereThereWasNoDivider() {
         let onlyMains = defaults()
         SidebarLayout.migrateIfNeeded(in: onlyMains, botsHaveRow: false)

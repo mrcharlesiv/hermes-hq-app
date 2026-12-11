@@ -34,14 +34,19 @@ enum MacBotsRail {
     /// names, 26 pt faces, 34 pt rows on the screen: 19.5 / 34 / 44 here at 77 %), and their chats the standard one
     /// (13 pt titles in 28 pt rows, what the places below use). Before: 13 pt names, and chat titles at 11.5 pt with
     /// 9.6 pt times, under the Mac's own body size. Compact keeps a step under each.
-    static var rowFace: CGFloat { ((MacSidebar.tidy ? (Density.compact ? MacSidebar.scheme.faceCompact : MacSidebar.scheme.face) : (Density.compact ? 22 : 28)) * MacSidebar.chrome).rounded() }
+    /// [mac-polish-1209] An even side, centred on the even icon column (`MacSidebar.iconColumn`): the face starts and
+    /// ends on whole pixels in both looks (an odd side left a half-strength rim on a 1x screen).
+    static var rowFace: CGFloat { ((MacSidebar.tidy ? (Density.compact ? MacSidebar.scheme.faceCompact : MacSidebar.scheme.face) : (Density.compact ? 22 : 28)) * MacSidebar.chrome / 2).rounded() * 2 }
     /// [sidebar-feel] 43.5, not 44: with the 2 pt between rows a bot row then takes 45.5 pt, which is a whole 35 px on
     /// the screen (the Mac draws this app at 77 %). At 46 pt the rows fell 35.4 px apart, so each row's face and name
     /// landed on a different part of a pixel and no two were drawn quite alike (`MacSidebar.openRowHeight`).
     static var sidebarRowHeight: CGFloat {
         MacSidebar.tidy ? MacSidebar.half((Density.compact ? MacSidebar.scheme.botRowCompact : MacSidebar.scheme.botRow) * MacSidebar.chrome) : ((Density.compact ? 32 : 40) * MacSidebar.chrome).rounded()
     }
-    static var nameSize: CGFloat { MacSidebar.tidy ? (Density.compact ? MacSidebar.scheme.rowCompact : MacSidebar.scheme.row) : (Density.compact ? 15.5 : 17) }
+    /// Bot names in the open sidebar: 15 pt on screen (`SidebarType.shipping`), honored in Portal too.
+    static var nameSize: CGFloat {
+        MacSidebar.tidy ? (Density.compact ? MacSidebar.scheme.rowCompact : MacSidebar.scheme.row) : (Density.compact ? 15.5 : 17)
+    }
     /// Where a bot's name and its chats' titles start: clear of the bigger face (which stays centred on the places'
     /// icon column), not the places' own label column, which the face now reaches.
     static var nameLeading: CGFloat {
@@ -344,13 +349,18 @@ final class MacRailHead: UIControl {
             view = AnyView(BotAvatar(bot: bot, size: size, tile: true, faceArc: true, presence: true))
         case .room(let room):
             view = AnyView(GroupAvatar(image: room.image, faces: room.faces, size: size)
+                .modifier(BadgeCutout(spot: room.running ? BadgeSpot(side: BotAvatar.badgeSize(size), x: dp(2), y: 2)
+                                          : room.unread ? BadgeSpot(side: BotAvatar.presenceSize(size), x: 1, y: 1) : nil))
                 .overlay(alignment: .bottomTrailing) {
                     if room.running {
                         WorkingBadge(height: BotAvatar.badgeSize(size)).offset(x: dp(2), y: 2)
                     } else if room.unread {
                         PresenceDot(height: BotAvatar.presenceSize(size)).offset(x: 1, y: 1)
                     }
-                })
+                }
+                // [mac-polish-1209] The badge's ring cut out of the face (`BadgeCutout`), not painted in the panel's
+                // colour, which showed as a sticker on a chosen or hovered row.
+                .environment(\.hqBadgeRing, Color.clear))
         }
         // Mac polish #55: the badges ringed in the sidebar panel's colour, not the page's.
         return UIHostingConfiguration { view.frame(maxWidth: .infinity, maxHeight: .infinity).environment(\.hqBadgeRing, Color(uiColor: MacSidebar.panelColor)) }.hqMargins()
@@ -495,7 +505,7 @@ final class MacRailHead: UIControl {
 
     func recolor() {
         accessibilityTraits = isMarked ? [.button, .selected] : .button
-        name.textColor = HQPalette.label
+        name.textColor = inRow ? MacSidebar.nameInk(marked: isMarked) : HQPalette.label   // [portal] the rail's ink in Portal
         if inRow {
             // [bot-colour] A bot's row is chosen in the colour its chat paints your messages with (owner 2026-11-11:
             // the chosen row follows the colour): the trait `MacSelection.accent` resolves with.
@@ -620,7 +630,7 @@ final class MacRailAdd: UIButton {
 
     func recolor() {
         if titled {
-            plus.image = UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14 * MacSidebar.chrome, weight: .regular))
+            plus.image = UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: MacSidebar.glyphPoints(14 * MacSidebar.chrome), weight: .regular))   // [mac-polish-1209] whole point
             plus.tintColor = HQPalette.label2
             words.font = MacSidebar.font(MacSidebar.placeSize)
             words.textColor = HQPalette.label2
@@ -628,7 +638,7 @@ final class MacRailAdd: UIButton {
             return
         }
         var config = UIButton.Configuration.plain()
-        config.image = UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17 * MacSidebar.chrome, weight: .regular))
+        config.image = UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: MacSidebar.glyphPoints(17 * MacSidebar.chrome), weight: .regular))   // [mac-polish-1209] whole point
         config.baseForegroundColor = HQPalette.label2
         configuration = config
         fill()
@@ -638,6 +648,9 @@ final class MacRailAdd: UIButton {
 /// The faint line between the rail's groups (and above its foot).
 final class MacRailLine: UIView {
     private let line = UIView()
+    /// [mac-polish-1209] A wide line's inset, the same at both ends (the faces' left edge, on a whole point): it ran
+    /// from the faces' edge to the chevrons' (18 and 20 px in), and the sidebar's foot rule (`MacSidebar`) shares it.
+    static var wideInset: CGFloat { MacSidebar.contentLeading.rounded() }
 
     /// `wide`: across the open sidebar (its rows' width, a little in), where a short centred dash read as a stray mark.
     init(wide: Bool = false) {
@@ -653,8 +666,8 @@ final class MacRailLine: UIView {
         ])
         // [sidebar-feel] Wide: from the faces' left edge to where the chevrons end, the lines the headings keep.
         NSLayoutConstraint.activate(wide
-            ? [line.leadingAnchor.constraint(equalTo: leadingAnchor, constant: MacSidebar.contentLeading),
-               line.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -MacSidebar.edgeInset)]
+            ? [line.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.wideInset),
+               line.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.wideInset)]   // [mac-polish-1209] symmetric
             : [line.centerXAnchor.constraint(equalTo: centerXAnchor),
                line.widthAnchor.constraint(equalToConstant: (28 * MacSidebar.chrome).rounded())])
     }
@@ -774,7 +787,7 @@ final class MacSidebarHeading: UIControl {
     override var isHighlighted: Bool { didSet { tint() } }
 
     private func tint() {
-        label.textColor = hovered ? HQPalette.label : HQPalette.label2
+        label.textColor = hovered ? HQPalette.label : MacSidebar.headingInk
         chevron.tintColor = hovered ? HQPalette.label2 : MacSidebar.quietInk   // [Mac AAA 2026-11-16] label 3 was 2.1:1
         addButton?.tintColor = hovered ? HQPalette.label : HQPalette.label2
         let dim: CGFloat = isHighlighted ? 0.55 : 1
@@ -830,7 +843,7 @@ final class MacSidebarHeading: UIControl {
     }
 
     func recolor() {
-        label.font = MacSidebar.font(MacSidebar.sized(13.5, MacSidebar.scheme.heading), weight: .medium)
+        label.font = MacSidebar.headingFont
         // One drawing, turned: down while the group is open, to the side folded (`showFold` turns it in a click).
         chevron.image = UIImage(systemName: "chevron.down",
                                 withConfiguration: MacGlyph.close(weight: .medium))
@@ -1046,7 +1059,7 @@ private struct MacSidebarChatContent: View {
                     Image(systemName: "pin.fill").font(Font(MacSidebar.font(MacSidebar.tidy ? 12 : 10.5) as CTFont)).foregroundStyle(Color.hqLabel3)
                 }
                 Text(SessionRowView.title(session))   // [Mac AAA 2026-11-16] never a blank title
-                    .font(Font(MacSidebar.font(MacSidebarChat.titleSize, weight: session.unread ? .semibold : .regular) as CTFont))
+                    .font(Font(MacSidebar.font(MacSidebarChat.titleSize, weight: session.unread ? .medium : .regular) as CTFont))   // [mac-polish-1209] unread medium, not semibold
                     .foregroundStyle(Color.hqLabel)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1284,11 +1297,14 @@ final class MacSidebarEmptyHint: UIView {
 
         /// Skin-derived elevated popover fill and hairline edge (keeps neutral raised grey on default skins and
         /// inherits warm/tinted hues on custom skins such as Rosé Pine or Sepia).
+        /// [portal] In Portal the card is the desktop app's popover, under Nous and Hermes Portal alike: its floating
+        /// surface, line and shadow (`PortalChrome`).
         private nonisolated static let fill = UIColor { @Sendable traits in
             let dark = traits.userInterfaceStyle == .dark
             let set = ThemeTable.set(generation: traits[ThemeGenerationTrait.self])
+            let high = traits.accessibilityContrast == .high || HQAccessibility.overrides.contrast
+            if set.isPortalDesktop { return set.tokens(dark: dark, increaseContrast: high).elevated.uiColor }
             if !set.isDefaultSkin {
-                let high = traits.accessibilityContrast == .high || HQAccessibility.overrides.contrast
                 return set.tokens(dark: dark, increaseContrast: high).lifted.uiColor
             }
             return dark ? UIColor(white: 0.19, alpha: 1) : .white
@@ -1296,8 +1312,9 @@ final class MacSidebarEmptyHint: UIView {
         private nonisolated static let edge = UIColor { @Sendable traits in
             let dark = traits.userInterfaceStyle == .dark
             let set = ThemeTable.set(generation: traits[ThemeGenerationTrait.self])
+            let high = traits.accessibilityContrast == .high || HQAccessibility.overrides.contrast
+            if set.isPortalDesktop { return PortalChrome.popoverEdge(set.tokens(dark: dark, increaseContrast: high), dark: dark).uiColor }
             if !set.isDefaultSkin {
-                let high = traits.accessibilityContrast == .high || HQAccessibility.overrides.contrast
                 return set.tokens(dark: dark, increaseContrast: high).strokeSecondary.uiColor
             }
             return dark ? UIColor(white: 1, alpha: 0.12) : UIColor(white: 0, alpha: 0.08)
@@ -1307,7 +1324,16 @@ final class MacSidebarEmptyHint: UIView {
             let dark = traitCollection.userInterfaceStyle == .dark
             panel.backgroundColor = Self.fill
             panel.layer.borderColor = Self.edge.resolvedColor(with: traitCollection).cgColor
-            layer.shadowOpacity = dark ? 0.45 : 0.14
+            if ThemeTable.set(generation: traitCollection[ThemeGenerationTrait.self]).isPortalDesktop {
+                let shadow = PortalChrome.popoverShadow(dark: dark)   // [portal] `--portal-shadow-floating`
+                layer.shadowOpacity = shadow.opacity
+                layer.shadowOffset = CGSize(width: shadow.offset.width, height: dp(shadow.offset.height))
+                layer.shadowRadius = dp(shadow.radius)
+            } else {
+                layer.shadowOpacity = dark ? 0.45 : 0.14
+                layer.shadowOffset = CGSize(width: 0, height: dp(10))
+                layer.shadowRadius = dp(24)
+            }
             time.textColor = HQPalette.label3
         }
 

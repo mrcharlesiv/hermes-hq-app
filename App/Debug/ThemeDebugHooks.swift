@@ -27,6 +27,7 @@
 // - `-HQDebugAppBackground <path | id>` the same for Theme › App Background (`none` for either: as never chosen)
 // - `-HQDebugChatBackgroundDim <percent>`, `-HQDebugChatBackgroundBlur YES|NO`  its Dim and Blur (and `…AppBackground…`)
 // - `-HQDebugChatBackgroundSame YES|NO` Chat Background's Use App Background
+// - `-HQDebugChatBackgroundLines YES|NO` [openclaw-chat] the OpenClaw Look's contour lines behind chats (on until set)
 // - `-HQDebugAppBackgroundCards YES|NO` [backdrop-cards] App Background's Soft Cards
 // - `-HQDebugFlipCardsAt <seconds>`  [backdrop-cards] Soft Cards flips that long after launch (live relayout)
 // - `-HQDebugAppBackgroundCardStyle solid|glass|tinted` [soft-card-style] Soft Cards › Style
@@ -148,6 +149,11 @@ enum ThemeDebugHooks {
         if defaults.object(forKey: "HQDebugChatBackgroundSame") != nil {
             defaults.set(defaults.bool(forKey: "HQDebugChatBackgroundSame"), forKey: Backdrop.keys(.chats).sameAsApp)
         }
+        // [openclaw-chat] `-HQDebugChatBackgroundLines YES|NO`: the OpenClaw Look's contour lines behind chats.
+        if defaults.object(forKey: "HQDebugChatBackgroundLines") != nil {
+            let keys = Backdrop.keys(.chats)
+            if defaults.bool(forKey: "HQDebugChatBackgroundLines") { defaults.removeObject(forKey: keys.lookLines) } else { defaults.set(false, forKey: keys.lookLines) }
+        }
     }
 
     static func applyAfterLaunch(_ root: MainTabController) {
@@ -184,7 +190,7 @@ enum ThemeDebugHooks {
             let page: UIViewController = notifications ? NotificationsSettingsController(app: root.services as? AppModel)
                 : themePage(services: root.services)
             let navigation = UINavigationController(rootViewController: page)
-            let done = { UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak navigation] _ in
+            let done = { UIBarButtonItem.hqClose(.done, action: UIAction { [weak navigation] _ in
                 navigation?.dismiss(animated: true)
             }) }
             page.navigationItem.rightBarButtonItem = done()
@@ -237,6 +243,12 @@ enum ThemeDebugHooks {
                 let settings = SettingsRootController(services: tabs.services)
                 tabs.botsViewController.navigationController?.pushViewController(settings, animated: false)
                 openDeviceAccess(on: tabs.botsViewController.navigationController)
+                // Shared Chat settings, with demo-only services, for shortcut UI approval captures.
+                if UserDefaults.standard.bool(forKey: "HQDebugOpenChatSettings"), let stack = tabs.botsViewController.navigationController {
+                    settings.router.navigation = stack
+                    stack.pushViewController(ChatSettingsPage.make(model: settings.model, router: settings.router,
+                        actions: SettingsFileActions(router: settings.router), reveal: ChatSettingsRows.dictationShortcut), animated: false)
+                }
                 // [appearance-groups] `-HQDebugOpenAppearance YES`: Appearance's page over Settings (pictures), scrolled
                 // to `-HQDebugAppearanceReveal row:<id>` when given.
                 if UserDefaults.standard.bool(forKey: "HQDebugOpenAppearance"), let stack = tabs.botsViewController.navigationController {
@@ -255,7 +267,7 @@ enum ThemeDebugHooks {
                 return
             }
             let navigation = UINavigationController(rootViewController: themePage(services: nil))
-            navigation.topViewController?.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak navigation] _ in
+            navigation.topViewController?.navigationItem.rightBarButtonItem = UIBarButtonItem.hqClose(.done, action: UIAction { [weak navigation] _ in
                 navigation?.dismiss(animated: true)
             })
             root.present(navigation, animated: false)

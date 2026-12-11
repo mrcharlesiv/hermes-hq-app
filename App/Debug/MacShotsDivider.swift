@@ -10,8 +10,11 @@ extension MacShots {
     @MainActor static func dividerTour(_ window: UIWindow, tabs: MainTabController, name: String, folder: URL) async {
         guard let split = tabs.split else { return }
         let bar = split.macSidebar
-        let stored = UserDefaults.standard.object(forKey: TabOrder.key)
-        let storedSeparators = UserDefaults.standard.object(forKey: SidebarLayout.key)   // [sidebar-separators]
+        let accountId = tabs.services.account?.id
+        let orderKey = accountId.map(TabOrder.key(for:)) ?? TabOrder.key
+        let separatorKey = accountId.map(SidebarLayout.key(for:)) ?? SidebarLayout.key
+        let stored = UserDefaults.standard.object(forKey: orderKey)
+        let storedSeparators = UserDefaults.standard.object(forKey: separatorKey)   // [sidebar-separators]
         let wasFolded = UserDefaults.standard.bool(forKey: MacSidebar.collapsedKey)
         let wasNamed = MacSidebar.railNamed
         var log = "stored before: \(stored.map { "\($0)" } ?? "nothing (default)")\n"
@@ -33,12 +36,12 @@ extension MacShots {
 
         let pages = SidebarEditing.addable().filter { if case .page = $0.choice { true } else { false } }.prefix(2).map(\.choice)
         log += "adding: \(pages.map(\.key))\n"
-        var order = TabOrder.tabs.filter { if case .main = $0 { true } else { false } }
+        var order = TabOrder.tabs(for: accountId).filter { if case .main = $0 { true } else { false } }
         if pages.count == 2 { order.insert(pages[0], at: min(1, order.count)); order.append(pages[1]) } else { order += pages }
-        TabOrder.tabs = order
-        log += "saved: \(TabOrder.tabs.map(\.key))\n"
+        TabOrder.setTabs(order, for: accountId)
+        log += "saved: \(TabOrder.tabs(for: accountId).map(\.key))\n"
         await shoot("1-open")
-        for choice in TabOrder.tabs {
+        for choice in TabOrder.tabs(for: accountId) {
             log += "  can move \(choice.key): up \(SidebarEditing.canMove(.place(choice), by: -1)) down \(SidebarEditing.canMove(.place(choice), by: 1))\n"
         }
         if let first = pages.first {
@@ -64,7 +67,7 @@ extension MacShots {
         SidebarEditing.addSeparator()
         SidebarEditing.move(.separator(0), by: -1)
         log += "separator menu:\n" + list(SidebarEditing.separatorMenu(.separator(0)))
-        log += "entries: \(SidebarLayout.entries.map(\.key))\n"
+        log += "entries: \(SidebarLayout.entries(for: accountId).map(\.key))\n"
         await shoot("1a-separator")
         if let tool = SidebarEditing.addable().first(where: \.fromTools) {
             SidebarEditing.add(tool.choice)
@@ -81,9 +84,9 @@ extension MacShots {
         MacSidebar.railNamed = wasNamed
         if MacSidebar.isCollapsed != wasFolded { bar.toggleCollapsed() }
         UserDefaults.standard.set(wasFolded, forKey: MacSidebar.collapsedKey)
-        if let stored { UserDefaults.standard.set(stored, forKey: TabOrder.key) } else { UserDefaults.standard.removeObject(forKey: TabOrder.key) }
-        if let storedSeparators { UserDefaults.standard.set(storedSeparators, forKey: SidebarLayout.key) } else { UserDefaults.standard.removeObject(forKey: SidebarLayout.key) }
-        log += "restored: \(UserDefaults.standard.object(forKey: TabOrder.key).map { "\($0)" } ?? "nothing (default)")\n"
+        if let stored { UserDefaults.standard.set(stored, forKey: orderKey) } else { UserDefaults.standard.removeObject(forKey: orderKey) }
+        if let storedSeparators { UserDefaults.standard.set(storedSeparators, forKey: separatorKey) } else { UserDefaults.standard.removeObject(forKey: separatorKey) }
+        log += "restored: \(UserDefaults.standard.object(forKey: orderKey).map { "\($0)" } ?? "nothing (default)")\n"
         try? log.write(to: folder.appending(path: "\(name)-divider.txt"), atomically: true, encoding: .utf8)
         post(folder.appending(path: "\(name)-divider.txt"))
         try? await Task.sleep(for: .seconds(1.5))

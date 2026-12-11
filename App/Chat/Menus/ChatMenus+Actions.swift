@@ -413,8 +413,11 @@ extension ChatMenus {
     /// message says so in the banner, and its send asks first, as Rewind to Here does (editing the latest loses nothing).
     private func beginEdit(_ messageId: String) {
         guard let screen, let message = session.messages.first(where: { $0.id == messageId }) else { return }
-        screen.cancelQueueEdit()  // [composer] a queued message's edit gives way (its draft comes back first)
-        screen.replyQuote = nil   // Edit takes the banner from a reply
+        // [composer] Any strip in progress gives way first (its draft comes back): a queued message's edit, a draft's
+        // edit, an ask's answer, whose Cancel clears what its card shows. [drafts] Not the busy-thread banner ("Use Main").
+        screen.endEditStrip()
+        screen.replyQuote = nil   // Edit takes precedence over an active reply
+        screen.composer.replyBanner = nil
         let rawOriginal = ChatTranscript.messageText(message)
         let original = RosterPreview.cardBubbleWords(rawOriginal) ?? rawOriginal
         let draft = screen.composer.text
@@ -426,6 +429,7 @@ extension ChatMenus {
         }
         screen.composer.editBanner = banner
         screen.composer.text = original
+        banner.startWords = screen.composer.text
         screen.sendOverride = { [weak self, weak screen] text in
             guard let self, let screen, self.session is ChatSessionMoreActions else { return false }
             guard self.hasLaterMessages(after: messageId) else {
@@ -476,21 +480,21 @@ extension ChatMenus {
 
     // MARK: Reply
 
-    /// Swipe to Reply (or Reply in either author's hold menu): "Replying to <author>" over the composer; the send goes out
-    /// under a quote of the message's opening lines. Hermes has no reply-to, so the quote is what tells the bot which
-    /// message you mean. Your draft stays; ✕ drops the quote. An edit in progress is cancelled first.
+    /// Swipe to Reply (or Reply in either author's hold menu): "Replying to <author>" inside the top of the composer
+    /// bubble; the send goes out under a quote of the message's opening lines. Hermes has no reply-to, so the quote is
+    /// what tells the bot which message you mean. Your draft stays; ✕ drops the quote. An edit in progress is cancelled first.
     func beginReply(_ messageId: String) {
         guard let screen, let message = session.messages.last(where: { $0.id == messageId }),
               let quote = Self.replyQuote(message: message) else { return }
         if screen.sendOverride != nil { (screen.composer.editBanner as? ComposerEditBanner)?.onCancel?() }
         let bot = ((session as? ChatSessionDetails)?.botName ?? session.title).trimmingCharacters(in: .whitespaces)
         let sender = message.role == .user ? "You" : (bot.isEmpty ? "Hermes" : bot)
-        let banner = ComposerEditBanner.replying(to: sender, excerpt: quote.excerpt)
+        let banner = ComposerInlineReplyView.replying(to: sender, excerpt: quote.excerpt)
         banner.onCancel = { [weak screen] in
             screen?.replyQuote = nil
-            screen?.composer.editBanner = nil
+            screen?.composer.replyBanner = nil
         }
-        screen.composer.editBanner = banner
+        screen.composer.replyBanner = banner
         screen.replyQuote = quote.markdown
         Haptics.play(.selection)
         screen.focusComposer()
@@ -537,6 +541,11 @@ extension ChatMenus {
 /// words need it at the largest text sizes (`ComposerView.editBannerHeight` measures it).
 final class ComposerEditBanner: UIView, ComposerFieldWatching {
     var onCancel: (() -> Void)?
+    /// [drafts] Leaving the chat with the strip up; nil is Cancel. A draft's edit keeps its words here.
+    var onLeave: (() -> Void)?
+    /// [composer] The words the strip put in the field (an alert's suggested reply, the message being edited). Leaving
+    /// the chat keeps what you typed in a strip with no `onLeave`, but not these words left as they were.
+    var startWords = ""
     /// [composer] A queued message's edit (spec 3x-composer §15.5) has Cancel and Save in words instead of ✕.
     var onSave: (() -> Void)?
     private var saveButton: UIButton?
@@ -564,8 +573,10 @@ final class ComposerEditBanner: UIView, ComposerFieldWatching {
     /// while the field is blank).
     static func editingQueued() -> ComposerEditBanner {
         ComposerEditBanner(title: "Editing Queued Message", symbol: "pencil", note: nil, cancelLabel: "Cancel",
-                           identifier: "composer.editingQueued", saves: true)
+                           identifier: editingQueuedIdentifier, saves: true)
     }
+
+    static let editingQueuedIdentifier = "composer.editingQueued"
 
     /// The composer's words changed: Save is off while they are blank.
     func composerTextChanged(_ text: String) {

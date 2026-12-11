@@ -32,8 +32,19 @@ import UIKit
     /// cannot add to the sidebar" (as on 2026-11-09: "I don't see tasks or tiles as options to add"). The Tools are
     /// offered again, after the rest and marked `fromTools` (the menu lists them under "From Tools"). Bots stays out:
     /// Bots in Sidebar decides where it is.
+    private static var accountId: String? { MainTabController.current?.services.account?.id }
+    private static var currentTabs: [TabChoice] {
+        get { TabOrder.tabs(for: accountId) }
+        set { TabOrder.setTabs(newValue, for: accountId) }
+    }
+
+    private static var currentLayout: [SidebarEntry] {
+        get { SidebarLayout.entries(for: accountId) }
+        set { SidebarLayout.setEntries(newValue, for: accountId) }
+    }
+
     static func addable() -> [Place] {
-        let shown = TabOrder.tabs
+        let shown = currentTabs
         let isOpenClaw = MainTabController.current?.pages?.account?.isOpenClaw == true
         let mains = HQTab.movable.map(TabChoice.main).filter {
             !shown.contains($0) && !($0 == .main(.bots) && isTool($0)) && !(isOpenClaw && $0 == .main(.workspace))
@@ -69,7 +80,7 @@ import UIKit
 
     /// The place a More row opens, when it can be in the sidebar: a hidden Jobs or Kanban/Artifacts tab, or a page.
     static func choice(forMoreRow id: String) -> TabChoice? {
-        let shown = TabOrder.tabs
+        let shown = currentTabs
         if id == "jobs" { return shown.contains(.main(.jobs)) ? nil : .main(.jobs) }
         if let pages = MainTabController.current?.pages, id == pages.workspaceRowID, !shown.contains(.main(.workspace)) {
             return .main(.workspace)
@@ -79,26 +90,26 @@ import UIKit
     }
 
     /// [sidebar-separators] On a Mac the old divider becomes a separator the first time the sidebar is read.
-    static func migrateIfNeeded() {
-        SidebarLayout.migrateIfNeeded(in: .standard, botsHaveRow: !MacSidebar.botsInSidebar)
+    static func migrateIfNeeded(for accountId: String?) {
+        SidebarLayout.migrateIfNeeded(for: accountId, in: .standard, botsHaveRow: !MacSidebar.botsInSidebar)
     }
 
     static func add(_ choice: TabChoice) {
-        guard !TabOrder.tabs.contains(choice) else { return }
+        guard !currentTabs.contains(choice) else { return }
         AppLog.note("mac", "sidebar: added \(choice.key)")
-        SidebarLayout.entries = SidebarLayout.adding(choice, to: SidebarLayout.entries)
+        currentLayout = SidebarLayout.adding(choice, to: currentLayout)
     }
 
     /// [sidebar-separators] A separator at the end of the places, to move where it should be.
     static func addSeparator() {
         AppLog.note("mac", "sidebar: added a separator")
-        SidebarLayout.entries = SidebarLayout.addingSeparator(to: SidebarLayout.entries)
+        currentLayout = SidebarLayout.addingSeparator(to: currentLayout)
     }
 
     static func remove(_ entry: SidebarEntry) {
-        if let choice = entry.place, !TabOrder.canHide(choice, from: TabOrder.tabs) { return }
+        if let choice = entry.place, !TabOrder.canHide(choice, from: currentTabs) { return }
         AppLog.note("mac", "sidebar: removed \(entry.key)")
-        SidebarLayout.entries = SidebarLayout.removing(entry, from: SidebarLayout.entries)
+        currentLayout = SidebarLayout.removing(entry, from: currentLayout)
     }
 
     /// The entries with a row (a page this gateway lacks is in `TabOrder.tabs` but has no row: moves step over it).
@@ -107,19 +118,19 @@ import UIKit
     /// and Move Up on the first place swapped it with the unseen Bots. Every separator has a row.
     private static func shown(_ entry: SidebarEntry) -> Bool {
         guard let choice = entry.place else { return true }
-        let placed = MainTabController.current?.placedTabs.compactMap { TabChoice(tag: $0.tabBarItem.tag) } ?? TabOrder.tabs
+        let placed = MainTabController.current?.placedTabs.compactMap { TabChoice(tag: $0.tabBarItem.tag) } ?? currentTabs
         return placed.contains(choice) && (!MacSidebar.botsInSidebar || choice != .main(.bots))
     }
 
     /// `entry` one row up (-1) or down (+1); false when it is already at that end.
     static func canMove(_ entry: SidebarEntry, by step: Int) -> Bool {
-        SidebarLayout.canMove(entry, by: step, in: SidebarLayout.entries, shown: shown)
+        SidebarLayout.canMove(entry, by: step, in: currentLayout, shown: shown)
     }
 
     static func move(_ entry: SidebarEntry, by step: Int) {
         guard canMove(entry, by: step) else { return }
         AppLog.note("mac", "sidebar: moved \(entry.key) \(step < 0 ? "up" : "down")")
-        SidebarLayout.entries = SidebarLayout.moving(entry, by: step, in: SidebarLayout.entries, shown: shown)
+        currentLayout = SidebarLayout.moving(entry, by: step, in: currentLayout, shown: shown)
     }
 
     /// A dragged row dropped above `target`, or below the last row (nil). [sidebar-separators] One list: a place or a
@@ -127,7 +138,7 @@ import UIKit
     static func move(_ entry: SidebarEntry, before target: SidebarEntry?) {
         guard target != entry else { return }
         AppLog.note("mac", "sidebar: dragged \(entry.key) above \(target?.key ?? "the end")")
-        SidebarLayout.entries = SidebarLayout.moving(entry, before: target, in: SidebarLayout.entries, shown: shown)
+        currentLayout = SidebarLayout.moving(entry, before: target, in: currentLayout, shown: shown)
     }
 
     // MARK: Menus
@@ -135,7 +146,7 @@ import UIKit
     /// A row's Control-click: Move Up, Move Down, Remove from Sidebar (not for the only list left: chats open there),
     /// then what the sidebar's own menu offers. More (`choice` nil) has only the latter.
     static func rowMenu(for choice: TabChoice?) -> UIMenu {
-        guard let choice, TabOrder.tabs.contains(choice) else { return spaceMenu() }
+        guard let choice, currentTabs.contains(choice) else { return spaceMenu() }
         var groups: [UIMenuElement] = []
         if choice == .page("tasks") {
             groups.append(UIMenu(options: .displayInline, children: [
@@ -143,7 +154,7 @@ import UIKit
             ]))
         }
         groups.append(moveGroup(.place(choice)))
-        if TabOrder.canHide(choice, from: TabOrder.tabs) {
+        if TabOrder.canHide(choice, from: currentTabs) {
             groups.append(UIMenu(options: .displayInline, children: [
                 UIAction(title: "Remove from Sidebar", image: UIImage(systemName: "minus.circle")) { _ in remove(.place(choice)) },
             ]))
@@ -174,7 +185,7 @@ import UIKit
         let settings = UIAction(title: "Sidebar Settings…", image: UIImage(systemName: "gearshape")) { _ in openSettings() }
         // [bots-place] The bots in the sidebar, or a Bots row whose list opens beside it (while Bots is a place).
         var view: [UIMenuElement] = []
-        if TabOrder.tabs.contains(.main(.bots)) {
+        if currentTabs.contains(.main(.bots)) {
             view.append(UIAction(title: "Bots in Sidebar", state: MacSidebar.botsInSidebar ? .on : .off) { _ in
                 MacSidebar.botsInSidebar.toggle()
             })

@@ -150,9 +150,9 @@ final class GatewayPageModel {
     var connectionFooter: String {
         // [gateway-rows] Two short sentences (design pick 25 as approved).
         if services.account?.isOpenClaw == true {
-            return "The address is where Hermes HQ finds your OpenClaw gateway. You stay signed in through the \(DeviceWord.system) Keychain."
+            return "The address is where HQ finds your OpenClaw gateway. You stay signed in through the \(DeviceWord.system) Keychain."
         }
-        return "The address is where Hermes HQ finds \(HostWord.phrase). You stay signed in through the \(DeviceWord.system) Keychain."
+        return "The address is where HQ finds \(HostWord.phrase). You stay signed in through the \(DeviceWord.system) Keychain."
     }
 
     /// The gateway in use, for the Connection card's Name row (Rename without a swipe or Edit).
@@ -461,7 +461,7 @@ struct GatewayPageView: View {
                         Button(model.editing ? "Done" : "Edit") {
                             HQMotion.withAnimation { model.editing.toggle() }
                         }
-                        .font(Font.hq(.subheadline).weight(model.editing ? .semibold : .regular))
+                        .font(Font.hq(.subheadline, weight: model.editing ? .semibold : .regular))
                         .textCase(nil)
                         .accessibilityIdentifier("gateway.edit")
                     }
@@ -489,7 +489,7 @@ struct GatewayPageView: View {
                                     .foregroundStyle(current.label == nil ? Color.hqTintText : Color.hqLabel2)
                                 if !DeviceWord.isMac {
                                     Image(systemName: "chevron.forward")
-                                        .font(Font.hq(.footnote).weight(.semibold))
+                                        .font(Font.hq(.footnote, weight: .semibold))
                                         .foregroundStyle(Color.hqLabel3)
                                         .accessibilityHidden(true)
                                 }
@@ -650,7 +650,7 @@ struct GatewayRowView: View {
                         .accessibilityLabel(row.title)
                     if row.account.isOpenClaw {
                         Text(GatewayEngine.openclaw.displayName)
-                            .font(Font.hq(.caption2).weight(.semibold))
+                            .font(Font.hq(.caption2, weight: .semibold))
                             .foregroundStyle(Color.hqTintText)
                             .padding(.horizontal, dp(6))
                             .padding(.vertical, dp(2))
@@ -684,7 +684,7 @@ struct GatewayRowView: View {
             } else if row.isCurrent {
                 if !DeviceWord.isMac {
                     Image(systemName: "checkmark")
-                        .font(Font.hq(.body).weight(.semibold))
+                        .font(Font.hq(.body, weight: .semibold))
                         .foregroundStyle(Color.hqTint)
                         .accessibilityHidden(true)
                 }

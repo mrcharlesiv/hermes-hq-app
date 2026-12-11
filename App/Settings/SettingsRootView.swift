@@ -139,6 +139,7 @@ final class SettingsRootModel {
     var linkBrowsers = LinkOpener.browsers()
     var linkChoice = LinkOpener.choice
     var newChatKeyBot = NewChatKeyBot.chosen   // [cmd-n]
+    var launchStartPage = LaunchStartPage.chosen   // [start-page] the Mac opens on a new chat
     var newChatKeyMode = NewChatKeyBot.mode     // [cmd-n] a tester: New Session or Bot Chat
     var newChatKeyProject = NewChatKeyBot.project ?? ""   // [cmd-n] "" is No Project
     var shortcutDefaultBot = ShortcutDefaultBot.profile() ?? ShortcutDefaultBot.ask   // [#559] "" is Ask Every Time
@@ -240,7 +241,7 @@ final class SettingsRootModel {
         // A search never leads to a row a page doesn't show (Kanban Tab, on Tabs, only shows once the board is known).
         let openClaw = isOpenClaw
         let canUpdatePlugins = !openClaw && services.account != nil && !((services as? AppModel)?.settingsHub.capabilitiesStore?.readOnlyGateway ?? false)
-        let index = SettingsSearch.index(schema: configStore?.schema ?? [:]).filter {
+        let index = SettingsSearch.index(schema: configStore?.schema ?? [:], side: openClaw ? .openClaw : .current).filter {
             if openClaw && !SettingsSearch.isAvailableOnOpenClaw($0) { return false }
             return ($0.target != .root(SettingsSearch.kanbanTabTarget) || (!openClaw && kanbanTabShown)) && Self.searchRowShown($0)
                 // [Mac UI check 2026-11-13] ⌘N Project is drawn only once there is a project to pick.
@@ -849,6 +850,7 @@ struct SettingsRootView: View {
     let actions: SettingsFileActions
     /// [mac-ui-issues] The right side of two columns (`SettingsRootController.paneStack`'s first page): the list alone.
     var pane = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         if pane {
@@ -1011,19 +1013,42 @@ struct SettingsRootView: View {
             Section {
                 ForEach(results) { result in
                     Button { open(result.target) } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: dp(2)) {
-                                Text(result.label).foregroundStyle(Color.hqLabel)
-                                if !result.context.isEmpty {
-                                    Text(result.context).font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
+                        let stacked = typeSize.isAccessibilitySize && !result.context.isEmpty
+                        if stacked {
+                            HStack(spacing: dp(8)) {
+                                VStack(alignment: .leading, spacing: dp(2)) {
+                                    Text(result.label).foregroundStyle(Color.hqLabel)
+                                    Text(result.context).font(Font.hqDetail).foregroundStyle(Color.hqDetail)
+                                }
+                                Spacer(minLength: 8)
+                                SettingsChevron()  // [mac] Stress test 2026-10-28 #51: no › on the Mac
+                            }
+                            .contentShape(Rectangle())
+                            .hqMacRowHover()   // [Mac AAA 2026-11-16]
+                        } else {
+                            // Uniform 1-line search rows: context sits trailing in muted text instead of mixing 1- and 2-line rows.
+                            HStack(spacing: dp(8)) {
+                                Text(result.label)
+                                    .foregroundStyle(Color.hqLabel)
+                                    .lineLimit(1)
+                                    .layoutPriority(1)
+                                Spacer(minLength: 12)
+                                HStack(spacing: dp(4)) {
+                                    if !result.context.isEmpty {
+                                        Text(result.context)
+                                            .font(Font.hqDetail)
+                                            .foregroundStyle(Color.hqDetail)
+                                            .lineLimit(1)
+                                            .truncationMode(.tail)
+                                    }
+                                    SettingsChevron()  // [mac] Stress test 2026-10-28 #51: no › on the Mac
                                 }
                             }
-                            Spacer()
-                            SettingsChevron()  // [mac] Stress test 2026-10-28 #51: no › on the Mac
+                            .contentShape(Rectangle())
+                            .hqMacRowHover()   // [Mac AAA 2026-11-16]
                         }
-                        .contentShape(Rectangle())
-                        .hqMacRowHover()   // [Mac AAA 2026-11-16]
                     }
+                    .hqMacFormRowHeight()
                     .id(result.id)
                     .listRowBackground(result.id == markedID ? selectionColor : nil)
                     .accessibilityAddTraits(result.id == markedID ? .isSelected : [])
@@ -1172,8 +1197,10 @@ struct SettingsRootView: View {
                         .accessibilityIdentifier("settings.device-access")
                     }
                     // [proactivity-beta] Opt-in Beta proactivity add-on (off by default).
+                    // [proactivity-080] Its value is the last status seen: "On · Next 8:00 AM", "Paused", "Off" (blank before any).
                     if model.configStore != nil {
-                        NavRow(title: ProactivityBetaPage.title, systemImage: ProactivityBeta.symbol, value: "Beta") {
+                        NavRow(title: ProactivityBetaPage.title, systemImage: ProactivityBeta.symbol,
+                               value: ProactivityRowCache.shared.value(services: model.services)) {
                             router.push(ProactivityBetaPage.make(router: router))
                         }
                         .accessibilityIdentifier("settings.proactivity-beta")
@@ -1183,8 +1210,9 @@ struct SettingsRootView: View {
                 Section {
                     if model.configStore != nil {
                         Toggle(isOn: Binding(get: { model.resumeLastSession }, set: { model.setResumeLastSession($0) })) {
-                            SettingsRowLabel(title: "Reopen Last Chat on Launch", systemImage: "arrow.counterclockwise", subtitle: ChatRowNotes.resumeLastChat)
+                            SettingsRowLabel(title: "Reopen Last Chat on Launch", systemImage: "arrow.counterclockwise")
                         }
+                        .help(ChatRowNotes.resumeLastChat)
                         .accessibilityIdentifier("settings.resume-last-chat")
                         .revealRow(ChatSettingsRows.resumeLastChat, model.revealed)
                     }
@@ -1218,7 +1246,7 @@ struct SettingsRootView: View {
                 } header: { HQSectionLabel { Text("App & Sharing") } } footer: {
                     #if targetEnvironment(macCatalyst)
                     HQSectionFooter {
-                        Text("To send files, links and text to a bot from other apps' Share menus, switch on Hermes HQ in System Settings › General › Login Items & Extensions › Sharing.")
+                        Text("To send files, links and text to a bot from other apps' Share menus, switch on HQ in System Settings › General › Login Items & Extensions › Sharing.")
                     }
                     #endif
                 }
@@ -1252,8 +1280,10 @@ struct SettingsRootView: View {
                         .accessibilityIdentifier("settings.device-access")
                     }
                     // [proactivity-beta] Opt-in Beta proactivity add-on (off by default).
+                    // [proactivity-080] Its value is the last status seen: "On · Next 8:00 AM", "Paused", "Off" (blank before any).
                     if model.configStore != nil {
-                        NavRow(title: ProactivityBetaPage.title, systemImage: ProactivityBeta.symbol, value: "Beta") {
+                        NavRow(title: ProactivityBetaPage.title, systemImage: ProactivityBeta.symbol,
+                               value: ProactivityRowCache.shared.value(services: model.services)) {
                             router.push(ProactivityBetaPage.make(router: router))
                         }
                         .accessibilityIdentifier("settings.proactivity-beta")
@@ -1477,6 +1507,8 @@ struct SettingsRootView: View {
                 // UX study #67: Safety keeps the shield; Keys already has "key".
                 NavRow(title: "Passwords", systemImage: "person.badge.key") { SettingsNavigator.openRoot("vault", router: router) }
                     .accessibilityIdentifier("settings.vault")
+                NavRow(title: "Shopping & Payments", systemImage: "bag") { SettingsNavigator.openRoot("shopping", router: router) }
+                    .accessibilityIdentifier("settings.shopping")
                 NavRow(title: "Providers", systemImage: "bolt") { SettingsNavigator.openRoot("providers", router: router) }
                     .accessibilityIdentifier("settings.providers")
                 NavRow(title: "Keys", systemImage: "key") { SettingsNavigator.openRoot("keys", router: router) }
@@ -1775,7 +1807,7 @@ struct SettingsCategoryColumn: View {
                         .foregroundStyle(Color.hqTintText)
                         .frame(width: dp(30))
                     Text(category.title(isOpenClaw: model.isOpenClaw))
-                        .font(Font.hq(.body).weight(on && !DeviceWord.isMac ? .semibold : .regular))
+                        .font(Font.hq(.body, weight: on && !DeviceWord.isMac ? .semibold : .regular))
                         .foregroundStyle(Color.hqLabel)
                         .lineLimit(1)
                     Spacer(minLength: 0)
@@ -1837,7 +1869,7 @@ struct GatewayCardView: View {
             }
             if !DeviceWord.isMac {   // [mac] Stress test 2026-10-28 #51: More and Settings are source lists on the Mac
                 Image(systemName: "chevron.right")
-                    .font(Font.hq(.footnote).weight(.semibold))
+                    .font(Font.hq(.footnote, weight: .semibold))
                     .foregroundStyle(Color.hqLabel3)
             }
         }
@@ -1871,13 +1903,13 @@ struct GatewayCardView: View {
                 // [mac] Stress test 2026-10-28 (leftover): in a 320 pt list "127.0.0.1:9871" broke after its colon;
                 // an address (one word) keeps one line and gives up its middle.
                 Text(model.gatewayName)
-                    .font(Font.hq(.title3).weight(.semibold))
+                    .font(Font.hq(.title3, weight: .semibold))
                     .foregroundStyle(Color.hqLabel)
                     .lineLimit(1)
                     .truncationMode(.middle)
             } else {
                 Text(model.gatewayNameForWrapping)
-                    .font(Font.hq(.title3).weight(.semibold))
+                    .font(Font.hq(.title3, weight: .semibold))
                     .foregroundStyle(Color.hqLabel)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1898,7 +1930,7 @@ struct GatewayCardView: View {
                 // indented under "Connected", and read as an accident. The state has its own line; the facts sit
                 // under it, smaller and quieter, from the column's left edge.
                 Text(model.stateWords)
-                    .font(Font.hq(.subheadline).weight(.medium))
+                    .font(Font.hq(.subheadline, weight: .medium))
                     .foregroundStyle(Color.hqLabel2)
             }
             // [gateway-card] Owner 2026-11-10 (design pick 19): when the state and the facts fit one line they share
@@ -1925,7 +1957,7 @@ struct GatewayCardView: View {
                     HStack(alignment: .firstTextBaseline, spacing: dp(6)) {
                         Circle().fill(model.dotColor).frame(width: dp(7), height: dp(7))
                             .alignmentGuide(.firstTextBaseline) { $0.height / 2 + lift - 0.5 }
-                        Text("\(Text(model.stateWords).fontWeight(.medium).foregroundStyle(Color.hqLabel2))\(Text(facts).foregroundStyle(Color(uiColor: HQPalette.cardNote)))")
+                        Text("\(Text(model.stateWords).hqWeight(.medium, in: .caption).foregroundStyle(Color.hqLabel2))\(Text(facts).foregroundStyle(Color(uiColor: HQPalette.cardNote)))")
                             .font(Font.hq(.caption))
                             .lineLimit(1)
                             .fixedSize()
@@ -1964,16 +1996,28 @@ struct NavRow: View {
     var body: some View {
         Button(action: action) {
             let stacked = typeSize >= .xxxLarge && value != nil
-            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: dp(4))) : AnyLayout(HStackLayout(spacing: dp(12)))
+            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: dp(4))) : AnyLayout(HStackLayout(spacing: 0))
+            // Uniform 1-line NavRow across all themes: title keeps its single line and value truncates cleanly.
             layout {
-                if let systemImage {
-                    SettingsRowLabel(title: title, systemImage: systemImage)
-                } else {
-                    Text(title).foregroundStyle(Color.hqLabel)
+                Group {
+                    if let systemImage {
+                        SettingsRowLabel(title: title, systemImage: systemImage)
+                    } else {
+                        Text(title).foregroundStyle(Color.hqLabel)
+                    }
                 }
-                if !stacked { Spacer(minLength: 16) }
+                .lineLimit(stacked ? nil : 1)
+                .layoutPriority(1)
+                if !stacked { Spacer(minLength: 12) }
                 HStack(spacing: dp(4)) {
-                    if let value { Text(value).foregroundStyle(valueIsIssue ? Color.hqRed : Color.hqLabel2).multilineTextAlignment(.trailing) }
+                    if let value {
+                        Text(value)
+                            .foregroundStyle(valueIsIssue ? Color.hqRed : Color.hqLabel2)
+                            .lineLimit(stacked ? nil : 1)
+                            .truncationMode(.tail)
+                            .minimumScaleFactor(ThemeTable.portalDesktop && !stacked ? 0.85 : 1)
+                            .multilineTextAlignment(stacked ? .leading : .trailing)
+                    }
                     // [mac] Stress test 2026-10-28 #51: no chevron on the Mac, on the root's source list and every page alike.
                     SettingsChevron()
                 }
@@ -2003,7 +2047,7 @@ struct SettingsMenuRowFace<RowLabel: View>: View {
             if !stacked { Spacer(minLength: 16) }
             HStack(spacing: dp(4)) {
                 Text(value)
-                Image(systemName: "chevron.up.chevron.down").font(Font.hq(.footnote).weight(.semibold))
+                Image(systemName: "chevron.up.chevron.down").font(Font.hq(.footnote, weight: .semibold))
             }
             .foregroundStyle(Color.hqLabel2)
         }
@@ -2045,7 +2089,7 @@ struct SettingsRowLabel: View {
         if let subtitle {
             VStack(alignment: .leading, spacing: dp(2)) {
                 Text(title).foregroundStyle(Color.hqLabel)
-                Text(subtitle).font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
+                Text(subtitle).font(Font.hqDetail).foregroundStyle(Color.hqDetail)
                     .fixedSize(horizontal: false, vertical: true)
             }
         } else {
@@ -2218,6 +2262,8 @@ extension SettingsRowLabel {
         "cpu": ("cpu.fill", Tile.teal),
         "rectangle.3.group": ("rectangle.3.group.fill", Tile.indigo),
         "bubble.left.and.text.bubble.right": ("bubble.left.and.text.bubble.right.fill", Tile.green),
+        "questionmark.bubble": ("questionmark.bubble.fill", Tile.indigo),
+        "minus.circle": ("minus.circle.fill", Tile.grey),
         "bubble.left": ("bubble.left.fill", Tile.green),
         "photo": ("photo.fill", Tile.sky),
         "terminal": ("terminal.fill", Tile.graphite),

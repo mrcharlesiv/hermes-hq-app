@@ -37,28 +37,59 @@ nonisolated enum SidebarLayout {
 
     // MARK: Stored
 
-    /// The entries the sidebar shows, in order.
+    static let accountPrefix = key + "."
+    static func key(for accountId: String) -> String { accountPrefix + accountId }
+
+    private static func storageKey(for accountId: String?) -> String {
+        accountId.flatMap { $0.isEmpty ? nil : key(for: $0) } ?? key
+    }
+
     static var entries: [SidebarEntry] {
-        get { entries(in: .standard) }
-        set { if set(newValue, in: .standard) { NotificationCenter.default.post(name: TabOrder.didChange, object: nil) } }
+        get { entries(for: nil) }
+        set { setEntries(newValue, for: nil) }
     }
 
     static func entries(in defaults: UserDefaults) -> [SidebarEntry] {
-        entries(tabs: TabOrder.tabs(in: defaults), anchors: anchors(in: defaults) ?? [])
+        entries(for: nil, in: defaults)
     }
 
-    /// Stores the places' order in `TabOrder` and the separators beside it; answers whether anything changed.
+    static func entries(for accountId: String?, in defaults: UserDefaults = .standard) -> [SidebarEntry] {
+        entries(tabs: TabOrder.tabs(for: accountId, in: defaults), anchors: anchors(for: accountId, in: defaults) ?? [])
+    }
+
+    static func setEntries(_ entries: [SidebarEntry], for accountId: String?) {
+        if set(entries, for: accountId, in: .standard) {
+            NotificationCenter.default.post(name: TabOrder.didChange, object: accountId)
+        }
+    }
+
     @discardableResult
     static func set(_ entries: [SidebarEntry], in defaults: UserDefaults) -> Bool {
-        let before = self.entries(in: defaults)
-        let (tabs, anchors) = split(entries)
-        TabOrder.set(tabs, in: defaults)
-        defaults.set(anchors, forKey: key)
-        return self.entries(in: defaults) != before
+        set(entries, for: nil, in: defaults)
     }
 
-    static func anchors(in defaults: UserDefaults) -> [String]? {
-        defaults.array(forKey: key).map { $0.compactMap { $0 as? String } }
+    /// Write even an empty array: an account with no separators must not inherit the global fallback again.
+    @discardableResult
+    static func set(_ entries: [SidebarEntry], for accountId: String?, in defaults: UserDefaults = .standard) -> Bool {
+        let before = self.entries(for: accountId, in: defaults)
+        let (tabs, anchors) = split(entries)
+        TabOrder.set(tabs, for: accountId, in: defaults)
+        defaults.set(anchors, forKey: storageKey(for: accountId))
+        return self.entries(for: accountId, in: defaults) != before
+    }
+
+    static func anchors(in defaults: UserDefaults) -> [String]? { anchors(for: nil, in: defaults) }
+
+    static func anchors(for accountId: String?, in defaults: UserDefaults = .standard) -> [String]? {
+        let stored = defaults.array(forKey: storageKey(for: accountId)) ?? defaults.array(forKey: key)
+        return stored.map { $0.compactMap { $0 as? String } }
+    }
+
+    static func resetAll(in defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: key)
+        for existing in defaults.dictionaryRepresentation().keys where existing.hasPrefix(accountPrefix) {
+            defaults.removeObject(forKey: existing)
+        }
     }
 
     // MARK: Building and splitting
@@ -166,11 +197,11 @@ nonisolated enum SidebarLayout {
     }
 
     /// Carries the old divider over once (the key absent): after it, separators are only what the user adds.
-    static func migrateIfNeeded(in defaults: UserDefaults, botsHaveRow: Bool) {
-        guard anchors(in: defaults) == nil else { return }
-        let (tabs, anchors) = migrated(tabs: TabOrder.tabs(in: defaults), botsHaveRow: botsHaveRow)
-        TabOrder.set(tabs, in: defaults)
-        defaults.set(anchors, forKey: key)
+    static func migrateIfNeeded(for accountId: String? = nil, in defaults: UserDefaults, botsHaveRow: Bool) {
+        guard anchors(for: accountId, in: defaults) == nil else { return }
+        let (tabs, anchors) = migrated(tabs: TabOrder.tabs(for: accountId, in: defaults), botsHaveRow: botsHaveRow)
+        TabOrder.set(tabs, for: accountId, in: defaults)
+        defaults.set(anchors, forKey: storageKey(for: accountId))
     }
 }
 

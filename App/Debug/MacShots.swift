@@ -2103,16 +2103,18 @@ enum MacShots {
         // would hide every change made here). What was stored goes back at the end: the Debug app shares its container.
         // `-HQDebugSidebarKeep YES` leaves the rows and a tenth row on show for the next launch, which
         // `-HQDebugSidebarLaunch YES` photographs (the place restored) before it puts the default rows back.
+        let accountId = tabs.services.account?.id
+        let orderKey = accountId.map(TabOrder.key(for:)) ?? TabOrder.key
         let keep = UserDefaults.standard.bool(forKey: "HQDebugSidebarKeep")
         let launchCheck = UserDefaults.standard.bool(forKey: "HQDebugSidebarLaunch")
-        let stored = launchCheck ? nil : UserDefaults.standard.object(forKey: TabOrder.key)
+        let stored = launchCheck ? nil : UserDefaults.standard.object(forKey: orderKey)
         defer {
             if keep {
-            } else if let stored { UserDefaults.standard.set(stored, forKey: TabOrder.key) } else { UserDefaults.standard.removeObject(forKey: TabOrder.key) }
+            } else if let stored { UserDefaults.standard.set(stored, forKey: orderKey) } else { UserDefaults.standard.removeObject(forKey: orderKey) }
         }
-        log += "stored before: \(UserDefaults.standard.object(forKey: TabOrder.key).map { "\($0)" } ?? "nothing (default)")\n"
+        log += "stored before: \(UserDefaults.standard.object(forKey: orderKey).map { "\($0)" } ?? "nothing (default)")\n"
         if let keys = UserDefaults.standard.string(forKey: "HQDebugSidebarTabs") {
-            TabOrder.tabs = keys.split(separator: ",").compactMap { TabChoice(key: String($0)) }
+            TabOrder.setTabs(keys.split(separator: ",").compactMap { TabChoice(key: String($0)) }, for: accountId)
             try? await Task.sleep(for: .seconds(1.2))
         }
         func state(_ label: String) -> String {
@@ -2429,7 +2431,7 @@ enum MacShots {
                 continue
             }
             try? await Task.sleep(for: .seconds(1))
-            page.debugTerminal.insertText("clear; printf '\\e[1mHermes HQ\\e[0m  \\e[31mred \\e[32mgreen \\e[33myellow \\e[34mblue\\e[0m\\n'; ls -G; echo $SHELL\n")
+            page.debugTerminal.insertText("clear; printf '\\e[1mHQ\\e[0m  \\e[31mred \\e[32mgreen \\e[33myellow \\e[34mblue\\e[0m\\n'; ls -G; echo $SHELL\n")
             try? await Task.sleep(for: .seconds(2))
             log += "\(look): live, first responder \(responder()), font \(page.debugTerminal.font.pointSize), size \(page.debugTerminal.terminalDimensions)\n"
             shoot(window, to: folder.appending(path: "\(name)-\(step)-\(look).png"))

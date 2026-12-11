@@ -5,6 +5,29 @@
 import SwiftUI
 import UIKit
 
+/// [portal] True on a list cell while it is the chosen row, so its SwiftUI content can draw the chosen state (the
+/// cell's own state never reaches a hosting configuration).
+nonisolated struct RowSelectedTrait: UITraitDefinition {
+    static let defaultValue = false
+    static let name = "HQRowSelected"
+}
+
+struct RowSelectedEnvironmentKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension RowSelectedEnvironmentKey: UITraitBridgedEnvironmentKey {
+    static func read(from traitCollection: UITraitCollection) -> Bool { traitCollection[RowSelectedTrait.self] }
+    static func write(to mutableTraits: inout UIMutableTraits, value: Bool) { mutableTraits[RowSelectedTrait.self] = value }
+}
+
+extension EnvironmentValues {
+    var hqRowSelected: Bool {
+        get { self[RowSelectedEnvironmentKey.self] }
+        set { self[RowSelectedEnvironmentKey.self] = newValue }
+    }
+}
+
 struct SessionRowView: View {
     /// [type] A row's second line (bot name · preview or status). The Mac's was the footnote (12 pt), two sizes under the
     /// 14 pt title and small to read (owner: nothing tiny); now the subheadline, 13 pt, one step under it, as the iPhone's.
@@ -86,6 +109,23 @@ struct SessionRowView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var colorScheme
     private var large: Bool { typeSize.isAccessibilitySize }
+    /// [portal] The row is the list's chosen one (`RowSelectedTrait`, set by the cell): the desktop's session row is
+    /// ink 60 % (64 % in light) at rest and full, at weight 600, when it is the open one (`PortalChrome.sessionInk`).
+    @Environment(\.hqRowSelected) private var rowSelected
+    @Environment(\.colorSchemeContrast) private var rowContrast
+    /// The Mac's list in Portal draws its rows in the desktop's inks. The row keeps its face and its second line:
+    /// they carry the chat's bot, its preview and its state, which the desktop's one-line row does not show.
+    private var portalRow: Bool { DeviceWord.isMac && ThemeTable.portalDesktop }
+    /// A chat with news (unread, waiting on you) keeps the full ink at rest: that is news, not the selection.
+    private var rowNews: Bool { session.unread || session.status == .needsInput }
+    private var isHighContrast: Bool { rowContrast == .increased || Theme.shared.state.contrastApplies }
+    private func portalInk(active: Bool) -> Color {
+        Color.hqLabel.opacity(PortalChrome.sessionInk(active: active, dark: colorScheme == .dark, contrast: isHighContrast))
+    }
+    private var portalDetailInk: Color {
+        Color.hqLabel.opacity(PortalChrome.sessionDetailInk(dark: colorScheme == .dark, contrast: isHighContrast))
+    }
+    private var titleInk: Color { portalRow ? portalInk(active: rowSelected || rowNews) : Color.hqLabel }
     /// [desktoplook2] The desktop's session row, unified with the Bots row: 32 pt face, 14 pt semibold title, one line
     /// of 12.5 pt preview, 60 pt tall (phone-ui-desktop.css:205-213, 272-276).
     private var desk: Bool { Theme.isDesktop && !large }
@@ -161,6 +201,14 @@ struct SessionRowView: View {
         DeviceWord.isMac && !Density.compact ? HQFont.scaled(mac) : Density.ios(standard, compact)
     }
 
+    /// [openclaw-chats] Where a Recent row's title starts from the list's edge: `freshBody`'s lead, its 12 pt rail and
+    /// 2 pt after it, then the face and 10 pt (Bot Faces on). The job runs' line under the list lines its words up here.
+    static var freshTitleLead: CGFloat {
+        let face: CGFloat = Theme.isDesktop ? HQFont.scaled(DesktopRows.roomy ? 24 : 20) : Density.ios(26, 20)
+        let lead = ProjectCard.soft ? ProjectCard.gutter : dp(4)
+        return lead + dp(12) + dp(2) + (ProjectCard.facesOff ? 0 : face + dp(10))
+    }
+
     @ViewBuilder private var rowBody: some View {
         if let card { cardBody(card) } else if let fresh { freshBody(fresh) } else if compact && !large { compactBody } else { fullBody }
     }
@@ -202,8 +250,8 @@ struct SessionRowView: View {
                                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
                         }
                         Text(displayTitle)
-                            .font(desk ? Font.hq(DesktopRows.titleStyle).weight(session.unread ? .semibold : .regular) : titleFont)
-                            .foregroundStyle(Color.hqLabel)
+                            .font(desk ? Font.hq(DesktopRows.titleStyle, weight: session.unread ? .semibold : .regular) : titleFont)
+                            .foregroundStyle(titleInk)
                             .lineLimit(large ? 3 : 1)
                         if let color = session.color {
                             Circle().fill(Color(uiColor: SessionsOrganizer.uiColor(color)))
@@ -297,9 +345,9 @@ struct SessionRowView: View {
                                 .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
                         }
                         Text(displayTitle)
-                            .font(grokNested ? Font.hq(.subheadline).weight(emphasized ? .semibold : .medium)
-                                  : nested && !large ? Font.hq(.subheadline).weight(emphasized ? .semibold : .regular)
-                                  : desk ? Font.hq(DesktopRows.titleStyle).weight(emphasized ? .semibold : .regular) : titleFont)
+                            .font(grokNested ? Font.hq(.subheadline, weight: emphasized ? .semibold : .medium)
+                                  : nested && !large ? Font.hq(.subheadline, weight: emphasized ? .semibold : .regular)
+                                  : desk ? Font.hq(DesktopRows.titleStyle, weight: emphasized ? .semibold : .regular) : titleFont)
                             .foregroundStyle(Color.hqLabel)
                             .lineLimit(large ? 3 : 1)
                             .layoutPriority(1)
@@ -318,10 +366,10 @@ struct SessionRowView: View {
                 } else if let status {
                     Group {
                         if metaOnLine2, let contextMeta {
-                            Text("\(Text(status.words).fontWeight(isNeedsInput ? .medium : .regular).foregroundStyle(status.color))\(Text(" · \(contextMeta)").foregroundStyle(Color.hqLabel3))")
+                            Text("\(Text(status.words).hqWeight(isNeedsInput ? .medium : .regular, in: desk ? DesktopRows.previewStyle : .footnote).foregroundStyle(status.color))\(Text(" · \(contextMeta)").foregroundStyle(Color.hqLabel3))")
                         } else {
                             Text(status.words)
-                                .fontWeight(isNeedsInput ? .medium : .regular)
+                                .hqWeight(isNeedsInput ? .medium : .regular)
                                 .foregroundStyle(status.color)
                         }
                     }
@@ -331,7 +379,7 @@ struct SessionRowView: View {
                     .padding(.bottom, dp(1))
                 } else if fresh == .recent, let codingMeta = openClawCodingLine {
                     Text(codingMeta)
-                        .font(Font.hq(.caption).monospaced())
+                        .font(Font.hqMono(.caption))
                         .foregroundStyle(Color.hqLabel3)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -343,6 +391,13 @@ struct SessionRowView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .padding(.bottom, dp(1))
+                } else if fresh == .recent, session.openClawZone == "messages", let origin, ChatSource.isMessaging(origin) {
+                    // [openclaw-from] A channel chat says where it lives, as the mockup's Messages rows do.
+                    Text("via \(ChatSource.label(origin))")
+                        .font(Font.hq(desk ? DesktopRows.previewStyle : SessionRowView.secondStyle))
+                        .foregroundStyle(Color.hqLabel2)
+                        .lineLimit(1)
+                        .padding(.bottom, dp(2))
                 } else if fresh == .recent, let fromLine = openClawFromText(resultOrPreview) {
                     fromLine
                         .font(Font.hq(desk ? DesktopRows.previewStyle : SessionRowView.secondStyle))
@@ -364,6 +419,22 @@ struct SessionRowView: View {
                         .font(Font.hq(.footnote))
                         .foregroundStyle(Color.hqLabel3)
                         .lineLimit(1)
+                }
+                if DeviceWord.isMac, session.openClawHelpers > 0 {
+                    HStack(spacing: dp(4)) {
+                        Image(systemName: "arrow.turn.down.right")
+                            .font(Font.hqSystem(size: HQFont.scaled(10), weight: .semibold))
+                            .foregroundStyle(Color.hqLabel3)
+                        ProgressView()
+                            .controlSize(.mini)
+                            .scaleEffect(0.75)
+                            .frame(width: dp(10), height: dp(10))
+                        Text(session.openClawHelpers == 1 ? "1 helper working" : "\(session.openClawHelpers) helpers working")
+                            .font(Font.hq(.caption, weight: .medium))
+                            .foregroundStyle(Color.hqTintText)
+                            .lineLimit(1)
+                    }
+                    .padding(.top, dp(2))
                 }
             }
         }
@@ -499,7 +570,7 @@ struct SessionRowView: View {
                     #endif
                 }
                 Text(displayLine)
-                    .font(Font.hq(.footnote).weight(needsInput ? .medium : .regular))
+                    .font(Font.hq(.footnote, weight: needsInput ? .medium : .regular))
                     .foregroundStyle(needsInput ? Color.hqOrange : codingWorking ? Color.hqTintText : quietInk)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -581,8 +652,8 @@ struct SessionRowView: View {
                         .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
                 }
                 Text(displayTitle)
-                    .font(desk ? Font.hq(DesktopRows.titleStyle).weight(.semibold) : titleFont)
-                    .foregroundStyle(Color.hqLabel)
+                    .font(desk ? deskTitleFont : titleFont)
+                    .foregroundStyle(titleInk)
                     .lineLimit(1)
                 if let color = session.color {
                     Circle().fill(Color(uiColor: SessionsOrganizer.uiColor(color)))
@@ -609,8 +680,8 @@ struct SessionRowView: View {
                                     .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
                             }
                             Text(displayTitle)
-                                .font(desk ? Font.hq(DesktopRows.titleStyle).weight(.semibold) : titleFont)
-                                .foregroundStyle(Color.hqLabel)
+                                .font(desk ? deskTitleFont : titleFont)
+                                .foregroundStyle(titleInk)
                                 .lineLimit(large ? 3 : titleLines)
                             if let color = session.color {
                                 // More › Color: a tag after the title (the web's `.ui-ls-color`).
@@ -697,7 +768,7 @@ struct SessionRowView: View {
                         .foregroundStyle(Color.hqGreen)
                     if let number = tags.shown.first?.number ?? pr.number {
                         Text(verbatim: "#\(number)")
-                            .font(Font.hq(.footnote).weight(.medium)).monospacedDigit()
+                            .font(Font.hq(.footnote, weight: .medium)).monospacedDigit()
                             .foregroundStyle(Color.hqLabel2)
                     }
                 } else if failing {
@@ -707,14 +778,14 @@ struct SessionRowView: View {
                         .foregroundStyle(Color.hqRed)
                     let label = (tags.shown.first?.number ?? pr.number).map { "#\($0) · \(failedCount) failed" } ?? "\(failedCount) failed"
                     Text(verbatim: label)
-                        .font(Font.hq(.footnote).weight(.medium)).monospacedDigit()
+                        .font(Font.hq(.footnote, weight: .medium)).monospacedDigit()
                         .foregroundStyle(Color.hqLabel2)
                 } else if let tag = tags.shown.first {
                     SessionPRPill(tag: tag)
                 }
                 if tags.more > 0 {
                     Text(verbatim: "+\(tags.more)")
-                        .font(Font.hq(.caption2).weight(.semibold)).monospacedDigit()
+                        .font(Font.hq(.caption2, weight: .semibold)).monospacedDigit()
                         .foregroundStyle(Color.hqLabel3)
                 }
             }
@@ -797,17 +868,30 @@ struct SessionRowView: View {
             .padding(.top, large ? dp(2) : 0)
     }
 
+    /// The title in the Desktop Look. [mac-polish-1209] Mac: regular at rest, medium only when unread, waiting for input
+    /// or the main chat (as `titleFont`), so the list isn't all bold and read and unread rows differ; the iPhone keeps semibold.
+    private var deskTitleFont: Font {
+        let style = DesktopRows.titleStyle
+        guard DeviceWord.isMac else { return Font.hq(style, weight: .semibold) }
+        if portalRow, rowSelected { return Font.hq(style, weight: .semibold) }   // [portal] the open row is 600
+        if codingProject {
+            let bucket = CodingPipeline.bucket(for: session)
+            return (session.unread || session.status == .needsInput || bucket == .ready || bucket == .needsYou) ? Font.hq(style, weight: .medium) : Font.hq(style)
+        }
+        return (session.isMainChat || session.unread || session.status == .needsInput) ? Font.hq(style, weight: .medium) : Font.hq(style)
+    }
+
     /// The title in the iOS look. [mac] Stress test 2026-10-28 #68: the scaled body, as the Bots row's name (the plain
     /// `.body` carries no UI Scale on the Mac, so names drew smaller than Bots'); bold only while unread, as before.
     private var titleFont: Font {
         // [density] Through the font factory on the iPhone too (it was the system body there), so UI Scale reaches it.
         // [type] Mac: callout, the row title of every Mac list (Jobs, Tasks, Artifacts, Files; the Desktop Look's own).
-        let body: Font = Font.hq(Density.compact || DeviceWord.isMac ? .callout : .body)
+        let style: Font.TextStyle = Density.compact || DeviceWord.isMac ? .callout : .body
         if codingProject {
             let bucket = CodingPipeline.bucket(for: session)
-            return (session.unread || session.status == .needsInput || bucket == .ready || bucket == .needsYou) ? body.weight(.medium) : body
+            return (session.unread || session.status == .needsInput || bucket == .ready || bucket == .needsYou) ? Font.hq(style, weight: .medium) : Font.hq(style)
         }
-        return (session.isMainChat || session.unread || session.status == .needsInput) ? body.weight(.medium) : body
+        return (session.isMainChat || session.unread || session.status == .needsInput) ? Font.hq(style, weight: .medium) : Font.hq(style)
     }
 
     private func trailingWords(_ words: String) -> some View {
@@ -817,7 +901,8 @@ struct SessionRowView: View {
             // detail (at the subheadline it stood nearly as large as the title beside it).
             .font(Font.hq(DeviceWord.isMac ? .footnote : desk ? .caption2 : card != nil || fresh != nil ? .footnote : .subheadline))   // [type] Mac: Jobs', Tasks' and Artifacts' time
             .monospacedDigit()
-            .foregroundStyle(DeviceWord.isMac ? Color.hqLabel3 : Color.hqLabel2)
+            // [portal] The timestamp matches the row's quiet detail ink so the title always leads.
+            .foregroundStyle(portalRow ? portalDetailInk : DeviceWord.isMac ? Color.hqLabel3 : Color.hqLabel2)
             .lineLimit(large ? 3 : 1)                 // under the second line at the largest sizes: it wraps, never "$…"
             .truncationMode(.tail)
     }
@@ -825,26 +910,32 @@ struct SessionRowView: View {
     private var secondLine: some View {
         // [type] One grey for the second line (owner 2026-12-07, lessons from Grok Bot): the bot's name in the line's own
         // grey, a weight up so it is still found at a glance; in white it stood as loud as the title above it.
-        let owner = Text(ownerName).fontWeight(.medium).foregroundStyle(Color.hqLabel2)
+        // [portal] In Portal's Mac list, keep the second line at regular weight and quiet detail ink so the bot name
+        // never visually outweighs the session title above it.
+        let lineStyle = desk ? DesktopRows.previewStyle : SessionRowView.secondStyle
+        let detailColor = portalRow ? portalDetailInk : Color.hqLabel2
+        let owner = portalRow
+            ? Text(ownerName).foregroundStyle(detailColor)
+            : Text(ownerName).hqWeight(.medium, in: lineStyle).foregroundStyle(Color.hqLabel2)
         let rest: Text
         if let snippet = session.searchSnippet, !snippet.isEmpty {
             // Search: why the chat matched, the match in bold.
             rest = SessionSearch.parts(snippet).reduce(Text("")) { line, part in
-                Text("\(line)\(Text(part.text).foregroundStyle(part.match ? Color.hqLabel : Color.hqLabel2).fontWeight(part.match ? .semibold : .regular))")
+                Text("\(line)\(Text(part.text).foregroundStyle(part.match ? Color.hqLabel : detailColor).hqWeight(part.match ? .semibold : .regular, in: lineStyle))")
             }
         } else if session.status == .needsInput {
             // [sessions-m9] The web's order: a live status, the pending line, then the detail (3x-sessions §9.2, §9.4).
             rest = Text("Needs Your Input").foregroundStyle(Color.hqOrange)
         } else if session.isRunning || session.status == .working {
             // [toolnow] The step it is on ("Reading package.json…"), else "Working…".
-            rest = Text(session.step.map(LiveSteps.line) ?? "Working…").foregroundStyle(workingInk)
+            rest = Text(session.step.map(LiveSteps.line) ?? "Working…").foregroundStyle(portalRow ? detailColor : workingInk)
         } else if let pending = session.pending {
-            let prefix = Text(pending.prefix).fontWeight(.semibold).foregroundStyle(pending.failed ? Color.hqRed : Color.hqLabel)
-            rest = Text("\(prefix) \(Text(pending.text).foregroundStyle(Color.hqLabel2))")
+            let prefix = Text(pending.prefix).hqWeight(.semibold, in: lineStyle).foregroundStyle(pending.failed ? Color.hqRed : Color.hqLabel)
+            rest = Text("\(prefix) \(Text(pending.text).foregroundStyle(detailColor))")
         } else if let words = SessionRowWords.detailText(session, detail: detail) {
-            rest = Text(words).foregroundStyle(Color.hqLabel2)
+            rest = Text(words).foregroundStyle(detailColor)
         } else if session.isMainChat {
-            return Text("No messages yet").foregroundStyle(Color.hqLabel3)
+            return Text("No messages yet").foregroundStyle(portalRow ? portalDetailInk : Color.hqLabel3)
                 .font(Font.hq(desk ? DesktopRows.previewStyle : SessionRowView.secondStyle))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -861,7 +952,7 @@ struct SessionRowView: View {
                 .lineLimit(desk || ((DeviceWord.isMac || stepLine || shortPreview) && !large) ? 1 : large ? 4 : 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        return Text("\(owner)\(Text(" · ").foregroundStyle(Color.hqLabel2))\(rest)")
+        return Text("\(owner)\(Text(" · ").foregroundStyle(detailColor))\(rest)")
             .font(Font.hq(desk ? DesktopRows.previewStyle : SessionRowView.secondStyle))
             .lineLimit(desk || ((DeviceWord.isMac || stepLine || shortPreview) && !large) ? 1 : large ? 4 : 2)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -998,15 +1089,17 @@ struct SessionProjectSummary {
     var look = ProjectLook()
     /// Project key used for deterministic subtle default folder tints shared with `ProjectPageHeader`.
     var key: String = ""
+    /// [openclaw-chats] One of an OpenClaw gateway's own groups ("Your groups"), not a project: the bare count beside
+    /// its name ("Add-on 6"), and in the Native look a folder tile with no outline.
+    var ownGroup = false
     /// Strict triage counts for Option 2A compact project rows.
     var needs = 0
     var busy = 0
     var ready = 0
-    /// Live digest line for Option 2A (tapping jumps straight into that top active chat).
+    /// Live digest line for Option 2A.
     var digestSubtitle: String? = nil
     var digestBotName: String? = nil
     var digestState: SessionProjectState = .quiet
-    var onOpenDigest: (() -> Void)? = nil
     var onQuickNewChat: (() -> Void)? = nil
     var onPickBotNewChat: (() -> Void)? = nil
 
@@ -1064,6 +1157,13 @@ struct SessionDateHeaderView: View {
     var onFoldCaption: (() -> Void)? = nil
     /// The "See All N" action on the projects caption.
     var seeAll: SessionSeeAll? = nil
+    /// [openclaw-chats] What the caption stands over: the projects, or an OpenClaw gateway's own groups ("Your groups":
+    /// its count and fold arrow beside the name in both looks, and Edit opens the Session Groups sheet).
+    var captionKind: CaptionKind = .projects
+    enum CaptionKind { case projects, groups }
+    /// [openclaw-chats] A quiet one-line fold (the job runs: a clock, "3 automation sessions", the newest run's time)
+    /// in place of a caption.
+    var quiet: SessionQuietLine? = nil
     /// [project-unfold] Which of the header this view draws. Under "Projects" the list draws the caption apart
     /// (SessionHeaderCell) and this view only keeps its place, so the row can move down the header while it stays.
     var part: Part = .whole
@@ -1128,6 +1228,8 @@ struct SessionDateHeaderView: View {
                 ProjectCardHeader(title: title, summary: summary, favorite: order?.favorite == true, folds: fold != nil,
                                   opensPage: fold?.opensPage == true, dropTarget: dropTarget, motion: motion, menuSpot: hasMenu,
                                   over: overRow)
+            } else if let quiet {
+                quietRow(quiet)
             } else {
                 captionRow
             }
@@ -1183,7 +1285,7 @@ struct SessionDateHeaderView: View {
                     if let onNewChat, showsNewChat {
                         Button(action: onNewChat) {
                             Image(systemName: "plus")
-                                .font(Font.hq(.subheadline).weight(.semibold))
+                                .font(Font.hq(.subheadline, weight: .semibold))
                                 .foregroundStyle(Color.hqLabel2)
                                 .frame(width: dp(44), height: Self.captionHeight)
                                 // The touch reaches up into the break above the caption, as the caption's does.
@@ -1212,8 +1314,52 @@ struct SessionDateHeaderView: View {
             // closed projects, rows on the page, stand as close as Pinned's.
             // [soft-cards] On a card a group's name starts where the rows' column does, as "Projects" does.
             .padding(.leading, summary == nil ? Self.captionLead : 0)
-            .padding(.trailing, summary == nil ? ProjectCard.gutter - 4 : 0)
-            .padding(.top, topGap)
+            .padding(.trailing, summary == nil ? (quiet == nil ? ProjectCard.gutter - 4 : ProjectCard.pageTrailing) : 0)
+            .padding(.top, quiet == nil ? topGap : Self.quietBreak)
+    }
+
+    /// [openclaw-chats] The room over the job runs' line: less than a caption's break, it is the list's foot.
+    static var quietBreak: CGFloat { Density.compact ? 8 : 12 }
+
+    /// [openclaw-chats] The job runs' one line: a clock on a small tile (outlined in the OpenClaw Look, a soft grey tile
+    /// in Native), its words in the second ink, the fold arrow, and the newest run's time on the far right.
+    private func quietRow(_ quiet: SessionQuietLine) -> some View {
+        let side = ProjectCard.face
+        let radius: CGFloat = desk ? dp(6) : dp(8)
+        // [openclaw-chats] Its words start where the Recent rows' titles above it do (the tile keeps the face column).
+        let gap = ProjectCard.fresh ? max(dp(4), SessionRowView.freshTitleLead - Self.captionLead - ProjectCard.column) : ProjectCard.columnGap
+        return HStack(spacing: gap) {
+            Image(systemName: quiet.symbol)
+                .font(Font.hqSystem(size: side * 0.5, weight: .medium))
+                .foregroundStyle(Color.hqLabel2)
+                .frame(width: side, height: side)
+                .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color(uiColor: ProjectCard.boxOnPage)))
+                .overlay {
+                    if Theme.isDesktop {
+                        RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.hqStroke, lineWidth: HQShape.hairline)
+                    }
+                }
+                .frame(width: ProjectCard.column, alignment: .leading)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(Font.hq(desk || DeviceWord.isMac ? .footnote : .subheadline))
+                .foregroundStyle(ink(over && fold != nil))
+                .lineLimit(1)
+                .layoutPriority(1)
+            caret(fold?.collapsed ?? true)
+            Spacer(minLength: dp(8))
+            if !quiet.time.isEmpty {
+                Text(quiet.time)
+                    .font(Font.hq(desk ? .caption2 : DeviceWord.isMac ? .caption : .footnote))
+                    .foregroundStyle(Color.hqLabel3)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+        .padding(.vertical, ProjectCard.rowPad)
+        .animation(motion, value: fold?.collapsed)   // motion-ok: nil unless a fold's unfold runs (reload skips it under Reduce Motion)
+        .geometryGroup()
     }
 
     /// [header-menus] Room kept at a caption's end for its + and ⋯ (each 44 pt; the first reaches 8 pt over the caption).
@@ -1284,7 +1430,7 @@ struct SessionDateHeaderView: View {
             // Text.font(nil) is still a font of the Text's own (the body font), so the look's branch sets none at all.
             let titleInk: Color = dropTarget ? Color.hqTint : (title == "Needs You" ? Color.hqOrange : ink(over && fold != nil))
             Group {
-                if Theme.isDesktop { Text(title) } else { Text(title).font(Font.hq(Self.captionStyle).weight(.medium)) }
+                if Theme.isDesktop { Text(title) } else { Text(title).font(Font.hq(Self.captionStyle, weight: .medium)) }
             }
             .foregroundStyle(titleInk)
             .hqDesktopLabel(color: titleInk)   // [desktoplook2] EARLIER TODAY, as the desktop's group label
@@ -1292,7 +1438,8 @@ struct SessionDateHeaderView: View {
             if let badge, badge > 0 { countBadge(badge) }   // [sessions-layout] New for You's count
             if let tally {
                 Text("\(tally)")
-                    .font(Font.hq(DeviceWord.isMac ? .footnote : .subheadline))
+                    // [openclaw-chats] Beside the OpenClaw Look's small capitals (a Hermes gateway's look keeps its size).
+                    .font(Font.hq(desk && Theme.shared.state.side == .openClaw ? .caption : DeviceWord.isMac ? .footnote : .subheadline))
                     .foregroundStyle(Color.hqHeadCount(contrast, phone: .hqLabel3))   // [Mac AAA 2026-11-16] one count ink (L17)
                     .monospacedDigit()
                     .accessibilityIdentifier("sessions.header.tally")
@@ -1323,37 +1470,41 @@ struct SessionDateHeaderView: View {
     /// [sessions-layout] A count in a tinted capsule: New for You's, a project's unread.
     private func countBadge(_ count: Int) -> some View {
         Text(BadgeMath.badge(count))
-            .font(Font.hq(.caption).weight(.semibold))
+            .font(Font.hq(.caption, weight: .semibold))
             .monospacedDigit()
-            .foregroundStyle(Color.hqOnTint)
+            .foregroundStyle(Color.hqOnTintFill)
             .padding(.horizontal, dp(8))
             .frame(minWidth: dp(20), minHeight: dp(20))
-            .background(Capsule().fill(Color.hqTint))
+            .background(Capsule().fill(Color.hqTintFill))
             .accessibilityHidden(true)
     }
 
     /// "Projects", as the other groups' captions are drawn, and Edit on the right (Reorder Projects…).
     private func sectionCaption(_ caption: String) -> some View {
         let grokCaption = !Theme.isDesktop && captionCount != nil
+        // [openclaw-chats] "Your groups 3 ⌄": the count and the fold arrow beside the name, in both looks.
+        let ownGroups = captionKind == .groups
+        let things = ownGroups ? "groups" : "projects"
         return HStack(spacing: dp(8)) {
             // [sessions-collapse] The name, its caret and the room after it close every project (as a group's caption
             // closes its group); See All and Edit keep their own taps.
             HStack(spacing: dp(6)) {
                 Group {
                     if Theme.isDesktop { Text(caption) }
-                    else { Text(caption).font(Font.hq(Self.captionStyle).weight(.medium)) }
+                    else { Text(caption).font(Font.hq(Self.captionStyle, weight: .medium)) }
                 }
                 .foregroundStyle(ink(overCaption && onFoldCaption != nil))
                 .hqDesktopLabel(color: ink(overCaption && onFoldCaption != nil))
-                if grokCaption, let captionCount, captionCount > 0 {
+                if grokCaption || ownGroups, let captionCount, captionCount > 0 {
                     Text("\(captionCount)")
-                        .font(Font.hq(.footnote))
+                        .font(Font.hq(desk ? .caption : .footnote))
                         .foregroundStyle(Color.hqLabel3)
                         .monospacedDigit()
                         .accessibilityHidden(true)
-                } else if onFoldCaption != nil {
+                }
+                if onFoldCaption != nil, ownGroups || !(grokCaption && (captionCount ?? 0) > 0) {
                     Image(systemName: "chevron.down")
-                        .font(Font.hq(.caption).weight(.semibold))
+                        .font(Font.hq(.caption, weight: .semibold))
                         .foregroundStyle(Color.hqLabel3)
                 }
                 Spacer(minLength: 8)
@@ -1365,10 +1516,10 @@ struct SessionDateHeaderView: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(caption)
             .accessibilityValue(onFoldCaption == nil ? "" : "Expanded")
-            .accessibilityHint(onFoldCaption == nil ? "" : "Hides the projects.")
+            .accessibilityHint(onFoldCaption == nil ? "" : "Hides the \(things).")
             .accessibilityAddTraits(onFoldCaption == nil ? .isHeader : [.isHeader, .isButton])
             .accessibilityAction { onFoldCaption?() }
-            .accessibilityIdentifier("sessions.projects.caption")
+            .accessibilityIdentifier("sessions.\(things).caption")
             if let seeAll { seeAllButton(seeAll) }
             if let onEditCaption {
                 Button("Edit", action: onEditCaption)
@@ -1377,8 +1528,8 @@ struct SessionDateHeaderView: View {
                     .buttonStyle(.plain)
                     .frame(minWidth: dp(44), minHeight: Self.captionHeight, alignment: .trailing)
                     .contentShape(.interaction, RaisedHitShape(above: Self.hitAbove))
-                    .accessibilityLabel("Reorder Projects")
-                    .accessibilityIdentifier("sessions.projects.edit")
+                    .accessibilityLabel(ownGroups ? "Edit Groups" : "Reorder Projects")
+                    .accessibilityIdentifier("sessions.\(things).edit")
             }
         }
         .frame(minHeight: Self.captionHeight)
@@ -1395,10 +1546,10 @@ struct SessionDateHeaderView: View {
             HStack(spacing: dp(4)) {
                 Text(seeAll.expanded ? "Show Less" : "See All \(seeAll.total)")
                 Image(systemName: seeAll.expanded ? "chevron.up" : "chevron.down")
-                    .font(DeviceWord.isMac ? MacGlyph.closeFont(weight: .semibold) : Font.hq(.caption2).weight(.semibold))
+                    .font(DeviceWord.isMac ? MacGlyph.closeFont(weight: .semibold) : Font.hq(.caption2, weight: .semibold))
                     .imageScale(DeviceWord.isMac ? .medium : .small)
             }
-            .font(Font.hq(desk ? .footnote : .subheadline).weight(.medium))
+            .font(Font.hq(desk ? .footnote : .subheadline, weight: .medium))
             .foregroundStyle(Color.hqTint)
             .monospacedDigit()
             .frame(minWidth: dp(44), minHeight: Self.captionHeight, alignment: .trailing)
@@ -1413,7 +1564,7 @@ struct SessionDateHeaderView: View {
         if order?.favorite == true {
             // [manual-order] A favorite project, kept on top: a small star after its name.
             Image(systemName: "star.fill")
-                .font(DeviceWord.isMac ? MacGlyph.closeFont(weight: .semibold) : Font.hq(.caption2).weight(.semibold))
+                .font(DeviceWord.isMac ? MacGlyph.closeFont(weight: .semibold) : Font.hq(.caption2, weight: .semibold))
                 .foregroundStyle(Color.hqLabel3)
                 .accessibilityHidden(true)
         }
@@ -1423,7 +1574,7 @@ struct SessionDateHeaderView: View {
     @ViewBuilder private func caret(_ collapsed: Bool) -> some View {
         if fold != nil {
             Image(systemName: "chevron.down")
-                .font(Font.hq(.caption).weight(.semibold))
+                .font(Font.hq(.caption, weight: .semibold))
                 .foregroundStyle(Color.hqLabel3)
                 .rotationEffect(.degrees(collapsed ? -90 : 0))
         }
@@ -1452,6 +1603,54 @@ struct SessionDateHeaderView: View {
             parts.append(SessionHeaderFold.countWords(total: badge, unread: 0))
         }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// [openclaw-chats] A quiet fold's line (the job runs): its glyph and the newest one's time.
+struct SessionQuietLine {
+    var symbol: String
+    var time: String
+}
+
+/// [openclaw-chats] "Manage sessions": the Mac list's last row on an OpenClaw gateway, the way into the sessions table
+/// (keys, kinds, status and tokens). A rule over it, the table's glyph, its name and an arrow.
+struct SessionsManageRow: View {
+    var column = ProjectCard.column
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var desk: Bool { Theme.isDesktop && !typeSize.isAccessibilitySize }
+
+    var body: some View {
+        HStack(spacing: ProjectCard.columnGap) {
+            Image(systemName: "tablecells")
+                .font(Font.hq(desk ? .caption : .footnote, weight: .medium))
+                .foregroundStyle(Color.hqLabel2)
+                .frame(width: ProjectCard.column, alignment: .leading)
+                .accessibilityHidden(true)
+            Text(SessionFilterMenuModel.manageSessionsRowTitle)
+                .font(Font.hq(.footnote))
+                .foregroundStyle(Color.hqLabel2)
+                .lineLimit(1)
+            Spacer(minLength: dp(8))
+            Image(systemName: "chevron.right")
+                .font(Font.hq(.caption2, weight: .semibold))
+                .foregroundStyle(Color.hqLabel3)
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, dp(10))
+        .padding(.leading, ProjectCard.lead)
+        .padding(.trailing, ProjectCard.pageTrailing)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Color(uiColor: HQPalette.separator)).frame(height: HQShape.hairline)
+                .padding(.horizontal, ProjectCard.gutter)
+                .accessibilityHidden(true)
+        }
+        .padding(.top, dp(8))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(SessionFilterMenuModel.manageSessionsRowTitle)
+        .accessibilityHint(SessionFilterMenuModel.manageSessionsSubtitle)
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -1601,11 +1800,11 @@ struct SessionShowMoreRow: View {
         HStack(spacing: ProjectCard.columnGap) {
             // In the title's column (20 + 40 + 12), as the desktop's ellipsis lead lines up with its rows.
             Image(systemName: more > 0 ? "ellipsis" : "chevron.up")
-                .font(Font.hq(.subheadline).weight(.semibold))
+                .font(Font.hq(.subheadline, weight: .semibold))
                 .foregroundStyle(Color.hqLabel3)
                 .frame(width: ProjectCard.column)   // [ui-sizing] the chat rows' column, Compact's too (was 40)
             Text(more > 0 ? "Show \(more) more" : "Show less")
-                .font(Font.hq(.subheadline).weight(.medium))
+                .font(Font.hq(.subheadline, weight: .medium))
                 .foregroundStyle(Color.hqTintText)
             Spacer(minLength: 0)
         }
@@ -1676,7 +1875,7 @@ struct SessionPRPill: View {
             // icon alone says the state; only a real number is written.
             if let number = tag.number {
                 Text(verbatim: "#\(number)")
-                    .font(Font.hq(.caption2).weight(.semibold)).monospacedDigit()
+                    .font(Font.hq(.caption2, weight: .semibold)).monospacedDigit()
             }
         }
         // Owner 2026-11-21: no capsule around it ("doesn't seem like it fits") — the mark and words in the state's color.

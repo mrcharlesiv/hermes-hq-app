@@ -21,6 +21,9 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
     /// (MainTabController+LaunchChat.swift). What it still waits for, if anything.
     var launchChatSettled = false
     var launchChatWatch: LaunchChatWatch?
+    /// [start-page] The start page the launch put up, while nothing else has been on show since: it is not written
+    /// over the chat remembered for the next launch (opening the app and quitting forgets nothing).
+    weak var launchStartScreen: ChatViewController?
     /// [desktoplook] The docked tab bar of the Desktop Look (App/Theme/DesktopTabBar.swift); not in the view tree with
     /// the look off. [mac] On the Mac it stands in for the system bar in the iOS look too, as a glass capsule.
     private(set) lazy var desktopTabBar = DesktopTabBar(host: self)
@@ -31,12 +34,12 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
     private var openClawSideChatModels: [String: OpenClawSideChatModel] = [:]
 
     override func setViewControllers(_ viewControllers: [UIViewController]?, animated: Bool) {
-        // [taborder] Every set goes in the owner's order (Settings › Tabs), whoever builds the list.
+        // [taborder] Every set goes in the owner's order for this gateway (Settings › Tabs), whoever builds the list.
         builtTabs = viewControllers ?? []
         #if targetEnvironment(macCatalyst)
-        SidebarEditing.migrateIfNeeded()   // [sidebar-separators] once: the old divider becomes a separator
+        SidebarEditing.migrateIfNeeded(for: services.account?.id)   // also before this controller has a window
         #endif
-        let shown = TabOrder.arranged(builtTabs, tabs: TabOrder.tabs) { $0.tabBarItem.tag }
+        let shown = TabOrder.arranged(builtTabs, tabs: TabOrder.tabs(for: services.account?.id)) { $0.tabBarItem.tag }
         lendHiddenLists(shown: shown)
         #if targetEnvironment(macCatalyst)
         // [mac-layout] The sidebar's Tools (More's working pages) aren't in Settings › Tabs: they follow the places,
@@ -75,13 +78,10 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         #if DEBUG
         // [customtabs] `-HQDebugResetTabs YES`: UI tests start from the default tabs (not the argument's own key, which
         // would hold the tabs for the whole run).
-        if UserDefaults.standard.bool(forKey: "HQDebugResetTabs") { UserDefaults.standard.removeObject(forKey: TabOrder.key) }
-        #endif
-        #if targetEnvironment(macCatalyst)
-        // [mac] Mac polish #6: Settings saved as a sidebar place (Add to Sidebar offered it) is dropped: on the Mac it is
-        // a window of its own. Before the tabs are made, so nothing listens for the change yet.
-        let settingsPlace = TabChoice.page(PagesTabs.settingsRowID)
-        if TabOrder.tabs.contains(settingsPlace) { TabOrder.tabs = TabOrder.tabs.filter { $0 != settingsPlace } }
+        if UserDefaults.standard.bool(forKey: "HQDebugResetTabs") {
+            TabOrder.resetAll()
+            SidebarLayout.resetAll()
+        }
         #endif
         installTabs(fresh: false)
         restoreLaunchChat()          // [restore] the last chat, over the list it was opened from
@@ -161,8 +161,15 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
     /// search, collapsed sections and anything else held for the old account go with them) and the selected tab stays.
     func installTabs(fresh: Bool) {
         let selected = fresh ? selectedIndex : 0
-        #if targetEnvironment(macCatalyst)
         let selectedTag = fresh ? selectedViewController?.tabBarItem.tag : nil
+        #if targetEnvironment(macCatalyst)
+        // [mac] Mac polish #6: Settings saved as a sidebar place (Add to Sidebar offered it) is dropped for this gateway:
+        // on the Mac it is a window of its own.
+        let settingsPlace = TabChoice.page(PagesTabs.settingsRowID)
+        let currentOrder = TabOrder.tabs(for: services.account?.id)
+        if currentOrder.contains(settingsPlace) {
+            _ = TabOrder.set(currentOrder.filter { $0 != settingsPlace }, for: services.account?.id)
+        }
         #endif
         // A switch made from More › Settings › Gateway lands back on that page (MEM gateway-switcher: "a switch must land
         // on the page it was made from"); the Settings pages read the new gateway when they show.
@@ -203,7 +210,7 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         bots.tabBarItem = UITabBarItem(title: "Bots", image: TabIcons.bot, tag: 0)
         bots.tabBarItem.accessibilityIdentifier = "tab-bots"
         let sessions = Self.navigation(sessionsViewController)
-        sessions.tabBarItem = UITabBarItem(title: "Sessions", image: TabIcons.barSymbol("bubble.left.and.bubble.right"), tag: 1)
+        sessions.tabBarItem = UITabBarItem(title: DeviceWord.isMac ? "Chats" : "Sessions", image: TabIcons.barSymbol("bubble.left.and.bubble.right"), tag: 1)
         sessions.tabBarItem.accessibilityIdentifier = "tab-sessions"
         // [m2/pages] Jobs, Kanban/Artifacts and More follow Bots and Sessions; cold launch reopens the last tab. A gateway
         // switch makes them again for the new account (the old PagesTabs cancels its work when released).
@@ -222,12 +229,9 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         if fresh {
             pages?.skipRestore()
             pages?.adoptMoreStack(carried)
-            #if targetEnvironment(macCatalyst)
-            // [mac-sidebar] The place by what it is: the tab controller's five children are not the sidebar's order.
+            // Keep the tab by what it is (each gateway can have its own tab bar layout, and on the Mac the tab
+            // controller's five children are not the sidebar's order).
             if let tag = selectedTag, let place = placedTab(tagged: tag) { show(place) } else { selectedIndex = min(selected, (viewControllers?.count ?? 1) - 1) }
-            #else
-            selectedIndex = min(selected, (viewControllers?.count ?? 1) - 1)
-            #endif
             // Both lists listen from the start (as `viewDidLoad` does at launch).
             botsViewController.loadViewIfNeeded()
             sessionsViewController.loadViewIfNeeded()
@@ -406,7 +410,8 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
 
     /// Settings › Tabs changed: the stacks again, in the new order and with the page tabs now chosen, the tab on show
     /// kept (a tab hidden while on show leaves its place to More, where its page now is).
-    @objc private func tabOrderChanged() {
+    @objc private func tabOrderChanged(_ note: Notification) {
+        if let accountId = note.object as? String, accountId != services.account?.id { return }
         guard !builtTabs.isEmpty else { return }
         let shown = selectedViewController
         let before = placedTabs
@@ -839,6 +844,23 @@ enum TabIcons {
             symbolNames.setObject(outlineName as NSString, forKey: plain)
         }
         return image
+    }
+
+    /// [openclaw-look] A tab's line glyph for the OpenClaw Look's capsule (chats.html `.tabs svg.i`: outline icons at
+    /// 23 pt): the outline of the system bar's filled symbol (Chats' two bubbles, More's ringed dots), or the app's own
+    /// bars' redrawn glyph (Jobs' calendar, its running ring, Bots, Kanban). Named for the tab motion as the others are.
+    static func lineSymbol(of image: UIImage?, pointSize: CGFloat) -> UIImage? {
+        if let image, image === jobs || spinner(of: image) != nil || glyph(of: image) != nil {
+            return redrawn(image, pointSize: pointSize)
+        }
+        if let name = symbolName(of: image) {
+            let plain = name.hasSuffix(".fill") ? String(name.dropLast(5)) : name
+            if let line = UIImage(systemName: plain) {
+                symbolNames.setObject(plain as NSString, forKey: line)
+                return line
+            }
+        }
+        return redrawn(image, pointSize: pointSize)
     }
 
     /// Pages a tab can show (Settings › Tabs) whose symbol has no `.fill`: a solid relative, or for a glyph of lines

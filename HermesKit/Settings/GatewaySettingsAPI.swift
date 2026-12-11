@@ -45,8 +45,8 @@ nonisolated struct GatewaySettingsAPI: Sendable {
     func folderExists(_ path: String) async throws -> Bool {
         DefaultProjectFolder.isFolder(try await json("GET", "/api/fs/list", query: [URLQueryItem(name: "path", value: path)]))
     }
-    func schema() async throws -> [String: ConfigFieldSchema] { ConfigFieldSchema.fields(try await json("GET", "/api/config/schema")) }
-    func defaults() async throws -> JSONValue { try await json("GET", "/api/config/defaults") }
+    func schema() async throws -> [String: ConfigFieldSchema] { ConfigFieldSchema.fields(try await json("GET", "/api/config/schema", query: profileQuery)) }
+    func defaults() async throws -> JSONValue { try await json("GET", "/api/config/defaults", query: profileQuery) }
 
     /// `PUT /api/config` with `{config: patch}`. A gateway answer without `ok: true` is a refusal.
     func saveConfig(_ patch: JSONValue) async throws {
@@ -58,23 +58,23 @@ nonisolated struct GatewaySettingsAPI: Sendable {
 
     // MARK: Keys
 
-    func env() async throws -> [EnvVarInfo] { EnvVarInfo.list(try await json("GET", "/api/env")) }
+    func env() async throws -> [EnvVarInfo] { EnvVarInfo.list(try await json("GET", "/api/env", query: profileQuery)) }
 
     func setEnv(_ key: String, value: String, providerSetup: Bool = false) async throws {
         var body: [String: JSONValue] = ["key": .string(key), "value": .string(value)]
         if providerSetup { body["provider_setup"] = true }
-        let answer = try await json("PUT", "/api/env", body: .object(body))
+        let answer = try await json("PUT", "/api/env", query: profileQuery, body: .object(body))
         if answer["ok"]?.bool == false { throw SettingsSaveError.refused }
     }
 
     func deleteEnv(_ key: String) async throws {
-        let answer = try await json("DELETE", "/api/env", body: ["key": .string(key)])
+        let answer = try await json("DELETE", "/api/env", query: profileQuery, body: ["key": .string(key)])
         if answer["ok"]?.bool == false { throw SettingsSaveError.refused }
     }
 
     /// The real value: shown, never stored or logged.
     func revealEnv(_ key: String) async throws -> String {
-        try await json("POST", "/api/env/reveal", body: ["key": .string(key)])["value"]?.string ?? ""
+        try await json("POST", "/api/env/reveal", query: profileQuery, body: ["key": .string(key)])["value"]?.string ?? ""
     }
 
     // MARK: Models
@@ -615,10 +615,10 @@ nonisolated enum SettingsErrorText {
     /// Why a Settings list didn't load, in words (never the transport string).
     static func load(_ error: Error) -> String {
         if let failure = error as? GatewayFailure { return failure.localizedDescription }
-        if let rpc = error as? RPCError, rpc.isNotConnected { return "Hermes HQ can’t reach your gateway right now. It tries again when the connection is back." }
+        if let rpc = error as? RPCError, rpc.isNotConnected { return "HQ can’t reach your gateway right now. It tries again when the connection is back." }
         let text = raw(error)
         if timeout(text) { return "Your gateway didn’t answer in time. It may be busy; try again in a moment." }
-        if network(text) { return "Hermes HQ can’t reach your gateway right now. It tries again when the connection is back." }
+        if network(text) { return "HQ can’t reach your gateway right now. It tries again when the connection is back." }
         if (error as? HTTPError)?.status == 404 { return MoreWire.olderHermes }   // Mac UX stress test #10
         return text.count <= 180 && text.range(of: "[{}<>]", options: .regularExpression) == nil && !text.hasPrefix("HTTP ")
             ? text : "Your gateway couldn’t send this list. Try again in a moment."
@@ -629,7 +629,7 @@ nonisolated enum SettingsErrorText {
         if let failure = error as? GatewayFailure { return failure.localizedDescription }
         let text = raw(error)
         if timeout(text) { return "Your gateway didn’t answer in time. Try again in a moment." }
-        if network(text) || (error as? RPCError)?.isNotConnected == true { return "Hermes HQ can’t reach your gateway right now. Try again when it’s back." }
+        if network(text) || (error as? RPCError)?.isNotConnected == true { return "HQ can’t reach your gateway right now. Try again when it’s back." }
         return text.count <= 180 && text.range(of: "[{}<>]", options: .regularExpression) == nil && !text.hasPrefix("HTTP ")
             ? text : "Your gateway didn’t accept the change."
     }

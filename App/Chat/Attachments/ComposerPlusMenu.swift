@@ -774,17 +774,6 @@ struct ComposerModelCard: Equatable {
                     .padding(.top, dp(12))
                     .padding(.bottom, dp(14))
                 }
-                .fixedSize()
-                .buttonStyle(HQPressStyle(shrink: 0.96,
-                                          rest: model.offline ? Color.hqFill3.opacity(0.56) : Color.hqTint.opacity(0.18),
-                                          pressedFill: Color.hqTint.opacity(0.32),
-                                          radius: HQRadius.pill,
-                                          edge: model.offline ? Content.cardEdge : Color.hqTint.opacity(0.32),
-                                          disabled: 0.40))
-                .padding(.trailing, dp(10))
-                .accessibilityLabel(String(localized: "All Models"))
-                .accessibilityHint("Browse and search every available model")
-                .accessibilityIdentifier("composer.plus.allModels")
             }
             .background(cardFill, in: RoundedRectangle(cornerRadius: dp(24), style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: dp(24), style: .continuous))

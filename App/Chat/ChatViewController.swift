@@ -7486,7 +7486,7 @@ extension ChatViewController: TalkPillAnchoring {
     fileprivate func timestampPeekShouldBegin(_ pan: UIPanGestureRecognizer) -> Bool {
         guard botChatsDrawer?.isPresented != true else { return false }
         let v = pan.velocity(in: view)
-        // A left drag on an eligible own bubble quotes; elsewhere it reveals the transcript's timestamps.
+        // A left drag on an eligible message quotes; elsewhere it reveals the transcript's timestamps.
         guard ReplySwipe.canPeek(velocity: v, claimsReply: false) else { return false }
         // Never hijack horizontal scrolling inside wide code blocks or tables.
         let location = pan.location(in: tableView)

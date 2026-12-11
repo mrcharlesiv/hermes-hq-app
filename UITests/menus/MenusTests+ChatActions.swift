@@ -393,7 +393,7 @@ extension MenusTests {
         try assertActionsWire(account)
     }
 
-    /// Swipe to Reply: a reply dragged right puts "Replying to Hermes" over the composer; the send goes out under a
+    /// Swipe to Reply: a reply dragged left puts "Replying to Hermes" over the composer; the send goes out under a
     /// quote of it. The hold menu's Reply does the same, and the banner's ✕ drops the quote.
     @objc @MainActor func test27_SwipeToReply() throws {
         keepAppAlerts()
@@ -414,13 +414,13 @@ extension MenusTests {
         XCTAssertTrue(banner.waitForExistence(timeout: 5), "the Replying banner")
         app.buttons["composer.replying.cancel"].tap()
         XCTAssertTrue(waitUntil(timeout: 5) { !banner.exists }, "✕ drops the reply")
-        // A left drag on the bot bubble peeks timestamps, never quotes it.
-        let peek = reply.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
-        peek.press(forDuration: 0.05, thenDragTo: peek.withOffset(CGVector(dx: -120, dy: 0)))
-        XCTAssertFalse(banner.exists, "bot-message left drag does not quote")
-        // A rightward drag on the reply quotes it.
-        let start = reply.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 150, dy: 0)))
+        // A rightward drag on the bot bubble never quotes it (leaving Back navigation unobstructed).
+        let wrongWay = reply.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        wrongWay.press(forDuration: 0.05, thenDragTo: wrongWay.withOffset(CGVector(dx: 120, dy: 0)))
+        XCTAssertFalse(banner.exists, "bot-message right drag does not quote")
+        // A leftward drag on the reply quotes it.
+        let start = reply.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -150, dy: 0)))
         XCTAssertTrue(banner.waitForExistence(timeout: 5), "the swipe begins a reply")
         XCTAssertTrue(app.staticTexts["Replying to Hermes"].exists)
         shot(app, "swipe-to-reply")

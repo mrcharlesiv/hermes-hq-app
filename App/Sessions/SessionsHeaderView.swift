@@ -133,10 +133,13 @@ final class SessionsHeaderModel {
     /// Unread chat count shown as a quiet count pill next to the `Chats` underline tab on Mac.
     var macUnreadCount: Int = 0
     /// Option 3B hides the header rail on iPhone Project Page (reclaiming ~86pt); Mac keeps its compact 1-row queue
-    /// triage bar off a Project Page (`1A`).
+    /// triage bar off a Project Page (`1A`). On iPhone, only Row 1 exists (no second triage pill row).
     var hasRail: Bool {
         if DeviceWord.isMac { return !onPage }
         if onPage { return false }
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            return showsSwitch || !bots.isEmpty || showsInlineNew
+        }
         return showsSwitch || !bots.isEmpty || !shownStatus.isEmpty
     }
     /// [projects-switch] Owner 2026-11-15: the project view was three taps into Filter. With projects to show, the rail
@@ -600,11 +603,12 @@ struct SessionsHeaderView: View {
     }
 
     /// The phone keeps New beside the bot filter; only the filter label yields width (tail ellipsis).
-    /// Other triage chips keep their existing strip, and iPad/Mac retain their existing layouts.
+    /// Working and Needs You are surfaced directly in the list (triage sections / urgency-sorted projects) and
+    /// in Filter › Status, so the phone never opens a second triage pill row. iPad and Mac retain their layouts.
     private var inlineNew: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
     private var triageStatus: [SessionStatusChip] {
-        model.shownStatus.filter { !inlineNew || $0 != .new }
+        inlineNew ? [] : model.shownStatus
     }
 
     private var pillRail: some View {

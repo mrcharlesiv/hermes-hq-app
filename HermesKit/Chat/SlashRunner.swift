@@ -150,6 +150,7 @@ extension LiveChatSession: ChatSlashRunning {
             return
         }
         if SlashCatalog.nativeUnsupported.contains(name) {
+            if await performAuthorityConvenience(command, shown: shown) { return }
             appendSlashRow(command: shown, output: "/\(name) isn't available in \(AppIdentity.current.displayName) yet.")
             return
         }
@@ -162,6 +163,7 @@ extension LiveChatSession: ChatSlashRunning {
         let spec = SlashCatalog.resolve("/\(name)", catalog: catalog)
         let label = spec != nil ? "/\(name)" : "an unknown command"
         AppLog.trace("chat", "slash \(label) in \(logIds): surface \(spec.map { "\($0.surface)" } ?? "exec"), arg \(arg.isEmpty ? "none" : "\(arg.count) chars")")
+        if await performAuthorityConvenience(command, shown: shown) { return }
         switch spec?.surface {
         case .unavailable(let reason)?:
             appendSlashRow(command: shown, output: SlashCatalog.unavailableMessage(reason, command: SlashCatalog.canonical("/\(name)", catalog: catalog)))

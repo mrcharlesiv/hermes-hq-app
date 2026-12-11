@@ -44,6 +44,9 @@ nonisolated enum SessionCallRuntime: Sendable {
 
 /// What the slash dispatcher asks of the chat screen (spec 1x §8): set by the screen when it shows the chat.
 struct ChatSlashHooks {
+    /// Existing Branch action and session search/picker, on session-authority gateways.
+    var branch: ((_ title: String?) async -> Void)?
+    var openSessions: (() -> Bool)?
     /// A `prefill` directive's text for the composer (replaces the draft, focuses the field).
     var prefill: ((String) -> Void)?
     /// `/model [query]`: the Models sheet, its search field filled.

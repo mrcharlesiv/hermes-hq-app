@@ -34,6 +34,8 @@ nonisolated struct CommandsCatalog: Sendable {
     /// [v0.23.6] `/old` (lowercase hyphen spelling) → notice naming its replacement.
     var retired: [String: String] = [:]
     var warning: String?
+    /// Negotiated by this connection, never inferred from optional catalog fields.
+    var sessionAuthority = false
 
     init(categories: [(name: String, pairs: [(String, String)])]? = nil, pairs: [(String, String)]? = nil,
          commands: [String: CommandCatalogMeta]? = nil, canon: [String: String]? = nil,
@@ -232,7 +234,8 @@ nonisolated enum SlashCatalog {
 
     /// A command's surface: the local table wins, else the catalog's metadata; nil = an extension (skill, quick, plugin).
     static func resolve(_ command: String, catalog: CommandsCatalog?) -> SlashSpec? {
-        specByName[canonical(command, catalog: catalog)] ?? specFromCatalog(command, catalog: catalog)
+        AuthorityConvenienceSlash.surface(command, catalog: catalog)
+            ?? specByName[canonical(command, catalog: catalog)] ?? specFromCatalog(command, catalog: catalog)
     }
 
     static func isAlias(_ command: String, catalog: CommandsCatalog?) -> Bool {
@@ -456,7 +459,8 @@ nonisolated enum SlashCatalog {
         if forDrawer, drawerPickers.contains(name), catalog.commands?[withSlash(name)] != nil || resolve(withSlash(name), catalog: catalog) != nil {
             return true
         }
-        return isSuggestion(command, catalog: catalog) && !phoneHidden.contains(name) && !nativeUnsupported.contains(name)
+        let supported = catalog.sessionAuthority && AuthorityConvenienceSlash.commands.contains("/" + name)
+        return isSuggestion(command, catalog: catalog) && !phoneHidden.contains(name) && (supported || !nativeUnsupported.contains(name))
     }
 
     /// The catalog as the Commands sheet's sections: its own categories, then "Skills" (ranked by use, never-used

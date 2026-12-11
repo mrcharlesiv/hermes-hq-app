@@ -94,6 +94,7 @@ nonisolated enum SlashResults {
         let r = result.object ?? [:]
         let status = r["status"]?.string
         if status == "pending" { return compressPending }
+        if status == "preview" { return (r["lines"]?.array ?? []).compactMap(\.string).joined(separator: "\n") }
         if r["lock_held"]?.bool == true { return r["message"]?.nonEmptyString ?? "Another compression is already running for this chat." }
         let summary = r["summary"]?.object
         let headline = summary?["headline"]?.nonEmptyString
@@ -111,8 +112,12 @@ nonisolated enum SlashResults {
     /// A failed `session.compress` (−32601 goes to the exec path before this).
     static func compressError(_ error: any Error) -> String {
         if let rpc = error as? RPCError {
-            if rpc.code == 4009 { return compressWait }
+            if rpc.code == 4009 || SessionWrite.isBusy(rpc) { return compressWait }
             if rpc.isTimeout { return compressTimedOut }
+            if ModelMutation.isFenceRefusal(rpc) { return "This chat changed while compressing. Try again." }
+            if (rpc.data?["reason"]?.string ?? rpc.message) == "unsupported_compress_options" {
+                return "Couldn’t compress: these options aren’t supported by your gateway. Use /compress here [N] instead."
+            }
         }
         let message = MenusError.text(error)
         return "Couldn’t compress: \(message.count > 160 ? String(message.prefix(159)) + "…" : message)"
@@ -444,33 +449,68 @@ extension LiveChatSession: ChatSlashRunning {
         }
     }
 
-    /// `/compress [topic]` (`/compact`, docs/spec/3x-composer.md §8.3): the gateway's own `session.compress`, never
-    /// `slash.exec` (a big chat's compression outlives the slash worker's pipe; the desktop's #44456). The running row
-    /// reads "Compressing context…" until the result replaces it. The transcript on screen stays: the stored rows
-    /// before the summary are still the chat's (read with `include_compacted`), as the desktop keeps them (#105256).
+    /// `/compress` and `/compact`: canonical mutation on the authority, legacy session.compress otherwise.
+    /// Keep the visible transcript (include_compacted), and refresh the meter from the owner's post-commit snapshot.
     private func slashCompress(name: String, arg: String, command: String, _ out: SlashOutput) async {
         let topic = arg.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            let result = try await sessionCall("session.compress", timeout: SlashResults.compressTimeout, runtime: .resumeFirst) { _ in
-                topic.isEmpty ? [:] : ["focus_topic": .string(topic)]
+            let result: JSONValue
+            if ModelMutation.isAuthority(client) {
+                result = try await authorityCompress(topic)
+            } else {
+                do {
+                    result = try await sessionCall("session.compress", timeout: SlashResults.compressTimeout, runtime: .resumeFirst) { _ in
+                        topic.isEmpty ? [:] : ["focus_topic": .string(topic)]
+                    }
+                } catch where SlashResults.isMissingMethod(error) && ModelMutation.isAuthority(client) {
+                    // gateway.ready may have arrived while the legacy call was in flight.
+                    result = try await authorityCompress(topic)
+                }
             }
             AppLog.trace("chat", "compress \(logIds): status \(result["status"]?.string ?? "-"), removed \(result["removed"]?.int.map(String.init) ?? "-"), before \(result["before_messages"]?.int.map(String.init) ?? "-") → after \(result["after_messages"]?.int.map(String.init) ?? "-") messages")
-            // The context meter follows the shrunk chat: the session's own usage, else the answer's.
-            if result["info"]?.object != nil {
-                applyModelInfo(result["info"])
-            } else if let usage = SessionUsage.decode(result["usage"]) {
-                menus.usage = usage
+            // A preview is a read-only report: don't clear the current estimate or change lineage.
+            if result["status"]?.string != "preview" {
+                if result["info"]?.object != nil {
+                    applyModelInfo(result["info"])
+                } else if let usage = SessionUsage.decode(result["usage"]) {
+                    menus.usage = usage
+                }
+                menus.contextEstimate = nil
+                changes.markState()
             }
-            menus.contextEstimate = nil
-            changes.markState()
             out.finish(SlashResults.compressText(result))
         } catch {
-            if SlashResults.isMissingMethod(error) {
+            if SlashResults.isMissingMethod(error), !ModelMutation.isAuthority(client) {
                 await runExec(name: name, arg: arg, command: command, out)
                 return
             }
             out.finish(SlashResults.compressError(error))
         }
+    }
+
+    private func authorityCompress(_ argument: String) async throws -> JSONValue {
+        guard let id = runtimeSessionId ?? readSessionId else { throw MenusError("This chat is still loading.") }
+        let receipt = try await CompressMutation.send(client, sessionId: id, profile: profileParam, argument: argument)
+        guard receipt["status"]?.string != "preview" else { return receipt }
+        // session_id is the logical owner, NOT target_session_id (the physical compression segment).
+        // Keep runtime routing on the owner and move history reads to the new tip, as bindRuntime does on resume.
+        bindRuntime(receipt)
+        if let target = receipt["target_session_id"]?.nonEmptyString { resolvedStoredId = target }
+        var scope: [String: JSONValue] = ["session_id": receipt["session_id"] ?? .string(id), "omit_messages": true]
+        if let profileParam { scope["profile"] = .string(profileParam) }
+        var result = receipt.object ?? [:]
+        do {
+            let snapshot = try await client.call("session.resume", .object(scope), timeout: .seconds(20))
+            bindRuntime(snapshot)
+            if let info = snapshot["info"], info.object != nil { result["info"] = info }
+            if let usage = snapshot["usage"] { result["usage"] = usage }
+            // Canonical snapshots name the stored tip separately from the owner's runtime id.
+            if let target = snapshot["stored_session_id"]?.nonEmptyString { resolvedStoredId = target }
+        } catch {
+            // Compression already committed. A failed meter refresh must not report it as failed or re-run it.
+            AppLog.note("chat", "compressed context; snapshot refresh failed (\(LiveChatSession.logError(error)))")
+        }
+        return .object(result)
     }
 
     /// `/yolo`: the session's approval bypass, toggled (V:lib/yolo-session.ts:11-27).

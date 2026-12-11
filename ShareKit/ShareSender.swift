@@ -27,11 +27,13 @@ nonisolated struct ShareRequest: Sendable {
     let limit: Int
     /// Ask Bot (Shortcuts): seconds to wait for the bot's reply after sending; 0 (a share) waits for nothing.
     let replyWait: Double
+    let origin: MessageOrigin?
 
     init(bot: ShareBot, message: String, shared: [String] = [], attachments: [ShareAttachment] = [], limit: Int = ShareRules.defaultLimitBytes,
-         replyWait: Double = 0) {
+         replyWait: Double = 0, origin: MessageOrigin? = nil) {
         self.bot = bot; self.message = message; self.shared = shared; self.attachments = attachments; self.limit = limit
         self.replyWait = replyWait
+        self.origin = origin
     }
 }
 
@@ -236,6 +238,9 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
             // [authority] A gateway-hosted Hermes admits a send only with its own request id (and refuses it without one:
             // invalid_params); the plain chat helper refuses the key, so it goes only here. The photos ride along.
             submit["submission_id"] = "hq-share-" + UUID().uuidString.lowercased()
+            if let apiText = MessageOrigin.apiText(prompt, origin: request.origin, authority: true) {
+                submit["api_text"] = apiText
+            }
             if !photos.isEmpty { submit["attachments"] = photos }
         }
         do {

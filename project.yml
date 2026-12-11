@@ -135,6 +135,7 @@ targets:
       - Shared
       - ShareKit            # [share] the roster the Share extension reads (docs/spec/3x-share.md)
       - ShareExtension/SharePictures.swift   # [share] only so the unit tests can exercise it
+      - ShareExtension/MessageOriginDevice.swift   # [1158] the sending device, shared with the Share extension
       - TalkActivityKit     # [talk-background] the Live Activity's state and buttons (the widget extension draws it)
       - LiveKit             # [live] a reply's or a job's Live Activity (the same widget extension draws it)
       - HomeWidgetsKit      # [tile-widgets] the Home Screen widgets' store, links and settings (the same extension draws them)

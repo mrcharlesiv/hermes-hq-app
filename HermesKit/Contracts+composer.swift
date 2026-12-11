@@ -133,6 +133,7 @@ extension LiveChatSession {
     /// The typed message's bubble shows at once under the running reply; the steer goes out after any still in flight
     /// (typing order). Turned down → it joins the queue: idle by then → it sends now; still busy → the notice.
     func steerTyped(_ text: String) {
+        let origin = MessageOrigin.current()
         let steer = beginSteer(shown: text)
         let previous = typedSteerChain
         let epoch = stopEpoch
@@ -144,7 +145,7 @@ extension LiveChatSession {
                 self.turn.correctionIds.remove(steer.localId)
                 self.removeMessage(steer.localId)
                 self.unsealSteer(steer)
-                self.queuedMessages.append(QueuedMessage(id: self.nextQueuedId(), text: text, attachments: [], display: nil))
+                self.queuedMessages.append(QueuedMessage(id: self.nextQueuedId(), text: text, attachments: [], display: nil, origin: origin))
                 self.parkQueue()
                 self.changes.markState()
                 self.scheduleFlush()
@@ -155,14 +156,14 @@ extension LiveChatSession {
             // queued before them goes out either (spec 3x-composer §19.6: "back as a paused queue row").
             if self.stopEpoch != epoch {
                 AppLog.note("send", "steer \(AppLog.tag(steer.localId)) on \(self.logIds) not taken after Stop; kept in the paused queue")
-                self.queuedMessages.append(QueuedMessage(id: self.nextQueuedId(), text: text, attachments: [], display: nil))
+                self.queuedMessages.append(QueuedMessage(id: self.nextQueuedId(), text: text, attachments: [], display: nil, origin: origin))
                 self.parkQueue()
                 self.changes.markState()
                 self.scheduleFlush()
                 return
             }
             AppLog.note("send", "steer \(AppLog.tag(steer.localId)) on \(self.logIds) not taken; queued (\(self.turn.busy ? "after this reply" : "sends now"))")
-            self.queuedMessages.append(QueuedMessage(id: self.nextQueuedId(), text: text, attachments: [], display: nil))
+            self.queuedMessages.append(QueuedMessage(id: self.nextQueuedId(), text: text, attachments: [], display: nil, origin: origin))
             self.unparkQueue()
             self.changes.markState()
             self.scheduleFlush()

@@ -399,6 +399,7 @@ extension LiveChatSession: ChatVoiceTurns {
     /// The request's bubble shows at once under the running reply. Not taken (the reply ended first, a gateway without
     /// redirect): it goes out as its own request, stopping the reply if one still runs, never into the queue.
     private func steerDelegated(_ text: String, voiceContext: String) {
+        let origin = MessageOrigin.current()
         let generation = liveVoiceGeneration
         // Only hide a voice steer when steering into an already-folded live-voice turn (never into a visible typed turn).
         let foldSteer = liveVoiceActive && liveVoiceTurnActive
@@ -441,7 +442,7 @@ extension LiveChatSession: ChatVoiceTurns {
                 self.unparkQueue()
                 // If the live call ended while the steer was in flight, `beginSend` checks `liveVoiceActive` and leaves
                 // the fallback send visible rather than leaking a hidden bubble post-call.
-                self.beginSend(text, queued: false, interrupted: stopped, voiceContext: voiceContext)
+                self.beginSend(text, queued: false, interrupted: stopped, voiceContext: voiceContext, origin: origin)
             }
         }
     }

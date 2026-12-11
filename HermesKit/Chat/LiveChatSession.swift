@@ -135,6 +135,8 @@ nonisolated struct QueuedMessage: Identifiable, Hashable, Sendable, Codable {
     /// [v0.23.6] `CanonicalPendingAdmission.automation` and `CanonicalPendingAdmission.client`.
     var automation: Bool = false
     var clientLabel: String? = nil
+    /// Authoring-device snapshot; nil for old queues and server-owned admissions.
+    var origin: MessageOrigin? = nil
 }
 
 final class LiveChatSession: ChatSessionModel {
@@ -1339,20 +1341,24 @@ final class LiveChatSession: ChatSessionModel {
     /// MENUS (spec 1x §8.3): `display` is what the bubble shows (a skill's invocation); `text` is what `prompt.submit`
     /// carries. [attachments] with photos and files.
     func send(_ text: String, display: String?, attachments: [DraftAttachment] = []) {
+        send(text, display: display, attachments: attachments, origin: .current())
+    }
+
+    func send(_ text: String, display: String?, attachments: [DraftAttachment] = [], origin: MessageOrigin?) {
         // [tasks] A task's chat: typed words go out with what the task adds (its details, the first time); the bubble
         // shows what the task says it shows.
         let note = display == nil && !steersTyped(text, display: nil, attachments: attachments)
             ? notesTypedSend?(text) : nil   // [phone-calls]
         if display == nil, let wrap = wrapsSend, let wrapped = wrap(text) {
-            send(note.map { wrapped.text + "\n\n" + $0 } ?? wrapped.text, display: wrapped.display, attachments: attachments)
+            send(note.map { wrapped.text + "\n\n" + $0 } ?? wrapped.text, display: wrapped.display, attachments: attachments, origin: origin)
             return
         }
         if let note, !ChatText.trimmed(text).isEmpty {
-            send(text + "\n\n" + note, display: ChatText.trimmed(text), attachments: attachments)
+            send(text + "\n\n" + note, display: ChatText.trimmed(text), attachments: attachments, origin: origin)
             return
         }
         if defersSendUntilReady && preOpenWaiting == 0 {
-            sendAfterOpen(text, display: display, attachments: attachments)
+            sendAfterOpen(text, display: display, attachments: attachments, origin: origin)
             return
         }
         if opensOnFirstSend || (madeOnWriting && !openSettled && !openFinished) || preOpenWaiting > 0 {
@@ -1368,14 +1374,14 @@ final class LiveChatSession: ChatSessionModel {
                 }
                 guard let self else { return }
                 self.preOpenWaiting -= 1
-                self.sendAfterOpen(text, display: display, attachments: attachments)
+                self.sendAfterOpen(text, display: display, attachments: attachments, origin: origin)
             }
             return
         }
-        sendAfterOpen(text, display: display, attachments: attachments)
+        sendAfterOpen(text, display: display, attachments: attachments, origin: origin)
     }
 
-    private func sendAfterOpen(_ text: String, display: String?, attachments: [DraftAttachment]) {
+    private func sendAfterOpen(_ text: String, display: String?, attachments: [DraftAttachment], origin: MessageOrigin?) {
         let toQueue = queuesNextSend
         queuesNextSend = false
         guard !ChatText.trimmed(text).isEmpty || !attachments.isEmpty else { return }
@@ -1383,7 +1389,7 @@ final class LiveChatSession: ChatSessionModel {
         // edit) and is sent again goes out as the request it stands for, in the main bot's chat only.
         if display == nil, attachments.isEmpty, profile == "default",
            let prompt = LiveChatSession.sentTitles.prompt(forTitle: text) {
-            send(prompt, display: ChatText.trimmed(text), attachments: [])
+            send(prompt, display: ChatText.trimmed(text), attachments: [], origin: origin)
             return
         }
         // [transcript] §6.2, §6.3: a new send answers the card about the last one, and the chat's problem card.
@@ -1404,7 +1410,7 @@ final class LiveChatSession: ChatSessionModel {
         if !toQueue, !defersForLink, !turn.busy, queuedMessages.isEmpty || isQueueParked, !CardWire.isAnswer(text),
            shouldRouteToBusyThread?() == true,
            deliverToBusyThread(BusyThreadPayload(text: text, display: display, attachments: attachments, localId: nil,
-                                                 reason: externalWorking ? .backgroundTask : nil, proactive: true)) {
+                                                 reason: externalWorking ? .backgroundTask : nil, proactive: true, origin: origin)) {
             return
         }
         // Verify round 3: a fresh message is fresh intent to keep the conversation moving, so a park left by an earlier
@@ -1417,7 +1423,7 @@ final class LiveChatSession: ChatSessionModel {
             let qid = nextQueuedId()
             AppLog.trace("send", "queued \(AppLog.tag(qid)) in \(logIds): busy=\(turn.busy), \(queuedMessages.count) ahead, attachments=\(attachments.count)")
             queuedMessages.append(QueuedMessage(id: qid, text: text, attachments: attachments, display: display,
-                                                queuedOffline: defersForLink ? true : nil))
+                                                queuedOffline: defersForLink ? true : nil, origin: origin))
             changes.markState()
             scheduleFlush()
             if !turn.busy { drainQueueHead() }
@@ -1434,9 +1440,9 @@ final class LiveChatSession: ChatSessionModel {
             wireText = ThreadContextNote.appended(to: text, note: note)
         }
         let retryItem = canQueueWhileDisconnected && attachments.isEmpty
-            ? QueuedMessage(id: nextQueuedId(), text: text, display: display) : nil
+            ? QueuedMessage(id: nextQueuedId(), text: text, display: display, origin: origin) : nil
         beginSend(wireText, display: wireDisplay, queued: false, attachments: attachments, retryItem: retryItem,
-                  carriedContextNote: carriedContextNote)
+                  carriedContextNote: carriedContextNote, origin: origin)
     }
 
     /// The optimistic bubble, busy at once, then `prompt.submit` (with `queued:true` for queue drains).
@@ -1444,7 +1450,7 @@ final class LiveChatSession: ChatSessionModel {
     func beginSend(_ text: String, display: String? = nil, queued: Bool, attachments: [DraftAttachment] = [],
                    memo: MemoSendContext? = nil, interrupted: Bool = false, voiceContext: String? = nil,
                    retryItem: QueuedMessage? = nil, allowBusyThread: Bool = false,
-                   carriedContextNote: String? = nil) {   // [talk] interrupted
+                   carriedContextNote: String? = nil, origin: MessageOrigin? = .current()) {   // [talk] interrupted
         openIfWaiting()   // [tasks] a memo as a task's first message makes its chat as it stages
         sealLeftoverLiveMessage()
         localCounter += 1
@@ -1508,7 +1514,7 @@ final class LiveChatSession: ChatSessionModel {
         Task { [weak self] in
             await self?.submit(text, draft: display ?? text, localId: localId, queued: queued, holdForStop: holdForStop, epoch: epoch,
                                attachments: attachments, interrupted: interrupted, retryItem: retryItem,
-                               allowBusyThread: allowBusyThread, carriedContextNote: carriedContextNote)   // [talk] interrupted
+                               allowBusyThread: allowBusyThread, carriedContextNote: carriedContextNote, origin: origin)   // [talk] interrupted
         }
     }
 
@@ -1517,7 +1523,7 @@ final class LiveChatSession: ChatSessionModel {
     func submit(_ text: String, draft: String? = nil, localId: String, queued: Bool, holdForStop: Bool, epoch: Int,
                 attachments: [DraftAttachment] = [], interrupted: Bool = false,
                 retryItem: QueuedMessage? = nil, allowBusyThread: Bool = false,
-                carriedContextNote: String? = nil) async {   // [talk] interrupted
+                carriedContextNote: String? = nil, origin: MessageOrigin? = nil) async {   // [talk] interrupted
         let draft = draft ?? text
         // A send turned down. One that Stop overtook never went out either: its words come back as stopped, with no
         // "Couldn’t Send" card, no park and no settle (by then the chat may be running the next message's turn).
@@ -1542,12 +1548,12 @@ final class LiveChatSession: ChatSessionModel {
             let payload: BusyThreadPayload
             if let memoContext = memoSends[localId] {
                 payload = BusyThreadPayload(text: memoContext.typed, attachments: memoContext.attachments,
-                                            memo: memoContext.memo, localId: localId, reason: reason, proactive: false)
+                                            memo: memoContext.memo, localId: localId, reason: reason, proactive: false, origin: origin)
             } else {
                 let cleanText = carriedContextNote != nil ? (ThreadContextNote.stripped(text) ?? text) : text
                 let cleanDisplay: String? = (carriedContextNote != nil && draft == cleanText) ? nil : (draft == text ? nil : draft)
                 payload = BusyThreadPayload(text: cleanText, display: cleanDisplay, attachments: attachments,
-                                            localId: localId, reason: reason, proactive: false)
+                                            localId: localId, reason: reason, proactive: false, origin: origin)
             }
             guard deliverToBusyThread(payload) else { return false }
             memoSends.removeValue(forKey: localId)   // thread now owns the local recording
@@ -1634,6 +1640,11 @@ final class LiveChatSession: ChatSessionModel {
             changes.markState()
             scheduleFlush()
         }
+        // Freeze the complete model input before retries, including seed and attachment references.
+        let authority = ModelMutation.isAuthority(client)
+        let seeded = authority && !pendingThreadSeed.isEmpty ? ThreadSeed.apiText(promptText, rows: pendingThreadSeed) : nil
+        let apiText = MessageOrigin.apiText(promptText, origin: VoiceChatRecord.isRecord(text) || PhoneResultMessage.bubble(forStored: text) != nil ? nil : origin,
+                                            authority: authority, apiText: seeded)
         var attempt = 0
         while true {
             attempt += 1
@@ -1650,9 +1661,7 @@ final class LiveChatSession: ChatSessionModel {
             }
             var params: [String: JSONValue] = ["session_id": .string(rid), "text": .string(promptText),
                                                "submission_id": AuthorityWire.submissionId(for: localId)]   // [authority]
-            if ModelMutation.isAuthority(client), !pendingThreadSeed.isEmpty {
-                params["api_text"] = .string(ThreadSeed.apiText(promptText, rows: pendingThreadSeed))
-            }
+            if let apiText { params["api_text"] = .string(apiText) }
             if let profileParam { params["profile"] = .string(profileParam) }
             if !attached.submitAttachments.isEmpty { params["attachments"] = .array(attached.submitAttachments) }   // [authority]
             if useQueued { params["queued"] = true }
@@ -1992,19 +2001,19 @@ final class LiveChatSession: ChatSessionModel {
         AppLog.trace("send", "queue drain \(logIds): \(AppLog.tag(next.id)) goes out (\(next.hidden ? "hidden goal" : next.memo != nil ? "memo" : "message"), \(queuedMessages.count) left, \(observing ? "on screen" : "off screen"))")
         changes.markState()
         if next.hidden { submitHidden(next.text, queued: true); return }    // [activity] goal continuation
-        if let memo = next.memo { beginMemoSend(memo, typed: next.text, queued: true, attachments: next.attachments); return }   // VOICE #521
+        if let memo = next.memo { beginMemoSend(memo, typed: next.text, queued: true, attachments: next.attachments, origin: next.origin); return }   // VOICE #521
         // [threads] §9 offline outbox: if a message queued while offline drains into an externally busy chat, route
         // directly to a thread instead of blocking behind the other run.
         if next.queuedOffline == true, shouldRouteToBusyThread?() == true,
            deliverToBusyThread(BusyThreadPayload(text: next.text, display: next.display, attachments: next.attachments,
-                                                 localId: nil, reason: externalWorking ? .backgroundTask : nil, proactive: true)) {
+                                                 localId: nil, reason: externalWorking ? .backgroundTask : nil, proactive: true, origin: next.origin)) {
             scheduleFlush()
             if !queuedMessages.isEmpty { scheduleQueueDrain(after: .zero) }
             return
         }
         beginSend(next.text, display: next.display, queued: true, attachments: next.attachments,
                   retryItem: canQueueWhileDisconnected && next.attachments.isEmpty ? next : nil,
-                  allowBusyThread: next.queuedOffline == true)
+                  allowBusyThread: next.queuedOffline == true, origin: next.origin)
     }
 
     /// [activity] Queues a hidden goal continuation behind the running reply (docs/spec/1x-activity.md §6.4).

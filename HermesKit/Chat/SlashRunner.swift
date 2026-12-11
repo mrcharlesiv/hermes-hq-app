@@ -226,6 +226,7 @@ extension LiveChatSession: ChatSlashRunning {
             }
         }
         switch spec?.surface {
+        case .action("save")?: await slashSave(arg, out)
         case .action("stop")?: await slashStop(out)
         case .action("title")? where !arg.isEmpty: await slashTitle(arg, out)
         case .action("reasoning")?: await slashReasoning(name: name, arg: arg, command: command, out)
@@ -344,6 +345,47 @@ extension LiveChatSession: ChatSlashRunning {
     }
 
     // MARK: Actions
+
+    private func slashSave(_ arg: String, _ out: SlashOutput) async {
+        guard let request = TranscriptExportRequest(arg) else {
+            out.finish(TranscriptExportRequest.usage)
+            return
+        }
+        let result: JSONValue
+        do {
+            result = try await sessionCall("session.export", timeout: .seconds(60), runtime: .resumeFirst) { _ in request.params }
+        } catch {
+            guard SlashResults.isMissingMethod(error) else {
+                out.finish("Couldn’t export: \(MenusError.text(error))")
+                return
+            }
+            // Never send a requested redaction/format/name to the unredacted host-only writer.
+            guard request.allowsLegacySave else {
+                out.finish(TranscriptExportRequest.legacyRefused)
+                return
+            }
+            do {
+                let saved = try await sessionCall("session.save", timeout: .seconds(30), runtime: .resumeFirst) { _ in [:] }
+                let message = SlashResults.render(saved)
+                out.finish(message.isEmpty ? "The gateway returned no saved file." : message)
+            } catch {
+                out.finish("Couldn’t save: \(MenusError.text(error))")
+            }
+            return
+        }
+        do {
+            let file = try request.stage(result, sessionId: runtimeSessionId ?? storedSessionId ?? "session")
+            guard menus.hooks.shareExport?(file) == true else {
+                TranscriptExportRequest.removeStagedFile(file)
+                out.finish("Couldn’t open the share sheet. Reopen this chat and try /save again.")
+                return
+            }
+            // Opening a sheet is not proof the user saved a copy.
+            out.finish("Transcript ready to share: \(file.lastPathComponent)")
+        } catch {
+            out.finish("Couldn’t export: \(MenusError.text(error))")
+        }
+    }
 
     /// The Stop button's own path for the turn, then `process.stop` (spec 1x §8.2).
     private func slashStop(_ out: SlashOutput) async {

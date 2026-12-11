@@ -397,6 +397,7 @@ struct MenusSlashTests {
             if attempt == 2 { throw RPCError(code: -32601, message: "unknown method: session.status", data: nil) }
             return ["output": "Session 5cc537d1 · idle · claude-sonnet-5"]
         }
+        f.script.on("session.export") { _, _ in throw RPCError(code: -32601, message: "unknown method", data: nil) }
         f.script.on("session.save") { _, _ in ["file": "/fixture/sessions/x.json"] }
         f.script.on("slash.exec") { p, _ in ["output": .string("exec: \(p["command"]?.string ?? "")")] }
         await f.session.performSlash("/status", recordInput: true)

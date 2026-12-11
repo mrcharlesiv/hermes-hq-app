@@ -109,6 +109,10 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                 newChat: { [weak screen, weak menus] draft in
                     guard let screen, let menus, let host = menus.host else { return false }
                     return host.openNewChat(like: menus.session, draft: draft, replacing: screen)
+                },
+                shareExport: { [weak screen] file in
+                    guard let screen else { return false }
+                    return TranscriptExportSheet.present(file, from: screen, sourceItem: screen.moreBarItem)
                 })
         }
         return menus

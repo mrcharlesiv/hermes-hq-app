@@ -262,6 +262,9 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
     private var macScopeItem: UIBarButtonItem?
     private var macScopeButton: UIButton?
     private var macStatusItems: [UIBarButtonItem] = []
+    /// Minimal `Chats | Projects` underline-tab switcher mounted in the Mac navigation bar off a project page.
+    private var macUnderlineTabsView: MacChatsProjectsTabsView?
+    private var macUnderlineTabsItem: UIBarButtonItem?
     /// [Mac full pass 2026-11-14] The Mac's "All Bots ⌄", in the bar where Jobs, Artifacts and Tasks have theirs (it
     /// stood in a row of its own under the bar, the one list that put it there).
     /// [ipad-polish] The bar's compose button while this list is the page on show: New Chat hangs off it in two panes.
@@ -306,7 +309,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
         // Owner 2026-11-21: room under the last row (the Done link sat right on the tab bar), scrolled to the end.
         collectionView.contentInset.bottom = Self.bottomRoom
         ListBarAppearance.apply(to: navigationItem)        // the same bar as the Bots tab
-        if let settings = services as? SettingsServices {   // settings stream: the gateway switcher (1x-settings §4.6)
+        if !DeviceWord.isMac, let settings = services as? SettingsServices {   // settings stream: the gateway switcher (1x-settings §4.6)
             titleSwitcher = GatewayTitleSwitcher(host: self, services: services, settings: settings,
                                                  baseTitle: services.account?.isOpenClaw == true ? "Chats" : "Sessions")
         }
@@ -3395,6 +3398,8 @@ extension SessionsViewController {
         // [sessions-fresh] New and Working after All, with their counts under the bot chip.
         let counts = store.chipCounts
         if headerModel.statusChips != counts { headerModel.statusChips = counts; headerChanged = true }
+        let unreadCount = SessionList.unreadCount(services.sessions)
+        if headerModel.macUnreadCount != unreadCount { headerModel.macUnreadCount = unreadCount }
         let perBot = store.botChipCounts
         if headerModel.botCounts != perBot { headerModel.botCounts = perBot; headerChanged = true }
         if headerModel.status != store.statusChip { headerModel.status = store.statusChip; headerChanged = true }
@@ -3451,7 +3456,18 @@ extension SessionsViewController {
             updateMacBarScope(shown: false)
         }
         barCapsule?.composeItem?.accessibilityLabel = composeIn.map { "New Chat in \($0)" + (composeBot.map { " with \($0)" } ?? "") } ?? "New Chat"
+        if DeviceWord.isMac { syncMacUnderlineTabs(animated: viewIfLoaded?.window != nil) }
         if headerChanged { view.setNeedsLayout() }
+    }
+
+    private func syncMacUnderlineTabs(animated: Bool) {
+        let showProjects = !headerModel.archiveSwitch && (headerModel.showsSwitch || headerModel.pills == .projects)
+        macUnderlineTabsView?.update(
+            pills: headerModel.pills,
+            showProjects: showProjects,
+            unreadCount: headerModel.macUnreadCount,
+            animated: animated
+        )
     }
 
     /// The page's own title off a project page: "Chats" on an OpenClaw gateway (its tab's name), "Sessions" on Hermes.
@@ -3461,8 +3477,7 @@ extension SessionsViewController {
     private func syncProjectPageNavigationChrome() {
         let onPage = isProjectPage
         if DeviceWord.isMac {
-            let desiredTitle = onPage ? "" : rootTitle
-            if navigationItem.title != desiredTitle { navigationItem.title = desiredTitle }
+            if navigationItem.title != "" { navigationItem.title = "" }
             if onPage {
                 if navigationItem.leftBarButtonItem?.accessibilityIdentifier != "sessions.projectPage.back" {
                     let button = UIButton(type: .system).hqPad()
@@ -3479,8 +3494,19 @@ extension SessionsViewController {
                     item.accessibilityIdentifier = "sessions.projectPage.back"
                     navigationItem.leftBarButtonItem = item
                 }
-            } else if navigationItem.leftBarButtonItem?.accessibilityIdentifier == "sessions.projectPage.back" {
-                navigationItem.leftBarButtonItem = nil
+            } else {
+                if macUnderlineTabsItem == nil {
+                    let tabs = MacChatsProjectsTabsView()
+                    tabs.onSwitch = { [weak self] side in self?.headerModel.onSwitch(side) }
+                    macUnderlineTabsView = tabs
+                    let item = UIBarButtonItem(customView: tabs)
+                    item.accessibilityIdentifier = "sessions.mac.underline-tabs"
+                    macUnderlineTabsItem = item
+                }
+                syncMacUnderlineTabs(animated: false)
+                if navigationItem.leftBarButtonItem !== macUnderlineTabsItem {
+                    navigationItem.leftBarButtonItem = macUnderlineTabsItem
+                }
             }
             return
         }

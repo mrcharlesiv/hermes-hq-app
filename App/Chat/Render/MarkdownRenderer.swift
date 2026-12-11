@@ -441,7 +441,7 @@ nonisolated private struct BlockBuilder {
             ctx.bold = true
             let text = inlineText(h.children, ctx)
             if text.length == 0 { return }
-            // Optical heading tracking: gentle tightening so headings breathe cleanly across iOS, iPad, and Mac.
+            // Optical heading tracking: gentle tightening so semibold headings breathe cleanly.
             let trackingFactor: CGFloat = level == 1 ? -0.005 : level == 2 ? -0.002 : 0
             if trackingFactor != 0 {
                 text.addAttribute(.kern, value: font.pointSize * trackingFactor, range: NSRange(location: 0, length: text.length))
@@ -591,8 +591,11 @@ nonisolated private struct BlockBuilder {
         let markerGap = portal ? PortalTranscript.listMarkerGap(bodySize: style.body.pointSize) : (style.body.pointSize * 0.35).rounded()
         let indent = max(portal ? PortalTranscript.listLead(bodySize: style.body.pointSize) : style.listIndent, widest + markerGap)
         let head = leading + indent
-        /// Where an item's marker starts: the list's edge, [portal] or so that it ends `markerGap` short of the words.
-        func markerLead(_ marker: String) -> CGFloat { portal ? max(leading, head - markerGap - markerWidth(marker)) : leading }
+        /// Where an item's marker starts: tucked `markerGap` before the words in Native Look and Portal so narrow
+        /// bullets never float far from their text; other Desktop Look skins keep the list's edge.
+        func markerLead(_ marker: String) -> CGFloat {
+            (portal || !ThemeTable.desktopLook) ? max(leading, head - markerGap - markerWidth(marker)) : leading
+        }
         var first = true
         for (item, marker) in zip(items, markers) {
             var firstPara = true
@@ -1016,14 +1019,16 @@ nonisolated private struct BlockBuilder {
             let pad = "\u{202F}"
             var padAttrs = attrs
             if ThemeTable.portalDesktop {
-                // [portal] The desktop's chip (`PortalTranscript.chipPad`): each pad is tightened to 4 px of the
-                // code's size, where a monospaced space's whole advance left a gap before the next full stop. A
-                // reply's takes the code card's fill and the desktop's own ink.
+                // [portal] A reply's inline code takes the code card's fill and the desktop's own ink.
                 if theme.variant == 0 {
                     attrs[.backgroundColor] = ChatPalette.codeFill
                     if linked.link == nil { attrs[.foregroundColor] = ChatPalette.portalInlineCode }
                     padAttrs = attrs
                 }
+            }
+            if ThemeTable.portalDesktop || !ThemeTable.desktopLook {
+                // Tighten each monospaced narrow no-break space to a compact proportional chip pad (~4–5 pt) instead
+                // of a full monospace character width, preventing bloated pills and stranded trailing punctuation.
                 let advance = ceil((pad as NSString).size(withAttributes: [.font: codeFont]).width * 100) / 100
                 padAttrs[.kern] = PortalTranscript.chipKern(advance: advance, codeSize: codeFont.pointSize)
             }
@@ -1147,8 +1152,8 @@ nonisolated private struct BlockBuilder {
         } else {
             // A set font (headings, table cells) still takes bold and italic from the markup.
             let weight = (font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any])?[.weight] as? CGFloat ?? 0
-            // [type] Calm emphasis: matches `ChatStyle.bodyBold` (medium on Mac, semibold on iOS).
-            let targetWeight: UIFont.Weight = DeviceWord.isMac ? .medium : .semibold
+            // Emphasis matches `ChatStyle.bodyBold` (semibold everywhere).
+            let targetWeight: UIFont.Weight = .semibold
             // [portal] Mona Sans is compared on its own axis: its regular is 500, which reads as medium by its trait.
             let lighter = HQFont.portalWeight(of: font).map { $0 < HQFont.portalWeight(targetWeight) } ?? (weight < targetWeight.rawValue)
             if ctx.bold && lighter { font = ChatStyle.weighted(font, targetWeight) }
@@ -1351,7 +1356,7 @@ nonisolated enum MarkdownPreprocess {
 
 /// Your own message's markdown (docs/spec/03-chat-history.md §9.5, DECISION 2026-10-26): inline styles (bold, italic,
 /// strikethrough, inline code, links) and fenced code blocks render; every line-level construct (headings, lists,
-/// quotes, tables, rules, HTML blocks, indented code, link definitions) stays as you typed it. The web draws code spans
+/// tables, rules, HTML blocks, indented code, link definitions) stays as you typed it. Quotes render anywhere. The web draws code spans
 /// and fences in your bubble (`V:components/assistant-ui/thread/user-message-text.tsx:8-12,122-140`); tester
 /// a tester asked for inline markdown and worried it might look "too weird", so the lines keep their shape.
 nonisolated enum UserMarkdown {
@@ -1364,7 +1369,7 @@ nonisolated enum UserMarkdown {
 
     /// Characters that make a message worth parsing; anything else draws exactly as plain text.
     static func hasMarkup(_ text: String) -> Bool {
-        text.contains(where: { "*_~`[".contains($0) }) || text.contains("http") || text.hasPrefix(">")
+        text.contains(where: { "*_~`[".contains($0) }) || text.contains("http") || text.components(separatedBy: "\n").contains { $0 == ">" || $0.hasPrefix("> ") || $0.hasPrefix(">\t") }
     }
 
     /// Your message's words for VoiceOver, as drawn: inline markup gone, the line markers you typed kept.
@@ -1375,19 +1380,17 @@ nonisolated enum UserMarkdown {
     }
 
     /// The text with every line-level marker escaped, so only inline markdown and fences are left to parse. Leading
-    /// spaces become no-break spaces (your indentation stays and never turns into a code block). The one exception is
-    /// a quote that opens the message (Swipe to Reply's quote of the bot's words): it stays a quote.
+    /// spaces become no-break spaces (your indentation stays and never turns into a code block). Quote lines
+    /// remain Markdown anywhere in the message, except inside fenced code.
     static func escapeBlocks(_ text: String) -> String {
         var out: [String] = []
         var fence: String?
-        var leadingQuote = true
         for raw in text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") {
             let trimmed = raw.trimmingCharacters(in: .whitespaces)
-            if leadingQuote, raw.hasPrefix(">") {
+            if fence == nil, raw == ">" || raw.hasPrefix("> ") || raw.hasPrefix(">\t") {
                 out.append("> " + escapeLine(String(raw.dropFirst()).trimmingCharacters(in: .whitespaces)))
                 continue
             }
-            leadingQuote = false
             if let f = fence {
                 out.append(raw)
                 if trimmed.hasPrefix(f) && trimmed.trimmingCharacters(in: CharacterSet(charactersIn: String(f.first!))).isEmpty { fence = nil }

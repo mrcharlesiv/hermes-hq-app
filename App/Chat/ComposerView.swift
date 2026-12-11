@@ -16,6 +16,38 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
     enum Primary: Equatable { case send, stop, disabled, talk, stopDictation }
 
     var onSend: ((String) -> Void)?
+    /// Quotes live only in the persisted, editable Markdown draft; never regroup or deduplicate them.
+    func addSelectionQuote(_ fragment: String, focus: Bool = true) {
+        guard viewOnlyReason == nil else { return }
+        text = SelectionQuotes.appending(fragment, to: text)
+        focusSelectionEnd(focus: focus)
+    }
+
+    func stageSelectionReply(_ fragment: String, comment: String) {
+        guard isEnabled, viewOnlyReason == nil else { return }
+        text = SelectionQuotes.appending(fragment, to: text, comment: comment)
+        focusSelectionEnd()
+    }
+
+    private func focusSelectionEnd(focus: Bool = true) {
+        textView.selectedRange = NSRange(location: (text as NSString).length, length: 0)
+        if focus { textView.becomeFirstResponder() }
+        layoutIfNeeded()
+        textView.scrollRangeToVisible(textView.selectedRange)
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.textView.scrollRangeToVisible(self.textView.selectedRange)
+        }
+    }
+
+    func replyToSelection(_ fragment: String, comment: String, command: Bool = false) {
+        guard isEnabled, !attachmentsPreparing, viewOnlyReason == nil else { return }
+        addSelectionQuote(fragment, focus: false)
+        let clean = SelectionQuotes.trim(comment)
+        if !clean.isEmpty { text += (text.isEmpty || text.hasSuffix("\n\n") ? "" : "\n\n") + clean }
+        textView.becomeFirstResponder()
+        send(queue: SendWhileBusy.queues(command: command, chosen: SendWhileBusy.chosen))
+    }
     /// For the length of a send: whether, while a reply runs, the message waits in the queue instead of going into the
     /// reply. A tap on Send or Return follows Settings › Chat › Send While Replying (`SendWhileBusy`); ⌘Return does
     /// the other one (the desktop's ⌘Enter, `use-composer-submit.ts:360-367`); Send's hold menu says which.
@@ -286,7 +318,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
 
     /// What the primary does while a memo is on screen: the composer's own rule, hidden (holding), or Send.
     enum MemoPrimary: Equatable { case normal, hidden, send(enabled: Bool) }
-    /// The 44 pt mic at the field's trailing end (only on an empty composer).
+    /// The 44 pt mic at the field's trailing end (also beside Send in the desk layout).
     let mic = MemoMicControl()
     /// Voice is wired for this chat (a live chat with an account).
     var micAvailable = false { didSet { if micAvailable != oldValue { updateMic(); setNeedsLayout() } } }
@@ -613,14 +645,26 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
     /// in Compact mode the model selector lives inside the + sheet).
     let modelChip = ModelChip()
     var modelChipTitle: (() -> ModelChip.Title?)? { didSet { refreshModelChip() } }
+    /// Whether the Mac's one-box composer shows and reserves trailing room for the inline model chip.
+    nonisolated static func showsMacBoxChip(mac: Bool, oneBox: Bool, portalCard: Bool, compactBar: Bool,
+                                            hasRecorder: Bool, hasMemoChip: Bool) -> Bool {
+        mac && oneBox && !hasRecorder && !hasMemoChip
+            && PortalComposer.namesModel(card: portalCard, mac: mac, compactBar: compactBar)
+    }
+
     private var modelChipShown: Bool {
         PortalComposer.namesModel(card: Self.portalCard, mac: DeviceWord.isMac, compactBar: ComposerStyle.isCompact)
             && (expanded || macBoxChip) && modelChip.title != nil
     }
     /// [mac] Owner 2026-11-08 ("work in the model selector and have the pop up function the same in Mac as it does iOS"):
     /// in the Mac's one box the model's name sits at the box's trailing end, before the mic (or the circle), and opens
-    /// the same model panel as the iPhone's bubble. Not while the recorder or a draft memo has the box.
-    private var macBoxChip: Bool { DeviceWord.isMac && Self.oneBox && recorderContent == nil && memoChip == nil }
+    /// the same model panel as the iPhone's bubble. Not while the recorder or a draft memo has the box, and not while
+    /// Compact mode hides the chip inside + (otherwise `macChipWidth` would still reserve empty space past the text).
+    private var macBoxChip: Bool {
+        Self.showsMacBoxChip(mac: DeviceWord.isMac, oneBox: Self.oneBox, portalCard: Self.portalCard,
+                             compactBar: ComposerStyle.isCompact, hasRecorder: recorderContent != nil,
+                             hasMemoChip: memoChip != nil)
+    }
     /// [portal] The desktop's model pill is 32 pt in its 36 pt row (`PortalComposer.pillHeight`).
     private static var macChipHeight: CGFloat {
         portalCard ? ChatMetrics.portalPoints(PortalComposer.pillHeight) : MacIdiom.pt(28)
@@ -686,12 +730,19 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         if mic.isTracking || mic.pressed || memoActive || dictating { return mic.placement }
         return barMode ? .disc : .field
     }
-    /// In Voice Memo mode, shown only on an empty composer with an empty tray (spec 1x-voice V5). In Dictate mode,
-    /// also stays in the bar while typing or attaching so hold-to-dictate works everywhere.
+    /// The desk's one-box layout keeps voice beside Send, including with words or a photo (#772).
+    /// The phone bar keeps its existing memo / dictation policy.
+    nonisolated static func offersMic(hasText: Bool, attachments: Int, mode: MicButtonMode,
+                                     desk: Bool, barAcceptsDictate: Bool) -> Bool {
+        desk || (!hasText && attachments == 0) || (mode == .dictate && barAcceptsDictate)
+    }
+
     private var micShown: Bool {
-        let roomForMode = (textView.text.isEmpty && attachmentCount == 0) || (micMode == .dictate && barAcceptsDictate)
+        let roomForMode = Self.offersMic(hasText: !textView.text.isEmpty, attachments: attachmentCount,
+                                        mode: micMode, desk: Self.oneBox, barAcceptsDictate: barAcceptsDictate)
         return micAvailable && !memoActive && !dictating && memoChip == nil && roomForMode
             && !editingQueued   // [composer] a memo or hold-to-dictate isn't a queued message's new words
+            && viewOnlyReason == nil
     }
 
     /// The mic stays in place under a finger still holding it (hiding a tracking control would drop its touch); its
@@ -1172,7 +1223,16 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
             // from the circle, against 13 from the mic's glyph.
             let circleHalf = Self.macPlainBox ? MacMessageBox.circle / 2
                 : card ? ChatMetrics.portalPoints(PortalComposer.controlSide) / 2 : dp(14)   // [portal] its 36 pt circle
-            let end = (micShown || cardDictateShown ? micCenter.x - dp(12) : p.midX - circleHalf) - dp(8)
+            let end: CGFloat
+            if card {
+                // [portal] Pack the model pill tightly beside the 36 pt mic button (or primary circle) with the
+                // desktop's 2 px tool gap (`PortalComposer.controlGap`).
+                let gap = ChatMetrics.portalPoints(PortalComposer.controlGap)
+                let micEdge = micCenter.x - ChatMetrics.portalPoints(PortalComposer.controlSide) / 2
+                end = (micShown || cardDictateShown ? micEdge : p.midX - circleHalf) - gap
+            } else {
+                end = (micShown || cardDictateShown ? micCenter.x - dp(12) : p.midX - circleHalf) - dp(8)
+            }
             let h = Self.macChipHeight
             modelChip.frame = CGRect(x: (end - macChip).rounded(), y: (p.midY - h / 2).rounded(), width: macChip, height: h)
         } else if chipShown, let last = leadingViews.last {
@@ -1461,6 +1521,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
     @objc private func backdropChanged() { setNeedsLayout() }
 
     @objc private func composerStyleChanged() {
+        macChipWidthCache = nil
         refitForRows(animated: true)
         updateMic()
         updatePrimary(animated: false)
@@ -1645,7 +1706,12 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
     // MARK: Height
 
     private var maxLines: Int {
-        guard traitCollection.preferredContentSizeCategory.isAccessibilityCategory else { return ChatMetrics.fieldMaxLines }
+        guard traitCollection.preferredContentSizeCategory.isAccessibilityCategory else {
+            // Wide quote/comment drafts need room for two quote blocks and the caret below them.
+            // Narrow screens keep the existing cap and scroll to the insertion point.
+            return SelectionQuotes.lineLimit(draft: text, wide: traitCollection.horizontalSizeClass == .regular,
+                                             normal: ChatMetrics.fieldMaxLines)
+        }
         // Accessibility sizes: 3 lines, and while typing up to 5 as long as they take at most 40 % of the room above the
         // keyboard (at the largest sizes that stays 3).
         guard textView.isFirstResponder, let window else { return 3 }
@@ -2146,7 +2212,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         onTextChange?(textView.text)
         (editBanner as? ComposerFieldWatching)?.composerTextChanged(textView.text)   // [composer] Save off while blank
         onDrawerInput?()
-        updateMic()   // VOICE: typing hides the mic; Send takes over
+        updateMic()   // VOICE: the desk keeps its mic beside Send; the phone follows its voice-mode rule
         refitForRows()   // [composer-expand] a draft set from outside (restored, cleared on send)
     }
 

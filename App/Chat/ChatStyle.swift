@@ -127,10 +127,11 @@ nonisolated struct ChatStyle: @unchecked Sendable {
         }
         let uiBody = font(.body)
         chromeBody = uiBody.pointSize
+        let nativeChat = !ThemeTable.desktopLook
         let body = chatFont(uiBody)
         self.body = body
-        // [type] Emphasis is semibold everywhere; Bold Text (`bold`) keeps heavy. [mac-polish-1209] The Mac drew it medium,
-        // only about a fifth more ink than prose, so bold words were hard to spot; now as the iPhone.
+        // [type] Emphasis is semibold everywhere so bold words stand out cleanly without harsh bloom in dark mode;
+        // Bold Text (`sansBold`) keeps heavy.
         let emphasisWeight: UIFont.Weight = .semibold
         bodyBold = sansBold ? HQFont.face(ofSize: body.pointSize, weight: .heavy) : Self.weighted(body, emphasisWeight)
         bodyItalic = withTraits(body, .traitItalic)
@@ -167,9 +168,10 @@ nonisolated struct ChatStyle: @unchecked Sendable {
         // [portal] Never under the face's own line: Mona Sans is taller than the pitches tuned on the system font.
         tableLineHeight = max((cellSize * (portal ? PortalTranscript.tableLeading : 1.4)).rounded(.up),
                               portal ? table.lineHeight.rounded(.up) : 0)
-        // [type] Flatter headings across iOS, iPad, and Mac (1.18× / 1.08× / 1.0×): semibold anchors headings cleanly
-        // without dominating prose.
-        headings = [1.18, 1.08, 1.0].map { HQFont.face(ofSize: (body.pointSize * $0).rounded(), weight: ws(.semibold)) }
+        // Native Look keeps clear semibold heading steps (1.25× / 1.125× / 1.0625×) over regular prose;
+        // Portal / Desktop Look keep their flatter semibold steps.
+        let headingScales: [CGFloat] = nativeChat ? [1.25, 1.125, 1.0625] : [1.18, 1.08, 1.0]
+        headings = headingScales.map { HQFont.face(ofSize: (body.pointSize * $0).rounded(), weight: ws(.semibold)) }
         time = capped(.caption2, 20, tabular: true)
         timeBold = capped(.caption2, 20, weight: .semibold)
         timeLineHeight = max((time.pointSize * 1.15).rounded(.up), portal ? time.lineHeight.rounded(.up) : 0)   // [portal] as the table's
@@ -184,9 +186,7 @@ nonisolated struct ChatStyle: @unchecked Sendable {
         errorTitle = font(.headline)
         errorBody = font(.subheadline)
         paragraphGap = (11.2 * body.pointSize / 17).rounded()
-        // [type] 1.25 em (21 pt at Large, 19 on the Mac; was the web's 1.625 em, 28 pt): on the iPhone the wider
-        // indent pushed a short item's last word onto a line of its own. A marker wider than this ("10.") still
-        // widens its own list.
+        // [type] 1.25 em (21 pt at Large, 19 on the Mac): keeps list items compact while markers tuck neatly beside text.
         listIndent = (1.25 * body.pointSize).rounded()
     }
 

@@ -221,6 +221,7 @@ nonisolated enum SettingsSearch {
                                     "models", "rename model", "hide model", "show model", "model names", "custom provider"]),
         ("keys", "Keys", ["api keys", "tools", "tokens", "environment", "env"]),
         ("vault", "Passwords", ["vault", "passwords", "logins", "cards", "addresses", "keychain", "1password", "bitwarden"]),
+        ("shopping", "Shopping & Payments", ["shopping", "payments", "checkout", "wallet", "stripe", "link", "stripe link", "shop pay", "shop", "shopify", "buy", "order", "orders", "cards", "credit card", "pay"]),
         ("billing", "Billing", ["balance", "credits", "plan", "nous portal", "usage"]),
         ("browser-use-cloud", "Browser Use Cloud", ["browser use", "cloud browser", "api key", "all bots", "watch", "take over"]),
         ("phone-calls", "Phone Calls (Beta)", ["phone", "calls", "samplehost", "voicemail", "voice calls"]),
@@ -255,7 +256,7 @@ nonisolated enum SettingsSearch {
                                   "command-line", "cli", "teammate bots", "watch bots"]),
         ("morning", "Morning Check-In", ["morning check-in", "check-in time", "quiet morning", "all-clear", "daily brief"]),
         ("quiet-hours", "Quiet Hours", ["quiet hours", "do not disturb", "night"]),
-        ("sources", "What It May Read", ["what it may read", "connected apps", "1:1 chats", "other bots", "sources"]),
+        ("sources", "What It May Read", ["what it may read", "connected apps", "1:1 chats", "other bots", "sources", "gbrain", "knowledge base"]),
         ("delivery", "Where It Tells You", ["where it tells you", "only on the proactivity page", "ideas", "look into it first",
                                             "dashboard only"]),
         ("guidance", "Watch For & Leave Alone", ["watch for", "leave alone", "ignore", "highlight"]),
@@ -267,7 +268,7 @@ nonisolated enum SettingsSearch {
     /// [cap-pages] Capabilities' four lists, each a page of its own under it (a result opens it over Capabilities).
     static let capabilitiesPages: [SettingsSearchEntry] = [
         ("skills", "Skills", ["skills"]), ("tools", "Tools", ["toolsets", "tools", "web search", "terminal"]),
-        ("connectors", "Connectors", ["mcp", "connectors", "servers"]),
+        ("connectors", "Connectors", ["mcp", "connectors", "servers", "shop pay", "shopify", "stripe link"]),
         ("plugins", "Plugins", ["plugins", "add-ons", "addons", "extensions", "find plugins", "install plugin", "catalog"]),   // [find-plugins]
     ].map { SettingsSearchEntry(id: "page:\($0.0)", label: $0.1, context: "Capabilities", keywords: $0.2, target: .root($0.0), isPage: true) }
 

@@ -47,6 +47,10 @@ enum ChatSettingsRows {
 enum ChatSettingsPage {
     static let title = "Chat"
 
+    static func showsCameraSection(idiom: UIUserInterfaceIdiom) -> Bool {
+        idiom == .phone
+    }
+
     static func make(model: SettingsRootModel, router: SettingsRouter, actions: SettingsFileActions, reveal: String? = nil) -> UIViewController {
         let page = SettingsPageController(title: title, ChatSettingsPageView(model: model, router: router, actions: actions, reveal: reveal))
         page.view.accessibilityIdentifier = "settings.chat-page"
@@ -98,12 +102,17 @@ struct ChatSections: View {
     /// false in Mac two-column mode (where they live under General › App & Sharing).
     var includeAppStartup = true
 
+    @AppStorage(CameraPreferences.rememberFlashKey) private var rememberFlash = false
+
     private var notes: Bool { DeviceWord.isMac }
 
     var body: some View {
         conversationDisplaySection
         toolbarAndNavigationSection
         if !DeviceWord.isMac { swipeLeftSection }
+        if ChatSettingsPage.showsCameraSection(idiom: UIDevice.current.userInterfaceIdiom) {
+            cameraSection
+        }
         sendingAndNewChatsSection
         startupAndModelsSection
     }
@@ -125,13 +134,14 @@ struct ChatSections: View {
                     AppLog.note("settings", "File Changes set to \(value.rawValue)")
                 })
                 if DeviceWord.isMac {
-                    HStack(alignment: .firstTextBaseline, spacing: dp(12)) {
-                        SettingsRowLabel(title: "File Changes", systemImage: "doc.badge.ellipsis", subtitle: ChatRowNotes.showFileChanges)
+                    HStack(spacing: dp(12)) {
+                        SettingsRowLabel(title: "File Changes", systemImage: "doc.badge.ellipsis")
                         Spacer(minLength: 16)
                         MacPopUp(label: "File Changes", selection: fileChanges, options: FileChangesLook.allCases) { $0.title }
                             .accessibilityIdentifier("settings.show-file-changes")
                             .hqMacSettingsControl()
                     }
+                    .help(ChatRowNotes.showFileChanges)
                     .revealRow(ChatSettingsRows.showFileChanges, revealed)
                 } else {
                     SettingsMenuRowFace(label: SettingsRowLabel(title: "File Changes", systemImage: "doc.badge.ellipsis"),
@@ -154,8 +164,9 @@ struct ChatSections: View {
                     model.messageReactions = on
                     MessageReactionsPref.isOn = on
                 })) {
-                    SettingsRowLabel(title: "Message Reactions", systemImage: "face.smiling", subtitle: notes ? ChatRowNotes.messageReactions : nil)
+                    SettingsRowLabel(title: "Message Reactions", systemImage: "face.smiling")
                 }
+                .help(ChatRowNotes.messageReactions)
                 .accessibilityIdentifier("settings.message-reactions")
                 .revealRow(ChatSettingsRows.messageReactions, revealed)
             }
@@ -180,14 +191,14 @@ struct ChatSections: View {
                 ComposerStyle.chosen = value
             })
             if DeviceWord.isMac {
-                HStack(alignment: .firstTextBaseline, spacing: dp(12)) {
-                    SettingsRowLabel(title: SettingsSearch.composerStyleLabel, systemImage: "text.bubble",
-                                     subtitle: ChatRowNotes.composerStyle(mac: true))
+                HStack(spacing: dp(12)) {
+                    SettingsRowLabel(title: SettingsSearch.composerStyleLabel, systemImage: "text.bubble")
                     Spacer(minLength: 16)
                     MacPopUp(label: SettingsSearch.composerStyleLabel, selection: composerStyle, options: ComposerStyle.allCases) { $0.title }
                         .accessibilityIdentifier("settings.composer-style")
                         .hqMacSettingsControl()
                 }
+                .help(ChatRowNotes.composerStyle(mac: true))
                 .revealRow(ChatSettingsRows.composerStyle, revealed)
             } else {
                 SettingsMenuRowFace(label: SettingsRowLabel(title: SettingsSearch.composerStyleLabel, systemImage: "text.bubble"),
@@ -232,8 +243,8 @@ struct ChatSections: View {
             })
             let linkChoices = LinkOpener.choices(installed: model.linkBrowsers)
             if DeviceWord.isMac {
-                HStack(alignment: .firstTextBaseline, spacing: dp(12)) {
-                    SettingsRowLabel(title: SettingsSearch.openLinksInLabel, systemImage: "safari", subtitle: ChatRowNotes.openLinksIn)
+                HStack(spacing: dp(12)) {
+                    SettingsRowLabel(title: SettingsSearch.openLinksInLabel, systemImage: "safari")
                     Spacer(minLength: 16)
                     MacPopUp(label: SettingsSearch.openLinksInLabel, selection: linkChoice, options: linkChoices) {
                         $0.title(installed: model.linkBrowsers)
@@ -267,8 +278,7 @@ struct ChatSections: View {
 
     private var swipeLeftSection: some View {
         Section {
-            ChatSwipeLeftPicker()
-                .revealRow(ChatSettingsRows.swipeLeft, revealed)
+            ChatSwipeLeftPicker(revealed: revealed == ChatSettingsRows.swipeLeft)
         } header: {
             HQSectionLabel { Text(SettingsSearch.swipeLeftLabel) }
         } footer: {
@@ -286,14 +296,14 @@ struct ChatSections: View {
                 SendWhileBusy.chosen = value
             })
             if DeviceWord.isMac {
-                HStack(alignment: .firstTextBaseline, spacing: dp(12)) {
-                    SettingsRowLabel(title: SettingsSearch.sendWhileBusyLabel, systemImage: "text.line.last.and.arrowtriangle.forward",
-                                     subtitle: ChatRowNotes.sendWhileBusy(mac: true))
+                HStack(spacing: dp(12)) {
+                    SettingsRowLabel(title: SettingsSearch.sendWhileBusyLabel, systemImage: "text.line.last.and.arrowtriangle.forward")
                     Spacer(minLength: 16)
                     MacPopUp(label: SettingsSearch.sendWhileBusyLabel, selection: sendWhileBusy, options: SendWhileBusy.allCases) { $0.title }
                         .accessibilityIdentifier("settings.send-while-busy")
                         .hqMacSettingsControl()
                 }
+                .help(ChatRowNotes.sendWhileBusy(mac: true))
                 .revealRow(ChatSettingsRows.sendWhileBusy, revealed)
             } else {
                 SettingsMenuRowFace(label: SettingsRowLabel(title: SettingsSearch.sendWhileBusyLabel, systemImage: "text.line.last.and.arrowtriangle.forward"),
@@ -317,8 +327,9 @@ struct ChatSections: View {
                     model.newChatAsksProject = on
                     NewChatProjectChoice.isOn = on
                 })) {
-                    SettingsRowLabel(title: "New Chat Asks for a Project", systemImage: "folder", subtitle: notes ? ChatRowNotes.newChatAsksProject : nil)
+                    SettingsRowLabel(title: "New Chat Asks for a Project", systemImage: "folder")
                 }
+                .help(ChatRowNotes.newChatAsksProject)
                 .accessibilityIdentifier("settings.new-chat-asks-project")
                 .revealRow(ChatSettingsRows.newChatAsksProject, revealed)
             }
@@ -345,9 +356,8 @@ struct ChatSections: View {
                 }
             }
             if DeviceWord.isMac {
-                HStack(alignment: .firstTextBaseline, spacing: dp(12)) {
-                    SettingsRowLabel(title: "⌘N Opens", systemImage: "command",
-                                     subtitle: ChatRowNotes.newChatMode(botChat: model.newChatKeyMode == .botChat))
+                HStack(spacing: dp(12)) {
+                    SettingsRowLabel(title: "⌘N Opens", systemImage: "command")
                     Spacer(minLength: 16)
                     MacPopUp(label: "⌘N Opens", selection: Binding(get: { model.newChatKeyMode }, set: { mode in
                         NewChatKeyBot.mode = mode
@@ -356,6 +366,7 @@ struct ChatSections: View {
                         .accessibilityIdentifier("settings.new-chat-mode")
                         .hqMacSettingsControl()
                 }
+                .help(ChatRowNotes.newChatMode(botChat: model.newChatKeyMode == .botChat))
                 .revealRow(ChatSettingsRows.newChatMode, revealed)
                 HStack(spacing: dp(12)) {
                     SettingsRowLabel(title: "⌘N Bot", systemImage: "square.and.pencil")
@@ -400,6 +411,18 @@ struct ChatSections: View {
         } header: { HQSectionLabel { Text("Sending & New Chats") } }
     }
 
+    private var cameraSection: some View {
+        Section {
+            Toggle(isOn: $rememberFlash) {
+                SettingsRowLabel(title: "Remember Flash Setting", systemImage: "bolt.badge.automatic")
+            }
+            .accessibilityIdentifier("settings.remember-flash")
+        } header: { HQSectionLabel { Text("Camera") } }
+        footer: {
+            Text("When off, the camera always opens with flash on Auto. This setting applies only to this device.")
+        }
+    }
+
     // MARK: 4. Startup & Models
 
     @ViewBuilder private var startupAndModelsSection: some View {
@@ -413,15 +436,16 @@ struct ChatSections: View {
                         model.launchStartPage = on
                         LaunchStartPage.chosen = on
                     })) {
-                        SettingsRowLabel(title: "Open on a New Chat", systemImage: "square.and.pencil",
-                                         subtitle: "The app opens ready for a message. Off, it reopens the last chat if the switch below is on.")
+                        SettingsRowLabel(title: "Open on a New Chat", systemImage: "square.and.pencil")
                     }
+                    .help("The app opens ready for a message. Off, it reopens the last chat if the switch below is on.")
                     .accessibilityIdentifier("settings.launch-start-page")
                 }
                 if model.configStore != nil {
                     Toggle(isOn: Binding(get: { model.resumeLastSession }, set: { model.setResumeLastSession($0) })) {
-                        SettingsRowLabel(title: "Reopen Last Chat on Launch", systemImage: "arrow.counterclockwise", subtitle: notes ? ChatRowNotes.resumeLastChat : nil)
+                        SettingsRowLabel(title: "Reopen Last Chat on Launch", systemImage: "arrow.counterclockwise")
                     }
+                    .help(ChatRowNotes.resumeLastChat)
                     .disabled(DeviceWord.isMac && model.launchStartPage)
                     .accessibilityIdentifier("settings.resume-last-chat")
                     .revealRow(ChatSettingsRows.resumeLastChat, revealed)
@@ -436,12 +460,9 @@ struct ChatSections: View {
                 .accessibilityIdentifier("settings.tips")
                 .revealRow(ChatSettingsRows.tips, revealed)
                 #if targetEnvironment(macCatalyst)
-                HStack(alignment: .firstTextBaseline, spacing: dp(12)) {
-                    SettingsRowLabel(
-                        title: "Share Menu",
-                        systemImage: "square.and.arrow.up",
-                        subtitle: "To send files, links and text to a bot from other apps' Share menus, switch on HQ in System Settings › General › Login Items & Extensions › Sharing."
-                    )
+                let shareHelp = "To send files, links and text to a bot from other apps' Share menus, switch on HQ in System Settings › General › Login Items & Extensions › Sharing."
+                HStack(spacing: dp(12)) {
+                    SettingsRowLabel(title: "Share Menu", systemImage: "square.and.arrow.up")
                     Spacer(minLength: 16)
                     Button("Open System Settings") {
                         if let url = URL(string: "x-apple.systempreferences:com.apple.ExtensionsPreferences?extensionPointIdentifier=com.apple.share-services") {
@@ -452,6 +473,7 @@ struct ChatSections: View {
                     .fixedSize()
                     .accessibilityIdentifier("settings.share-menu")
                 }
+                .help(shareHelp)
                 .hqMacFormRowHeight()
                 .revealRow("row:share-menu", revealed)
                 #endif
@@ -466,14 +488,11 @@ struct ChatSections: View {
             .revealRow(ChatSettingsRows.waitForModels, revealed)
             #if targetEnvironment(macCatalyst)
             if !model.isOpenClaw {
-                HStack(alignment: .firstTextBaseline, spacing: dp(12)) {
-                    SettingsRowLabel(
-                        title: "Sync with Hermes Desktop",
-                        systemImage: "arrow.triangle.2.circlepath",
-                        subtitle: model.desktopSyncFolder.map {
-                            "Syncing model lists and favorites with \($0) (and to your other HQ devices)."
-                        } ?? "Choose your ~/.hermes folder to sync model lists and favorites with Hermes Desktop on this Mac. Hermes Cloud and Webapp gateways sync automatically."
-                    )
+                let desktopSyncHelp = model.desktopSyncFolder.map {
+                    "Syncing model lists and favorites with \($0) (and to your other HQ devices)."
+                } ?? "Choose your ~/.hermes folder to sync model lists and favorites with Hermes Desktop on this Mac. Hermes Cloud and Webapp gateways sync automatically."
+                HStack(spacing: dp(12)) {
+                    SettingsRowLabel(title: "Sync with Hermes Desktop", systemImage: "arrow.triangle.2.circlepath")
                     Spacer(minLength: 16)
                     if model.desktopSyncFolder != nil {
                         Button("Disconnect") { actions.disconnectDesktopHermesFolder() }
@@ -486,6 +505,7 @@ struct ChatSections: View {
                         .fixedSize()
                         .accessibilityIdentifier("settings.desktop-model-sync.choose")
                 }
+                .help(desktopSyncHelp)
                 .hqMacFormRowHeight()
                 .revealRow(ChatSettingsRows.desktopModelSync, revealed)
             }
@@ -510,133 +530,45 @@ struct ChatSections: View {
     }
 }
 
-/// [swipe-left] Settings › Chat › Swipe Left in a Bot's Chat: a row of small pictures of what the swipe brings in.
+/// [swipe-left] Settings › Chat › Swipe Left in a Bot's Chat: native checkmark rows matching the rest of the page.
 struct ChatSwipeLeftPicker: View {
+    var revealed = false
     @State private var chosen = ChatSwipeLeft.chosen
 
     var body: some View {
-        HStack(alignment: .top, spacing: dp(6)) {
-            ForEach(ChatSwipeLeft.allCases) { option in
-                tile(option)
-            }
+        ForEach(ChatSwipeLeft.allCases) { option in
+            row(option)
         }
-        .hqRowPadding(6)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("settings.swipe-left")
         .onReceive(NotificationCenter.default.publisher(for: ChatSwipeLeft.didChange)) { _ in chosen = ChatSwipeLeft.chosen }
     }
 
-    private func tile(_ option: ChatSwipeLeft) -> some View {
+    private func row(_ option: ChatSwipeLeft) -> some View {
         let selected = option == chosen
         return Button {
             Haptics.play(.selection)
             chosen = option
             ChatSwipeLeft.chosen = option
         } label: {
-            VStack(spacing: dp(6)) {
-                ChatSwipeLeftPicture(option: option)
-                    .frame(height: dp(46))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: dp(10), style: .continuous)
-                            .strokeBorder(selected ? Color.hqTint : Color.hqStroke, lineWidth: selected ? dp(2) : HQShape.hairline)
-                    )
-                Text(option.title)
-                    .font(Font.hq(.footnote))
-                    .foregroundStyle(Color.hqLabel)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                    .fixedSize(horizontal: false, vertical: true)
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(Font.hq(.body))
-                    .foregroundStyle(selected ? Color.hqTint : Color.hqLabel3)
+            HStack(spacing: dp(12)) {
+                SettingsRowLabel(title: option.title, systemImage: option.symbol, subtitle: option.subtitle)
+                Spacer(minLength: dp(8))
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(Font.hq(.body, weight: .semibold))
+                        .foregroundStyle(Color.hqTint)
+                        .accessibilityHidden(true)
+                }
             }
-            .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)   // several buttons in one List row: each takes its own taps
+        .buttonStyle(.plain)
+        .modifier(RevealMark(on: revealed && option == .chats))
+        .id(option == .chats ? ChatSettingsRows.swipeLeft : "swipe-left.\(option.rawValue)")
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(option.title)
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityHint(option.subtitle)
         .accessibilityValue(selected ? "Selected" : "")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("settings.swipe-left.\(option.rawValue)")
-    }
-}
-
-/// A tiny chat with what slides in over its right side.
-private struct ChatSwipeLeftPicture: View {
-    let option: ChatSwipeLeft
-
-    var body: some View {
-        GeometryReader { box in
-            let w = box.size.width, h = box.size.height
-            ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: dp(10), style: .continuous).fill(Color.hqGroupedCard)
-                // The chat underneath: two bot lines and one of yours.
-                VStack(alignment: .leading, spacing: dp(4)) {
-                    line(w * (option == .off ? 0.5 : 0.3), Color.hqLabel3)
-                    HStack { Spacer(minLength: 0); line(w * 0.28, Color.hqTint.opacity(0.68)) }
-                        .frame(width: option == .off ? w * 0.8 : w * 0.42)
-                    line(w * (option == .off ? 0.4 : 0.24), Color.hqLabel3)
-                }
-                .padding(.leading, dp(6))
-                if option != .off {
-                    panel(w: w, h: h)
-                        .frame(width: w * 0.5, height: h - dp(6))
-                        .offset(x: w * 0.5 - dp(3))
-                }
-            }
-        }
-    }
-
-    private func line(_ width: CGFloat, _ color: Color) -> some View {
-        Capsule().fill(color).frame(width: width, height: dp(3.5))
-    }
-
-    @ViewBuilder private func panel(w: CGFloat, h: CGFloat) -> some View {
-        let card = RoundedRectangle(cornerRadius: dp(8), style: .continuous)
-        ZStack(alignment: .topLeading) {
-            card.fill(Color.hqLabel.opacity(0.08))
-                .overlay(card.strokeBorder(Color.hqStroke, lineWidth: HQShape.hairline))
-            switch option {
-            case .chats:
-                VStack(alignment: .leading, spacing: dp(4)) {
-                    ForEach(0..<3, id: \.self) { i in
-                        HStack(spacing: dp(2)) {
-                            Circle().fill(i == 0 ? Color.hqTint : .clear).frame(width: dp(3), height: dp(3))
-                            line(w * (i == 0 ? 0.26 : 0.2), Color.hqLabel2.opacity(0.68))
-                        }
-                    }
-                }
-                .padding(dp(6))
-            case .threads:
-                HStack(alignment: .top, spacing: dp(4)) {
-                    Capsule().fill(Color.hqTint.opacity(0.68)).frame(width: dp(2), height: h * 0.55)
-                    VStack(alignment: .leading, spacing: dp(4)) {
-                        line(w * 0.22, Color.hqLabel2.opacity(0.68))
-                        line(w * 0.16, Color.hqLabel3)
-                        line(w * 0.2, Color.hqLabel2.opacity(0.68))
-                    }
-                }
-                .padding(dp(6))
-            case .sideQuestion:
-                VStack(alignment: .trailing, spacing: dp(4)) {
-                    Text("?").font(Font.hq(.caption2, weight: .bold)).foregroundStyle(Color.hqTint)
-                        .frame(width: dp(14), height: dp(12))
-                        .background(Capsule().fill(Color.hqTint.opacity(0.18)))
-                    line(w * 0.24, Color.hqLabel2.opacity(0.68))
-                    line(w * 0.18, Color.hqLabel3)
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(dp(6))
-            case .browser:
-                VStack(spacing: dp(4)) {
-                    Capsule().fill(Color.hqLabel3).frame(height: dp(4))
-                    RoundedRectangle(cornerRadius: dp(4), style: .continuous).fill(Color.hqLabel3.opacity(0.56))
-                }
-                .padding(dp(6))
-            case .off:
-                EmptyView()
-            }
-        }
     }
 }

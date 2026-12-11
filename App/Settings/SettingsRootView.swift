@@ -850,6 +850,7 @@ struct SettingsRootView: View {
     let actions: SettingsFileActions
     /// [mac-ui-issues] The right side of two columns (`SettingsRootController.paneStack`'s first page): the list alone.
     var pane = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         if pane {
@@ -1012,19 +1013,42 @@ struct SettingsRootView: View {
             Section {
                 ForEach(results) { result in
                     Button { open(result.target) } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: dp(2)) {
-                                Text(result.label).foregroundStyle(Color.hqLabel)
-                                if !result.context.isEmpty {
-                                    Text(result.context).font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
+                        let stacked = typeSize.isAccessibilitySize && !result.context.isEmpty
+                        if stacked {
+                            HStack(spacing: dp(8)) {
+                                VStack(alignment: .leading, spacing: dp(2)) {
+                                    Text(result.label).foregroundStyle(Color.hqLabel)
+                                    Text(result.context).font(Font.hqDetail).foregroundStyle(Color.hqDetail)
+                                }
+                                Spacer(minLength: 8)
+                                SettingsChevron()  // [mac] Stress test 2026-10-28 #51: no › on the Mac
+                            }
+                            .contentShape(Rectangle())
+                            .hqMacRowHover()   // [Mac AAA 2026-11-16]
+                        } else {
+                            // Uniform 1-line search rows: context sits trailing in muted text instead of mixing 1- and 2-line rows.
+                            HStack(spacing: dp(8)) {
+                                Text(result.label)
+                                    .foregroundStyle(Color.hqLabel)
+                                    .lineLimit(1)
+                                    .layoutPriority(1)
+                                Spacer(minLength: 12)
+                                HStack(spacing: dp(4)) {
+                                    if !result.context.isEmpty {
+                                        Text(result.context)
+                                            .font(Font.hqDetail)
+                                            .foregroundStyle(Color.hqDetail)
+                                            .lineLimit(1)
+                                            .truncationMode(.tail)
+                                    }
+                                    SettingsChevron()  // [mac] Stress test 2026-10-28 #51: no › on the Mac
                                 }
                             }
-                            Spacer()
-                            SettingsChevron()  // [mac] Stress test 2026-10-28 #51: no › on the Mac
+                            .contentShape(Rectangle())
+                            .hqMacRowHover()   // [Mac AAA 2026-11-16]
                         }
-                        .contentShape(Rectangle())
-                        .hqMacRowHover()   // [Mac AAA 2026-11-16]
                     }
+                    .hqMacFormRowHeight()
                     .id(result.id)
                     .listRowBackground(result.id == markedID ? selectionColor : nil)
                     .accessibilityAddTraits(result.id == markedID ? .isSelected : [])
@@ -1186,8 +1210,9 @@ struct SettingsRootView: View {
                 Section {
                     if model.configStore != nil {
                         Toggle(isOn: Binding(get: { model.resumeLastSession }, set: { model.setResumeLastSession($0) })) {
-                            SettingsRowLabel(title: "Reopen Last Chat on Launch", systemImage: "arrow.counterclockwise", subtitle: ChatRowNotes.resumeLastChat)
+                            SettingsRowLabel(title: "Reopen Last Chat on Launch", systemImage: "arrow.counterclockwise")
                         }
+                        .help(ChatRowNotes.resumeLastChat)
                         .accessibilityIdentifier("settings.resume-last-chat")
                         .revealRow(ChatSettingsRows.resumeLastChat, model.revealed)
                     }
@@ -1482,6 +1507,8 @@ struct SettingsRootView: View {
                 // UX study #67: Safety keeps the shield; Keys already has "key".
                 NavRow(title: "Passwords", systemImage: "person.badge.key") { SettingsNavigator.openRoot("vault", router: router) }
                     .accessibilityIdentifier("settings.vault")
+                NavRow(title: "Shopping & Payments", systemImage: "bag") { SettingsNavigator.openRoot("shopping", router: router) }
+                    .accessibilityIdentifier("settings.shopping")
                 NavRow(title: "Providers", systemImage: "bolt") { SettingsNavigator.openRoot("providers", router: router) }
                     .accessibilityIdentifier("settings.providers")
                 NavRow(title: "Keys", systemImage: "key") { SettingsNavigator.openRoot("keys", router: router) }
@@ -1969,16 +1996,28 @@ struct NavRow: View {
     var body: some View {
         Button(action: action) {
             let stacked = typeSize >= .xxxLarge && value != nil
-            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: dp(4))) : AnyLayout(HStackLayout(spacing: dp(12)))
+            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: dp(4))) : AnyLayout(HStackLayout(spacing: 0))
+            // Uniform 1-line NavRow across all themes: title keeps its single line and value truncates cleanly.
             layout {
-                if let systemImage {
-                    SettingsRowLabel(title: title, systemImage: systemImage)
-                } else {
-                    Text(title).foregroundStyle(Color.hqLabel)
+                Group {
+                    if let systemImage {
+                        SettingsRowLabel(title: title, systemImage: systemImage)
+                    } else {
+                        Text(title).foregroundStyle(Color.hqLabel)
+                    }
                 }
-                if !stacked { Spacer(minLength: 16) }
+                .lineLimit(stacked ? nil : 1)
+                .layoutPriority(1)
+                if !stacked { Spacer(minLength: 12) }
                 HStack(spacing: dp(4)) {
-                    if let value { Text(value).foregroundStyle(valueIsIssue ? Color.hqRed : Color.hqLabel2).multilineTextAlignment(.trailing) }
+                    if let value {
+                        Text(value)
+                            .foregroundStyle(valueIsIssue ? Color.hqRed : Color.hqLabel2)
+                            .lineLimit(stacked ? nil : 1)
+                            .truncationMode(.tail)
+                            .minimumScaleFactor(ThemeTable.portalDesktop && !stacked ? 0.85 : 1)
+                            .multilineTextAlignment(stacked ? .leading : .trailing)
+                    }
                     // [mac] Stress test 2026-10-28 #51: no chevron on the Mac, on the root's source list and every page alike.
                     SettingsChevron()
                 }
@@ -2050,7 +2089,7 @@ struct SettingsRowLabel: View {
         if let subtitle {
             VStack(alignment: .leading, spacing: dp(2)) {
                 Text(title).foregroundStyle(Color.hqLabel)
-                Text(subtitle).font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
+                Text(subtitle).font(Font.hqDetail).foregroundStyle(Color.hqDetail)
                     .fixedSize(horizontal: false, vertical: true)
             }
         } else {
@@ -2223,6 +2262,8 @@ extension SettingsRowLabel {
         "cpu": ("cpu.fill", Tile.teal),
         "rectangle.3.group": ("rectangle.3.group.fill", Tile.indigo),
         "bubble.left.and.text.bubble.right": ("bubble.left.and.text.bubble.right.fill", Tile.green),
+        "questionmark.bubble": ("questionmark.bubble.fill", Tile.indigo),
+        "minus.circle": ("minus.circle.fill", Tile.grey),
         "bubble.left": ("bubble.left.fill", Tile.green),
         "photo": ("photo.fill", Tile.sky),
         "terminal": ("terminal.fill", Tile.graphite),

@@ -121,12 +121,12 @@ struct WorkingBadge: View {
         // UIViewRepresentable exports a zero firstTextBaseline, which pushes trailing HStacks down inside baseline-
         // aligned rows such as SessionTitleLine.
         Circle()
-            .fill(Color.hqTint)
+            .fill(Color.hqTintFill)
             .frame(width: height, height: height)
             .overlay {
                 if HQMotion.reduced {
                     HStack(spacing: gap) {
-                        ForEach(0..<3, id: \.self) { _ in Circle().fill(Color.hqOnTint).frame(width: dot, height: dot) }
+                        ForEach(0..<3, id: \.self) { _ in Circle().fill(Color.hqOnTintFill).frame(width: dot, height: dot) }
                     }
                 } else {
                     WorkingBadgeDotsView(dot: dot, gap: gap)
@@ -196,7 +196,7 @@ private struct WorkingBadgeDotsView: UIViewRepresentable {
         }
 
         private func applyColor() {
-            let color = HQPalette.onTint.resolvedColor(with: traitCollection).cgColor
+            let color = HQPalette.onTintFill.resolvedColor(with: traitCollection).cgColor
             for d in dotLayers { d.backgroundColor = color }
         }
 
@@ -267,9 +267,9 @@ struct ComputerBadge: View {
     var body: some View {
         Image(systemName: "display")
             .font(Font.hqSystem(size: height * 0.5, weight: .bold))
-            .foregroundStyle(Color.hqOnTint)   // [paper-ink] the tint's own ink: white on blue, dark on Paper's ivory
+            .foregroundStyle(Color.hqOnTintFill)   // [paper-ink] the tint's own ink: white on blue, dark on Paper's ivory
             .frame(width: height, height: height)
-            .background(Circle().fill(Color.hqTint))
+            .background(Circle().fill(Color.hqTintFill))
             .background(Circle().fill(ring ?? Color.hqPage).padding(-dp(2)))
             .accessibilityHidden(true)
     }
@@ -558,34 +558,37 @@ struct PinnedTileView: View {
     /// [a11y] Move Earlier / Move Later: the tile drag's path for VoiceOver and Switch Control.
     var moves: [BotAccessibilityAction] = []
     /// [compact] 60 pt (was 72): the pinned row was the tallest thing on the Bots tab (owner 2026-10-17: too big).
-    static var face: CGFloat { Density.ios(60, 44) }
+    /// On Mac, compact 42 pt heads keep 4 pinned bots cleanly aligned in a single horizontal strip.
+    static var face: CGFloat { DeviceWord.isMac ? HQFont.scaled(42) : Density.ios(60, 44) }
     static let gap: CGFloat = MacIdiom.pt(6)
 
     var body: some View {
-        VStack(spacing: Theme.isDesktop ? dp(8) : Self.gap) {
+        let faceSide = DeviceWord.isMac ? Self.face : (Theme.isDesktop ? HQFont.scaled(48) : Self.face)
+        VStack(spacing: DeviceWord.isMac ? dp(4) : (Theme.isDesktop ? dp(8) : Self.gap)) {
             // Unread shows once, as the circle beside the name: the face's corner dot made it two (owner, 2026-10-28).
-            BotAvatar(bot: bot, size: Theme.isDesktop ? HQFont.scaled(48) : Self.face, tile: true, faceArc: true, presence: false)
+            BotAvatar(bot: bot, size: faceSide, tile: true, faceArc: true, presence: false)
                 .modifier(TileHalo(press: press, shape: WorkingArc.faceShape(raw: bot.head, profile: bot.id,
-                                                       size: Theme.isDesktop ? HQFont.scaled(48) : Self.face)))
-            HStack(alignment: .top, spacing: dp(4)) {
+                                                       size: faceSide)))
+            HStack(alignment: .center, spacing: dp(4)) {
                 Text(bot.name)
-                    .font(Font.hq(.footnote, weight: .medium))
+                    .font(Font.hq(DeviceWord.isMac ? .caption : .footnote, weight: .medium))
                     .foregroundStyle(Color.hqLabel)
                     .multilineTextAlignment(.center)
-                    .lineLimit(2)
+                    .lineLimit(DeviceWord.isMac ? 1 : 2)
+                    .minimumScaleFactor(DeviceWord.isMac ? 0.82 : 1)
                 if muted {
                     Image(systemName: "bell.slash.fill")
                         .font(Font.hq(.caption2))
                         .foregroundStyle(Color.hqLabel2)
-                        .padding(.top, dp(2))
                         .accessibilityHidden(true)
                 }
                 if BotList.showsUnread(bot) {
-                    Circle().fill(muted ? Color.hqLabel3 : Color.hqTint).frame(width: dp(10), height: dp(10)).padding(.top, dp(4))
+                    Circle().fill(muted ? Color.hqLabel3 : Color.hqTint).frame(width: DeviceWord.isMac ? dp(6) : dp(10), height: DeviceWord.isMac ? dp(6) : dp(10))
                 }
             }
         }
-        .padding(dp(4))
+        .padding(.vertical, dp(4))
+        .padding(.horizontal, DeviceWord.isMac ? dp(1) : dp(4))
         .frame(maxWidth: .infinity, alignment: .top)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)

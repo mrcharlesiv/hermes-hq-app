@@ -27,7 +27,8 @@ final class BotChatsDrawerUITests: XCTestCase {
 
     @MainActor func testRightEdgeSwipeDrawer() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-HQDebugResetAccounts", "YES", "-HQDebugAppearance", env["HQN_SHOTS_DARK"] == "1" ? "dark" : "light",
+        app.launchArguments = ["-HQDebugResetAccounts", "YES", "-HQDebugNoPushOffer", "YES",
+                               "-HQDebugAppearance", env["HQN_SHOTS_DARK"] == "1" ? "dark" : "light",
                                "-hqn.chatSwipeLeft", "chats"]
         if let path = env["HQN_CHATS_CRED"], let data = FileManager.default.contents(atPath: path),
            let cred = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
@@ -92,14 +93,15 @@ final class BotChatsDrawerUITests: XCTestCase {
         grabber.tap()
         XCTAssertTrue(panel.waitForExistence(timeout: 5), "Tapping the edge grabber opens the drawer")
         shot(app, "5-drawer-from-grabber")
-        app.buttons["bot-chats-drawer.scrim"].tap()
-        XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "Tapping the dimmed chat closes the drawer")
+        app.buttons["bot-chats-drawer.close"].tap()
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "Tapping the header close button closes the drawer")
     }
 
     @MainActor private func launch(swipeLeft: String?, openChat: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
         // A launch argument outranks the saved setting, so the Settings leg passes none (its pick must stick).
-        app.launchArguments = ["-HQDebugResetAccounts", "YES", "-HQDebugAppearance", env["HQN_SHOTS_DARK"] == "1" ? "dark" : "light"]
+        app.launchArguments = ["-HQDebugResetAccounts", "YES", "-HQDebugNoPushOffer", "YES",
+                               "-HQDebugAppearance", env["HQN_SHOTS_DARK"] == "1" ? "dark" : "light"]
             + (swipeLeft.map { ["-hqn.chatSwipeLeft", $0] } ?? [])
         if let path = env["HQN_CHATS_CRED"], let data = FileManager.default.contents(atPath: path),
            let cred = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
@@ -162,9 +164,9 @@ final class BotChatsDrawerUITests: XCTestCase {
         for _ in 0..<6 where !chatRow.isHittable { app.swipeUp() }
         chatRow.tap()
         let threadsTile = app.buttons["settings.swipe-left.threads"]
-        for _ in 0..<6 where !threadsTile.isHittable { app.swipeUp() }
+        let offTile = app.buttons["settings.swipe-left.off"]
+        for _ in 0..<6 where !offTile.isHittable { app.swipeUp() }
         XCTAssertTrue(threadsTile.waitForExistence(timeout: 5), "The Swipe Left picker is in Settings › Chat")
-        app.swipeUp()
         shot(app, "8-settings-swipe-left")
         threadsTile.tap()
         shot(app, "9-settings-swipe-left-threads")

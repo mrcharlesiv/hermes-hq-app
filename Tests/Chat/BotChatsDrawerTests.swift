@@ -1,16 +1,16 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import HermesHQNative
 
 @Suite("Bot chats right-edge drawer rules")
 struct BotChatsDrawerTests {
-    @Test("Drawer width scales proportionally on iPhone and caps cleanly on wide iPad panes")
+    @Test("Drawer fills the chat container full-width across iPhone and iPad panes")
     func drawerWidth() {
-        #expect(BotChatsDrawerRules.drawerWidth(containerWidth: 393) == 346)
-        #expect(BotChatsDrawerRules.drawerWidth(containerWidth: 430) == 376)
-        #expect(BotChatsDrawerRules.drawerWidth(containerWidth: 768) == 376)
-        // Narrow containers still leave at least a 44 pt tap-to-dismiss strip.
-        #expect(BotChatsDrawerRules.drawerWidth(containerWidth: 320) == 276)
+        #expect(BotChatsDrawerRules.drawerWidth(containerWidth: 393) == 393)
+        #expect(BotChatsDrawerRules.drawerWidth(containerWidth: 430) == 430)
+        #expect(BotChatsDrawerRules.drawerWidth(containerWidth: 768) == 768)
+        #expect(BotChatsDrawerRules.drawerWidth(containerWidth: 320) == 320)
     }
 
     @Test("Progress tracks 1:1 from 0 to 1, clamps at 0, and softly rubber-bands past 1")
@@ -61,21 +61,19 @@ struct BotChatsDrawerTests {
         #expect(BotChatsDrawerRules.subtitle(otherChatCount: 7) == "7 other chats")
     }
 
-    @Test("The card floats inset from the screen edges and its frame maps back to the same progress")
+    @Test("The panel slides edge-to-edge full-screen and its frame maps back to the same progress")
     func cardGeometry() {
         let size = CGSize(width: 393, height: 852)
         let width = BotChatsDrawerRules.drawerWidth(containerWidth: size.width)
-        let inset = BotChatsDrawerRules.edgeInset
-        // LTR open: the card's trailing edge sits one inset in from the screen's right; top and bottom inset too.
+        // LTR open: full-screen edge-to-edge.
         let open = BotChatsDrawerRules.cardFrame(progress: 1, containerSize: size, drawerWidth: width, isRTL: false)
-        #expect(open.maxX == size.width - inset)
-        #expect(open.minY == inset && open.maxY == size.height - inset)
-        // Closed: fully off-screen.
+        #expect(open == CGRect(origin: .zero, size: size))
+        // Closed: fully off the trailing edge.
         let closed = BotChatsDrawerRules.cardFrame(progress: 0, containerSize: size, drawerWidth: width, isRTL: false)
         #expect(closed.minX >= size.width)
-        // RTL open mirrors it on the left.
+        // RTL open mirrors it full-screen.
         let rtl = BotChatsDrawerRules.cardFrame(progress: 1, containerSize: size, drawerWidth: width, isRTL: true)
-        #expect(rtl.minX == inset)
+        #expect(rtl == CGRect(origin: .zero, size: size))
         let rtlClosed = BotChatsDrawerRules.cardFrame(progress: 0, containerSize: size, drawerWidth: width, isRTL: true)
         #expect(rtlClosed.maxX <= 0)
         // The inverse recovers progress in both directions, including rubber-band past open.
@@ -88,10 +86,11 @@ struct BotChatsDrawerTests {
         }
     }
 
-    @Test("Haptics: a cue only when the announced state changes (open once, close once, never twice)")
+    @Test("Haptics: pull-start ticks on edge grab, and open/close only fire when announced state changes")
     func hapticCues() {
-        // A slow pull to the end ticks once, however long the finger lingers or jitters there.
+        // A slow pull starts with pullStarted, then ticks open once at full travel, however long the finger lingers.
         var h = BotChatsDrawerHaptics()
+        #expect(h.beganPull() == .pullStarted)
         #expect(h.dragged(to: 0.5) == nil)
         #expect(h.dragged(to: 1.0) == .opened)
         #expect(h.dragged(to: 1.02) == nil)
@@ -100,12 +99,14 @@ struct BotChatsDrawerTests {
         // Letting go there doesn't tick again; an interrupted open that settles open again stays quiet.
         #expect(h.settled(open: true) == nil)
         #expect(h.settled(open: true) == nil)
-        // A flick that never reached the end ticks as it settles open.
+        // A flick that never reached the end ticks pullStarted on begin and opened as it settles.
         h = BotChatsDrawerHaptics()
+        #expect(h.beganPull() == .pullStarted)
         #expect(h.dragged(to: 0.3) == nil)
         #expect(h.settled(open: true) == .opened)
-        // An abandoned pull is silent.
+        // An abandoned pull ticks pullStarted on begin, then stays quiet on release.
         h = BotChatsDrawerHaptics()
+        #expect(h.beganPull() == .pullStarted)
         #expect(h.dragged(to: 0.2) == nil)
         #expect(h.settled(open: false) == nil)
         // A pull that ticked open, then was let go short, gets its soft close.
@@ -119,5 +120,45 @@ struct BotChatsDrawerTests {
         #expect(h.settled(open: true) == nil)
         #expect(h.settled(open: false) == .closed)
         #expect(h.settled(open: false) == nil)
+    }
+
+    @Test("Grabber status reflects the highest-priority activity in the bot's other chats, excluding the open chat")
+    func grabberStatus() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func makeBot(working: Bool = false, unread: Bool = false) -> Bot {
+            Bot(id: "otto", name: "Otto", role: nil, preview: nil, lastActive: now, isWorking: working, unread: unread,
+                pinned: false, pinOrder: nil, sectionName: nil, hidden: false, canonicalSessionId: "bc", head: nil)
+        }
+        func makeChat(_ id: String, unread: Bool = false, running: Bool = false, status: SessionStatus = .idle) -> SessionSummary {
+            var row = SessionSummary(id: id, profile: "otto", title: "Chat \(id)", preview: nil, lastActive: now,
+                                     source: "desktop", unread: unread, isRunning: running)
+            row.status = status
+            return row
+        }
+
+        // Idle chats -> no dot.
+        #expect(BotChatsDrawerRules.grabberStatus(chats: [makeChat("a")], currentSessionId: nil, bot: makeBot(), onBotChat: true) == .none)
+        // Unread -> working -> needsInput priority.
+        #expect(BotChatsDrawerRules.grabberStatus(chats: [makeChat("a", unread: true)], currentSessionId: nil, bot: makeBot(), onBotChat: true) == .unread)
+        #expect(BotChatsDrawerRules.grabberStatus(chats: [makeChat("a", unread: true), makeChat("b", running: true)], currentSessionId: nil, bot: makeBot(), onBotChat: true) == .working)
+        #expect(BotChatsDrawerRules.grabberStatus(chats: [makeChat("a", running: true), makeChat("b", status: .needsInput)], currentSessionId: nil, bot: makeBot(), onBotChat: true) == .needsInput)
+        // Activity on the currently open child chat does not trigger the dot, while Bot Chat's own activity does.
+        #expect(BotChatsDrawerRules.grabberStatus(chats: [makeChat("here", unread: true, running: true)], currentSessionId: "here", bot: makeBot(), onBotChat: false) == .none)
+        #expect(BotChatsDrawerRules.grabberStatus(chats: [makeChat("here")], currentSessionId: "here", bot: makeBot(unread: true), onBotChat: false) == .unread)
+        #expect(BotChatsDrawerRules.grabberStatus(chats: [makeChat("here")], currentSessionId: "here", bot: makeBot(working: true), onBotChat: false) == .working)
+        // While already on Bot Chat, Bot Chat's own activity does not trigger the dot.
+        #expect(BotChatsDrawerRules.grabberStatus(chats: [], currentSessionId: nil, bot: makeBot(working: true, unread: true), onBotChat: true) == .none)
+
+        // Unread count excludes the currently open chat, includes unread Bot Chat when viewing a child chat, and formats 99+.
+        #expect(BotChatsDrawerRules.grabberUnreadCount(chats: [makeChat("a"), makeChat("b", unread: true), makeChat("c", unread: true)],
+                                                       currentSessionId: nil, bot: makeBot(unread: true), onBotChat: true) == 2)
+        #expect(BotChatsDrawerRules.grabberUnreadCount(chats: [makeChat("here", unread: true), makeChat("b", unread: true)],
+                                                       currentSessionId: "here", bot: makeBot(unread: true), onBotChat: false) == 2)
+        #expect(BotChatsDrawerRules.grabberUnreadCount(chats: [makeChat("here", unread: true)],
+                                                       currentSessionId: "here", bot: makeBot(unread: false), onBotChat: false) == 0)
+        #expect(BotChatsDrawerRules.grabberBadgeText(unreadCount: 0) == nil)
+        #expect(BotChatsDrawerRules.grabberBadgeText(unreadCount: 1) == "1")
+        #expect(BotChatsDrawerRules.grabberBadgeText(unreadCount: 12) == "12")
+        #expect(BotChatsDrawerRules.grabberBadgeText(unreadCount: 100) == "99+")
     }
 }

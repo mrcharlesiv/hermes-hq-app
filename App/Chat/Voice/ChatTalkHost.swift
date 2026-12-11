@@ -198,6 +198,7 @@ import UIKit
         UIView.animate(withDuration: HQMotion.pane) {
             screen.view.setNeedsLayout()
             screen.view.layoutIfNeeded()
+            if screen.placeJumpButton() { screen.view.layoutIfNeeded() }
         }
     }
 
@@ -253,6 +254,9 @@ import UIKit
     /// (§5.1). The composer applies the rest of the order (text, a running reply).
     func updateTalkAvailable() {
         guard let composer else { return }
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "HQDemoComposerControls") { composer.talkAvailable = true; return }   // ListsDemo
+        #endif
         composer.talkAvailable = allowsTalk && dock == nil && noticeDock == nil && !composer.memoActive && !composer.dictating
     }
 
@@ -309,6 +313,12 @@ import UIKit
     }
 
     private static let captionHeight: CGFloat = MacIdiom.pt(26)
+
+    /// The "Voice chat ended" caption's frame in the chat view while visible.
+    var captionFrame: CGRect? {
+        guard !caption.isHidden, caption.frame.height > 1 else { return nil }
+        return caption.frame
+    }
 
     func layout() {
         guard let screen, !caption.isHidden else { return }

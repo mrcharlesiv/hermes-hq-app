@@ -116,14 +116,22 @@ nonisolated struct ChatStyle: @unchecked Sendable {
         // text and everything in the reply that keeps its relation to it (bold, italic, inline code, code blocks and
         // their label, tables, headings, line heights, paragraph gaps, list indents). Times, the day line, tool
         // rows, notices and error cards stay the app's size.
-        let chat = CGFloat(ThemeState.chatText)
-        func chatFont(_ f: UIFont) -> UIFont { chat == 1 ? f : f.withSize(MacTypeSteps.whole((f.pointSize * chat * 2).rounded() / 2)) }
+        // [portal] On the Mac in Portal the factor carries the desktop's transcript step too, 14 px beside the app's
+        // 15 pt (`PortalTranscript.textFactor`; redesign.css:7, measured 14px): 14 pt at UI Scale 100 %, and UI Scale
+        // still multiplies it. Mona Sans is made again at the new size, so its weight axis is kept.
+        let chat = CGFloat(ThemeState.chatText) * PortalTranscript.textFactor(ThemeTable.current.state)
+        func chatFont(_ f: UIFont, weight: UIFont.Weight = .regular) -> UIFont {
+            guard chat != 1 else { return f }
+            let size = MacTypeSteps.whole((f.pointSize * chat * 2).rounded() / 2)
+            return portal ? HQFont.face(ofSize: size, weight: ws(weight)) : f.withSize(size)
+        }
         let uiBody = font(.body)
         chromeBody = uiBody.pointSize
+        let nativeChat = !ThemeTable.desktopLook
         let body = chatFont(uiBody)
         self.body = body
-        // [type] Emphasis is semibold everywhere; Bold Text (`bold`) keeps heavy. [mac-polish-1209] The Mac drew it medium,
-        // only about a fifth more ink than prose, so bold words were hard to spot; now as the iPhone.
+        // [type] Emphasis is semibold everywhere so bold words stand out cleanly without harsh bloom in dark mode;
+        // Bold Text (`sansBold`) keeps heavy.
         let emphasisWeight: UIFont.Weight = .semibold
         bodyBold = sansBold ? HQFont.face(ofSize: body.pointSize, weight: .heavy) : Self.weighted(body, emphasisWeight)
         bodyItalic = withTraits(body, .traitItalic)
@@ -133,22 +141,37 @@ nonisolated struct ChatStyle: @unchecked Sendable {
         // [portal] The desktop's transcript leading, 1.6 (components/assistant-ui/thread/redesign.css:19, :86, :564):
         // Mona Sans stands 1.41 em tall, over the iPhone's 1.36 pitch.
         bodyLineHeight = (body.pointSize * (portal ? 1.6 : DeviceWord.isMac ? 1.45 : 1.36)).rounded(.up)
-        inlineCode = HQFont.monoFace(ofSize: (body.pointSize * 0.9).rounded(), weight: w(.regular))
+        // [portal] The desktop's inline code is 0.9 em as it falls, 12.6 beside 14 (`PortalTranscript.inlineCodeSize`;
+        // measurements :75), where the whole point made 13.
+        inlineCode = portal ? HQFont.monoBase(ofSize: PortalTranscript.inlineCodeSize(bodySize: body.pointSize), weight: w(.regular))
+                            : HQFont.monoFace(ofSize: (body.pointSize * 0.9).rounded(), weight: w(.regular))
         let footnote = font(.footnote)
         let chatFootnote = chatFont(footnote)
-        code = HQFont.monoFace(ofSize: chatFootnote.pointSize, weight: w(.regular))
-        codeLineHeight = (chatFootnote.pointSize * 1.5).rounded(.up)
-        codeLabel = chatFont(capped(.caption1, 20, weight: .medium))
+        // [portal] The desktop's code is 0.8 of the reply's text on a 1.625 line (`PortalTranscript.codeShare`,
+        // `codeLeading`; measured 11.2px / 18.2px beside 14px): 11 pt on 18 at the Mac's 14.
+        let codeSize = portal ? (body.pointSize * PortalTranscript.codeShare).rounded() : chatFootnote.pointSize
+        code = HQFont.monoFace(ofSize: codeSize, weight: w(.regular))
+        codeLineHeight = (codeSize * (portal ? PortalTranscript.codeLeading : 1.5)).rounded(.up)
+        codeLabel = chatFont(capped(.caption1, 20, weight: .medium), weight: .medium)
         // [tables] Figures of one width (owner 2026-12-07, "it just needs to be better"): a column of numbers lines up
         // digit under digit.
-        table = HQFont.monoDigitFace(ofSize: chatFootnote.pointSize, weight: ws(.regular))
+        // [portal] The desktop's cells are the reply's own size and its head the caption step under it
+        // (`PortalTranscript.tableHeadShare`, `tableLeading`; measured 14px / 19.25px cells, a 12px weight-600 head).
+        // On the Mac, whose window the measure is: the iPhone and iPad keep the footnote cell, or a table that fits
+        // a 402 pt screen at 13 pt wraps and runs sideways at the body's 17.
+        let deskCells = portal && PortalTranscript.onMac
+        let cellSize = deskCells ? body.pointSize : chatFootnote.pointSize
+        let headSize = deskCells ? (body.pointSize * PortalTranscript.tableHeadShare).rounded() : chatFootnote.pointSize
+        table = HQFont.monoDigitFace(ofSize: cellSize, weight: ws(.regular))
         // [mac-polish-1209] Header cells semibold on the Mac too (medium barely stood out from the cells under them).
-        tableBold = HQFont.monoDigitFace(ofSize: chatFootnote.pointSize, weight: ws(.semibold))
+        tableBold = HQFont.monoDigitFace(ofSize: headSize, weight: ws(.semibold))
         // [portal] Never under the face's own line: Mona Sans is taller than the pitches tuned on the system font.
-        tableLineHeight = max((chatFootnote.pointSize * 1.4).rounded(.up), portal ? table.lineHeight.rounded(.up) : 0)
-        // [type] Flatter headings across iOS, iPad, and Mac (1.18× / 1.08× / 1.0×): semibold anchors headings cleanly
-        // without dominating prose.
-        headings = [1.18, 1.08, 1.0].map { HQFont.face(ofSize: (body.pointSize * $0).rounded(), weight: ws(.semibold)) }
+        tableLineHeight = max((cellSize * (portal ? PortalTranscript.tableLeading : 1.4)).rounded(.up),
+                              portal ? table.lineHeight.rounded(.up) : 0)
+        // Native Look keeps clear semibold heading steps (1.25× / 1.125× / 1.0625×) over regular prose;
+        // Portal / Desktop Look keep their flatter semibold steps.
+        let headingScales: [CGFloat] = nativeChat ? [1.25, 1.125, 1.0625] : [1.18, 1.08, 1.0]
+        headings = headingScales.map { HQFont.face(ofSize: (body.pointSize * $0).rounded(), weight: ws(.semibold)) }
         time = capped(.caption2, 20, tabular: true)
         timeBold = capped(.caption2, 20, weight: .semibold)
         timeLineHeight = max((time.pointSize * 1.15).rounded(.up), portal ? time.lineHeight.rounded(.up) : 0)   // [portal] as the table's
@@ -163,9 +186,7 @@ nonisolated struct ChatStyle: @unchecked Sendable {
         errorTitle = font(.headline)
         errorBody = font(.subheadline)
         paragraphGap = (11.2 * body.pointSize / 17).rounded()
-        // [type] 1.25 em (21 pt at Large, 19 on the Mac; was the web's 1.625 em, 28 pt): on the iPhone the wider
-        // indent pushed a short item's last word onto a line of its own. A marker wider than this ("10.") still
-        // widens its own list.
+        // [type] 1.25 em (21 pt at Large, 19 on the Mac): keeps list items compact while markers tuck neatly beside text.
         listIndent = (1.25 * body.pointSize).rounded()
     }
 

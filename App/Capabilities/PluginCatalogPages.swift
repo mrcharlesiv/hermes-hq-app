@@ -206,16 +206,14 @@ struct PluginTierBadge: View {
 
     /// [marketplace] Certified wears green with a check, as on the site; the rest the tint.
     private var certified: Bool { words == "Certified" }
-    private var color: Color { certified ? .green : Color.hqTint }
 
     var body: some View {
-        HStack(spacing: dp(2)) {
-            if certified { Image(systemName: "checkmark.seal.fill").accessibilityHidden(true) }
-            Text(words)
-        }
-        .font(Font.hq(.caption2, weight: .semibold)).foregroundStyle(color)
-        .padding(.horizontal, dp(6)).padding(.vertical, 1)
-        .background(color.opacity(0.12), in: Capsule())
+        HQBadge(
+            text: words,
+            tone: certified ? .success : .accent,
+            style: .soft,
+            symbol: certified ? "checkmark.seal.fill" : nil
+        )
         .fixedSize()
     }
 }
@@ -563,7 +561,7 @@ struct PluginCatalogEntryView: View {
                 } else {
                     Button { page.install(router: router) } label: {
                         HStack(spacing: dp(8)) {
-                            if page.installing { ProgressView().tint(Color.hqOnTint) }
+                            if page.installing { ProgressView().tint(Color.hqOnTintFill) }
                             Text(page.installing ? "Installing…" : "Install for \(page.parent.botName)")
                                 .font(Font.hq(.body, weight: .semibold))
                         }

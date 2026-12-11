@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import HermesHQNative
 
 /// [sessions-m9] The Filter & Sort menu's words, the button and the strip (docs/spec/3x-sessions.md §5, §6).
@@ -356,5 +357,23 @@ import Testing
         let shown = SessionProjects.pillEntries(Self.projects, newest: [:], order: [], favorites: [], states: states, archived: ["/t"], showArchived: true)
         #expect(shown.map(\.key) == ["/s", "/r", "/t"] && shown.last?.archived == true)
 
+    }
+
+    @MainActor @Test func uiMenuSubmenusStaySingleLine() {
+        let elements = SessionFilterMenu.elements(SessionFilterMenuModel.nodes(state())) { _, _ in }
+        let submenus = elements.compactMap { $0 as? UIMenu }.flatMap(\.children).compactMap { $0 as? UIMenu }
+        #expect(submenus.count == 6)
+        #expect(submenus.allSatisfy { $0.subtitle == nil }, "filter submenus render single-line alongside All Bots")
+        #expect(submenus.first { $0.identifier.rawValue == "sessions.filter.sort" }?.accessibilityValue == "Updated")
+        var openClaw = state()
+        openClaw.openClaw = true
+        openClaw.manageSessions = true
+        let ocElements = SessionFilterMenu.elements(SessionFilterMenuModel.nodes(openClaw)) { _, _ in }
+        let ocActions = ocElements.compactMap { $0 as? UIMenu }.flatMap(\.children).compactMap { $0 as? UIAction }
+            + ocElements.compactMap { $0 as? UIAction }
+        let manage = ocActions.first { $0.identifier.rawValue == "sessions.filter.manage" }
+        #expect(manage != nil)
+        #expect(manage?.subtitle == nil, "Manage Sessions… stays single-line with the rest of the filter menu")
+        #expect(manage?.accessibilityHint == SessionFilterMenuModel.manageSessionsSubtitle)
     }
 }

@@ -703,7 +703,7 @@ struct ConnectorPageView: View {
             } else {
                 switch page.toolsState {
                 case .idle, .reading:
-                    HStack(spacing: dp(10)) { ProgressView(); Text("Reading the tool list").foregroundStyle(Color.hqLabel2) }
+                    HQDelayedProgressView(label: "Reading the tool list", labelFont: Font.hq(.body))
                 case .failed:
                     VStack(alignment: .leading, spacing: dp(8)) {
                         Text("Tool list unavailable.").foregroundStyle(Color.hqLabel2)
@@ -865,9 +865,9 @@ struct ConnectorPageView: View {
         } label: {
             Text(title)
                 .font(Font.hq(.caption, weight: .semibold))
-                .foregroundStyle(active ? Color.hqOnTint : Color.hqLabel2)
+                .foregroundStyle(active ? Color.hqOnTintFill : Color.hqLabel2)
                 .padding(.horizontal, dp(10)).padding(.vertical, dp(6))
-                .background(active ? Color.hqTint : Color.hqFill3, in: .capsule)
+                .background(active ? Color.hqTintFill : Color.hqFill3, in: .capsule)
                 .hqPointerFill(Capsule())
         }
         .buttonStyle(.plain)

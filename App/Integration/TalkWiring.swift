@@ -143,8 +143,6 @@ import UIKit
 
     /// Sign-out or a gateway switch: nothing of voice outlives its account.
     static func accountGone() {
-        DictationController.shared.cancel()
-        TalkCaptureCore.emptyTakesFolder()
         TalkController.shared.accountGone()
         TalkSpeaker.shared.stop()
         VoiceGateway.forgetConfig()

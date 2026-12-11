@@ -2,8 +2,8 @@
 // what the app did (launch, screens, connection, errors — never message text, tokens or passwords), plus a record of
 // every crash it can see: an Objective-C exception's name, reason and stack (written as it happens), a fatal signal's
 // raw backtrace, and MetricKit's crash reports from iOS (delivered on a later launch, with the exception reason).
-// Everything lives in Library/Caches/Logs (never exposed via Files/USB sharing) and Settings › About › Share Logs
-// sends it as one zip.
+// Everything lives in Documents/Logs, which the Files app shows (On My iPhone › HQ Native › Logs) and Settings ›
+// About › Share Logs sends as one zip.
 //
 // Two levels: `AppLog.note` always (launch, screens, connection, errors), `AppLog.trace` only with Settings › About ›
 // Detailed Logging on (default on): every request, call, stream step, send step and list load, so a problem can be
@@ -19,7 +19,7 @@ import UIKit
 nonisolated final class DiagnosticLog: @unchecked Sendable {
     static let shared = DiagnosticLog()
 
-    /// Library/Caches/Logs (created on first use with AfterFirstUnlock file protection).
+    /// Documents/Logs (created on first use).
     let directory: URL
     private let queue = DispatchQueue(label: "ai.hermes.hqnative.diagnostics", qos: .utility)
     /// Marks `queue`, so a wait for it from its own thread (the crash handler, for an exception raised there) is skipped.
@@ -34,13 +34,9 @@ nonisolated final class DiagnosticLog: @unchecked Sendable {
     static let maxBytes = 4 << 20          // app.log rolls to app.1.log past 4 MB
 
     private init() {
-        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        directory = caches.appendingPathComponent("Logs", isDirectory: true)
-        try? FileManager.default.createDirectory(
-            at: directory,
-            withIntermediateDirectories: true,
-            attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
-        )
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        directory = documents.appendingPathComponent("Logs", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         queue.setSpecific(key: Self.onQueue, value: true)
         formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -111,11 +107,7 @@ nonisolated final class DiagnosticLog: @unchecked Sendable {
         pendingBuffer.removeAll(keepingCapacity: data.count <= 32 << 10)
         if handle == nil {
             if !FileManager.default.fileExists(atPath: logURL.path) {
-                FileManager.default.createFile(
-                    atPath: logURL.path,
-                    contents: nil,
-                    attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
-                )
+                FileManager.default.createFile(atPath: logURL.path, contents: nil)
             }
             handle = try? FileHandle(forWritingTo: logURL)
             _ = try? handle?.seekToEnd()
@@ -153,7 +145,7 @@ nonisolated final class DiagnosticLog: @unchecked Sendable {
             url = directory.appendingPathComponent("\(prefix)-\(stamp)-\(n).\(ext)")
             n += 1
         }
-        try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try? data.write(to: url, options: .atomic)
         prune(prefix: prefix, keep: 30)
         return url
     }
@@ -384,12 +376,8 @@ nonisolated enum CrashCapture {
         }
         DispatchQueue.global(qos: .utility).async {
             let path = log.directory.appendingPathComponent("signal-\(DiagnosticLog.fileStamp(Date()))-pending.txt").path
-            let fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o600)
+            let fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
             if fd >= 0 {
-                try? FileManager.default.setAttributes(
-                    [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-                    ofItemAtPath: path
-                )
                 let header = "Fatal signal in Hermes HQ \(version)\n\(binaryImageNote())\nBacktrace of the thread that died:\n"
                 _ = header.withCString { write(fd, $0, strlen($0)) }
                 signalFD = fd

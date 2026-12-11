@@ -42,7 +42,7 @@ rev (a stale one is a 409 {"detail": {"goal": …}}; `measure_now` adds a readin
 goal), `goal`/`milestone` on tasks (an unknown goal is a 400; clearing the goal clears the milestone) and `task_goals`
 in /status. --task-goals or /__fixture/tasks-mode {"goals": true} seeds five made-up goals; older_addon leaves it all out.
 """
-import atexit, shutil, tempfile
+import shutil
 import argparse, base64, copy, datetime, hashlib, importlib.util, json, mimetypes, os, pathlib, re, socket, struct, sys, threading, time, zlib
 from urllib.parse import urlparse, parse_qs, unquote
 
@@ -50,23 +50,8 @@ REF = pathlib.Path(os.environ.get('HQN_REF', '/Users/me/Projects/hermes-hq-nativ
 _spec = importlib.util.spec_from_file_location('fx', REF / 'scripts/action-voice-fixture-gateway.py')
 fx = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(fx)
 
-def _default_private_files_dir():
-    path = pathlib.Path(tempfile.mkdtemp(prefix='pages-fixture-files-'))
-    os.chmod(path, 0o700)
-    atexit.register(shutil.rmtree, path, True)
-    return path
-
-def _ensure_files_dir():
-    global FILES
-    if FILES is None:
-        env_files = os.environ.get('PAGES_FIXTURE_FILES')
-        FILES = pathlib.Path(env_files) if env_files else _default_private_files_dir()
-    FILES.mkdir(parents=True, exist_ok=True, mode=0o700)
-    os.chmod(FILES, 0o700)
-    return FILES
-
 HOME = '/home/hermes'
-FILES = pathlib.Path(os.environ['PAGES_FIXTURE_FILES']) if os.environ.get('PAGES_FIXTURE_FILES') else None
+FILES = pathlib.Path('/tmp/pages-fixture-files')
 PERF_LOGS = pathlib.Path(__file__).resolve().parent / 'fixture-support' / 'perf_logs.py'   # copy of the plugin's log writer
 TASK_PAGE = pathlib.Path(__file__).resolve().parent / 'fixture-support' / 'task_page.py'   # copy of the plugin's Task Page (0.9.38)
 NO_KANBAN = False
@@ -2277,7 +2262,7 @@ def seed_sessions():
     # kit, for pictures of the Tiles page), newest first by name.
     tiles_folder = os.environ.get('HQN_FIXTURE_TILES')
     if tiles_folder:
-        _ensure_files_dir()
+        FILES.mkdir(parents=True, exist_ok=True)
         pages = sorted(pathlib.Path(tiles_folder).glob('*.html'))
         for page in pages: (FILES / page.name).write_text(page.read_text())
         add_session('s-tiles', 'default', 'My dashboard tiles', [{'role': 'user', 'content': 'Make my tiles.'}] + [
@@ -2334,7 +2319,7 @@ def pdf_one_page(text):
     return out
 
 def make_files(port):
-    _ensure_files_dir()
+    FILES.mkdir(parents=True, exist_ok=True)
     for kept in FILES.glob('*.versions'): shutil.rmtree(kept, ignore_errors=True)   # [tile-versions] a run starts with none kept
     (FILES / 'summary.md').write_text('---\ntitle: Morning reading\ntags:\n- agents\n- memory\n---\n\n# Morning reading\n\n'
                                       '**Agents that plan in the open.** Showing each step as it happens makes long tasks easier to trust.\n\n'

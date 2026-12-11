@@ -477,7 +477,7 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
     override var selectedIndex: Int {
         willSet {
             #if targetEnvironment(macCatalyst)
-            // [mac] A tester (2026-11-14): a chat left over the incoming tab's list comes off it before the switch
+            // [mac] Tester 2026-11-14 (a tester): a chat left over the incoming tab's list comes off it before the switch
             // puts that list in the window (`RootSplitController.tabWillShow`).
             if newValue != selectedIndex, let tabs = viewControllers, tabs.indices.contains(newValue) { split?.tabWillShow(tabs[newValue]) }
             #endif

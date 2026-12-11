@@ -94,15 +94,7 @@ nonisolated final class DraftStore: @unchecked Sendable {
         pending = nil
         lock.unlock()
         do {
-            var folder = file.deletingLastPathComponent()
-            try FileManager.default.createDirectory(
-                at: folder,
-                withIntermediateDirectories: true,
-                attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
-            )
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            try? folder.setResourceValues(values)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             if chats.isEmpty {
                 try? FileManager.default.removeItem(at: file)
                 return

@@ -490,10 +490,7 @@ nonisolated enum TravelCards {
     /// that reads as its digits, not as nothing.
     private static func trimmed(_ value: JSONValue?) -> String {
         if case .number(let n)? = value, n.isFinite, abs(n) < 1e15 {
-            if n == n.rounded(), let exact = SafeInt.exact(n) {
-                return String(Int64(exact))
-            }
-            return String(n)
+            return n == n.rounded() ? String(Int64(n)) : String(n)
         }
         return (value?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }

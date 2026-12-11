@@ -37,18 +37,16 @@ public sealed class NousRenewals
     }
     private sealed record UnsavedRotation(NousTokens ExpectedInVault, NousTokens Renewed, Func<NousTokens, NousTokens, bool> Keep);
 
-    private readonly record struct TrackedTokens(string AccountKey, NousTokens Tokens);
-
     private readonly object _gate = new();
     private readonly Dictionary<FlightKey, (Guid Id, Task<Outcome> Task)> _flights = [];
     /// Refresh tokens rotated away to a *different* refresh token (`renewed.RefreshToken != sent.RefreshToken`).
     /// Non-rotating OIDC refresh tokens (`renewed.RefreshToken == sent.RefreshToken`) are never placed here so they
     /// remain reusable across every subsequent renewal.
-    private readonly Dictionary<string, TrackedTokens> _spentRefreshTokens = [];
+    private readonly Dictionary<string, NousTokens> _spentRefreshTokens = [];
     /// Pairs replaced by a newer pair in this run (both rotating and non-rotating refresh tokens), keyed by
     /// `(userId, accessToken, refreshToken)` so stale snapshots advance without walking backwards over a newer pair
     /// written by another process.
-    private readonly Dictionary<PairKey, TrackedTokens> _superseded = [];
+    private readonly Dictionary<PairKey, NousTokens> _superseded = [];
     private readonly Dictionary<string, UnsavedRotation> _unsaved = [];
 
     /// True when the gateway echoed the exact same pair without extending `ExpiresAt` (Hermes's replay cache for a
@@ -71,10 +69,10 @@ public sealed class NousRenewals
         {
             NousTokens? next = null;
             if (_superseded.TryGetValue(new PairKey(current), out var byPair))
-                next = byPair.Tokens;
+                next = byPair;
             else if (!string.IsNullOrEmpty(current.RefreshToken)
                      && _spentRefreshTokens.TryGetValue(current.RefreshToken, out var byRefresh))
-                next = byRefresh.Tokens;
+                next = byRefresh;
             if (next == null || !seen.Add(new PairKey(next))) break;
             current = next;
         }
@@ -101,28 +99,6 @@ public sealed class NousRenewals
     public void ForgetUnsaved(string accountKey)
     {
         lock (_gate) _unsaved.Remove(accountKey);
-    }
-
-    /// Drops pending unsaved rotations and purges in-memory spent/superseded tokens for an account (sign-out / ended session).
-    public void ForgetAccount(string accountKey, string? userId = null)
-    {
-        lock (_gate)
-        {
-            if (!string.IsNullOrEmpty(accountKey)) _unsaved.Remove(accountKey);
-            foreach (var key in _spentRefreshTokens
-                         .Where(kv => (!string.IsNullOrEmpty(accountKey) && string.Equals(kv.Value.AccountKey, accountKey, StringComparison.Ordinal))
-                                      || (!string.IsNullOrEmpty(userId) && string.Equals(kv.Value.Tokens.UserId, userId, StringComparison.Ordinal)))
-                         .Select(kv => kv.Key)
-                         .ToList())
-                _spentRefreshTokens.Remove(key);
-            foreach (var key in _superseded
-                         .Where(kv => (!string.IsNullOrEmpty(accountKey) && string.Equals(kv.Value.AccountKey, accountKey, StringComparison.Ordinal))
-                                      || (!string.IsNullOrEmpty(userId) && (string.Equals(kv.Key.UserId, userId, StringComparison.Ordinal)
-                                                                            || string.Equals(kv.Value.Tokens.UserId, userId, StringComparison.Ordinal))))
-                         .Select(kv => kv.Key)
-                         .ToList())
-                _superseded.Remove(key);
-        }
     }
 
     /// Drops pending unsaved rotations and any stale spent/superseded marks for a freshly signed-in pair (e.g. an OIDC
@@ -245,11 +221,11 @@ public sealed class NousRenewals
                     if (!renewed.SamePair(sent))
                     {
                         _superseded.Remove(new PairKey(renewed));
-                        _superseded[new PairKey(sent)] = new TrackedTokens(accountKey, renewed);
+                        _superseded[new PairKey(sent)] = renewed;
                     }
                     if (!string.IsNullOrEmpty(sent.RefreshToken) && renewed.RefreshToken != sent.RefreshToken)
                     {
-                        _spentRefreshTokens[sent.RefreshToken] = new TrackedTokens(accountKey, renewed);
+                        _spentRefreshTokens[sent.RefreshToken] = renewed;
                         if (!string.IsNullOrEmpty(renewed.RefreshToken))
                             _spentRefreshTokens.Remove(renewed.RefreshToken);
                     }
@@ -989,7 +965,6 @@ public sealed partial class GatewaySession : IDisposable, IAsyncDisposable
         Account = Account with { Cookies = null, Nous = null };
         _renewals.ForgetUnsaved(Account.Key);
         PersistEndSession(expectedNous);
-        _renewals.ForgetAccount(Account.Key, expectedNous?.UserId);
         Ended?.Invoke();
     }
 
@@ -1001,10 +976,8 @@ public sealed partial class GatewaySession : IDisposable, IAsyncDisposable
             try { await RawAsync(HttpMethod.Post, "/auth/logout", null, new JsonObject(), TimeSpan.FromSeconds(5), default); }
             catch (GatewayException) { }
         }
-        var userId = Account.Nous?.UserId;
         foreach (Cookie c in Jar.GetAllCookies()) c.Expired = true;
-        Account = Account with { Cookies = null, Nous = null };
-        _renewals.ForgetAccount(Account.Key, userId);
+        _renewals.ForgetUnsaved(Account.Key);
         lock (StoreLocks.GetOrCreateValue(_store))
         {
             var saved = SavedAccounts.FromJson(_store.Read());

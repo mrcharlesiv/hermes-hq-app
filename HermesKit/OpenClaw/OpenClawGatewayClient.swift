@@ -2004,14 +2004,8 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
     }
 
     private func persistDeviceToken(_ token: String) {
-        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !selfDeviceId.isEmpty else { return }
-        let expectedDeviceId = selfDeviceId
         vault.updateLater(storedKey) { account in
-            guard let key = account.openclaw?.devicePrivateKey,
-                  let currentDeviceId = (try? OpenClawDeviceIdentity(privateKeyData: key))?.deviceId,
-                  currentDeviceId == expectedDeviceId else { return }
-            account.openclaw?.deviceToken = trimmed
+            account.openclaw?.deviceToken = token
             account.openclaw?.bootstrapToken = nil
         }
     }

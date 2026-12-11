@@ -705,33 +705,15 @@ public sealed class AttachmentCenter : IDisposable
 
     // ------------------------------------------------------------------ names and files
 
-    private static readonly HashSet<string> WindowsReservedNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "CON", "PRN", "AUX", "NUL",
-        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-    };
-
-    private static bool IsWindowsReservedName(string name)
-    {
-        var dot = name.IndexOf('.');
-        var stem = (dot >= 0 ? name[..dot] : name).TrimEnd(' ');
-        return stem.Length > 0 && WindowsReservedNames.Contains(stem);
-    }
-
-    /// Last path component; control characters and " \ / : * ? < > | dropped; trailing dots/spaces trimmed; empty, .
-    /// or .. → "attachment"; Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`,
-    /// including multi-dot `CON.tar.gz`) neutralized; at most 180 UTF-8 bytes, keeping an extension of ≤ 32 bytes
-    /// (PickedFiles.safeName, spec §5.5).
+    /// Last path component; control characters and " \ / : dropped; empty, . or .. → "attachment"; at most 180 UTF-8
+    /// bytes, keeping an extension of ≤ 32 bytes (PickedFiles.safeName, spec §5.5).
     public static string SafeName(string raw)
     {
-        var name = (raw ?? "").Replace('\\', '/');
+        var name = raw.Replace('\\', '/');
         name = name[(name.LastIndexOf('/') + 1)..];
-        var filtered = string.Concat(name.EnumerateRunes()
-            .Where(r => !Rune.IsControl(r) && r.Value is not ('"' or '\\' or '/' or ':' or '*' or '?' or '<' or '>' or '|'))
-            .Select(r => r.ToString())).TrimEnd('.', ' ');
-        if (filtered.Length == 0 || string.IsNullOrWhiteSpace(filtered) || filtered is "." or "..") return "attachment";
-        if (IsWindowsReservedName(filtered)) filtered = "_" + filtered;
+        var filtered = string.Concat(name.EnumerateRunes().Where(r => !Rune.IsControl(r) && r.Value is not ('"' or '\\' or '/' or ':'))
+            .Select(r => r.ToString()));
+        if (filtered.Length == 0 || filtered is "." or "..") return "attachment";
         var enc = Encoding.UTF8;
         if (enc.GetByteCount(filtered) <= 180) return filtered;
         var ext = MediaKinds.Ext(filtered);
@@ -744,14 +726,7 @@ public sealed class AttachmentCenter : IDisposable
             if (enc.GetByteCount(cleaned.ToString()) + r.Utf8SequenceLength > budget) break;
             cleaned.Append(r.ToString());
         }
-        var result = (cleaned + suffix).TrimEnd('.', ' ');
-        if (result.Length == 0 || string.IsNullOrWhiteSpace(result) || result is "." or "..") return "attachment";
-        if (IsWindowsReservedName(result))
-        {
-            var prefixed = "_" + result;
-            result = enc.GetByteCount(prefixed) <= 180 ? prefixed : "attachment";
-        }
-        return result;
+        return cleaned + suffix;
     }
 
     /// A name's stem, for "<stem>.jpg".

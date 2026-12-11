@@ -69,7 +69,6 @@ final class FavoritesLiveModel {
         var isApproval: Bool
         var allowSession: Bool
         var answering: Bool
-        var approvalDigest: String? = nil
     }
 
     /// Bot currently using its Browser or Screen surfaced by the "Browser & Screen" card.
@@ -327,8 +326,7 @@ final class FavoritesLiveModel {
                     detail: name,
                     isApproval: true,
                     allowSession: approval.allowSession,
-                    answering: answeringApprovals.contains(approval.id) || approval.answering != nil,
-                    approvalDigest: approval.digest
+                    answering: answeringApprovals.contains(approval.id) || approval.answering != nil
                 )
             }
             if let clarify = summary.clarify {
@@ -349,14 +347,14 @@ final class FavoritesLiveModel {
         }
     }
 
-    func answerApproval(_ id: String, choice: ApprovalChoice, expectedDigest: String? = nil) {
+    func answerApproval(_ id: String, choice: ApprovalChoice) {
         guard let center = (MainTabController.current?.services as? AppModel)?.serverRequests,
               !answeringApprovals.contains(id) else { return }
         PagesHaptics.selection()
         answeringApprovals.insert(id)
         bump()
         Task { [weak self] in
-            let res = await Result.of { try await center.answerApproval(id, choice, expectedDigest: expectedDigest) }
+            let res = await Result.of { try await center.answerApproval(id, choice) }
             if case .success = res { PagesHaptics.success() } else { PagesHaptics.error() }
             guard let self else { return }
             self.answeringApprovals.remove(id)

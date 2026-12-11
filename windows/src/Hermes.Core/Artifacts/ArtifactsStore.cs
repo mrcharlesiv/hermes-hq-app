@@ -243,13 +243,4 @@ public sealed class ArtifactsStore
         Hidden.Changed -= HiddenChanged;
         Artifacts = [];
     }
-
-    public Task PurgeAsync()
-    {
-        _passGeneration++;
-        _pass?.Cancel();
-        Hidden.Changed -= HiddenChanged;
-        Artifacts = [];
-        return Index.PurgeAsync();
-    }
 }

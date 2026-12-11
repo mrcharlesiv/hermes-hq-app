@@ -79,7 +79,7 @@ public sealed class SignIn(ITokenStore store, Func<HttpMessageHandler>? handlerF
 
             ct.ThrowIfCancellationRequested();
             var pkce = NousProtocol.NewPkce();
-            using var relay = new LoopbackRelay(pkce.State);
+            using var relay = new LoopbackRelay();
             var wait = relay.WaitAsync(ct);
             await openBrowser(NousProtocol.AuthorizeUrl(gw, pkce, relay.RedirectUri));
             LoopbackRelay.Callback cb;
@@ -87,7 +87,7 @@ public sealed class SignIn(ITokenStore store, Func<HttpMessageHandler>? handlerF
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             { throw new GatewayException("timeout", "Sign-in took too long. Try again."); }
             if (cb.Error == "cancelled") throw new GatewayException("nous-cancelled", "Sign-in was cancelled.");
-            if (cb.Code == null || !NousProtocol.SameState(cb.State, pkce.State) || !NousProtocol.SameIssuer(cb.Iss, gw))
+            if (cb.Code == null || !NousProtocol.SameState(cb.State, pkce.State))
                 throw new GatewayException("nous-failed", "Nous sign-in didn't finish. Try again.");
 
             ct.ThrowIfCancellationRequested();

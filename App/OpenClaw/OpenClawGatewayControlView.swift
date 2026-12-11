@@ -477,8 +477,8 @@ final class OpenClawGatewayControlModel {
             fmt.countStyle = .memory
             if let bytes = pm["rssBytes"]?.double { rssBytes = bytes }
             if let bytes = pm["heapUsedBytes"]?.double { heapBytes = bytes }
-            let rss = pm["rssBytes"]?.double.flatMap { $0 >= 0 ? SafeInt.exact($0) : nil }.map { fmt.string(fromByteCount: Int64($0)) }
-            let heap = pm["heapUsedBytes"]?.double.flatMap { $0 >= 0 ? SafeInt.exact($0) : nil }.map { fmt.string(fromByteCount: Int64($0)) }
+            let rss = pm["rssBytes"]?.double.map { fmt.string(fromByteCount: Int64($0)) }
+            let heap = pm["heapUsedBytes"]?.double.map { fmt.string(fromByteCount: Int64($0)) }
             let parts = [rss.map { "RSS \($0)" }, heap.map { "Heap \($0)" }].compactMap { $0 }
             if !parts.isEmpty { processMemorySummary = parts.joined(separator: " · ") }
         }

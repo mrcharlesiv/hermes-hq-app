@@ -552,14 +552,11 @@ struct OpenClawChannelDetailSheet: View {
 
     private func nostrEndpoint(suffix: String) -> URL? {
         let aid = nostrAccountId.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !aid.isEmpty, aid != ".", aid != ".." else { return nil }
+        guard !aid.isEmpty else { return nil }
         var allowed = CharacterSet.urlPathAllowed
         allowed.remove(charactersIn: "/")
         guard let encoded = aid.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
-        return OpenClawDashboardsSupport.resolveSameOriginFrameURL(
-            frameUrl: "/api/channels/nostr/\(encoded)/profile\(suffix)",
-            gatewayBaseURL: model.account.baseURL
-        )
+        return URL(string: "/api/channels/nostr/\(encoded)/profile\(suffix)", relativeTo: model.account.baseURL)?.absoluteURL
     }
 
     private func saveNostrProfile() async {
@@ -596,7 +593,7 @@ struct OpenClawChannelDetailSheet: View {
         req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
 
         do {
-            let (data, resp) = try await OpenClawWebSurfacePolicy.noRedirectSession.data(for: req)
+            let (data, resp) = try await URLSession.shared.data(for: req)
             guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
                 localError = "Gateway rejected Nostr profile update (HTTP \(code))."
@@ -630,7 +627,7 @@ struct OpenClawChannelDetailSheet: View {
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["autoMerge": true])
 
         do {
-            let (data, resp) = try await OpenClawWebSurfacePolicy.noRedirectSession.data(for: req)
+            let (data, resp) = try await URLSession.shared.data(for: req)
             guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
                 localError = "Nostr relay import failed (HTTP \(code))."

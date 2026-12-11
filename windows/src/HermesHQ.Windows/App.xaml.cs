@@ -35,7 +35,6 @@ public partial class App : Application
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         AppLog.Note("app", "launched");
-        Hermes.Core.Shell.AppTempFiles.Purge();
         try { Shell.FeatureRegistry.RegisterAll(); }
         catch (Hermes.Core.Notifications.QuietWalkStopped stop)
         {

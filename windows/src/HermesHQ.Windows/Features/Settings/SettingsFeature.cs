@@ -31,9 +31,7 @@ public static class SettingsFeature
         // Settings › About › Detailed Logging: request lines go to the app log; the launch line says whether it is whole.
         AppLog.Note("launch", DetailedLogging.Start(FilePreferences.Shared, AppLog.Note));
         AppState.ClientChanged += OnClient;
-#if !HERMES_SHIP_RELEASE
         Automation.Walks.Add(WalkAsync);
-#endif
         // Once the window is up (OnLaunched makes it right after the features register).
         DispatcherQueue.GetForCurrentThread()?.TryEnqueue(() =>
         {
@@ -63,7 +61,6 @@ public static class SettingsFeature
         }
     }
 
-#if !HERMES_SHIP_RELEASE
     /// The CI's pictures of Settings (Services/Automation.cs): each page, then the themes at work, then back as it was.
     private static async Task WalkAsync(Func<string, Task> shot)
     {
@@ -108,7 +105,6 @@ public static class SettingsFeature
             ThemeService.SetAppearance(chosen);
         }
     }
-#endif
 
     public static string AppVersion => typeof(App).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "1.0";
 

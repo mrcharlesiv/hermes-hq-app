@@ -479,7 +479,7 @@ internal sealed class ChatAttachments
     {
         if (a.IsLink)
         {
-            await SafeLauncher.TryOpenHttpAsync(a.Name);
+            if (Uri.TryCreate(a.Name, UriKind.Absolute, out var url)) await Launcher.LaunchUriAsync(url);
             return;
         }
         if (!File.Exists(a.LocalFile)) return;

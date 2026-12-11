@@ -283,30 +283,6 @@ nonisolated enum SessionListPipeline {
         return counts
     }
 
-    /// Live counts per `SessionStatus` for Filter › Status, matching the pool and scope that `statusFilter` narrows.
-    static func statusCounts(_ input: SessionListInput) -> [SessionStatus: Int] {
-        let prefs = input.prefs
-        let pool = prefs.showArchived ? input.live + input.archived : input.live
-        let picked = prefs.projectFilter.intersection(input.projects.map(\.key))
-        let hidden = hiddenProjects(input)
-        let kept = picked.isEmpty && !input.openClaw ? input.keptProjects : []
-        var seen = Set<String>()
-        var counts: [SessionStatus: Int] = [:]
-        for session in pool {
-            if let bot = input.botFilter, session.profile != bot { continue }
-            if input.openClaw, !session.isMainChat, session.isSnoozed(at: input.now) { continue }
-            guard seen.insert(key(session)).inserted else { continue }
-            if !input.openClaw, (!picked.isEmpty || !hidden.isEmpty || !kept.isEmpty) {
-                let found = SessionProjects.key(cwd: session.cwd, profile: session.profile, projectsByProfile: input.projectsByProfile)
-                if !picked.isEmpty, !picked.contains(found) { continue }
-                if picked.isEmpty, hidden.contains(found) { continue }
-                if kept.contains(found), session.status != .needsInput { continue }
-            }
-            counts[session.status, default: 0] += 1
-        }
-        return counts
-    }
-
     /// [project-pills] The archived projects the list leaves out while Show › Archived is off. Owner 2026-11-23: under
     /// the Chats (bot) pills too, not only the project pills.
     static func hiddenProjects(_ input: SessionListInput) -> Set<String> {
@@ -592,17 +568,15 @@ nonisolated enum SessionListPipeline {
                 let states = group.sessions.reduce(into: Set<SessionProjectState>()) { $0.formUnion(SessionProjectState.of($1)) }
                 return (SessionProjectState.allCases.first(where: states.contains) ?? .quiet).rawValue
             }
-            // Home (chats in no project) stays last until manually ordered, unless it has a Needs You chat
-            // waiting on the owner so urgent approvals/questions never sit off-screen at the bottom.
+            // [three-piles] Home (the chats in no project) is the last row whatever its chats wait on, until the owner
+            // gives it a place of its own (Reorder): it is not a project to keep up with.
             let home = projectPrefix + SessionProjects.homeKey
             let homeLast = !input.projectOrder.contains(SessionProjects.homeKey)
-            let needsRank = SessionProjectState.needsYou.rawValue
-            func sortKey(_ item: (offset: Int, element: SessionGroup)) -> (Int, Int, Int) {
-                let r = rank(item.element)
-                let tail = homeLast && item.element.id == home && r != needsRank ? 1 : 0
-                return (tail, r, item.offset)
-            }
-            out += groups.enumerated().sorted { sortKey($0) < sortKey($1) }.map(\.element)
+            out += groups.enumerated().sorted { a, b in
+                if homeLast, (a.element.id == home) != (b.element.id == home) { return b.element.id == home }
+                let ra = rank(a.element), rb = rank(b.element)
+                return ra != rb ? ra < rb : a.offset < b.offset
+            }.map(\.element)
         case .bot:
             // [manual-order] One group per bot, the bot with the newest chat first, then the user's order.
             var groups = bucketed(listedRest) { session in
@@ -1048,15 +1022,8 @@ nonisolated enum SessionListPipeline {
                 || OpenClawWorkspaceParser.isMainSessionKey(session.id)
                 || session.title.trimmingCharacters(in: .whitespacesAndNewlines) == "Main chat"
         }
-        // Lift Needs You chats to the top (zero duplication below) so approvals/questions stay visible without a triage pill bar.
-        let triages = prefs.statusFilter.isEmpty && !archivedOnly
-        let triageNeeds = triages ? ranked(sort(rows.filter {
-            !$0.archived && $0.status == .needsInput && (isMain($0) || !$0.isSnoozed(at: input.now))
-        }, by: .updated)) : []
-        let triageNeedsKeys = Set(triageNeeds.map(key))
-        let remainingRows = triageNeedsKeys.isEmpty ? rows : rows.filter { !triageNeedsKeys.contains(key($0)) }
-        let mainChats = sort(remainingRows.filter(isMain), by: .updated)
-        let sideChats = remainingRows.filter { !isMain($0) }
+        let mainChats = sort(rows.filter(isMain), by: .updated)
+        let sideChats = rows.filter { !isMain($0) }
         let snoozed = sort(sideChats.filter { $0.isSnoozed(at: input.now) }, by: prefs.sortBy)
         let unsnoozed = sideChats.filter { !$0.isSnoozed(at: input.now) }
         let pinned = ranked(sort(unsnoozed.filter { $0.pinned && !$0.archived }, by: prefs.sortBy))
@@ -1065,9 +1032,6 @@ nonisolated enum SessionListPipeline {
         let groupable = ranked(sort(unsnoozed, by: prefs.sortBy))
 
         var out: [SessionGroup] = []
-        if !triageNeeds.isEmpty {
-            out.append(SessionGroup(id: triageNeedsId, title: "Needs You", sessions: triageNeeds))
-        }
         if !mainChats.isEmpty {
             out.append(SessionGroup(id: openClawMainId, title: "", sessions: mainChats))
         }

@@ -76,9 +76,6 @@ internal static class AppShutdown
         plan.Add(ShutdownStage.Notifications, "toast registration", () =>
             AppLog.Note("shutdown", $"toast registration: {NotificationsFeature.UnregisterForQuit()}"));
 
-        // Purge app-owned temporary share/export/page copies once windows and web views are closed.
-        plan.Add(ShutdownStage.Drain, "app temp files", () => AppTempFiles.Purge());
-
         // What the steps above ended (a cancelled request's continuation) runs now, while XAML still dispatches.
         plan.Add(ShutdownStage.Drain, "let the UI thread settle", () => Task.Delay(300));
         return plan;

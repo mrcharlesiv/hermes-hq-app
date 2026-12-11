@@ -1348,10 +1348,8 @@ nonisolated struct PhoneKeyStore: Sendable {
     }
 
     private func query(_ hqAccountID: String) -> [String: Any] {
-        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                kSecAttrAccount as String: itemAccount(hqAccountID)]
-        KeychainGroups.apply(.app, to: &q)
-        return q
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+         kSecAttrAccount as String: itemAccount(hqAccountID), kSecAttrSynchronizable as String: kCFBooleanFalse as Any]
     }
 
     func load(for hqAccountID: String) -> PhoneSetup? {
@@ -1380,9 +1378,7 @@ nonisolated struct PhoneKeyStore: Sendable {
 
     /// Every account's item (DEBUG `-HQDebugResetAccounts`, tests).
     func removeAll() {
-        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
-        KeychainGroups.apply(.app, to: &q)
-        SecItemDelete(q as CFDictionary)
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service] as CFDictionary)
     }
 }
 

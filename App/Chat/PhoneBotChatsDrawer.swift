@@ -599,7 +599,7 @@ nonisolated struct BotChatsDrawerHaptics: Equatable {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
         guard gestureRecognizer === edgePan else { return false }
-        // Right-edge swipe takes precedence over transcript scroll, timestamp peek, and message swipe-to-reply,
+        // Right-edge swipe takes precedence over transcript scroll, timestamp peek, and own-bubble swipe-to-reply,
         // without touching system screen-edge or interactive pop gestures.
         guard otherGestureRecognizer is UIPanGestureRecognizer,
               !(otherGestureRecognizer is UIScreenEdgePanGestureRecognizer) else { return false }

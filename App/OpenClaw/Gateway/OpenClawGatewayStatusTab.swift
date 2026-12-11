@@ -157,8 +157,8 @@ struct OpenClawGatewayStatusTab: View {
                         if let cpu = model.gatewayCpuRatio {
                             activityCell(
                                 "CPU gateway",
-                                value: "\(SafeInt.clamped((cpu * 100).rounded(), min: 0))%",
-                                note: model.hostCpuUtilization.map { "Host \(SafeInt.clamped(($0 * 100).rounded(), min: 0))%" },
+                                value: "\(Int((cpu * 100).rounded()))%",
+                                note: model.hostCpuUtilization.map { "Host \(Int(($0 * 100).rounded()))%" },
                                 samples: model.cpuHistory,
                                 floorMax: 1
                             )
@@ -261,17 +261,15 @@ struct OpenClawGatewayStatusTab: View {
                 }
                 if let share = stats.memoryFraction {
                     hostFigure(
-                        "Memory", value: "\(SafeInt.clamped((share * 100).rounded(), min: 0, max: 100))%", unit: "used", fraction: share,
+                        "Memory", value: "\(Int((share * 100).rounded()))%", unit: "used", fraction: share,
                         detail: "\(OpenClawGatewayText.bytes(stats.memoryFree)) of \(OpenClawGatewayText.bytes(stats.memoryTotal)) free"
                     )
                 }
             }
             ForEach(Array(host.disks.prefix(2).enumerated()), id: \.offset) { _, disk in
-                let share = disk.total > 0 && disk.total.isFinite && disk.available.isFinite
-                    ? max(0, min(1, 1 - disk.available / disk.total))
-                    : 0
+                let share = 1 - disk.available / disk.total
                 hostFigure(
-                    disk.path.map { "Disk \($0)" } ?? "Disk", value: "\(SafeInt.clamped((share * 100).rounded(), min: 0, max: 100))%", unit: "used", fraction: share,
+                    disk.path.map { "Disk \($0)" } ?? "Disk", value: "\(Int((share * 100).rounded()))%", unit: "used", fraction: share,
                     detail: "\(OpenClawGatewayText.bytes(disk.available)) of \(OpenClawGatewayText.bytes(disk.total)) free"
                 )
             }

@@ -21,14 +21,9 @@ nonisolated enum CloudflareSignIn {
         case allow
         /// The gateway, missing its service token. Load it again with the headers on.
         case stamp
-        /// A non-gateway http/https navigation that still carries service-token headers (e.g. after a 302 redirect).
-        /// Cancel and reload a sanitized request copy with those headers removed.
-        case strip
-        /// Exact match for the active `LoopbackRelay` `redirectURI` (`http://127.0.0.1:<port>/callback`). Fetch it for
-        /// the relay; do not load it in the view.
+        /// `http://127.0.0.1/callback` (or `::1`). Fetch it for the relay; do not load it in the view.
         case loopback
-        /// Drop it. A subframe of the gateway without the token, a subframe of the loopback redirect, a disallowed
-        /// scheme, an unpinned loopback destination, or a cross-origin subframe carrying token headers.
+        /// Drop it. A subframe of the gateway without the token, or a subframe of the loopback redirect.
         case cancel
     }
 
@@ -42,28 +37,6 @@ nonisolated enum CloudflareSignIn {
         headers.allSatisfy { request.value(forHTTPHeaderField: $0.key) == $0.value }
     }
 
-    /// True when `request` carries any header name in `headers` (case-insensitively), regardless of value.
-    static func carriesAny(_ request: URLRequest, headers: [String: String]) -> Bool {
-        guard !headers.isEmpty, let existing = request.allHTTPHeaderFields, !existing.isEmpty else { return false }
-        let sensitive = Set(headers.keys.map { $0.lowercased() })
-        return existing.keys.contains { sensitive.contains($0.lowercased()) }
-    }
-
-    /// Returns a copy of `request` with every header name in `headers` removed (case-insensitively).
-    static func stripping(_ request: URLRequest, headers: [String: String]) -> URLRequest {
-        var sanitized = request
-        let sensitive = Set(headers.keys.map { $0.lowercased() })
-        if let existing = sanitized.allHTTPHeaderFields {
-            for field in existing.keys where sensitive.contains(field.lowercased()) {
-                sanitized.setValue(nil, forHTTPHeaderField: field)
-            }
-        }
-        for field in headers.keys {
-            sanitized.setValue(nil, forHTTPHeaderField: field)
-        }
-        return sanitized
-    }
-
     static func sameOrigin(_ url: URL, _ gateway: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
               scheme == gateway.scheme?.lowercased(),
@@ -71,49 +44,18 @@ nonisolated enum CloudflareSignIn {
         return port(of: url) == port(of: gateway)
     }
 
-    /// Exact match against the active `LoopbackRelay` redirect URI: scheme `http`, host `127.0.0.1`, exact non-zero
-    /// port, path `/callback`, and no embedded userinfo. Returns `false` when no redirect URI is pinned.
-    static func isLoopbackCallback(_ url: URL, matching redirectURI: URL?) -> Bool {
-        guard let redirectURI,
-              let expectedPort = redirectURI.port, expectedPort > 0,
-              redirectURI.scheme?.lowercased() == "http",
-              redirectURI.host?.lowercased() == "127.0.0.1",
-              redirectURI.path == "/callback",
-              redirectURI.user == nil, redirectURI.password == nil
-        else { return false }
-        guard url.scheme?.lowercased() == "http",
-              url.host?.lowercased() == "127.0.0.1",
-              url.port == expectedPort,
-              url.path == "/callback",
-              url.user == nil, url.password == nil
-        else { return false }
-        return true
+    /// `GET /callback` on the loopback, which is the relay's redirect and never the gateway's own origin.
+    static func isLoopbackCallback(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased(), host == "127.0.0.1" || host == "::1" else { return false }
+        return url.path == "/callback"
     }
 
-    static func isLoopbackHost(_ url: URL) -> Bool {
-        guard let host = url.host?.lowercased() else { return false }
-        return host == "127.0.0.1" || host == "::1" || host == "[::1]" || host == "localhost" || host == "0.0.0.0"
-    }
-
-    static func step(url: URL, mainFrame: Bool, carriesToken: Bool, carriesAnyHeader: Bool? = nil,
-                     gateway: URL, redirectURI: URL? = nil) -> Step {
-        let hasSensitiveHeader = carriesAnyHeader ?? carriesToken
+    static func step(url: URL, mainFrame: Bool, carriesToken: Bool, gateway: URL) -> Step {
         if sameOrigin(url, gateway) {
             if carriesToken { return .allow }
             return mainFrame ? .stamp : .cancel
         }
-        if isLoopbackCallback(url, matching: redirectURI) {
-            return mainFrame ? .loopback : .cancel
-        }
-        let scheme = url.scheme?.lowercased()
-        if scheme == "about" {
-            return (url.absoluteString.lowercased() == "about:blank" && !hasSensitiveHeader) ? .allow : .cancel
-        }
-        guard scheme == "http" || scheme == "https" else { return .cancel }
-        if isLoopbackHost(url) { return .cancel }
-        if hasSensitiveHeader {
-            return mainFrame ? .strip : .cancel
-        }
+        if isLoopbackCallback(url) { return mainFrame ? .loopback : .cancel }
         return .allow
     }
 
@@ -125,32 +67,12 @@ nonisolated enum CloudflareSignIn {
         default: return -1
         }
     }
-
-    /// Creates the cookieless, cacheless, redirect-refusing `URLSession` used to deliver the pinned loopback callback.
-    static func makeLoopbackSession() -> URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 10
-        config.httpShouldSetCookies = false
-        config.httpCookieAcceptPolicy = .never
-        config.httpCookieStorage = nil
-        config.urlCache = nil
-        config.urlCredentialStorage = nil
-        return URLSession(configuration: config, delegate: NoRedirectDelegate(), delegateQueue: nil)
-    }
-
-    private final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-            completionHandler(nil)
-        }
-    }
 }
 
 /// The sign-in page used when a Cloudflare Access service token is saved. Presented full screen, with Cancel.
 @MainActor final class CloudflareSignInController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     private let start: URL
     private let gateway: URL
-    private let redirectURI: URL?
     private let headers: [String: String]
     private let isPrivate: Bool
     private let onCancel: @MainActor () -> Void
@@ -161,16 +83,21 @@ nonisolated enum CloudflareSignIn {
     private var stampCounts: [String: Int] = [:]
     private var deliveredLoopback = false
     private var ended = false
-    /// A headerless gateway navigation (or a cross-origin navigation stripped of service-token headers) was cancelled so
-    /// it can be reloaded sanitized. Its failure is not the page failing.
+    /// A headerless gateway navigation was cancelled so it can be loaded again with the token. Its failure is not
+    /// the page failing.
     private var replacing = false
     private var current: WKNavigation?
-    private let loopback: URLSession = CloudflareSignIn.makeLoopbackSession()
+    private let loopback: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 10
+        config.httpShouldSetCookies = false
+        config.httpCookieAcceptPolicy = .never
+        return URLSession(configuration: config)
+    }()
 
-    init(start: URL, redirectURI: URL? = nil, headers: [String: String], isPrivate: Bool, onCancel: @escaping @MainActor () -> Void) {
+    init(start: URL, headers: [String: String], isPrivate: Bool, onCancel: @escaping @MainActor () -> Void) {
         self.start = start
         gateway = start
-        self.redirectURI = redirectURI
         self.headers = headers
         self.isPrivate = isPrivate
         self.onCancel = onCancel
@@ -264,28 +191,14 @@ nonisolated enum CloudflareSignIn {
         // A new window is loaded from `createWebViewWith`, which runs this same decision.
         if action.targetFrame == nil { return .cancel }
         let mainFrame = action.targetFrame?.isMainFrame == true
-        let carriesToken = CloudflareSignIn.carries(action.request, headers: headers)
-        let carriesAny = CloudflareSignIn.carriesAny(action.request, headers: headers)
-        switch CloudflareSignIn.step(url: url, mainFrame: mainFrame, carriesToken: carriesToken,
-                                     carriesAnyHeader: carriesAny, gateway: gateway, redirectURI: redirectURI) {
+        switch CloudflareSignIn.step(url: url, mainFrame: mainFrame,
+                                     carriesToken: CloudflareSignIn.carries(action.request, headers: headers), gateway: gateway) {
         case .allow:
             return .allow
         case .cancel:
             return .cancel
         case .loopback:
             deliver(url)
-            return .cancel
-        case .strip:
-            let key = "strip:\(url.host ?? "")\(url.path)"
-            let count = stampCounts[key, default: 0] + 1
-            stampCounts[key] = count
-            guard count <= 2 else {
-                AppLog.note("auth", "access sign-in gave up stripping headers on \(url.path)")
-                return .cancel
-            }
-            AppLog.trace("auth", "access sign-in stripping service token before leaving gateway origin")
-            replacing = true
-            load(CloudflareSignIn.stripping(action.request, headers: headers), addingToken: false)
             return .cancel
         case .stamp:
             let key = "\(url.host ?? "")\(url.path)"
@@ -302,17 +215,14 @@ nonisolated enum CloudflareSignIn {
         }
     }
 
-    /// `target=_blank` and `window.open` stay in this view. The token is added only when the destination is the gateway
-    /// and is stripped from every off-origin request.
+    /// `target=_blank` and `window.open` stay in this view. The token is added only when the destination is the gateway.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction,
                  windowFeatures: WKWindowFeatures) -> WKWebView? {
         guard !ended, let url = action.request.url else { return nil }
-        let carriesToken = CloudflareSignIn.carries(action.request, headers: headers)
-        let carriesAny = CloudflareSignIn.carriesAny(action.request, headers: headers)
-        switch CloudflareSignIn.step(url: url, mainFrame: true, carriesToken: carriesToken,
-                                     carriesAnyHeader: carriesAny, gateway: gateway, redirectURI: redirectURI) {
-        case .allow, .strip:
-            load(CloudflareSignIn.stripping(action.request, headers: headers), addingToken: false)
+        switch CloudflareSignIn.step(url: url, mainFrame: true,
+                                     carriesToken: CloudflareSignIn.carries(action.request, headers: headers), gateway: gateway) {
+        case .allow:
+            load(action.request, addingToken: false)
         case .stamp:
             load(action.request, addingToken: true)
         case .loopback:
@@ -348,7 +258,7 @@ nonisolated enum CloudflareSignIn {
 
     private func load(_ request: URLRequest, addingToken: Bool) {
         guard !ended, web != nil else { return }
-        var next = addingToken ? request : CloudflareSignIn.stripping(request, headers: headers)
+        var next = request
         next.cachePolicy = .reloadIgnoringLocalCacheData
         if addingToken {
             guard let url = request.url, CloudflareSignIn.sameOrigin(url, gateway) else { return }
@@ -363,9 +273,9 @@ nonisolated enum CloudflareSignIn {
         }
     }
 
-    /// One GET, with no cookies, no redirects, and no service token, pinned strictly to the active relay's redirect URI.
+    /// One GET, with no cookies and no service token. The relay answers and closes this view.
     private func deliver(_ url: URL) {
-        guard !ended, !deliveredLoopback, CloudflareSignIn.isLoopbackCallback(url, matching: redirectURI) else { return }
+        guard !ended, !deliveredLoopback else { return }
         deliveredLoopback = true
         let session = loopback
         Task { _ = try? await session.data(from: url) }

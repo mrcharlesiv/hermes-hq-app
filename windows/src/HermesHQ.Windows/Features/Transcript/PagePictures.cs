@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Hermes.Core.Chat;
-using Hermes.Core.Net;
 using Hermes.Core.Transcripts;
 using HermesHQ.Features.Attachments;
 using HermesHQ.Services;
@@ -92,43 +91,20 @@ internal static class PagePictures
         try
         {
             var env = await WebViewEnv.GetAsync();
-            var options = WebViewEnv.CreateSurfaceOptions(env, dark ? "page-pictures-dark" : "page-pictures-light", inPrivate: true);
+            var options = env.CreateCoreWebView2ControllerOptions();
+            options.ProfileName = dark ? "page-pictures-dark" : "page-pictures-light";
             await web.EnsureCoreWebView2Async(env, options);
             var core = web.CoreWebView2;
             core.Profile.PreferredColorScheme = dark ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Light;
             core.Settings.IsZoomControlEnabled = false;
-            core.Settings.AreDevToolsEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
-            core.Settings.AreBrowserAcceleratorKeysEnabled = false;
-            core.Settings.AreHostObjectsAllowed = false;
-            core.Settings.IsWebMessageEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
-
-            // Serve artifact HTML on an isolated virtual host with strict CSP instead of raw `file:///` (SEC-H14 / WUW-04).
-            var drawableFile = PageEncoding.DrawableFile(file);   // [utf8-pages] an undeclared UTF-8 page as UTF-8
-            var htmlBytes = await File.ReadAllBytesAsync(drawableFile);
-            var page = WebViewSecurityPolicy.ArtifactPageUri;
-            core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
-            core.WebResourceRequested += (_, e) =>
-            {
-                var action = WebViewSecurityPolicy.ClassifyArtifactResource(
-                    e.Request.Uri, page, e.ResourceContext == CoreWebView2WebResourceContext.Image);
-                if (action == WebViewSecurityPolicy.ResourceAction.ServeDocument)
-                {
-                    var stream = new MemoryStream(htmlBytes, writable: false).AsRandomAccessStream();
-                    var headers = $"Content-Type: text/html; charset=utf-8\r\nContent-Security-Policy: {WebViewSecurityPolicy.ArtifactCsp}\r\nCache-Control: no-store";
-                    e.Response = core.Environment.CreateWebResourceResponse(stream, 200, "OK", headers);
-                }
-                else if (action == WebViewSecurityPolicy.ResourceAction.Block)
-                {
-                    e.Response = WebViewEnv.BlockedResponse(core);
-                }
-            };
-            // Cancel all subframes and any top-level navigation other than the exact page URI (+ #fragment).
-            core.FrameNavigationStarting += (_, e) => e.Cancel = true;
+            var page = new Uri(PageEncoding.DrawableFile(file)).AbsoluteUri;   // [utf8-pages] an undeclared UTF-8 page as UTF-8
+            // Only the page itself: nothing it does while being pictured leaves it.
             core.NavigationStarting += (_, e) =>
             {
-                if (!WebViewSecurityPolicy.IsExactPageNavigation(e.Uri, page)) e.Cancel = true;
+                if (!e.Uri.StartsWith(page, StringComparison.OrdinalIgnoreCase) && !e.Uri.StartsWith("about:", StringComparison.Ordinal)
+                    && !e.Uri.StartsWith("data:", StringComparison.Ordinal)) e.Cancel = true;
             };
             core.NewWindowRequested += (_, e) => e.Handled = true;
             var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);

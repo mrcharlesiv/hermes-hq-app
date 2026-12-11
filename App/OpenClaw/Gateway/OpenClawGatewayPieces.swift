@@ -11,11 +11,10 @@ import UIKit
 enum OpenClawGatewayText {
     /// "14 GB", "410 GB", "1.2 GB": sizes the way the web page writes them (1024-based).
     static func bytes(_ value: Double) -> String {
-        guard value.isFinite, value >= 0, let exact = SafeInt.exact(value) else { return "?" }
         let formatter = ByteCountFormatter()
         formatter.countStyle = .memory
         formatter.allowsNonnumericFormatting = false
-        return formatter.string(fromByteCount: Int64(exact))
+        return formatter.string(fromByteCount: Int64(max(0, value)))
     }
 
     /// "14 / 32 GB": used of total, the unit written once when both share it.
@@ -53,7 +52,7 @@ enum OpenClawGatewayText {
 
     /// "2m ago", "5h ago", "12d ago".
     static func ago(ms: Int, now: Date = Date()) -> String {
-        let seconds = SafeInt.clamped(now.timeIntervalSince1970 - Double(ms) / 1000)
+        let seconds = Int(now.timeIntervalSince1970 - Double(ms) / 1000)
         if seconds < 45 { return "just now" }
         return "\(shortSpan(seconds: seconds)) ago"
     }

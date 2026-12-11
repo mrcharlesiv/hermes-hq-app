@@ -497,7 +497,6 @@ extension MoreViewController: KeySearchable {}
         return switch decided {
         case .dismissPresented, .closeModelPanel: "Close"
         case .closeFind: "Close Find"
-        case .cancelNaming: "Cancel Naming"
         case .closeDrawer: "Close Suggestions"
         case .cancelRecording: "Cancel Recording"
         case .cancelSearch: "Cancel Search"
@@ -641,7 +640,6 @@ extension MoreViewController: KeySearchable {}
         state.presented = top != nil
         if let chat = root.chatOnShow {
             state.find = chat.findController?.isActive ?? false
-            state.namingChat = chat.isNamingChat
             state.recording = MemoController.shared.isActive(for: chat.voice)
             state.question = chat.questionWaiting
             // [keys] Mac polish #15: a group chat's round counts, as its Stop square does (the room has no turn of its own).
@@ -2113,8 +2111,6 @@ extension AppDelegate {
             if let top = KeyCommands.presented(root) { KeyCommands.closePresented(top) }
         case .closeFind:
             root.chatOnShow?.findController?.close()
-        case .cancelNaming:
-            root.chatOnShow?.cancelNamingChat()
         case .closeDrawer:
             root.chatOnShow?.drawer?.close()   // [composer-drawers] the words stay; the next keystroke may open it again
         case .cancelRecording:

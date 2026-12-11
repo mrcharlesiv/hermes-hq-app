@@ -23,25 +23,22 @@ jobs:
       HQW_PRIVATE_MIRROR: ${{ toJSON(github.event.repository.private) }}
       HQW_DESKTOP_PROOF: ${{ vars.HQW_DESKTOP_PROOF }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
       # The SDK pin lives in windows/global.json; the steps run from the repo root, so put a copy where dotnet looks.
       - name: Pin the .NET SDK
         shell: pwsh
         run: Copy-Item windows/global.json global.json; dotnet --version
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Restore Core solution (locked)
-        run: dotnet restore windows/HermesHQ.sln --locked-mode
-
       - name: Core tests
-        run: dotnet test windows/HermesHQ.sln --no-restore --filter "Category!=E2E" --logger "console;verbosity=minimal"
+        run: dotnet test windows/HermesHQ.sln --filter "Category!=E2E" --logger "console;verbosity=minimal"
 
       - name: End-to-end against the stand-in gateways
         shell: pwsh
@@ -565,14 +562,14 @@ jobs:
             "high contrast: open gap: Windows didn't switch to a contrast theme ($state); no high-contrast pass ran" | Tee-Object -FilePath $hcLog -Append >> $env:GITHUB_STEP_SUMMARY
           } else { throw 'Invalid contrast transition.' }
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@v4
         if: always() && runner.environment == 'github-hosted' && vars.HQW_DESKTOP_PROOF == '1'
         with:
           name: screenshots
           path: |
             windows/build/shots
             !windows/build/shots/**/*.dmp
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@v4
         if: success()
         with:
           name: HermesHQ-win-x64
@@ -595,14 +592,14 @@ jobs:
         shell: pwsh
         working-directory: windows
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Admit only the exact chat proof request
@@ -626,7 +623,7 @@ jobs:
         run: |
           python -B ci/narrator_chat_job.py receipt
           exit $LASTEXITCODE
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.receipt.outputs.bound == 'true' }}
         with:
           name: narrator-chat-${{ github.run_id }}-${{ github.run_attempt }}

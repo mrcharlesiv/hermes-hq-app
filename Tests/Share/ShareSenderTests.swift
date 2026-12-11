@@ -43,7 +43,7 @@ import Testing
         for label in ["GET /api/files", "POST /api/files/upload-stream", "DELETE /api/files"] {
             #expect(gateway.event(label)?.text.hasPrefix("profile=ivy\n") == true, "\(label)")
         }
-        #expect(gateway.sockets.map(\.absoluteString) == ["wss://\(gateway.host):8642/api/ws?ticket=ticket-1"])
+        #expect(gateway.sockets.map(\.absoluteString) == ["ws://\(gateway.host):8642/api/ws?ticket=ticket-1"])
         // Uploads go to <root>/.dispatch-attachments/<UUID>/<name>, one folder each; the attach calls name those paths.
         let uploads = gateway.events.filter { $0.label == "POST /api/files/upload-stream" }
         #expect(uploads.allSatisfy { $0.headers["Content-Type"]?.hasPrefix("multipart/form-data; boundary=hermes-") == true && $0.timeout == 120 })

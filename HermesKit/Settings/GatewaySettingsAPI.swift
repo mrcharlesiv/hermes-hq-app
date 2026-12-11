@@ -422,27 +422,6 @@ nonisolated struct AuxiliaryAssignment: Sendable, Hashable, Identifiable {
     static func title(_ task: String) -> String { titles[task] ?? ConfigText.pretty(task) }
 }
 
-/// Validates external OAuth URLs (`auth_url`, `connections_url`, `docs_url`, `account_card.links`).
-/// Requires `https://`, a non-empty host, and no embedded userinfo (`user == nil && password == nil`).
-nonisolated enum OAuthURLPolicy {
-    static func validatedURL(_ raw: String?) -> URL? {
-        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !trimmed.isEmpty,
-              !trimmed.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }),
-              let parts = URLComponents(string: trimmed),
-              let url = parts.url,
-              parts.user == nil, parts.password == nil,
-              url.user == nil, url.password == nil,
-              parts.scheme?.lowercased() == "https",
-              let host = parts.host, !host.isEmpty else { return nil }
-        return url
-    }
-
-    static func validatedString(_ raw: String?) -> String? {
-        validatedURL(raw)?.absoluteString
-    }
-}
-
 /// [v0.23.6] External link declared by a provider profile's `account_card.links`.
 nonisolated struct OAuthAccountLink: Sendable, Hashable, Identifiable {
     var label: String
@@ -455,7 +434,8 @@ nonisolated struct OAuthAccountLink: Sendable, Hashable, Identifiable {
 
     init?(_ value: JSONValue) {
         guard let label = RosterText.trimmed(value["label"]),
-              let url = OAuthURLPolicy.validatedString(RosterText.trimmed(value["url"])) else { return nil }
+              let url = RosterText.trimmed(value["url"]),
+              url.lowercased().hasPrefix("https://") || url.lowercased().hasPrefix("http://") else { return nil }
         self.label = label
         self.url = url
     }
@@ -473,15 +453,9 @@ nonisolated struct OAuthStartSession: Sendable, Hashable {
         guard let sessionId = RosterText.trimmed(value["session_id"]) else { return nil }
         self.sessionId = sessionId
         self.flow = RosterText.trimmed(value["flow"]) ?? "pkce"
-        let rawAuthURL = RosterText.trimmed(value["auth_url"])
+        self.authURL = RosterText.trimmed(value["auth_url"])
             ?? RosterText.trimmed(value["verification_uri_complete"])
             ?? RosterText.trimmed(value["verification_uri"])
-        if let rawAuthURL {
-            guard let safe = OAuthURLPolicy.validatedString(rawAuthURL) else { return nil }
-            self.authURL = safe
-        } else {
-            self.authURL = nil
-        }
         self.userCode = RosterText.trimmed(value["user_code"])
         self.expiresIn = value["expires_in"]?.int
     }
@@ -523,7 +497,7 @@ nonisolated struct OAuthDisconnectResult: Sendable, Hashable {
         mode = RosterText.trimmed(value["mode"]) ?? fallbackMode
         revoked = value["revoked"]?.bool ?? false
         revokeError = RosterText.trimmed(value["revoke_error"])
-        connectionsURL = OAuthURLPolicy.validatedString(RosterText.trimmed(value["connections_url"]))
+        connectionsURL = RosterText.trimmed(value["connections_url"])
         removedSubs = (value["removed_subs"]?.array ?? []).compactMap(\.string)
     }
 }
@@ -593,7 +567,7 @@ nonisolated struct OAuthProviderRow: Sendable, Hashable, Identifiable {
         canSignOut = connected && value["disconnectable"]?.bool == true
         flow = RosterText.trimmed(value["flow"]) ?? "external"
         cliCommand = RosterText.trimmed(value["cli_command"])
-        docsURL = OAuthURLPolicy.validatedString(RosterText.trimmed(value["docs_url"]))
+        docsURL = RosterText.trimmed(value["docs_url"])
         disconnectHint = RosterText.trimmed(value["disconnect_hint"])
         disconnectCommand = RosterText.trimmed(value["disconnect_command"])
         inherited = status?["inherited"]?.bool ?? value["inherited"]?.bool ?? false
@@ -602,7 +576,9 @@ nonisolated struct OAuthProviderRow: Sendable, Hashable, Identifiable {
         subtitle = RosterText.trimmed(value["subtitle"])
         planNotice = RosterText.trimmed(value["plan_notice"])
         connectionsLabel = RosterText.trimmed(value["connections_label"])
-        connectionsURL = OAuthURLPolicy.validatedString(RosterText.trimmed(value["connections_url"]))
+        connectionsURL = RosterText.trimmed(value["connections_url"]).flatMap {
+            $0.lowercased().hasPrefix("https://") || $0.lowercased().hasPrefix("http://") ? $0 : nil
+        }
         links = (value["links"]?.array ?? []).compactMap(OAuthAccountLink.init)
         signInLabel = RosterText.trimmed(value["sign_in_label"])
         signOutLabel = RosterText.trimmed(value["sign_out_label"])

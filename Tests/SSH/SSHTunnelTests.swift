@@ -344,10 +344,9 @@ struct SSHSignInTests {
         _ = try await bench.service.signInOverSSH(bench.target, hostKey: bench.ssh.hostKey, password: "open sesame")
         let saved = try #require(bench.vault.peek())
         let base = try #require(URL(string: saved.url))
-        let sshRoute = SSHTunnelRoute(tunnels: bench.tunnels, savedLocalPort: try #require(saved.ssh?.localPort))
-        let transport = HTTPTransport(cookies: false, sshRoute: sshRoute)
+        let transport = HTTPTransport(cookies: false)
         defer { transport.invalidate() }
-        let auth = GatewayAuth(stored: saved, base: base, transport: transport, vault: bench.vault, verified: true, tunnels: bench.tunnels)
+        let auth = GatewayAuth(stored: saved, base: base, transport: transport, vault: bench.vault, verified: true)
         #expect(try await auth.mintTicket(timeout: .seconds(8)) == LoopbackSession.ticket("tok-run-one-12345678"))
         bench.hermes.restart()
         let request = URLRequest(url: try GatewayAddress.endpoint(base: base, path: "/api/sessions"), timeoutInterval: 8)
@@ -381,24 +380,21 @@ struct SSHSignInTests {
                                privateKey: key, hostKey: ssh.hostKey)
         try await tunnels.open(tunnel, password: nil)
         tunnels.settle(tunnel, saved: true)
-        let bound = try #require(tunnels.boundPort(forSavedPort: local))
-        #expect(!SSHTunnels.canBind(bound) && tunnels.freeLocalPort(avoiding: []) != local)
-        let transport = HTTPTransport(cookies: false, sshRoute: SSHTunnelRoute(tunnels: tunnels, savedLocalPort: local))
-        defer { transport.invalidate() }
-        let (body, _) = try await transport.data(for: URLRequest(url: try #require(URL(string: tunnel.address + "/big"))),
-                                                 pool: .bulk, ceiling: 10 << 20)
+        #expect(!SSHTunnels.canBind(local) && tunnels.freeLocalPort(avoiding: []) != local)
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let (body, _) = try await session.data(from: try #require(URL(string: tunnel.address + "/big")))
         #expect(body == big)
-        let link = SSHLink(tunnel: tunnel, bindPort: bound)      // another link for the same bound port can't listen: the port is taken
+        let link = SSHLink(tunnel: tunnel)      // another link for the same port can't listen: the port is taken
         await #expect(throws: SSHFailure.portBusy) { try await link.listen().get() }
         // The saved list still names it: it stays. Dropped (a return from the background), it dials again.
         tunnels.sync([tunnel])
         #expect(tunnels.localPorts == [local])
         let before = ssh.signIns.key
         tunnels.sync([])
-        #expect(tunnels.localPorts.isEmpty && SSHTunnels.canBind(bound))
+        #expect(tunnels.localPorts.isEmpty && SSHTunnels.canBind(local))
         tunnels.sync([tunnel])
-        let (again, _) = try await transport.data(for: URLRequest(url: try #require(URL(string: tunnel.address + "/status"))),
-                                                  pool: .bulk, ceiling: 1 << 20)
+        let (again, _) = try await session.data(from: try #require(URL(string: tunnel.address + "/status")))
         #expect(again == Data("{}".utf8) && ssh.signIns.key == before + 1)
     }
 }

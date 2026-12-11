@@ -3,9 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Hermes.Core;
 using Hermes.Core.Insights;
-using Hermes.Core.Net;
 using HermesHQ.Features.Settings;
-using HermesHQ.Services;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
 
@@ -74,16 +72,14 @@ public static class TileWeb
         _ = web.CoreWebView2?.ExecuteScriptAsync($"window.__hermesAck && window.__hermesAck({id}, {result})");
     }
 
-    /// A web view set up for a tile's page: isolated InPrivate profile, no menus/zoom/dev tools/host objects,
-    /// strict CSP + subresource blocking, subframe cancellation, allowlisted `about:blank`/`data:` top-level
-    /// navigation, and user-initiated-only external HTTP(S) launches (SEC-H04 Windows / WUW-05, WUW-06).
+    /// A web view set up for a tile's page: no menus, no zoom, no dev tools, the theme prelude before every load,
+    /// links leaving the page opened in the browser.
     public static async Task<bool> PrepareAsync(WebView2 web, bool dark, bool talks, bool inTile)
     {
         try
         {
             var env = await HermesHQ.Services.WebViewEnv.GetAsync();
-            var options = HermesHQ.Services.WebViewEnv.CreateSurfaceOptions(env, HermesHQ.Services.WebViewEnv.TilesProfile, inPrivate: true);
-            await web.EnsureCoreWebView2Async(env, options);
+            await web.EnsureCoreWebView2Async(env);
         }
         catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException or FileNotFoundException)
         {
@@ -95,8 +91,6 @@ public static class TileWeb
         core.Settings.IsZoomControlEnabled = false;
         core.Settings.IsStatusBarEnabled = false;
         core.Settings.AreBrowserAcceleratorKeysEnabled = false;
-        core.Settings.AreHostObjectsAllowed = false;
-        core.Settings.IsWebMessageEnabled = talks;
         SetPreferredColorScheme(core, dark);
 
         var palette = CurrentPalette(dark);
@@ -106,25 +100,19 @@ public static class TileWeb
         state.ThemeKey = TileWebTheme.ThemeKey(palette);
         state.ScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(TileWebTheme.PreludeScript(palette, talks, inTile));
 
-        core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
-        core.WebResourceRequested += (_, a) =>
-        {
-            var action = WebViewSecurityPolicy.ClassifyTileSubresource(
-                a.Request.Uri, a.ResourceContext == CoreWebView2WebResourceContext.Image);
-            if (action == WebViewSecurityPolicy.ResourceAction.Block)
-                a.Response = WebViewEnv.BlockedResponse(core);
-        };
-        core.FrameNavigationStarting += (_, a) => a.Cancel = true;
         core.NavigationStarting += (sender, a) =>
         {
-            if (WebViewSecurityPolicy.IsAllowedTileNavigation(a.Uri)) return;
-            a.Cancel = true;
-            if (a.IsUserInitiated) _ = SafeLauncher.TryOpenHttpAsync(a.Uri);
+            // The page itself (NavigateToString's about:blank / data) loads; a link leaving it opens in the browser.
+            if (a.Uri.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || a.Uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                a.Cancel = true;
+                if (Uri.TryCreate(a.Uri, UriKind.Absolute, out var u)) _ = Windows.System.Launcher.LaunchUriAsync(u);
+            }
         };
         core.NewWindowRequested += (sender, a) =>
         {
             a.Handled = true;
-            if (a.IsUserInitiated) _ = SafeLauncher.TryOpenHttpAsync(a.Uri);
+            if (Uri.TryCreate(a.Uri, UriKind.Absolute, out var u) && u.Scheme is "http" or "https") _ = Windows.System.Launcher.LaunchUriAsync(u);
         };
         web.DefaultBackgroundColor = Microsoft.UI.Colors.Transparent;
         return true;
@@ -188,7 +176,6 @@ public static class TileWeb
         }
     }
 
-    /// Loads a page's text (with a viewport when it has none and a strict meta CSP).
-    public static void Show(WebView2 web, string html) =>
-        web.NavigateToString(WebViewSecurityPolicy.WithTileCsp(TileFiles.WithViewport(html) ?? html));
+    /// Loads a page's text (with a viewport when it has none).
+    public static void Show(WebView2 web, string html) => web.NavigateToString(TileFiles.WithViewport(html) ?? html);
 }

@@ -322,16 +322,15 @@ import UIKit
     }
 
     func cardTapped(_ id: String, _ button: ApprovalButton) {
-        let digest = prompts.approvals.first(where: { $0.id == id })?.digest
         switch button {
-        case .run: answer(id, .once, expectedDigest: digest)
+        case .run: answer(id, .once)
         case .reject:
             if let approval = prompts.approvals.first(where: { $0.id == id }), approval.isSandbox {
                 confirmSandboxDeny(approval)
             } else {
-                answer(id, .deny, expectedDigest: digest)
+                answer(id, .deny)
             }
-        case .session: answer(id, .session, expectedDigest: digest)
+        case .session: answer(id, .session)
         case .always: confirmAlways(id)
         case .dismiss: prompting.dismissExpiredApproval(id)
         case .more: break
@@ -340,8 +339,7 @@ import UIKit
 
     /// [v0.23.4] Sandbox folder/website denials accept an optional reason string sent back to the sandbox.
     private func confirmSandboxDeny(_ approval: ApprovalPrompt) {
-        let digest = approval.digest
-        guard let chat else { answer(approval.id, .deny, expectedDigest: digest); return }
+        guard let chat else { answer(approval.id, .deny); return }
         let target = approval.kind == .access ? (approval.path ?? "this folder") : (approval.label ?? approval.host ?? "this website")
         let title = approval.kind == .access ? "Deny Folder Access?" : "Deny Website Access?"
         let alert = UIAlertController(title: title, message: "You can optionally tell \(chat.botName) why \(target) was denied.", preferredStyle: .alert)
@@ -353,15 +351,14 @@ import UIKit
         alert.addAction(UIAlertAction(title: "Deny", style: .destructive) { [weak self, weak alert] _ in
             let raw = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines)
             let reason = raw.map { String($0.prefix(500)) }
-            self?.answer(approval.id, .deny, reason: reason, expectedDigest: digest)
+            self?.answer(approval.id, .deny, reason: reason)
         })
-        alwaysConfirm = (approval.id, digest, alert)
+        alwaysConfirm = (approval.id, alert)
         chat.present(alert, animated: true)
     }
 
     private func confirmAlways(_ id: String) {
         guard let chat, let approval = prompts.approvals.first(where: { $0.id == id }) else { return }
-        let digest = approval.digest
         let title: String
         var message: String
         switch approval.kind {
@@ -387,16 +384,14 @@ import UIKit
         }
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Always Allow", style: .destructive) { [weak self] _ in
-            self?.answer(id, .always, expectedDigest: digest)
-        })
-        alwaysConfirm = (id, digest, alert)
+        alert.addAction(UIAlertAction(title: "Always Allow", style: .destructive) { [weak self] _ in self?.answer(id, .always) })
+        alwaysConfirm = (id, alert)
         chat.present(alert, animated: true)
     }
 
     /// Verify round 3: the Always allow confirm, while it is up. It goes as soon as its approval is answered elsewhere
     /// (or expires): a tap on it then would allow nothing while feeling like a permanent rule was written.
-    private var alwaysConfirm: (id: String, digest: String, alert: UIAlertController)?
+    private var alwaysConfirm: (id: String, alert: UIAlertController)?
     private var lastDisplayedApprovalId: String?
 
     /// The "Skip All Questions?" confirm, while it is up: it goes as soon as its questions are answered or withdrawn
@@ -406,7 +401,7 @@ import UIKit
     private func dropStaleConfirm() {
         if let confirm = alwaysConfirm {
             let showing = confirm.alert.presentingViewController != nil && !confirm.alert.isBeingDismissed
-            if !(showing && isOpen(confirm.id, digest: confirm.digest)) {
+            if !(showing && isOpen(confirm.id)) {
                 alwaysConfirm = nil
                 if showing { confirm.alert.dismiss(animated: true) }
             }
@@ -422,20 +417,18 @@ import UIKit
     }
 
     /// Whether an approval still waits for this phone's answer (not answered elsewhere, not already being answered).
-    private func isOpen(_ id: String, digest: String? = nil) -> Bool {
-        prompts.approvals.contains {
-            $0.id == id && $0.answering == nil && !$0.leaving && (digest == nil || $0.digest == digest)
-        }
+    private func isOpen(_ id: String) -> Bool {
+        prompts.approvals.contains { $0.id == id && $0.answering == nil && !$0.leaving }
     }
 
-    private func answer(_ id: String, _ choice: ApprovalChoice, reason: String? = nil, expectedDigest: String? = nil) {
+    private func answer(_ id: String, _ choice: ApprovalChoice, reason: String? = nil) {
         // Answered elsewhere meanwhile: nothing is sent, so nothing confirms it (no success tap, no allowlist rule).
-        guard isOpen(id, digest: expectedDigest) else { return }
+        guard isOpen(id) else { return }
         receiptChoices[id] = choice   // [receipts] the line names it once the card goes
         Task { [weak self] in
             guard let self else { return }
             do {
-                try await self.prompting.answerApproval(id, choice, reason: reason, expectedDigest: expectedDigest)
+                try await self.prompting.answerApproval(id, choice, reason: reason)
                 // Allowing plays success; Reject is silent (MEM:taptic-feedback-gaps).
                 if choice != .deny { Haptics.play(.success) }
             } catch {

@@ -30,7 +30,6 @@ enum DesktopBars {
         barsHooked = true
         exchange(UINavigationBar.self, #selector(UIView.layoutSubviews), #selector(UINavigationBar.hqDesktopLayoutSubviews))
         #if targetEnvironment(macCatalyst)
-        exchange(UINavigationBar.self, #selector(UIView.didMoveToWindow), #selector(UINavigationBar.hqDesktopDidMoveToWindow))
         // [mac] Mac polish #67: a sheet's bottom toolbar too (the Table page's Share was a round glass bubble).
         exchange(UIToolbar.self, #selector(UIView.layoutSubviews), #selector(UIToolbar.hqDesktopLayoutSubviews))
         exchange(UIToolbar.self, #selector(setter: UIToolbar.items), #selector(UIToolbar.hqDesktopSetItems(_:)))
@@ -415,11 +414,6 @@ extension UINavigationBar {
     private static let pinKey = malloc(1)!
     private static let watchKey = malloc(1)!
 
-    @objc dynamic func hqDesktopDidMoveToWindow() {
-        hqDesktopDidMoveToWindow()   // the original (the implementations were exchanged)
-        if window != nil { hqPinOwnStyle() }
-    }
-
     /// [Mac AAA 2026-11-17] The owner caught it twice on the chat: with a dark or saturated message under a bar, the
     /// system drew everything on the bar light-on-dark over a light band. On the Mac every navigation bar (the list
     /// places, the inspector's pages, Settings' panes in either window, file windows) and so everything on it (titles,
@@ -428,7 +422,7 @@ extension UINavigationBar {
     /// it). Its soft edge and backing are untouched. A bar whose style someone else set on purpose is left alone: the
     /// pin only ever replaces itself.
     func hqPinOwnStyle() {
-        guard let holder = superview, holder.window != nil else { return }
+        guard let holder = superview else { return }
         // The pinned bar no longer hears a change of light or dark itself: its holder's change pins it again.
         if (objc_getAssociatedObject(self, Self.watchKey) as? PinHolder)?.view !== holder {
             objc_setAssociatedObject(self, Self.watchKey, PinHolder(holder), .OBJC_ASSOCIATION_RETAIN)
@@ -437,21 +431,12 @@ extension UINavigationBar {
             }
         }
         let own = holder.traitCollection.userInterfaceStyle
-        guard own != .unspecified else { return }
         let mine = objc_getAssociatedObject(self, Self.pinKey) as? Int
         let current = overrideUserInterfaceStyle
         guard current == .unspecified || mine == current.rawValue else { return }   // set on purpose elsewhere
         guard current != own else { return }
         overrideUserInterfaceStyle = own
         objc_setAssociatedObject(self, Self.pinKey, own.rawValue, .OBJC_ASSOCIATION_RETAIN)
-        updateTraitsIfNeeded()
-        setNeedsLayout()
-    }
-
-    /// Re-syncs every pinned navigation bar inside `root` after a window or system appearance change.
-    static func hqSyncPinnedStyles(in root: UIView) {
-        if let bar = root as? UINavigationBar { bar.hqPinOwnStyle() }
-        for child in root.subviews { hqSyncPinnedStyles(in: child) }
     }
 }
 

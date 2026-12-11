@@ -50,7 +50,6 @@ public sealed class PhoneCallController
     private readonly List<PhoneTranscriptLine> _pendingOwnerLines = [];
     private readonly Dictionary<string, string> _localAnswers = new(StringComparer.Ordinal);
     private PhoneSetup _setup = new();
-    private volatile bool _purged;
 
     public event Action? Changed;
 
@@ -82,7 +81,6 @@ public sealed class PhoneCallController
 
     public void SaveApiKey(string apiKey)
     {
-        if (_purged) return;
         _keys.SaveKey(_accountId, apiKey);
         Changed?.Invoke();
     }
@@ -95,7 +93,6 @@ public sealed class PhoneCallController
 
     public void SaveSetup(PhoneSetup setup)
     {
-        if (_purged) return;
         _setup = setup;
         _setupStore?.Set(SetupStorageKey, setup.ToJson().ToJsonString());
         Changed?.Invoke();
@@ -107,8 +104,6 @@ public sealed class PhoneCallController
     /// Validates, matches assistant recording preference, and places an outbound call.
     public async Task<PhoneCallRecord> DialAsync(PhoneStartIntent intent, CancellationToken ct = default)
     {
-        if (_purged)
-            throw new OperationCanceledException("Account has been signed out.");
         if (ActiveCall is { IsActive: true })
             throw new InvalidOperationException("Another phone call is already in progress.");
 
@@ -166,15 +161,6 @@ public sealed class PhoneCallController
 
             var dialed = await _api.DialAsync(apiKey, req, ct);
             _retry.Reset();
-            if (_purged)
-            {
-                if (!string.IsNullOrWhiteSpace(dialed.CallControlId))
-                {
-                    try { await _api.HangupAsync(apiKey, dialed.CallControlId, CancellationToken.None); }
-                    catch (Exception) { }
-                }
-                throw new OperationCanceledException("Account has been signed out.");
-            }
             ActiveCall = call with
             {
                 State = PhoneCallState.Ringing,
@@ -184,7 +170,7 @@ public sealed class PhoneCallController
             Changed?.Invoke();
             return ActiveCall;
         }
-        catch (Exception ex) when (!_purged)
+        catch (Exception ex)
         {
             var reason = PhoneMessages.Format(ex, apiKey);
             ActiveCall = FinalizeCall(call, PhoneOutcome.CouldNotConnect(reason), PhoneLocalEnd.None, error: reason);
@@ -195,20 +181,17 @@ public sealed class PhoneCallController
     /// Polls samplehost call status, events, conversation transcript, and enforces ring/safety timeouts.
     public async Task<PhoneCallRecord?> RefreshActiveAsync(CancellationToken ct = default)
     {
-        if (_purged || ActiveCall is not { IsActive: true } call) return _purged ? null : ActiveCall;
+        if (ActiveCall is not { IsActive: true } call) return ActiveCall;
         var apiKey = _keys.ReadKey(_accountId);
         if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(call.CallControlId)) return call;
 
         var now = _clock();
         var status = await _api.CallStatusAsync(apiKey, call.CallControlId, ct);
-        if (_purged) return null;
         var events = !string.IsNullOrWhiteSpace(call.CallLegId)
             ? await _api.CallEventsAsync(apiKey, call.CallLegId, ct)
             : [];
-        if (_purged) return null;
 
         var convId = call.ConversationId ?? await _api.ConversationIdAsync(apiKey, call.CallControlId, ct);
-        if (_purged) return null;
         var lines = call.Lines;
         var pendingQ = call.PendingQuestion;
         var qas = call.QAs;
@@ -216,7 +199,6 @@ public sealed class PhoneCallController
         if (!string.IsNullOrWhiteSpace(convId))
         {
             var msgs = await _api.MessagesAsync(apiKey, convId, ct);
-            if (_purged) return null;
             var snap = PhoneTranscript.Read(msgs, _pendingOwnerLines, _localAnswers);
             lines = snap.Lines;
             pendingQ = snap.PendingQuestion;
@@ -252,7 +234,6 @@ public sealed class PhoneCallController
                 try { summary = (await _api.ConversationSummaryAsync(apiKey, convId, ct))?.Summary ?? summary; }
                 catch (Exception) { /* summary insight is optional */ }
             }
-            if (_purged) return null;
             var updated = call with
             {
                 ConversationId = convId,
@@ -415,7 +396,7 @@ public sealed class PhoneCallController
 
     public async Task<PhoneCallRecord?> HangupAsync(PhoneLocalEnd localEnd = PhoneLocalEnd.YouHungUp, CancellationToken ct = default)
     {
-        if (_purged || ActiveCall is not { IsActive: true } call) return _purged ? null : ActiveCall;
+        if (ActiveCall is not { IsActive: true } call) return ActiveCall;
         ActiveCall = call with { State = PhoneCallState.Ending, LocalEnd = localEnd };
         Changed?.Invoke();
 
@@ -424,12 +405,6 @@ public sealed class PhoneCallController
         {
             try { await _api.HangupAsync(apiKey, call.CallControlId, ct); }
             catch (Exception) { /* hangup best-effort if remote already disconnected */ }
-        }
-
-        if (_purged)
-        {
-            ActiveCall = null;
-            return null;
         }
 
         var outcome = localEnd == PhoneLocalEnd.RingTimeout && call.AnsweredAt == null
@@ -444,12 +419,10 @@ public sealed class PhoneCallController
     /// Delivers finished call summary results to their originating chats when `SendResultsToChat` is enabled.
     public async Task<int> DeliverPendingResultsAsync(Func<string, string, string, Task<bool>> sendToChat, CancellationToken ct = default)
     {
-        if (_purged) return 0;
         var delivered = 0;
         var apiKey = _keys.ReadKey(_accountId);
         for (var i = 0; i < _history.Count; i++)
         {
-            if (_purged) return 0;
             ct.ThrowIfCancellationRequested();
             var call = _history[i];
             if (call.ResultDelivery != PhoneResultDeliveryState.Pending) continue;
@@ -461,15 +434,10 @@ public sealed class PhoneCallController
             var body = PhoneResultMessage.Format(call, apiKey);
             if (await sendToChat(call.ChatProfile!, call.ChatSessionId!, body))
             {
-                if (_purged) return 0;
-                if (i < _history.Count && _history[i].Id == call.Id)
-                {
-                    _history[i] = call with { ResultDelivery = PhoneResultDeliveryState.Delivered };
-                    delivered++;
-                }
+                _history[i] = call with { ResultDelivery = PhoneResultDeliveryState.Delivered };
+                delivered++;
             }
         }
-        if (_purged) return 0;
         if (delivered > 0)
         {
             _historyStore.Save(_accountId, _history);
@@ -480,7 +448,6 @@ public sealed class PhoneCallController
 
     public bool DeleteCall(string callId)
     {
-        if (_purged) return false;
         var removed = _history.RemoveAll(c => c.Id == callId) > 0;
         if (removed)
         {
@@ -503,35 +470,6 @@ public sealed class PhoneCallController
             await HangupAsync(PhoneLocalEnd.YouHungUp);
     }
 
-    /// Synchronously marks this controller purged, wipes API key, call history, and phone setup
-    /// from memory and disk so no in-flight hangup/poll/delivery can re-persist deleted data,
-    /// then sends a best-effort hangup for any active call using the captured key.
-    public async Task PurgeAndEndAsync(CancellationToken ct = default)
-    {
-        _purged = true;
-        var active = ActiveCall;
-        var apiKey = _keys.ReadKey(_accountId);
-
-        ActiveCall = null;
-        _history.Clear();
-        _pendingOwnerLines.Clear();
-        _localAnswers.Clear();
-        _setup = new PhoneSetup();
-
-        _keys.DeleteKey(_accountId);
-        _historyStore.Clear(_accountId);
-        _setupStore?.Set(SetupStorageKey, null);
-        Changed?.Invoke();
-
-        if (active is { IsActive: true }
-            && !string.IsNullOrWhiteSpace(apiKey)
-            && !string.IsNullOrWhiteSpace(active.CallControlId))
-        {
-            try { await _api.HangupAsync(apiKey, active.CallControlId, ct); }
-            catch (Exception) { /* best-effort remote hangup on sign-out */ }
-        }
-    }
-
     private PhoneCallRecord FinalizeCall(PhoneCallRecord call, PhoneOutcome outcome, PhoneLocalEnd localEnd, string? error = null)
     {
         var shouldDeliver = _setup.SendResultsToChat
@@ -548,14 +486,6 @@ public sealed class PhoneCallController
             Error = error ?? call.Error,
             ResultDelivery = shouldDeliver ? PhoneResultDeliveryState.Pending : PhoneResultDeliveryState.Skipped,
         };
-
-        if (_purged)
-        {
-            _history.Clear();
-            _pendingOwnerLines.Clear();
-            _localAnswers.Clear();
-            return finalized;
-        }
 
         _history.RemoveAll(c => c.Id == finalized.Id);
         _history.Insert(0, finalized);

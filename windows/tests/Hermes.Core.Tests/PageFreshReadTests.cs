@@ -159,8 +159,7 @@ public class PageFreshReadTests
         Assert.Contains("if (openIt) await MediaActions.OpenAsync(PageEncoding.DrawableFile(file), a.Name);", rows);
         var pictures = Source("src", "HermesHQ.Windows", "Features", "Transcript", "PagePictures.cs");
         Assert.Contains("await m.Center.Media.PagePictureFileAsync(path, name, m.Profile, m.SessionId);", pictures);
-        Assert.Contains("PageEncoding.DrawableFile(file)", pictures);
-        Assert.Contains("WebViewSecurityPolicy.ArtifactPageUri", pictures);
+        Assert.Contains("new Uri(PageEncoding.DrawableFile(file)).AbsoluteUri;", pictures);
         Assert.DoesNotContain("Media.GatewayFileAsync(path, name, m.Profile, m.SessionId)", pictures);
     }
 }

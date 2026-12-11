@@ -347,11 +347,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
             // only long-press turn drag off (`-HQDebugNoDrag YES`), as on Bots.
             collectionView.dragDelegate = self
             collectionView.dropDelegate = self
-            #if DEBUG
             collectionView.dragInteractionEnabled = !UserDefaults.standard.bool(forKey: "HQDebugNoDrag")
-            #else
-            collectionView.dragInteractionEnabled = true
-            #endif
         }
         view.addSubview(collectionView)
         #if !targetEnvironment(macCatalyst)

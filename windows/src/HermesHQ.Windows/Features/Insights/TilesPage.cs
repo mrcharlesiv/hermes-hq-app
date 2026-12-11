@@ -59,7 +59,6 @@ public sealed partial class TilesPage : InsightsPage, IKeyRefreshing
     private readonly HashSet<string> _ringedPins = new(StringComparer.Ordinal);
     private readonly Dictionary<string, TileCell> _cells = [];
     private readonly TileLiveGuard _liveGuard = new();
-    private readonly HashSet<string> _confirmingPrompts = new(StringComparer.Ordinal);
     private readonly Grid _header;
     private readonly TextBlock _count;
     private readonly StackPanel _headerButtons;
@@ -2061,7 +2060,7 @@ public sealed partial class TilesPage : InsightsPage, IKeyRefreshing
         switch (TileFiles.OpeningOf(pin))
         {
             case TileFiles.Opening.Link:
-                _ = SafeLauncher.TryOpenHttpAsync(pin.Value);
+                if (Uri.TryCreate(pin.Value, UriKind.Absolute, out var u) && u.Scheme is "http" or "https") _ = Windows.System.Launcher.LaunchUriAsync(u);
                 return;
             case TileFiles.Opening.Other:
                 _ = OpenOutside(pin);
@@ -2188,9 +2187,8 @@ public sealed partial class TilesPage : InsightsPage, IKeyRefreshing
         SyncSoon();
     }
 
-    /// A tile's button (on the Tiles page or in the opened tile): validated by `TilePromptPolicy`,
-    /// guarded by `TileLiveGuard` (`busy` + 1 s `throttled`), confirmed by the user via a native dialog
-    /// showing the exact prompt text, then delivered to the tile's bot as an acting maker (SEC-H04 / WUW-05).
+    /// A tile's button (on the Tiles page or in the opened tile): guarded by `TileLiveGuard` (`busy` + 1 s `throttled`),
+    /// then delivered to the tile's bot as an acting maker so the tile shows its "Updating…" veil and reloads on finish.
     private void OnWebMessage(TilePin pin, TileWeb.Message m, WebView2 web)
     {
         if (m.Open) { Open(pin); return; }
@@ -2198,24 +2196,17 @@ public sealed partial class TilesPage : InsightsPage, IKeyRefreshing
         if (m.Id is not { } id) return;
         if (ReadOnlyGateway) { Toast(TileWords.ReadOnly); TileWeb.Ack(web, id, false, "read_only"); return; }
 
-        var validation = TilePromptPolicy.Validate(m.Prompt);
-        if (!validation.Allowed || validation.NormalizedPrompt is not { } prompt)
-        {
-            TileWeb.Ack(web, id, false, validation.Error ?? "forbidden");
-            return;
-        }
-
-        var decision = _liveGuard.Evaluate(pin.Id, prompt, IsWorkingOn(pin.Id) || _confirmingPrompts.Contains(pin.Id));
+        var decision = _liveGuard.Evaluate(pin.Id, m.Prompt, IsWorkingOn(pin.Id));
         switch (decision.Kind)
         {
             case TileLiveGuard.DecisionKind.Reject:
                 TileWeb.Ack(web, id, false, decision.Error);
                 return;
             case TileLiveGuard.DecisionKind.Wait:
-                _ = WaitAndDeliverAsync(pin, prompt, web, id, decision.Delay);
+                _ = WaitAndDeliverAsync(pin, m.Prompt!.Trim(), web, id, decision.Delay);
                 return;
             default:
-                DeliverLivePrompt(pin, prompt, web, id);
+                DeliverLivePrompt(pin, m.Prompt!.Trim(), web, id);
                 return;
         }
     }
@@ -2226,7 +2217,7 @@ public sealed partial class TilesPage : InsightsPage, IKeyRefreshing
         catch (OperationCanceledException) { _liveGuard.CancelWait(pin.Id); return; }
         OnUi(() =>
         {
-            var next = _liveGuard.CompleteWait(pin.Id, IsWorkingOn(pin.Id) || _confirmingPrompts.Contains(pin.Id));
+            var next = _liveGuard.CompleteWait(pin.Id, IsWorkingOn(pin.Id));
             if (next.Kind == TileLiveGuard.DecisionKind.Reject)
             {
                 TileWeb.Ack(web, id, false, next.Error);
@@ -2241,67 +2232,7 @@ public sealed partial class TilesPage : InsightsPage, IKeyRefreshing
         if (_client == null || pin.GatewayPath is not { } path) { Toast(TileWords.CouldntSend); TileWeb.Ack(web, id, false); return; }
         var bot = _bots.FirstOrDefault(b => b.Name == pin.Profile);
         if (bot == null) { Toast(TileWords.BotGone); TileWeb.Ack(web, id, false); return; }
-        _ = ConfirmAndSendFromTileAsync(pin, path, bot, prompt, web, id);
-    }
-
-    private async Task ConfirmAndSendFromTileAsync(TilePin pin, string path, Bot bot, string prompt, WebView2 web, int id)
-    {
-        if (_client == null || _pins == null) return;
-        if (!_confirmingPrompts.Add(pin.Id))
-        {
-            OnUi(() => TileWeb.Ack(web, id, false, "busy"));
-            return;
-        }
-        try
-        {
-            var tileName = _pins.Name(pin);
-            var promptBox = new Border
-            {
-                Background = Kit.Brush("CardBackgroundFillColorSecondaryBrush"),
-                BorderBrush = Kit.Brush("CardStrokeColorDefaultBrush"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(12, 10, 12, 10),
-                Child = new ScrollViewer
-                {
-                    MaxHeight = 220,
-                    Content = new TextBlock
-                    {
-                        Text = prompt,
-                        TextWrapping = TextWrapping.Wrap,
-                        IsTextSelectionEnabled = true,
-                        FontSize = 13,
-                    },
-                },
-            };
-            var dialog = new ContentDialog
-            {
-                Title = $"Send Action to {bot.DisplayName}?",
-                XamlRoot = XamlRoot,
-                Content = new StackPanel
-                {
-                    Spacing = 10,
-                    Children =
-                    {
-                        Kit.Text($"“{tileName}” wants to send this prompt to {bot.DisplayName}:", 13, secondary: true),
-                        promptBox,
-                    },
-                },
-                PrimaryButtonText = "Send",
-                CloseButtonText = TileWords.Cancel,
-                DefaultButton = ContentDialogButton.Close,
-            };
-            if (await ShowDialog(dialog) != ContentDialogResult.Primary)
-            {
-                OnUi(() => TileWeb.Ack(web, id, false, "cancelled"));
-                return;
-            }
-            await SendFromTile(pin, path, bot, prompt, web, id);
-        }
-        finally
-        {
-            _confirmingPrompts.Remove(pin.Id);
-        }
+        _ = SendFromTile(pin, path, bot, prompt, web, id);
     }
 
     private async Task SendFromTile(TilePin pin, string path, Bot bot, string prompt, WebView2 web, int id)

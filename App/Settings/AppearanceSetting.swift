@@ -47,12 +47,9 @@ enum AppearanceSetting: String, CaseIterable, Identifiable {
     static var shown: AppearanceSetting { forcedBySkin ?? current }
 
     static func apply(to window: UIWindow?) {
-        guard let window else { return }
-        window.overrideUserInterfaceStyle = Theme.shared.style(for: current.style)   // [desktoplook] a one-look skin
+        window?.overrideUserInterfaceStyle = Theme.shared.style(for: current.style)   // [desktoplook] a one-look skin
         #if targetEnvironment(macCatalyst)
-        if window.rootViewController is RootSplitController { MacGlassShell.apply(to: window) }
-        window.updateTraitsIfNeeded()
-        UINavigationBar.hqSyncPinnedStyles(in: window)
+        if window?.rootViewController is RootSplitController { MacGlassShell.apply(to: window) }
         #endif
     }
 
@@ -63,8 +60,6 @@ enum AppearanceSetting: String, CaseIterable, Identifiable {
                 window.overrideUserInterfaceStyle = Theme.shared.style(for: current.style)
                 #if targetEnvironment(macCatalyst)
                 if window.rootViewController is RootSplitController { MacGlassShell.apply(to: window) }
-                window.updateTraitsIfNeeded()
-                UINavigationBar.hqSyncPinnedStyles(in: window)
                 #endif
             }
         }

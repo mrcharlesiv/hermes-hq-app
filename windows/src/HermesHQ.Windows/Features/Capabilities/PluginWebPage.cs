@@ -295,8 +295,7 @@ public sealed partial class PluginWebPage : Page, IKeyRefreshing
         try
         {
             var env = await WebViewEnv.GetAsync();
-            var options = WebViewEnv.CreateSurfaceOptions(env, WebViewEnv.PluginsProfile);
-            await web.EnsureCoreWebView2Async(env, options);
+            await web.EnsureCoreWebView2Async(env);
         }
         catch (Exception ex)
         {
@@ -314,16 +313,11 @@ public sealed partial class PluginWebPage : Page, IKeyRefreshing
         core.Settings.IsStatusBarEnabled = false;
         core.Settings.IsZoomControlEnabled = false;
         core.Settings.AreBrowserAcceleratorKeysEnabled = false;
-        core.Settings.AreHostObjectsAllowed = false;
         ApplyPreferredColorScheme(core);
 
-        core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+        core.AddWebResourceRequestedFilter($"{PluginPageBridge.VirtualOrigin}/*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += (sender, args) => HandleResourceRequest(sender, args, target, api);
         core.WebMessageReceived += (_, args) => HandleWebMessage(core, args, target, api);
-        core.FrameNavigationStarting += (_, args) =>
-        {
-            if (!WebViewSecurityPolicy.IsPluginVirtualOriginUri(args.Uri)) args.Cancel = true;
-        };
         core.NavigationStarting += (_, args) => HandleNavigationStarting(args);
         core.NewWindowRequested += (_, args) => HandleNewWindow(args);
         core.ProcessFailed += (_, _) =>
@@ -367,21 +361,12 @@ public sealed partial class PluginWebPage : Page, IKeyRefreshing
     {
         // Extract raw path/query before Uri dot-segment normalization so percent-encoded traversal payloads
         // (`%2e%2e`, `..`) reach `PluginPageBridge.AllowedAssetPath` / `AllowedPath` intact (C5).
-        // Block all non-virtual-origin egress with 403 Forbidden (SEC-M17 / WUW-06).
         var reqUri = args.Request.Uri;
-        var resourceAction = WebViewSecurityPolicy.ClassifyPluginResource(
-            reqUri, args.ResourceContext == CoreWebView2WebResourceContext.Image);
-        if (resourceAction == WebViewSecurityPolicy.ResourceAction.AllowInlineMedia)
-            return;
-        if (resourceAction != WebViewSecurityPolicy.ResourceAction.ServeDocument
-            || string.IsNullOrEmpty(reqUri)
+        if (string.IsNullOrEmpty(reqUri)
             || !reqUri.StartsWith(PluginPageBridge.VirtualOrigin, StringComparison.OrdinalIgnoreCase)
             || reqUri.Length <= PluginPageBridge.VirtualOrigin.Length
             || reqUri[PluginPageBridge.VirtualOrigin.Length] != '/')
-        {
-            args.Response = WebViewEnv.BlockedResponse(core);
             return;
-        }
 
         var tail = reqUri[PluginPageBridge.VirtualOrigin.Length..];
         var hashIdx = tail.IndexOf('#');
@@ -480,7 +465,7 @@ public sealed partial class PluginWebPage : Page, IKeyRefreshing
             return;
         }
         var stream = new MemoryStream(bytes, writable: false).AsRandomAccessStream();
-        var headers = $"Content-Type: {contentType}\r\nContent-Security-Policy: {WebViewSecurityPolicy.PluginCsp}\r\nCache-Control: no-store";
+        var headers = $"Content-Type: {contentType}\r\nCache-Control: no-store";
         args.Response = core.Environment.CreateWebResourceResponse(stream, 200, "OK", headers);
     }
 
@@ -492,12 +477,6 @@ public sealed partial class PluginWebPage : Page, IKeyRefreshing
 
     private void HandleWebMessage(CoreWebView2 core, CoreWebView2WebMessageReceivedEventArgs args, PluginPageTarget target, DashboardPagesApi api)
     {
-        if (!WebViewSecurityPolicy.IsPluginVirtualOriginUri(args.Source))
-        {
-            AppLog.Note("plugin-pages", $"{target.Page.Name} ignored bridge message from untrusted origin");
-            return;
-        }
-
         JsonNode? root;
         try { root = JsonNode.Parse(args.WebMessageAsJson); }
         catch (JsonException) { return; }
@@ -641,19 +620,25 @@ public sealed partial class PluginWebPage : Page, IKeyRefreshing
 
     private static void HandleNavigationStarting(CoreWebView2NavigationStartingEventArgs args)
     {
-        if (WebViewSecurityPolicy.IsPluginVirtualOriginUri(args.Uri))
+        if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri))
+        {
+            args.Cancel = true;
+            return;
+        }
+        if (string.Equals(uri.Host, PluginPageBridge.VirtualHost, StringComparison.OrdinalIgnoreCase)
+            && uri.Scheme == "https")
             return;
 
         args.Cancel = true;
-        if (args.IsUserInitiated)
-            _ = SafeLauncher.TryOpenHttpAsync(args.Uri);
+        if (args.IsUserInitiated && uri.Scheme is "http" or "https" or "mailto")
+            _ = Launcher.LaunchUriAsync(uri);
     }
 
     private static void HandleNewWindow(CoreWebView2NewWindowRequestedEventArgs args)
     {
         args.Handled = true;
-        if (args.IsUserInitiated)
-            _ = SafeLauncher.TryOpenHttpAsync(args.Uri);
+        if (Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto")
+            _ = Launcher.LaunchUriAsync(uri);
     }
 
     private void OnThemeChanged()

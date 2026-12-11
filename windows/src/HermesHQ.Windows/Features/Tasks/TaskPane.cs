@@ -2,7 +2,6 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Hermes.Core.Browser;
 using Hermes.Core.Kanban;
-using Hermes.Core.Net;
 using Hermes.Core.PhoneCalls;
 using Hermes.Core.Tasks;
 using HermesHQ.Features.Artifacts;
@@ -326,7 +325,7 @@ internal sealed class TaskPane : UserControl
                     var link = actionLinks[idx];
                     var primary = task.Choices.Count == 0 && idx == 0;
                     var linkBtn = Push((string.IsNullOrWhiteSpace(link.Title) ? link.Ref : link.Title) + "  ↗",
-                        () => { if (link.LinkUrl is { } u) _ = SafeLauncher.TryOpenHttpAsync(u); },
+                        () => { if (link.LinkUrl is { } u && Uri.TryCreate(u, UriKind.Absolute, out var uri)) _ = Launcher.LaunchUriAsync(uri); },
                         accent: primary);
                     linkBtn.HorizontalAlignment = HorizontalAlignment.Stretch;
                     AutomationProperties.SetAutomationId(linkBtn, $"task.ask.link.{idx}");
@@ -561,9 +560,9 @@ internal sealed class TaskPane : UserControl
                 mGrid.Children.Add(mInfo);
 
                 var mBtns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-                if (item.LinkUrl is { } linkUrl && SafeUriPolicy.TryExternalHttp(linkUrl, out var uri))
+                if (item.LinkUrl is { } linkUrl && Uri.TryCreate(linkUrl, UriKind.Absolute, out var uri))
                 {
-                    mBtns.Children.Add(Quiet("Open", () => _ = SafeLauncher.TryOpenHttpAsync(uri)));
+                    mBtns.Children.Add(Quiet("Open", () => _ = Launcher.LaunchUriAsync(uri)));
                 }
                 else if (item.IsFile && !string.IsNullOrWhiteSpace(item.Ref))
                 {
@@ -621,7 +620,7 @@ internal sealed class TaskPane : UserControl
     private async Task<(string LocalPath, string Name)?> FetchMadeFileAsync(TodoTask task, TodoMade item)
     {
         var name = string.IsNullOrWhiteSpace(item.Title) ? Path.GetFileName(item.Ref) : item.Title;
-        // Always fetch gateway-sourced task refs via MediaStore; never probe local or UNC paths directly (SEC-H12 / WUW-03).
+        if (File.Exists(item.Ref)) return (item.Ref, name);
         if (AppState.Client is not { } client) return null;
         var profile = task.Helper ?? task.SourceProfile ?? "default";
         var sessionId = task.Chat?.SessionId ?? task.SourceSessionId;
@@ -690,8 +689,8 @@ internal sealed class TaskPane : UserControl
                 _ = _page.ToggleDone(task);
                 break;
             case TaskNowKind.OpenLink:
-                if (action.Target is { } raw)
-                    _ = SafeLauncher.TryOpenHttpAsync(raw);
+                if (action.Target is { } raw && Uri.TryCreate(raw, UriKind.Absolute, out var uri))
+                    _ = Launcher.LaunchUriAsync(uri);
                 break;
             case TaskNowKind.Call:
                 if (action.Target is { } phone)
@@ -717,8 +716,10 @@ internal sealed class TaskPane : UserControl
                 {
                     if (task.Made.FirstOrDefault(m => m.Ref == action.Target) is { } matchedMade)
                         _ = OpenMadeDocumentAsync(task, matchedMade);
-                    else if (SafeUriPolicy.TryExternalHttp(action.Target, out var targetUri))
-                        _ = SafeLauncher.TryOpenHttpAsync(targetUri);
+                    else if (File.Exists(action.Target))
+                        _ = MediaActions.OpenAsync(action.Target, Path.GetFileName(action.Target));
+                    else if (Uri.TryCreate(action.Target, UriKind.Absolute, out var targetUri) && targetUri.Scheme is "http" or "https")
+                        _ = Launcher.LaunchUriAsync(targetUri);
                     else
                         _ = OpenMadeDocumentAsync(task, new TodoMade("", Path.GetFileName(action.Target), "file", action.Target, task.Helper));
                 }
@@ -767,7 +768,9 @@ internal sealed class TaskPane : UserControl
     internal static void OpenHtmlInWebViewWindow(string key, string title, string html)
     {
         var folder = Path.Combine(Path.GetTempPath(), "HermesHQPages");
-        var tempFile = KanbanPaths.PrepareAttachmentFile(folder, string.IsNullOrWhiteSpace(key) ? "task-page" : key, "page.html");
+        Directory.CreateDirectory(folder);
+        var safeKey = string.Concat(key.Select(c => char.IsLetterOrDigit(c) ? c : '_'));
+        var tempFile = Path.Combine(folder, safeKey + ".html");
         File.WriteAllText(tempFile, html, Encoding.UTF8);
         ArtifactFileWindow.ShowPage(key, title, tempFile, () => new ArtifactHtmlView(tempFile, html) { Title = title });
     }

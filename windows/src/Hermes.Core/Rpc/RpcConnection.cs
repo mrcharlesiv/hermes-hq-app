@@ -52,13 +52,9 @@ public sealed class RpcConnection : IAsyncDisposable
     private int _helloEpoch;
     private volatile bool _declinesNotShown;
     private volatile bool _supportsClientActivity;
-    private volatile bool _supportsClientActivityConnection;
     private volatile bool _supportsProjectSessionsPaging;
     private volatile bool _supportsDeviceBridge;
-    private volatile bool _supportsDeviceBridgeProfiles;
-    private volatile bool _supportsDeviceBridgeConnections;
     private string? _skinEtag;
-    private readonly ProfileSkinRegistry _profileSkins = new();
     private volatile bool _socketReady;
     private volatile bool _heartbeatLapsed;
     // [authority] This socket's gateway.ready named the session authority; each session's latest turn.
@@ -113,31 +109,19 @@ public sealed class RpcConnection : IAsyncDisposable
     public bool DeclinesNotShown => _declinesNotShown;
     /// The current socket's client.capabilities answer said client_activity: true (Hermes 0.23.4+).
     public bool SupportsClientActivity => _supportsClientActivity;
-    /// [v1.0.2] The current socket's client.capabilities / client.hello answer said client_activity_connection: true.
-    public bool SupportsClientActivityConnection => _supportsClientActivityConnection;
     /// [v1.0.0] The current socket's client.capabilities / client.hello answer said project_sessions_paging: true.
     public bool SupportsProjectSessionsPaging => _supportsProjectSessionsPaging;
     /// [v1.0.0] The current socket's client.capabilities / client.hello answer said device_bridge: true.
     public bool SupportsDeviceBridge => _supportsDeviceBridge;
-    /// [v1.0.2] The current socket's answer said device_bridge_profiles: true (`off_profiles` allowed).
-    public bool SupportsDeviceBridgeProfiles => _supportsDeviceBridgeProfiles;
-    /// [v1.0.2] The current socket's answer said device_bridge_connections: true (`connection_id` allowed).
-    public bool SupportsDeviceBridgeConnections => _supportsDeviceBridgeConnections;
     /// [v1.0.0] Latest skin_etag from gateway.ready or client.hello.
     public string? SkinEtag => _skinEtag;
-    /// [v1.0.2] Per-profile skins reconciled from host-scoped `gateway.ready` (`profile_skins`) and live `skin` events.
-    public ProfileSkinRegistry ProfileSkins => _profileSkins;
     /// [v1.0.0] Optional Windows local execution descriptor advertised in client.capabilities / client.hello (`device`).
     public Func<JsonObject?>? DeviceDescriptorProvider { get; set; }
-    /// [v1.0.2] Fires when the gateway's capabilities (including `device_bridge_profiles` / `device_bridge_connections`) are negotiated.
-    public event Action<ClientCapabilitiesSummary>? CapabilitiesChanged;
 
     /// Reports active-session visibility via `client.activity` when supported by the connected gateway.
-    /// [v1.0.2] Gates empty-session active heartbeats on `SupportsClientActivityConnection`.
     public async Task ReportClientActivityAsync(ClientActivityReport report, CancellationToken ct = default)
     {
         if (!_supportsClientActivity || State != ConnectionState.Open) return;
-        if (report.RequiresConnectionPresence && !_supportsClientActivityConnection) return;
         try { await RequestAsync("client.activity", report.ToJson(), TimeSpan.FromSeconds(5), ct); }
         catch (GatewayException) { }
     }
@@ -326,7 +310,6 @@ public sealed class RpcConnection : IAsyncDisposable
                 MarkSocketGone();
                 _declinesNotShown = false;
                 _supportsClientActivity = false;
-                _supportsClientActivityConnection = false;
                 Interlocked.Exchange(ref _capabilitiesId, -1);
                 Interlocked.Exchange(ref _identityCapabilitiesId, -1);
                 FailAllPending();   // again: a call that registered while the read loop was ending
@@ -365,11 +348,8 @@ public sealed class RpcConnection : IAsyncDisposable
         _socketReady = false;
         Interlocked.Exchange(ref _helloId, -1);
         _helloSessions = [];
-        _supportsClientActivityConnection = false;
         _supportsProjectSessionsPaging = false;
         _supportsDeviceBridge = false;
-        _supportsDeviceBridgeProfiles = false;
-        _supportsDeviceBridgeConnections = false;
         lock (_readyGate)
             if (_ready.Task.IsCompleted) _ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     }
@@ -439,7 +419,6 @@ public sealed class RpcConnection : IAsyncDisposable
                             _epoch = epoch;
                         }
                         if (ev.Payload.Text("skin_etag") is { } readyEtag) _skinEtag = readyEtag;
-                        _profileSkins.ReconcileReady(ev.Payload);
                         if (ev.Payload.Bool("heartbeat") == true) heartbeat ??= HeartbeatAsync(ws, socketLife);
                         var currentEpoch = Volatile.Read(ref _socketEpoch);
                         var resumedHandshake = ev.Payload.Bool("resumed_handshake") == true;
@@ -494,7 +473,6 @@ public sealed class RpcConnection : IAsyncDisposable
                         Deliver(Reconnected, restarted, nameof(Reconnected));
                         continue;
                     }
-                    if (ev.Type == "skin") _profileSkins.ApplySkinEvent(ev.Payload);
                     var frameBytes = (int)frame.Length;
                     var socketEpoch = Volatile.Read(ref _socketEpoch);
                     bool overBudget;
@@ -591,7 +569,9 @@ public sealed class RpcConnection : IAsyncDisposable
                     if (Interlocked.CompareExchange(ref _identityCapabilitiesId, -1, id) == id)
                     {
                         var summary = ClientCapabilitiesSummary.Parse(obj.Obj("result"));
-                        ApplyCapabilities(summary);
+                        if (summary.ClientActivity) _supportsClientActivity = true;
+                        if (summary.ProjectSessionsPaging) _supportsProjectSessionsPaging = true;
+                        if (summary.DeviceBridge) _supportsDeviceBridge = true;
                         continue;
                     }
                     // Taken out first (GatewayConnection.swift `settle`): the close's sweep can't fail it after this.
@@ -735,14 +715,10 @@ public sealed class RpcConnection : IAsyncDisposable
 
     private void ApplyCapabilities(ClientCapabilitiesSummary summary)
     {
-        if (summary.DeclinesNotShown) _declinesNotShown = true;
+        _declinesNotShown = summary.DeclinesNotShown;
         if (summary.ClientActivity) _supportsClientActivity = true;
-        if (summary.ClientActivityConnection) _supportsClientActivityConnection = true;
         if (summary.ProjectSessionsPaging) _supportsProjectSessionsPaging = true;
         if (summary.DeviceBridge) _supportsDeviceBridge = true;
-        if (summary.DeviceBridgeProfiles) _supportsDeviceBridgeProfiles = true;
-        if (summary.DeviceBridgeConnections) _supportsDeviceBridgeConnections = true;
-        Deliver(CapabilitiesChanged, summary, nameof(CapabilitiesChanged));
     }
 
     private async Task SendLegacyCapabilitiesAsync(CancellationToken ct)

@@ -65,7 +65,6 @@ final class ShareModel {
         if let roster, let store {
             selection = ShareSheetState.selection(bots: bots, remembered: store.lastChoice(account: roster.account))
         }
-        guard !isBlocked else { return }
         let limit = limit
         loading = Task { [weak self, folder] in
             let loaded = await ShareItemLoader.load(inputs, into: folder, limit: limit, picture: { SharePictures.bitmap($0) })

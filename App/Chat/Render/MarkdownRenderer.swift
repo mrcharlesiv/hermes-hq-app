@@ -48,9 +48,6 @@ nonisolated enum MarkdownBlock: @unchecked Sendable {
     /// An HTML page alone on its paragraph of a settled reply (`::preview{file="…"}`, a `MEDIA:` page): a card with a
     /// picture of the page that opens it live (`PageCardView`).
     case pageCard(MediaRef)
-    /// A video a bot hands over (`MEDIA:`, a file-path link, or a bare/backticked `.mp4`/`.mov`/`.m4v` path): a rich
-    /// inline player card (`VideoCardView`) with poster frame, duration, inline playback, and native full-window expand.
-    case videoCard(MediaRef)
     case phoneProposal(URL, PhoneProposal)
     /// [mermaid] A rendered Mermaid diagram block (flowchart, sequence, state, pie, or structured fallback).
     case mermaid(MermaidDiagram)
@@ -211,11 +208,6 @@ nonisolated enum MarkdownRenderer {
     /// A bot's HTML page on its computer (a page card, not a file row).
     nonisolated static func isPage(_ ref: MediaRef) -> Bool {
         ref.attachment.gatewayPath.map { HTMLPageSheet.opens(name: $0) } ?? false
-    }
-
-    /// A bot's video on its computer (a rich inline video card, not a plain file row).
-    nonisolated static func isVideo(_ ref: MediaRef) -> Bool {
-        ref.kind == .video && ref.attachment.gatewayPath != nil
     }
 
     /// `[text](url)`, is not bare: its paragraph's plain text is the words).
@@ -417,29 +409,6 @@ nonisolated private struct BlockBuilder {
                 // A settled reply's pages: each a page card (the desktop draws them live in the reply).
                 if pageCards, refs.allSatisfy(MarkdownRenderer.isPage) {
                     out.append(contentsOf: refs.map(MarkdownBlock.pageCard))
-                    return
-                }
-                // Videos in a reply: rich inline player cards (`VideoCardView`). Mixed paragraphs keep images/files in `.media`.
-                if pageCards, refs.contains(where: MarkdownRenderer.isVideo) {
-                    var pending: [MediaRef] = []
-                    func flushPending() {
-                        guard !pending.isEmpty else { return }
-                        if case .media(let before)? = out.last {
-                            out[out.count - 1] = .media(before + pending)
-                        } else {
-                            out.append(.media(pending))
-                        }
-                        pending = []
-                    }
-                    for ref in refs {
-                        if MarkdownRenderer.isVideo(ref) {
-                            flushPending()
-                            out.append(.videoCard(ref))
-                        } else {
-                            pending.append(ref)
-                        }
-                    }
-                    flushPending()
                     return
                 }
                 // Pictures one paragraph after another, nothing between, are one set (a grid; the viewer pages them).
@@ -735,7 +704,7 @@ nonisolated private struct BlockBuilder {
             case .table(let table): piece = table.flat
             case .code(_, _, let t, _): piece = t
             case .mermaid(let diagram): piece = NSAttributedString(string: diagram.source, attributes: [.font: style.code, .foregroundColor: ChatPalette.codeText])
-            case .spacer, .linkChip, .pageCard, .videoCard, .phoneProposal: continue
+            case .spacer, .linkChip, .pageCard, .phoneProposal: continue
             case .media(let refs): piece = styled(refs.map(\.label).joined(separator: ", "), InlineContext())   // [attachments]
             }
             if joined.length > 0 { joined.append(NSAttributedString(string: "\n")) }
@@ -1371,7 +1340,7 @@ nonisolated enum MarkdownPreprocess {
 
     private static func mayHoldBarePath(_ source: String) -> Bool {
         (source.contains("/") || source.contains("\\"))
-            && source.range(of: #"\.(?:png|jpe?g|gif|webp|bmp|heic|heif|tiff?|mp4|mov|m4v)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+            && source.range(of: #"\.(?:png|jpe?g|gif|webp|bmp|heic|heif|tiff?)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     /// [attachments] the kind table of docs/spec/1x-attachments.md §7.5 (`.svg` is a file).

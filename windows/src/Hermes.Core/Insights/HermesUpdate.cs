@@ -66,16 +66,9 @@ public sealed class HermesUpdate
     public HermesUpdateActiveWork ActiveWork { get; private set; } = HermesUpdateActiveWork.Empty;
     /// [v1.0.0] Server-assigned action id returned by `POST /api/hermes/update` or status polls.
     public string? ActionId { get; private set; }
-    /// [v1.0.2] Source update channel (`stable` | `canary` | `main`) and whether this host supports switching it.
-    public string? Channel { get; private set; }
-    public string? Branch { get; private set; }
-    public bool ChannelSelectable { get; private set; }
-    public bool ChangingChannel { get; private set; }
-    public string? ChannelError { get; private set; }
 
     public bool CanCancelUpdate => Kind == HermesUpdateKind.Gateway && Phase == PhaseKind.Working && Progress.CanCancel && !Progress.Cancelling;
     public bool CanEscalateForce => Kind == HermesUpdateKind.Gateway && Phase == PhaseKind.Working && Progress.WaitingForIdle && !Progress.Cancelling;
-    public bool CanSelectChannel => Kind == HermesUpdateKind.Gateway && ChannelSelectable && Phase != PhaseKind.Working && !ChangingChannel;
 
     private readonly HermesUpdateApi? _api;
     private readonly Func<string, string> _botName;
@@ -84,7 +77,6 @@ public sealed class HermesUpdate
     private HermesUpdateRefusal? _refusal;
     private CancellationTokenSource? _ticker;
     private bool _abandoned;
-    private int _checkGeneration;
 
     /// Raised after every change, on whatever thread the change came from.
     public event Action? Changed;
@@ -146,11 +138,9 @@ public sealed class HermesUpdate
         }
         CloudSteps = [];
         Steps = [new Step(HermesUpdateStepId.Check, Title(HermesUpdateStepId.Check)) { State = HermesUpdateStepState.Active, Started = DateTimeOffset.Now }];
-        ChannelError = null;
-        var generation = Interlocked.Increment(ref _checkGeneration);
         Notify();
         if (_api == null) return;
-        _ = CheckAsync(_api, generation);
+        _ = CheckAsync(_api);
     }
 
     private async Task CheckCloudAsync()
@@ -165,62 +155,15 @@ public sealed class HermesUpdate
         Notify();
     }
 
-    private async Task CheckAsync(HermesUpdateApi api, int generation)
+    private async Task CheckAsync(HermesUpdateApi api)
     {
         HermesUpdateCheck check;
         try { check = await api.CheckAsync(force: true); }
-        catch (Exception e)
-        {
-            if (Volatile.Read(ref _checkGeneration) != generation) return;
-            Finish(new HermesUpdateEnd.Failed(Unreachable(Name, InsightsWire.Reason(e))));
-            return;
-        }
-        if (Volatile.Read(ref _checkGeneration) != generation) return;
-        await ApplyCheckResultAsync(check, api, generation);
-    }
-
-    /// [v1.0.2] Switches the gateway's source update channel (`POST /api/hermes/update/channel`), fences in-flight
-    /// checks via `_checkGeneration`, and updates state from the returned forced check payload.
-    public async Task<HermesUpdateCheck?> SelectChannelAsync(HermesUpdateChannel target, string? profile = null, CancellationToken ct = default)
-    {
-        if (Kind != HermesUpdateKind.Gateway || Phase == PhaseKind.Working || ChangingChannel || _api is not { } api) return null;
-        ChangingChannel = true;
-        ChannelError = null;
-        var generation = Interlocked.Increment(ref _checkGeneration);
-        Notify();
-        try
-        {
-            var check = await api.SetChannelAsync(target, profile, ct);
-            if (Volatile.Read(ref _checkGeneration) != generation) return check;
-            await ApplyCheckResultAsync(check, api, generation);
-            return check;
-        }
-        catch (Exception e)
-        {
-            if (Volatile.Read(ref _checkGeneration) == generation)
-            {
-                ChannelError = InsightsWire.Reason(e);
-            }
-            return null;
-        }
-        finally
-        {
-            ChangingChannel = false;
-            Notify();
-        }
-    }
-
-    private async Task ApplyCheckResultAsync(HermesUpdateCheck check, HermesUpdateApi api, int generation)
-    {
+        catch (Exception e) { Finish(new HermesUpdateEnd.Failed(Unreachable(Name, InsightsWire.Reason(e)))); return; }
         HermesUpdateCenter.Shared.Note(check, Key);
-        Channel = check.Channel;
-        Branch = check.Branch;
-        ChannelSelectable = check.ChannelSelectable;
         From = check.CurrentVersion ?? await api.VersionAsync();
-        if (Volatile.Read(ref _checkGeneration) != generation) return;
         To = check.SourceVersion ?? check.RollbackTo;
         Commits = check.Commits;
-        Note = null;
         if (check.CouldNotCheck) Finish(new HermesUpdateEnd.Failed(check.Message ?? "Hermes couldn’t reach its update source. Try again later."));
         else if (!check.UpdateAvailable) Finish(new HermesUpdateEnd.UpToDate(From));
         else if (!check.CanApply)
@@ -229,7 +172,6 @@ public sealed class HermesUpdate
         {
             try { ActiveWork = await api.ActiveWorkAsync(); }
             catch (Exception) { ActiveWork = HermesUpdateActiveWork.Empty; }
-            if (Volatile.Read(ref _checkGeneration) != generation) return;
             var started = Steps.FirstOrDefault()?.Started;
             Steps = [.. Gateway.Select(id => new Step(id, Title(id)) { Detail = Plan(id) })];
             Steps[0].State = HermesUpdateStepState.Done;
@@ -243,7 +185,6 @@ public sealed class HermesUpdate
                 Note = $"{count} active {(count == 1 ? "task is" : "tasks are")} running — Hermes will wait for them unless forced.";
             }
             Phase = PhaseKind.Asking;
-            End = null;
             Notify();
         }
     }

@@ -1,4 +1,3 @@
-import AVFoundation
 import UIKit
 
 /// Draws one piece of laid-out text (TextKit 1, the same layout `TextLayout` measured with). Redraws only when its
@@ -159,13 +158,9 @@ final class BlockView: UIView, UIScrollViewDelegate {
     var onExpandMermaid: ((MermaidDiagram) -> Void)?
     /// [transcript] A link chip's tap (§3.7).
     var onOpenLink: ((URL) -> Void)?
-    /// Expanding an inline video card to the native full player (with optional cached URL and current timestamp).
-    var onOpenVideo: ((URL?, MediaRef, CMTime?) -> Void)?
     private var chip: LinkChipView?
     /// A page card (`PageCardView`): a bot's HTML page pictured, opened live on a tap.
     private var pageCard: PageCardView?
-    /// A rich inline video card (`VideoCardView`): plays inline in the bubble or expands to the native full player.
-    private var videoCard: VideoCardView?
     private var phoneCard: PhoneChatCardControl?
     private var mermaidCard: MermaidCardView?
     /// [transcript] A table card's footer: its size and Expand, a button the width of the card.
@@ -182,15 +177,14 @@ final class BlockView: UIView, UIScrollViewDelegate {
         if !expandButton.isHidden, expandButton.isEnabled { views.append(expandButton) }
         if let chip, !chip.isHidden { views.append(chip) }
         if let pageCard, !pageCard.isHidden { views.append(pageCard) }
-        if let videoCard, !videoCard.isHidden { views.append(videoCard) }
         if let phoneCard, !phoneCard.isHidden { views.append(phoneCard) }
         if let mermaidCard, !mermaidCard.isHidden { views.append(mermaidCard) }
         return views
     }
-    /// Whether this block is a card (a page, a video, a call, a diagram, a link chip): the card is its own element, not
-    /// part of the bubble's words.
+    /// Whether this block is a card (a page, a call, a diagram, a link chip): the card is its own element, not part of
+    /// the bubble's words.
     var showsStandaloneCard: Bool {
-        pageCard?.isHidden == false || videoCard?.isHidden == false || phoneCard?.isHidden == false || mermaidCard?.isHidden == false || chip?.isHidden == false
+        pageCard?.isHidden == false || phoneCard?.isHidden == false || mermaidCard?.isHidden == false || chip?.isHidden == false
     }
 
     override init(frame: CGRect) {
@@ -503,7 +497,7 @@ final class BlockView: UIView, UIScrollViewDelegate {
             layer.borderWidth = 0
             desktopOutlined = Theme.isDesktop
             bubbleOutlined = !Theme.isDesktop && !mine
-        case .pageCard, .videoCard:
+        case .pageCard:
             isCard = true
             backgroundColor = ChatPalette.fill4
             layer.cornerRadius = HQShape.radius(12, .surface)
@@ -556,24 +550,6 @@ final class BlockView: UIView, UIScrollViewDelegate {
         } else if let pageCard {
             pageCard.isHidden = true
             pageCard.reset()
-        }
-        if case .videoCard(let ref) = placed.block {
-            let view = videoCard ?? {
-                let made = VideoCardView()
-                made.onExpand = { [weak self] url, ref, time in
-                    self?.onOpenVideo?(url, ref, time)
-                }
-                addSubview(made)
-                videoCard = made
-                return made
-            }()
-            view.isHidden = false
-            view.frame = CGRect(origin: .zero, size: placed.frame.size)
-            view.configure(ref, context: placed.pageContext, style: ChatStyleCache.shared.style(for: traitCollection.preferredContentSizeCategory),
-                           building: placed.pageBuilding)
-        } else if let videoCard {
-            videoCard.isHidden = true
-            videoCard.reset()
         }
         if case .phoneProposal(let url, let proposal) = placed.block {
             let view = phoneCard ?? {
@@ -1018,14 +994,9 @@ final class BlockView: UIView, UIScrollViewDelegate {
     /// [transcript] The link a hold at this point is on: the link chip's page, or a link in the text.
     func heldLink(at point: CGPoint) -> URL? {
         if let chip, !chip.isHidden, chip.frame.contains(point), let url = chip.url { return url }
-        // [pins] A held page card or video card: its own menu (Open, Pin, Share…, Save As…, Copy Path), not the message's.
+        // [pins] A held page card: its own menu (Open, Pin, Share…, Copy Path), not the message's.
         if let pageCard, !pageCard.isHidden, pageCard.frame.contains(point), let url = pageCard.link { return url }
-        if let videoCard, !videoCard.isHidden, videoCard.frame.contains(point), let url = videoCard.link { return url }
         return link(at: point)
-    }
-
-    func prepareForReuse() {
-        videoCard?.reset()
     }
 
     /// What one tap here copies: the inline code under the point, or a whole code card (Telegram copies a code block

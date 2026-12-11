@@ -296,9 +296,8 @@ public static class NotificationsFeature
         WaitForShell();
     }
 
-    private static void OnRpcReconnected(bool restarted)
+    private static void OnRpcReconnected(bool _)
     {
-        _ = restarted;
         if (_client is { } client)
         {
             SyncCardCapabilities(client);

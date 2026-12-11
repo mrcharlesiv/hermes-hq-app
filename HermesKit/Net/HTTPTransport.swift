@@ -10,8 +10,6 @@ nonisolated final class HTTPTransport: Sendable {
     let control: URLSession
     /// The account's own cookie jar (the ephemeral configuration's private store), shared by both pools.
     let jar: HTTPCookieStorage?
-    /// [ssh] Active SSH tunnel ownership & live ephemeral-port route, when this transport targets an SSH gateway.
-    let sshRoute: SSHTunnelRoute?
     private let delegate: TransportDelegate
     private let invalidated = Mutex(false)
 
@@ -19,8 +17,7 @@ nonisolated final class HTTPTransport: Sendable {
     /// [cf-access] `headers`: sent on every request of both pools, sockets and transfers included (the gateway's
     /// Cloudflare Access token, `StoredAccount.accessHeaders`). These sessions only ever talk to the gateway's own
     /// address and never follow a redirect, so the headers go nowhere else.
-    init(cookies: Bool = true, headers: [String: String] = [:], sshRoute: SSHTunnelRoute? = nil) {
-        self.sshRoute = sshRoute
+    init(cookies: Bool = true, headers: [String: String] = [:]) {
         let config = URLSessionConfiguration.ephemeral
         if !headers.isEmpty { config.httpAdditionalHeaders = headers }
         config.timeoutIntervalForRequest = 30
@@ -72,15 +69,9 @@ nonisolated final class HTTPTransport: Sendable {
         }
     }
 
-    private func prepareRequest(_ request: URLRequest) throws(GatewayFailure) -> URLRequest {
-        guard let sshRoute else { return request }
-        return try sshRoute.tunnels.authorizeRequest(request, forSavedPort: sshRoute.savedLocalPort)
-    }
-
     private func send(_ request: URLRequest, pool: Pool, ceiling: Int) async throws -> (Data, HTTPURLResponse) {
-        let prepared = try prepareRequest(request)
         let session = pool == .control ? control : bulk
-        let made: URLSessionDataTask? = invalidated.withLock { dead in dead ? nil : session.dataTask(with: prepared) }
+        let made: URLSessionDataTask? = invalidated.withLock { dead in dead ? nil : session.dataTask(with: request) }
         guard let task = made else { throw GatewayFailure.connectionChanged }
         let collector = TransportDelegate.Collector(ceiling: ceiling, session: session)
         let delegate = self.delegate
@@ -136,9 +127,8 @@ nonisolated final class HTTPTransport: Sendable {
 
     /// A WebSocket task on the bulk pool (its handshake carries the jar's cookies).
     func webSocketTask(with request: URLRequest) throws(GatewayFailure) -> URLSessionWebSocketTask {
-        let prepared = try prepareRequest(request)
         let bulk = self.bulk
-        let task: URLSessionWebSocketTask? = invalidated.withLock { dead in dead ? nil : bulk.webSocketTask(with: prepared) }
+        let task: URLSessionWebSocketTask? = invalidated.withLock { dead in dead ? nil : bulk.webSocketTask(with: request) }
         guard let task else { throw .connectionChanged }
         return task
     }
@@ -147,18 +137,16 @@ nonisolated final class HTTPTransport: Sendable {
     /// mid-transfer answers "Connection changed" instead of asking an invalidated session for a task (which raises an
     /// Objective-C exception and ends the app).
     func uploadTask(with request: URLRequest, fromFile file: URL) throws(GatewayFailure) -> URLSessionUploadTask {
-        let prepared = try prepareRequest(request)
         let bulk = self.bulk
-        let task: URLSessionUploadTask? = invalidated.withLock { dead in dead ? nil : bulk.uploadTask(with: prepared, fromFile: file) }
+        let task: URLSessionUploadTask? = invalidated.withLock { dead in dead ? nil : bulk.uploadTask(with: request, fromFile: file) }
         guard let task else { throw .connectionChanged }
         return task
     }
 
     /// A download task on the bulk pool (guarded like `uploadTask`).
     func downloadTask(with request: URLRequest) throws(GatewayFailure) -> URLSessionDownloadTask {
-        let prepared = try prepareRequest(request)
         let bulk = self.bulk
-        let task: URLSessionDownloadTask? = invalidated.withLock { dead in dead ? nil : bulk.downloadTask(with: prepared) }
+        let task: URLSessionDownloadTask? = invalidated.withLock { dead in dead ? nil : bulk.downloadTask(with: request) }
         guard let task else { throw .connectionChanged }
         return task
     }

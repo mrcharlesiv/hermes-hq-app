@@ -62,9 +62,6 @@ nonisolated struct NotificationPrefs: Equatable, Sendable {
         raw["kinds"] = kinds
         raw["previews"] = previews
         defaults.set(raw, forKey: Self.key)
-        if defaults === UserDefaults.standard {
-            WidgetVault.setShowPreviews(previews)
-        }
     }
 
     /// Bot Activity Banners (the reply peek while the app is open). On by default.

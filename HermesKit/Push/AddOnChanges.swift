@@ -52,32 +52,10 @@ nonisolated enum AddOnChanges {
         }
     }
 
-    private static let validPluginPattern = #"^[A-Za-z0-9._-]+$"#
-    private static let validRepoPattern = #"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"#
-
     /// GitHub's commit list for one add-on's folder, newest first (no sign-in: 60 reads an hour per address is plenty
     /// for a sheet opened by hand).
     static func url(plugin: String, repo: String = "mrcharlesiv/hermes-hq-plugins") -> URL? {
-        guard plugin.range(of: validPluginPattern, options: .regularExpression) != nil,
-              plugin != ".", plugin != "..",
-              repo.range(of: validRepoPattern, options: .regularExpression) != nil else {
-            return nil
-        }
-        let repoParts = repo.split(separator: "/", maxSplits: 1)
-        guard repoParts.count == 2,
-              repoParts[0] != ".", repoParts[0] != "..",
-              repoParts[1] != ".", repoParts[1] != ".." else {
-            return nil
-        }
-        var components = URLComponents()
-        components.scheme = "https"
-        components.host = "api.github.com"
-        components.path = "/repos/\(repoParts[0])/\(repoParts[1])/commits"
-        components.queryItems = [
-            URLQueryItem(name: "path", value: plugin),
-            URLQueryItem(name: "per_page", value: "60"),
-        ]
-        return components.url
+        URL(string: "https://api.github.com/repos/\(repo)/commits?path=\(plugin)&per_page=60")
     }
 
     // MARK: - Version parsing & semver comparison (including pre-releases like 0.4.0-beta.2)

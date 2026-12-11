@@ -317,17 +317,16 @@ extension SessionsTests {
         if info.exists { XCTAssertGreaterThan(name.frame.minY, info.frame.maxY, "under the capsules") }
         shot(app, "C5-name-chat-intro")
         name.tap()
-        let field = app.textFields["rename.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "Name Chat expands inline into a text field")
+        let alert = app.alerts["Name Chat"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        let field = alert.textFields["rename.field"]
         XCTAssertEqual(field.value as? String ?? "", field.placeholderValue ?? "", "the field opens empty, not \"New Chat\"")
-        let save = app.buttons["chat.intro.name.save"]
-        XCTAssertTrue(save.exists)
-        XCTAssertFalse(save.isEnabled, "Save waits for a name")
-        shot(app, "C5-name-chat-inline")
+        XCTAssertFalse(alert.buttons["Save"].isEnabled, "Save waits for a name")
+        shot(app, "C5-name-chat-alert")
         field.typeText("Hiring plan")
-        XCTAssertTrue(save.isEnabled)
-        save.tap()
-        XCTAssertTrue(waitUntil(5) { !field.exists }, "the inline field closed")
+        XCTAssertTrue(alert.buttons["Save"].isEnabled)
+        alert.buttons["Save"].tap()
+        XCTAssertTrue(waitUntil(5) { !alert.exists }, "the alert closed")
         XCTAssertTrue(waitUntil(5) { app.descendants(matching: .any)["chat.title"].label.contains("Hiring plan") }, "the bar shows it at once")
         XCTAssertTrue(waitUntil(8) { self.rpc("session.title").contains { $0["title"] as? String == "Hiring plan" } },
                       "session.title before the first message (\(rpc("session.title")))")
@@ -373,10 +372,9 @@ extension SessionsTests {
         XCTAssertGreaterThanOrEqual(name.frame.height, 44)
         shot(app, "C5b-name-chat-desktop")
         name.tap()
-        let field = app.textFields["rename.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        shot(app, "C5b-name-chat-inline-desktop")
-        app.buttons["chat.intro.name.cancel"].tap()
+        XCTAssertTrue(app.alerts["Name Chat"].waitForExistence(timeout: 5))
+        shot(app, "C5b-name-chat-alert-desktop")
+        app.alerts["Name Chat"].buttons["Cancel"].tap()
         XCTAssertTrue(name.waitForExistence(timeout: 5), "Cancel keeps it")
     }
 }

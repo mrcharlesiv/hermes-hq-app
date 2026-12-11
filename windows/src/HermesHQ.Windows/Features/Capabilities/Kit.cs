@@ -380,7 +380,10 @@ internal static class Kit
 
     public static async void Open(string url)
     {
-        await SafeLauncher.TryOpenHttpAsync(url);
+        if (Uri.TryCreate(url, UriKind.Absolute, out var u))
+        {
+            try { await Launcher.LaunchUriAsync(u); } catch (Exception) { }
+        }
     }
 
     public static void Copy(string text) => HermesHQ.Services.SafeClipboard.TrySetText(text);

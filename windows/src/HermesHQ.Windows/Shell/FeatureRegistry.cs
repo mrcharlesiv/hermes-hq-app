@@ -41,8 +41,6 @@ public static class FeatureRegistry
         HermesHQ.Features.PhoneCalls.PhoneCallsFeature.Register(); // Phone Calls, samplehost setup, live call window & history
         HermesHQ.Features.Threads.ThreadsFeature.Register();       // Session threads: auto-routing, inline thread cards & thread window
         HermesHQ.Features.ChatIntro.ChatIntroFeature.Register();   // [WIN-CHAT-INTRO] the empty chat's intro
-#if !HERMES_SHIP_RELEASE
         Services.ProofWalks.Register();   // the CI's /new, Auto-Archive and Keyboard Shortcuts pictures
-#endif
     }
 }

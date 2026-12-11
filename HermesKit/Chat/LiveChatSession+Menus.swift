@@ -23,8 +23,6 @@ final class ChatMenusState {
     var runningPlaceholderAfter: Duration = .milliseconds(250)
     /// The chat's folder from `session.resume` / `session.info` (`cwd`): Files, Changes and Branch read it.
     var cwd: String?
-    /// [v1.0.2] The session's frozen terminal backend (`local`, `docker`, `ssh`, …) from `CanonicalSnapshotInfo`.
-    var terminalBackend: String?
     /// [threads] A thread of a bot's chat: its bar keeps the bot's face beside its own short title.
     var isThread = false
     /// Rewinds (Regenerate, Edit, Rewind to Here) whose send is in flight, by the send's local id.
@@ -124,14 +122,9 @@ extension LiveChatSession: ChatModelControlling {
             // [settings] The chat's folder became known or changed: the Files bar button follows (3x-settings §12).
             NotificationCenter.default.post(name: LiveChatSession.workingDirectoryChanged, object: self)
         }
-        var backendChanged = false
-        if let backend = info["terminal_backend"]?.nonEmptyString, backend != menus.terminalBackend {
-            menus.terminalBackend = backend
-            backendChanged = true
-        }
         if let yolo = info["yolo"]?.bool { state.yolo = yolo }
         if let mode = info["approval_mode"]?.nonEmptyString { state.approvalMode = mode.lowercased() }
-        guard state != menus.modelState || backendChanged else { return }
+        guard state != menus.modelState else { return }
         menus.modelState = state
         modelStateChanged()
     }

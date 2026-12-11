@@ -40,7 +40,6 @@ import UserNotifications
     nonisolated static let didRegister = Notification.Name("HQPushDidRegister")
 
     private let defaults: UserDefaults
-    private let answersVault: PushAnswersVault
     private var epoch = UUID()
     private var ledger: PushLedger
     private var answers: PushAnswers
@@ -60,39 +59,10 @@ import UserNotifications
     /// A registration that couldn't reach the gateway while it may hold this device: retried when the app is next opened.
     private(set) var retry = false
 
-    init(defaults: UserDefaults = .standard, answersVault: PushAnswersVault? = nil) {
+    init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let resolvedVault: PushAnswersVault
-        if let answersVault {
-            resolvedVault = answersVault
-        } else if defaults === UserDefaults.standard {
-            resolvedVault = .app
-        } else {
-            // Isolated test suite UserDefaults: scope a non-secret Keychain account id to this suite so
-            // `removePersistentDomain` starts clean across repeated test runs while still persisting via Keychain.
-            let idKey = "hermes.push.answers.vaultId"
-            let suiteId = defaults.string(forKey: idKey) ?? {
-                let id = UUID().uuidString
-                defaults.set(id, forKey: idKey)
-                return id
-            }()
-            resolvedVault = PushAnswersVault(service: PushAnswersVault.app.service, account: "suite-\(suiteId)")
-        }
-        self.answersVault = resolvedVault
         ledger = PushLedger.decode(defaults.data(forKey: "hermes.push.ledger"), legacy: defaults.bool(forKey: "hermes.push.registered"))
-        if let stored = resolvedVault.load() {
-            answers = stored.redacted()
-            defaults.removeObject(forKey: PushAnswers.legacyDefaultsKey)
-        } else if let legacyData = defaults.data(forKey: PushAnswers.legacyDefaultsKey) {
-            let migrated = PushAnswers.decode(legacyData).redacted()
-            answers = migrated
-            if resolvedVault.save(migrated) {
-                defaults.removeObject(forKey: PushAnswers.legacyDefaultsKey)
-            }
-        } else {
-            answers = PushAnswers()
-            defaults.removeObject(forKey: PushAnswers.legacyDefaultsKey)
-        }
+        answers = PushAnswers.decode(defaults.data(forKey: "hermes.push.answers"))
         routes = defaults.dictionary(forKey: "hermes.push.routes") as? [String: String] ?? [:]
     }
 
@@ -116,8 +86,7 @@ import UserNotifications
 
     private func save() {
         defaults.set(try? JSONEncoder().encode(ledger), forKey: "hermes.push.ledger")
-        answersVault.save(answers)
-        defaults.removeObject(forKey: PushAnswers.legacyDefaultsKey)
+        defaults.set(try? JSONEncoder().encode(answers), forKey: "hermes.push.answers")
         defaults.removeObject(forKey: "hermes.push.registered")
     }
 
@@ -541,11 +510,9 @@ import UserNotifications
             AppLog.note("push", "approval answer not sent: \(other ? "other gateway" : "no sender")")
             await failure(request, session: session, outcome: other ? .stale : .failed, about: about); return
         }
-        let redactedCommand = about.command.isEmpty ? "" : NotificationText.redact(about.command)
-        let redactedAbout = About(who: about.who, command: redactedCommand, profile: about.profile)
         let outcome = answers.enqueue(.init(request: request, sessionKey: key, token: token, session: session, choice: choice,
-                                            owner: owner, tappedAt: Date(), who: redactedAbout.who, command: redactedAbout.command,
-                                            profile: redactedAbout.profile))
+                                            owner: owner, tappedAt: Date(), who: about.who, command: about.command,
+                                            profile: about.profile))
         AppLog.trace("push", "approval answer enqueue: \(outcome.rawValue)")
         if outcome == .queued { save() }
         let canFlush = call != nil || (self.owner == nil && headlessCall?(owner) != nil)
@@ -557,7 +524,7 @@ import UserNotifications
             }
         }
         if answers.pending.contains(where: { $0.request == request }), UIApplication.shared.applicationState != .active {
-            await failure(request, session: session, outcome: .waiting, about: redactedAbout)
+            await failure(request, session: session, outcome: .waiting, about: about)
         }
     }
 

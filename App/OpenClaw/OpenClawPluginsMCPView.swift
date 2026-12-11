@@ -312,9 +312,7 @@ final class OpenClawPluginsModel {
                 guard let id = RosterText.trimmed(tab["id"]) ?? RosterText.trimmed(tab["path"]),
                       let label = RosterText.trimmed(tab["label"]) ?? RosterText.trimmed(tab["title"]) else { continue }
                 let rawPath = RosterText.trimmed(tab["url"]) ?? RosterText.trimmed(tab["path"])
-                let resolved = rawPath.flatMap {
-                    OpenClawDashboardsSupport.resolveSameOriginFrameURL(frameUrl: $0, gatewayBaseURL: account.baseURL)
-                }
+                let resolved = rawPath.flatMap { URL(string: $0, relativeTo: account.baseURL)?.absoluteURL }
                 list.append(SurfaceTabRow(
                     id: "tab:\(id)",
                     label: label,
@@ -327,9 +325,7 @@ final class OpenClawPluginsModel {
             for d in ui["descriptors"]?.array ?? [] {
                 guard let id = RosterText.trimmed(d["id"]), let label = RosterText.trimmed(d["label"]) else { continue }
                 let surf = d["surface"]?.string ?? "tab"
-                let url = RosterText.trimmed(surfaceUrls[surf]).flatMap {
-                    OpenClawDashboardsSupport.resolveSameOriginFrameURL(frameUrl: $0, gatewayBaseURL: account.baseURL)
-                }
+                let url = RosterText.trimmed(surfaceUrls[surf]).flatMap { URL(string: $0, relativeTo: account.baseURL)?.absoluteURL }
                 list.append(SurfaceTabRow(
                     id: "\(d["pluginId"]?.string ?? ""):\(id)",
                     label: label,
@@ -1523,12 +1519,7 @@ struct OpenClawPluginSheets: ViewModifier {
             .sheet(item: front($model.openingSurface)) { surface in
                 if let url = surface.url {
                     NavigationStack {
-                        OpenClawAuthenticatedWebSurface(
-                            title: surface.label,
-                            url: url,
-                            gatewayBaseURL: model.account.baseURL,
-                            headers: model.client.openClawHTTPHeaders
-                        )
+                        OpenClawAuthenticatedWebSurface(title: surface.label, url: url, headers: model.client.openClawHTTPHeaders)
                             .navigationTitle(surface.label)
                             .navigationBarTitleDisplayMode(.inline)
                             .toolbar {

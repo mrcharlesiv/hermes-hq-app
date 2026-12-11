@@ -1,8 +1,8 @@
 # Hermes Agent Upstream Parity Ledger
 
-Baseline: `v1.0.2`
+Baseline: `v1.0.0`
 Upstream: `https://github.com/NousResearch/hermes-agent`
-Last Audited: `2026-12-11`
+Last Audited: `2026-12-08`
 
 This document tracks Hermes HQ (iOS, macOS / Mac Catalyst, and Windows) parity against `NousResearch/hermes-agent`. It is maintained together with `scripts/hermes-upstream-audit.py` and the daily T3 release-watcher task.
 
@@ -13,10 +13,10 @@ This document tracks Hermes HQ (iOS, macOS / Mac Catalyst, and Windows) parity a
 python3 scripts/hermes-upstream-audit.py --fetch --check-latest
 
 # Audit a specific version window against Swift and Windows sources
-python3 scripts/hermes-upstream-audit.py --from v1.0.0 --to v1.0.2
+python3 scripts/hermes-upstream-audit.py --from v0.23.6 --to v1.0.0
 ```
 
-## Implemented Parity (`v0.23.0` – `v1.0.2`)
+## Implemented Parity (`v0.23.0` – `v1.0.0`)
 
 | Feature | Upstream Release | Protocol / Route / Event | Swift (iOS & Mac) | Windows (`Hermes.Core` + `HermesHQ.Windows`) |
 | --- | --- | --- | --- | --- |
@@ -56,19 +56,10 @@ python3 scripts/hermes-upstream-audit.py --from v1.0.0 --to v1.0.2
 | GitHub PR & Linear link previews, bulk `session.prune`, Cron blueprint `prefill` & `409` pause handling | `v1.0.0` | `GET /api/git/github-pr`, `GET /api/linear/issue`, `session.prune` (`ids`, `empty`, `skipped_ids`), `GET /api/cron/blueprints` (`prefill`), `POST /api/cron/jobs/{id}/pause` (`409`) | `HermesKit/Chat/LinkPreviewsAndPrune.swift`, `HermesKit/Pages/{JobBlueprints,JobRuns,JobsStore}.swift` | `windows/src/Hermes.Core/Workspace/LinkPreviewsAndPrune.cs`, `windows/src/Hermes.Core/Jobs/{JobBlueprints,JobsApi}.cs` |
 | Gateway-backed Hermes Cloud machines & agent token bridge | `v1.0.0` | `GET /api/cloud/machines`, `POST /api/cloud/machines/refresh`, `GET /api/cloud/agents`, `POST /api/cloud/agents/{id}/{start,connect,token}` | `HermesKit/Gateways/GatewayCloudAPI.swift` | `windows/src/Hermes.Core/Cloud/GatewayCloudApi.cs` |
 | Windows opt-in `device.*` local shell execution bridge | `v1.0.0` | `ClientCapabilitiesParams.device` (`UserDeviceDescriptor` / `UserDeviceOff`), `device.{authorize,exec,cancel,release}` | Out of scope on iOS & sandboxed Mac Catalyst (never advertises `device`) | `windows/src/Hermes.Core/Device/DeviceBridge.cs`, `windows/src/Hermes.Core/Rpc/RpcConnection.cs`, `windows/src/Hermes.Core/Questions/QuestionCenter.cs`, `windows/src/Hermes.Core/HermesClient.cs` |
-| Backend update channel selection & generation fencing | `v1.0.2` | `POST /api/hermes/update/channel` (`stable`\|`canary`\|`main`), `GET /api/hermes/update/check` (`channel_selectable`, `branch`) | `HermesKit/Pages/More/{CommandCenterWire,HermesUpdateFlow}.swift`, `App/Pages/More/CommandCenter/HermesUpdate.swift` | `windows/src/Hermes.Core/Insights/{CommandCenterWire,HermesUpdateFlow,HermesUpdate}.cs` |
-| Plugin install capability inspection & consent disclosure | `v1.0.2` | `plugins.manage` (`action: inspect\|inspect_catalog`, `inspected_sha`, `capability_consent`), `PluginCapabilityConsent`, `PluginCapabilityDisclosure`, `PluginsManageResult.capabilities` | `HermesKit/Contracts+capabilities.swift`, `HermesKit/Store/CapabilitiesStore+More.swift`, `App/Capabilities/PluginsSections.swift` | `windows/src/Hermes.Core/Capabilities/{CapabilityModels,CapabilitiesApi}.cs` |
-| Session `approval_mode` & `terminal_backend` live info | `v1.0.2` | `CanonicalSessionInfo.approval_mode`, `CanonicalSnapshotInfo.{approval_mode,terminal_backend}` | `HermesKit/Chat/LiveChatSession+Menus.swift` | `windows/src/Hermes.Core/Composer/ChatComposer.cs` |
-| MCP `ConnectionOperationTarget` diff, disable & remove cards | `v1.0.2` | `ConnectionTargetAction.{disable,remove}`, `ConnectionTargetLaunch.previous_target`, `ConnectionOperationTarget.{tool_count,tools_listing,server_instructions,update,disabled,removed}` | `HermesKit/Connectors/ManagedConnectorsWire.swift` | `windows/src/Hermes.Core/Capabilities/ManagedApps.cs` |
-| Multiplexed per-profile skins | `v1.0.2` | `GatewayReadyPayload.{skin_profile,profile_skins}`, `SkinPayload.profile` | `HermesKit/Net/{ClientHello,GatewayConnection,LiveGatewayClient}.swift` | `windows/src/Hermes.Core/Rpc/{ClientHello,RpcConnection}.cs` |
-| Connection-level presence gating | `v1.0.2` | `ClientCapabilitiesResult.client_activity_connection` (gates empty-session active `client.activity` heartbeats) | `HermesKit/Net/{ClientActivity,ClientHello,GatewayConnection,LiveGatewayClient}.swift` | `windows/src/Hermes.Core/Rpc/{ClientActivity,ClientHello,RpcConnection}.cs` |
-| Windows per-agent & per-connection `device.*` scoping | `v1.0.2` | `ClientCapabilitiesResult.{device_bridge_profiles,device_bridge_connections}`, `UserDeviceDescriptor.{off_profiles,connection_id}`, `Device{Authorize,Exec,Cancel,Release}RequestParams.profile` | Out of scope on iOS & sandboxed Mac Catalyst (never advertises `device`) | `windows/src/Hermes.Core/Device/DeviceBridge.cs`, `windows/src/Hermes.Core/Rpc/{ClientHello,RpcConnection}.cs` |
-| Unfinished profile delete notices | `v1.0.2` | `GET /api/profiles` (`unfinished_deletes: [{name, path, message}]`) | `HermesKit/Pages/More/ProfilesAPI.swift` | `windows/src/Hermes.Core/BotPages/Profiles.cs` |
 
 ## Intentionally Out of Scope (Desktop / Electron / Local-Only)
 
-- Electron local daemon/bootstrap lifecycle (`desktop.*`, `free_tier.challenge` hidden Chromium auth window, local Python/uv installer, Electron Portal Shell visual redesign, Vite dev-server tickets, Webapp launch-link `sessionStorage` handoff, `drive_preview` browser-only preview redaction).
-- Hosted warm-pool slot provisioning (`POST /api/pool/claim` — launch-secret authenticated server provisioning route, not a user-facing client API).
+- Electron local daemon/bootstrap lifecycle (`desktop.*`, `free_tier.challenge` hidden Chromium auth window, local Python/uv installer, Electron Portal Shell visual redesign).
 - Local-machine-only peer invite orchestration (`groups.peer.invite` / `groups.peer.register` / `groups.peer.revoke` — read-only display of peer members is already supported).
 - Webapp embedded-frame preview routes (`preview.read` / `preview.act` — declined via `4404` when `declines_not_shown` is supported).
 - Desktop-only telemetry and first-run onboarding (`shared_metrics.desktop_connections`, `SharedMetricsDesktopActionDay.via="state"`, `onboarding.state`, `onboarding.set_run`).

@@ -114,11 +114,10 @@ nonisolated final class AttachmentStaging: Sendable {
     /// Copies `source` into attachment `id`'s folder as `name` (a picked file, a video), refusing one over the limit
     /// before copying. The copy is protected `.completeUnlessOpen` (an upload keeps reading it after the phone locks).
     func copyIn(_ source: URL, id: String, name: String, limit: Int64 = AttachmentStaging.maxItemBytes) throws -> URL {
-        let safe = Self.safeName(name)
         let size = Int64((try? source.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-        guard size <= limit else { throw AttachmentPrepareError.tooLarge(name: safe) }
+        guard size <= limit else { throw AttachmentPrepareError.tooLarge(name: name) }
         let folder = try makeFolder(id)
-        let target = folder.appending(path: safe)
+        let target = folder.appending(path: name)
         do {
             try FileManager.default.copyItem(at: source, to: target)
             try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUnlessOpen], ofItemAtPath: target.path)
@@ -131,10 +130,9 @@ nonisolated final class AttachmentStaging: Sendable {
 
     /// Writes `data` as attachment `id`'s file `name`.
     func write(_ data: Data, id: String, name: String) throws -> URL {
-        let safe = Self.safeName(name)
-        guard Int64(data.count) <= Self.maxItemBytes else { throw AttachmentPrepareError.tooLarge(name: safe) }
+        guard Int64(data.count) <= Self.maxItemBytes else { throw AttachmentPrepareError.tooLarge(name: name) }
         let folder = try makeFolder(id)
-        let target = folder.appending(path: safe)
+        let target = folder.appending(path: name)
         do {
             try data.write(to: target, options: [.atomic, .completeFileProtectionUnlessOpen])
             return target

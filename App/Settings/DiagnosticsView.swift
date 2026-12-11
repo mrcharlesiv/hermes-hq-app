@@ -68,12 +68,10 @@ struct DiagnosticsSnapshot: Sendable, Equatable {
         return copy
     }
 
-    /// The signed-in gateway's host (with its port when it has one), shown locally on screen.
-    /// Exported Copy Diagnostics redacts this row via `DiagnosticsReport.redactedAddress(_:)`.
+    /// The signed-in gateway's host (with its port when it has one).
     static func address(_ account: GatewayAccount?) -> String {
         guard let url = account?.baseURL, let host = url.host() else { return "Unknown" }
-        let formattedHost = (host.contains(":") && !host.hasPrefix("[")) ? "[\(host)]" : host
-        return url.port.map { "\(formattedHost):\($0)" } ?? host
+        return url.port.map { "\(host):\($0)" } ?? host
     }
 }
 

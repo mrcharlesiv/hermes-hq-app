@@ -25,7 +25,6 @@ actor OpenClawConnection {
 
     private struct Pending {
         let method: String
-        let targetDeviceId: String?
         let continuation: CheckedContinuation<JSONValue, Error>
         var timer: Task<Void, Never>?
     }
@@ -189,9 +188,6 @@ actor OpenClawConnection {
             throw RPCError(code: -32603, message: "failed to encode \(method)", data: nil)
         }
 
-        let targetDeviceId = method == "device.token.rotate"
-            ? params["deviceId"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines)
-            : nil
         let currentEpoch = socketEpoch
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -200,7 +196,7 @@ actor OpenClawConnection {
                     guard !Task.isCancelled else { return }
                     await self?.timeoutRequest(id: id, epoch: currentEpoch, after: timeout)
                 }
-                pending[id] = Pending(method: method, targetDeviceId: targetDeviceId, continuation: continuation, timer: timer)
+                pending[id] = Pending(method: method, continuation: continuation, timer: timer)
                 socket.send(.string(encoded)) { [weak self] error in
                     if let error {
                         Task { await self?.sendFailed(id: id, epoch: currentEpoch, error: error) }
@@ -311,18 +307,14 @@ actor OpenClawConnection {
             entry.timer?.cancel()
             if ok {
                 let resultPayload = payload ?? .null
-                // A4: When rotating THIS device's own operator token, the gateway disconnects every client
+                // A4: When rotating this device's own operator token, the gateway disconnects every client
                 // of this device immediately after the reply. Atomically update live credentials + persist
                 // to Keychain inside the actor BEFORE resuming the caller so any reconnect uses the new token.
-                // Never adopt a rotated token unless both the request target and (if present) response deviceId
-                // match this client's own Ed25519 deviceId.
-                let selfDeviceId = (try? OpenClawDeviceIdentity(privateKeyData: credentials.devicePrivateKey))?.deviceId
-                if let rotated = Self.shouldAdoptRotatedOperatorToken(
-                    method: entry.method,
-                    targetDeviceId: entry.targetDeviceId,
-                    selfDeviceId: selfDeviceId,
-                    resultPayload: resultPayload
-                ) {
+                if entry.method == "device.token.rotate",
+                   resultPayload["tokenDelivery"]?.string == "in-band",
+                   resultPayload["role"]?.string == "operator",
+                   let rotated = resultPayload["token"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !rotated.isEmpty {
                     credentials.deviceToken = rotated
                     credentials.bootstrapToken = nil
                     callbacks.onDeviceToken(rotated)
@@ -338,41 +330,13 @@ actor OpenClawConnection {
         }
     }
 
-    nonisolated static func shouldAdoptRotatedOperatorToken(method: String, targetDeviceId: String?,
-                                                            selfDeviceId: String?, resultPayload: JSONValue) -> String? {
-        guard method == "device.token.rotate",
-              let selfDeviceId, !selfDeviceId.isEmpty,
-              let targetDeviceId, !targetDeviceId.isEmpty,
-              targetDeviceId == selfDeviceId,
-              resultPayload["tokenDelivery"]?.string == "in-band",
-              resultPayload["role"]?.string == "operator",
-              let rotated = resultPayload["token"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !rotated.isEmpty else {
-            return nil
-        }
-        if let rawResponseDeviceId = resultPayload["deviceId"], rawResponseDeviceId != .null {
-            guard let responseDeviceId = rawResponseDeviceId.string?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  responseDeviceId == selfDeviceId else {
-                return nil
-            }
-        }
-        return rotated
-    }
-
     private func handleChallenge(payload: JSONValue, task: URLSessionWebSocketTask, epoch: Int) {
         guard let nonce = payload["nonce"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
               !nonce.isEmpty else {
             handleHandshakeFailure(.gatewayError("connect challenge missing nonce"), epoch: epoch, fatal: false)
             return
         }
-        let challengeTs: Int64
-        switch OpenClawFrame.evaluateChallengeTimestamp(payload["ts"]) {
-        case .accept(let ts), .useLocalClock(let ts):
-            challengeTs = ts
-        case .reject(let reason):
-            handleHandshakeFailure(.gatewayError(reason), epoch: epoch, fatal: true)
-            return
-        }
+        let challengeTs = payload["ts"]?.double.flatMap { $0.isFinite && $0 >= 0 ? Int64($0) : nil }
         do {
             let params = try OpenClawFrame.connectParams(
                 credentials: credentials,
@@ -613,13 +577,7 @@ actor OpenClawConnection {
                   !nonce.isEmpty else {
                 throw GatewayFailure.notOpenClaw
             }
-            let challengeTs: Int64
-            switch OpenClawFrame.evaluateChallengeTimestamp(payload["ts"]) {
-            case .accept(let ts), .useLocalClock(let ts):
-                challengeTs = ts
-            case .reject(let reason):
-                throw GatewayFailure.gatewayError(reason)
-            }
+            let challengeTs = payload["ts"]?.double.flatMap { $0.isFinite && $0 >= 0 ? Int64($0) : nil }
 
             // 2. Send signed connect request
             let params = try OpenClawFrame.connectParams(

@@ -477,26 +477,4 @@ extension CapabilitiesStore {
             return []
         }
     }
-
-    /// [v1.0.2] Read-only pre-install inspection (`plugins.manage { action: "inspect" }`), returning commit `sha` and
-    /// declared `capabilities` (`PluginCapabilityDisclosure`) without mutating installed plugins. Returns `nil` when
-    /// an older gateway lacks `inspect` (RPC -32601 / 4000).
-    func inspectPlugin(identifier: String, ref: String? = nil, profile: String) async throws -> PluginResult? {
-        do {
-            let action = PluginAction.inspect(identifier: identifier, ref: ref)
-            return PluginResult.read(try await client.call("plugins.manage", action.params(profile: profile), timeout: action.timeout))
-        } catch let error as RPCError where error.code == -32601 || error.code == 4000 {
-            return nil
-        }
-    }
-
-    /// [v1.0.2] Read-only pre-install inspection for a curated catalog plugin (`catalog_name`).
-    func inspectCatalogPlugin(name: String, profile: String) async throws -> PluginResult? {
-        do {
-            let action = PluginAction.inspectCatalog(name: name)
-            return PluginResult.read(try await client.call("plugins.manage", action.params(profile: profile), timeout: action.timeout))
-        } catch let error as RPCError where error.code == -32601 || error.code == 4000 {
-            return nil
-        }
-    }
 }

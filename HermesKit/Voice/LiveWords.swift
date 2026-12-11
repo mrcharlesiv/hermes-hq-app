@@ -46,9 +46,8 @@ nonisolated protocol LiveWordsListening: AnyObject, Sendable {
     static let settingKey = "hq.voice.liveWords"
     static var isOn: Bool { UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true }
 
-    /// The longest a take's end waits for the engine to settle its words (fast takes settle in ~0.1–0.5 s; 4 s avoids
-    /// truncating or dropping words when an in-flight Core ML pass + final pass or cold SpeechAnalyzer finalize runs).
-    nonisolated static let settleLimit: Double = 4.0
+    /// The longest a take's end waits for the engine to settle its words (it takes ~0.1 s; the gateway took seconds).
+    nonisolated static let settleLimit: Double = 1.5
     /// The samples every listener is fed: what `TalkCaptureCore` and `LiveWordsMic` give.
     nonisolated static let sampleRate: Double = 16_000
 
@@ -92,13 +91,7 @@ nonisolated protocol LiveWordsListening: AnyObject, Sendable {
         if debugScript != nil { return }
         #endif
         ParakeetWords.prepare(ask)   // [more accurate words] the larger model, when it is wanted and can be had
-        let canRetryTransient: Bool = {
-            if ask == .use, case .unavailable(let why) = readiness {
-                return why.contains("download failed") || why.contains("no audio format")
-            }
-            return false
-        }()
-        guard readiness == .unknown || canRetryTransient else { return }
+        guard readiness == .unknown else { return }
         prepareGeneration += 1
         let generation = prepareGeneration
         set(.checking)
@@ -131,9 +124,9 @@ nonisolated protocol LiveWordsListening: AnyObject, Sendable {
         NotificationCenter.default.post(name: readinessChanged, object: nil)
     }
 
-    /// Preferred device languages ("en-US", "pl-PL") for speech recognition fallback (no ActiveKeyboards API usage).
+    /// The keyboards' languages, as iOS lists them ("en-US", "pl-PL"): what the keyboard's Dictation hears.
     static var keyboardLanguages: [String] {
-        Locale.preferredLanguages
+        UITextInputMode.activeInputModes.compactMap(\.primaryLanguage)
     }
 
     /// A new listening, or nil when Live Words is off or can't run here (the gateway's speech to text is used then).
@@ -505,32 +498,13 @@ nonisolated enum LiveWordsWait {
 nonisolated final class LiveWordsMic: @unchecked Sendable {
     private var engine: AVAudioEngine?
     private var converter: AVAudioConverter?
-    private weak var listener: (any LiveWordsListening)?
-    private var configObserver: NSObjectProtocol?
-    private var stopped = false
     private let target = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: LiveWords.sampleRate, channels: 1, interleaved: true)!
     #if DEBUG
     private var fileTimer: DispatchSourceTimer?
     #endif
 
-    /// Starts feeding `listener`. Retries once briefly if the audio route is still settling (e.g. Bluetooth HFP).
-    /// False when the microphone gave no usable format or the engine didn't start.
+    /// Starts feeding `listener`. False when the microphone gave no usable format or the engine didn't start.
     func start(_ listener: any LiveWordsListening) -> Bool {
-        stopped = false
-        self.listener = listener
-        if attachAndStart(listener) { return true }
-        // Bluetooth HFP / freshly activated AVAudioSession can transiently report 0 Hz or fail start while routing settles.
-        Thread.sleep(forTimeInterval: 0.08)
-        guard !stopped else { return false }
-        if attachAndStart(listener) {
-            VoiceEvents.noteLater("live words microphone started on retry")
-            return true
-        }
-        return false
-    }
-
-    private func attachAndStart(_ listener: any LiveWordsListening) -> Bool {
-        teardownEngine()
         let engine = AVAudioEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
@@ -563,31 +537,7 @@ nonisolated final class LiveWordsMic: @unchecked Sendable {
             return false
         }
         self.engine = engine
-        configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
-            let mic = self
-            AudioWork.later { mic?.handleConfigurationChange() }
-        }
         return true
-    }
-
-    /// Re-attaches the tap when CoreAudio stops the engine due to a route/sample-rate change (e.g. AirPods HFP).
-    private func handleConfigurationChange() {
-        guard !stopped, let listener else { return }
-        if !attachAndStart(listener) {
-            VoiceEvents.noteLater("live words microphone could not restart after route change")
-        }
-    }
-
-    private func teardownEngine() {
-        if let configObserver {
-            NotificationCenter.default.removeObserver(configObserver)
-            self.configObserver = nil
-        }
-        guard let engine else { return }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
-        self.engine = nil
-        converter = nil
     }
 
     #if DEBUG
@@ -628,13 +578,15 @@ nonisolated final class LiveWordsMic: @unchecked Sendable {
     #endif
 
     func stop() {
-        stopped = true
-        listener = nil
         #if DEBUG
         fileTimer?.cancel()
         fileTimer = nil
         #endif
-        teardownEngine()
+        guard let engine else { return }
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        self.engine = nil
+        converter = nil
     }
 }
 

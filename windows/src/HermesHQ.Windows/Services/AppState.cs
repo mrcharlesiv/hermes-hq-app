@@ -88,7 +88,6 @@ public static partial class AppState
         c.BotsChanged -= ParkRoster;
         var key = c.AccountId;
         Features.Composer.MemoApp.SignedOut(key);   // [WIN-MEMO-APP-STORES] the take and playback stop; its memo files go
-        await Features.Artifacts.ArtifactsFeature.SignedOutAsync(key);
         Purge(key);
         await c.Session.SignOutAsync();
         await c.DisposeAsync();
@@ -132,9 +131,6 @@ public static partial class AppState
         Features.Composer.ComposerServices.SignedOut(key);
         Features.Browser.BrowserFeature.SignedOut(key);
         Features.Briefs.BriefsFeature.SignedOut(key);
-        Features.PhoneCalls.PhoneCallsFeature.SignedOut(key);
-        _ = Features.Artifacts.ArtifactsFeature.SignedOutAsync(key);
         LostSends.Purge(key);                    // [WIN-LOST-SEND-MARKER] the rows' "Not Delivered:" words
-        Hermes.Core.Shell.AppTempFiles.Purge();
     }
 }

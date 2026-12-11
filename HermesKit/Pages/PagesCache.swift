@@ -37,27 +37,11 @@ nonisolated enum PagesCache {
         return try? JSONDecoder().decode(T.self, from: data)
     }
 
-    private static func ensureProtectedDirectory(_ folder: URL) {
-        var dir = folder
-        try? FileManager.default.createDirectory(
-            at: dir,
-            withIntermediateDirectories: true,
-            attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
-        )
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try? dir.setResourceValues(values)
-        var pagesRoot = root
-        if dir.standardizedFileURL.path.hasPrefix(pagesRoot.standardizedFileURL.path) {
-            try? pagesRoot.setResourceValues(values)
-        }
-    }
-
     static func write<T: Encodable & Sendable>(_ value: T, to url: URL) {
         writer.async {
             guard let data = try? JSONEncoder().encode(value) else { return }
-            ensureProtectedDirectory(url.deletingLastPathComponent())
-            try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: url, options: [.atomic])
         }
     }
 
@@ -70,8 +54,8 @@ nonisolated enum PagesCache {
                 try? FileManager.default.removeItem(at: url)
                 return
             }
-            ensureProtectedDirectory(url.deletingLastPathComponent())
-            try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: url, options: [.atomic])
         }
     }
 

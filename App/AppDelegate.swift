@@ -98,13 +98,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             let delay = max(1, UserDefaults.standard.double(forKey: "HQCrashTestDelay"))
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { DiagnosticsDebug.runawayMainThread() }
         }
+        #endif
         // Launch timing (`-HQLaunchTime`): the wall clock when app code first runs, to measure the time before it.
         if ProcessInfo.processInfo.arguments.contains("-HQLaunchTime") {
             print(String(format: "[Launch] didFinishLaunching %.3f", Date().timeIntervalSince1970))
             // [intents] A5: the time before app code runs, from the kernel's own start time for this process.
             if let ms = LaunchClock.millisecondsSinceProcessStart() { print(String(format: "[Launch] preMain %.1f ms", ms)) }
         }
-        #endif
         // [diagnostics] §2.3 "App launch": the process's start to the end of this method.
         StartupTimings.shared.record("native.loaded", from: StartupTimings.shared.processStart)
         return true
@@ -237,6 +237,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, LaunchHost {
         #endif
         #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-HQDemoAllGateways") {
+            _ = AllGatewaysDemo.install(in: window)
+            return
+        }
         if arguments.contains("-HQDemoLists") || arguments.contains("-HQDemoSignIn") {
             let demoRoot = arguments.contains("-HQDemoSignIn") ? ListsDemo.makeSignIn() : ListsDemo.makeRoot()
             window.rootViewController = demoRoot

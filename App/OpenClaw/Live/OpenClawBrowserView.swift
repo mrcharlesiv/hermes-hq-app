@@ -262,10 +262,8 @@ final class OpenClawBrowserControllerModel: BrowserStageHost {
             self.decoder = dec
 
             var req = URLRequest(url: wsURL)
-            if Self.isSameWebSocketOrigin(wsURL, gatewayBaseURL: account.baseURL) {
-                for (k, v) in client.openClawHTTPHeaders { req.setValue(v, forHTTPHeaderField: k) }
-            }
-            let task = OpenClawWebSurfacePolicy.noRedirectSession.webSocketTask(with: req)
+            for (k, v) in client.openClawHTTPHeaders { req.setValue(v, forHTTPHeaderField: k) }
+            let task = URLSession.shared.webSocketTask(with: req)
             self.wsTask = task
             task.resume()
             streaming = true
@@ -340,72 +338,24 @@ final class OpenClawBrowserControllerModel: BrowserStageHost {
         }
     }
 
-    nonisolated static func isSameWebSocketOrigin(_ wsURL: URL, gatewayBaseURL base: URL) -> Bool {
-        let expectedScheme: String
-        switch (base.scheme ?? "").lowercased() {
-        case "https", "wss": expectedScheme = "wss"
-        case "http", "ws": expectedScheme = "ws"
-        default: return false
+    private static func resolveWebSocketURL(base: URL, pathOrURL: String) -> URL? {
+        if pathOrURL.hasPrefix("ws://") || pathOrURL.hasPrefix("wss://") || pathOrURL.hasPrefix("http://") || pathOrURL.hasPrefix("https://") {
+            guard var comps = URLComponents(string: pathOrURL) else { return nil }
+            if comps.scheme?.lowercased() == "https" { comps.scheme = "wss" }
+            else if comps.scheme?.lowercased() == "http" { comps.scheme = "ws" }
+            return comps.url
         }
-        guard let wsScheme = wsURL.scheme?.lowercased(), wsScheme == expectedScheme,
-              let baseHost = base.host?.lowercased(), !baseHost.isEmpty,
-              let wsHost = wsURL.host?.lowercased(), wsHost == baseHost,
-              wsURL.user == nil, wsURL.password == nil else {
-            return false
-        }
-        let defaultPort = expectedScheme == "wss" ? 443 : 80
-        let basePort = base.port ?? defaultPort
-        let wsPort = wsURL.port ?? defaultPort
-        return wsPort == basePort
-    }
-
-    /// Resolves a server-supplied screencast WebSocket path or URL strictly within `base`'s origin
-    /// (matching scheme without `https` -> `ws` downgrade, matching host, and matching port).
-    nonisolated static func resolveWebSocketURL(base: URL, pathOrURL: String) -> URL? {
-        let trimmed = pathOrURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              !trimmed.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else {
-            return nil
-        }
-        let expectedScheme: String
-        switch (base.scheme ?? "").lowercased() {
-        case "https", "wss": expectedScheme = "wss"
-        case "http", "ws": expectedScheme = "ws"
-        default: return nil
-        }
-        let lower = trimmed.lowercased()
-        if lower.hasPrefix("ws://") || lower.hasPrefix("wss://") || lower.hasPrefix("http://") || lower.hasPrefix("https://") {
-            guard var comps = URLComponents(string: trimmed),
-                  comps.user == nil, comps.password == nil else { return nil }
-            let s = (comps.scheme ?? "").lowercased()
-            if s == "https" { comps.scheme = "wss" }
-            else if s == "http" { comps.scheme = "ws" }
-            else { comps.scheme = s }
-            guard let resolved = comps.url,
-                  isSameWebSocketOrigin(resolved, gatewayBaseURL: base) else {
-                return nil
-            }
-            return resolved
-        }
-        // Reject scheme-relative (`//host`), backslash, or explicit-authority strings.
-        guard !trimmed.hasPrefix("//"), !trimmed.contains("\\"),
-              var baseComps = URLComponents(url: base, resolvingAgainstBaseURL: true),
-              let relComps = URLComponents(string: trimmed),
-              relComps.scheme == nil, relComps.host == nil,
-              relComps.user == nil, relComps.password == nil, relComps.port == nil else {
-            return nil
-        }
-        baseComps.scheme = expectedScheme
+        // Preserve any base path prefix on the gateway URL (e.g. `https://host/gw` + `/browser/screencast?token=...`).
+        guard var baseComps = URLComponents(url: base, resolvingAgainstBaseURL: true),
+              let relComps = URLComponents(string: pathOrURL) else { return nil }
+        if baseComps.scheme?.lowercased() == "https" { baseComps.scheme = "wss" }
+        else if baseComps.scheme?.lowercased() == "http" { baseComps.scheme = "ws" }
         let prefix = baseComps.path.hasSuffix("/") ? String(baseComps.path.dropLast()) : baseComps.path
         let suffix = relComps.path.hasPrefix("/") ? relComps.path : "/\(relComps.path)"
         baseComps.path = prefix + suffix
         baseComps.percentEncodedQuery = relComps.percentEncodedQuery
         baseComps.fragment = nil
-        guard let resolved = baseComps.url,
-              isSameWebSocketOrigin(resolved, gatewayBaseURL: base) else {
-            return nil
-        }
-        return resolved
+        return baseComps.url
     }
 
     // MARK: BrowserStageHost (Translates touches/scrolls on HQ's `BrowserStageView` into `browser.request POST /act`)

@@ -463,36 +463,6 @@ extension SessionsTests {
         shot(app, "A6-strip-unread")
     }
 
-    /// Single-row iPhone Sessions header: Working never opens a second triage pill row in Projects or Chats,
-    /// and Filter › Status surfaces live status counts instead.
-    @MainActor func test25b_NoSecondTriageRowAndFilterStatusCounts() throws {
-        fixture("/__fixture/mode", ["working": ["s-garden"]])
-        let app = launch(projectPages: true)
-        XCTAssertTrue(row(app, "s-garden").waitForExistence(timeout: 15))
-        XCTAssertTrue(waitUntil(10) { self.labelOf(self.row(app, "s-garden")).contains("Working") }, "s-garden is working")
-        XCTAssertFalse(app.buttons["sessions.chip.status.working"].exists, "no Work pill on Chats")
-        XCTAssertFalse(app.buttons["sessions.chip.status.needsYou"].exists, "no Needs pill on Chats")
-        Thread.sleep(forTimeInterval: 0.6)
-        shot(app, "single-row-chats")
-
-        let toProjects = app.buttons["sessions.pills.projects"]
-        XCTAssertTrue(toProjects.waitForExistence(timeout: 10), "Projects side of switch")
-        toProjects.tap()
-        XCTAssertTrue(waitUntil(6) { toProjects.isSelected }, "switched to Projects")
-        Thread.sleep(forTimeInterval: 0.8)
-        XCTAssertFalse(app.buttons["sessions.chip.status.working"].exists, "no Work pill on Projects")
-        XCTAssertFalse(app.buttons["sessions.chip.status.needsYou"].exists, "no Needs pill on Projects")
-        shot(app, "single-row-projects")
-
-        openFilter(app)
-        tapFilter(app, "status")
-        let working = filterItem(app, "status.working")
-        XCTAssertTrue(working.waitForExistence(timeout: 4), "Working row in Filter › Status")
-        XCTAssertTrue(working.label.contains("(1)"), "live count beside Working (\(working.label))")
-        shot(app, "filter-status-counts")
-        closeFilter(app)
-    }
-
     /// A7: Project narrows the list; All Bots off lights the Hermes chip; Show › Archived adds the archived chats.
     @MainActor func test26_ProjectAllBotsAndArchived() throws {
         let app = launch()

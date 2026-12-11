@@ -452,10 +452,8 @@ enum ListBarAppearance {
             host.showsVerticalScrollIndicator = false
             host.scrollsToTop = false
             host.clipsToBounds = false
-            #if targetEnvironment(macCatalyst)
-            host.topEdgeEffect.isHidden = true   // Mac draws `backing` instead of a system scroll edge; never let Liquid Glass sample rows under the bar
-            #else
             TopEdgeStyle.follow(host)          // [top-edge] Theme › Themes › Top Edge: hard, or soft (hard in the look)
+            #if !targetEnvironment(macCatalyst)
             DesktopEdges.leaveAlone(host)      // [desktop-hard-edge] the look keeps this edge: it is the hard band
             #endif
             host.bottomEdgeEffect.isHidden = true      // the list keeps its own fade under the tab bar
@@ -464,17 +462,7 @@ enum ListBarAppearance {
             list.frame = host.bounds
             host.addSubview(list)
             host.watch(list, page: grouped ? HQPalette.groupedPage : HQPalette.page)
-            #if targetEnvironment(macCatalyst)
-            let still = UIScrollView()
-            still.isScrollEnabled = false
-            still.isUserInteractionEnabled = false
-            still.scrollsToTop = false
-            still.isHidden = true
-            controller.view.addSubview(still)
-            controller.setContentScrollView(still, for: .top)
-            #else
             controller.setContentScrollView(host, for: .top)
-            #endif
             return
         }
         let still = UIScrollView()
@@ -497,16 +485,14 @@ enum ListBarAppearance {
 /// [mac] The Mac draws no soft edge (stress test 2026-10-31 #1): there a backing in the page's colour behind the bar,
 /// fading out 16 pt below it, comes in once rows scroll under, as the chat's `barBacking`.
 private final class EdgeHostScrollView: UIScrollView {
-    #if !targetEnvironment(macCatalyst)
     /// The region the soft top edge covers: a clear view over the host, with the system's edge interaction.
     private let reach = UIView()
-    /// How far past the header the soft edge reaches once rows are under it (none at rest: the first row stays sharp).
-    private static let reachBelow: CGFloat = MacIdiom.pt(16)
-    #endif
     private var offsetWatch: NSKeyValueObservation?
     private weak var list: UIScrollView?
     /// [backdrop-ink] The page this host is on (found once).
     private weak var page: UIViewController?
+    /// How far past the header the soft edge reaches once rows are under it (none at rest: the first row stays sharp).
+    private static let reachBelow: CGFloat = MacIdiom.pt(16)
     /// A list this close to its top is at rest: it settles on a whole pixel, which an inset need not be.
     private static let restSlack: CGFloat = 0.5
     #if targetEnvironment(macCatalyst)
@@ -557,6 +543,14 @@ private final class EdgeHostScrollView: UIScrollView {
 
     func watch(_ list: UIScrollView, page: UIColor) {
         self.list = list
+        reach.isUserInteractionEnabled = false
+        reach.backgroundColor = .clear
+        reach.accessibilityIdentifier = "list.topEdge"
+        superview?.insertSubview(reach, aboveSubview: self)
+        let edge = UIScrollEdgeElementContainerInteraction()
+        edge.scrollView = self
+        edge.edge = .top
+        reach.addInteraction(edge)
         #if targetEnvironment(macCatalyst)
         backing.backgroundColor = page
         backing.isUserInteractionEnabled = false
@@ -570,14 +564,6 @@ private final class EdgeHostScrollView: UIScrollView {
         backing.addSubview(backingPicture)
         addSubview(backing)
         #else
-        reach.isUserInteractionEnabled = false
-        reach.backgroundColor = .clear
-        reach.accessibilityIdentifier = "list.topEdge"
-        superview?.insertSubview(reach, aboveSubview: self)
-        let edge = UIScrollEdgeElementContainerInteraction()
-        edge.scrollView = self
-        edge.edge = .top
-        reach.addInteraction(edge)
         desktopBand.isUserInteractionEnabled = false
         desktopBand.isHidden = true
         desktopBand.accessibilityIdentifier = "list.desktopBand"
@@ -633,15 +619,15 @@ private final class EdgeHostScrollView: UIScrollView {
         // point is rest.
         let past = list.contentOffset.y + list.adjustedContentInset.top
         let scrolledUnder = past < Self.restSlack ? min(past, 0) : past
+        let below = min(max(scrolledUnder, 0), Self.reachBelow)
+        let reachFrame = CGRect(x: frame.minX, y: frame.minY, width: bounds.width, height: headerBottom + below)
+        if reach.frame != reachFrame { reach.frame = reachFrame }
         // Owner 2026-11-03: at rest the system's edge still fades out a band past the header, and it blurred Artifacts'
         // All / Images / Files / Links picker, the list's first row, right under the title. The host never scrolls, so
         // the system can't tell that nothing is under the bar yet: the edge shows once rows are, as a chat's does.
         #if targetEnvironment(macCatalyst)
-        let hidden = true
+        let hidden = scrolledUnder <= 0
         #else
-        let below = min(max(scrolledUnder, 0), Self.reachBelow)
-        let reachFrame = CGRect(x: frame.minX, y: frame.minY, width: bounds.width, height: headerBottom + below)
-        if reach.frame != reachFrame { reach.frame = reachFrame }
         if page == nil { page = sequence(first: self as UIResponder, next: \.next).first { $0 is UIViewController } as? UIViewController }
         // [openclaw-look] The OpenClaw Chats tab in the look has no band at rest (chats.png): the look's band comes
         // only once rows are under the bar and the pills, as the iOS look's edge does.

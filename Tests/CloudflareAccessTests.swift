@@ -197,12 +197,9 @@ struct CloudflareAccessFormTests {
 @Suite("Cloudflare Access: the sign-in view")
 struct CloudflareSignInNavigationTests {
     private let gateway = URL(string: "https://hermes.example.com/auth/native/authorize?provider=nous")!
-    private let redirect = URL(string: "http://127.0.0.1:53124/callback")!
 
-    private func step(_ url: String, mainFrame: Bool = true, carriesToken: Bool = false,
-                      carriesAnyHeader: Bool? = nil, redirectURI: URL? = nil) -> CloudflareSignIn.Step {
-        CloudflareSignIn.step(url: URL(string: url)!, mainFrame: mainFrame, carriesToken: carriesToken,
-                              carriesAnyHeader: carriesAnyHeader, gateway: gateway, redirectURI: redirectURI ?? redirect)
+    private func step(_ url: String, mainFrame: Bool = true, carriesToken: Bool = false) -> CloudflareSignIn.Step {
+        CloudflareSignIn.step(url: URL(string: url)!, mainFrame: mainFrame, carriesToken: carriesToken, gateway: gateway)
     }
 
     @Test func theCallbackIsStampedUntilItCarriesTheToken() {
@@ -223,14 +220,13 @@ struct CloudflareSignInNavigationTests {
 
     @Test func theLoopbackRedirectIsDeliveredToTheRelay() {
         #expect(step("http://127.0.0.1:53124/callback?code=abc&state=s") == .loopback)
-        #expect(step("http://[::1]:53124/callback?code=abc") == .cancel)
-        #expect(step("http://127.0.0.1:53125/callback?code=abc") == .cancel)
+        #expect(step("http://[::1]:53124/callback?code=abc") == .loopback)
         #expect(step("http://127.0.0.1:53124/callback?code=abc", mainFrame: false) == .cancel)
-        // The gateway itself on loopback is still the gateway. The relay is the pinned port.
+        // The gateway itself on loopback is still the gateway. The relay is the other port.
         let local = URL(string: "http://127.0.0.1:9/auth/native/authorize")!
-        #expect(CloudflareSignIn.step(url: local, mainFrame: true, carriesToken: false, gateway: local, redirectURI: redirect) == .stamp)
+        #expect(CloudflareSignIn.step(url: local, mainFrame: true, carriesToken: false, gateway: local) == .stamp)
         let relay = URL(string: "http://127.0.0.1:53124/callback?code=1")!
-        #expect(CloudflareSignIn.step(url: relay, mainFrame: true, carriesToken: false, gateway: local, redirectURI: redirect) == .loopback)
+        #expect(CloudflareSignIn.step(url: relay, mainFrame: true, carriesToken: false, gateway: local) == .loopback)
     }
 
     @Test func theHeadersAreRecognizedWhateverTheirCase() {

@@ -15,10 +15,11 @@ internal static class ArtifactActions
 {
     public static IntPtr Handle(Window? window) => WinRT.Interop.WindowNative.GetWindowHandle(window ?? App.Window!);
 
-    /// Only external http(s) ever leaves the app (no loopback, no UserInfo, no dangerous schemes).
+    /// Only http(s) ever leaves the app.
     public static void OpenOutside(string value)
     {
-        _ = SafeLauncher.TryOpenHttpAsync(value);
+        if (Uri.TryCreate(value, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
+            _ = Windows.System.Launcher.LaunchUriAsync(url);
     }
 
     public static void Copy(string text) => SafeClipboard.TrySetText(text);
@@ -90,9 +91,7 @@ internal static class ArtifactActions
     /// Opens the file in its own app (the Mac's "Open in <app>"); Open With when Windows has none.
     public static async Task OpenInDefaultAppAsync(string path, string name)
     {
-        var copy = Named(path, name);
-        Hermes.Core.Shell.ZoneIdentifier.TryMarkInternet(copy);
-        var file = await StorageFile.GetFileFromPathAsync(copy);
+        var file = await StorageFile.GetFileFromPathAsync(Named(path, name));
         if (!await Windows.System.Launcher.LaunchFileAsync(file))
             await Windows.System.Launcher.LaunchFileAsync(file, new Windows.System.LauncherOptions { DisplayApplicationPicker = true });
     }

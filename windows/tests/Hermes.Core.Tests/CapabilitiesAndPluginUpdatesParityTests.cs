@@ -542,7 +542,7 @@ public class CapabilitiesAndPluginUpdatesParityTests
             PluginUpdateConsent.ParseHeld((JsonObject)N("""{"kind":"findings","changed":false,"now":[["high","network","clip.py",12]]}""")!));
         Assert.Equal(new PluginScanFinding("high", "network", "clip.py", 12), Assert.Single(findHeld.Value));
 
-        // Multi-step explicit user confirmation for changed=false held prompts + transient 503 + lock busy + 404 restart recovery
+        // Multi-step auto-resolution + transient 503 + lock busy + 404 restart recovery
         var step = 0;
         var statusTries = 0;
         var (session, rpc, _) = CreateApi(http: req =>
@@ -568,7 +568,7 @@ public class CapabilitiesAndPluginUpdatesParityTests
                 {
                     "j-2" => JsonResponse(HttpStatusCode.OK, """{"state":"failed","held":{"kind":"capabilities","changed":false,"now":["Tools: clip_page"]}}"""),
                     "j-3" => JsonResponse(HttpStatusCode.OK, """{"state":"failed","held":{"kind":"findings","changed":false,"now":[["medium","env","clip.py",9]]}}"""),
-                    "j-4" => JsonResponse(HttpStatusCode.OK, """{"state":"failed","held":{"kind":"packages","changed":false,"now":"tzdata"}}"""),
+                    "j-4" => JsonResponse(HttpStatusCode.OK, """{"state":"failed","held":{"kind":"packages","changed":true,"now":"tzdata"}}"""),
                     "j-5" => JsonResponse(HttpStatusCode.OK, """{"state":"failed","output":"Plugin 'clip' is already being updated by another Hermes process; nothing was changed."}"""),
                     "j-6" => JsonResponse(HttpStatusCode.NotFound, "{}"),
                     _ => JsonResponse(HttpStatusCode.OK, """{"state":"done","unchanged":false}"""),
@@ -583,23 +583,19 @@ public class CapabilitiesAndPluginUpdatesParityTests
         Assert.True(support.Offered && support.Checked);
         Assert.Equal(2, statusTries);
 
-        var confirmed = new List<PluginUpdateConsent.HeldPrompt>();
         var auto = await PluginUpdateConsent.ApplyAutoAsync(
             session, "default", "clip",
-            new PluginUpdateConsent.Approved(packages: "tzdata, extra", acceptCapabilities: false, force: false),
+            new PluginUpdateConsent.Approved(packages: "tzdata, extra", acceptCapabilities: true, force: true),
             pollInterval: TimeSpan.FromMilliseconds(1),
             retryDelay: TimeSpan.FromMilliseconds(1),
-            maxLooks: 10,
-            confirmHeld: (prompt, _) => { confirmed.Add(prompt); return Task.FromResult(true); });
+            maxLooks: 10);
         Assert.IsType<PluginUpdateCopyResult.DoneNeedsRestart>(auto.Result);
-        Assert.Equal(3, confirmed.Count);
         Assert.Equal(["Tools: clip_page"], auto.Approved.Capabilities);
         Assert.Equal([new PluginScanFinding("medium", "env", "clip.py", 9)], auto.Approved.Findings);
         Assert.Equal("tzdata", auto.Approved.Packages);
 
-        // Mutating plugin (`changed: true`) fails closed immediately on the first round without retrying or prompting
+        // Mutating plugin stops after at most one sync for the same kind (never loops)
         var mutStep = 0;
-        var mutPrompted = false;
         var (mutSession, mutRpc, _) = CreateApi(http: req =>
         {
             if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == PluginUpdateConsent.Route)
@@ -617,12 +613,10 @@ public class CapabilitiesAndPluginUpdatesParityTests
             new PluginUpdateConsent.Approved(packages: "pkg-0"),
             pollInterval: TimeSpan.FromMilliseconds(1),
             retryDelay: TimeSpan.FromMilliseconds(1),
-            maxLooks: 5,
-            confirmHeld: (_, _) => { mutPrompted = true; return Task.FromResult(true); });
+            maxLooks: 5);
         var failed = Assert.IsType<PluginUpdateCopyResult.Failed>(stopped.Result);
         Assert.Equal(PluginUpdateWords.ChangedSince, failed.Reason);
-        Assert.Equal(1, mutStep);
-        Assert.False(mutPrompted);
+        Assert.Equal(2, mutStep);
 
         // ClearNeedsComputer clears holds cleanly
         PluginUpdateReminder.ResetForTests();

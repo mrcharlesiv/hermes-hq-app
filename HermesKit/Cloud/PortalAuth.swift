@@ -66,10 +66,8 @@ nonisolated struct PortalKeychain: Sendable {
     var refusesSavesForTests: (@Sendable () -> Bool)? = nil
 
     private var query: [String: Any] {
-        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-                                kSecAttrAccount as String: account]
-        KeychainGroups.apply(.app, to: &q)
-        return q
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account,
+         kSecAttrSynchronizable as String: false]
     }
 
     func read() -> PortalCredentials? {

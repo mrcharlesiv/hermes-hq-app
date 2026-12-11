@@ -264,6 +264,20 @@ final class AppModel: AppServices {
         return base.appending(path: "lists", directoryHint: .isDirectory)
     }
 
+    /// Ensures `Application Support/lists/` is created with device-unlocked protection and excluded from iCloud/device backups.
+    static func ensureListsCacheDirectory(_ url: URL = listsCacheDirectory) -> URL {
+        var dir = url
+        try? FileManager.default.createDirectory(
+            at: dir,
+            withIntermediateDirectories: true,
+            attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+        )
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? dir.setResourceValues(values)
+        return dir
+    }
+
     // MARK: - AppServices
 
     var bots: [Bot] { botStore?.bots ?? [] }
@@ -640,6 +654,10 @@ final class AppModel: AppServices {
             CloudDesktopWeb.purgeDataStore(for: leaving.baseURL)
             SoulDraftStore.standard.removeAll(account: leaving.id)   // [13-12] unsaved SOUL.md text, beside the page caches
             KeychainToolRuleVault(account: leaving.id).removeAll()   // [13-13] half-saved connectors' copies (may hold headers)
+            PhoneCallController.signOut(accountID: leaving.id)       // samplehost key, call transcripts, and active pollers
+            OnePasswordAllowModel.reset(accountId: leaving.id)
+            LinkWalletModel.reset(accountId: leaving.id)
+            ChatExecApprovals.forget(accountId: leaving.id)
         }
     }
 
@@ -651,6 +669,8 @@ final class AppModel: AppServices {
         if self.account?.id == account.id, let existing = client, signIn.isActiveClient(existing, for: account) { return }
         tearDown(shutdownClient: true)
         self.account = account
+        OnePasswordAllowModel.setActiveAccount(account.id)
+        LinkWalletModel.setActiveAccount(account.id)
         TranscriptCache.shared.reopen(account: account.id)   // [13-7] a sign-out's purge stopped its saves
         MemoAccountStores.shared.activate(accountId: account.id)   // VOICE
         let client = signIn.client(for: account)
@@ -738,7 +758,7 @@ final class AppModel: AppServices {
         // [attachments] drafts restored and their uploads resumed, chat on screen or not (docs/spec/1x-attachments.md §6.3)
         let attachments = AttachmentCenter.center(for: account, client: client)
 
-        let directory = Self.listsCacheDirectory
+        let directory = Self.ensureListsCacheDirectory()
         let bots = BotStore(client: client, account: account, cacheDirectory: directory, autoStart: false)
         bots.readOnlyGateway = readOnlyGateway
         bots.reconcilesPinned = true                // [botslist] desktop pins and unpins get their agreeing section (L147)
@@ -963,6 +983,8 @@ final class AppModel: AppServices {
         serverRequests = nil
         promptSheets?.removeAll()
         promptSheets = nil
+        OnePasswordAllowModel.reset()
+        LinkWalletModel.reset()
         // VOICE: a take in progress is dropped; playback stops; the memo stores belong to the next account.
         MemoController.shared.reset()
         MemoPlayer.shared.stop()

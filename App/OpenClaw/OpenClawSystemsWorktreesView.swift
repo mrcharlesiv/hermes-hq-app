@@ -422,16 +422,18 @@ final class OpenClawSystemsWorktreesModel {
             if let load = (info["loadAvg"]?.array ?? info["loadAverage"]?.array)?.compactMap(\.double), !load.isEmpty {
                 loadAvgText = load.prefix(3).map { String(format: "%.2f", $0) }.joined(separator: " / ")
             }
-            if let up = info["uptimeMs"]?.double, up > 0 {
-                let hrs = Int(up / 3_600_000)
-                let mins = Int((up.truncatingRemainder(dividingBy: 3_600_000)) / 60_000)
+            if let up = info["uptimeMs"]?.double, up.isFinite, up > 0 {
+                let totalMins = SafeInt.clamped((up / 60_000).rounded(.down), min: 0)
+                let hrs = totalMins / 60
+                let mins = totalMins % 60
                 uptimeText = hrs > 0 ? "\(hrs)h \(mins)m" : "\(mins)m"
             }
             let fmt = ByteCountFormatter()
             fmt.countStyle = .memory
-            if let total = info["memoryTotalBytes"]?.double, let free = info["memoryFreeBytes"]?.double, total > 0 {
-                let used = max(0, total - free)
-                memUsedText = "\(fmt.string(fromByteCount: Int64(used))) / \(fmt.string(fromByteCount: Int64(total)))"
+            if let total = info["memoryTotalBytes"]?.double, let free = info["memoryFreeBytes"]?.double,
+               total.isFinite, free.isFinite, total > 0,
+               let totalExact = SafeInt.exact(total), let usedExact = SafeInt.exact(max(0, total - free)) {
+                memUsedText = "\(fmt.string(fromByteCount: Int64(usedExact))) / \(fmt.string(fromByteCount: Int64(totalExact)))"
             }
             disks = (info["disks"]?.array ?? []).compactMap { d in
                 guard let mount = RosterText.trimmed(d["mount"]) ?? RosterText.trimmed(d["path"]) else { return nil }
@@ -441,8 +443,8 @@ final class OpenClawSystemsWorktreesModel {
                 if d["usedPercent"] == nil, let freeBytes, let totalBytes, totalBytes > 0 {
                     pct = max(0, min(100, (totalBytes - freeBytes) / totalBytes * 100))
                 }
-                let free = freeBytes.map { fmt.string(fromByteCount: Int64($0)) } ?? "?"
-                let tot = totalBytes.map { fmt.string(fromByteCount: Int64($0)) } ?? "?"
+                let free = freeBytes.flatMap { $0 >= 0 ? SafeInt.exact($0) : nil }.map { fmt.string(fromByteCount: Int64($0)) } ?? "?"
+                let tot = totalBytes.flatMap { $0 >= 0 ? SafeInt.exact($0) : nil }.map { fmt.string(fromByteCount: Int64($0)) } ?? "?"
                 return DiskRow(mount: mount, usedPercent: pct, summary: "\(free) free of \(tot)")
             }
         } catch let err where !OpenClawErrors.isUnknownMethod(err) {
@@ -605,7 +607,7 @@ final class OpenClawSystemsWorktreesModel {
             let state = res["state"]?.string ?? "unknown"
             let fmt = ByteCountFormatter()
             fmt.countStyle = .file
-            let free = res["freeBytes"]?.double.map { fmt.string(fromByteCount: Int64($0)) }
+            let free = res["freeBytes"]?.double.flatMap { $0 >= 0 ? SafeInt.exact($0) : nil }.map { fmt.string(fromByteCount: Int64($0)) }
             let msg = RosterText.trimmed(res["message"])
             let summary = [state.uppercased(), free.map { "\($0) free" }, msg].compactMap { $0 }.joined(separator: " · ")
             probeResults[name] = summary
@@ -1549,14 +1551,14 @@ extension View {
     }
 
     static func bytes(_ value: Double?, style: ByteCountFormatter.CountStyle = .file) -> String {
-        guard let value else { return "?" }
-        return ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: style)
+        guard let value, value >= 0, let exact = SafeInt.exact(value) else { return "?" }
+        return ByteCountFormatter.string(fromByteCount: Int64(exact), countStyle: style)
     }
 
     /// "12m", "3h", "2d" from a span in milliseconds.
     static func span(_ ms: Double?) -> String? {
-        guard let ms, ms >= 0 else { return nil }
-        let minutes = Int(ms / 60_000)
+        guard let ms, ms.isFinite, ms >= 0 else { return nil }
+        let minutes = SafeInt.clamped((ms / 60_000).rounded(.down), min: 0)
         if minutes < 60 { return "\(max(minutes, 0))m" }
         if minutes < 60 * 48 { return "\(minutes / 60)h" }
         return "\(minutes / (60 * 24))d"

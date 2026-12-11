@@ -3666,7 +3666,11 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     // MARK: Changes from the session
 
+    #if DEBUG
     private static let traceRows = ProcessInfo.processInfo.arguments.contains("-HQDemoTraceRows")
+    #else
+    private static let traceRows = false
+    #endif
 
     /// Notes what changed; the rows are rebuilt and applied once per delivery (a frame's `.appended`, `.updated`
     /// and `.state` arrive together), on the next turn of the main queue.
@@ -5672,7 +5676,11 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.climbStep(last: last) }
     }
 
+    #if DEBUG
     private static let traceScroll = ProcessInfo.processInfo.arguments.contains("-HQDemoTraceScroll")
+    #else
+    private static let traceScroll = false
+    #endif
 
     /// The visual position of a row on screen (its top, from the screen's top), for traces.
     private func screenTop(ofRow id: String) -> CGFloat? {

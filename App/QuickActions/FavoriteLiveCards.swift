@@ -1282,7 +1282,7 @@ struct FavoriteApprovalsCard: View {
 
                     if first.isApproval {
                         HStack(spacing: dp(8)) {
-                            Button { model.answerApproval(first.id, choice: .once) } label: {
+                            Button { model.answerApproval(first.id, choice: .once, expectedDigest: first.approvalDigest) } label: {
                                 Label("Allow", systemImage: "checkmark")
                                     .font(Font.hq(.caption, weight: .semibold))
                                     .foregroundStyle(Color.hqOnTintFill)
@@ -1294,7 +1294,7 @@ struct FavoriteApprovalsCard: View {
                             .buttonStyle(.plain)
                             .disabled(first.answering)
 
-                            Button { model.answerApproval(first.id, choice: .deny) } label: {
+                            Button { model.answerApproval(first.id, choice: .deny, expectedDigest: first.approvalDigest) } label: {
                                 Text("Deny")
                                     .font(Font.hq(.caption, weight: .semibold))
                                     .foregroundStyle(Color.hqRed)

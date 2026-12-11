@@ -92,19 +92,19 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             let delay = max(1, UserDefaults.standard.double(forKey: "HQCrashTestDelay"))
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { DiagnosticsDebug.busyMainThread(for: 1.5) }
         }
-        // [diagnostics] `-HQRunawayTest`: the main thread in a loop that never ends and keeps taking memory (kwojt's
+        // [diagnostics] `-HQRunawayTest`: the main thread in a loop that never ends and keeps taking memory (a tester's
         // 111 GB freeze, 2026-11-14), for the Mac's RunawayGuard to stop.
         if ProcessInfo.processInfo.arguments.contains("-HQRunawayTest") {
             let delay = max(1, UserDefaults.standard.double(forKey: "HQCrashTestDelay"))
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { DiagnosticsDebug.runawayMainThread() }
         }
-        #endif
         // Launch timing (`-HQLaunchTime`): the wall clock when app code first runs, to measure the time before it.
         if ProcessInfo.processInfo.arguments.contains("-HQLaunchTime") {
             print(String(format: "[Launch] didFinishLaunching %.3f", Date().timeIntervalSince1970))
             // [intents] A5: the time before app code runs, from the kernel's own start time for this process.
             if let ms = LaunchClock.millisecondsSinceProcessStart() { print(String(format: "[Launch] preMain %.1f ms", ms)) }
         }
+        #endif
         // [diagnostics] §2.3 "App launch": the process's start to the end of this method.
         StartupTimings.shared.record("native.loaded", from: StartupTimings.shared.processStart)
         return true

@@ -117,6 +117,8 @@ final class SignInModel {
     /// The gateway turned the password down (`invalidField`, `connection-startup.ts:90-97`); cleared on typing.
     private(set) var passwordInvalid = false
     private(set) var busy: Busy? { didSet { if (busy != nil) != (oldValue != nil) { onBusyChanged?(busy != nil) } } }
+    /// [openclaw] Discovered cleartext (`ws://`) gateway awaiting explicit user confirmation before connecting.
+    var pendingCleartextGateway: DiscoveredOpenClawGateway?
     /// [onboarding] The optional Name (docs/spec/3x-onboarding.md §5.13): at most 60 characters, counted as people
     /// count them (an emoji is never cut in half). It names the gateway on this phone; it is never sent anywhere.
     var name = "" { didSet { if name.count > OnboardingCopy.nameLimit { name = String(name.prefix(OnboardingCopy.nameLimit)) } } }
@@ -440,8 +442,14 @@ final class SignInModel {
     }
 
     /// [openclaw] One-tap connect to a discovered local/Bonjour OpenClaw gateway.
-    func connectDiscoveredOpenClaw(_ gateway: DiscoveredOpenClawGateway) {
+    /// Cleartext (`ws://`) discovered gateways require explicit confirmation before connecting.
+    func connectDiscoveredOpenClaw(_ gateway: DiscoveredOpenClawGateway, confirmedCleartext: Bool = false) {
         guard busy == nil else { return }
+        if gateway.isCleartext && !confirmedCleartext {
+            pendingCleartextGateway = gateway
+            return
+        }
+        pendingCleartextGateway = nil
         engine = .openclaw
         error = nil
         notice = nil
@@ -453,6 +461,15 @@ final class SignInModel {
         openClawBootstrapToken = nil
         openClawManualExpanded = true
         signInWithOpenClaw()
+    }
+
+    func confirmCleartextDiscoveredOpenClaw() {
+        guard let gateway = pendingCleartextGateway else { return }
+        connectDiscoveredOpenClaw(gateway, confirmedCleartext: true)
+    }
+
+    func cancelCleartextDiscoveredOpenClaw() {
+        pendingCleartextGateway = nil
     }
 
     /// [openclaw] Connects to an OpenClaw gateway using its address and token/bootstrapToken/password, reusing the
@@ -757,6 +774,23 @@ struct SignInView: View {
                 },
                 onDismiss: { showOpenClawQRScanner = false }
             )
+        }
+        .alert(
+            "Connect Without Encryption?",
+            isPresented: Binding(
+                get: { model.pendingCleartextGateway != nil },
+                set: { if !$0 { model.cancelCleartextDiscoveredOpenClaw() } }
+            ),
+            presenting: model.pendingCleartextGateway
+        ) { _ in
+            Button("Cancel", role: .cancel) {
+                model.cancelCleartextDiscoveredOpenClaw()
+            }
+            Button("Connect Anyway") {
+                model.confirmCleartextDiscoveredOpenClaw()
+            }
+        } message: { gateway in
+            Text("\"\(gateway.name)\" (\(gateway.address)) uses an unencrypted local WebSocket connection (ws://). Anyone on this network could observe credentials or spoof this gateway. Only continue on a network you trust.")
         }
         .onAppear {
             if model.engine == .openclaw { openClawDiscovery.start() }
@@ -1339,10 +1373,17 @@ struct SignInView: View {
                         Text(gateway.name)
                             .font(Font.hq(.subheadline, weight: .semibold))
                             .foregroundStyle(Color.hqLabel)
-                        Text(gateway.detail)
-                            .font(Font.hqMono(.caption))
-                            .foregroundStyle(Color.hqLabel2)
-                            .lineLimit(1)
+                        HStack(spacing: dp(6)) {
+                            Text(gateway.detail)
+                                .font(Font.hqMono(.caption))
+                                .foregroundStyle(Color.hqLabel2)
+                                .lineLimit(1)
+                            if gateway.isCleartext {
+                                Text("Unencrypted")
+                                    .font(Font.hq(.caption2, weight: .semibold))
+                                    .foregroundStyle(Color.hqOrange)
+                            }
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Button(SignInCopy.OpenClaw.connectButton) {

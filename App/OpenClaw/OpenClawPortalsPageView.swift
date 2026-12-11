@@ -143,13 +143,25 @@ private struct OCPortalPreview: View {
 
     /// Without write access the portal's address carries no token, so the preview could only fail: the lock state
     /// takes its place and the web view is never mounted.
+    /// Security: Validate that the server-supplied portal URL is same-origin with the active gateway before mounting.
     private var state: OCPortalPreviewState {
-        if portal.hasWriteAccess, let raw = portal.authenticatedUrl, let url = URL(string: raw) { return .live(url) }
+        if portal.hasWriteAccess,
+           let raw = portal.authenticatedUrl,
+           let url = OpenClawDashboardsSupport.resolveSameOriginFrameURL(frameUrl: raw, gatewayBaseURL: model.account.baseURL) {
+            return .live(url)
+        }
         return .blocked
     }
 
     /// The address with its token stripped: the only one shown, copied or handed to the browser.
-    private var safeURL: URL? { portal.displayUrl.isEmpty ? nil : URL(string: portal.displayUrl) }
+    /// Security: Restrict external opens strictly to `http` / `https` URLs.
+    private var safeURL: URL? {
+        guard !portal.displayUrl.isEmpty,
+              let url = URL(string: portal.displayUrl),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else { return nil }
+        return url
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: dp(12)) {
@@ -252,6 +264,7 @@ private struct OCPortalPreview: View {
             OpenClawAuthenticatedWebSurface(
                 title: portal.title,
                 url: url,
+                gatewayBaseURL: model.account.baseURL,
                 headers: model.client.openClawHTTPHeaders,
                 allowExternalOpen: false
             )

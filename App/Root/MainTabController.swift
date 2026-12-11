@@ -275,7 +275,7 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         set {
             let changed = newValue !== super.selectedViewController
             if let newValue { slotIndex(for: newValue) }
-            if let newValue, changed { split?.tabWillShow(newValue) }   // [mac] kwojt's freeze
+            if let newValue, changed { split?.tabWillShow(newValue) }   // [mac] a tester's freeze
             super.selectedViewController = newValue
             if changed { reportShownTab() }
         }
@@ -477,7 +477,7 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
     override var selectedIndex: Int {
         willSet {
             #if targetEnvironment(macCatalyst)
-            // [mac] Tester 2026-11-14 (kwojt): a chat left over the incoming tab's list comes off it before the switch
+            // [mac] A tester (2026-11-14): a chat left over the incoming tab's list comes off it before the switch
             // puts that list in the window (`RootSplitController.tabWillShow`).
             if newValue != selectedIndex, let tabs = viewControllers, tabs.indices.contains(newValue) { split?.tabWillShow(tabs[newValue]) }
             #endif

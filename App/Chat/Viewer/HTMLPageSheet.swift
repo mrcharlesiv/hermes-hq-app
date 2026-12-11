@@ -96,6 +96,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
     private(set) var pendingUpdateURL: URL?
     private var checkingUpdate = false
     private var lastIntent = Date.distantPast
+    private var confirmingPrompt = false
     private var waitingForReply = false
     /// The theme key the page was handed (`themeKey`), so a change of look or mode hands it the new one.
     private var handedThemeKey: String?
@@ -326,8 +327,10 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         let content = config.userContentController
+        content.addUserScript(WebSandboxPolicy.cspMetaUserScript())
         content.addUserScript(WKUserScript(source: prelude(traits, talks: handler != nil), injectionTime: .atDocumentStart,
                                            forMainFrameOnly: true))
+        WebSandboxPolicy.harden(content, addCSPScript: false)
         if let handler { content.add(WeakHandler(handler), name: "hermes") }
         let web = WKWebView(frame: .zero, configuration: config)
         if traits.userInterfaceStyle != .unspecified { web.overrideUserInterfaceStyle = traits.userInterfaceStyle }
@@ -393,8 +396,10 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         if traits.userInterfaceStyle != .unspecified { web.overrideUserInterfaceStyle = traits.userInterfaceStyle }
         let content = web.configuration.userContentController
         content.removeAllUserScripts()
+        content.addUserScript(WebSandboxPolicy.cspMetaUserScript())
         content.addUserScript(WKUserScript(source: prelude(traits, talks: handler != nil), injectionTime: .atDocumentStart,
                                            forMainFrameOnly: true))
+        WebSandboxPolicy.harden(content, addCSPScript: false)
         if let handler { content.add(WeakHandler(handler), name: "hermes") }
         // [battery] Don't automatically spawn another idle spare WebContent process on open — Tiles prewarms on demand.
         return web
@@ -663,6 +668,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         }
         let content = webView.configuration.userContentController
         content.removeAllUserScripts()
+        content.addUserScript(WebSandboxPolicy.cspMetaUserScript())
         content.addUserScript(WKUserScript(source: Self.prelude(traitCollection, talks: talks), injectionTime: .atDocumentStart,
                                            forMainFrameOnly: true))
         guard painted else { load(); return }
@@ -1198,9 +1204,28 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
 
     /// True when a `window.hermes.send(...)` prompt attempts to spoof internal card-approval or system wire markers.
     nonisolated static func isForbiddenPrompt(_ prompt: String) -> Bool {
-        let lower = prompt.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return lower.hasPrefix("[hermes hq ") || lower.hasPrefix("[system:") || lower.hasPrefix("[system]")
-            || lower.hasPrefix("[system note:") || lower.hasPrefix("[runtime note:")
+        // Strip leading whitespace, ASCII control chars, and Unicode invisible/bidi formatting characters before checking.
+        let cleanedScalars = prompt.unicodeScalars.drop { scalar in
+            if CharacterSet.whitespacesAndNewlines.contains(scalar) { return true }
+            if scalar.value < 0x20 || scalar.value == 0x7F { return true }
+            switch scalar.value {
+            case 0x200B...0x200F, 0x202A...0x202E, 0x2060...0x2069, 0xFEFF: return true
+            default: return false
+            }
+        }
+        let lower = String(String.UnicodeScalarView(cleanedScalars)).lowercased()
+        let forbiddenPrefixes = [
+            "[hermes hq ",
+            "[system:",
+            "[system]",
+            "[system note:",
+            "[runtime note:",
+            "[tool:",
+            "[tool result:",
+            "[developer:",
+            "[assistant:",
+        ]
+        return forbiddenPrefixes.contains { lower.hasPrefix($0) }
     }
 
     // MARK: Talk-back
@@ -1224,23 +1249,50 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         }
         // Rejected, never cut: a sliced payload reaches the bot as garbage while the page thinks it sent.
         guard prompt.count <= Self.maxIntentLength else { ack(false, "too_long"); return }
+        guard !confirmingPrompt else { ack(false, "busy"); return }
         guard Date().timeIntervalSince(lastIntent) >= Self.intentGap else { ack(false, "throttled"); return }
-        lastIntent = Date()
-        if let send = tile?.send {
-            // [live-tiles] As the tile: its bot rewrites the file, read again when it's done.
-            let sent = send(prompt, self) { [weak self] in
-                guard let self, self.waitingForReply else { return }
-                self.waitingForReply = false
-                self.readAgain(note: "Updated")
+
+        // SECURITY: Always require explicit user confirmation showing the exact prompt text and page/bot context
+        // before dispatching `window.hermes.send(...)` from an HTML page.
+        confirmingPrompt = true
+        let botName = tile?.botName ?? source?.botName ?? "the bot"
+        let pageLabel = tile?.name ?? title ?? file?.lastPathComponent ?? "This page"
+        let alert = UIAlertController(
+            title: "Send Message to \(botName)?",
+            message: "“\(pageLabel)” wants to send this message:\n\n\(prompt)",
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in
+            self?.confirmingPrompt = false
+            ack(false, "declined")
+        })
+        alert.addAction(UIAlertAction(title: "Send", style: .default) { [weak self] _ in
+            guard let self else { ack(false, "undelivered"); return }
+            self.confirmingPrompt = false
+            self.lastIntent = Date()
+            if let send = self.tile?.send {
+                // [live-tiles] As the tile: its bot rewrites the file, read again when it's done.
+                let sent = send(prompt, self) { [weak self] in
+                    guard let self, self.waitingForReply else { return }
+                    self.waitingForReply = false
+                    self.readAgain(note: "Updated")
+                }
+                guard sent else { ack(false, "undelivered"); return }
+            } else {
+                self.source?.send?(prompt)
             }
-            guard sent else { ack(false, "undelivered"); return }
+            AppLog.trace("chatui", "html page sent a confirmed prompt (\(prompt.count) chars)")
+            self.waitingForReply = true
+            self.show("Sent to \(botName) · the page updates when it answers")
+            ack(true)
+        })
+        let presenter = presentedViewController == nil ? self : FailureAlert.topmost(self)
+        if let presenter, presenter.presentedViewController == nil {
+            presenter.present(alert, animated: true)
         } else {
-            source?.send?(prompt)
+            confirmingPrompt = false
+            ack(false, "undelivered")
         }
-        AppLog.trace("chatui", "html page sent a hidden prompt (\(prompt.count) chars)")
-        waitingForReply = true
-        show("Sent to \(tile?.botName ?? source?.botName ?? "the bot") · the page updates when it answers")
-        ack(true)
     }
 
     // MARK: Navigation
@@ -1255,7 +1307,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
             return
         }
         if action.navigationType == .linkActivated { LinkOpener.open(url, from: self) }
-        decisionHandler(action.targetFrame?.isMainFrame == false && PublicHostPolicy.publicHTTPS(url) ? .allow : .cancel)
+        decisionHandler(.cancel)
     }
 
     /// The bands above and below the page's window take the page's own background (a grey tile page in a white sheet).
@@ -1495,12 +1547,21 @@ final class PageLinkGuard: NSObject, WKNavigationDelegate {
         self.host = host
     }
 
+    nonisolated static func allowsFileURL(_ url: URL, matching file: URL) -> Bool {
+        guard url.isFileURL else { return false }
+        return url.resolvingSymlinksInPath().standardizedFileURL.path
+            == file.resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
-        if url.isFileURL, url.standardizedFileURL.path == file.standardizedFileURL.path { decisionHandler(.allow); return }
+        if Self.allowsFileURL(url, matching: file) {
+            decisionHandler(.allow)
+            return
+        }
         if action.navigationType == .linkActivated, let host { LinkOpener.open(url, from: host) }
-        decisionHandler(action.targetFrame?.isMainFrame == false && PublicHostPolicy.publicHTTPS(url) ? .allow : .cancel)
+        decisionHandler(.cancel)
     }
 }
 

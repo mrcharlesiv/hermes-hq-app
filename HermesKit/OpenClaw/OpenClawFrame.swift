@@ -87,6 +87,43 @@ nonisolated enum OpenClawInboundFrame: Sendable {
 
 nonisolated enum OpenClawFrame {
     static let protocolVersion = 4
+    /// Maximum acceptable clock skew (5 minutes) between a gateway `connect.challenge` timestamp and local time.
+    static let maxChallengeClockSkewMs: Int64 = 5 * 60 * 1000
+    /// Upper bound for untrusted JSON millisecond timestamps (`1e15` ms) so `Double -> Int64` conversion can never trap.
+    static let maxSafeTimestampMs: Double = 1e15
+
+    enum ChallengeTimestampDecision: Equatable, Sendable {
+        case accept(Int64)
+        case useLocalClock(Int64)
+        case reject(reason: String)
+    }
+
+    /// Safely converts an untrusted JSON `Double` challenge timestamp into `Int64` milliseconds without trapping.
+    static func safeChallengeTimestampMs(from value: JSONValue?) -> Int64? {
+        guard case .number(let raw)? = value, raw.isFinite, raw >= 0, raw <= maxSafeTimestampMs,
+              let exact = SafeInt.exact(raw) else { return nil }
+        return Int64(exact)
+    }
+
+    /// Validates an untrusted `connect.challenge` `ts` field against local time.
+    /// Rejects non-finite / out-of-range / wildly future-dated timestamps so the client never crashes or signs future assertions.
+    static func evaluateChallengeTimestamp(_ rawValue: JSONValue?, now: Date = Date(),
+                                           maxSkewMs: Int64 = maxChallengeClockSkewMs) -> ChallengeTimestampDecision {
+        let nowMs = Int64(SafeInt.clamped((now.timeIntervalSince1970 * 1000).rounded(), min: 0))
+        guard let rawValue, rawValue != .null else {
+            return .useLocalClock(nowMs)
+        }
+        guard let ts = safeChallengeTimestampMs(from: rawValue) else {
+            return .reject(reason: "invalid connect challenge timestamp")
+        }
+        if ts > nowMs + maxSkewMs {
+            return .reject(reason: "connect challenge timestamp is too far in the future")
+        }
+        if nowMs - ts > maxSkewMs {
+            return .useLocalClock(nowMs)
+        }
+        return .accept(ts)
+    }
     static let defaultScopes = [
         "operator.read",
         "operator.write",
@@ -154,7 +191,13 @@ nonisolated enum OpenClawFrame {
                               deviceFamily: String = OpenClawDeviceIdentity.defaultDeviceFamily(),
                               scopes: [String] = defaultScopes, caps: [String] = defaultCaps) throws -> JSONValue {
         let identity = try OpenClawDeviceIdentity(privateKeyData: credentials.devicePrivateKey)
-        let signedAtMs = challengeTs ?? Int64((Date().timeIntervalSince1970 * 1000).rounded())
+        let nowMs = Int64(SafeInt.clamped((Date().timeIntervalSince1970 * 1000).rounded(), min: 0))
+        let signedAtMs: Int64
+        if let challengeTs, challengeTs >= 0, Double(challengeTs) <= maxSafeTimestampMs {
+            signedAtMs = challengeTs
+        } else {
+            signedAtMs = nowMs
+        }
 
         let trimmedToken = credentials.token?.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedBootstrapToken = credentials.bootstrapToken?.trimmingCharacters(in: .whitespacesAndNewlines)

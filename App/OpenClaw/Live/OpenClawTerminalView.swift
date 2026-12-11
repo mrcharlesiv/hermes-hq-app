@@ -565,7 +565,24 @@ struct OpenClawSwiftTermRepresentable: UIViewRepresentable {
         view.nativeBackgroundColor = TerminalViewController.background
         view.nativeForegroundColor = TerminalViewController.foreground
         view.terminalDelegate = context.coordinator
-        view.onPaste = { [weak model] text in model?.sendInput(text) }
+        view.onPaste = { [weak model, weak view] text in
+            guard let model, let view, !text.isEmpty, !model.detachedByOtherOperator, !model.exited else { return }
+            let bracketed = view.terminalContentSnapshot(region: .history(maximumScrollbackRows: -1))?.inputState.bracketedPasteMode ?? false
+            if let count = TerminalOSCPolicy.pasteLineCountNeedingConfirmation(text, bracketedPasteMode: bracketed) {
+                guard let host = FailureAlert.topmost(view.window?.rootViewController),
+                      !(host is UIAlertController),
+                      host.presentedViewController == nil else { return }
+                TerminalOSCPolicy.presentMultiLinePasteAlert(lineCount: count, from: host, onConfirm: { [weak model, weak view] in
+                    guard let model, !model.detachedByOtherOperator, !model.exited else { return }
+                    model.sendInput(text)
+                    if let view, !view.isFirstResponder { _ = view.becomeFirstResponder() }
+                }, onCancel: { [weak view] in
+                    if let view, !view.isFirstResponder { _ = view.becomeFirstResponder() }
+                })
+                return
+            }
+            model.sendInput(text)
+        }
         view.showsKeyboard = model.needsKeyboard
         model.bindTerminalView(view)
         return view
@@ -595,7 +612,8 @@ struct OpenClawSwiftTermRepresentable: UIViewRepresentable {
         }
 
         func setTerminalTitle(source: TerminalView, title: String) {
-            if !title.isEmpty { model.title = title }
+            let clean = TerminalOSCPolicy.sanitizeTitle(title)
+            if !clean.isEmpty { model.title = clean }
         }
 
         func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
@@ -603,14 +621,28 @@ struct OpenClawSwiftTermRepresentable: UIViewRepresentable {
         func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
 
         func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {
-            guard let url = URL(string: link), ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
-            UIApplication.shared.open(url)
+            guard model.attached, !model.detachedByOtherOperator, !model.exited else { return }
+            guard let url = TerminalOSCPolicy.validatedOpenLink(link) else { return }
+            guard let host = FailureAlert.topmost(source.window?.rootViewController),
+                  !(host is UIAlertController),
+                  host.presentedViewController == nil else { return }
+            TerminalOSCPolicy.presentOpenLinkAlert(for: url, from: host)
         }
 
         func clipboardCopy(source: TerminalView, content: Data) {
-            if let text = String(data: content, encoding: .utf8), !text.isEmpty {
-                UIPasteboard.general.string = text
+            guard model.attached, !model.detachedByOtherOperator, !model.exited else { return }
+            guard let text = TerminalOSCPolicy.validatedClipboardPayload(content) else {
+                AppLog.trace("openclaw-terminal", "refused OSC 52 copy (\(content.count) bytes)")
+                return
             }
+            guard let host = FailureAlert.topmost(source.window?.rootViewController),
+                  !(host is UIAlertController),
+                  host.presentedViewController == nil else { return }
+            TerminalOSCPolicy.presentClipboardCopyAlert(for: text, byteCount: content.count, from: host, onConfirm: {
+                TerminalOSCPolicy.copyLocalOnly(text)
+                AppLog.trace("openclaw-terminal", "a program copied \(content.count) bytes (local-only)")
+                HQToast.copied("Copied by the Shell", in: host)
+            })
         }
     }
 }

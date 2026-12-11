@@ -597,8 +597,10 @@ import WebKit
             let config = WKWebViewConfiguration()
             config.websiteDataStore = .nonPersistent()
             let content = config.userContentController
+            content.addUserScript(WebSandboxPolicy.cspMetaUserScript())
             content.addUserScript(WKUserScript(source: prelude, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             content.addUserScript(WKUserScript(source: PageSnapshots.readyScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            WebSandboxPolicy.harden(content, addCSPScript: false)
             let web = WKWebView(frame: .zero, configuration: config)
             web.isOpaque = false
             web.backgroundColor = .clear
@@ -619,6 +621,7 @@ import WebKit
             web.overrideUserInterfaceStyle = dark ? .dark : .light
             let content = web.configuration.userContentController
             content.removeAllUserScripts()
+            content.addUserScript(WebSandboxPolicy.cspMetaUserScript())
             content.addUserScript(WKUserScript(source: prelude, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             content.addUserScript(WKUserScript(source: PageSnapshots.readyScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
@@ -664,7 +667,8 @@ import WebKit
             let thisDraw = drawCount
             pageSignaledReady = false
             readySignal = nil
-            currentFile = url.standardizedFileURL
+            currentFile = url.resolvingSymlinksInPath().standardizedFileURL
+            await WebSandboxPolicy.installEgressRuleList(on: web.configuration.userContentController)
             let ok = await withCheckedContinuation { continuation in
                 loaded = continuation
                 activeNavigation = web.loadPageFile(url)
@@ -854,12 +858,13 @@ import WebKit
             guard let url = action.request.url else { decisionHandler(.cancel); return }
             // Allow the idle blank unload when no snapshot navigation is active.
             if activeNavigation == nil, url.absoluteString == "about:blank" { decisionHandler(.allow); return }
-            // Only the exact page file itself (and its #anchors) may load on main frame; subframes require public HTTPS.
-            if url.isFileURL, let target = currentFile, url.standardizedFileURL.path == target.path {
+            // Only the exact page file itself (and its #anchors) may load; cancel all external/subframe navigations.
+            if url.isFileURL, let target = currentFile,
+               url.resolvingSymlinksInPath().standardizedFileURL.path == target.resolvingSymlinksInPath().standardizedFileURL.path {
                 decisionHandler(.allow)
                 return
             }
-            decisionHandler(action.targetFrame?.isMainFrame == false && PublicHostPolicy.publicHTTPS(url) ? .allow : .cancel)
+            decisionHandler(.cancel)
         }
     }
 }
@@ -886,13 +891,12 @@ extension WKWebView {
     /// Every page file the app shows (tile pictures, live tiles, the opened page, an HTML preview) loads here.
     @discardableResult
     func loadPageFile(_ file: URL) -> WKNavigation? {
-        let folder = file.deletingLastPathComponent()
         if let data = PageEncoding.utf8Undeclared(file) {
-            // The file's own address stays its base: its pictures and scripts beside it load, and the page's link guard
-            // still sees the page itself.
+            // Keep the file's own URL as baseURL so the page's link guard recognizes #anchors on the page itself
+            // without granting directory-wide file:// read access to sibling files.
             return load(data, mimeType: "text/html", characterEncodingName: "UTF-8", baseURL: file)
         }
-        return loadFileURL(file, allowingReadAccessTo: folder)
+        return loadFileURL(file, allowingReadAccessTo: file)
     }
 }
 

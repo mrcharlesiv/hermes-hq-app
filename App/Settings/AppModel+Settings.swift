@@ -177,6 +177,8 @@ import UIKit
             let switched: Bool
             do { switched = try signIn.switchTo(account) } catch { model.notificationsResume(); throw error }
             guard switched else { model.notificationsResume(); throw GatewayFailure.accountMissing }
+            OnePasswordAllowModel.reset()
+            LinkWalletModel.reset()
             model.activateSwitched(account)
             switcher.switched(to: id)
             AppLog.note("settings", "gateway switch to \(tag) ok in \(AppLog.ms(since: start)) ms")
@@ -263,6 +265,10 @@ import UIKit
         ServerIssues.shared.signOut(account: account.id)
         AddOnReminder.shared.signOut(account: account.id)
         PluginUpdateReminder.shared.signOut(account: account.id)
+        PhoneCallController.signOut(accountID: account.id)
+        OnePasswordAllowModel.reset(accountId: account.id)
+        LinkWalletModel.reset(accountId: account.id)
+        ChatExecApprovals.forget(accountId: account.id)
     }
 
     func checkSoon() { switcher.checkSoon() }

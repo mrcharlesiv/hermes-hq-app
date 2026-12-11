@@ -14,6 +14,11 @@ nonisolated struct OpenClawSetupLink: Sendable, Equatable {
 
     /// WebSocket URL for connecting (`wss://` or `ws://`).
     var websocketURL: URL? {
+        guard OpenClawSetupCode.isValidHost(host),
+              OpenClawSetupCode.isValidPort(port),
+              tls || OpenClawSetupCode.allowsCleartextHost(host) else {
+            return nil
+        }
         let scheme = tls ? "wss" : "ws"
         let formattedHost = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
         return URL(string: "\(scheme)://\(formattedHost):\(port)")
@@ -147,14 +152,19 @@ nonisolated enum OpenClawSetupCode {
         for item in comps.queryItems ?? [] {
             if let value = item.value { query[item.name] = value }
         }
-        guard let host = query["host"]?.trimmingCharacters(in: .whitespacesAndNewlines), !host.isEmpty else {
+        guard let host = clean(query["host"]), isValidHost(host) else {
             return nil
         }
-        let port = query["port"].flatMap(Int.init) ?? 18789
+        let port: Int
+        if let rawPort = clean(query["port"]) {
+            guard let parsedPort = Int(rawPort), isValidPort(parsedPort) else { return nil }
+            port = parsedPort
+        } else {
+            port = 18789
+        }
         let tlsRaw = query["tls"]?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let tls = tlsRaw == "1" || tlsRaw == "true" || tlsRaw == "yes"
-        if !tls && !allowsCleartextHost(host) { return nil }
-        return OpenClawSetupLink(
+        return validatedLink(
             host: host,
             port: port,
             tls: tls,
@@ -174,13 +184,14 @@ nonisolated enum OpenClawSetupCode {
                 password: clean(payload.password)
             )
         }
-        guard let host = clean(payload.host) else { return nil }
+        guard let host = clean(payload.host), isValidHost(host) else { return nil }
         let tls = payload.tls ?? true
-        if !tls && !allowsCleartextHost(host) { return nil }
         let defaultPort = tls ? (isTailscaleHost(host) ? 443 : 18789) : 18789
-        return OpenClawSetupLink(
+        let port = payload.port ?? defaultPort
+        guard isValidPort(port) else { return nil }
+        return validatedLink(
             host: host,
-            port: payload.port ?? defaultPort,
+            port: port,
             tls: tls,
             bootstrapToken: clean(payload.bootstrapToken),
             token: clean(payload.token),
@@ -190,20 +201,72 @@ nonisolated enum OpenClawSetupCode {
 
     private static func parseGatewayURL(_ urlString: String, bootstrapToken: String?, token: String?, password: String?) -> OpenClawSetupLink? {
         guard let parsed = URLComponents(string: urlString),
-              let hostname = parsed.host, !hostname.isEmpty else { return nil }
+              let hostname = parsed.host, !hostname.isEmpty,
+              parsed.user == nil, parsed.password == nil,
+              parsed.query == nil, parsed.fragment == nil,
+              isValidHost(hostname) else { return nil }
         let scheme = (parsed.scheme ?? "").lowercased()
         guard scheme == "ws" || scheme == "wss" || scheme == "http" || scheme == "https" else { return nil }
         let tls = scheme == "wss" || scheme == "https"
-        if !tls && !allowsCleartextHost(hostname) { return nil }
         let defaultPort = tls ? (isTailscaleHost(hostname) ? 443 : 443) : 18789
-        return OpenClawSetupLink(
+        let port = parsed.port ?? defaultPort
+        guard isValidPort(port) else { return nil }
+        guard (try? GatewayAddress.validated(GatewayAddress.normalizeOpenClawTyped(urlString))) != nil else {
+            return nil
+        }
+        return validatedLink(
             host: hostname,
-            port: parsed.port ?? defaultPort,
+            port: port,
             tls: tls,
             bootstrapToken: bootstrapToken,
             token: token,
             password: password
         )
+    }
+
+    private static func validatedLink(host: String, port: Int, tls: Bool, bootstrapToken: String?,
+                                      token: String?, password: String?) -> OpenClawSetupLink? {
+        guard isValidHost(host), isValidPort(port) else { return nil }
+        if !tls && !allowsCleartextHost(host) { return nil }
+        let link = OpenClawSetupLink(
+            host: host,
+            port: port,
+            tls: tls,
+            bootstrapToken: bootstrapToken,
+            token: token,
+            password: password
+        )
+        guard let wsURL = link.websocketURL,
+              let validated = try? GatewayAddress.validated(GatewayAddress.normalizeOpenClawTyped(wsURL.absoluteString)) else {
+            return nil
+        }
+        let expectedHost = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        let actualHost = validated.host(percentEncoded: false)?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        guard actualHost == expectedHost, validated.port == port else { return nil }
+        return link
+    }
+
+    static func isValidPort(_ port: Int) -> Bool {
+        (1...65535).contains(port)
+    }
+
+    static func isValidHost(_ host: String) -> Bool {
+        guard !host.isEmpty else { return false }
+        let forbidden: Set<Unicode.Scalar> = ["@", "/", "\\", "?", "#"]
+        for scalar in host.unicodeScalars {
+            if scalar.value <= 0x20 || scalar.value == 0x7F
+                || forbidden.contains(scalar)
+                || CharacterSet.whitespacesAndNewlines.contains(scalar)
+                || CharacterSet.controlCharacters.contains(scalar) {
+                return false
+            }
+        }
+        if host.contains("[") || host.contains("]") {
+            guard host.hasPrefix("["), host.hasSuffix("]"), host.count > 2 else { return false }
+            let inner = host.dropFirst().dropLast()
+            guard inner.contains(":"), !inner.contains("["), !inner.contains("]") else { return false }
+        }
+        return true
     }
 
     private static func looksInsecure(_ raw: String) -> Bool {
@@ -233,31 +296,9 @@ nonisolated enum OpenClawSetupCode {
         return false
     }
 
-    /// Matches OpenClaw's `isMobilePairingCleartextAllowedHost`: loopback, private RFC1918 / link-local / ULA IPs,
-    /// and `.local` / `.lan` / `.internal` / `.home.arpa` local hostnames.
+    /// Delegates to `GatewayAddress.cleartextAllowed(host:)` as the single source of truth for cleartext hosts.
     static func allowsCleartextHost(_ host: String) -> Bool {
-        let cleanHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-            .lowercased()
-            .trimmingCharacters(in: CharacterSet(charactersIn: "."))
-        if cleanHost == "localhost" || cleanHost == "127.0.0.1" || cleanHost == "::1" || cleanHost == "10.0.2.2" {
-            return true
-        }
-        if cleanHost.hasPrefix("127.") { return true }
-        if cleanHost.hasSuffix(".local") || cleanHost.hasSuffix(".lan") || cleanHost.hasSuffix(".internal") || cleanHost.hasSuffix(".home.arpa") {
-            return true
-        }
-        if cleanHost.hasPrefix("10.") || cleanHost.hasPrefix("192.168.") || cleanHost.hasPrefix("169.254.") {
-            return true
-        }
-        if cleanHost.hasPrefix("172.") {
-            let parts = cleanHost.split(separator: ".")
-            if parts.count == 4, let second = Int(parts[1]), (16...31).contains(second) { return true }
-        }
-        if cleanHost.hasPrefix("fe80:") || cleanHost.hasPrefix("fc") || cleanHost.hasPrefix("fd") {
-            return true
-        }
-        return false
+        GatewayAddress.cleartextAllowed(host: host)
     }
 
     private static func isTailscaleHost(_ host: String) -> Bool {

@@ -150,7 +150,7 @@ nonisolated enum SlashCatalog {
                   argumentMode: "options"),
         SlashSpec(name: "/hatch", description: "Generate a new pet (opens the pet generator)", aliases: ["/generate-pet"],
                   surface: .action("hatch")),
-        SlashSpec(name: "/save", description: "Save the current transcript to JSON", surface: .rpc("session.save")),
+        SlashSpec(name: "/save", description: "Export transcript: [md|html|json] [filename] [redact]", surface: .action("save")),
         SlashSpec(name: "/status", description: "Show current session status", surface: .rpc("session.status")),
     ]
 

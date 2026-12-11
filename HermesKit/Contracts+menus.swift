@@ -57,6 +57,8 @@ struct ChatSlashHooks {
     /// `/new` (`/reset`, `/clear`): a new chat with this chat's bot opens in this one's place, the words after the
     /// command in its field (docs/spec/3x-composer.md §8.2). False: nothing could open it.
     var newChat: ((_ draft: String) -> Bool)?
+    /// Present a staged transcript file. True transfers cleanup ownership to the share sheet.
+    var shareExport: ((URL) -> Bool)?
 }
 
 /// Runs a sent "/command" through the slash dispatcher instead of prompt.submit (spec 1x §8).

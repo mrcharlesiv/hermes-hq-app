@@ -74,6 +74,7 @@ nonisolated enum SettingsSearch {
     static let sendWhileBusyLabel = "Send While Replying"   // [send-while-busy]
     static let composerStyleLabel = "Message Bar"           // [compact-composer]
     static let swipeLeftLabel = "Swipe Left in a Bot's Chat"   // [swipe-left]
+    static let quickThinkingSwipeLabel = "Quick Swipe to Thinking"
     static let openLinksInLabel = "Open Links In"   // [links-browser]
     static let sessionsPageTitle = "Archiving & Project Folder"   // UX study 2026-10-21 #117: the page's two sections
     static let markLabel = "Mark a Slow Moment"
@@ -167,6 +168,7 @@ nonisolated enum SettingsSearch {
         .init(id: "app:send-while-busy", label: sendWhileBusyLabel, context: "Chat", keywords: ["steer", "queue", "send mode", "busy", "while running", "interrupt", "busy input mode", "command return", "default send", ChatRowNotes.sendWhileBusy()], target: .root("row:send-while-busy")),   // [send-while-busy]
         .init(id: "app:swipe-left", label: swipeLeftLabel, context: "Chat", keywords: ["swipe", "swipe left", "edge", "right edge", "gesture", "drawer", "chats", "side question", "btw", "threads", "browser", "off", "tab"], target: .root("row:swipe-left")),   // [swipe-left]
         .init(id: "app:composer-style", label: composerStyleLabel, context: "Chat", keywords: ["composer", "input", "message bar", "text box", "compact", "classic", "single row", "two row", "model selector", "plus menu", ChatRowNotes.composerStyle()], target: .root("row:composer-style")),   // [compact-composer]
+        .init(id: "app:quick-thinking-swipe", label: quickThinkingSwipeLabel, context: "Chat", keywords: ["swipe up", "thinking level", "reasoning", "gesture", "message box"], target: .root("row:quick-thinking-swipe")),
         .init(id: "app:open-links-in", label: openLinksInLabel, context: "Chat", keywords: ["browser", "links", "urls", "web", "safari", "chrome", "firefox", "edge", "brave", "external browser", "default browser", "in-app browser", ChatRowNotes.openLinksIn], target: .root("row:open-links-in")),   // [links-browser]
         .init(id: "app:new-chat-mode", label: "⌘N Opens", context: "Chat", keywords: ["command n", "cmd n", "shortcut", "keyboard", "bot chat", "new session", "persistent", "existing chat", "focus", ChatRowNotes.newChatMode(botChat: true), ChatRowNotes.newChatMode(botChat: false)], target: .root("row:new-chat-mode")),
         .init(id: "app:new-chat-key", label: "⌘N Bot", context: "Chat", keywords: ["command n", "cmd n", "shortcut", "keyboard", "new chat", "new session", "default bot", "default profile", "new chat here"], target: .root("row:new-chat-key")),
@@ -341,7 +343,7 @@ nonisolated enum SettingsSearch {
         "row:desktop-look", "row:high-contrast", "row:desktop-radius",
         "row:working-ring", "row:density", "row:ui-scale", "row:appearance",
         "row:haptics", "row:completion-sound", "row:thinking-drive",
-        "row:dictation-shortcut", "row:wait-for-models", "row:send-while-busy", "row:composer-style",
+        "row:dictation-shortcut", "row:wait-for-models", "row:send-while-busy", "row:composer-style", "row:quick-thinking-swipe",
         "row:open-links-in", "row:new-chat-mode", "row:new-chat-key", "row:shortcut-default-bot",
         "row:tips", "row:session-strip", "row:intro-splash", "row:swipe-left",
         "row:share-menu", "row:window-transparency",

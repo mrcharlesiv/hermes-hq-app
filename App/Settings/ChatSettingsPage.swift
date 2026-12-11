@@ -1,6 +1,6 @@
 // Settings › Chat, grouped by what each control changes (matching AppearancePage):
 //   Conversation Display  Tool Calls, File Changes, Message Reactions, Greeting on Empty Chats
-//   Toolbar & Navigation  Files Button in Chats, Other Chats at the Top, Open Links In
+//   Toolbar & Navigation  Message Bar, Quick Swipe to Thinking, Files Button in Chats, Other Chats at the Top, Open Links In
 //   Sending & New Chats   Send While Replying, New Chat Asks for a Project, (offline Largest Attachment), (Mac ⌘N)
 //   Startup & Models      (iOS: Reopen Last Chat on Launch, In-App Tips), Favorites Wait for Models, Clear Favorites
 // On the Mac, the Chat category pane renders these groups directly (while Reopen Last Chat & In-App Tips live in General).
@@ -31,12 +31,14 @@ enum ChatSettingsRows {
     static let messageReactions = "row:message-reactions"
     static let composerStyle = "row:composer-style"
     static let swipeLeft = "row:swipe-left"
+    static let quickThinkingSwipe = "row:quick-thinking-swipe"
 
     static func contains(_ row: String) -> Bool {
         switch row {
         case dictationShortcut, showFileChanges, newChatAsksProject, waitForModels, desktopModelSync, attachmentLimit,
              sendWhileBusy, openLinksIn, newChatMode, newChatKey, newChatProject, shortcutDefaultBot,
-             resumeLastChat, tips, introSplash, fileBrowser, sessionStrip, messageReactions, composerStyle, swipeLeft:
+             resumeLastChat, tips, introSplash, fileBrowser, sessionStrip, messageReactions, composerStyle, swipeLeft,
+             quickThinkingSwipe:
             true
         default:
             false
@@ -95,6 +97,7 @@ struct ChatSettingsPageView: View {
 /// Chat's grouped sections, shared by iPhone's ChatSettingsPage and Mac's Chat category pane.
 struct ChatSections: View {
     @Bindable var model: SettingsRootModel
+    @AppStorage(QuickThinkingSwipePref.key) private var quickThinkingSwipe = QuickThinkingSwipePref.defaultValue
     let router: SettingsRouter
     let actions: SettingsFileActions
     var revealed: String?
@@ -216,6 +219,13 @@ struct ChatSections: View {
                     .accessibilityIdentifier("settings.composer-style")
                 }
                 .revealRow(ChatSettingsRows.composerStyle, revealed)
+            }
+            if !DeviceWord.isMac {
+                Toggle(isOn: $quickThinkingSwipe) {
+                    SettingsRowLabel(title: SettingsSearch.quickThinkingSwipeLabel, systemImage: "hand.draw")
+                }
+                .accessibilityIdentifier("settings.quick-thinking-swipe")
+                .revealRow(ChatSettingsRows.quickThinkingSwipe, revealed)
             }
             if !model.isOpenClaw {
                 Toggle(isOn: Binding(get: { model.fileBrowser }, set: { on in

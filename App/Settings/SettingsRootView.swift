@@ -121,6 +121,7 @@ final class SettingsRootModel {
         (entry.id != "app:thinking-drive" || thinkingBarShown)
             && (entry.id != "app:new-chat-project" || NewChatKeyBot.mode == .session)
             && (entry.id != "app:desktop-model-sync" || DeviceWord.isMac)
+            && (entry.id != "app:quick-thinking-swipe" || !DeviceWord.isMac)
     }
     var introSplash = IntroSplash.isOn
     /// [app-icons] The icon the app wears (Appearance › App Icon's value).

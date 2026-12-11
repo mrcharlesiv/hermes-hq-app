@@ -138,7 +138,7 @@ struct ProjectPageHeader: View {
     // MARK: [project-header-card] The card
 
     /// Draws a card: not on a soft card.
-    private var carded: Bool { !onSoftCard }
+    private var carded: Bool { !phone && !onSoftCard }
     /// From the card's edge to the words: the words stay on the rows' edge (`lead`), so the card stands this much
     /// outside it.
     static var cardPad: CGFloat { Theme.isDesktop ? 10 : 12 }
@@ -200,11 +200,21 @@ struct ProjectPageHeader: View {
     /// A count's capsule: on the card, a recessed editorial well; off it, the list's grey.
     private var chipFill: Color { Color(uiColor: carded ? EditorialCard.wellFill : HQPalette.fill3) }
 
+    private var phone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
+    private var projectTitle: some View {
+        Text(name)
+            .font(Font.hq(.title3, weight: .bold))
+            .foregroundStyle(Color.hqLabel)
+            .lineLimit(1)
+            .accessibilityAddTraits(.isHeader)
+    }
+
     var body: some View {
         let place = Self.meta(folder: folder, branch: branch, bots: bots)
         let chatTotal = total > 0 ? "\(total) \(total == 1 ? "chat" : "chats")" : ""
         let meta = [place, chatTotal].filter { !$0.isEmpty }.joined(separator: " · ")
-        let tileSize = HQFont.scaled(carded ? 28 : 30)
+        let tileSize = HQFont.scaled(phone || carded ? 28 : 30)
         return VStack(alignment: .leading, spacing: dp(6)) {
             HStack(spacing: dp(8)) {
                 if let onLook {
@@ -222,20 +232,39 @@ struct ProjectPageHeader: View {
                                       size: tileSize, cornerRadius: dp(8))
                         .accessibilityIdentifier("sessions.projectPage.look")
                 }
-                Text(name)
-                    .font(Font.hq(.title3, weight: .bold))
-                    .foregroundStyle(Color.hqLabel)
-                    .lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                // Show compact `Switch ⌄` on iPhone (Mac has all projects 1 click away in the sidebar).
-                if !DeviceWord.isMac, let onSwitchProject, switcherProjects.count > 1 {
-                    projectSwitcherMenu(onPick: onSwitchProject)
+                if phone {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let onSwitchProject, switcherProjects.lazy.filter({ !$0.archived }).prefix(2).count > 1 {
+                            projectSwitcherMenu(onPick: onSwitchProject)
+                        } else {
+                            projectTitle
+                        }
+                        if coding, let selectedBucket {
+                            Button { onBucketPick(selectedBucket) } label: {
+                                Label(selectedBucket.label, systemImage: "xmark.circle.fill")
+                                    .font(Font.hq(.footnote))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Show all chats")
+                        } else if !chatTotal.isEmpty {
+                            Text(chatTotal)
+                                .font(Font.hq(.footnote))
+                                .foregroundStyle(Color.hqLabel2)
+                                .accessibilityIdentifier("sessions.projectPage.place")
+                        }
+                    }
+                    Spacer(minLength: 0)
+                } else {
+                    projectTitle
+                    Spacer(minLength: 0)
+                    if !DeviceWord.isMac, let onSwitchProject, switcherProjects.count > 1 {
+                        projectSwitcherMenu(onPick: onSwitchProject)
+                    }
                 }
                 moreButton(menu)
             }
-            .frame(height: tileSize)
-            if !meta.isEmpty {
+            .frame(height: phone ? nil : tileSize)
+            if !phone, !meta.isEmpty {
                 Text(meta)
                     .font(Font.hq(.footnote))
                     .foregroundStyle(Color.hqLabel2)
@@ -243,10 +272,10 @@ struct ProjectPageHeader: View {
                     .truncationMode(.middle)
                     .accessibilityIdentifier("sessions.projectPage.place")
             }
-            if coding {
+            if !phone && coding {
                 codingPipelineBar
                     .padding(.top, carded ? dp(4) : dp(6))
-            } else {
+            } else if !phone {
                 // Owner 2026-11-15 (picked from four drawings): the three counts always, in the same places, a zero dimmed.
                 // [project-header-card] Where the three don't fit on one line (the largest text sizes: "0 Nee…", "1 N…") they
                 // keep their marks and numbers and drop their words, which VoiceOver still says.
@@ -265,16 +294,16 @@ struct ProjectPageHeader: View {
         // [project-header-card] On the card the words keep their column and the header its height (measured: the first
         // heading under it stands where it stood): the card's room inside is the room that stood round the words.
         .padding(.leading, carded ? Self.cardPad : lead)
-        .padding(.trailing, carded ? Self.cardPad : lead - dp(4))
+        .padding(.trailing, phone ? lead : (carded ? Self.cardPad : lead - dp(4)))
         .padding(.top, carded ? Self.cardPadV : 0)
         .padding(.bottom, carded ? Self.cardPadV - 1 : 0)
         .background { card }
         .padding(.horizontal, carded ? lead - Self.cardPad : 0)
-        .padding(.top, carded ? dp(2) : dp(8))   // [sessions-ux] the name stood 7 pt under the pills, closer than any heading under it
-        .padding(.bottom, carded ? 0 : dp(6))
+        .padding(.top, phone ? dp(3) : (carded ? dp(2) : dp(8)))   // [sessions-ux] the name stood 7 pt under the pills, closer than any heading under it
+        .padding(.bottom, phone || carded ? 0 : dp(6))
     }
 
-    /// Option 3B compact `Switch ⌄` menu beside `⋯` so jumping to another project takes 1 tap with no rail overhead.
+    /// The iPhone title and iPad switch button share the same project choices.
     private func projectSwitcherMenu(onPick: @escaping (String) -> Void) -> some View {
         Menu {
             ForEach(switcherProjects.filter { !$0.archived }) { project in
@@ -289,20 +318,32 @@ struct ProjectPageHeader: View {
                 }
             }
         } label: {
-            HStack(spacing: dp(4)) {
-                Text("Switch")
-                    .font(Font.hq(.caption, weight: .medium))
-                Image(systemName: "chevron.down")
-                    .font(.system(size: dp(9), weight: .semibold))   // a11y-font-ok: compact chevron
+            if phone {
+                HStack(spacing: dp(6)) {
+                    projectTitle
+                    Image(systemName: "chevron.down")
+                        .font(Font.hq(.caption2, weight: .semibold))
+                        .foregroundStyle(Color.hqLabel2)
+                }
+                .padding(.vertical, dp(10))
+                .contentShape(Rectangle())
+                .padding(.vertical, -dp(10))
+            } else {
+                HStack(spacing: dp(4)) {
+                    Text("Switch")
+                        .font(Font.hq(.caption, weight: .medium))
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: dp(9), weight: .semibold))   // a11y-font-ok: compact chevron
+                }
+                .foregroundStyle(Color.hqLabel2)
+                .padding(.horizontal, dp(8))
+                .frame(minHeight: HQFont.scaled(24))
+                .background(Capsule().fill(chipFill))
+                .contentShape(Rectangle())
             }
-            .foregroundStyle(Color.hqLabel2)
-            .padding(.horizontal, dp(8))
-            .frame(minHeight: HQFont.scaled(24))
-            .background(Capsule().fill(chipFill))
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Switch Project")
+        .accessibilityLabel(phone ? "\(name), Switch Project" : "Switch Project")
         .accessibilityIdentifier("sessions.projectPage.switch")
     }
 
@@ -315,6 +356,22 @@ struct ProjectPageHeader: View {
                          cap: 22, width: DeviceWord.isMac ? dp(28) : 44, height: DeviceWord.isMac ? dp(24) : 44) {
             Button(action: onSettings) { Label("Project Settings…", systemImage: "gearshape") }
                 .accessibilityIdentifier("sessions.projectPage.settings")
+            if phone && coding {
+                Menu("Filter by Stage") {
+                    ForEach(CodingPipelineBucket.allCases, id: \.self) { bucket in
+                        let count = pipelineCounts[bucket, default: 0]
+                        Button { onBucketPick(bucket) } label: {
+                            if selectedBucket == bucket {
+                                Label("\(bucket.label) (\(count))", systemImage: "checkmark")
+                            } else {
+                                Text("\(bucket.label) (\(count))")
+                            }
+                        }
+                        .disabled(count == 0 && selectedBucket != bucket)
+                        .accessibilityIdentifier("sessions.projectPage.pipeline.\(bucket.rawValue)")
+                    }
+                }
+            }
             Toggle(isOn: Binding(get: { coding }, set: onCodingChange)) {
                 Label("Coding Project", systemImage: "chevron.left.forwardslash.chevron.right")
             }

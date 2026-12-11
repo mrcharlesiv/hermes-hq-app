@@ -1,4 +1,5 @@
 #if targetEnvironment(macCatalyst)
+import AVFoundation
 import QuickLook
 import UIKit
 
@@ -13,6 +14,7 @@ import UIKit
     static let activityType = "com.hermeshq.file-window"
     private static let userInfoKey = "HQFileWindow"
     private static let pathKey = "path"
+    private static let startTimeKey = "startTime"
 
     /// The open file windows.
     static var scenes: [UIWindowScene] {
@@ -27,7 +29,7 @@ import UIKit
     /// be asked for (the caller then shows the file as before).
     /// [Mac UI check 2026-11-13] It no longer fails without a word: a file gone from the cache, or a window the Mac
     /// refuses, says so over the main window.
-    @discardableResult static func open(_ url: URL) -> Bool {
+    @discardableResult static func open(_ url: URL, startTime: CMTime? = nil) -> Bool {
         let path = url.standardizedFileURL.path
         guard FileManager.default.fileExists(atPath: path) else {
             AppLog.note("mac", "file window: the file isn't there")
@@ -36,7 +38,11 @@ import UIKit
         }
         let open = scenes.first { ($0.delegate as? FileSceneDelegate)?.url?.standardizedFileURL.path == path }
         let activity = NSUserActivity(activityType: activityType)
-        activity.userInfo = [pathKey: path]
+        var info: [String: Any] = [pathKey: path]
+        if let startTime, startTime.isNumeric, CMTimeGetSeconds(startTime) > 0 {
+            info[startTimeKey] = CMTimeGetSeconds(startTime)
+        }
+        activity.userInfo = info
         AppLog.note("mac", open == nil ? "file window: open" : "file window: to the front")
         let name = url.lastPathComponent
         UIApplication.shared.requestSceneSessionActivation(open?.session, userActivity: activity, options: nil) { error in
@@ -135,6 +141,14 @@ import UIKit
         guard activity?.activityType == activityType, let path = activity?.userInfo?[pathKey] as? String else { return nil }
         return URL(fileURLWithPath: path)
     }
+    fileprivate static func startTime(in options: UIScene.ConnectionOptions) -> CMTime? {
+        startTime(in: options.userActivities.first { $0.activityType == activityType })
+    }
+    fileprivate static func startTime(in activity: NSUserActivity?) -> CMTime? {
+        guard activity?.activityType == activityType, let seconds = activity?.userInfo?[startTimeKey] as? Double,
+              seconds.isFinite, seconds > 0 else { return nil }
+        return CMTime(seconds: seconds, preferredTimescale: 600)
+    }
 
     // MARK: The Mac's app for a file
 
@@ -174,9 +188,16 @@ import UIKit
 
     // MARK: What the window shows
 
-    /// The page for `url`: a spreadsheet this app can read in its own table (a header that stays put, sorting, search;
-    /// `SpreadsheetFile`), with the workbook's other sheets in a menu; any other file in Quick Look.
-    static func viewer(for url: URL, sheets known: [SpreadsheetFile.Sheet]? = nil, showing index: Int = 0) -> UIViewController {
+    /// The page for `url`: a playable video in `VideoPlayerController` (`AVPlayerViewController`), a spreadsheet this
+    /// app can read in its own table (`SpreadsheetFile`), or any other file in Quick Look.
+    static func viewer(for url: URL, sheets known: [SpreadsheetFile.Sheet]? = nil, showing index: Int = 0,
+                       startTime: CMTime? = nil) -> UIViewController {
+        if VideoPlayerController.handles(url) {
+            let viewer = VideoPlayerController(url: url, startTime: startTime)
+            viewer.navigationItem.largeTitleDisplayMode = .never
+            pageBar(viewer)
+            return viewer
+        }
         guard let sheets = known ?? SpreadsheetFile.read(url), sheets.indices.contains(index) else {
             let viewer = FileWindowController(url: url)
             viewer.navigationItem.largeTitleDisplayMode = .never
@@ -378,7 +399,7 @@ final class FileSceneDelegate: UIResponder, UIWindowSceneDelegate {
             return
         }
         self.url = url
-        show(MacFileWindow.viewer(for: url), title: url.lastPathComponent, in: windowScene)
+        show(MacFileWindow.viewer(for: url, startTime: MacFileWindow.startTime(in: connectionOptions)), title: url.lastPathComponent, in: windowScene)
         AppLog.note("mac", "file window: shown")
     }
 
@@ -467,11 +488,19 @@ final class FileSceneDelegate: UIResponder, UIWindowSceneDelegate {
             navigation.setViewControllers([page], animated: false)
             return
         }
-        guard let url = MacFileWindow.url(in: userActivity), url != self.url else { return }
+        let startTime = MacFileWindow.startTime(in: userActivity)
+        guard let url = MacFileWindow.url(in: userActivity) else { return }
+        if url == self.url {
+            if let video = navigation.topViewController as? VideoPlayerController {
+                video.seekAndPlay(to: startTime)
+            }
+            return
+        }
+        if let video = navigation.topViewController as? VideoPlayerController { video.stopPlayback() }
         if let old = self.url { MediaLoader.shared.purgeBigPreview(old) }
         self.url = url
         (scene as? UIWindowScene)?.title = url.lastPathComponent
-        let viewer = MacFileWindow.viewer(for: url)
+        let viewer = MacFileWindow.viewer(for: url, startTime: startTime)
         navigation.setViewControllers([viewer], animated: false)
     }
 

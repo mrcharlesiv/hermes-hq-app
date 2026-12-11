@@ -202,7 +202,8 @@ nonisolated final class ChatLayoutManager: NSLayoutManager, @unchecked Sendable 
             var corners: UIRectCorner = []
             if part.location == run.location { corners.formUnion([.topLeft, .bottomLeft]) }
             if NSMaxRange(part) == NSMaxRange(run) { corners.formUnion([.topRight, .bottomRight]) }
-            let radius = min(6, box.height / 2)
+            // [portal] The desktop's 3 px corner at its code's size (`PortalTranscript.chipRadius`), not a capsule's.
+            let radius = ThemeTable.portalDesktop ? PortalTranscript.chipRadius(codeSize: font.pointSize) : min(6, box.height / 2)
             UIBezierPath(roundedRect: box, byRoundingCorners: corners, cornerRadii: CGSize(width: radius, height: radius)).fill()
         }
     }
@@ -1056,6 +1057,10 @@ nonisolated enum TextLayout {
             if HQShape.plainReplies || ThemeTable.desktopLook || style.isAccessibilitySize { return replyWidth(width) }
             return min(floor(column * ChatMetrics.replyMaxFraction), ChatMetrics.replyMaxWidth)
         }
+        // [portal] On the Mac in Portal, the desktop's prompt: 60 % of the column, 380 pt at least (redesign.css:634).
+        if !style.isAccessibilitySize, ThemeTable.portalFillsColumn {
+            return (PortalTranscript.userMaxWidth(column: column * ChatMetrics.portalScreen) / ChatMetrics.portalScreen).rounded()
+        }
         return style.isAccessibilitySize ? column * 0.9 : min(column * ChatMetrics.userMaxFraction, ChatMetrics.userMaxWidth)
     }
 
@@ -1261,7 +1266,8 @@ nonisolated enum TextLayout {
                     fullWidth = true
                     y += h
                 } else {
-                    let indent: CGFloat = dp(12)
+                    // [portal] The desktop's 2 px rule and 12 px after it (`PortalTranscript.quoteLead`).
+                    let indent: CGFloat = ThemeTable.portalDesktop ? PortalTranscript.quoteLead(bodySize: style.body.pointSize) : dp(12)
                     let laid = pieces(s, width: blockMax - indent, keep: keep)
                     let w = laid.width + indent
                     placed.append(PlacedBlock(block: block, frame: CGRect(x: 0, y: y, width: w, height: laid.height),
@@ -1280,9 +1286,16 @@ nonisolated enum TextLayout {
                 // compact: it scrolls in that room and fades out short of the button (`updateEdgeFade`). It had moved
                 // to the labelled cards' layout (n20 revisit, 2026-10-31: the line met the button), under a strip that
                 // held only the button and read as a card missing its label (Mac polish #73).
-                let compact = label == nil && lines < 3
-                let strip = compact ? 0 : ChatMetrics.codeStrip
-                let trailing = compact ? ChatMetrics.codeCompactTrailing : ChatMetrics.codePadH
+                // [portal] The desktop's card is its code alone: "no border, no header, no language label"
+                // (code-card.tsx:5-10; shiki-highlighter.tsx:33-37). So no strip and no language in Portal, whatever
+                // the fence names; Copy stays, in the corner, and the code keeps clear of it at its trailing end as a
+                // compact card's does (the desktop's floats over the code).
+                let portal = ChatMetrics.portalBlocks
+                let compact = (portal || label == nil) && lines < 3
+                let strip = compact || portal ? 0 : ChatMetrics.codeStrip
+                // [portal] Copy's room only where it is always drawn over a short card (`codeKeepsCopyRoom`).
+                let copyRoom = portal ? PortalTranscript.codeKeepsCopyRoom(compact: compact) : compact
+                let trailing = copyRoom ? ChatMetrics.codeCompactTrailing : ChatMetrics.codePadH
                 let textWidth = blockMax - ChatMetrics.codePadH - trailing
                 let codeWidth: CGFloat? = ChatRenderOptions.codeBlocksWrap ? textWidth : nil
                 var laid = pieces(s, width: codeWidth, keep: keep)
@@ -1295,13 +1308,15 @@ nonisolated enum TextLayout {
                 var open: Bool?
                 let content = padV + laid.height + below
                 if compact {
-                    h = max(content, ChatMetrics.codeCompactMinHeight)
+                    // [portal] As tall as its lines and the desktop's padding (measured 10 + 18.2 + 10 for one line).
+                    h = portal ? content : max(content, ChatMetrics.codeCompactMinHeight)
                     area = h
                     // Centred in the room over the bar's lane.
                     let top = ((h - laid.height - (below - padV)) / 2).rounded()
                     for p in laid.pieces.indices { laid.pieces[p].frame.origin.y += top }
                 } else {
                     // The code area clamps at 120 pt; open, at 40 % of the screen, scrolling inside (spec 06 §2.6).
+                    // [portal] The desktop clamps at the same height (`ChatMetrics.codeClamp`).
                     if content > ChatMetrics.codeClamp + 1 {
                         let isOpen = b.openCode.contains(i)
                         open = isOpen
@@ -1323,10 +1338,23 @@ nonisolated enum TextLayout {
                 // still can't (spec 03 §9.5), on a card whose footer (the Expand pill, which opens the Table page:
                 // docs/spec/3x-transcript.md §3.4, L309) never scrolls, so no control sits over the cells (owner 2026-10-29: the Expand glyph on the header row
                 // "meshed together with the text"). Every table has it, so it never comes and goes.
-                let laid = measuredTables[i] ?? tableGrid(table, style: style, keep: keep, minWidth: ChatMetrics.tableStripMinWidth, fit: maxTable)
+                // [portal] As wide as the words (the desktop's `w-full` table; measured 660 in the 660 pt column).
+                let fill: CGFloat? = ChatMetrics.portalBlocks ? maxText : nil
+                // The grid measured ahead has no fill (the words' width was not settled yet), so Portal lays it again,
+                // unless it is already as wide as the words (`PortalTranscript.reusesMeasured`).
+                let measured = measuredTables[i].flatMap { PortalTranscript.reusesMeasured(width: $0.grid.size.width, fill: fill) ? $0 : nil }
+                let laid = measured
+                    ?? tableGrid(table, style: style, keep: keep, minWidth: ChatMetrics.tableStripMinWidth, fit: maxTable, fill: fill)
                 let size = laid.grid.size
-                let footer = ChatMetrics.tableFooter(style)
                 let w = min(maxTable, size.width)
+                // [portal] The desktop's table ends at its last row (markdown-table.tsx:157-160). The footer and its
+                // Expand stay only where the table does not show whole here: it runs on sideways past the card, or
+                // a column was narrowed and its cells wrap.
+                let whole = size.width <= w + 0.5 && !laid.pieces.contains { $0.wrap != nil }
+                // Its Expand then stands in the head's corner (`PortalTranscript.tableExpand`, `BlockView`).
+                let lastTrailing = table.columnCount > 0 && table.alignment(table.columnCount - 1) == .right
+                let corner = fill != nil && PortalTranscript.tableExpand(whole: whole, lastColumnTrailing: lastTrailing) == .corner
+                let footer = corner ? 0 : ChatMetrics.tableFooter(style)
                 if w > maxText { maxBubble = max(maxBubble, w + 2 * padH) }
                 placed.append(PlacedBlock(block: block, frame: CGRect(x: 0, y: y, width: w, height: size.height + footer),
                                           textFrame: CGRect(x: 0, y: 0, width: w, height: size.height),
@@ -1369,6 +1397,17 @@ nonisolated enum TextLayout {
                                     contentWidth: w, contentHeight: h, layoutWidth: nil, pieces: [], codeOpen: nil)
                 p.pageContext = b.mediaContext
                 p.pageFolded = folded
+                p.pageBuilding = b.streaming
+                placed.append(p)
+                contentWidth = max(contentWidth, w)
+                y += h + 4
+            case .videoCard:
+                let w = VideoCardView.width(maxText: maxText)
+                let h = VideoCardView.height(maxText: maxText, style: style)
+                y += 6
+                var p = PlacedBlock(block: block, frame: CGRect(x: 0, y: y, width: w, height: h), textFrame: .zero,
+                                    contentWidth: w, contentHeight: h, layoutWidth: nil, pieces: [], codeOpen: nil)
+                p.pageContext = b.mediaContext
                 p.pageBuilding = b.streaming
                 placed.append(p)
                 contentWidth = max(contentWidth, w)
@@ -1505,8 +1544,10 @@ nonisolated enum TextLayout {
     /// wrapping (owner 2026-12-07, option B: a wide table showed its first column alone, the others a swipe away).
     /// No column goes under its longest word (at most `tableWrapWordShare` of the room) or `tableWrapMinColumn`; a
     /// table that can't fit even so keeps those widths and scrolls sideways as before.
+    /// [portal] `fill`: a narrower table's columns spread to it (`PortalTranscript.spread`); nil leaves it as wide as
+    /// its cells.
     static func tableGrid(_ table: MarkdownTable, style: ChatStyle, keep: Bool, minWidth: CGFloat = 0,
-                          fit: CGFloat = .infinity) -> (pieces: [TextPiece], grid: TableGrid) {
+                          fit: CGFloat = .infinity, fill: CGFloat? = nil) -> (pieces: [TextPiece], grid: TableGrid) {
         let columns = table.columnCount
         let all = [table.header] + table.rows
         let padH = ChatMetrics.tableCellPadH, padV = ChatMetrics.tableCellPadV
@@ -1569,6 +1610,7 @@ nonisolated enum TextLayout {
             }
             heights.append((h > 0 ? h : emptyHeight) + 2 * padV)
         }
+        if let fill { widths = PortalTranscript.spread(widths, padding: 2 * padH, fill: fill) }
         let total = widths.reduce(0) { $0 + $1 + 2 * padH }
         if total < minWidth, !widths.isEmpty { widths[widths.count - 1] += minWidth - total }
         var xs: [CGFloat] = [0]
@@ -1749,7 +1791,7 @@ nonisolated enum TextLayout {
                                            attributes: [.font: style.body, .foregroundColor: ChatPalette.label])
             case .mermaid(let d):
                 piece = NSAttributedString(string: d.source, attributes: [.font: style.code, .foregroundColor: ChatPalette.codeText])
-            case .spacer, .media, .linkChip, .pageCard, .phoneProposal: piece = nil
+            case .spacer, .media, .linkChip, .pageCard, .videoCard, .phoneProposal: piece = nil
             }
             guard let piece, piece.length > 0 else { continue }
             if out.length > 0 { out.append(gap) }

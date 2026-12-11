@@ -322,3 +322,71 @@ enum ComposerStyle: String, CaseIterable, Identifiable {
 
     static var isCompact: Bool { chosen == .compact }
 }
+
+/// [swipe-left] What a swipe in from the right edge of a bot's chat opens on iPhone and iPad (Settings › Chat ›
+/// Swipe Left in a Bot's Chat; owner 2026-12-09). The tab on that edge opens the same thing with a tap.
+/// - `.chats` (default): the bot's chats slide over the chat (`PhoneBotChatsDrawer`).
+/// - `.sideQuestion`: Hermes's `/btw`, typed into the message bar with the keys up (OpenClaw: its Side Chat sheet).
+/// - `.threads`: this chat's threads slide over it, newest first; a tap opens one.
+/// - `.browser`: Watch Browser for this chat (`AppModel.openBrowser`).
+/// - `.off`: no swipe and no tab.
+enum ChatSwipeLeft: String, CaseIterable, Identifiable {
+    case chats, sideQuestion, threads, browser, off
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .chats: "Chats"
+        case .sideQuestion: "Side Question"
+        case .threads: "Threads"
+        case .browser: "Browser"
+        case .off: "Off"
+        }
+    }
+
+    /// Short description shown under each choice in Settings › Chat.
+    var subtitle: String {
+        switch self {
+        case .chats: "Other chats with this bot"
+        case .sideQuestion: "Ask a side question without interrupting"
+        case .threads: "This chat's threads"
+        case .browser: "Watch this chat's browser"
+        case .off: "Turn off the edge swipe and tab"
+        }
+    }
+
+    /// SF Symbol used for the Settings row's icon tile.
+    var symbol: String {
+        switch self {
+        case .chats: "bubble.left.and.text.bubble.right"
+        case .sideQuestion: "questionmark.bubble"
+        case .threads: "arrow.turn.down.right"
+        case .browser: "safari"
+        case .off: "minus.circle"
+        }
+    }
+
+    /// The edge tab's VoiceOver hint.
+    var hint: String {
+        switch self {
+        case .chats: "Shows this bot's other chats."
+        case .sideQuestion: "Asks a side question without interrupting this chat."
+        case .threads: "Shows this chat's threads."
+        case .browser: "Opens this chat's browser."
+        case .off: ""
+        }
+    }
+
+    static let key = "hqn.chatSwipeLeft"
+    static let didChange = Notification.Name("hqn.chatSwipeLeft.didChange")
+
+    static var chosen: ChatSwipeLeft {
+        get { UserDefaults.standard.string(forKey: key).flatMap(ChatSwipeLeft.init(rawValue:)) ?? .chats }
+        set {
+            guard newValue != chosen else { return }
+            UserDefaults.standard.set(newValue.rawValue, forKey: key)
+            AppLog.note("settings", "Swipe Left set to \(newValue.rawValue)")
+            NotificationCenter.default.post(name: didChange, object: nil)
+        }
+    }
+}

@@ -50,9 +50,10 @@ enum SettingsNavigator {
         switch id {
         case "theme", "chat-bubbles", "backgrounds", "tab-order", SettingsSearch.kanbanTabTarget, "app-icon": return .appearance
         case "notifications", "device-access", "sound-picker", "proactivity-beta": return .general
+        case let id where ProactivitySubpage.from(rootID: id) != nil: return .general   // [proactivity-080]
         case "tool-calls": return .chat
         case "attachment-limit": return .gateway
-        case "vault", "providers", "keys", "billing": return .accounts
+        case "vault", "shopping", "providers", "keys", "billing": return .accounts
         case "sessions", "auxiliary-models", "browser-use-cloud", "phone-calls", "tile-model", "backup-reset": return .gateway
         case "capabilities", "skills", "connectors", "tools", "plugins", ComposioRow.id: return .tools
         case "about", "diagnostics", "licenses", "about:whats-new", "about:perf-log", "about:detailed-log", "about:mark": return .about
@@ -89,6 +90,9 @@ enum SettingsNavigator {
         case "notifications": router.push(NotificationsSettingsController(app: services as? AppModel))
         case "device-access": router.push(DeviceAccessSettingsController())   // [macpass-settings2]
         case "proactivity-beta": router.push(ProactivityBetaPage.make(router: router))   // [proactivity-beta]
+        case let id where ProactivitySubpage.from(rootID: id) != nil:
+            // [proactivity-080] A search hit on one of its subpages: the page, which opens the subpage once loaded.
+            router.push(ProactivityBetaPage.make(router: router, open: ProactivitySubpage.from(rootID: id)))
         case "phone-calls":
             if let client = (services as? AppModel)?.client {
                 let phone = SettingsPageController(title: "Phone Calls (Beta)", PhoneSettingsView(accountID: client.account.id))
@@ -103,6 +107,7 @@ enum SettingsNavigator {
         case "providers": router.push("Providers", ProvidersPageView(router: router))
         case "keys": router.push("Keys", KeysPageView(router: router))
         case "vault": router.push(PasswordsPageController(router: router))   // [passwords-page] the page More › Passwords opens
+        case "shopping": router.push(ShoppingPaymentsPageController(router: router))   // [shopping-payments] Stripe Link + Shop Pay
         case ComposioRow.id:   // [composio-row] the page More › Composio opens; on the Mac it lives in Capabilities (Back goes there)
             if CapabilitiesHubView.showsComposio {
                 router.push([CapabilitiesHubController(services: services, settingsPage: true), ConnectAppsScreens.makeRoot(services: services)])

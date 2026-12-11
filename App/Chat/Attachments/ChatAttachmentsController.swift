@@ -36,6 +36,8 @@ private extension AttachmentPrepareError {
     private var draftObservation: AttachmentCenter.Observation?
     private var itemObservation: AttachmentCenter.Observation?
     private var draftIds: Set<String> = []
+    // Strong until the preparing tile takes the image: NSCache may immediately evict a 48 MP capture.
+    private var capturePreviews: [String: UIImage] = [:]
     private var syncingText = false
 
     /// Builds the controller for a chat whose session can send attachments (nil otherwise: no + button).
@@ -72,12 +74,16 @@ private extension AttachmentPrepareError {
         let parts = plusMenu.makeSheetParts(compact: compact)
         let modelCard = compact ? screen.menus?.composerModelCard() : nil
         let sheet = ComposerContextSheet(tiles: parts.tiles, rows: parts.rows, canAttach: canAttach,
-                                         compact: compact, modelCard: modelCard) { [weak self] provider in
+                                         compact: compact, modelCard: modelCard,
+                                         remaining: AttachmentStaging.maxPerMessage - count) { [weak self] providers in
             guard let self, self.canAttach else { return }
-            let movie = provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier)
-            self.importSources([.library(provider, movie: movie)])
+            let remaining = AttachmentStaging.maxPerMessage - self.count
+            self.importSources(providers.prefix(remaining).map { .library($0, movie: false) })
         }
         sheet.bridge.modelCardProvider = { [weak screen] in screen?.menus?.composerModelCard() }
+        sheet.bridge.onSetEffort = { [weak screen] level in
+            await screen?.menus?.setEffort(level)
+        }
         if compact {
             screen.menus?.warmUpModels { [weak sheet] in sheet?.bridge.refreshModelCard() }
         }
@@ -113,6 +119,14 @@ private extension AttachmentPrepareError {
         guard let composer else { return }
         pickers.presenter = screen
         pickers.onPicked = { [weak self] sources in self?.importSources(sources) }
+        pickers.onCaptureHandoff = { [weak self] image, camera in
+            guard let self, let screen = self.screen else { return }
+            CameraCaptureHandoff.run(image: image, camera: camera, host: screen.view, composer: screen.composer) { [weak self] in
+                guard let self, self.canAttach else { return nil }
+                let id = self.importOne(.camera(image))
+                return self.tray.tile(for: id)
+            }
+        }
         pickers.onError = { [weak self] reason in self?.showError(reason) }
         plusMenu.register(.pickers) { [weak self] in
             guard let self else { return [] }
@@ -278,9 +292,11 @@ private extension AttachmentPrepareError {
         let attachments = center.draft(scope).attachments
         draftIds = Set(attachments.map(\.id))
         tray.leadingInset = composer.fieldLeading > 0 ? composer.fieldLeading : 26
-        tray.update(attachments, staging: center.staging, animated: animated && screen?.view.window != nil)
-        composer.attachmentCount = attachments.count
-        composer.attachmentsPreparing = attachments.contains { $0.isPreparing }
+        tray.update(attachments, staging: center.staging,
+                    animated: animated && screen?.view.window != nil && !composer.attachmentHandoffInProgress,
+                    previews: capturePreviews)
+        capturePreviews = capturePreviews.filter { id, _ in attachments.contains { $0.id == id && $0.isPreparing } }
+        composer.setAttachmentState(count: attachments.count, preparing: attachments.contains { $0.isPreparing })
         composer.topAccessoryHeight = attachments.isEmpty ? 0 : AttachmentTrayView.height
     }
 
@@ -324,8 +340,10 @@ private extension AttachmentPrepareError {
         for source in accepted { importOne(source) }
     }
 
-    private func importOne(_ source: AttachmentPickerCoordinator.PickedSource) {
+    @discardableResult
+    private func importOne(_ source: AttachmentPickerCoordinator.PickedSource) -> String {
         let id = UUID().uuidString
+        if case .camera(let image) = source { capturePreviews[id] = image }
         let staging = center.staging
         let placeholder: DraftAttachment
         switch source {
@@ -378,6 +396,7 @@ private extension AttachmentPrepareError {
             }
         }
         center.add(placeholder, scope: scope, profile: profile, preparation: task)
+        return id
     }
 
     nonisolated private static func prepareDetached(_ source: AttachmentImporter.Source, id: String, staging: AttachmentStaging) async throws -> DraftAttachment {

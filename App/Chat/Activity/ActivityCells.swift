@@ -364,7 +364,7 @@ final class DelegateCardCell: ChatBaseCell {
             v.frame = r.frame
             CATransaction.begin(); CATransaction.setDisableActions(true)
             let inset = max(HQShape.pixel(traitCollection.displayScale), 1) / 2
-            v.border.path = UIBezierPath(roundedRect: v.bounds.insetBy(dx: inset, dy: inset), cornerRadius: HQShape.radius(18, .card)).cgPath
+            v.border.path = UIBezierPath(roundedRect: v.bounds.insetBy(dx: inset, dy: inset), cornerRadius: HQShape.radius(18, .toolCard)).cgPath
             v.paintCard()
             CATransaction.commit()
             let live = r.status.isLive
@@ -447,7 +447,7 @@ final class ImageCardCell: ChatBaseCell {
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
-        frameView.layer.cornerRadius = HQShape.radius(18, .card)
+        frameView.layer.cornerRadius = HQShape.radius(18, .toolCard)
         frameView.layer.cornerCurve = .continuous
         frameView.clipsToBounds = true
         frameView.backgroundColor = ChatPalette.fill4
@@ -1839,8 +1839,8 @@ final class TasksOfferCell: ChatBaseCell {
             } else {
                 config.cornerStyle = .capsule
             }
-            config.baseBackgroundColor = ChatPalette.tint
-            config.baseForegroundColor = ChatPalette.onTint
+            config.baseBackgroundColor = ChatPalette.tintFill
+            config.baseForegroundColor = ChatPalette.onTintFill
             config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: dp(12), bottom: 0, trailing: dp(12))
             config.titleLineBreakMode = .byTruncatingTail
             config.attributedTitle = AttributedString(main.title, attributes: AttributeContainer([
@@ -2216,8 +2216,8 @@ final class TaskCloseCell: ChatBaseCell {
         } else {
             config.cornerStyle = .capsule
         }
-        config.baseBackgroundColor = main ? ChatPalette.tint : ChatPalette.fill3
-        config.baseForegroundColor = main ? ChatPalette.onTint : ChatPalette.tintText
+        config.baseBackgroundColor = main ? ChatPalette.tintFill : ChatPalette.fill3
+        config.baseForegroundColor = main ? ChatPalette.onTintFill : ChatPalette.tintText
         config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: dp(12), bottom: 0, trailing: dp(12))
         config.titleLineBreakMode = .byTruncatingTail
         config.attributedTitle = AttributedString(title, attributes: AttributeContainer([

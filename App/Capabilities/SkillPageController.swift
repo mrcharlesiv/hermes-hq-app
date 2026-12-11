@@ -68,7 +68,7 @@ final class SkillPageModel {
             case .code(_, _, let text, _): out.append(text)
             case .table(let table): out.append(table.flat)
             case .mermaid(let diagram): out.append(NSAttributedString(string: diagram.source))
-            case .spacer, .linkChip, .pageCard, .phoneProposal: break
+            case .spacer, .linkChip, .pageCard, .videoCard, .phoneProposal: break
             case .media(let refs): out.append(NSAttributedString(string: refs.map(\.label).joined(separator: ", ")))   // [attachments]
             }
         }
@@ -117,8 +117,8 @@ struct SkillPageView: View {
                     }
                     .padding(.vertical, dp(12))
                 } else {
-                    HStack(spacing: dp(8)) { ProgressView(); Text("Loading skill…").foregroundStyle(Color.hqLabel2) }
-                        .padding(.vertical, dp(12))
+                    HQDelayedProgressView(label: "Loading skill…", labelFont: Font.hq(.body))
+                        .padding(.vertical, dp(HQSpace.s12))
                 }
             }
             if page.skill?.provenance == "hub" {

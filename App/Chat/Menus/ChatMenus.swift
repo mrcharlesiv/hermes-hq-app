@@ -198,10 +198,11 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         out += bySlot[.phone] ?? []   // [phone-calls] Phone Call, with a connected samplehost key
         // Always offer the bot's full chat list in a bot chat, regardless of whether the top strip is turned on.
         if let botChats = botChatsEntry() {
-            let chats = UIAction(title: botChats.item.title, subtitle: botChats.item.subtitle,
+            let chats = UIAction(title: botChats.item.title,
                                  image: UIImage(systemName: "bubble.left.and.bubble.right")) { _ in
                 botChats.open()
             }
+            if let detail = botChats.item.subtitle, !detail.isEmpty { chats.accessibilityHint = detail }
             chats.accessibilityIdentifier = "chat.more.bot-chats"
             out.append(chats)
         }
@@ -245,7 +246,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
     private func openClawRows() -> [UIMenuElement] {
         guard let live, live.client.account.isOpenClaw, !isTaskChat, !(session is ChatRoomSurface) else { return [] }
         var out: [UIMenuElement] = []
-        let side = UIAction(title: "Side Chat", subtitle: "Ask without interrupting (/btw)",
+        let side = UIAction(title: "Side Chat",
                             image: UIImage(systemName: "bubble.left.and.text.bubble.right")) { [weak live] _ in
             guard let live else { return }
             let key = live.readSessionId ?? live.storedSessionId ?? live.runtimeSessionId ?? ""
@@ -253,6 +254,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             NotificationCenter.default.post(name: .hqOpenClawOpenSideChat, object: nil,
                                             userInfo: ["sessionKey": key, "title": live.title])
         }
+        side.accessibilityHint = "Ask without interrupting (/btw)"
         side.accessibilityIdentifier = "chat.more.sideChat"
         out.append(side)
         if live.openClawParentId != nil, let screen, let app = host as? AppModel {
@@ -328,11 +330,12 @@ final class ChatMenus: NSObject, ModelSwitchUI {
     private func modelRow() -> UIAction? {
         guard !ComposerStyle.isCompact, let context, switcher != nil else { return nil }
         let node = ModelMenuModel.build(context.input())
-        let row = UIAction(title: node.title, subtitle: node.subtitle, image: UIImage(systemName: "cpu")) { [weak self] _ in
+        let row = UIAction(title: node.title, image: UIImage(systemName: "cpu")) { [weak self] _ in
             Haptics.play(.selection)
             // After the ⋯ has gone, so the bar grows into its two rows with nothing over it.
             DispatchQueue.main.async { self?.presentModelPanel() }
         }
+        if !node.subtitle.isEmpty { row.accessibilityHint = node.subtitle }
         row.accessibilityIdentifier = "chat.more.model"
         return row
     }
@@ -356,7 +359,8 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                                  fastOn: state.fastSupported && state.fastOn, yoloOn: state.yolo,
                                  contextSummary: contextSummary, weeklySummary: weeklySummary,
                                  headRaw: screen.session.head, profile: screen.session.profile, offline: state.offline,
-                                 favorites: ComposerModelCard.makeFavorites(from: state.favorites))
+                                 favorites: ComposerModelCard.makeFavorites(from: state.favorites),
+                                 efforts: state.efforts, effort: state.effort)
     }
 
     /// [compact-composer] Summary and opener for "Chats with <Bot>" in a bot's own chat on iPhone/iPad (available even
@@ -427,6 +431,17 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             screen?.composer.refreshModelChip()
             screen?.refreshModelChrome()
         }
+    }
+
+    /// [compact-composer] Sets this chat's thinking effort directly from the + sheet's Thinking slider.
+    func setEffort(_ level: String) async {
+        guard let switcher, let screen else { return }
+        #if DEBUG
+        Self.debugSampleEffort = level
+        #endif
+        _ = await switcher.setReasoning(level)
+        screen.composer.refreshModelChip()
+        screen.refreshModelChrome()
     }
 
     /// [compact-composer] Pushes the full Model controls sheet inside the + sheet's navigation container on iPhone.
@@ -832,14 +847,15 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         guard live != nil, let context else { return [] }
         let options = context.options
         let current = context.current()
-        func row(_ id: String, _ title: String, _ subtitle: String?, _ symbol: String, needsGateway: Bool,
+        func row(_ id: String, _ title: String, _ hint: String?, _ symbol: String, needsGateway: Bool,
                  _ open: @escaping (ChatMenus) -> Void) -> UIAction {
             let off = needsGateway && offline
-            let action = UIAction(title: title, subtitle: off ? "Offline" : subtitle, image: UIImage(systemName: symbol),
+            let action = UIAction(title: title, image: UIImage(systemName: symbol),
                                   attributes: off ? .disabled : []) { [weak self] _ in
                 Haptics.play(.selection)
                 if let self { open(self) }
             }
+            if let note = off ? "Offline" : hint { action.accessibilityHint = note }
             action.accessibilityIdentifier = "chat.more.\(id)"
             return action
         }
@@ -1041,41 +1057,31 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         guard let actions = session as? ChatSessionActions else { return }
         let current = session.title
         let unnamed = Self.isUnnamed(current)
-        let alert = UIAlertController(title: unnamed ? "Name Chat" : "Rename Chat", message: nil, preferredStyle: .alert)
-        var field: UITextField?
-        alert.addTextField { text in
-            text.text = prefill ?? (unnamed ? "" : current)
-            text.placeholder = unnamed ? "Chat Name" : "Untitled Chat"
-            text.autocapitalizationType = .sentences
-            text.autocorrectionType = .yes
-            text.clearButtonMode = .whileEditing
-            text.accessibilityIdentifier = "rename.field"
-            field = text
-        }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        let save = UIAlertAction(title: "Save", style: .default) { [weak self] _ in
-            let typed = field?.text ?? ""
+        let initial = prefill ?? (unnamed ? "" : current)
+        TextPrompt.present(
+            title: unnamed ? "Name Chat" : "Rename Chat",
+            text: initial,
+            placeholder: unnamed ? "Chat Name" : "Untitled Chat",
+            action: "Save",
+            allowBlank: !unnamed,
+            requireChange: false,
+            identifier: "rename.field",
+            selectText: !unnamed && prefill == nil,
+            autocapitalization: .sentences,
+            autocorrection: .yes,
+            isValid: { trimmed in trimmed != current && !(unnamed && Self.isUnnamed(trimmed)) },
+            from: MenusSheet.top(screen)
+        ) { [weak self] typed in
             self?.rename(actions, to: typed)
         }
-        func savable(_ typed: String) -> Bool {
-            let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed != current && !(unnamed && Self.isUnnamed(trimmed))
-        }
-        save.isEnabled = savable(prefill ?? (unnamed ? "" : current))
-        alert.addAction(save)
-        #if targetEnvironment(macCatalyst)
-        alert.preferredAction = save.isEnabled ? save : nil
-        #else
-        alert.preferredAction = save
-        #endif
-        field?.addAction(UIAction { [weak alert] _ in
-            let ok = savable(field?.text ?? "")
-            save.isEnabled = ok
-            #if targetEnvironment(macCatalyst)
-            alert?.preferredAction = ok ? save : nil
-            #endif
-        }, for: .editingChanged)
-        MenusSheet.top(screen)?.present(alert, animated: true)
+    }
+
+    /// Commits a name typed inline in the empty chat's intro (`ChatPlaceholderView`).
+    func renameChat(to typed: String) {
+        guard let actions = session as? ChatSessionActions else { return }
+        let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed != session.title, !Self.isUnnamed(trimmed) else { return }
+        rename(actions, to: typed)
     }
 
     private func rename(_ actions: ChatSessionActions, to typed: String) {
@@ -1201,7 +1207,9 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         ctx.running = session.isRunning
         ctx.offline = offline
         if you {
-            ctx.canEdit = actions?.canRewind(messageId) ?? false
+            // [cards] A card's answer has no Edit or Rewind to Here: rerun, it would answer the card again (a second Pay).
+            let cardAnswer = CardWire.isAnswer(ChatTranscript.messageText(message))
+            ctx.canEdit = !cardAnswer && (actions?.canRewind(messageId) ?? false)
             ctx.canRewind = ctx.canEdit
             ctx.undelivered = actions != nil && message.error != nil && !message.isPending
         } else {
@@ -1352,12 +1360,14 @@ final class ChatMenus: NSObject, ModelSwitchUI {
 
     /// What Copy, Share and Select Text take from a message: its Markdown; for your voice memo, the words said and
     /// anything typed with it, never the `MEDIA:` directive and the gateway's file path (M1's Copy, ChatRow.swift).
-    /// A reply's hidden thinking (`<think>…</think>` written into its words) is never copied or shared.
+    /// A reply's hidden thinking (`<think>…</think>` written into its words) is never copied or shared. [cards] Your
+    /// answer to a card is what its bubble says ("Pay $140.39"), never its wire text.
     static func copyText(_ message: ChatMessage) -> String {
         let markdown = ChatTranscript.messageText(message)
         if message.role == .assistant { return ReasoningTags.strip(markdown) }
-        guard message.role == .user, let memo = VoiceMemo.parse(markdown) else { return markdown }
-        return memo.copyText
+        guard message.role == .user else { return markdown }
+        if let memo = VoiceMemo.parse(markdown) { return memo.copyText }
+        return RosterPreview.cardBubbleWords(markdown) ?? markdown
     }
 
     func shareMessage(_ markdown: String, from source: UIView?) {

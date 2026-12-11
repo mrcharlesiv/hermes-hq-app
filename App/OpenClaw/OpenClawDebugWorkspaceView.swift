@@ -693,7 +693,7 @@ struct OpenClawDebugView: View {
                         .accessibilityLabel("Params (JSON)")
                 }
                 HStack(spacing: dp(10)) {
-                    Text("Call").font(Font.hq(.footnote).weight(.medium)).foregroundStyle(Color.hqLabel)
+                    Text("Call").font(Font.hq(.footnote, weight: .medium)).foregroundStyle(Color.hqLabel)
                         .accessibilityHidden(true)
                     Spacer(minLength: 0)
                     Button(model.running ? "Calling…" : "Call") {
@@ -705,7 +705,7 @@ struct OpenClawDebugView: View {
                 if !model.rpcOutput.isEmpty {
                     OCDivider()
                     HStack(spacing: dp(6)) {
-                        Text("Response").font(Font.hq(.footnote).weight(.medium)).foregroundStyle(Color.hqLabel)
+                        Text("Response").font(Font.hq(.footnote, weight: .medium)).foregroundStyle(Color.hqLabel)
                         OCHint("· secrets hidden")
                         Spacer(minLength: 0)
                         Button("Copy response") { UIPasteboard.general.string = model.rpcOutput }
@@ -986,7 +986,7 @@ private struct OpenClawDebugJSONBlock: View {
         VStack(alignment: .leading, spacing: dp(8)) {
             if let title {
                 HStack(spacing: dp(8)) {
-                    Text(title).font(Font.hq(.subheadline).weight(.semibold)).foregroundStyle(Color.hqLabel)
+                    Text(title).font(Font.hq(.subheadline, weight: .semibold)).foregroundStyle(Color.hqLabel)
                     Spacer(minLength: 0)
                     if !text.isEmpty {
                         Button { UIPasteboard.general.string = text } label: {
@@ -1124,7 +1124,7 @@ private struct OpenClawDebugLanesTable: View {
 
     private func head(_ text: String) -> some View {
         Text(OCLook.on ? text.uppercased() : text)
-            .font(Font.hq(.caption2).weight(.semibold))
+            .font(Font.hq(.caption2, weight: .semibold))
             .foregroundStyle(Color.hqLabel2)
             .lineLimit(1)
             .padding(.vertical, dp(8))
@@ -1275,7 +1275,7 @@ private struct OpenClawDebugLogsTab: View {
 
     private func filterCard(shown: Int) -> some View {
         OCCard(spacing: 10) {
-            Text("Filter").font(Font.hq(.subheadline).weight(.semibold)).foregroundStyle(Color.hqLabel)
+            Text("Filter").font(Font.hq(.subheadline, weight: .semibold)).foregroundStyle(Color.hqLabel)
             if !logs.logFile.isEmpty {
                 Text("File: \(logs.logFile)")
                     .font(Font.hqSystem(.caption, design: .monospaced))
@@ -1967,7 +1967,7 @@ private struct OpenClawLiveTerminalTab: View {
     private func stripButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(Font.hq(.footnote).weight(.semibold))
+                .font(Font.hq(.footnote, weight: .semibold))
                 .foregroundStyle(Color.hqLabel2)
                 .frame(minWidth: dp(DeviceWord.isMac ? 30 : 44), minHeight: dp(DeviceWord.isMac ? 30 : 44))
                 .contentShape(Rectangle())
@@ -2174,7 +2174,7 @@ private struct OpenClawLiveDesktopTab: View {
                 .disabled(model.busy)
                 .accessibilityLabel("Release desktop session")
         }
-        OCHint("The desktop is released when you leave this page or put Hermes HQ in the background.")
+        OCHint("The desktop is released when you leave this page or put HQ in the background.")
             .frame(maxWidth: .infinity, alignment: .center)
             .multilineTextAlignment(.center)
     }
@@ -2283,7 +2283,7 @@ private struct OpenClawLiveDesktopTab: View {
     @ViewBuilder private var picture: some View {
         if connected {
             OCEmpty("Desktop session open",
-                    message: "The gateway is holding this desktop for you. Hermes HQ does not draw the screen yet; the session's details are below.",
+                    message: "The gateway is holding this desktop for you. HQ does not draw the screen yet; the session's details are below.",
                     systemImage: "display")
                 .frame(maxWidth: .infinity, minHeight: wide ? dp(320) : nil)
                 .ocCardBack()

@@ -630,7 +630,7 @@ final class ModelPanelView: UIView {
         }
         if groups.count == 1 { return groups[0].rows.map { menuAction($0, maker: false) } }
         return groups.map { group in
-            UIMenu(title: group.title, subtitle: group.rows.count == 1 ? "1 model" : "\(group.rows.count) models",
+            UIMenu(title: ModelNames.shortProviderName(group.title),
                    children: group.rows.map { menuAction($0, maker: false) })
         }
     }
@@ -649,8 +649,8 @@ final class ModelPanelView: UIView {
 
     private func menuAction(_ row: ModelPanelState.Row, maker: Bool) -> UIAction {
         let action = UIAction(title: [row.name, row.tag].compactMap { $0 }.joined(separator: " "),
-                              subtitle: maker ? ModelNames.shortProviderName(row.provider) : nil,
                               state: row.current ? .on : .off) { [weak self] _ in self?.switchTo(row) }
+        if maker { action.accessibilityHint = ModelNames.shortProviderName(row.provider) }
         action.accessibilityIdentifier = "model.panel.pick.\(row.model.provider)::\(row.model.id)"
         return action
     }
@@ -1588,13 +1588,13 @@ final class ThinkingBar: UIControl {
     private func restyle() {
         let t = traitCollection
         track.strokeColor = ChatPalette.label.resolvedColor(with: t).withAlphaComponent(0.12).cgColor
-        lit.strokeColor = ChatPalette.tint.resolvedColor(with: t).cgColor
-        litStops.fillColor = ChatPalette.onTint.resolvedColor(with: t).withAlphaComponent(0.92).cgColor
+        lit.strokeColor = ChatPalette.tintFill.resolvedColor(with: t).cgColor
+        litStops.fillColor = ChatPalette.onTintFill.resolvedColor(with: t).withAlphaComponent(0.92).cgColor
         darkStops.fillColor = ChatPalette.label.resolvedColor(with: t).withAlphaComponent(0.32).cgColor
-        knob.backgroundColor = ChatPalette.tint
-        knob.layer.borderColor = ChatPalette.onTint.resolvedColor(with: t).cgColor
+        knob.backgroundColor = ChatPalette.tintFill
+        knob.layer.borderColor = ChatPalette.onTintFill.resolvedColor(with: t).cgColor
         knob.layer.shadowColor = ChatPalette.tint.resolvedColor(with: t).cgColor
-        comets.ink = ChatPalette.onTint.resolvedColor(with: t)
+        comets.ink = ChatPalette.onTintFill.resolvedColor(with: t)
         titleLabel.font = ModelPanelView.font(.subheadline, .semibold)
         titleLabel.textColor = ChatPalette.label
         relabel(animated: false, force: true)
@@ -3019,11 +3019,11 @@ final class PanelGroup: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         var y: CGFloat = 0
-        let hair = HQShape.pixel(traitCollection.displayScale)
         for (i, row) in rows.enumerated() {
             let h = row.sizeThatFits(bounds.size).height
             row.frame = CGRect(x: 0, y: y, width: bounds.width, height: h)
-            if i > 0 { lines[i - 1].frame = CGRect(x: 14 + 26 + 12, y: y - hair / 2, width: bounds.width - 52, height: hair) }
+            // [mac-polish-1209] One whole screen pixel on the Mac (was half a pixel off, two soft rows at 1x).
+            if i > 0 { lines[i - 1].frame = HQShape.rule(x: 14 + 26 + 12, y: y, width: bounds.width - 52, scale: traitCollection.displayScale, in: self) }
             y += h
         }
     }

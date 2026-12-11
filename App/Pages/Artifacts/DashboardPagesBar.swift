@@ -74,7 +74,7 @@ struct DashboardPagesBand: View {
             } face: {
                 if let symbol = page.symbol, !symbol.isEmpty {
                     Image(systemName: UIImage(systemName: symbol) != nil ? symbol : "rectangle.3.group")
-                        .font(Font.hq(Theme.isDesktop ? .caption : .footnote).weight(.semibold))
+                        .font(Font.hq(Theme.isDesktop ? .caption : .footnote, weight: .semibold))
                         .foregroundStyle(picked && !quiet ? Theme.pickedPillInk : Color.hqLabel2)
                 }
             }
@@ -140,7 +140,7 @@ struct DashboardPagesBand: View {
     /// ＋'s and ⋯'s mark, in the secondary label colour (Tasks' New List).
     static func mark(_ symbol: String) -> some View {
         Image(systemName: symbol)
-            .font(Font.hq(Theme.isDesktop ? .caption : .footnote).weight(.semibold))
+            .font(Font.hq(Theme.isDesktop ? .caption : .footnote, weight: .semibold))
             .foregroundStyle(Color.hqLabel2)
             .padding(.trailing, -dp(8))
     }
@@ -235,7 +235,7 @@ private struct MorePill: View {
         let height = SessionPill<EmptyView>.height
         HStack(spacing: dp(6)) {
             DashboardPagesBand.mark("ellipsis")
-            Text("").font(Font.hq(Theme.isDesktop ? .footnote : .subheadline).weight(.medium))
+            Text("").font(Font.hq(Theme.isDesktop ? .footnote : .subheadline, weight: .medium))
         }
         .padding(.leading, dp(10))
         .padding(.trailing, dp(12))
@@ -290,8 +290,8 @@ final class DashboardPagesHeader: NSObject, UIDropInteractionDelegate {
         host.view.addInteraction(UIDropInteraction(delegate: self))
         let height = host.view.heightAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
-            host.view.leadingAnchor.constraint(equalTo: controller.view.leadingAnchor),
-            host.view.trailingAnchor.constraint(equalTo: controller.view.trailingAnchor),
+            host.view.leadingAnchor.constraint(equalTo: controller.view.safeAreaLayoutGuide.leadingAnchor),
+            host.view.trailingAnchor.constraint(equalTo: controller.view.safeAreaLayoutGuide.trailingAnchor),
             host.view.bottomAnchor.constraint(equalTo: controller.view.safeAreaLayoutGuide.topAnchor),
             height,
         ])
@@ -358,7 +358,8 @@ final class DashboardPagesHeader: NSObject, UIDropInteractionDelegate {
     func layout() {
         guard let host, let height, let controller, controller.view.bounds.width > 0 else { return }
         let view = controller.view!
-        let fitted = model.pages.isEmpty ? 0 : host.sizeThatFits(in: CGSize(width: view.bounds.width, height: .greatestFiniteMagnitude)).height
+        let safeWidth = max(1, view.bounds.width - view.safeAreaInsets.left - view.safeAreaInsets.right)
+        let fitted = model.pages.isEmpty ? 0 : host.sizeThatFits(in: CGSize(width: safeWidth, height: .greatestFiniteMagnitude)).height
         // To the pixel, not the point: a band a fraction taller than its content left a line of the list above it.
         let scale = max(view.window?.screen.scale ?? controller.traitCollection.displayScale, 1)
         let target = fitted.isFinite ? max(0, (fitted * scale).rounded(.up) / scale) : 0

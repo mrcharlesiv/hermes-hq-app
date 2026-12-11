@@ -794,7 +794,7 @@ struct OpenClawChannelTile: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: OCLook.radius(.small), style: .continuous)
         Text(code)
-            .font(plus ? Font.hq(.body).weight(.medium) : Font.hqSystem(.caption2, design: .monospaced, weight: .bold))
+            .font(plus ? Font.hq(.body, weight: .medium) : Font.hqSystem(.caption2, design: .monospaced, weight: .bold))
             .foregroundStyle(plus ? Color.hqLabel2 : Color.white)
             .frame(width: dp(size), height: dp(size))
             .background(fill, in: shape)
@@ -812,7 +812,7 @@ private struct OpenClawChannelsRoundIconStyle: ButtonStyle {
         let side = dp(DeviceWord.isMac ? 26 : 30)
         let reach = dp(DeviceWord.isMac ? 28 : 44)
         configuration.label
-            .font(Font.hq(.footnote).weight(.semibold))
+            .font(Font.hq(.footnote, weight: .semibold))
             .foregroundStyle(OCLook.on ? Color.hqLabel : OCColor.accentText)
             .frame(width: side, height: side)
             .background(OCColor.inset, in: Circle())
@@ -916,7 +916,7 @@ private extension View {
 private struct OpenClawChannelChevron: View {
     var body: some View {
         Image(systemName: "chevron.right")
-            .font(Font.hq(.footnote).weight(.semibold))
+            .font(Font.hq(.footnote, weight: .semibold))
             .foregroundStyle(Color.hqLabel3)
             .accessibilityHidden(true)
     }
@@ -1025,7 +1025,7 @@ struct OpenClawChannelsView: View {
         HStack(alignment: .top, spacing: dp(12)) {
             VStack(alignment: .leading, spacing: dp(4)) {
                 Text("Channels")
-                    .font(Font.hq(DeviceWord.isMac ? .title3 : .title2).weight(.semibold))
+                    .font(Font.hq(DeviceWord.isMac ? .title3 : .title2, weight: .semibold))
                     .foregroundStyle(Color.hqLabel)
                     .accessibilityAddTraits(.isHeader)
                 Text(headLine)
@@ -1075,7 +1075,7 @@ struct OpenClawChannelsView: View {
             OCNotice(pendingLine, tone: .accent, systemImage: "exclamationmark.triangle") {
                 Button("Review requests") { model.reviewPairing() }
                     .buttonStyle(.plain)
-                    .font(Font.hq(.footnote).weight(.semibold))
+                    .font(Font.hq(.footnote, weight: .semibold))
                     .foregroundStyle(OCColor.accentText)
             }
             .accessibilityIdentifier("openclaw.channels.pendingBanner")
@@ -1419,7 +1419,7 @@ struct OpenClawChannelsView: View {
             Text(text).lineLimit(1)
             Spacer(minLength: dp(4))
             Image(systemName: "chevron.down")
-                .font(Font.hq(.caption2).weight(.semibold))
+                .font(Font.hq(.caption2, weight: .semibold))
                 .foregroundStyle(Color.hqLabel3)
                 .accessibilityHidden(true)
         }
@@ -1483,7 +1483,7 @@ struct OpenClawChannelsView: View {
             HStack(spacing: dp(4)) {
                 Text("Sender details")
                 Image(systemName: "chevron.right")
-                    .font(Font.hq(.caption2).weight(.semibold))
+                    .font(Font.hq(.caption2, weight: .semibold))
                     .rotationEffect(.degrees(open ? 90 : 0))
                     .accessibilityHidden(true)
             }
@@ -1585,23 +1585,34 @@ private struct OpenClawPairingApproveSheet: View {
                     OCRow("Channel", value: request.channelLabel, monoValue: true)
                     OCRow("Account", value: request.accountLabel ?? request.accountId, monoValue: true)
                 }
-                OCRows {
-                    if request.notifySupported {
-                        OCToggleRow("Notify the requester after approval", isOn: $model.approveNotify)
-                    } else {
-                        OCRow("Notify the requester after approval",
-                              subtitle: "This channel does not support approval notifications.")
-                            .opacity(0.56)
-                    }
-                    if !model.commandOwnerConfigured {
-                        if model.isAdmin {
-                            OCToggleRow("Also make this sender the first command owner",
-                                        subtitle: "Command owners can run privileged commands and approve dangerous actions. This option is only available while no owner is configured.",
-                                        isOn: $model.approveBootstrapOwner)
+                let ownerHelp = model.isAdmin
+                    ? "Command owners can run privileged commands and approve dangerous actions. This option is only available while no owner is configured."
+                    : "No command owner is configured. This connection needs operator.admin to assign the first owner."
+                let notifyHelp = "This channel does not support approval notifications."
+                OCSection(hint: [
+                    request.notifySupported ? nil : notifyHelp,
+                    !model.commandOwnerConfigured ? ownerHelp : nil,
+                ].compactMap { $0 }.joined(separator: " ").nilIfEmpty) {
+                    OCRows {
+                        if request.notifySupported {
+                            OCToggleRow("Notify the requester after approval", isOn: $model.approveNotify)
                         } else {
-                            OCRow("Also make this sender the first command owner",
-                                  subtitle: "No command owner is configured. This connection needs operator.admin to assign the first owner.")
+                            OCRow("Notify the requester after approval", value: "Unavailable")
                                 .opacity(0.56)
+                                .accessibilityHint(notifyHelp)
+                                .help(notifyHelp)
+                        }
+                        if !model.commandOwnerConfigured {
+                            if model.isAdmin {
+                                OCToggleRow("Also make this sender the first command owner", isOn: $model.approveBootstrapOwner)
+                                    .accessibilityHint(ownerHelp)
+                                    .help(ownerHelp)
+                            } else {
+                                OCRow("Also make this sender the first command owner", value: "Admin only")
+                                    .opacity(0.56)
+                                    .accessibilityHint(ownerHelp)
+                                    .help(ownerHelp)
+                            }
                         }
                     }
                 }
@@ -1636,7 +1647,7 @@ private struct OpenClawWhatsAppQRSheet: View {
                     OpenClawChannelTile(id: "whatsapp", label: "WhatsApp", size: 40)
                     VStack(alignment: .leading, spacing: dp(2)) {
                         Text("Set up WhatsApp")
-                            .font(Font.hq(.title3).weight(.semibold))
+                            .font(Font.hq(.title3, weight: .semibold))
                             .foregroundStyle(Color.hqLabel)
                             .accessibilityAddTraits(.isHeader)
                         Text("Guided channel setup")
@@ -1698,7 +1709,7 @@ private struct OpenClawWhatsAppQRSheet: View {
     private var words: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
             Text("Link WhatsApp by scanning the QR code")
-                .font(Font.hq(.subheadline).weight(.semibold))
+                .font(Font.hq(.subheadline, weight: .semibold))
                 .foregroundStyle(Color.hqLabel)
                 .fixedSize(horizontal: false, vertical: true)
             Text("On your phone, open WhatsApp → Settings → Linked devices → Link a device, then scan this code.")

@@ -38,11 +38,15 @@ import UIKit
 ///   row near the top (shop-a1|shop the one product, shop-a2|shop the pair, shop-a5|order the order card),
 ///   `-HQDemoShoppingShowTop <points>` puts its top there instead of 110 pt down (negative: above the screen),
 ///   `-HQDemoShoppingExpand` opens the twelve's "7 more"
+///   `-HQDemoLinkApprove` gives the order an approve_url (Approve in Link)
+/// - `-HQDemoDeck` [proactive-deck] a reply that holds the "Tasks I could help with:" deck; `-HQDemoDeckPeek <points>` holds
+///   its top card slid that far (`L130`: left) to show the swipe lane
 /// - `-HQDemoAskCard` [asks] a reply that ends with an ask-to-act card; `-HQDemoAskState waiting|answered|other|sent`
 ///   adds your answer after it; `-HQDemoAskOther` taps its "Something else…" (`-HQDemoAskOtherText <words>` types them);
 ///   `-HQDemoAskPick <n>` picks choice n (1-based), showing its ready reply
 /// - `-HQDemoLinks` [mac-audit] short plain replies and two bare links (one page without a title)
 /// - `-HQDemoProse` [type] multi-paragraph replies, a heading and a list: the typography pass's reading test
+/// - `-HQDemoRichReply` [portal] one reply with bold, italic, inline code, a list, a shell block, a table and a quote
 /// - `-HQDemoThreads [later]` [threads] a bot's chat with threads (Threads/ThreadsDemo.swift lists its flags);
 ///   `-HQDemoDraft <text>` leaves words typed once `-HQDemoSend`'s message is out
 /// - `-HQDemoVoiceRecord` [voice record] a chat that ends with a live voice chat's line (`-HQDemoVoiceRecordOpen` opens it)

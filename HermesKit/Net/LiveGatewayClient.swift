@@ -395,10 +395,12 @@ nonisolated final class LiveGatewayClient: GatewayClient, GatewayTransfers, Gate
 
     var declinesNotShown: Bool { connection.declinesNotShown.value }
 
-    // MARK: Client activity [v0.23.4]
+    // MARK: Client activity [v0.23.4] & capabilities [v1.0.2]
 
     var supportsClientActivity: Bool { connection.supportsClientActivity.value }
+    var supportsClientActivityConnection: Bool { connection.supportsClientActivityConnection.value }
     var supportsProjectSessionsPaging: Bool { connection.supportsProjectSessionsPaging.value }
+    var profileSkins: ProfileSkinRegistry { connection.profileSkins.value }
 
     func setVisibleActivitySession(_ sessionId: String?, token: UUID) {
         guard !closed.value else { return }
@@ -412,6 +414,7 @@ nonisolated final class LiveGatewayClient: GatewayClient, GatewayTransfers, Gate
 
     func reportClientActivity(_ report: ClientActivityReport) async {
         guard !closed.value, supportsClientActivity else { return }
+        if report.requiresConnectionPresence, !supportsClientActivityConnection { return }
         _ = try? await call("client.activity", report.json, timeout: .seconds(5))
     }
 

@@ -226,7 +226,6 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         }
         view.backgroundColor = HQPalette.panePage
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: makeLayout())
-        collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.backgroundColor = HQPalette.panePage
         collectionView.delegate = self
         collectionView.alwaysBounceVertical = true
@@ -522,7 +521,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             AppLog.trace("pages", "tile resize began")
         case .changed:
             guard let current = resizing else { return }
-            let width = collectionView.bounds.width - ScrollBarLane.listTrailing - 2 * Self.gridInset
+            let width = usableCollectionWidth - ScrollBarLane.listTrailing - 2 * Self.gridInset
             let spacing = Self.tileGridSpacing
             let metrics = Self.gridMetrics(width: width, spacing: spacing, scale: Self.tileScale)
             let rowHeight = metrics.cell + (ArtifactPins.showsNames ? PinTileView.nameHeight : 0)
@@ -592,7 +591,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                         layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .estimated(36)),
                         elementKind: UICollectionView.elementKindSectionHeader, alignment: .top)
                     s.boundarySupplementaryItems = [header]
-                    s.supplementaryContentInsetsReference = .none   // the header spans the width, as the day headers do
+                    s.supplementaryContentInsetsReference = .safeArea   // spans the safe-area width without section insets, clear of Duo's side column
                     // [soft-cards] "Images" and its pictures on a card, with Show All Images as its foot.
                     // The pictures bring 4 pt under them, a row's words about 14: as much under them as over "Images" (17 pt).
                     let foot = self.dataSource?.sectionIdentifier(for: index + 1) == .showAllImages
@@ -809,7 +808,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             section.boundarySupplementaryItems = tilesInBar ? [] : [NSCollectionLayoutBoundarySupplementaryItem(
                 layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .estimated(36)),
                 elementKind: UICollectionView.elementKindSectionHeader, alignment: .top)]
-            section.supplementaryContentInsetsReference = .none
+            section.supplementaryContentInsetsReference = .safeArea
             return section
         }
         let cardWidth: CGFloat = wide ? 300 : min(260, width * 0.68)
@@ -826,7 +825,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .estimated(36)),
             elementKind: UICollectionView.elementKindSectionHeader, alignment: .top)
         section.boundarySupplementaryItems = [header]
-        section.supplementaryContentInsetsReference = .none
+        section.supplementaryContentInsetsReference = .safeArea
         return section
     }
 
@@ -862,7 +861,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         section.boundarySupplementaryItems = tilesInBar ? [] : [NSCollectionLayoutBoundarySupplementaryItem(
             layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .estimated(36)),
             elementKind: UICollectionView.elementKindSectionHeader, alignment: .top)]
-        section.supplementaryContentInsetsReference = .none
+        section.supplementaryContentInsetsReference = .safeArea
         return section
     }
 
@@ -909,9 +908,15 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         return max(scale, min(((1.6 * max(1, scale)) * 20).rounded(.down) / 20, (cell / design * 20).rounded(.down) / 20))
     }
 
+    /// [duo] The collection's width inside horizontal safe areas (clear of the Duo's 84 pt vertical status/bar column).
+    private var usableCollectionWidth: CGFloat {
+        let fallback = max(1, view.bounds.width - view.safeAreaInsets.left - view.safeAreaInsets.right)
+        return collectionView.bounds.width > 0 ? collectionView.bounds.width : fallback
+    }
+
     /// [mac-tiles] The zoom of the Grid's tiles now, for the live pages in them (`LiveTileBox`).
     var gridTileZoom: CGFloat {
-        let width = (collectionView.bounds.width > 0 ? collectionView.bounds.width : view.bounds.width) - ScrollBarLane.listTrailing
+        let width = usableCollectionWidth - ScrollBarLane.listTrailing
         let metrics = Self.gridMetrics(width: width - 2 * Self.gridInset, spacing: Self.tileGridSpacing, scale: Self.tileScale)
         return Self.tileZoom(cell: metrics.cell, scale: Self.tileScale)
     }
@@ -919,7 +924,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     /// [dashboard] The shape of a pin's picture where it shows (its page is drawn in that shape): its Grid tile, a card's
     /// picture, a list row's square.
     func pinPictureShape(_ pin: ArtifactPin) -> PageSnapshots.Shape {
-        let width = (collectionView.bounds.width > 0 ? collectionView.bounds.width : view.bounds.width) - ScrollBarLane.listTrailing
+        let width = usableCollectionWidth - ScrollBarLane.listTrailing
         switch ArtifactPins.view {
         case .grid:
             let spacing = Self.tileGridSpacing
@@ -1105,7 +1110,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                 // (the Desktop Look's tracked capitals), and no line (`itemSeparatorHandler`).
                 content.textProperties.font = MacType.sectionHeader
                 if Theme.isDesktop {
-                    content.attributedText = NSAttributedString(string: (content.text ?? "").uppercased(), attributes: DesktopLayout.labelAttributes())
+                    content.attributedText = NSAttributedString(string: DesktopLayout.labelText(content.text ?? ""), attributes: DesktopLayout.labelAttributes())
                 } else {
                     // [Mac AAA 2026-11-16] Drawn as every other folding head is (Sessions' "Recent ⌄", "Projects ⌄"):
                     // the name on the headings' edge, its caret after it, the count after that while folded. It read
@@ -1206,7 +1211,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             if let section = self.dataSource.sectionIdentifier(for: path.section), let head = self.countedHead(section) {
                 content.attributedText = head
             } else if Theme.isDesktop, !count {
-                content.attributedText = NSAttributedString(string: (content.text ?? "").uppercased(), attributes: DesktopLayout.labelAttributes())
+                content.attributedText = NSAttributedString(string: DesktopLayout.labelText(content.text ?? ""), attributes: DesktopLayout.labelAttributes())
             }
             header.contentConfiguration = content.hqMacSectionHeader()   // [mac] Stress test 2026-10-28 #52
             // [pins] Beside "Pinned": View As Cards | List, and Open Pinned.
@@ -1351,6 +1356,8 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     #endif
 
     private func configurePin(_ cell: UICollectionViewCell, _ kept: ArtifactPin) {
+        cell.clipsToBounds = false
+        cell.contentView.clipsToBounds = false
         let pin = pins.shown(kept)   // Mac polish #45: its name as every list shows it
         let traits = traitCollection
         let grid = ArtifactPins.view == .grid
@@ -1802,12 +1809,13 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                           before: ((@escaping () -> Void) -> Void)? = nil) -> UIAction {
         // [tiles] Its bot is changing it now: the menu shows that, and opens the chat (a second change would race the first).
         if let maker = TileMaker.working(on: pin.id, accountId: store.account.id), maker.isChange {
-            let open = UIAction(title: "Changing…", subtitle: "\(maker.bot.name) is working on it. Open Chat",
+            let open = UIAction(title: "Changing…",
                                 image: UIImage(systemName: "wand.and.sparkles")) { [weak self, weak maker] _ in
                 guard let self, let maker else { return }
                 let show: () -> Void = { [weak self, weak maker] in if let maker { self?.openTileChat(maker.chat) } }
                 if let before { before(show) } else { show() }
             }
+            open.accessibilityHint = "\(maker.bot.name) is working on it. Open Chat"
             open.accessibilityIdentifier = "tile.change.working"
             return open
         }
@@ -1858,7 +1866,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     func versionsAction(_ pin: ArtifactPin, presenter: (() -> UIViewController?)? = nil,
                         before: ((@escaping () -> Void) -> Void)? = nil) -> UIAction {
         let shown = pins.pins.first { $0.id == pin.id }?.version
-        let action = UIAction(title: "Versions", subtitle: shown.map { "Version \($0)" }, image: UIImage(systemName: "square.stack.3d.up")) {
+        let action = UIAction(title: "Versions", image: UIImage(systemName: "square.stack.3d.up")) {
             [weak self] _ in
             let show: () -> Void = { [weak self] in
                 guard let self else { return }
@@ -1866,6 +1874,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             }
             if let before { before(show) } else { show() }
         }
+        if let shown { action.accessibilityValue = "Version \(shown)" }
         action.accessibilityIdentifier = "tile.versions"
         if pin.gatewayPath == nil { action.attributes = .disabled }
         return action
@@ -2506,8 +2515,30 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     /// [mac-tiles] The zoom the Grid's tiles were last drawn at: a resize that moves it draws them again.
     private var drawnTileZoom: CGFloat = 0
 
+    /// [duo] Keeps the collection inside the side safe area (clear of the Duo's 84 pt vertical status/bar column);
+    /// zero on every other iPhone, iPad and Mac.
+    private func layoutCollectionView() {
+        guard let collectionView else { return }
+        let safe = view.safeAreaInsets
+        let host = collectionView.superview ?? view!
+        let target = view.convert(view.bounds.inset(by: UIEdgeInsets(top: 0, left: safe.left, bottom: 0, right: safe.right)), to: host)
+        guard target.width > 0, target.height > 0 else { return }
+        let widthChanged = abs(collectionView.frame.width - target.width) > 0.5
+        if collectionView.frame != target {
+            collectionView.frame = target
+            if widthChanged { collectionView.collectionViewLayout.invalidateLayout() }
+        }
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        layoutCollectionView()
+        if pinnedOnly { pagesHeader.layout() }
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        layoutCollectionView()
         if pinnedOnly { pagesHeader.layout() }
         if barFilterHost, dataSource != nil { placeBarFilter() }
         // [mac-tiles] The window (or the list beside a chat) changed width: the tiles' pages follow their new cell. The
@@ -2556,7 +2587,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         }
         guard count > 0 else { return nil }
         if Theme.isDesktop {
-            return NSAttributedString(string: "\(name) · \(count)".uppercased(), attributes: DesktopLayout.labelAttributes())
+            return NSAttributedString(string: DesktopLayout.labelText("\(name) · \(count)"), attributes: DesktopLayout.labelAttributes())
         }
         let head = NSMutableAttributedString(string: name, attributes: [.font: MacType.sectionHeader, .foregroundColor: HQPalette.label2])
         head.append(NSAttributedString(string: " \(count)", attributes: [.font: HQFont.preferred(.subheadline),
@@ -3198,7 +3229,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             }
             // [tiles] The sheet opens in the page's own colour, read off the tile's picture: no black sheet with white bar
             // words before a white page draws (Mac pass 2026-11-14).
-            tile.backdrop = pinPictures.shown(pin).flatMap(PinPictures.edgeColor)
+            tile.backdrop = pinPictures.shown(pin, traits: traitCollection).flatMap(PinPictures.edgeColor)
             // [tiles] At once, from the copy the Tiles page drew; read again behind it (HTMLPageSheet.openTile).
             HTMLPageSheet.openTile(path: path, name: pin.label, context: context, tile: tile, from: self)
             return
@@ -3311,6 +3342,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                     }
                 }
                 if markdown { ArtifactLinkedNotes.wire(viewer, record: record, client: client, account: account) }   // [morepages]
+                self.wireAsk(viewer, for: record)
                 self.showBeside(viewer, for: record)
                 return
             }
@@ -3328,10 +3360,27 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                 }
                 viewer.htmlPreview = preview
                 viewer.shareItem = { url }
+                self.wireAsk(viewer, for: record)
                 self.showBeside(viewer, for: record)
                 return
             }
             QuickLookPresenter.present(url: url, from: self)
+        }
+    }
+
+    /// [artifact-ask] Wires the inline Ask bar on an opened text/markdown/HTML artifact to its originating chat.
+    private func wireAsk(_ viewer: ArtifactTextViewController, for record: ArtifactRecord) {
+        guard let services, !services.readOnlyGateway, !record.sessionId.isEmpty else { return }
+        let profile = record.profile ?? "default"
+        let botName = PagesNames.botName(profile, bots: services.bots)
+        viewer.askBotName = botName
+        viewer.askFilePath = record.value
+        viewer.askHandler = { [weak services] text, display in
+            guard let services else { return }
+            let session = SessionSummary(id: record.sessionId, profile: profile, title: record.sessionTitle, preview: nil,
+                                         lastActive: nil, source: nil, unread: false, isRunning: false)
+            let chat = services.chat(for: session)
+            if let live = chat as? LiveChatSession { live.send(text, display: display) } else { chat.send(text) }
         }
     }
 

@@ -58,7 +58,8 @@ final class RootSplitController: UIViewController {
     /// [mac] Rounded, clipped card holding the list, detail, and inspector panes.
     /// [refine 2026-12-08] Its drop shadow and the host view that carried it are gone: the shadow spilled above the
     /// card's top edge and fell away under the tab row, a dark fringe outside the rim. The card reads by its own
-    /// tone and one hairline (`MacGlassShell.canvasBorderColor`).
+    /// tone and one hairline (`MacGlassShell.canvasBorderColor`), inside the window's see-through lip
+    /// (`MacGlassShell.canvasInset`; owner after 1630: keep the lip).
     let macCanvas = UIView()
     /// [mac-settings-in-window] In-window Settings mode: swaps the sidebar to the Settings nav and `macCanvas` to
     /// the Settings detail stack, keeping the user's chats/tabs/inspector untouched underneath.
@@ -271,6 +272,7 @@ final class RootSplitController: UIViewController {
     #endif
 
     override var childForStatusBarStyle: UIViewController? { tabs }
+    override var childForStatusBarHidden: UIViewController? { tabs }   // a chat can hide it (its chats drawer)
     override var childForHomeIndicatorAutoHidden: UIViewController? { tabs }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .all }
 
@@ -865,7 +867,10 @@ final class RootSplitController: UIViewController {
 
     /// Manual list collapse on Mac (workspace bar list toggle, ⇧⌘L, or clicking the active Sessions/Bots rail icon),
     /// persisted across launches via `HQMacListHidden`.
-    private(set) var macListHidden: Bool = UserDefaults.standard.bool(forKey: RootSplitController.listHiddenKey)
+    private(set) var macListHidden: Bool = {
+        MacSidebar.ensureSlimRailDefaults()
+        return UserDefaults.standard.bool(forKey: RootSplitController.listHiddenKey)
+    }()
 
     /// True when the active tab has a middle list column that can be collapsed or expanded beside the open detail pane.
     var canToggleList: Bool {

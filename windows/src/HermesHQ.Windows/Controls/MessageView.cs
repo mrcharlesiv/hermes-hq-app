@@ -128,7 +128,7 @@ public sealed partial class MessageView : ContentControl
             Content = renderOnly(only, item.Message);
             return;
         }
-        var root = new StackPanel { MaxWidth = ChatVisualTokens.Column, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var root = new StackPanel { MaxWidth = 900, HorizontalAlignment = HorizontalAlignment.Stretch };
         if (item.Display.DayLabel is { } day) root.Children.Add(DayLine(day));
         var previousStreaming = MarkdownRenderer.StreamingContext;
         MarkdownRenderer.StreamingContext = item.Message.IsStreaming;
@@ -153,6 +153,7 @@ public sealed partial class MessageView : ContentControl
         }
         ApplyCalmSpacing(root);
         if (item.Message.Reactions is { Count: > 0 } reactions) root.Children.Add(Reactions(item, reactions));
+        SuppressDefaultTextContextFlyout(root);
         Content = root;
         Drawn?.Invoke(this);
     }
@@ -912,9 +913,10 @@ public sealed partial class MessageView : ContentControl
                     var h = plain ? 0 : ChatVisualTokens.PadH;
                     if (last && time == null && stamp != null && !m.IsStreaming)
                         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(body, stamp);
-                    // Let a real table use the column without stretching the prose beside it. Swift TextLayout:949–953.
+                    // In plain replies, let a real table use the column without stretching the prose beside it.
+                    // Inside a boxed bubble, let prose fill the bubble width so tables don't leave a blank right column.
                     var table = body.Children.OfType<FrameworkElement>().Any(e => Equals(e.Tag, MarkdownRenderer.InlineTableTag));
-                    if (table)
+                    if (table && plain)
                         foreach (var child in body.Children.OfType<FrameworkElement>().Where(e => !Equals(e.Tag, MarkdownRenderer.InlineTableTag)))
                         {
                             child.MaxWidth = Math.Min(child.MaxWidth, ChatVisualTokens.BubbleMax - 2 * h);
@@ -1311,9 +1313,10 @@ public sealed partial class MessageView : ContentControl
     }
 
     /// Tapback badges under a message, on its side: one per emoji, a count past one; yours in your bubble's colour.
-    private static FrameworkElement Reactions(MessageItem item, IReadOnlyList<MessageReaction> reactions)
+    private FrameworkElement Reactions(MessageItem item, IReadOnlyList<MessageReaction> reactions)
     {
         var mine = item.Role == Role.User;
+        var canReact = item.Owner != null && item.Owner.Session.CanReact(item.Id);
         var panel = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 4,
@@ -1326,13 +1329,33 @@ public sealed partial class MessageView : ContentControl
                 Foreground = Res<Brush>(chip.Mine ? "HQMeTextBrush" : "HQLabel2Brush") };
             // [WIN-CONTRAST-BUBBLE] Yours is your bubble's pair under a contrast theme, without the backplate.
             if (chip.Mine) ThemeService.ContrastWords(chipWords);
-            panel.Children.Add(new Border
+            var badge = new Border
             {
                 Child = chipWords,
                 Padding = new Thickness(8, 2, 8, 2), CornerRadius = new CornerRadius(10),
                 Background = Res<Brush>(chip.Mine ? "HQMeBubbleBrush" : "HQBotBubbleBrush"),
                 BorderBrush = Res<Brush>("CardStrokeColorDefaultBrush"), BorderThickness = new Thickness(1),
-            });
+            };
+            if (chip.Mine && canReact && item.Owner is { } owner)
+            {
+                var btn = new Button
+                {
+                    Content = badge,
+                    Padding = new Thickness(0),
+                    Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                    BorderThickness = new Thickness(0),
+                    CornerRadius = new CornerRadius(10),
+                };
+                ToolTipService.SetToolTip(btn, "Remove reaction");
+                AutomationName(btn, $"Remove {MessageReactions.Name(chip.Emoji)} reaction");
+                var emoji = chip.Emoji;
+                btn.Click += (_, _) => _ = ReactToMessageAsync(owner, item.Id, emoji);
+                panel.Children.Add(btn);
+            }
+            else
+            {
+                panel.Children.Add(badge);
+            }
         }
         AutomationName(panel, MessageReactions.Spoken(reactions, item.Display.Context.BotName));
         return panel;
@@ -1340,9 +1363,39 @@ public sealed partial class MessageView : ContentControl
 
     // MARK: The message menu (right-click; the Mac's Control-click)
 
+    private void SuppressDefaultTextContextFlyout(UIElement? element)
+    {
+        if (element == null || element is Button) return;
+        if (element is TextBlock tb && tb.IsTextSelectionEnabled && tb.ContextFlyout is null or TextCommandBarFlyout)
+        {
+            tb.ContextFlyout = null;
+            tb.ContextRequested -= OnChildContextRequested;
+            tb.ContextRequested += OnChildContextRequested;
+            return;
+        }
+        if (element is RichTextBlock rtb && rtb.IsTextSelectionEnabled && rtb.ContextFlyout is null or TextCommandBarFlyout)
+        {
+            rtb.ContextFlyout = null;
+            rtb.ContextRequested -= OnChildContextRequested;
+            rtb.ContextRequested += OnChildContextRequested;
+            return;
+        }
+        if (element is Border b) SuppressDefaultTextContextFlyout(b.Child);
+        else if (element is Panel panel)
+            foreach (var child in panel.Children) SuppressDefaultTextContextFlyout(child);
+        else if (element is ContentControl cc && cc.Content is UIElement content)
+            SuppressDefaultTextContextFlyout(content);
+    }
+
+    private void OnChildContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        if (args.Handled) return;
+        OnContextRequested(this, args);
+    }
+
     private void OnContextRequested(UIElement sender, ContextRequestedEventArgs args)
     {
-        if (BuildMenu() is not { } menu) return;
+        if (args.Handled || BuildMenu() is not { } menu) return;
         if (args.TryGetPosition(this, out var point)) menu.ShowAt(this, point);
         else menu.ShowAt(this);
         args.Handled = true;
@@ -1406,24 +1459,83 @@ public sealed partial class MessageView : ContentControl
             menu.Items.Add(entry);
         }
         // React ▸ (Settings › Chat › Message Reactions, off by default).
-        if (owner != null && ChatDisplaySettings.Reactions && !m.IsStreaming && !m.IsPending && m.Error == null)
+        if (owner != null && owner.Session.CanReact(m.Id))
         {
             var react = new MenuFlyoutSubItem { Text = "React", Icon = new FontIcon { Glyph = "" } };
             var current = m.Reactions?.FirstOrDefault(r => r.IsMine)?.Emoji;
             foreach (var emoji in MessageReactions.Quick)
             {
                 var e = new ToggleMenuFlyoutItem { Text = $"{emoji}  {MessageReactions.Name(emoji)}", IsChecked = emoji == current };
-                e.Click += async (_, _) =>
-                {
-                    try { await owner.Session.ReactAsync(m.Id, emoji); }
-                    catch (Hermes.Core.Net.GatewayException) { /* the old reactions are back */ }
-                };
+                var chosen = emoji;
+                e.Click += (_, _) => _ = ReactToMessageAsync(owner, m.Id, chosen);
                 react.Items.Add(e);
             }
+            react.Items.Add(new MenuFlyoutSeparator());
+            var more = new MenuFlyoutSubItem { Text = "More Emojis" };
+            foreach (var emoji in MessageReactions.Extended)
+            {
+                var e = new ToggleMenuFlyoutItem { Text = $"{emoji}  {MessageReactions.Name(emoji)}", IsChecked = emoji == current };
+                var chosen = emoji;
+                e.Click += (_, _) => _ = ReactToMessageAsync(owner, m.Id, chosen);
+                more.Items.Add(e);
+            }
+            react.Items.Add(more);
+            var custom = new MenuFlyoutItem { Text = "Custom Emoji…", Icon = new FontIcon { Glyph = "\uE76E" } };
+            custom.Click += (_, _) => _ = PickCustomReactionAsync(owner, m.Id);
+            react.Items.Add(custom);
             menu.Items.Add(new MenuFlyoutSeparator());
             menu.Items.Add(react);
         }
         return menu;
+    }
+
+    private async Task ReactToMessageAsync(ChatViewModel owner, string messageId, string emoji)
+    {
+        try
+        {
+            await owner.Session.ReactAsync(messageId, emoji);
+        }
+        catch (Hermes.Core.Net.GatewayException ex)
+        {
+            HermesHQ.Services.AppLog.Error("reactions", ex);
+            if (XamlRoot == null) return;
+            var unsupported = ex.RpcCode == -32601;
+            var dialog = new ContentDialog
+            {
+                Title = unsupported ? "Reactions Aren’t Available" : "Couldn’t React",
+                Content = unsupported ? "This Hermes gateway doesn’t support reactions yet." : ex.Message,
+                CloseButtonText = "OK",
+                DefaultButton = ContentDialogButton.Close,
+            };
+            await HermesHQ.Services.SafeDialog.ShowAsync(XamlRoot, dialog);
+        }
+        catch (Exception ex)
+        {
+            HermesHQ.Services.AppLog.Error("reactions", ex);
+        }
+    }
+
+    private async Task PickCustomReactionAsync(ChatViewModel owner, string messageId)
+    {
+        if (XamlRoot == null) return;
+        var input = new TextBox
+        {
+            PlaceholderText = "Paste an emoji or press Win + .",
+            MaxLength = 32,
+        };
+        var dialog = new ContentDialog
+        {
+            Title = "React with Emoji",
+            Content = input,
+            PrimaryButtonText = "React",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        var result = await HermesHQ.Services.SafeDialog.ShowAsync(XamlRoot, dialog);
+        if (result != ContentDialogResult.Primary) return;
+        var emoji = input.Text.Trim();
+        if (string.IsNullOrEmpty(emoji) || new System.Globalization.StringInfo(emoji).LengthInTextElements > 16) return;
+        await ReactToMessageAsync(owner, messageId, emoji);
     }
 
     private void Act(MessageItem item, MessageMenuItem id)

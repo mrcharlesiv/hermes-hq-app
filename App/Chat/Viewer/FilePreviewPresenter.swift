@@ -28,6 +28,42 @@ import AVFoundation
         return row
     }
 
+    /// Opens a video in the native player (`AVPlayerViewController` / `MacFileWindow`), downloading first if needed.
+    func openVideo(url localURL: URL?, path: String?, name: String, context: MediaContext?, startTime: CMTime?, from vc: UIViewController) {
+        if let localURL, FileManager.default.fileExists(atPath: localURL.path) {
+            Task { [weak self, weak vc] in
+                let playable = await Self.canPreview(localURL)
+                guard let self, let vc else { return }
+                if playable && VideoPlayerController.handles(localURL) {
+                    VideoPlayerController.present(localURL, startTime: startTime, from: vc)
+                } else {
+                    self.present(localURL, from: vc, anchor: nil)
+                }
+            }
+            return
+        }
+        guard let path, let context else { return }
+        let safeName = MediaStore.fileName(name, path: path)
+        let store = MediaLoader.shared.store(for: context.accountId)
+        if let cached = store.cachedFile(MediaStore.gatewayKey(accountId: context.accountId, profile: context.profile, path: path), name: safeName) {
+            openVideo(url: cached, path: path, name: safeName, context: context, startTime: startTime, from: vc)
+            return
+        }
+        let key = Self.progressKey(path)
+        Task { [weak self, weak vc] in
+            do {
+                let downloaded = try await MediaLoader.shared.file(path: path, name: safeName, context: context, progressKey: key)
+                guard let self, let vc else { return }
+                self.openVideo(url: downloaded, path: path, name: safeName, context: context, startTime: startTime, from: vc)
+            } catch is CancellationError {
+            } catch {
+                guard let vc else { return }
+                let message = (error as? MediaLoadError)?.fileMessage ?? MediaLoadError.unreachable.fileMessage
+                Self.alert(message, on: vc)
+            }
+        }
+    }
+
     /// Opens a gateway file (a tap on a file row, "Tap to open" on a too-large photo).
     func open(path: String, name: String, context: MediaContext, from vc: UIViewController, row: FileRowView?,
               tile: HTMLPageSheet.Tile? = nil) {
@@ -58,11 +94,14 @@ import AVFoundation
         if downloads[key] != nil {
             // Share… while it downloads to open (or the reverse) changes what it does when it lands (review: it cancelled).
             if sharing[key] != share { sharing[key] = share; return }
+            // [page-open] A card has no row to show "Cancelled": a repeat tap from it is the same open, still coming.
+            guard row != nil else { return }
             // A second tap while it downloads cancels it.
             downloads[key]?.cancel()
             downloads[key] = nil
             tokens[key] = nil
             sharing[key] = nil
+            TransferProgressCenter.shared.set(key, nil)
             MediaLoader.shared.cancelFile(path: path, context: context)
             Self.showing(row, path)?.showCancelled()
             AppLog.trace("chatui", "file \(share) cancelled (second tap)")
@@ -77,6 +116,8 @@ import AVFoundation
             return
         }
         row?.showDownload(0)
+        // [page-open] Under way from the first moment (before any byte): a page card reads "Opening…" until it lands.
+        TransferProgressCenter.shared.set(key, 0)
         sharing[key] = share
         let started = ContinuousClock.now
         AppLog.trace("chatui", "file \(share) downloading")
@@ -86,6 +127,7 @@ import AVFoundation
         downloads[key] = Task { [weak self, weak vc, weak row] in
             do {
                 let url = try await MediaLoader.shared.file(path: path, name: name, context: context, progressKey: key, fresh: page)
+                TransferProgressCenter.shared.set(key, nil)
                 guard let self else { return }
                 self.downloads[key] = nil
                 self.tokens[key] = nil
@@ -94,7 +136,9 @@ import AVFoundation
                 AppLog.trace("chatui", "file downloaded: \(Self.byteSize(url)) bytes in \(AppLog.ms(since: started)) ms")
                 if let vc { self.deliver(url, from: vc, anchor: Self.showing(row, path), share: share, gateway: (path, context)) }
             } catch is CancellationError {
+                TransferProgressCenter.shared.set(key, nil)
             } catch {
+                TransferProgressCenter.shared.set(key, nil)
                 guard let self else { return }
                 self.downloads[key] = nil
                 self.tokens[key] = nil

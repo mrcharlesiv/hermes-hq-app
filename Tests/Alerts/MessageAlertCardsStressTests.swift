@@ -457,17 +457,19 @@ struct MessageAlertCardsStressTests {
             #expect(!DraftCards.isNormalHumanTurn(uMsg))
         }
 
-        // Delivery states: queued -> sending -> sent -> failed, positional on duplicate alert #4 (not #1!)
+        // Delivery states: queued -> sending -> sent -> failed. [alerts] Duplicates #1 and #4 are the same message, so a
+        // reply to either marks both (every card with that id above the reply); the other cards stay open.
         let dupWire = MessageAlertCards.replyMessage(cards[3].1.alert, text: "Ship it!")
         let queuedCards = alertRows(in: [msg], queued: [dupWire])
-        #expect(queuedCards[0].1.reply == nil)
+        #expect(queuedCards[0].1.reply == MessageAlertCards.RowReply(text: "Ship it!", delivery: .queued))
+        #expect(queuedCards[1].1.reply == nil && queuedCards[2].1.reply == nil)
         #expect(queuedCards[3].1.reply == MessageAlertCards.RowReply(text: "Ship it!", delivery: .queued))
 
         var failedReply = ChatMessage(id: "u-fail", role: .user, parts: [.text(dupWire)], timestamp: Date(), rowId: 52)
         failedReply.error = "Offline"
         let failedCards = alertRows(in: [msg, failedReply])
         #expect(failedCards[3].1.reply?.delivery == .failed)
-        #expect(!failedCards[3].1.hasReplied)
+        #expect(failedCards[3].1.hasReplied, "unconfirmed: it may have gone, so the card never sends it again")
 
         // Reach lookback finds alert message when a later user reply arrives
         let spacer = ChatMessage(id: "sp", role: .assistant, parts: [.text("Noted.")], timestamp: Date(), rowId: 53)

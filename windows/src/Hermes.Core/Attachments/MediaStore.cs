@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using Hermes.Core.Net;
+using Hermes.Core.Transcripts;
 
 namespace Hermes.Core.Attachments;
 
@@ -75,11 +76,22 @@ public sealed class MediaStore(GatewaySession session, string root)
 
     private string FilePath(string key, string name) => Path.Combine(root, "files", Hash(key), SafeLocalName(name));
 
-    private static string SafeLocalName(string name)
+    private static readonly HashSet<string> WindowsReservedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    internal static string SafeLocalName(string name)
     {
         var bad = Path.GetInvalidFileNameChars().Concat(['\\', '/', ':', '*', '?', '"', '<', '>', '|']).ToHashSet();
-        var s = string.Concat(name.Where(c => !bad.Contains(c) && !char.IsControl(c))).Trim().TrimEnd('.');
-        return s.Length == 0 ? "file" : s;
+        var s = string.Concat((name ?? "").Where(c => !bad.Contains(c) && !char.IsControl(c))).Trim().TrimEnd('.', ' ');
+        if (s.Length == 0 || s is "." or "..") return "file";
+        var dot = s.IndexOf('.');
+        var stem = (dot >= 0 ? s[..dot] : s).TrimEnd(' ');
+        if (stem.Length > 0 && WindowsReservedNames.Contains(stem)) s = "_" + s;
+        return s;
     }
 
     /// A picture's original on this PC: your own copy, the inline store, the cache, or a download.
@@ -269,11 +281,17 @@ public sealed class MediaStore(GatewaySession session, string root)
 
     // ------------------------------------------------------------------ remote https pictures (spec §8.4)
 
-    private static readonly HttpClient Public = new(new SocketsHttpHandler
-    {
-        UseCookies = false, AllowAutoRedirect = false, Credentials = null, MaxConnectionsPerServer = 4,
-        ConnectTimeout = TimeSpan.FromSeconds(20),
-    }) { Timeout = TimeSpan.FromSeconds(60) };
+    internal static SocketsHttpHandler CreateDefaultPublicHandler() =>
+        PublicHostPolicy.CreatePublicSocketsHandler(
+            connectTimeout: TimeSpan.FromSeconds(20),
+            maxConnectionsPerServer: 4,
+            onRefused: _ => new MediaLoadException(MediaLoadException.Kinds.Forbidden));
+
+    private static readonly HttpClient Public = new(CreateDefaultPublicHandler()) { Timeout = TimeSpan.FromSeconds(60) };
+    private HttpClient? _remoteClientForTests;
+
+    internal void SetRemoteHandlerForTests(HttpMessageHandler handler) =>
+        _remoteClientForTests = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(60) };
 
     private async Task<string> RemoteImageAsync(Uri url, CancellationToken ct)
     {
@@ -282,79 +300,79 @@ public sealed class MediaStore(GatewaySession session, string root)
         if (File.Exists(target)) return target;
         return await Join(key, ct, async flightCt =>
         {
+            var client = _remoteClientForTests ?? Public;
             var current = url;
             for (var hop = 0; hop <= 5; hop++)
             {
-                if (!await IsPublicAsync(current, flightCt)) throw new MediaLoadException(MediaLoadException.Kinds.Forbidden);
+                if (!PublicHostPolicy.PublicHttps(current)) throw new MediaLoadException(MediaLoadException.Kinds.Forbidden);
                 using var req = new HttpRequestMessage(HttpMethod.Get, current);
                 req.Headers.Accept.ParseAdd("image/*");
-                using var res = await Public.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, flightCt);
-                if ((int)res.StatusCode is >= 300 and < 400 && res.Headers.Location is { } next)
+                HttpResponseMessage res;
+                try { res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, flightCt); }
+                catch (MediaLoadException) { throw; }
+                catch (HttpRequestException e) when (e.InnerException is MediaLoadException mle) { throw mle; }
+                catch (HttpRequestException) { throw new MediaLoadException(MediaLoadException.Kinds.Unreachable); }
+                using (res)
                 {
-                    current = next.IsAbsoluteUri ? next : new Uri(current, next);
-                    continue;
-                }
-                if (!res.IsSuccessStatusCode) throw new MediaLoadException(MediaLoadException.Kinds.NotFound);
-                var type = res.Content.Headers.ContentType?.MediaType ?? "";
-                if (!type.StartsWith("image/") || type == "image/svg+xml") throw new MediaLoadException(MediaLoadException.Kinds.NotImage);
-                if (res.Content.Headers.ContentLength > InlineMediaStore.MaxBytes) throw new MediaLoadException(MediaLoadException.Kinds.TooLarge);
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                var partial = target + ".partial";
-                try
-                {
-                    await using (var input = await res.Content.ReadAsStreamAsync(flightCt))
-                    await using (var output = File.Create(partial))
+                    if ((int)res.StatusCode is >= 300 and < 400 && res.Headers.Location is { } next)
                     {
-                        var buffer = new byte[64 * 1024];
-                        long got = 0;
-                        int n;
-                        while ((n = await input.ReadAsync(buffer, flightCt)) > 0)
-                        {
-                            got += n;
-                            if (got > InlineMediaStore.MaxBytes) throw new MediaLoadException(MediaLoadException.Kinds.TooLarge);
-                            await output.WriteAsync(buffer.AsMemory(0, n), flightCt);
-                        }
+                        current = next.IsAbsoluteUri ? next : new Uri(current, next);
+                        continue;
                     }
-                    flightCt.ThrowIfCancellationRequested();
-                    File.Move(partial, target, overwrite: true);
-                    return target;
-                }
-                catch
-                {
-                    TryDeleteFile(partial);
-                    throw;
+                    if (!res.IsSuccessStatusCode) throw new MediaLoadException(MediaLoadException.Kinds.NotFound);
+                    var type = res.Content.Headers.ContentType?.MediaType ?? "";
+                    if (!type.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+                        || type.Equals("image/svg+xml", StringComparison.OrdinalIgnoreCase)
+                        || type.Contains("svg", StringComparison.OrdinalIgnoreCase))
+                        throw new MediaLoadException(MediaLoadException.Kinds.NotImage);
+                    if (res.Content.Headers.ContentLength > InlineMediaStore.MaxBytes) throw new MediaLoadException(MediaLoadException.Kinds.TooLarge);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    var partial = target + ".partial";
+                    try
+                    {
+                        await using (var input = await res.Content.ReadAsStreamAsync(flightCt))
+                        await using (var output = File.Create(partial))
+                        {
+                            var buffer = new byte[64 * 1024];
+                            long got = 0;
+                            int n;
+                            while ((n = await input.ReadAsync(buffer, flightCt)) > 0)
+                            {
+                                got += n;
+                                if (got > InlineMediaStore.MaxBytes) throw new MediaLoadException(MediaLoadException.Kinds.TooLarge);
+                                await output.WriteAsync(buffer.AsMemory(0, n), flightCt);
+                            }
+                        }
+                        flightCt.ThrowIfCancellationRequested();
+                        File.Move(partial, target, overwrite: true);
+                        return target;
+                    }
+                    catch
+                    {
+                        TryDeleteFile(partial);
+                        throw;
+                    }
                 }
             }
             throw new MediaLoadException(MediaLoadException.Kinds.Unreachable);
         });
     }
 
-    /// https only, and a host that resolves only to public addresses (no loopback, private, link-local, CGNAT —
-    /// Tailscale —, unique-local, .local or .ts.net): nothing in a message makes this PC fetch a LAN address.
+    /// https only, and a host that resolves only to public addresses (delegated to `PublicHostPolicy`): nothing in a
+    /// message makes this PC fetch a LAN, Tailscale, NAT64, 6to4, Teredo, `.internal`, `.home.arpa`, or single-label address.
     public static async Task<bool> IsPublicAsync(Uri url, CancellationToken ct = default)
     {
-        if (url.Scheme != "https") return false;
-        var host = url.IdnHost.TrimEnd('.').ToLowerInvariant();
-        if (host is "localhost" || host.EndsWith(".local") || host.EndsWith(".ts.net") || host.EndsWith(".localhost")) return false;
+        if (!PublicHostPolicy.PublicHttps(url)) return false;
+        var host = url.IdnHost.Trim('[', ']').TrimEnd('.');
         IPAddress[] addresses;
-        if (IPAddress.TryParse(host.Trim('[', ']'), out var literal)) addresses = [literal];
+        if (IPAddress.TryParse(host, out var literal)) addresses = [literal];
         else
         {
             try { addresses = await Dns.GetHostAddressesAsync(host, ct); }
             catch (SocketException) { return false; }
         }
-        return addresses.Length > 0 && addresses.All(IsPublicAddress);
+        return addresses.Length > 0 && addresses.All(PublicHostPolicy.PublicAddress);
     }
 
-    public static bool IsPublicAddress(IPAddress ip)
-    {
-        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
-        if (IPAddress.IsLoopback(ip)) return false;
-        var b = ip.GetAddressBytes();
-        if (ip.AddressFamily == AddressFamily.InterNetwork)
-            return !(b[0] == 10 || b[0] == 0 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168)
-                || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] is >= 64 and <= 127) || b[0] >= 224);
-        return !(ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast || (b[0] & 0xFE) == 0xFC
-            || ip.Equals(IPAddress.IPv6None) || ip.Equals(IPAddress.IPv6Any));
-    }
+    public static bool IsPublicAddress(IPAddress ip) => PublicHostPolicy.PublicAddress(ip);
 }

@@ -472,7 +472,9 @@ final class OpenClawMCPModel {
                     "sessionKey": .string(activeSessionKey),
                     "viewId": .string(viewId),
                 ]), timeout: .seconds(20))
-                let standalone = RosterText.trimmed(viewRes["standaloneUrl"]).flatMap { URL(string: $0, relativeTo: account.baseURL)?.absoluteURL }
+                let standalone = RosterText.trimmed(viewRes["standaloneUrl"]).flatMap {
+                    OpenClawDashboardsSupport.resolveSameOriginFrameURL(frameUrl: $0, gatewayBaseURL: account.baseURL)
+                }
                 let html = RosterText.trimmed(viewRes["html"])
                 let toolResultText = viewRes["toolResult"].flatMap { try? String(decoding: $0.encoded(), as: UTF8.self) }
                 activeAppView = ActiveAppView(
@@ -1142,7 +1144,12 @@ private struct OCMCPAppViewSheet: View {
         NavigationStack {
             Group {
                 if let url = view.standaloneUrl {
-                    OpenClawAuthenticatedWebSurface(title: view.title, url: url, headers: model.client.openClawHTTPHeaders)
+                    OpenClawAuthenticatedWebSurface(
+                        title: view.title,
+                        url: url,
+                        gatewayBaseURL: model.account.baseURL,
+                        headers: model.client.openClawHTTPHeaders
+                    )
                 } else if let html = view.htmlContent, !html.isEmpty {
                     OpenClawIsolatedHTMLSurface(title: view.title, html: html)
                 } else if let result = view.toolResultSummary {

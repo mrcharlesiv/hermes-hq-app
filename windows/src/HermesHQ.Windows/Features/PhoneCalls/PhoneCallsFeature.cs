@@ -23,7 +23,8 @@ public static class PhoneCallsFeature
     private static bool _registered;
     private static readonly samplehostApi SharedApi = new();
     private static readonly IPhoneKeyStore SharedKeys = Automation.AppOnly || Automation.Enabled ? new MemoryPhoneKeyStore() : new WindowsPhoneKeyStore();
-    private static readonly FilePhoneHistoryStore SharedHistory = new(AppPaths.Root);
+    private static readonly FilePhoneHistoryStore SharedHistory = new(AppPaths.Root,
+        OperatingSystem.IsWindows() ? new DpapiPhoneHistoryProtector() : null);
     private static readonly JsonFileStore SharedSetupStore = new(System.IO.Path.Combine(AppPaths.Root, "phone-setup.json"));
     private static string? _controllerAccount;
     private static PhoneCallController? _controller;
@@ -61,6 +62,26 @@ public static class PhoneCallsFeature
         _controller = null;
         _controllerAccount = null;
         if (old != null) _ = old.EndAllAsync();
+    }
+
+    /// Removes this account's samplehost API key, call history, and persisted phone setup (Sign Out / Remove Gateway).
+    public static void SignedOut(string accountId)
+    {
+        if (string.IsNullOrWhiteSpace(accountId)) return;
+        if (_controller != null && string.Equals(_controllerAccount, accountId, StringComparison.Ordinal))
+        {
+            PhoneCallWindow.CloseOpen();
+            var old = _controller;
+            _controller = null;
+            _controllerAccount = null;
+            // Synchronously marks the controller purged and clears keys/history/setup before any async hangup,
+            // preventing in-flight hangups, polls, or result deliveries from re-writing purged history to disk.
+            _ = old.PurgeAndEndAsync();
+            return;
+        }
+        SharedKeys.DeleteKey(accountId);
+        SharedHistory.Clear(accountId);
+        SharedSetupStore.Set("phone.setup." + accountId, null);
     }
 
     /// Returns the active account's `PhoneCallController`.

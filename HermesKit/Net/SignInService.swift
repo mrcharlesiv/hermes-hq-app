@@ -186,7 +186,8 @@ import UIKit
         var tunnel = wanted
         tunnel.localPort = localPort
         tunnel.privateKey = key
-        let transport = HTTPTransport(cookies: false)
+        let sshRoute = SSHTunnelRoute(tunnels: tunnels, savedLocalPort: localPort)
+        let transport = HTTPTransport(cookies: false, sshRoute: sshRoute)
         var isSaved = false
         defer { tunnels.settle(tunnel, saved: isSaved, keep: prior == tunnel) }
         do {
@@ -199,7 +200,7 @@ import UIKit
             }
             // A gate that is on wants cookies it marks for https or a browser sign-in at its public address: neither
             // works at this loopback. Its own address is the way in to that Hermes.
-            guard gated.bool != true, let token = try await LoopbackSession.read(base: base, transport: transport) else {
+            guard gated.bool != true, let token = try await LoopbackSession.read(base: base, transport: transport, sshRoute: sshRoute) else {
                 throw GatewayFailure.sshGated
             }
             let known = store.accounts.lazy.compactMap { self.store.stored($0) }.first { $0.ssh?.localPort == localPort }
@@ -207,7 +208,7 @@ import UIKit
                                           label: Self.accountLabel(label) ?? (known?.label == nil ? target.host : nil),
                                           nous: LoopbackSession.tokens(token), ssh: tunnel)
             let check = GatewayAuth(stored: candidate, base: base, transport: transport, vault: store.vault, verified: false,
-                                    persisted: false, renewals: NousRenewals())
+                                    persisted: false, renewals: NousRenewals(), tunnels: tunnels)
             do { try await check.verify(budget: nil) }
             catch let failure as GatewayFailure where failure.isRejection { throw GatewayFailure.notHermes }
             await check.close()
@@ -403,7 +404,8 @@ import UIKit
         if stored.isOpenClaw || account.isOpenClaw {
             return OpenClawGatewayClient(stored: stored, vault: store.vault)
         }
-        return LiveGatewayClient(stored: stored, transport: HTTPTransport(cookies: !stored.isNous, headers: stored.accessHeaders),
+        let sshRoute = stored.ssh.map { SSHTunnelRoute(tunnels: tunnels, savedLocalPort: $0.localPort) }
+        return LiveGatewayClient(stored: stored, transport: HTTPTransport(cookies: !stored.isNous, headers: stored.accessHeaders, sshRoute: sshRoute),
                                  vault: store.vault, verified: false)
     }
 

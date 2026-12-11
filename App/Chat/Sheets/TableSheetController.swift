@@ -772,15 +772,27 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
     private func shareCSV() {
         let name = titles.title.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
             .trimmingCharacters(in: .whitespaces)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent((name.isEmpty ? "Table" : name) + ".csv")
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "table-export-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let url = folder.appendingPathComponent((name.isEmpty ? "Table" : name) + ".csv")
         do {
-            try TableData.csv(shownRows).write(to: url, atomically: true, encoding: .utf8)
+            try FileManager.default.createDirectory(
+                at: folder,
+                withIntermediateDirectories: true,
+                attributes: [.protectionKey: FileProtectionType.complete]
+            )
+            let data = Data(TableData.csv(shownRows).utf8)
+            try data.write(to: url, options: [.atomic, .completeFileProtection])
         } catch {
+            try? FileManager.default.removeItem(at: folder)
             Haptics.play(.error)
             return
         }
         let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceItem = shareItem
+        sheet.completionWithItemsHandler = { _, _, _, _ in
+            try? FileManager.default.removeItem(at: folder)
+        }
         present(sheet, animated: true)
     }
 

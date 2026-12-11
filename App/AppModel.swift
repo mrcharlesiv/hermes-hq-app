@@ -181,7 +181,7 @@ final class AppModel: AppServices {
     /// Settings stream (1x-settings): saved gateways, news check, capabilities, version (App/Settings/AppModel+Settings.swift).
     lazy var settingsHub = SettingsHub(signIn: signIn)
     /// [all-gateways] Secondary gateway pool kept live when All Gateways Together is on.
-    private(set) lazy var gatewayPool = MultiGatewayPool(signIn: signIn, cacheDirectory: Self.listsCacheDirectory, readOnlyGateway: readOnlyGateway)
+    private(set) lazy var gatewayPool = MultiGatewayPool(signIn: signIn, cacheDirectory: Self.ensureListsCacheDirectory(), readOnlyGateway: readOnlyGateway)
     /// [groups] Group chats: the account's rooms, their mirror and their rounds (App/Groups/AppModel+Groups.swift).
     let groupsHub = GroupsHub()
     /// [sync] What follows the owner from device to device: pins, orders, settings (App/Sync/SyncHub.swift).
@@ -295,6 +295,20 @@ final class AppModel: AppServices {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
         return base.appending(path: "lists", directoryHint: .isDirectory)
+    }
+
+    /// Ensures `Application Support/lists/` is created with device-unlocked protection and excluded from iCloud/device backups.
+    static func ensureListsCacheDirectory(_ url: URL = listsCacheDirectory) -> URL {
+        var dir = url
+        try? FileManager.default.createDirectory(
+            at: dir,
+            withIntermediateDirectories: true,
+            attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+        )
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? dir.setResourceValues(values)
+        return dir
     }
 
     // MARK: - AppServices
@@ -675,6 +689,10 @@ final class AppModel: AppServices {
             CloudDesktopWeb.purgeDataStore(for: leaving.baseURL)
             SoulDraftStore.standard.removeAll(account: leaving.id)   // [13-12] unsaved SOUL.md text, beside the page caches
             KeychainToolRuleVault(account: leaving.id).removeAll()   // [13-13] half-saved connectors' copies (may hold headers)
+            PhoneCallController.signOut(accountID: leaving.id)       // samplehost key, call transcripts, and active pollers
+            OnePasswordAllowModel.reset(accountId: leaving.id)
+            LinkWalletModel.reset(accountId: leaving.id)
+            ChatExecApprovals.forget(accountId: leaving.id)
         }
     }
 
@@ -687,6 +705,8 @@ final class AppModel: AppServices {
         if promoted == nil, self.account?.id == account.id, let existing = client, signIn.isActiveClient(existing, for: account) { return }
         if promoted == nil { tearDown(shutdownClient: true) }
         self.account = account
+        OnePasswordAllowModel.setActiveAccount(account.id)
+        LinkWalletModel.setActiveAccount(account.id)
         TranscriptCache.shared.reopen(account: account.id)   // [13-7] a sign-out's purge stopped its saves
         MemoAccountStores.shared.activate(accountId: account.id)   // VOICE
         let client = promoted?.client ?? signIn.client(for: account)
@@ -774,7 +794,7 @@ final class AppModel: AppServices {
         // [attachments] drafts restored and their uploads resumed, chat on screen or not (docs/spec/1x-attachments.md §6.3)
         let attachments = AttachmentCenter.center(for: account, client: client)
 
-        let directory = Self.listsCacheDirectory
+        let directory = Self.ensureListsCacheDirectory()
         let bots = promoted?.botStore ?? BotStore(client: client, account: account, cacheDirectory: directory, autoStart: false)
         bots.readOnlyGateway = readOnlyGateway
         bots.reconcilesPinned = true                // [botslist] desktop pins and unpins get their agreeing section (L147)
@@ -1026,6 +1046,8 @@ final class AppModel: AppServices {
         serverRequests = nil
         promptSheets?.removeAll()
         promptSheets = nil
+        OnePasswordAllowModel.reset()
+        LinkWalletModel.reset()
         // VOICE: a take in progress is dropped; playback stops; the memo stores belong to the next account.
         MemoController.shared.reset()
         MemoPlayer.shared.stop()

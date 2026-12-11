@@ -223,6 +223,8 @@ nonisolated struct SessionFilterState: Hashable, Sendable {
     var manageSessions = false
     /// OpenClaw gateway currently has coding/worktree sessions with repository metadata (enables Group By › Repo).
     var anyOpenClawRepo = false
+    /// Live counts per `SessionStatus` under the active scope, shown beside each Filter › Status option.
+    var statusCounts: [SessionStatus: Int] = [:]
 }
 
 nonisolated enum SessionFilterWords {
@@ -503,8 +505,10 @@ nonisolated enum SessionFilterMenuModel {
         let status = SessionFilterNode(
             id: "sessions.filter.status", title: "Status", subtitle: W.statusSubtitle(state), symbol: "circle.dashed",
             kind: .submenu(single: false),
-            children: SessionStatus.allCases.map {
-                check("sessions.filter.status.\($0.rawValue)", W.name($0), prefs.statusFilter.contains($0), .status($0))
+            children: SessionStatus.allCases.map { s in
+                let count = state.statusCounts[s] ?? 0
+                let title = count > 0 ? "\(W.name(s)) (\(count))" : W.name(s)
+                return check("sessions.filter.status.\(s.rawValue)", title, prefs.statusFilter.contains(s), .status(s))
             })
         var filter: [SessionFilterNode] = [status]
         if !state.openClaw {

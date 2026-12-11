@@ -321,18 +321,34 @@ enum LogSharing {
         AppLog.note("screen", "share logs")
         making = true
         let folder = DiagnosticLog.shared.directory
-        let out = FileManager.default.temporaryDirectory
+        let tempDir = FileManager.default.temporaryDirectory
+            .appending(path: "logs-export-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let out = tempDir
             .appendingPathComponent("\(AppIdentity.current.displayName) Logs \(DiagnosticLog.fileStamp(Date())).zip")
         Task { @MainActor [weak presenter] in
             // Zipped off the main thread (the folder holds a few megabytes; the app froze while it was made).
             let zip = await Task.detached(priority: .userInitiated) { () -> URL? in
                 DiagnosticLog.shared.flush()
+                try? FileManager.default.createDirectory(
+                    at: tempDir,
+                    withIntermediateDirectories: true,
+                    attributes: [.protectionKey: FileProtectionType.complete]
+                )
                 return zipped(folder, to: out)
             }.value
             making = false
-            guard let presenter, presenter.view.window != nil else { return }
+            guard let presenter, presenter.view.window != nil else {
+                try? FileManager.default.removeItem(at: tempDir)
+                return
+            }
+            if zip == nil { try? FileManager.default.removeItem(at: tempDir) }
             let items: [Any] = zip.map { [$0] } ?? [DiagnosticLog.shared.tail()]
             let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+            if zip != nil {
+                sheet.completionWithItemsHandler = { _, _, _, _ in
+                    try? FileManager.default.removeItem(at: tempDir)
+                }
+            }
             if let popover = sheet.popoverPresentationController, let view = presenter.view {
                 popover.sourceView = view
                 let button = anchor.isEmpty ? .null : view.convert(anchor, from: nil)
@@ -353,7 +369,10 @@ enum LogSharing {
         var error: NSError?
         NSFileCoordinator().coordinate(readingItemAt: folder, options: .forUploading, error: &error) { url in
             try? FileManager.default.removeItem(at: out)
-            if (try? FileManager.default.copyItem(at: url, to: out)) != nil { zip = out }
+            if (try? FileManager.default.copyItem(at: url, to: out)) != nil {
+                try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: out.path)
+                zip = out
+            }
         }
         return zip
     }

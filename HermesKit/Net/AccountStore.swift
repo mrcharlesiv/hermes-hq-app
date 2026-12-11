@@ -5,12 +5,16 @@ import Foundation
 
 @MainActor final class AccountStore {
     let vault: AccountVault
+    private let tunnelsOverride: SSHTunnels?
     private(set) var accounts: [GatewayAccount] = []
     private(set) var current: GatewayAccount?
     private var storedByID: [String: StoredAccount] = [:]
     private var currentStored: StoredAccount?
 
-    init(vault: AccountVault = .app) { self.vault = vault }
+    init(vault: AccountVault = .app, tunnels: SSHTunnels? = nil) {
+        self.vault = vault
+        self.tunnelsOverride = tunnels
+    }
 
     /// Re-reads the Keychain item on the calling thread (an XPC round trip, a few ms; it may also wait for a renewal
     /// being written elsewhere). Throws keychain failures (locked, unreadable…). Prefer `reloadOffMain()` on the main
@@ -53,9 +57,9 @@ import Foundation
         currentStored = saved.active
         current = saved.active?.gatewayAccount
         // [ssh] The saved SSH gateways' tunnels listen from here on (and a removed gateway's ends), before anything
-        // asks their addresses. Only for the app's own item: a test's vault starts none.
-        if vault.service == AccountVault.app.service, vault.account == AccountVault.app.account {
-            SSHTunnels.shared.sync(saved.accounts.compactMap(\.ssh))
+        // asks their addresses. Only for the app's own item (or an explicitly injected test manager): a test's vault starts none.
+        if let tunnels = tunnelsOverride ?? (vault.service == AccountVault.app.service && vault.account == AccountVault.app.account ? .shared : nil) {
+            tunnels.sync(saved.accounts.compactMap(\.ssh))
         }
     }
 

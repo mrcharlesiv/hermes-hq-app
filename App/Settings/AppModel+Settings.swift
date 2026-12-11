@@ -207,6 +207,8 @@ import UIKit
                 }
             } catch { model.notificationsResume(); throw error }
             guard switched else { model.notificationsResume(); throw GatewayFailure.accountMissing }
+            OnePasswordAllowModel.reset()
+            LinkWalletModel.reset()
             if keepPool {
                 let transfer = model.gatewayPool.takeForPromotion(accountId: id)
                 model.activatePromoted(account, transfer: transfer)
@@ -303,6 +305,10 @@ import UIKit
         ServerIssues.shared.signOut(account: account.id)
         AddOnReminder.shared.signOut(account: account.id)
         PluginUpdateReminder.shared.signOut(account: account.id)
+        PhoneCallController.signOut(accountID: account.id)
+        OnePasswordAllowModel.reset(accountId: account.id)
+        LinkWalletModel.reset(accountId: account.id)
+        ChatExecApprovals.forget(accountId: account.id)
     }
 
     func checkSoon() { switcher.checkSoon() }

@@ -180,6 +180,7 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
         persisted = account.cookies
         nous = account.nous
         guard ShareReach.reachable(url: account.url, interfaces: interfaces) else { throw ShareFailure.tailscaleOff }
+        try verifyTransport(account.url)
         if nous == nil { install(account.cookies) }
         if nous?.needsRenewal() == true { try await renewNous() }
         try await verifySession()
@@ -207,6 +208,7 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
         nous = account.nous
         // Nothing, a cookie or a token least of all, goes to a Tailscale-only gateway while Tailscale is off.
         guard ShareReach.reachable(url: account.url, interfaces: interfaces) else { throw ShareFailure.tailscaleOff }
+        try verifyTransport(account.url)
         if nous == nil { install(account.cookies) }
         progress(.connecting)
         if nous?.needsRenewal() == true { try await renewNous() }
@@ -389,13 +391,57 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
 
     // MARK: HTTP
 
-    /// The account's address plus a path, and nothing else: same host, same port, no user or password. The tailnet
-    /// rule is asked again before every request.
+    /// Mirrors `GatewayAddress.cleartextAllowed(host:)`: plain `http://` is only permitted for loopback, RFC 1918,
+    /// link-local, Tailscale (`100.64/10`, `fd7a:115c:a1e0::/48`, `*.ts.net`), unique-local IPv6, `localhost`, `.local`,
+    /// and private-use suffixes (`.home.arpa`, `.internal`, `.lan`).
+    static func cleartextAllowed(host raw: String) -> Bool {
+        let host = raw.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]."))
+        guard !host.isEmpty else { return false }
+        if host.contains(":") {
+            if host == "::1" { return true }
+            let head = host.split(separator: ":", omittingEmptySubsequences: false).first.map(String.init) ?? ""
+            guard let first = UInt16(head.isEmpty ? "0" : head, radix: 16) else { return false }
+            return first & 0xffc0 == 0xfe80 || first & 0xfe00 == 0xfc00
+        }
+        let octets = host.split(separator: ".", omittingEmptySubsequences: false)
+        if octets.count == 4, octets.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }) {
+            let n = octets.compactMap { UInt8($0) }
+            guard n.count == 4 else { return false }
+            return n[0] == 127 || n[0] == 10 || (n[0] == 172 && n[1] & 0xf0 == 16) || (n[0] == 192 && n[1] == 168)
+                || (n[0] == 169 && n[1] == 254) || (n[0] == 100 && n[1] & 0xc0 == 64)
+        }
+        if host.allSatisfy({ $0.isNumber || $0 == "." }) { return false }
+        return host == "localhost" || host.hasSuffix(".local") || host.hasSuffix(".ts.net")
+            || privateNameSuffixes.contains(where: host.hasSuffix)
+    }
+
+    private static let privateNameSuffixes = [".home.arpa", ".internal", ".lan"]
+
+    /// Validates that `raw` uses `https://` or an allowed local/Tailscale/private cleartext host before installing
+    /// cookies or transmitting credentials.
+    private func verifyTransport(_ raw: String) throws {
+        guard let base = URL(string: raw),
+              let scheme = base.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = base.host(percentEncoded: false), !host.isEmpty,
+              base.user == nil, base.password == nil else {
+            throw ShareFailure.signedOut
+        }
+        guard scheme == "https" || Self.cleartextAllowed(host: host) else {
+            throw ShareFailure.transport(NSURLErrorDomain, NSURLErrorAppTransportSecurityRequiresSecureConnection)
+        }
+    }
+
+    /// The account's address plus a path, and nothing else: same host, same port, no user or password. Both the
+    /// cleartext policy and the tailnet rule are checked again before every request.
     private func endpoint(_ path: String) throws -> URL {
         guard let account, let base = URL(string: account.url), let url = URL(string: account.url + path),
-              let scheme = base.scheme?.lowercased(), ["http", "https"].contains(scheme), base.host != nil,
+              let scheme = base.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = base.host(percentEncoded: false), !host.isEmpty,
               url.scheme == base.scheme, url.host == base.host, url.port == base.port, url.user == nil, url.password == nil else {
             throw ShareFailure.signedOut
+        }
+        guard scheme == "https" || Self.cleartextAllowed(host: host) else {
+            throw ShareFailure.transport(NSURLErrorDomain, NSURLErrorAppTransportSecurityRequiresSecureConnection)
         }
         guard ShareReach.reachable(url: account.url, interfaces: interfaces) else { throw ShareFailure.tailscaleOff }
         return url

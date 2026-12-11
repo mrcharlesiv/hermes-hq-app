@@ -759,13 +759,15 @@ final class OpenClawProfileActivityModel {
                     OpenClawShareHelper.share(data: data, filename: filename)
                 }
             } else if let rawUrl = RosterText.trimmed(res["url"]),
-                      let resolved = URL(string: rawUrl, relativeTo: account.baseURL)?.absoluteURL {
+                      let resolved = URL(string: rawUrl, relativeTo: account.baseURL)?.absoluteURL,
+                      let scheme = resolved.scheme?.lowercased(), scheme == "https" || scheme == "http" {
                 var req = URLRequest(url: resolved)
                 req.timeoutInterval = 25
-                if OpenClawDashboardsSupport.sameOrigin(resolved, account.baseURL) {
+                let isSameOrigin = OpenClawDashboardsSupport.sameOrigin(resolved, account.baseURL)
+                if isSameOrigin {
                     for (k, v) in client.openClawHTTPHeaders { req.setValue(v, forHTTPHeaderField: k) }
                 }
-                let (data, resp) = try await URLSession.shared.data(for: req)
+                let (data, resp) = try await OpenClawWebSurfacePolicy.noRedirectSession.data(for: req)
                 if let http = resp as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
                     errorMessage = "Artifact download failed (HTTP \(http.statusCode))."
                     return

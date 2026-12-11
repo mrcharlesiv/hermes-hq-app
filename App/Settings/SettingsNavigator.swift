@@ -238,27 +238,40 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
         guard let store else { return }
         onStatus?(nil)
         Task {
+            let folder = FileManager.default.temporaryDirectory
+                .appending(path: "settings-export-\(UUID().uuidString)", directoryHint: .isDirectory)
             do {
                 let record = try await store.fresh()
                 let data = try SettingsFile.fileData(record)
-                let url = FileManager.default.temporaryDirectory.appendingPathComponent(SettingsFile.exportFileName(profile: profileName))
-                try data.write(to: url, options: .atomic)
+                try FileManager.default.createDirectory(
+                    at: folder,
+                    withIntermediateDirectories: true,
+                    attributes: [.protectionKey: FileProtectionType.complete]
+                )
+                let url = folder.appendingPathComponent(SettingsFile.exportFileName(profile: profileName))
+                try data.write(to: url, options: [.atomic, .completeFileProtection])
                 AppLog.note("settings", "settings exported")
-                let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-                if let presenter = router.presenter {
-                    if let popover = sheet.popoverPresentationController, let view = presenter.view {
-                        popover.sourceView = view
-                        let button = exportAnchor.isEmpty ? .null : view.convert(exportAnchor, from: nil)
-                        if button.isNull || !view.bounds.intersects(button) {
-                            popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
-                            popover.permittedArrowDirections = []
-                        } else {
-                            popover.sourceRect = button
-                        }
-                    }
-                    presenter.present(sheet, animated: true)
+                guard let presenter = router.presenter else {
+                    try? FileManager.default.removeItem(at: folder)
+                    return
                 }
+                let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                sheet.completionWithItemsHandler = { _, _, _, _ in
+                    try? FileManager.default.removeItem(at: folder)
+                }
+                if let popover = sheet.popoverPresentationController, let view = presenter.view {
+                    popover.sourceView = view
+                    let button = exportAnchor.isEmpty ? .null : view.convert(exportAnchor, from: nil)
+                    if button.isNull || !view.bounds.intersects(button) {
+                        popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
+                        popover.permittedArrowDirections = []
+                    } else {
+                        popover.sourceRect = button
+                    }
+                }
+                presenter.present(sheet, animated: true)
             } catch {
+                try? FileManager.default.removeItem(at: folder)
                 AppLog.note("settings", "export failed: \(type(of: error))")
                 FailureAlert.present(title: "Couldn’t Export Settings", reason: SettingsErrorText.load(error), from: router.presenter)
             }

@@ -340,7 +340,7 @@ internal static class AttachmentRenderers
             if (_a.Kind == AttachmentKind.Link)
             {
                 var target = _a.GatewayPath ?? _a.Name;
-                if (Uri.TryCreate(target.Contains("://") ? target : "https://" + target, UriKind.Absolute, out var url)) await Launcher.LaunchUriAsync(url);
+                await SafeLauncher.TryOpenHttpAsync(target, allowDefaultHttpsPrefix: true);
                 return;
             }
             // A second click while it downloads cancels: "Cancelled" for 1.5 s, then the usual detail.
@@ -454,7 +454,7 @@ internal static class AttachmentRenderers
             var link = new HyperlinkButton { Content = $"Open image: {info.Name}" };
             link.Click += async (_, _) =>
             {
-                if (a.Source is AttachmentSource.Remote r) await Launcher.LaunchUriAsync(r.Url);
+                if (a.Source is AttachmentSource.Remote r) await SafeLauncher.TryOpenHttpAsync(r.Url);
                 else await FileRow.OpenGatewayFileAsync(a, root.XamlRoot, null);
             };
             root.Children.Add(link);

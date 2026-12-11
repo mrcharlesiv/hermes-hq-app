@@ -162,6 +162,27 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
     /// The controllers made this run.
     static var all: [PhoneCallController] { Array(byAccount.values) }
 
+    /// Sign Out / Remove Gateway: stops active pollers and watchdogs, evicts the cached controller, and removes
+    /// the account's persisted call history and samplehost Keychain key.
+    static func signOut(accountID: String, store: PhoneKeyStore = .app, history: PhoneHistoryStore = .app) {
+        if let existing = byAccount.removeValue(forKey: accountID) {
+            existing.signedOut = true
+            existing.stopAndClear()
+            existing.history?.delete(for: accountID)
+            existing.store.delete(for: accountID)
+        }
+        history.delete(for: accountID)
+        store.delete(for: accountID)
+        PhoneBackgroundWatch.update()
+    }
+
+    #if DEBUG
+    /// Registers an existing controller instance for `accountID` (used by unit tests verifying sign-out eviction).
+    static func registerForTesting(_ controller: PhoneCallController) {
+        byAccount[controller.accountID] = controller
+    }
+    #endif
+
     let accountID: String
     let store: PhoneKeyStore
     let history: PhoneHistoryStore?
@@ -203,6 +224,7 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
     @ObservationIgnored private var alerted: Set<String> = []
     @ObservationIgnored private var quietlyAnswered: Set<String> = []
     @ObservationIgnored private var sheets: [String: Int] = [:]
+    @ObservationIgnored private var signedOut = false
 
     init(accountID: String, store: PhoneKeyStore = .app, history: PhoneHistoryStore? = .app) {
         self.accountID = accountID; self.store = store; self.history = history
@@ -224,7 +246,10 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
 
     private var api: samplehostAPI? { setup.map { makeAPI($0.apiKey) } }
     private func index(_ id: String) -> Int? { calls.firstIndex { $0.id == id } }
-    private func save() { history?.save(calls, for: accountID) }
+    private func save() {
+        guard !signedOut else { return }
+        history?.save(calls, for: accountID)
+    }
 
     /// Calls left from an earlier run: one still going (or not settled) is checked again and watched to its end.
     func resume() {
@@ -278,7 +303,9 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
                                        greeting: greeting ?? "", chatContext: chatContext ?? "",
                                        recorded: setup.records, voicemail: voicemail)
         let spokenGreeting = PhoneAskOwner.greeting(for: request)
+        guard !signedOut else { throw samplehostError.provider("Signed out.") }
         let dialed = try await api.dial(request, now: now())
+        guard !signedOut else { throw samplehostError.provider("Signed out.") }
         dialRetry.completed()
         let id = dialed.call_control_id
         if index(id) == nil {
@@ -304,7 +331,7 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
     // MARK: Watching
 
     private func startPolling(_ id: String) {
-        guard autoPoll, pollers[id] == nil else { return }
+        guard !signedOut, autoPoll, pollers[id] == nil else { return }
         pollers[id] = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self, let call = self.call(id), !call.done else { break }
@@ -776,14 +803,21 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
         }
     }
 
-    /// Hangs up every live call (Disconnect), then forgets them.
-    func endAll() async {
-        for call in calls where call.active { await hangup(call.id) }
+    /// Stops all active watchdogs, pollers, and sleep timers and clears in-memory call state without network calls.
+    func stopAndClear() {
         for task in watchdogs.values { task.cancel() }
         for task in sleepTasks.values { task.cancel() }
         for task in pollers.values { task.cancel() }
         watchdogs = [:]; sleepTasks = [:]; pollers = [:]
+        refreshing = []; eventsReadAt = [:]; alerted = []; quietlyAnswered = []; sheets = [:]
+        placing = false
         calls = []
+    }
+
+    /// Hangs up every live call (Disconnect), then forgets them.
+    func endAll() async {
+        for call in calls where call.active { await hangup(call.id) }
+        stopAndClear()
     }
 
     /// Settings › Clear call history: every ended call goes (one still on stays).
@@ -827,6 +861,7 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
 
     /// The app-side backup for `time_limit_secs`: hangs up at `phoneHangupDeadline` while the app runs.
     private func startWatchdog(_ id: String) {
+        guard !signedOut else { return }
         watchdogs[id]?.cancel()
         watchdogs[id] = Task { [weak self] in
             while !Task.isCancelled {

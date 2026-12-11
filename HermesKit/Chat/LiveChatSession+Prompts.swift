@@ -127,6 +127,10 @@ extension LiveChatSession: ChatPrompting {
         try await promptLink?.center?.answerApproval(id, choice, reason: reason)
     }
 
+    func answerApproval(_ id: String, _ choice: ApprovalChoice, reason: String?, expectedDigest: String?) async throws {
+        try await promptLink?.center?.answerApproval(id, choice, reason: reason, expectedDigest: expectedDigest)
+    }
+
     func approvalDisplayed(_ id: String) {
         promptLink?.center?.markApprovalDisplayed(id)
     }

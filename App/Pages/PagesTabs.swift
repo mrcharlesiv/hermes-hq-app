@@ -187,11 +187,13 @@ final class PagesTabs {
     }
 
     init(services: any AppServices, makeChat: @escaping (any ChatSessionModel) -> UIViewController, host: UITabBarController) {
+        #if DEBUG
         // Launch timing (`-HQLaunchTime`, P-NAV-6): what building the page tabs costs inside MainTabController.init.
         let started = ProcessInfo.processInfo.arguments.contains("-HQLaunchTime") ? Date() : nil
         defer {
             if let started { print(String(format: "[Launch] pagesTabs.init %.1f ms", Date().timeIntervalSince(started) * 1000)) }
         }
+        #endif
         self.host = host
         self.makeChat = makeChat
         appServices = services

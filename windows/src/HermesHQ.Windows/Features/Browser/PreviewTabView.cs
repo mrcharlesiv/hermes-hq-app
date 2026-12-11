@@ -4,6 +4,7 @@
 
 using System.Text.Json;
 using Hermes.Core.Browser;
+using Hermes.Core.Net;
 using HermesHQ.Features.Capabilities;
 using HermesHQ.Features.Settings;
 using HermesHQ.Services;
@@ -39,11 +40,9 @@ public sealed class PreviewTabWindow : Window
 
     public Uri CurrentUrl => _currentUrl;
 
-    /// C6: only http and https URLs may be launched externally (matches App/Browser/PreviewTab.swift).
+    /// C6: only external http and https URLs may be launched externally (matches App/Browser/PreviewTab.swift).
     public static bool AllowsExternalLaunch(Uri? url) =>
-        url is { IsAbsoluteUri: true }
-        && (url.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase)
-            || url.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase));
+        SafeUriPolicy.TryExternalHttp(url, out _);
 
     private PreviewTabWindow(Uri initialUrl)
     {
@@ -92,7 +91,7 @@ public sealed class PreviewTabWindow : Window
         _copyButton = NavButton("\uE8C8", "Copy Link", "preview.copy", () => Kit.Copy(_currentUrl.AbsoluteUri));
         _openOutsideButton = NavButton("\uE8A7", "Open in Browser", "preview.openOutside", () =>
         {
-            if (AllowsExternalLaunch(_currentUrl)) _ = Launcher.LaunchUriAsync(_currentUrl);
+            if (AllowsExternalLaunch(_currentUrl)) _ = SafeLauncher.TryOpenHttpAsync(_currentUrl);
         });
         _openOutsideButton.IsEnabled = AllowsExternalLaunch(_currentUrl);
         _closeButton = NavButton("\uE711", "Close", "preview.close", Close);
@@ -159,19 +158,54 @@ public sealed class PreviewTabWindow : Window
         UpdateNavigationState();
     }
 
+    private async Task<bool> EnsureHardenedWebViewAsync()
+    {
+        if (_closed || AppShutdown.Stopping) return false;
+        if (_webView.CoreWebView2 != null) return true;
+        var env = await WebViewEnv.GetAsync();
+        if (_closed || AppShutdown.Stopping) return false;
+        var options = WebViewEnv.CreateSurfaceOptions(env, WebViewEnv.PreviewProfile, inPrivate: true);
+        await _webView.EnsureCoreWebView2Async(env, options);
+        if (_closed || AppShutdown.Stopping || _webView.CoreWebView2 is not { } core) return false;
+
+        core.Settings.AreDevToolsEnabled = false;
+        core.Settings.AreHostObjectsAllowed = false;
+        core.Settings.IsWebMessageEnabled = false;
+        core.Settings.AreDefaultContextMenusEnabled = false;
+        core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+        core.Settings.IsStatusBarEnabled = false;
+
+        core.NavigationStarting += (_, args) =>
+        {
+            if (!WebViewSecurityPolicy.IsAllowedPreviewNavigation(args.Uri))
+                args.Cancel = true;
+        };
+        core.FrameNavigationStarting += (_, args) =>
+        {
+            if (!WebViewSecurityPolicy.IsAllowedPreviewSubframe(args.Uri))
+                args.Cancel = true;
+        };
+        core.NewWindowRequested += (sender, args) =>
+        {
+            args.Handled = true;
+            if (args.IsUserInitiated)
+                _ = SafeLauncher.TryOpenHttpAsync(args.Uri);
+        };
+        return true;
+    }
+
     private async Task EnsureAndNavigateAsync(Uri url)
     {
         if (_closed || AppShutdown.Stopping) return;
+        if (!SafeUriPolicy.TryExternalHttp(url, out var safeUrl) || safeUrl == null)
+        {
+            AppLog.Note("browser", "blocked unsafe preview URI");
+            return;
+        }
         try
         {
-            if (_webView.CoreWebView2 == null)
-            {
-                var env = await WebViewEnv.GetAsync();
-                if (_closed || AppShutdown.Stopping) return;
-                await _webView.EnsureCoreWebView2Async(env);
-            }
-            if (_closed || AppShutdown.Stopping) return;
-            _webView.Source = url;
+            if (!await EnsureHardenedWebViewAsync()) return;
+            _webView.Source = safeUrl;
         }
         catch (Exception e) { AppLog.Note("browser", $"preview navigate failed: {e.GetType().Name}"); }
     }
@@ -181,12 +215,7 @@ public sealed class PreviewTabWindow : Window
         if (_closed || AppShutdown.Stopping) return null;
         try
         {
-            if (_webView.CoreWebView2 == null)
-            {
-                var env = await WebViewEnv.GetAsync();
-                if (_closed || AppShutdown.Stopping) return null;
-                await _webView.EnsureCoreWebView2Async(env);
-            }
+            if (!await EnsureHardenedWebViewAsync()) return null;
             if (_closed || _webView.CoreWebView2 == null) return null;
             var raw = await _webView.ExecuteScriptAsync(
                 "JSON.stringify({ url: location.href, title: document.title || '', text: (document.body && document.body.innerText) || '' })");

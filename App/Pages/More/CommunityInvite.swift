@@ -34,9 +34,11 @@ enum HQCommunity {
         PagesTabs.moreRowsChanged()
     }
 
-    /// The card's More section. `-HQDebugDiscordCard YES` shows it again for screenshots and tests.
+    /// The card's More section. `-HQDebugDiscordCard YES` shows it again for screenshots and tests (DEBUG only).
     static func registerMoreCard() {
+        #if DEBUG
         if UserDefaults.standard.bool(forKey: "HQDebugDiscordCard") { cardClosed = false }
+        #endif
         PagesTabs.registerMoreSection(MoreSection(id: sectionID, header: nil) {
             guard !cardClosed else { return [] }
             return [MoreRow(id: "discord-invite", title: "Join the HQ Discord", symbol: nil, image: nil, tile: .clear, make: {

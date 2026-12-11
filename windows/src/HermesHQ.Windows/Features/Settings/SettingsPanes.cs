@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Hermes.Core.Capabilities;
 using Hermes.Core.Gateways;
 using Hermes.Core.Insights;
+using Hermes.Core.Net;
 using Hermes.Core.Notifications;
 using Hermes.Core.Sessions;
 using Hermes.Core.Settings;
@@ -1728,7 +1729,7 @@ internal static class SettingsPanes
                     "Open Release Notes in Browser",
                     async () =>
                     {
-                        try { await Windows.System.Launcher.LaunchUriAsync(new Uri(release.HtmlUrl)); }
+                        try { await SafeLauncher.TryOpenHttpsAsync(release.HtmlUrl); }
                         catch (Exception ex) { AppLog.Error("update", ex); }
                     }));
                 return Kit.Row(null, "Update Available",
@@ -1757,7 +1758,7 @@ internal static class SettingsPanes
                     "Open GitHub Releases in Browser",
                     async () =>
                     {
-                        try { await Windows.System.Launcher.LaunchUriAsync(new Uri(release?.HtmlUrl ?? WindowsAppUpdater.ReleasesPageUrl)); }
+                        try { await SafeLauncher.TryOpenHttpsAsync(release?.HtmlUrl ?? WindowsAppUpdater.ReleasesPageUrl); }
                         catch (Exception ex) { AppLog.Error("update", ex); }
                     }));
                 return Kit.Row(null, "Software Update",
@@ -1847,9 +1848,10 @@ internal static class SettingsPanes
             BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(0), Tag = id,
         };
         AutomationProperties.SetName(b, title);
-        AutomationProperties.SetHelpText(b, $"Opens {new Uri(url).Host} in your browser.");
+        var safeHost = SafeUriPolicy.TryExternalHttp(url, out var parsed) && parsed != null ? parsed.Host : "";
+        AutomationProperties.SetHelpText(b, safeHost.Length > 0 ? $"Opens {safeHost} in your browser." : "Opens in your browser.");
         if (id != null) AutomationProperties.SetAutomationId(b, id);
-        b.Click += async (_, _) => await Windows.System.Launcher.LaunchUriAsync(new Uri(url));
+        b.Click += async (_, _) => await SafeLauncher.TryOpenHttpAsync(url);
         return b;
     }
 

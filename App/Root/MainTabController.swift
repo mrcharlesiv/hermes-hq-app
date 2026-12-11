@@ -36,18 +36,18 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
     override func setViewControllers(_ viewControllers: [UIViewController]?, animated: Bool) {
         // [taborder] Every set goes in the owner's order for this gateway (Settings › Tabs), whoever builds the list.
         builtTabs = viewControllers ?? []
+        #if targetEnvironment(macCatalyst)
+        SidebarEditing.migrateIfNeeded(for: services.account?.id)   // also before this controller has a window
+        #endif
         let shown = TabOrder.arranged(builtTabs, tabs: TabOrder.tabs(for: services.account?.id)) { $0.tabBarItem.tag }
         lendHiddenLists(shown: shown)
         #if targetEnvironment(macCatalyst)
         // [mac-layout] The sidebar's Tools (More's working pages) aren't in Settings › Tabs: they follow the places,
         // before More.
         let tools = builtTabs.filter { tool in pages?.isTool(tool) == true && !shown.contains { $0 === tool } }
-        // [sidebar-divider] Owner 2026-11-22 ("a little divider line … to separate them from the main icons"): the
-        // pages added to the sidebar follow the main places, under a line (`MacSidebar.rebuild`), whatever order
-        // Settings › Tabs saved; ⌘1…⌘9 and Open Quickly follow this order too.
-        let added = shown.filter { SidebarEditing.isAddedPage($0.tabBarItem.tag) }
-        var placing = shown.filter { !SidebarEditing.isAddedPage($0.tabBarItem.tag) }
-        placing.insert(contentsOf: added, at: placing.firstIndex { $0.tabBarItem.tag == HQTab.more.rawValue } ?? placing.count)
+        // [sidebar-one-list] The places keep Settings › Tabs' order, main places and added pages mixed as saved (no
+        // longer the main places first and the pages under a line); ⌘1…⌘9 and Open Quickly follow this order too.
+        var placing = shown
         placing.insert(contentsOf: tools, at: placing.firstIndex { $0.tabBarItem.tag == HQTab.more.rawValue } ?? placing.count)
         placed = viewControllers == nil ? [] : placing
         super.setViewControllers(viewControllers == nil ? nil : slots(keeping: [selectedViewController]), animated: animated)
@@ -78,7 +78,10 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         #if DEBUG
         // [customtabs] `-HQDebugResetTabs YES`: UI tests start from the default tabs (not the argument's own key, which
         // would hold the tabs for the whole run).
-        if UserDefaults.standard.bool(forKey: "HQDebugResetTabs") { TabOrder.resetAll() }
+        if UserDefaults.standard.bool(forKey: "HQDebugResetTabs") {
+            TabOrder.resetAll()
+            SidebarLayout.resetAll()
+        }
         #endif
         installTabs(fresh: false)
         restoreLaunchChat()          // [restore] the last chat, over the list it was opened from

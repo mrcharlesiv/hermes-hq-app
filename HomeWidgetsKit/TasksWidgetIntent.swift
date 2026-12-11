@@ -31,15 +31,15 @@ nonisolated struct TasksViewEntityQuery: EntityQuery, Sendable {
 
     func entities(for identifiers: [String]) async throws -> [TasksViewEntity] {
         let choices = Self.choices()
-        return identifiers.compactMap { id in choices.first { $0.id == id }.map { TasksViewEntity(id: $0.id, name: $0.name) } }
+        return identifiers.compactMap { id in choices.first { $0.id == id }.map { TasksViewEntity(id: $0.id, name: TasksWidgetIndex.displayName(for: $0.id, savedName: $0.name)) } }
     }
 
     func suggestedEntities() async throws -> [TasksViewEntity] {
-        Self.choices().map { TasksViewEntity(id: $0.id, name: $0.name) }
+        Self.choices().map { TasksViewEntity(id: $0.id, name: TasksWidgetIndex.displayName(for: $0.id, savedName: $0.name)) }
     }
     /// Today, as the page opens on Today (and the widget shows it with nothing chosen), so Show names it.
     func defaultResult() async -> TasksViewEntity? {
-        Self.choices().first { $0.id == TasksWidgetIndex.defaultView }.map { TasksViewEntity(id: $0.id, name: $0.name) }
+        Self.choices().first { $0.id == TasksWidgetIndex.defaultView }.map { TasksViewEntity(id: $0.id, name: TasksWidgetIndex.displayName(for: $0.id, savedName: $0.name)) }
     }
 }
 

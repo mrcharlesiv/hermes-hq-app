@@ -228,18 +228,18 @@ final class PagesTabs {
 
         let jobsList = JobsViewController(store: jobs, scope: scope, services: pages, makeChat: makeChat)
         let jobsNav = PageChrome.navigation(jobsList)
-        jobsNav.tabBarItem = UITabBarItem(title: "Jobs", image: Self.jobsIcon, tag: 2)
+        jobsNav.tabBarItem = UITabBarItem(title: String(localized: "Jobs"), image: Self.jobsIcon, tag: 2)
         jobsNav.tabBarItem.accessibilityIdentifier = "tab-jobs"
         self.jobsNav = jobsNav
         watchWorking()
         let more = MoreViewController(sections: { [weak self] in self?.visibleMoreSections() ?? [] })
         self.more = more
         let moreNav = PageChrome.navigation(more)
-        moreNav.tabBarItem = UITabBarItem(title: "More", image: TabIcons.barSymbol("ellipsis.circle", outline: "ellipsis"), tag: 4)
+        moreNav.tabBarItem = UITabBarItem(title: String(localized: "More"), image: TabIcons.barSymbol("ellipsis.circle", outline: "ellipsis"), tag: 4)
         moreNav.tabBarItem.accessibilityIdentifier = "tab-more"
         self.moreNav = moreNav
-        attachTitleSwitcher(jobsList, title: "Jobs")
-        attachTitleSwitcher(more, title: "More")
+        attachTitleSwitcher(jobsList, title: String(localized: "Jobs"))
+        attachTitleSwitcher(more, title: String(localized: "More"))
 
         pages.onSignOutPages = { [weak self] in self?.signedOut() }
         registryObserver = UUID()
@@ -434,11 +434,11 @@ final class PagesTabs {
             tab3Kind = nil
         } else if tab3Nav == nil || tab3Kind != kind {
             let root: UIViewController = kind == .on ? makeKanban() : makeArtifacts()
-            attachTitleSwitcher(root, title: kind == .on ? "Kanban" : "Artifacts")
+            attachTitleSwitcher(root, title: kind == .on ? String(localized: "Kanban") : String(localized: "Artifacts"))
             let nav = PageChrome.navigation(root)
             nav.tabBarItem = kind == .on
-                ? UITabBarItem(title: "Kanban", image: TabIcons.kanban, tag: 3)
-                : UITabBarItem(title: "Artifacts", image: TabIcons.barSymbol("photo.on.rectangle"), tag: 3)
+                ? UITabBarItem(title: String(localized: "Kanban"), image: TabIcons.kanban, tag: 3)
+                : UITabBarItem(title: String(localized: "Artifacts"), image: TabIcons.barSymbol("photo.on.rectangle"), tag: 3)
             nav.tabBarItem.accessibilityIdentifier = kind == .on ? "tab-kanban" : "tab-artifacts"
             tab3Nav = nav
             tab3Kind = kind
@@ -632,22 +632,22 @@ final class PagesTabs {
         let shown = TabOrder.tabs(for: account?.id)
         // [customtabs] A hidden Jobs tab, and a hidden Kanban or Artifacts tab, are pages in More.
         if !shown.contains(.main(.jobs)), jobsStore != nil {
-            workspace.append(MoreRow(id: "jobs", title: "Jobs", symbol: "calendar.badge.clock", image: nil,
+            workspace.append(MoreRow(id: "jobs", title: String(localized: "Jobs"), symbol: "calendar.badge.clock", image: nil,
                                      tile: UIColor(red: 1, green: 0x45 / 255, blue: 0x3A / 255, alpha: 1)) { [weak self] in self?.makeJobs() })
         }
         let workspaceHidden = !shown.contains(.main(.workspace))
         if account?.isOpenClaw != true {
             if availability == .unused || (workspaceHidden && availability == .on) {
-                workspace.append(MoreRow(id: "kanban", title: "Kanban", symbol: nil, image: PagesTabIcons.kanban,
+                workspace.append(MoreRow(id: "kanban", title: String(localized: "Kanban"), symbol: nil, image: PagesTabIcons.kanban,
                                          tile: UIColor(red: 1, green: 0x9F / 255, blue: 0x0A / 255, alpha: 1)) { [weak self] in self?.makeKanban(fromMore: true) })
             }
             if availability == .on || workspaceHidden {
-                workspace.append(MoreRow(id: "artifacts", title: "Artifacts", symbol: "photo.on.rectangle", image: nil,
+                workspace.append(MoreRow(id: "artifacts", title: String(localized: "Artifacts"), symbol: "photo.on.rectangle", image: nil,
                                          tile: UIColor(red: 1, green: 0x37 / 255, blue: 0x5F / 255, alpha: 1)) { [weak self] in self?.makeArtifacts() })
             }
             // [pins] Tester, 2026-10-31: "a dedicated widgets tab". Always a page in More; a tab when chosen.
             if artifactsStore != nil {
-                workspace.append(MoreRow(id: "pinned", title: "Tiles", symbol: "rectangle.3.group.fill", image: nil,
+                workspace.append(MoreRow(id: "pinned", title: String(localized: "Tiles"), symbol: "rectangle.3.group.fill", image: nil,
                                          tile: UIColor(red: 1, green: 0x8A / 255, blue: 0, alpha: 1)) { [weak self] in self?.makePinned() })
             }
         }
@@ -668,7 +668,7 @@ final class PagesTabs {
         // Mac it stays the first of the sidebar's Tools (`pageTabs`).
         if !shown.contains(.main(.bots)) {
             let rest = all["system"]
-            let bots = MoreRow(id: Self.botsRowID, title: "Bots", symbol: nil, image: TabIcons.bot,
+            let bots = MoreRow(id: Self.botsRowID, title: String(localized: "Bots"), symbol: nil, image: TabIcons.bot,
                                tile: UIColor(red: 0x32 / 255, green: 0xAD / 255, blue: 0xE6 / 255, alpha: 1)) { [weak self] in self?.makeBots() }
             all["system"] = MoreSection(id: "system", header: rest?.header ?? "System") { [bots] + (rest?.rows() ?? []) }
         }

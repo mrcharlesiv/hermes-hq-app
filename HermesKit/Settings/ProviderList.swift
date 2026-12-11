@@ -36,13 +36,13 @@ nonisolated struct ManagedProvider: Sendable, Equatable, Identifiable {
 
     /// What it is, in a few words, under its name.
     var sourceLine: String {
-        if let endpoint { return "Your own · \(endpoint.shortAddress)" }
+        if let endpoint { return String(localized: "Your own · \(endpoint.shortAddress)") }
         if let badge = CredentialPoolSupport.providerListBadge(accountCount: poolCount) { return badge }
         if let account, account.connected {
             let who = account.detail.map { " · \($0)" } ?? ""
-            return hasKey ? "Signed in and key saved\(who)" : "Signed in\(who)"
+            return hasKey ? String(localized: "Signed in and key saved\(who)") : String(localized: "Signed in\(who)")
         }
-        return listedOnly ? "Set up in Hermes" : "Built into Hermes · Key saved"
+        return listedOnly ? String(localized: "Set up in Hermes") : String(localized: "Built into Hermes · Key saved")
     }
 
     /// The name shown: the owner's own for a built-in or an account, the endpoint's (renamed on the gateway) for one of
@@ -181,12 +181,18 @@ nonisolated enum ProviderList {
     /// "2 of 3 models", or "No models" with `none` set (the row draws that in orange: nothing to pick from it).
     static func shownEdge(_ provider: ManagedProvider, catalog: [ModelProviderOption], prefs: ProviderPrefs) -> (text: String, none: Bool) {
         let all = allModels(provider, catalog: catalog, prefs: prefs)
-        guard !all.isEmpty else { return ("No models", true) }
+        guard !all.isEmpty else { return (String(localized: "No models"), true) }
         let shown = all.filter { !prefs.isHidden(provider: provider.id, model: $0) }.count
         // [moa-setup] Mixture of Agents' "models" are its presets, and its row says so.
-        let (one, many) = provider.id == MixtureRecord.provider ? ("preset", "presets") : ("model", "models")
-        if shown == all.count { return (shown == 1 ? "1 \(one)" : "\(shown) \(many)", false) }
-        return ("\(shown) of \(all.count) \(many)", false)
+        let presets = provider.id == MixtureRecord.provider
+        if shown == all.count {
+            if presets {
+                return (shown == 1 ? String(localized: "1 preset") : String(localized: "\(shown) presets"), false)
+            }
+            return (shown == 1 ? String(localized: "1 model") : String(localized: "\(shown) models"), false)
+        }
+        return (presets ? String(localized: "\(shown) of \(all.count) presets")
+            : String(localized: "\(shown) of \(all.count) models"), false)
     }
 
     /// [provider-off] The row's second line, now that the switch has the trailing edge: how many models show, then what

@@ -872,7 +872,7 @@ struct OpenClawUsagePage: View {
                 Button { model.reload() } label: { Image(systemName: "arrow.clockwise") }
                     .ocButton(iconOnly: true)
                     .disabled(model.loading)
-                    .accessibilityLabel("Refresh")
+                    .accessibilityLabel(String(localized: "Refresh"))
                     .accessibilityIdentifier("openclaw.usage.refresh")
             }
         } content: {
@@ -1054,7 +1054,7 @@ private struct OpenClawUsageRangeCard: View {
         } label: {
             OCMenuLabel(text: model.selectedAgent == "all" ? "All bots" : model.selectedAgent, systemImage: "person.2")
         }
-        .accessibilityLabel("Bot")
+        .accessibilityLabel(String(localized: "Bot"))
         .accessibilityIdentifier("openclaw.usage.agent")
     }
 

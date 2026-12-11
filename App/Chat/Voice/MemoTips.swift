@@ -24,23 +24,23 @@ enum MemoTips {
     static func title(_ tip: MemoTip) -> String {
         switch tip {
         // [mac] Stress test 2026-10-28 #27: the titles name the mouse's way too, as the messages under them do.
-        case .nowHold: DeviceWord.isMac ? "Now Click and Hold to Record" : "Now Hold to Record"
-        case .holdToRecord: DeviceWord.isMac ? "Click and Hold to Record" : "Hold to Record"
-        case .talk: "Talk with \(talkName)"
+        case .nowHold: DeviceWord.isMac ? String(localized: "Now Click and Hold to Record") : String(localized: "Now Hold to Record")
+        case .holdToRecord: DeviceWord.isMac ? String(localized: "Click and Hold to Record") : String(localized: "Hold to Record")
+        case .talk: String(localized: "Talk with \(talkName)")
         }
     }
 
     static func message(_ tip: MemoTip) -> String {
         switch tip {
         // [mac] A mouse holds the button down: "click and hold", as the screen viewers' hints say.
-        case .nowHold: DeviceWord.isMac ? "Click and hold the mic and talk, then let go to send." : "Hold the mic and talk, then let go to send."
-        case .holdToRecord: DeviceWord.isMac ? "Next time, click and hold the mic and let go to send." : "Next time, hold the mic and let go to send."
+        case .nowHold: DeviceWord.isMac ? String(localized: "Click and hold the mic and talk, then let go to send.") : String(localized: "Hold the mic and talk, then let go to send.")
+        case .holdToRecord: DeviceWord.isMac ? String(localized: "Next time, click and hold the mic and let go to send.") : String(localized: "Next time, hold the mic and let go to send.")
         // Names the control: the composer has two voice buttons, and "Tap" alone pointed at neither.
         // [mac] Stress test 2026-10-28 #12: the Mac's card runs the title ("Talk with Ivy") into these words, so they
         // don't name the bot a second time.
         // Round 2: shorter, so it fits two lines in a narrow window.
-        case .talk: DeviceWord.isMac ? "Click the waveform to talk out loud. Click and hold the mic for a voice memo."
-            : "\(DeviceWord.Tap) the waveform button to talk out loud with \(talkName). Hold the mic to send a voice memo."
+        case .talk: DeviceWord.isMac ? String(localized: "Click the waveform to talk out loud. Click and hold the mic for a voice memo.")
+            : String(localized: "Tap the waveform button to talk out loud with \(talkName). Hold the mic to send a voice memo.")
         }
     }
 }

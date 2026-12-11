@@ -592,12 +592,12 @@ final class ModelPanelView: UIView {
         let all = UIDeferredMenuElement.uncached { [weak self] completion in
             Task { @MainActor [weak self] in completion(await self?.catalogItems() ?? []) }
         }
-        let search = UIAction(title: "Search All Models", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.allTapped() }
+        let search = UIAction(title: String(localized: "Search All Models"), image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.allTapped() }
         search.accessibilityIdentifier = "model.panel.search"
         // [model-scope] Owner 2026-11-03: the menu's title says what a pick changes (this chat), and where the bot's
         // own default is; not at the accessibility text sizes, where it pushed the picks out of the menu.
         return UIMenu(title: ModelPanelModel.switchMenuTitle(bot: actions.bot?.name, largeText: Self.accessibilityType),
-                      children: [quick, UIMenu(title: "All Models", options: .displayInline, children: [all]),
+                      children: [quick, UIMenu(title: String(localized: "All Models"), options: .displayInline, children: [all]),
                                  UIMenu(options: .displayInline, children: [search])])
     }
 
@@ -606,10 +606,10 @@ final class ModelPanelView: UIView {
         var out: [UIMenuElement] = []
         let starred = now.favorites.map { menuAction($0, maker: true) } + [starAction(now)].compactMap { $0 }
         if !starred.isEmpty {
-            out.append(UIMenu(title: "Favorites", options: .displayInline, children: starred))
+            out.append(UIMenu(title: String(localized: "Favorites"), options: .displayInline, children: starred))
         }
         if !now.recents.isEmpty {
-            out.append(UIMenu(title: "Recent", options: .displayInline, children: now.recents.map { menuAction($0, maker: true) }))
+            out.append(UIMenu(title: String(localized: "Recent"), options: .displayInline, children: now.recents.map { menuAction($0, maker: true) }))
         }
         return out
     }
@@ -621,7 +621,7 @@ final class ModelPanelView: UIView {
             // next time the menu opens.
             let failed = UIAction(title: ModelLoad.menuFailure, attributes: .disabled) { _ in }
             failed.accessibilityIdentifier = "model.loadFailed"
-            let again = UIAction(title: "Try Again", image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
+            let again = UIAction(title: String(localized: "Try Again"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
                 guard let self else { return }
                 Task { await self.actions.reloadModels() }
             }
@@ -1555,7 +1555,7 @@ final class ThinkingBar: UIControl {
         addSubview(titleLabel)
         addSubview(valueLabel)
         isAccessibilityElement = true
-        accessibilityLabel = "Thinking"
+        accessibilityLabel = String(localized: "Thinking")
         accessibilityTraits = .adjustable
         accessibilityIdentifier = "model.panel.thinking"
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeGenerationTrait.self, UITraitPreferredContentSizeCategory.self]) { (bar: ThinkingBar, _) in
@@ -2593,7 +2593,7 @@ final class ContextCard: UIControl {
             piece.layer.cornerCurve = .continuous
         }
         isAccessibilityElement = true
-        accessibilityLabel = "Context"
+        accessibilityLabel = String(localized: "Context")
         accessibilityIdentifier = "model.panel.context"
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeGenerationTrait.self, UITraitPreferredContentSizeCategory.self]) { (card: ContextCard, _) in card.relabel() }
         relabel()

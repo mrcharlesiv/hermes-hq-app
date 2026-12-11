@@ -21,11 +21,11 @@ nonisolated enum VoiceSettingsCatalog {
     ]
 
     /// Between Memory and Advanced, as on the web (`constants.ts:761`); the page titles are the phone build's.
-    static let section = ConfigSection(id: "voice", title: "Voice", symbol: "mic", keys: speechToTextKeys + textToSpeechKeys, pages: [
-        ConfigPage(section: "voice", id: "conversation", title: "Voice Conversation", symbol: "waveform"),
-        ConfigPage(section: "voice", id: "transcription", title: "Speech to Text", symbol: "mic",
+    static let section = ConfigSection(id: "voice", title: String(localized: "Voice"), symbol: "mic", keys: speechToTextKeys + textToSpeechKeys, pages: [
+        ConfigPage(section: "voice", id: "conversation", title: String(localized: "Voice Conversation"), symbol: "waveform"),
+        ConfigPage(section: "voice", id: "transcription", title: String(localized: "Speech to Text"), symbol: "mic",
                    fields: ["voice.max_recording_seconds"], prefixes: ["stt."]),
-        ConfigPage(section: "voice", id: "speech", title: "Text to Speech", symbol: "speaker.wave.2",
+        ConfigPage(section: "voice", id: "speech", title: String(localized: "Text to Speech"), symbol: "speaker.wave.2",
                    fields: ["voice.auto_tts"], prefixes: ["tts."]),
     ])
 
@@ -82,22 +82,22 @@ nonisolated enum VoiceSettingsCatalog {
     static let appName = (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String) ?? "HQ"
 
     static let labels: [String: String] = [
-        "stt.enabled": "Speech to Text",
-        "stt.provider": "Speech to Text Provider",
-        "stt.local.model": "Local Transcription Model",
-        "stt.local.language": "Transcription Language",
+        "stt.enabled": String(localized: "Speech to Text"),
+        "stt.provider": String(localized: "Speech to Text Provider"),
+        "stt.local.model": String(localized: "Local Transcription Model"),
+        "stt.local.language": String(localized: "Transcription Language"),
         "stt.openai.model": "OpenAI STT Model",
         "stt.groq.model": "Groq STT Model",
         "stt.mistral.model": "Mistral STT Model",
         "stt.elevenlabs.model_id": "ElevenLabs STT Model",
         "stt.elevenlabs.language_code": "ElevenLabs Language",
-        "stt.elevenlabs.tag_audio_events": "Tag Audio Events",
-        "stt.elevenlabs.diarize": "Speaker Diarization",
-        "stt.streaming": "Live Transcription",
-        "stt.echo_transcripts": "Echo Transcripts",
-        "voice.max_recording_seconds": "Max Dictation Length",
-        "voice.auto_tts": "Voice Replies on Messaging Apps",
-        "tts.provider": "Text to Speech Provider",
+        "stt.elevenlabs.tag_audio_events": String(localized: "Tag Audio Events"),
+        "stt.elevenlabs.diarize": String(localized: "Speaker Diarization"),
+        "stt.streaming": String(localized: "Live Transcription"),
+        "stt.echo_transcripts": String(localized: "Echo Transcripts"),
+        "voice.max_recording_seconds": String(localized: "Max Dictation Length"),
+        "voice.auto_tts": String(localized: "Voice Replies on Messaging Apps"),
+        "tts.provider": String(localized: "Text to Speech Provider"),
         "tts.edge.voice": "Edge Voice",
         "tts.openai.model": "OpenAI TTS Model",
         "tts.openai.voice": "OpenAI Voice",
@@ -126,10 +126,10 @@ nonisolated enum VoiceSettingsCatalog {
     ]
 
     static let descriptions: [String: String] = [
-        "stt.enabled": "Turns voice messages and dictation into text.",
+        "stt.enabled": String(localized: "Turns voice messages and dictation into text."),
         // [words from Hermes] The gateway's own switch for its live speech to text (off unless turned on).
         "stt.streaming": "Writes your words while you speak, with OpenAI, xAI or ElevenLabs. Words From Hermes needs it.",
-        "stt.echo_transcripts": "Post the transcript of each voice message back to the chat.",
+        "stt.echo_transcripts": String(localized: "Post the transcript of each voice message back to the chat."),
         "stt.elevenlabs.language_code": "Optional ISO-639-3 language code. Blank lets ElevenLabs auto-detect.",
         // The local block's last field, so this is its footer: where "Local" runs, said once.
         "stt.local.language": "Local transcribes on \(HostWord.phrase). Leave the language empty to detect it.",

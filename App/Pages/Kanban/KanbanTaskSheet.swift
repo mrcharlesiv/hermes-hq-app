@@ -333,17 +333,17 @@ final class KanbanTaskModel {
     func confirmDelete() {
         guard let task, let controller else { return }
         if store.readOnlyGateway { KanbanFeedback.readOnly(from: controller); return }
-        let sheet = UIAlertController(title: "Delete This Task?",
+        let sheet = UIAlertController(title: String(localized: "Delete This Task?"),
                                       message: "“\(task.title)” is deleted for every bot and device. This can’t be undone.",
                                       preferredStyle: .actionSheet)
         let id = task.id
-        sheet.addAction(UIAlertAction(title: "Delete Task", style: .destructive) { [weak self] _ in
+        sheet.addAction(UIAlertAction(title: String(localized: "Delete Task"), style: .destructive) { [weak self] _ in
             self?.dictation.cancel(why: "the task was deleted")
             self?.run("delete", { api, board in try await api.delete(id, board: board) }) { [weak self] in
                 (self?.controller as? KanbanTaskHostController)?.close()
             }
         })
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         sheet.popoverPresentationController?.sourceItem = controller.navigationItem.hqOwnRightItem   // [mac] #55: ⋯, not Done
         controller.present(sheet, animated: true)
     }
@@ -356,14 +356,14 @@ final class KanbanTaskModel {
 
     func askPriority() {
         guard let task, let controller else { return }
-        let alert = UIAlertController(title: "Priority", message: "Higher numbers are picked up first.", preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "Priority"), message: "Higher numbers are picked up first.", preferredStyle: .alert)
         alert.addTextField { field in
             field.text = String(task.priority ?? 0)
             field.keyboardType = .numberPad
             field.placeholder = "0"
             field.addNumberPadDone()   // [diagnostics]
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         let set = UIAlertAction(title: "Set", style: .default) { [weak self, weak alert] _ in
             let text = alert?.textFields?.first?.text?.pgTrim ?? ""
             // Audit 863: a priority that isn't a whole number is said, not dropped unsaid.
@@ -444,7 +444,7 @@ final class KanbanTaskHostController: UIHostingController<HQScaledRoot<KanbanTas
         self.model = model
         super.init(rootView: HQScaledRoot(KanbanTaskView(model: model)))
         model.controller = self
-        title = "Task"
+        title = String(localized: "Task")
         if sheet {
             // [mac] Stress test 2026-10-28 #55: Done trailing on the Mac, after ⋯.
             navigationItem.hqPlaceClose(UIBarButtonItem.hqClose(action: UIAction { [weak self] _ in
@@ -459,17 +459,17 @@ final class KanbanTaskHostController: UIHostingController<HQScaledRoot<KanbanTas
                 guard let model, let task = model.task else { completion([]); return }
                 completion([
                     UIMenu(options: .displayInline, children: [
-                        UIAction(title: "Copy Title", image: UIImage(systemName: "doc.on.doc")) { _ in model.copy(task.title.isEmpty ? task.id : task.title, "title") },
-                        UIAction(title: "Copy Task ID", image: UIImage(systemName: "doc.on.clipboard")) { _ in model.copy(task.id, "task ID") },
+                        UIAction(title: String(localized: "Copy Title"), image: UIImage(systemName: "doc.on.doc")) { _ in model.copy(task.title.isEmpty ? task.id : task.title, "title") },
+                        UIAction(title: String(localized: "Copy Task ID"), image: UIImage(systemName: "doc.on.clipboard")) { _ in model.copy(task.id, "task ID") },
                     ]),
                     UIMenu(options: .displayInline, children: [
-                        UIAction(title: "Archive", image: UIImage(systemName: "archivebox")) { _ in model.archive() },
-                        UIAction(title: "Delete", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in model.confirmDelete() },
+                        UIAction(title: String(localized: "Archive"), image: UIImage(systemName: "archivebox")) { _ in model.archive() },
+                        UIAction(title: String(localized: "Delete"), image: UIImage(systemName: "trash"), attributes: .destructive) { _ in model.confirmDelete() },
                     ]),
                 ])
             },
         ]))
-        more.accessibilityLabel = "More"
+        more.accessibilityLabel = String(localized: "More")
         navigationItem.rightBarButtonItem = more
         applyBarLook()
         NotificationCenter.default.addObserver(self, selector: #selector(themeChanged), name: Theme.didChange, object: nil)

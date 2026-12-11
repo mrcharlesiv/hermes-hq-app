@@ -79,7 +79,15 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
     /// [composer-drawers] The text or the caret moved: the slash / @ drawer follows (docs/spec/3x-composer.md §9, §10).
     var onDrawerInput: (() -> Void)?
 
-    var placeholder: String = "Message" { didSet { if viewOnlyReason == nil { placeholderLabel.text = placeholder }; setNeedsLayout() } }
+    private(set) var placeholder = String(localized: "Message")
+    private var compactPlaceholder: String?
+
+    func setPlaceholder(_ text: String, compact: String? = nil) {
+        placeholder = text
+        compactPlaceholder = compact
+        if viewOnlyReason == nil { placeholderLabel.text = text }
+        setNeedsLayout()
+    }
     /// [v0.23.6] View-only lock for still-running Cron Inbox items; clears automatically once finished so replies work in place.
     var viewOnlyReason: String? {
         didSet {
@@ -101,10 +109,10 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
 
     /// [a11y] What the field shows for `placeholder` in `width`: the whole line when it fits at its full size, else
     /// plain "Message" for a "Message <name>" that would be cut ("Message Her…" at the largest sizes).
-    static func shownPlaceholder(_ placeholder: String, font: UIFont, width: CGFloat) -> String {
-        guard placeholder.hasPrefix("Message "), width > 0 else { return placeholder }
+    static func shownPlaceholder(_ placeholder: String, compact: String?, font: UIFont, width: CGFloat) -> String {
+        guard let compact, width > 0 else { return placeholder }
         let needed = ceil((placeholder as NSString).size(withAttributes: [.font: font]).width)
-        return needed > width ? "Message" : placeholder
+        return needed > width ? compact : placeholder
     }
     var isRunning = false { didSet { if isRunning != oldValue { updatePrimary(animated: true) } } }
     /// [groups] false in a room: a send mid-round joins the round, so Send has no Steer / Queue hold.
@@ -119,7 +127,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
     var showsCommands = false { didSet { setNeedsLayout() } }
     private var commandsInRow: Bool { showsCommands && !ComposerStyle.isCompact }
     var commandsEnabled = true { didSet { commandsButton.isEnabled = commandsEnabled } }
-    let commandsButton = ComposerGlassButton(symbol: "line.3.horizontal", label: "Commands", identifier: "composer.commands")
+    let commandsButton = ComposerGlassButton(symbol: "line.3.horizontal", label: String(localized: "Commands"), identifier: "composer.commands")
     // [openclaw-look] The Approvals shield (owner 2026-12-08): in the Mac's message box on an OpenClaw gateway, after ☰
     // and +. Its symbol and colour say what the gateway's exec-approval policy is (orange while nothing asks first or
     // the policy could not be read) and it takes the look's accent while an approval waits. A click opens the model
@@ -153,7 +161,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         }
     }
     var onApprovals: (() -> Void)? { didSet { shieldButton.onTap = onApprovals } }
-    let shieldButton = ComposerGlassButton(symbol: "checkmark.shield", label: "Approvals", identifier: "composer.approvals")
+    let shieldButton = ComposerGlassButton(symbol: "checkmark.shield", label: String(localized: "Approvals"), identifier: "composer.approvals")
     private var shieldInRow: Bool { DeviceWord.isMac && Self.oneBox && approvalsShield != nil }
     /// [compact-composer] The + button when installed, used as popover anchor in Compact mode.
     var plusAnchor: UIView? { leadingAccessories.first { $0 is ComposerPlusButton } ?? leadingAccessories.first }
@@ -681,7 +689,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         }
         // [macpass-chat r4] The chip leaves the text room for a whole "Message" (a long model name in a 900 pt window
         // cut the placeholder to "Mes…"): it narrows to what is left, and steps aside when that is under 56 pt.
-        let word = ceil(("Message" as NSString).size(withAttributes: [.font: font]).width) + dp(4)
+        let word = ceil((String(localized: "Message") as NSString).size(withAttributes: [.font: font]).width) + dp(4)
         let left = fieldW - 2 * ChatMetrics.fieldPadH - micInset - dp(10) - word
         let w = modelChip.fittedWidth(in: min(dp(240), fieldW * 0.4, max(0, left)), height: Self.macChipHeight)
         // [Mac AAA 2026-11-16] Never narrower than its words at full size: it steps aside instead (⋯ › Model stays).
@@ -861,7 +869,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         // [m9/composer] The keyboard behaves as in Messages (web `autocorrect-gates.ts`; docs/spec/3x-composer.md §2.2).
         // Set one by one so a later change cannot drop them without a test noticing (`ComposerKeyboard`).
         ComposerKeyboard.apply(to: textView)
-        textView.accessibilityLabel = "Message"
+        textView.accessibilityLabel = String(localized: "Message")
         textView.accessibilityIdentifier = "composer.text"
         textView.showsVerticalScrollIndicator = false
         field.contentView.addSubview(textView)
@@ -1070,7 +1078,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
             probe.textContainerInset = inset
             probe.textContainer.lineFragmentPadding = 0
             probe.isScrollEnabled = false
-            probe.text = "Message"
+            probe.text = String(localized: "Message")
             oneLineFit = (key, ceil(probe.sizeThatFits(CGSize(width: dp(400), height: CGFloat.greatestFiniteMagnitude)).height))
         }
         return max(0, min(dp(3), (oneLineFit?.height ?? 0) - minFieldHeight))
@@ -1184,7 +1192,8 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         // [portal] The placeholder stands 4 pt past the caret, as the desktop's (`PortalComposer.placeholderLead`).
         let hint = card ? ChatMetrics.portalPoints(PortalComposer.placeholderLead) : 0
         placeholderLabel.frame = CGRect(x: text.lead + hint, y: inlineTop + inset.top, width: max(0, text.width - hint), height: ceil(textView.font?.lineHeight ?? 20))
-        let shown = Self.shownPlaceholder(placeholder, font: placeholderLabel.font, width: placeholderLabel.bounds.width)
+        let shown = Self.shownPlaceholder(placeholder, compact: compactPlaceholder,
+                                          font: placeholderLabel.font, width: placeholderLabel.bounds.width)
         if placeholderLabel.text != shown { placeholderLabel.text = shown }
         if abs(textView.textContainerInset.top - inset.top) > 0.1 || abs(textView.textContainerInset.bottom - inset.bottom) > 0.1 {
             textView.textContainerInset = inset
@@ -2315,13 +2324,13 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         defer {
             if memoSend == nil, drawn == .send || drawn == .disabled {
                 if dictating && drawn == .send {
-                    primaryButton.accessibilityLabel = "Send Dictation"
+                    primaryButton.accessibilityLabel = String(localized: "Send Dictation")
                 } else {
-                    primaryButton.accessibilityLabel = editingQueued ? "Save" : "Send"
+                    primaryButton.accessibilityLabel = editingQueued ? String(localized: "Save") : String(localized: "Send")
                 }
             }
         }
-        defer { if case .send = memoPrimary { primaryButton.accessibilityLabel = "Send Voice Memo" } }   // VOICE
+        defer { if case .send = memoPrimary { primaryButton.accessibilityLabel = String(localized: "Send Voice Memo") } }   // VOICE
         // A hold on Send while a reply runs picks Steer or Queue (owner 2026-10-31); typed text only, as only it steers.
         primaryButton.offersSendOptions = isEnabled && next == .send && isRunning && offersSteerQueue && textPresent && attachmentCount == 0
             && memoPrimary == .normal && memoChip == nil && !editingQueued && !dictating
@@ -2417,15 +2426,15 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         guard primaryButton.offersSendOptions else { return nil }
         let queuesOnReturn = SendWhileBusy.queues(chosen: SendWhileBusy.chosen)
         let showsShortcuts = DeviceWord.isMac || GCKeyboard.coalesced != nil
-        let steerTitle = showsShortcuts ? "Steer " + (queuesOnReturn ? "⌘↩" : "↩") : "Steer"
-        let queueTitle = showsShortcuts ? "Queue " + (queuesOnReturn ? "↩" : "⌘↩") : "Queue"
-        let steer = UIAction(title: steerTitle, subtitle: "Add to the running reply",
+        let steerTitle = showsShortcuts ? String(localized: "Steer") + " " + (queuesOnReturn ? "⌘↩" : "↩") : String(localized: "Steer")
+        let queueTitle = showsShortcuts ? String(localized: "Queue") + " " + (queuesOnReturn ? "↩" : "⌘↩") : String(localized: "Queue")
+        let steer = UIAction(title: steerTitle, subtitle: String(localized: "Add to the running reply"),
                              image: UIImage(systemName: "arrow.turn.down.right")) { [weak self] _ in self?.sendFromMenu(queue: false) }
-        steer.accessibilityLabel = "Steer"
+        steer.accessibilityLabel = String(localized: "Steer")
         steer.accessibilityIdentifier = "composer.send.steer"
-        let queue = UIAction(title: queueTitle, subtitle: "Send when the reply finishes",
+        let queue = UIAction(title: queueTitle, subtitle: String(localized: "Send when the reply finishes"),
                              image: UIImage(systemName: "text.line.last.and.arrowtriangle.forward")) { [weak self] _ in self?.sendFromMenu(queue: true) }
-        queue.accessibilityLabel = "Queue"
+        queue.accessibilityLabel = String(localized: "Queue")
         queue.accessibilityIdentifier = "composer.send.queue"
         return UIMenu(children: [steer, queue])
     }
@@ -2593,7 +2602,7 @@ final class PrimaryButton: UIControl {
         isAccessibilityElement = true
         accessibilityTraits = .button
         // The disabled Send it starts as (`set` returns early for an unchanged kind, so it never named this one).
-        accessibilityLabel = "Send"
+        accessibilityLabel = String(localized: "Send")
         accessibilityIdentifier = "composer.send"
         isEnabled = false
         scalesLargeContentImage = true
@@ -2639,10 +2648,10 @@ final class PrimaryButton: UIControl {
         self.kind = kind
         isEnabled = kind != .disabled
         switch kind {
-        case .stop: accessibilityLabel = "Stop"; accessibilityIdentifier = "composer.stop"
-        case .stopDictation: accessibilityLabel = "Stop Dictation"; accessibilityIdentifier = "composer.stop-dictation"
-        case .talk: accessibilityLabel = "Talk with \(talkName)"; accessibilityIdentifier = "composer.talk"
-        case .send, .disabled: accessibilityLabel = "Send"; accessibilityIdentifier = "composer.send"
+        case .stop: accessibilityLabel = String(localized: "Stop"); accessibilityIdentifier = "composer.stop"
+        case .stopDictation: accessibilityLabel = String(localized: "Stop Dictation"); accessibilityIdentifier = "composer.stop-dictation"
+        case .talk: accessibilityLabel = String(localized: "Talk with \(talkName)"); accessibilityIdentifier = "composer.talk"
+        case .send, .disabled: accessibilityLabel = String(localized: "Send"); accessibilityIdentifier = "composer.send"
         }
         applyTalkExtras()   // [talk]
         // The circle's colour and its glyph change together (the circle used to turn at once while the old arrow faded

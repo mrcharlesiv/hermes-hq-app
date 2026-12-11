@@ -239,7 +239,7 @@ final class MessagingModel {
         lines.append("Hermes will install and enable this plugin for \(botName). This can take a minute.")
         TextPrompt.confirmPlain(title: "Install \(item.title)?",
                                 message: lines.joined(separator: "\n\n"),
-                                action: "Install", from: front ?? host) { [weak self] in
+                                action: String(localized: "Install"), from: front ?? host) { [weak self] in
             self?.runInstallCatalog(item)
         }
     }
@@ -375,9 +375,9 @@ final class MessagingModel {
     /// Remove asks first.
     func askRemove(_ person: PairingPerson) {
         guard canWrite else { return }
-        TextPrompt.confirm(title: "Remove \(person.name)?",
+        TextPrompt.confirm(title: String(localized: "Remove \(person.name)?"),
                            message: "They won’t be able to message this bot until you approve them again.",
-                           action: "Remove", from: front ?? host) { [weak self] in self?.remove(person) }
+                           action: String(localized: "Remove"), from: front ?? host) { [weak self] in self?.remove(person) }
     }
 
     private func remove(_ person: PairingPerson) {

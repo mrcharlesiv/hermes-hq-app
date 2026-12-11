@@ -11,9 +11,9 @@ enum MacSettingsGroup: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .app: "App"
+        case .app: String(localized: "App")
         case .hermes: "Hermes"
-        case .accounts: "Accounts & Keys"
+        case .accounts: String(localized: "Accounts & Keys")
         case .channels: "Bots & Channels"
         case .system: "Backup & About"
         }
@@ -115,21 +115,21 @@ enum MacSettingsSection: Hashable, Identifiable {
         case .gateway: "Gateway"
         case .appearance: AppearancePage.title
         case .chat: ChatSettingsPage.title
-        case .notifications: "Notifications"
+        case .notifications: String(localized: "Notifications")
         case .sounds: SoundsHapticsPage.title
-        case .deviceAccess: "Device Access"
+        case .deviceAccess: String(localized: "Device Access")
         case .proactivity: "Proactivity"
         case .config(let id):
             ConfigCatalog.section(id).map { ConfigScreens.displayTitle(for: $0, services: services) } ?? id.capitalized
-        case .capabilities: "Capabilities"
-        case .passwords: "Passwords"
-        case .shopping: "Shopping & Payments"
-        case .providers: "Providers"
-        case .keys: "Keys"
-        case .billing: "Billing"
+        case .capabilities: String(localized: "Capabilities")
+        case .passwords: String(localized: "Passwords")
+        case .shopping: String(localized: "Shopping & Payments")
+        case .providers: String(localized: "Providers")
+        case .keys: String(localized: "Keys")
+        case .billing: String(localized: "Billing")
         case .more(let id): moreRows.first { $0.id == id }?.title ?? id.capitalized
         case .backup: BackupResetPage.title
-        case .about: "About"
+        case .about: String(localized: "About")
         }
     }
 
@@ -1031,11 +1031,11 @@ final class MacSettingsController {
         case .shopping:
             return ShoppingPaymentsPageController(router: router)
         case .providers:
-            return SettingsPageController(title: "Providers", ProvidersPageView(router: router))
+            return SettingsPageController(title: String(localized: "Providers"), ProvidersPageView(router: router))
         case .keys:
-            return SettingsPageController(title: "Keys", KeysPageView(router: router))
+            return SettingsPageController(title: String(localized: "Keys"), KeysPageView(router: router))
         case .billing:
-            return SettingsPageController(title: "Billing", BillingPageView(router: router))
+            return SettingsPageController(title: String(localized: "Billing"), BillingPageView(router: router))
         case .more(let id):
             if let row = state.moreRows.first(where: { $0.id == id }), let vc = row.make() {
                 return vc
@@ -1302,7 +1302,7 @@ private struct MacSettingsSidebarView: View {
                 sectionGroup(.hermes, title: "OpenClaw", items: openClawCore.map { .more($0.id) })
             }
             if !openClawAccount.isEmpty {
-                sectionGroup(.accounts, title: "Secrets & Profile", items: openClawAccount.map { .more($0.id) })
+                sectionGroup(.accounts, title: String(localized: "Secrets & Profile"), items: openClawAccount.map { .more($0.id) })
             }
             if !openClawWorkspace.isEmpty {
                 sectionGroup(.channels, title: "Extensions & Workspace", items: openClawWorkspace.map { .more($0.id) })
@@ -1313,7 +1313,7 @@ private struct MacSettingsSidebarView: View {
             sectionGroup(.channels, items: state.moreRows.map { .more($0.id) })
         }
         // Backup & About (or About on OpenClaw)
-        sectionGroup(.system, title: model.configStore != nil ? MacSettingsGroup.system.title : "About", items: systemItems)
+        sectionGroup(.system, title: model.configStore != nil ? MacSettingsGroup.system.title : String(localized: "About"), items: systemItems)
     }
 
     private var appItems: [MacSettingsSection] {

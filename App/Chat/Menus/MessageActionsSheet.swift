@@ -36,7 +36,7 @@ enum MessageActionsSheet {
                 item.action.performWithSender(source, target: nil)
             })
         }
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         sheet.popoverPresentationController?.sourceView = source
         sheet.popoverPresentationController?.sourceRect = source.bounds
         top.present(sheet, animated: true)

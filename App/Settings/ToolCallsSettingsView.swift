@@ -16,7 +16,7 @@ extension ToolCallSettings {
     /// (about 45 pt, as Chat Info's), not the Settings page's.
     @MainActor static func makeScreen(inSheet: Bool = false) -> UIViewController {
         let host = UIHostingController(rootView: HQScaledRoot(ToolCallsSettingsView(inSheet: inSheet)))
-        host.title = "Tool Calls"
+        host.title = String(localized: "Tool Calls")
         host.navigationItem.largeTitleDisplayMode = .never
         return host
     }

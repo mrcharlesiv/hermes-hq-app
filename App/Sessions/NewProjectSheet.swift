@@ -69,13 +69,13 @@ final class NewProjectSheetController: UIHostingController<NewProjectSheetView> 
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "New Project"
+        title = String(localized: "New Project")
         navigationItem.largeTitleDisplayMode = .never
-        let cancel = UIBarButtonItem(title: "Cancel", primaryAction: UIAction { [weak self] _ in
+        let cancel = UIBarButtonItem(title: String(localized: "Cancel"), primaryAction: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
         })
         cancel.accessibilityIdentifier = "project.cancel"
-        let create = UIBarButtonItem(title: "Create", primaryAction: UIAction { [weak self] _ in
+        let create = UIBarButtonItem(title: String(localized: "Create"), primaryAction: UIAction { [weak self] _ in
             self?.submit()
         })
         create.style = .done
@@ -111,7 +111,7 @@ final class NewProjectSheetController: UIHostingController<NewProjectSheetView> 
             self.navigationController?.popViewController(animated: true)
         }
         let host = UIHostingController(rootView: picker)
-        host.title = "Choose Folder"
+        host.title = String(localized: "Choose Folder")
         host.navigationItem.largeTitleDisplayMode = .never
         navigationController?.pushViewController(host, animated: true)
     }
@@ -119,7 +119,7 @@ final class NewProjectSheetController: UIHostingController<NewProjectSheetView> 
     private func pushLookPicker() {
         let binding = Binding<ProjectLook>(get: { [draft] in draft.look }, set: { [draft] in draft.look = $0 })
         let picker = UIHostingController(rootView: ProjectLookPickerView(projectName: draft.name, look: binding))
-        picker.title = "Icon & Color"
+        picker.title = String(localized: "Icon & Color")
         picker.navigationItem.largeTitleDisplayMode = .never
         navigationController?.pushViewController(picker, animated: true)
     }

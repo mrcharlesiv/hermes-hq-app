@@ -116,7 +116,7 @@ struct UsagePageView: View {
             case .loading:
                 MoreSkeleton(label: "Loading \(CommandCenterNames.usage)…") { model.retry() }
             case .failed(let reason):
-                MoreErrorState(title: "Couldn’t Load \(CommandCenterNames.usage)", reason: reason) { model.retry() }
+                MoreErrorState(title: String(localized: "Couldn’t Load \(CommandCenterNames.usage)"), reason: reason) { model.retry() }
             // [macpass r4 tools] Also with nothing used yet: picking a period with no usage swapped the whole page for the
             // phone's list (a centred "Period" menu row), so the range switch moved and changed kind under the pointer.
             // [openclaw-look] An OpenClaw gateway's page is the web's Usage, laid out once for both looks (usage.html):

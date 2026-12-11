@@ -145,7 +145,7 @@ import UIKit
         config.titleLineBreakMode = .byTruncatingTail
         let button = TallTouchButton(configuration: config).hqPad()
         button.showsMenuAsPrimaryAction = true
-        button.menu = UIMenu(title: "Gateways", children: [UIDeferredMenuElement.uncached { [weak self] completion in
+        button.menu = UIMenu(title: String(localized: "Gateways"), children: [UIDeferredMenuElement.uncached { [weak self] completion in
             completion(self.map { $0.menu([]).children } ?? [])
         }])
         button.accessibilityIdentifier = "gateway-switcher"
@@ -208,7 +208,7 @@ import UIKit
 
     private func menuContent() -> UIMenu {
         let gatewayItems = gatewayItems()
-        let add = UIAction(title: "Add Gateway…", image: UIImage(systemName: "plus")) { [weak self] _ in
+        let add = UIAction(title: String(localized: "Add Gateway…"), image: UIImage(systemName: "plus")) { [weak self] _ in
             guard let self else { return }
             GatewaySwitchGuard.confirm(switchingTo: nil, from: self.host) { [weak self] in
                 guard let self else { return }
@@ -248,7 +248,7 @@ import UIKit
             guard let self, let host = self.host else { return }
             SettingsScreens.presentGateways(from: host, services: self.services)
         }
-        return UIMenu(title: "Gateways", children: [
+        return UIMenu(title: String(localized: "Gateways"), children: [
             UIMenu(options: .displayInline, children: gatewayItems),
             UIMenu(options: .displayInline, children: [openDesktop, manageCloud, add, cloud, manage].compactMap { $0 }),
         ])

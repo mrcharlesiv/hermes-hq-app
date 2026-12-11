@@ -39,14 +39,14 @@ final class CapabilitiesViewController: UIHostingController<HQScaledRoot<Capabil
             MainActor.assumeIsolated { done(self?.menuItems() ?? []) }
         }])
         let item = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: menu)
-        item.accessibilityLabel = "More"
+        item.accessibilityLabel = String(localized: "More")
         item.accessibilityIdentifier = "capabilities.more"
         navigationItem.rightBarButtonItems = [item, searchCapsule?.searchItem].compactMap { $0 }   // [morepages] ⋯ at the edge, Search inside it
     }
 
     private func menuItems() -> [UIMenuElement] {
         let model = self.model
-        var items: [UIMenuElement] = [UIAction(title: "Refresh", image: UIImage(systemName: "arrow.clockwise")) { _ in Task { await model.refresh() } }]
+        var items: [UIMenuElement] = [UIAction(title: String(localized: "Refresh"), image: UIImage(systemName: "arrow.clockwise")) { _ in Task { await model.refresh() } }]
         switch model.tab {
         case .skills:
             if !model.readOnly {
@@ -55,38 +55,38 @@ final class CapabilitiesViewController: UIHostingController<HQScaledRoot<Capabil
                 if model.checkingSkillUpdates || model.updatingSkills || !model.isConnected { check.attributes = .disabled }
                 items.append(check)
             }
-            items.append(UIAction(title: "Marketplace", image: UIImage(systemName: "bag")) { [weak self] _ in   // [marketplace]
+            items.append(UIAction(title: String(localized: "Marketplace"), image: UIImage(systemName: "bag")) { [weak self] _ in   // [marketplace]
                 guard let self else { return }
                 self.rootView.router.push(MarketplaceController(model: model, router: self.rootView.router, kind: .skills))
             })
             if model.hasUsage, !model.readOnly {
-                let action = UIAction(title: "Disable Unused", image: UIImage(systemName: "moon.zzz")) { _ in model.disableUnused() }
+                let action = UIAction(title: String(localized: "Disable Unused"), image: UIImage(systemName: "moon.zzz")) { _ in model.disableUnused() }
                 if model.unusedSkills.isEmpty || model.disabling != nil { action.attributes = .disabled }
                 items.append(action)
             }
         case .tools:
             let usable = model.toolUsage != nil
-            items.append(UIMenu(title: "Sort", image: UIImage(systemName: "arrow.up.arrow.down"), children: ToolSort.allCases.map { sort in
+            items.append(UIMenu(title: String(localized: "Sort"), image: UIImage(systemName: "arrow.up.arrow.down"), children: ToolSort.allCases.map { sort in
                 let action = UIAction(title: sort.title, state: model.effectiveSort == sort ? .on : .off) { _ in model.toolSort = sort }
                 if !usable, sort != .name { action.attributes = .disabled }
                 return action
             }))
         case .connectors:
             if !model.readOnly {
-                items.append(UIAction(title: "Add Your Own…", image: UIImage(systemName: "plus")) { [weak self] _ in self?.addConnector() })
+                items.append(UIAction(title: String(localized: "Add Your Own…"), image: UIImage(systemName: "plus")) { [weak self] _ in self?.addConnector() })
             }
         case .plugins:   // [find-plugins]
             if !model.readOnly, !model.pluginsUnavailable, let app = (model.services as? AppModel) ?? M2Wiring.model {
-                items.append(UIAction(title: "Check for Updates", image: UIImage(systemName: "arrow.down.circle")) { [weak self] _ in
+                items.append(UIAction(title: String(localized: "Check for Updates"), image: UIImage(systemName: "arrow.down.circle")) { [weak self] _ in
                     PluginUpdateFlow.shared.run(model: app, from: self)
                 })
             }
-            items.append(UIAction(title: "Marketplace", image: UIImage(systemName: "bag")) { [weak self] _ in   // [marketplace]
+            items.append(UIAction(title: String(localized: "Marketplace"), image: UIImage(systemName: "bag")) { [weak self] _ in   // [marketplace]
                 guard let self else { return }
                 self.rootView.router.push(MarketplaceController(model: model, router: self.rootView.router, kind: .plugins))
             })
             if !model.readOnly, !model.pluginsUnavailable {
-                items.append(UIAction(title: "Install from Git…", image: UIImage(systemName: "plus")) { [weak self] _ in
+                items.append(UIAction(title: String(localized: "Install from Git…"), image: UIImage(systemName: "plus")) { [weak self] _ in
                     guard let self else { return }
                     self.rootView.router.push(PluginInstallController(model: model, router: self.rootView.router))
                 })
@@ -315,7 +315,7 @@ struct SkillsSections: View {
                 SkillsMarketplaceSection(model: model, router: router)   // [marketplace]
             }
         } else if let error = model.skillsError {
-            LoadErrorSection(title: "Couldn’t Load Skills", reason: error) { Task { await model.reloadSkills() } }
+            LoadErrorSection(title: String(localized: "Couldn’t Load Skills"), reason: error) { Task { await model.reloadSkills() } }
         } else if !model.isConnected {
             Section { Text("Waiting for your gateway…").foregroundStyle(Color.hqLabel2).padding(.vertical, dp(12)) }
         } else {

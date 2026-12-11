@@ -9,7 +9,7 @@ nonisolated enum DeviceWord {
     #if targetEnvironment(macCatalyst)
     /// [mac] The system that asks for permissions, keeps the Keychain and reports crashes, and where its settings live.
     static let system = "macOS"
-    static let settingsApp = "System Settings"
+    static let settingsApp = String(localized: "System Settings")
     /// [mac] What you do to a control in instructions: "Tap Try Again" / "Click Try Again", "tap" / "click" mid-sentence;
     /// what opens a row's menu ("touch and hold" / "Control-click"); how you move a row ("touch and hold" / "drag").
     /// Accessibility hints keep "tap": VoiceOver has its own gestures.
@@ -26,7 +26,7 @@ nonisolated enum DeviceWord {
     static let refresh = "press Command-R to refresh"
     #else
     static let system = "iOS"
-    static let settingsApp = "iOS Settings"
+    static let settingsApp = String(localized: "iOS Settings")
     static let tap = "tap", Tap = "Tap"
     static let hold = "touch and hold"
     static let reorder = "touch and hold"
@@ -46,6 +46,7 @@ nonisolated enum DeviceWord {
 /// and never "this machine" (on a phone that reads as the phone).
 nonisolated enum HostWord {
     static let phrase = "the computer running Hermes"
+    static let localizedPhrase = String(localized: "the computer running Hermes")
     static let sentence = "The computer running Hermes"
 
     /// [update-flow] The gateway in use by its name ("Studio"), so "too old" messages say "Update Hermes on Studio";

@@ -52,7 +52,7 @@ struct ManagedAppsSection: View {
             case .signedOut, .unavailable:
                 nousBox(managed)
             case .tooOld:
-                ManagedEmptyRow(title: "Managed Apps Need a Newer Hermes", detail: ConnectorFailure.tooOldWords, id: "managed.too-old")
+                ManagedEmptyRow(title: String(localized: "Managed Apps Need a Newer Hermes"), detail: ConnectorFailure.tooOldWords, id: "managed.too-old")
             case .failed(let reason):
                 VStack(alignment: .leading, spacing: dp(8)) {
                     Text("Couldn’t reach the managed apps.").font(Font.hq(.body, weight: .semibold)).foregroundStyle(Color.hqLabel)
@@ -98,7 +98,7 @@ struct ManagedAppsSection: View {
             Button {
                 router.push(ManagedCatalogController(model: model, router: router, query: query))
             } label: {
-                BrowseRowLabel(title: !query.isEmpty && shown.count > 8 ? "Show All \(shown.count) Matches" : "Browse Apps", count: apps.count)
+                BrowseRowLabel(title: !query.isEmpty && shown.count > 8 ? String(localized: "Show All \(shown.count) Matches") : String(localized: "Browse Apps"), count: apps.count)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Browse \(apps.count) apps")

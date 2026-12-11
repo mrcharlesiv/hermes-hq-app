@@ -287,7 +287,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
         self.services = services
         self.makeChat = makeChat
         super.init(nibName: nil, bundle: nil)
-        title = services.account?.isOpenClaw == true ? "Chats" : "Sessions"
+        title = services.account?.isOpenClaw == true ? String(localized: "Chats") : String(localized: "Sessions")
         // Inline: the large title sits on the bar row beside its buttons (owner: the separate title row put the list too low).
         navigationItem.largeTitleDisplayMode = .inline
         // [openclaw-look] On an OpenClaw gateway the look draws this bar as chats.png's (`OCLookBar.markTab`).
@@ -311,7 +311,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
         ListBarAppearance.apply(to: navigationItem)        // the same bar as the Bots tab
         if !DeviceWord.isMac, let settings = services as? SettingsServices {   // settings stream: the gateway switcher (1x-settings §4.6)
             titleSwitcher = GatewayTitleSwitcher(host: self, services: services, settings: settings,
-                                                 baseTitle: services.account?.isOpenClaw == true ? "Chats" : "Sessions")
+                                                 baseTitle: services.account?.isOpenClaw == true ? String(localized: "Chats") : String(localized: "Sessions"))
         }
         if let sessionsServices = services as? SessionsServices {
             organizer = SessionsOrganizer(host: self, services: services, sessionsServices: sessionsServices)
@@ -1071,7 +1071,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
         let onFoldCaption: (() -> Void)? = foldsProjects ? { [weak self] in self?.toggleGroup(captionFoldId) } : nil
         let seeAll: SessionSeeAll?
         if firstProject, !searching, let total = group.projectsTotal {
-            seeAll = SessionSeeAll(total: total, expanded: group.projectsAll, kind: "Projects") { [weak self] in
+            seeAll = SessionSeeAll(total: total, expanded: group.projectsAll, kind: String(localized: "Projects")) { [weak self] in
                 self?.toggleAllProjects()
             }
         } else {
@@ -2251,7 +2251,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
                     empty.text = "No completed chats"
                 }
                 var button = UIButton.Configuration.hqPush()
-                button.title = "Show All Chats"
+                button.title = String(localized: "Show All Chats")
                 empty.button = button
                 empty.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.pickStatus(nil) }
                 showEmptyState(empty)
@@ -2276,7 +2276,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
                     + (DeviceWord.isMac ? "Each bot’s main chat is in the sidebar under Bots." : "Each bot’s main chat stays on the Bots tab.")
                 if organizer != nil {
                     var button = UIButton.Configuration.hqPush()
-                    button.title = "New Chat"
+                    button.title = String(localized: "New Chat")
                     empty.button = button
                     empty.buttonProperties.primaryAction = UIAction { [weak self] _ in
                         self?.organizer?.compose(profile: self?.pickedBot, asksProject: true)
@@ -2609,7 +2609,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
             return busy.contains(id) ? nil : organizer.contextMenu(for: session, key: id, row: item)
         }
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            UIMenu(children: [UIAction(title: "Open Chat", image: UIImage(systemName: "bubble.left")) { _ in self?.open(id) }])
+            UIMenu(children: [UIAction(title: String(localized: "Open Chat"), image: UIImage(systemName: "bubble.left")) { _ in self?.open(id) }])
         }
     }
 }
@@ -3455,7 +3455,12 @@ extension SessionsViewController {
             }
             updateMacBarScope(shown: false)
         }
-        barCapsule?.composeItem?.accessibilityLabel = composeIn.map { "New Chat in \($0)" + (composeBot.map { " with \($0)" } ?? "") } ?? "New Chat"
+        barCapsule?.composeItem?.accessibilityLabel = composeIn.map { project in
+            if let bot = composeBot {
+                return String(localized: "New Chat in \(project) with \(bot)")
+            }
+            return String(localized: "New Chat in \(project)")
+        } ?? String(localized: "New Chat")
         if DeviceWord.isMac { syncMacUnderlineTabs(animated: viewIfLoaded?.window != nil) }
         if headerChanged { view.setNeedsLayout() }
     }
@@ -3471,7 +3476,7 @@ extension SessionsViewController {
     }
 
     /// The page's own title off a project page: "Chats" on an OpenClaw gateway (its tab's name), "Sessions" on Hermes.
-    private var rootTitle: String { services.account?.isOpenClaw == true ? "Chats" : "Sessions" }
+    private var rootTitle: String { services.account?.isOpenClaw == true ? String(localized: "Chats") : String(localized: "Sessions") }
 
     /// Option 3B iPhone pushed `< Projects` back bar button & Option 1A Mac project title bar.
     private func syncProjectPageNavigationChrome() {
@@ -3482,7 +3487,7 @@ extension SessionsViewController {
                 if navigationItem.leftBarButtonItem?.accessibilityIdentifier != "sessions.projectPage.back" {
                     let button = UIButton(type: .system).hqPad()
                     var config = UIButton.Configuration.plain()
-                    config.title = "All Chats"
+                    config.title = String(localized: "All Chats")
                     config.image = UIImage(systemName: "chevron.left",
                                            withConfiguration: UIImage.SymbolConfiguration(pointSize: dp(13), weight: .semibold))
                     config.imagePadding = dp(4)
@@ -3490,7 +3495,7 @@ extension SessionsViewController {
                     button.configuration = config
                     button.addAction(UIAction { [weak self] _ in self?.openProjectFromSidebar(nil) }, for: .touchUpInside)
                     let item = UIBarButtonItem(customView: button)
-                    item.accessibilityLabel = "Back to All Chats"
+                    item.accessibilityLabel = String(localized: "Back to All Chats")
                     item.accessibilityIdentifier = "sessions.projectPage.back"
                     navigationItem.leftBarButtonItem = item
                 }
@@ -3516,7 +3521,7 @@ extension SessionsViewController {
             if navigationItem.leftBarButtonItem?.accessibilityIdentifier != "sessions.projectPage.back" {
                 let button = UIButton(type: .system)
                 var config = UIButton.Configuration.plain()
-                config.title = projectPageReturn != nil ? "Chats" : "Projects"
+                config.title = projectPageReturn != nil ? String(localized: "Chats") : String(localized: "Projects")
                 config.image = UIImage(systemName: "chevron.left",
                                        withConfiguration: UIImage.SymbolConfiguration(pointSize: dp(15), weight: .semibold))
                 config.imagePadding = dp(4)
@@ -3692,7 +3697,7 @@ extension SessionsViewController {
             guard let self else { return }
             self.reload(animated: true)
             guard !failures.isEmpty else { return }
-            FailureAlert.present(title: "Couldn’t Mark All as Read", reason: SessionWriteFailure.alertReason(failures), from: self) { [weak self] in
+            FailureAlert.present(title: String(localized: "Couldn’t Mark All as Read"), reason: SessionWriteFailure.alertReason(failures), from: self) { [weak self] in
                 self?.markAllRead(only: failures)
             }
         }

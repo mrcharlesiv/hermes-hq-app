@@ -50,7 +50,7 @@ extension ChatViewController: ChatMediaCellDelegate {
 
     func chatCellFileMenu(messageId: String, row: FileRowView) -> UIMenu? {
         guard let item = row.item else { return nil }
-        let copyPath = UIAction(title: "Copy Path", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+        let copyPath = UIAction(title: String(localized: "Copy Path"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
             UIPasteboard.general.string = item.attachment.gatewayPath ?? item.attachment.name
             Haptics.play(.success)
             HQToast.copied(over: self?.view)
@@ -63,18 +63,18 @@ extension ChatViewController: ChatMediaCellDelegate {
             return pinAction(path: path, name: item.attachment.name, kind: item.attachment.kind == .link ? .link : nil, context: item.context)
         }()
         if item.attachment.kind == .link {
-            let copy = UIAction(title: "Copy Link", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+            let copy = UIAction(title: String(localized: "Copy Link"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
                 UIPasteboard.general.string = item.attachment.gatewayPath ?? item.attachment.name
                 Haptics.play(.success)
                 HQToast.copied(over: self?.view)
             }
             return UIMenu(children: [copy] + (pin.map { [$0] } ?? []))
         }
-        let open = UIAction(title: "Open", image: UIImage(systemName: "eye")) { [weak self, weak row] _ in
+        let open = UIAction(title: String(localized: "Open"), image: UIImage(systemName: "eye")) { [weak self, weak row] _ in
             guard let self, let row else { return }
             self.chatCellOpenFile(messageId: messageId, row: row)
         }
-        let share = UIAction(title: "Share…", image: UIImage(systemName: "square.and.arrow.up")) { [weak self, weak row] _ in
+        let share = UIAction(title: String(localized: "Share…"), image: UIImage(systemName: "square.and.arrow.up")) { [weak self, weak row] _ in
             guard let self, let context = item.context ?? self.mediaContext, let path = item.attachment.gatewayPath else { return }
             // The same download as Open: the row shows its progress and a second tap cancels it.
             FilePreviewPresenter.shared.shareFile(path: path, name: item.attachment.name, context: context, from: self, row: row)

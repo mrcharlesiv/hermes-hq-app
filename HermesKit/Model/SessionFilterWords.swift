@@ -168,7 +168,7 @@ nonisolated enum SessionProjectState: Int, Hashable, Sendable, CaseIterable {
         switch self {
         case .needsYou: "Needs you"
         case .ready: "New"   // [sessions-ux] one word on the page for a reply not read yet
-        case .working: "Working"
+        case .working: String(localized: "Working")
         case .quiet: nil
         }
     }
@@ -228,40 +228,40 @@ nonisolated struct SessionFilterState: Hashable, Sendable {
 nonisolated enum SessionFilterWords {
     static func name(_ sort: SessionSortBy) -> String {
         switch sort {
-        case .updated: "Updated"
-        case .created: "Created"
-        case .status: "Status"
-        case .tokens: "Tokens"
-        case .cost: "Cost"
-        case .manual: "Manual"
+        case .updated: String(localized: "Updated")
+        case .created: String(localized: "Created")
+        case .status: String(localized: "Status")
+        case .tokens: String(localized: "Tokens")
+        case .cost: String(localized: "Cost")
+        case .manual: String(localized: "Manual")
         }
     }
 
     static func name(_ group: SessionGroupBy) -> String {
         switch group {
-        case .date: "Recent"          // [sessions-fresh] Pinned, Projects, then Recent: no date headers now
-        case .project: "Project"
-        case .bot: "Bot"
-        case .status: "Status"
+        case .date: String(localized: "Recent")          // [sessions-fresh] Pinned, Projects, then Recent: no date headers now
+        case .project: String(localized: "Project")
+        case .bot: String(localized: "Bot")
+        case .status: String(localized: "Status")
         }
     }
 
     static func name(_ detail: SessionRowDetail) -> String {
         switch detail {
-        case .time: "Time"
-        case .preview: "Preview"
-        case .tokens: "Tokens"
-        case .cost: "Cost"
+        case .time: String(localized: "Time")
+        case .preview: String(localized: "Preview")
+        case .tokens: String(localized: "Tokens")
+        case .cost: String(localized: "Cost")
         }
     }
 
     static func name(_ status: SessionStatus) -> String {
         switch status {
-        case .needsInput: "Needs Input"
-        case .working: "Working"
-        case .unread: "Unread"
-        case .draft: "Draft"
-        case .idle: "Idle"
+        case .needsInput: String(localized: "Needs Input")
+        case .working: String(localized: "Working")
+        case .unread: String(localized: "Unread")
+        case .draft: String(localized: "Draft")
+        case .idle: String(localized: "Idle")
         }
     }
 
@@ -299,7 +299,7 @@ nonisolated enum SessionFilterWords {
         let picked = countedProjects(state)
         let names = SessionStatus.allCases.filter(state.prefs.statusFilter.contains).map(name)
             + state.projects.filter { picked.contains($0.key) }.map(\.label)
-        return names.count == count && count <= 2 ? names.joined(separator: " · ") : "\(count) \(count == 1 ? "Filter" : "Filters")"
+        return names.count == count && count <= 2 ? names.joined(separator: " · ") : "\(count) \(count == 1 ? String(localized: "Filter") : "Filters")"
     }
 
     /// The strip (`filterStripText`): status names in menu order, then "Project" / "N Projects"; one or two joined
@@ -307,18 +307,18 @@ nonisolated enum SessionFilterWords {
     static func stripText(_ state: SessionFilterState) -> String? {
         let projects = countedProjects(state).count
         let names = SessionStatus.allCases.filter(state.prefs.statusFilter.contains).map(name)
-            + (projects == 0 ? [] : [projects == 1 ? "Project" : "\(projects) Projects"])
+            + (projects == 0 ? [] : [projects == 1 ? String(localized: "Project") : "\(projects) Projects"])
         guard !names.isEmpty else { return nil }
         return names.count <= 2 ? names.joined(separator: " · ") : "\(names.count) Filters"
     }
 
     /// "Any" (or `none`), one or two names joined ", ", else "N Selected" (`picked`, `filter-menu.ts:41-44`).
-    static func picked(_ names: [String], none: String = "Any") -> String {
-        names.isEmpty ? none : names.count > 2 ? "\(names.count) Selected" : names.joined(separator: ", ")
+    static func picked(_ names: [String], none: String = String(localized: "Any")) -> String {
+        names.isEmpty ? none : names.count > 2 ? String(localized: "\(names.count) Selected") : names.joined(separator: ", ")
     }
 
     static func detailSubtitle(_ state: SessionFilterState) -> String {
-        picked(detailOptions(state).filter(state.prefs.shownDetail.contains).map(name), none: "None")
+        picked(detailOptions(state).filter(state.prefs.shownDetail.contains).map(name), none: String(localized: "None"))
     }
 
     static func statusSubtitle(_ state: SessionFilterState) -> String {
@@ -338,20 +338,20 @@ nonisolated enum SessionFilterWords {
     static func showSubtitle(_ state: SessionFilterState) -> String {
         if state.openClaw {
             // [openclaw-chats] No Snoozed here: Snoozed is always a folded line at the foot of the list.
-            let on = [state.prefs.showArchived ? "Archived" : nil,
-                      state.showBackgroundRuns ? "Background Runs" : nil].compactMap { $0 }
-            guard on.count > 1 else { return on.first ?? "Active" }
+            let on = [state.prefs.showArchived ? String(localized: "Archived") : nil,
+                      state.showBackgroundRuns ? String(localized: "Background Runs") : nil].compactMap { $0 }
+            guard on.count > 1 else { return on.first ?? String(localized: "Active") }
             return on.map { $0.components(separatedBy: " ")[0] }.joined(separator: ", ")
         }
-        let on = [state.showOutsideChats ? "Outside Chats" : nil, state.showBackgroundRuns ? "Background Runs" : nil,
-                  state.prefs.showArchived ? "Archived" : nil].compactMap { $0 }
-        guard on.count > 1 else { return on.first ?? "Chats" }
+        let on = [state.showOutsideChats ? String(localized: "Outside Chats") : nil, state.showBackgroundRuns ? String(localized: "Background Runs") : nil,
+                  state.prefs.showArchived ? String(localized: "Archived") : nil].compactMap { $0 }
+        guard on.count > 1 else { return on.first ?? String(localized: "Chats") }
         return on.map { $0.components(separatedBy: " ")[0] }.joined(separator: ", ")
     }
 
     /// "None" while the list is one run without headers (Sort By Tokens or Cost), else the choice (C-10).
     static func groupSubtitle(_ state: SessionFilterState) -> String {
-        if SessionListPipeline.isFlat(state.prefs) { return "None" }
+        if SessionListPipeline.isFlat(state.prefs) { return String(localized: "None") }
         if state.openClaw { return state.prefs.openClawGrouping.title }
         return name(state.prefs.groupBy)
     }
@@ -386,7 +386,7 @@ nonisolated enum SessionFilterWords {
     static func reorderTitle(_ state: SessionFilterState) -> String? {
         guard !SessionListPipeline.isFlat(state.prefs) else { return nil }
         switch state.prefs.groupBy {
-        case .project: return state.projects.isEmpty ? nil : "Reorder Projects…"
+        case .project: return state.projects.isEmpty ? nil : String(localized: "Reorder Projects…")
         case .bot: return state.botCount > 1 ? "Reorder Bots…" : nil
         default: return nil
         }
@@ -465,7 +465,7 @@ nonisolated enum SessionFilterMenuModel {
             SessionFilterNode(id: id, title: title, symbol: symbol, checked: on, keepsOpen: true, kind: .action(action))
         }
         let sort = SessionFilterNode(
-            id: "sessions.filter.sort", title: "Sort By", subtitle: W.name(prefs.sortBy), symbol: "arrow.up.arrow.down",
+            id: "sessions.filter.sort", title: String(localized: "Sort By"), subtitle: W.name(prefs.sortBy), symbol: "arrow.up.arrow.down",
             kind: .submenu(single: true),
             children: W.sortOptions(state).map {
                 SessionFilterNode(id: "sessions.filter.sort.\($0.rawValue)", title: W.name($0), checked: $0 == prefs.sortBy, kind: .action(.sort($0)))
@@ -491,24 +491,24 @@ nonisolated enum SessionFilterMenuModel {
             }
         }
         let group = SessionFilterNode(
-            id: "sessions.filter.group", title: "Group By", subtitle: W.groupSubtitle(state), symbol: "rectangle.grid.1x2",
+            id: "sessions.filter.group", title: String(localized: "Group By"), subtitle: W.groupSubtitle(state), symbol: "rectangle.grid.1x2",
             kind: .submenu(single: true), children: groupRows)
         func detailId(_ detail: SessionRowDetail) -> String { detail == .time ? "time" : detail.rawValue }
         let detail = SessionFilterNode(
-            id: "sessions.filter.detail", title: "Row Detail", subtitle: W.detailSubtitle(state), symbol: "text.alignleft",
+            id: "sessions.filter.detail", title: String(localized: "Row Detail"), subtitle: W.detailSubtitle(state), symbol: "text.alignleft",
             kind: .submenu(single: false),
             children: W.detailOptions(state).map {
                 check("sessions.filter.detail.\(detailId($0))", W.name($0), prefs.shownDetail.contains($0), .detail($0))
             })
         let status = SessionFilterNode(
-            id: "sessions.filter.status", title: "Status", subtitle: W.statusSubtitle(state), symbol: "circle.dashed",
+            id: "sessions.filter.status", title: String(localized: "Status"), subtitle: W.statusSubtitle(state), symbol: "circle.dashed",
             kind: .submenu(single: false),
             children: SessionStatus.allCases.map {
                 check("sessions.filter.status.\($0.rawValue)", W.name($0), prefs.statusFilter.contains($0), .status($0))
             })
         var filter: [SessionFilterNode] = [status]
         if !state.openClaw {
-            let newProject = SessionFilterNode(id: "sessions.filter.project.new", title: "New Project…", symbol: "folder.badge.plus",
+            let newProject = SessionFilterNode(id: "sessions.filter.project.new", title: String(localized: "New Project…"), symbol: "folder.badge.plus",
                                                kind: .action(.newProject))
             var projectRows = state.projects.enumerated().map { index, entry in
                 check("sessions.filter.project.\(index)", entry.label, prefs.projectFilter.contains(entry.key), .project(entry.key))
@@ -518,53 +518,53 @@ nonisolated enum SessionFilterMenuModel {
             } else {
                 projectRows.append(SessionFilterNode(id: "sessions.filter.project.create", title: "", kind: .inline, children: [newProject]))
             }
-            let project = SessionFilterNode(id: "sessions.filter.project", title: "Project", subtitle: W.projectSubtitle(state), symbol: "folder",
+            let project = SessionFilterNode(id: "sessions.filter.project", title: String(localized: "Project"), subtitle: W.projectSubtitle(state), symbol: "folder",
                                             kind: .submenu(single: false), children: projectRows)
             filter.append(project)
         }
         if state.botCount > 1 {
-            filter.append(check("sessions.filter.allbots", "All Bots", state.botFilter == nil, .allBots, symbol: "person.2"))
+            filter.append(check("sessions.filter.allbots", String(localized: "All Bots"), state.botFilter == nil, .allBots, symbol: "person.2"))
         }
         // [sessions-fresh] Bot Faces and Project Chats in Recent only under Group By Recent: the other groupings keep
         // their full rows and have no Recent. [projects-switch] Owner 2026-11-15 ("an option to hide bot faces"): Bot
         // Faces under Group By Project too, whose rows are Recent's.
         var faces: [SessionFilterNode] = []
         if prefs.recentRows, (!state.openClaw || state.botCount > 1) {
-            faces.append(check("sessions.filter.faces", "Bot Faces", prefs.botFaces, .botFaces, symbol: "face.smiling"))
+            faces.append(check("sessions.filter.faces", String(localized: "Bot Faces"), prefs.botFaces, .botFaces, symbol: "face.smiling"))
         }
         // [chats-projects] Projects (off by default) brings the projects back above Recent; Project Chats in Recent
         // shows only while it is on (with no projects above it, Recent holds every chat whatever it says).
         if !state.openClaw, SessionListPipeline.isFresh(prefs) {
-            faces.append(check("sessions.filter.projects", "Projects", prefs.showProjects, .showProjects, symbol: "folder"))
+            faces.append(check("sessions.filter.projects", String(localized: "Projects"), prefs.showProjects, .showProjects, symbol: "folder"))
             if prefs.showProjects {
-                faces.append(check("sessions.filter.projectchats", "Project Chats in Recent", prefs.projectChatsInRecent,
+                faces.append(check("sessions.filter.projectchats", String(localized: "Project Chats in Recent"), prefs.projectChatsInRecent,
                                    .projectChatsInRecent, symbol: "folder"))
             }
         }
         let showRows: [SessionFilterNode] = state.openClaw
-            ? faces + [check("sessions.filter.archived", "Archived", prefs.showArchived, .archived, symbol: "archivebox"),
-                       check("sessions.filter.runs", "Background Runs", state.showBackgroundRuns, .runs, symbol: "gearshape.2")]
-            : faces + [check("sessions.filter.outside", "Outside Chats", state.showOutsideChats, .outside,
+            ? faces + [check("sessions.filter.archived", String(localized: "Archived"), prefs.showArchived, .archived, symbol: "archivebox"),
+                       check("sessions.filter.runs", String(localized: "Background Runs"), state.showBackgroundRuns, .runs, symbol: "gearshape.2")]
+            : faces + [check("sessions.filter.outside", String(localized: "Outside Chats"), state.showOutsideChats, .outside,
                              symbol: "bubble.left.and.bubble.right"),
-                       check("sessions.filter.runs", "Background Runs", state.showBackgroundRuns, .runs, symbol: "gearshape.2"),
-                       check("sessions.filter.archived", "Archived", prefs.showArchived, .archived, symbol: "archivebox")]
+                       check("sessions.filter.runs", String(localized: "Background Runs"), state.showBackgroundRuns, .runs, symbol: "gearshape.2"),
+                       check("sessions.filter.archived", String(localized: "Archived"), prefs.showArchived, .archived, symbol: "archivebox")]
         filter.append(SessionFilterNode(
-            id: "sessions.filter.show", title: "Show", subtitle: W.showSubtitle(state), symbol: "eye", kind: .submenu(single: false),
+            id: "sessions.filter.show", title: String(localized: "Show"), subtitle: W.showSubtitle(state), symbol: "eye", kind: .submenu(single: false),
             children: showRows))
         let active = W.filtersActive(state)
         let last: SessionFilterNode
         switch end ?? self.end(state) {
         case .clear:
-            last = SessionFilterNode(id: "sessions.filter.clear", title: "Clear Filters", symbol: "xmark.circle", disabled: !active,
+            last = SessionFilterNode(id: "sessions.filter.clear", title: String(localized: "Clear Filters"), symbol: "xmark.circle", disabled: !active,
                                      kind: .action(.clear))
         case .readAll:
-            last = SessionFilterNode(id: "sessions.filter.readall", title: "Mark All as Read", symbol: "envelope.open",
+            last = SessionFilterNode(id: "sessions.filter.readall", title: String(localized: "Mark All as Read"), symbol: "envelope.open",
                                      disabled: active || !state.hasUnread, kind: .action(.readAll))
         }
         let view = [sort, group, detail]
         var sections = [
             SessionFilterNode(id: "sessions.filter.view", title: "", kind: .inline, children: view),
-            SessionFilterNode(id: "sessions.filter.filters", title: "Filter", kind: .inline, children: filter),
+            SessionFilterNode(id: "sessions.filter.filters", title: String(localized: "Filter"), kind: .inline, children: filter),
             SessionFilterNode(id: "sessions.filter.end", title: "", kind: .inline, children: [last]),
         ]
         // [openclaw-chats] The way into the sessions table, under everything else (selecting many chats lives there).

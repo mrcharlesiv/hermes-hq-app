@@ -29,17 +29,17 @@ final class MacWorkspaceBar: UIView {
     private weak var tabs: MainTabController?
 
     // Left controls: Back, Forward, and optional collapsible list toggle (only shown when a list column can fold).
-    private let backButton = BarIconButton(symbol: "chevron.left", weight: .semibold, label: "Back", tip: KeyCommands.tooltip("Back", for: KeyCommands.back))
+    private let backButton = BarIconButton(symbol: "chevron.left", weight: .semibold, label: String(localized: "Back"), tip: KeyCommands.tooltip("Back", for: KeyCommands.back))
     private let forwardButton = BarIconButton(symbol: "chevron.right", weight: .semibold, label: "Forward", tip: "Forward")
     private let listToggleButton = BarIconButton(
         symbol: UIImage(systemName: "rectangle.leadingthird.inset.filled") != nil ? "rectangle.leadingthird.inset.filled" : "sidebar.leading",
-        weight: .medium, label: "Hide List", tip: KeyCommands.tooltip("Hide List", for: KeyCommands.toggleList)
+        weight: .medium, label: String(localized: "Hide List"), tip: KeyCommands.tooltip("Hide List", for: KeyCommands.toggleList)
     )
 
     /// [rail-top-bar] Owner 2026-11-28: "we also can probably not have the search and new message next to each other
     /// like this bc now we have more room on the top". While the sidebar is folded to its rail, Search is here, first
     /// in the bar (New Chat is the bar's own + at its far end); open, the sidebar's header has both.
-    private let searchButton = BarIconButton(symbol: "magnifyingglass", weight: .medium, label: "Search", tip: KeyCommands.tooltip("Search or jump to…", for: KeyCommands.openQuickly))
+    private let searchButton = BarIconButton(symbol: "magnifyingglass", weight: .medium, label: String(localized: "Search"), tip: KeyCommands.tooltip("Search or jump to…", for: KeyCommands.openQuickly))
 
     // Center scrollable workspace tab strip
     private let scroll = UIScrollView()
@@ -54,7 +54,7 @@ final class MacWorkspaceBar: UIView {
     private var shownItems: [TabItem] = []
 
     // Trailing + button
-    private let addButton = BarIconButton(symbol: "plus", weight: .medium, label: "New Chat", tip: KeyCommands.tooltip("New Chat", for: KeyCommands.newChat))
+    private let addButton = BarIconButton(symbol: "plus", weight: .medium, label: String(localized: "New Chat"), tip: KeyCommands.tooltip("New Chat", for: KeyCommands.newChat))
 
     // History state
     private var history: [Destination] = []

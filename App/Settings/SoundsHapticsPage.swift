@@ -15,7 +15,7 @@ enum SoundsHapticsRows {
 
 enum SoundsHapticsPage {
     static var title: String {
-        !SettingsSearch.hasHaptics ? "Sounds" : SettingsHooks.completionCueWired ? "Sounds & Haptics" : "Haptics"
+        !SettingsSearch.hasHaptics ? String(localized: "Sounds") : SettingsHooks.completionCueWired ? String(localized: "Sounds & Haptics") : String(localized: "Haptics")
     }
 
     static func summary(model: SettingsRootModel) -> String {
@@ -23,9 +23,9 @@ enum SoundsHapticsPage {
             return model.soundName
         }
         if SettingsSearch.hasHaptics, model.haptics {
-            return "Haptics"
+            return String(localized: "Haptics")
         }
-        return "Off"
+        return String(localized: "Off")
     }
 
     static func make(model: SettingsRootModel, router: SettingsRouter, reveal: String? = nil) -> UIViewController {
@@ -78,7 +78,7 @@ struct SoundsHapticsRowsContent: View {
 
     var body: some View {
         if SettingsHooks.completionCueWired {
-            Toggle(isOn: $model.completionSound) { SettingsRowLabel(title: "Completion Sound", systemImage: "speaker.wave.2") }
+            Toggle(isOn: $model.completionSound) { SettingsRowLabel(title: String(localized: "Completion Sound"), systemImage: "speaker.wave.2") }
                 .accessibilityIdentifier("settings.completion-sound")
                 .onChange(of: model.completionSound) { _, value in
                     Haptics.play(.selection)
@@ -88,7 +88,7 @@ struct SoundsHapticsRowsContent: View {
             if model.completionSound {
                 if DeviceWord.isMac {
                     HStack(spacing: dp(12)) {
-                        SettingsRowLabel(title: "Sound", systemImage: "music.note")
+                        SettingsRowLabel(title: String(localized: "Sound"), systemImage: "music.note")
                         Spacer(minLength: 16)
                         Button { CompletionCue.preview(CompletionCue.variant) } label: {
                             Image(systemName: "play.circle")
@@ -100,7 +100,7 @@ struct SoundsHapticsRowsContent: View {
                         .buttonStyle(.borderless)
                         .help("Play \(model.soundName)")
                         .accessibilityLabel("Play \(model.soundName)")
-                        MacPopUp(label: "Sound", selection: Binding(get: { CompletionSoundVariant.preset(CompletionCue.variant).id }, set: { id in
+                        MacPopUp(label: String(localized: "Sound"), selection: Binding(get: { CompletionSoundVariant.preset(CompletionCue.variant).id }, set: { id in
                             CompletionCue.variant = id
                             model.soundName = CompletionSoundVariant.preset(id).name
                             CompletionCue.preview(id)
@@ -110,8 +110,8 @@ struct SoundsHapticsRowsContent: View {
                     }
                     .revealRow(SoundsHapticsRows.sound, revealed)
                 } else {
-                    NavRow(title: "Sound", systemImage: "music.note", value: model.soundName) {
-                        router.push("Sound", CompletionSoundPicker())
+                    NavRow(title: String(localized: "Sound"), systemImage: "music.note", value: model.soundName) {
+                        router.push(String(localized: "Sound"), CompletionSoundPicker())
                     }
                     .accessibilityIdentifier("settings.sound")
                     .revealRow(SoundsHapticsRows.sound, revealed)
@@ -123,7 +123,7 @@ struct SoundsHapticsRowsContent: View {
                 model.haptics = on
                 Haptics.isOn = on
             })) {
-                SettingsRowLabel(title: "Haptics", systemImage: "hand.tap")
+                SettingsRowLabel(title: String(localized: "Haptics"), systemImage: "hand.tap")
             }
             .accessibilityIdentifier("settings.haptics")
             .revealRow(SoundsHapticsRows.haptics, revealed)

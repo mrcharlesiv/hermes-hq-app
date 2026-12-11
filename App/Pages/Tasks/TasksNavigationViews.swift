@@ -55,13 +55,13 @@ nonisolated enum TasksNavigationLayout {
 
     static func title(for view: TodoView, sections: [TodoUserSection]) -> String {
         switch view {
-        case .today: return "Today"
-        case .upcoming: return "Upcoming"
-        case .inbox: return "Inbox"
-        case .goals: return "Goals"
-        case .suggested: return "Suggested"
-        case .bots: return "Bots’ Tasks"
-        case .list(let id): return sections.first { $0.id == id }?.name ?? "List"
+        case .today: return String(localized: "Today")
+        case .upcoming: return String(localized: "Upcoming")
+        case .inbox: return String(localized: "Inbox")
+        case .goals: return String(localized: "Goals")
+        case .suggested: return String(localized: "Suggested")
+        case .bots: return String(localized: "Bots’ Tasks")
+        case .list(let id): return sections.first { $0.id == id }?.name ?? String(localized: "List")
         }
     }
 

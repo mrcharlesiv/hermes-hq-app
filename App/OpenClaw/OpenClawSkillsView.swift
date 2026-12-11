@@ -1038,7 +1038,7 @@ struct OCHubHead<Actions: View>: View {
 
     private var line: AttributedString {
         var words = AttributedString(subtitle + " ")
-        var link = AttributedString("Learn more")
+        var link = AttributedString(String(localized: "Learn more"))
         // The address is never opened: the tap runs `learnMore`.
         link.link = URL(string: "https://example.com/learn-more")
         link.swiftUI.foregroundColor = OCColor.accentText

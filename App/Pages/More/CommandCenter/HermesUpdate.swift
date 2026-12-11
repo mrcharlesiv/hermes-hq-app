@@ -51,10 +51,10 @@ import UserNotifications
 
     /// More › Status & Maintenance's row: "Update" when the gateway in use has one, "Updating…" while it runs.
     func moreStatus(_ key: String) -> MoreRowStatus? {
-        if let run = runs[key], run.isRunning { return MoreRowStatus(text: "Updating…", isIssue: false, spoken: run.rowTitle) }
+        if let run = runs[key], run.isRunning { return MoreRowStatus(text: String(localized: "Updating…"), isIssue: false, spoken: run.rowTitle) }
         guard checks[key]?.updateAvailable == true else { return nil }
         let to = checks[key]?.sourceVersion.map { " to \($0)" } ?? ""
-        return MoreRowStatus(text: "Update", isIssue: false, spoken: "Hermes update available\(to)")
+        return MoreRowStatus(text: String(localized: "Update"), isIssue: false, spoken: "Hermes update available\(to)")
     }
 
     // MARK: Gateways
@@ -583,7 +583,7 @@ import UserNotifications
 
     func openOutput() {
         guard let action, let sheet else { return }
-        let page = ActionOutput.make(title: "Update Output", run: action, words: ActionWords.update)
+        let page = ActionOutput.make(title: String(localized: "Update Output"), run: action, words: ActionWords.update)
         let nav = UINavigationController(rootViewController: page)
         // [mac] Mac polish #123: Done in words on the Mac (`hqClose`), not a ✓ in a circle; the iPhone's system Done as before.
         page.navigationItem.rightBarButtonItem = .hqClose(.done, action: UIAction { [weak nav] _ in nav?.dismiss(animated: true) })
@@ -802,7 +802,7 @@ extension HermesUpdateCenter {
         }
         AppLog.note("config", "update flow: alert tapped after the run was gone")
         let alert = UIAlertController(title: title, message: body, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
         alert.view.accessibilityIdentifier = "hermes-update.ended-alert"
         host.present(alert, animated: true)
     }
@@ -1152,7 +1152,7 @@ struct HermesUpdateView: View {
     private var buttons: some View {
         switch update.phase {
         case .asking:
-            action("Update", id: "hermes-update.go") { update.confirm() }
+            action(String(localized: "Update"), id: "hermes-update.go") { update.confirm() }
         case .ended(.cantUpdateHere(_, _?)):
             action("Copy Command", id: "hermes-update.copy-command") { update.copyCommand() }
         case .ended(.failed) where update.checkFailed:

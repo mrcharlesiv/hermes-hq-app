@@ -147,11 +147,11 @@ struct TileWidgetView: View {
         case .notDrawn(let name, let bot):
             TileQuietView(symbol: "chart.xyaxis.line", title: name, line: "\(bot) · Drawn when you open HQ", tint: tint)
         case .signedOut:
-            TileQuietView(symbol: nil, title: "Open HQ", line: nil, tint: tint)
+            TileQuietView(symbol: nil, title: String(localized: "Open HQ"), line: nil, tint: tint)
         case .noTiles:
-            TileQuietView(symbol: "rectangle.3.group", title: "No Tiles Yet", line: "Pin a page as a Tile in HQ", tint: tint)
+            TileQuietView(symbol: "rectangle.3.group", title: String(localized: "No Tiles Yet"), line: String(localized: "Pin a page as a Tile in HQ"), tint: tint)
         case .removed:
-            TileQuietView(symbol: "doc.questionmark", title: "Tile Removed", line: "Choose another tile, or open Tiles", tint: tint)
+            TileQuietView(symbol: "doc.questionmark", title: String(localized: "Tile Removed"), line: String(localized: "Choose another tile, or open Tiles"), tint: tint)
         case .sample:
             TileSampleView()
         }

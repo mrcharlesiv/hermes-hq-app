@@ -1994,7 +1994,7 @@ nonisolated enum TextKitPool {
 /// The stopped row's Retry capsule (spec 06 §5.6.3, `.aui-error-action`): a 14 pt refresh glyph and an 11.5 pt label in
 /// the accent, a 1 pt accent border at 35 %, no fill, padding 1.6 / 8.8 pt.
 nonisolated enum RetryCapsuleMetrics {
-    static let title = "Try Again"
+    static let title = String(localized: "Try Again")
     static let gap: CGFloat = MacIdiom.half(4.8)
     static let padH: CGFloat = MacIdiom.half(8.8)
 

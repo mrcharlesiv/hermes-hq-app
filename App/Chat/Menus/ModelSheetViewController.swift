@@ -56,7 +56,7 @@ final class ModelSheetViewController: UIViewController, UITableViewDataSource, U
         let item = UIBarButtonItem(image: UIImage(systemName: "arrow.clockwise"), primaryAction: UIAction { [weak self] _ in
             self?.load(refresh: true)
         })
-        item.accessibilityLabel = "Refresh Models"
+        item.accessibilityLabel = String(localized: "Refresh Models")
         item.accessibilityIdentifier = "models.refresh"
         return item
     }()
@@ -73,7 +73,7 @@ final class ModelSheetViewController: UIViewController, UITableViewDataSource, U
 
     /// `bot`: the chat's bot's name, for where its own default is changed.
     static func make(context: ModelMenuContext, query: String? = nil, bot: String? = nil, onPick: @escaping (ModelChoice) -> Void) -> UINavigationController {
-        MenusSheet.wrap(ModelSheetViewController(context: context, query: query, bot: bot, onPick: onPick), title: "Models")
+        MenusSheet.wrap(ModelSheetViewController(context: context, query: query, bot: bot, onPick: onPick), title: String(localized: "Models"))
     }
 
     override func viewDidLoad() {
@@ -99,7 +99,7 @@ final class ModelSheetViewController: UIViewController, UITableViewDataSource, U
         tableView.rowHeight = UITableView.automaticDimension
         tableView.keyboardDismissMode = .onDrag
         navigationItem.rightBarButtonItem = refreshItem
-        let search = MenusSheet.searchController(placeholder: "Search Models", autocorrect: true, delegate: self)
+        let search = MenusSheet.searchController(placeholder: String(localized: "Search Models"), autocorrect: true, delegate: self)
         navigationItem.searchController = search
         navigationItem.hidesSearchBarWhenScrolling = false
         navigationItem.preferredSearchBarPlacement = .stacked
@@ -333,7 +333,7 @@ final class ModelSheetViewController: UIViewController, UITableViewDataSource, U
     private func buildSections() -> [ModelSection] {
         let current = context.current()
         var out = ModelSheetModel.sections(models, query: query, current: (current.id, current.provider))
-        if !favorites.isEmpty { out.insert(ModelSection(provider: "", title: "Favorites", models: favorites), at: 0) }
+        if !favorites.isEmpty { out.insert(ModelSection(provider: "", title: String(localized: "Favorites"), models: favorites), at: 0) }
         return out
     }
 
@@ -346,11 +346,11 @@ final class ModelSheetViewController: UIViewController, UITableViewDataSource, U
         switch state {
         case .loading:
             contentUnavailableConfiguration = nil
-            tableView.accessibilityLabel = "Loading Models"
+            tableView.accessibilityLabel = String(localized: "Loading Models")
         case .failed(let reason, let words):
             // [glass-design] The sheets' one state: solid actions, never glass on the glass (GlassSheetKit).
-            let retry = UIAction(title: "Try Again") { [weak self] _ in self?.load(refresh: true) }
-            let details = UIAction(title: "Show Details") { [weak self] _ in
+            let retry = UIAction(title: String(localized: "Try Again")) { [weak self] _ in self?.load(refresh: true) }
+            let details = UIAction(title: String(localized: "Show Details")) { [weak self] _ in
                 self?.present(ChatErrorDetailsSheet.make(details: reason), animated: true)
             }
             contentUnavailableConfiguration = PageStates.sheetState(
@@ -364,10 +364,10 @@ final class ModelSheetViewController: UIViewController, UITableViewDataSource, U
                 if query.isEmpty {
                     // [glass-design] The sheets' one empty state (GlassSheetKit); off the iOS look, the title alone as before.
                     contentUnavailableConfiguration = PageStates.sheetState(
-                        symbol: GlassSheetKit.designed ? "cpu" : nil, title: "No Models Available",
+                        symbol: GlassSheetKit.designed ? "cpu" : nil, title: String(localized: "No Models Available"),
                         // Check Again, as the Commands sheet's empty list: nothing failed here to try again.
                         text: GlassSheetKit.designed ? "Hermes sent no models for this chat. Check Again asks it once more." : nil,
-                        actions: GlassSheetKit.designed ? [UIAction(title: "Check Again") { [weak self] _ in self?.load(refresh: true) },
+                        actions: GlassSheetKit.designed ? [UIAction(title: String(localized: "Check Again")) { [weak self] _ in self?.load(refresh: true) },
                                                            addProviderAction] : [])
                 } else {
                     var config = UIContentUnavailableConfiguration.search().hqScaled()
@@ -391,13 +391,13 @@ final class ModelSheetViewController: UIViewController, UITableViewDataSource, U
 
     /// [provider-add] Owner 2026-11-04 ("more easily add them"): the list closes and Settings › Providers opens with
     /// Add Provider over it; a provider added there is in this list the next time it opens.
-    private lazy var addProviderAction = UIAction(title: "Add Provider…", image: UIImage(systemName: "plus")) { [weak self] _ in
+    private lazy var addProviderAction = UIAction(title: String(localized: "Add Provider…"), image: UIImage(systemName: "plus")) { [weak self] _ in
         self?.openAddProvider()
     }
 
     private lazy var addProviderFooter: UIView = {
         var config = UIButton.Configuration.plain()
-        config.title = "Add Provider…"
+        config.title = String(localized: "Add Provider…")
         config.image = UIImage(systemName: "plus")
         config.imagePadding = 8
         config.contentInsets = NSDirectionalEdgeInsets(top: dp(10), leading: dp(20), bottom: dp(10), trailing: dp(20))
@@ -747,10 +747,10 @@ final class ModelProviderHeader: UITableViewHeaderFooterView, UIContextMenuInter
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
             var items: [UIMenuElement] = []
             if self?.canFoldAll == true {
-                items.append(UIAction(title: "Collapse All", image: UIImage(systemName: "rectangle.compress.vertical")) { [weak self] _ in self?.onAll?(true) })
+                items.append(UIAction(title: String(localized: "Collapse All"), image: UIImage(systemName: "rectangle.compress.vertical")) { [weak self] _ in self?.onAll?(true) })
             }
             if self?.canOpenAll == true {
-                items.append(UIAction(title: "Expand All", image: UIImage(systemName: "rectangle.expand.vertical")) { [weak self] _ in self?.onAll?(false) })
+                items.append(UIAction(title: String(localized: "Expand All"), image: UIImage(systemName: "rectangle.expand.vertical")) { [weak self] _ in self?.onAll?(false) })
             }
             return UIMenu(children: items)
         }

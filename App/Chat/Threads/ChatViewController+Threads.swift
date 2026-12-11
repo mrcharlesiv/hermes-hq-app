@@ -234,7 +234,7 @@ extension ChatViewController {
     func failedThreadMenu(key: String) -> UIMenu? {
         guard let thread = threadsHost?.threads().first(where: { $0.id == key }),
               thread.storedId == nil, thread.problem != nil else { return nil }
-        let remove = UIAction(title: "Remove", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+        let remove = UIAction(title: String(localized: "Remove"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
             guard let self, let text = self.threadsHost?.removeFailed(key) else { return }
             // Never replace a newer draft: append the recovered words instead.
             if !text.isEmpty, self.composer.text != text {

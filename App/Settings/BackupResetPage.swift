@@ -5,7 +5,7 @@ import SwiftUI
 import UIKit
 
 enum BackupResetPage {
-    static let title = "Backup & Reset"
+    static let title = String(localized: "Backup & Reset")
 
     static func make(model: SettingsRootModel, actions: SettingsFileActions) -> UIViewController {
         let page = SettingsPageController(title: title, BackupResetPageView(model: model, actions: actions))

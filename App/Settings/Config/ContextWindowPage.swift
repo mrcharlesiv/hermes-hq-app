@@ -59,7 +59,7 @@ struct ContextWindowView: View {
                     }
                 } }
                 Section {
-                    ValueRow(title: "Compression", value: compressionSummary) { openCompression() }
+                    ValueRow(title: String(localized: "Compression"), value: compressionSummary) { openCompression() }
                         .accessibilityIdentifier("context-window.compression")
                 } footer: { HQSectionFooter {
                     Text("When a chat nears its window, Hermes sums up its older messages to make room.")
@@ -278,7 +278,7 @@ extension BotModelPages {
         guard let navigation, let store = store ?? contextWindowStore(for: bot, services: services) else { return }
         Haptics.play(.selection)
         let router = SettingsRouter(services: services, navigation: navigation)
-        let page = SettingsPageController(title: "Context Window",
+        let page = SettingsPageController(title: String(localized: "Context Window"),
                                           ContextWindowView(store: store, router: router, botName: isDefault(bot.id) ? nil : bot.name)
                                             .hqMacFormSide(in: navigation))
         page.onDisappear = { store.flush() }
@@ -289,10 +289,10 @@ extension BotModelPages {
     static func contextWindowSheet(_ bot: Bot, services: any AppServices) -> UINavigationController? {
         guard let store = contextWindowStore(for: bot, services: services) else { return nil }
         let router = SettingsRouter(services: services, navigation: nil)
-        let page = SettingsPageController(title: "Context Window",
+        let page = SettingsPageController(title: String(localized: "Context Window"),
                                           ContextWindowView(store: store, router: router, botName: isDefault(bot.id) ? nil : bot.name))
         page.onDisappear = { store.flush() }
-        let navigation = ChatSheet.wrap(page, title: "Context Window", detents: [.large()])
+        let navigation = ChatSheet.wrap(page, title: String(localized: "Context Window"), detents: [.large()])
         router.navigation = navigation
         return navigation
     }

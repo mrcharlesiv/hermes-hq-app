@@ -106,7 +106,7 @@ struct UsageDashboard: View {
             MacDashTile(title: "Tokens", value: UsageFormat.compact(usage.tokens),
                         note: input + output > 0 ? "\(UsageFormat.compact(input)) read · \(UsageFormat.compact(output)) written" : nil)
                 .accessibilityIdentifier("more-usage.tile.tokens")
-            MacDashTile(title: "Sessions", value: usage.sessions.map { UsageFormat.compact($0) } ?? "—",
+            MacDashTile(title: String(localized: "Sessions"), value: usage.sessions.map { UsageFormat.compact($0) } ?? "—",
                         note: usage.sessions.map { "about \(max(1, Int((Double($0) / Double(days)).rounded()))) a day" })
                 .accessibilityIdentifier("more-usage.tile.sessions")
             MacDashTile(title: "Estimated Cost", value: UsageFormat.cost(usage.cost),

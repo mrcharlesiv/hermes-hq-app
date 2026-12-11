@@ -119,7 +119,7 @@ struct ModelChooserView: View {
             // A bot's own catalog is read here, after the push (the other pages read theirs first): "Loading…" until it
             // comes, and a failure says why with Try Again rather than leaving a blank page.
             if catalog.providers.isEmpty, let error = catalog.loadError, !catalog.loading {
-                LoadFailureSection(title: "Couldn’t Load Models", text: error) { Task { await catalog.load() } }
+                LoadFailureSection(title: String(localized: "Couldn’t Load Models"), text: error) { Task { await catalog.load() } }
             } else if catalog.providers.isEmpty, !catalog.loaded {
                 LoadingSection()
             } else {
@@ -258,10 +258,10 @@ struct MainModelView: View {
                 if DeviceWord.isMac {
                     // [mac] Stress test 2026-10-28 #51 (review): a form row with a pop-up button that opens the chooser
                     // as a sheet, not a list row that pushes a page.
-                    MacFormRow(label: "Model") { MacChooserButton(label: "Model", value: modelValue, action: openChooser) }
+                    MacFormRow(label: String(localized: "Model")) { MacChooserButton(label: String(localized: "Model"), value: modelValue, action: openChooser) }
                         .accessibilityIdentifier("main-model.model")
                 } else {
-                    ValueRow(title: "Model", value: modelValue) {
+                    ValueRow(title: String(localized: "Model"), value: modelValue) {
                         openChooser()
                     }
                     .accessibilityIdentifier("main-model.model")
@@ -300,13 +300,13 @@ struct MainModelView: View {
                         MacConfigFieldRow(field: field, store: store, router: router, showsHelp: false)
                             .accessibilityIdentifier("main-model.reasoning")
                     } else {
-                        NavigationChoiceRow(title: "Reasoning Effort",
+                        NavigationChoiceRow(title: String(localized: "Reasoning Effort"),
                                             value: ConfigRenderer.optionLabel(key: "agent.reasoning_effort", ConfigCopy.reasoningEffort(store.value("agent.reasoning_effort")))) {
                             ConfigScreens.openField("agent.reasoning_effort", store: store, router: router)
                         }
                         .accessibilityIdentifier("main-model.reasoning")
                     }
-                    SwitchRow(title: "Fast Mode", isOn: Binding(
+                    SwitchRow(title: String(localized: "Fast Mode"), isOn: Binding(
                         get: { ConfigCopy.isFastTier(store.value("agent.service_tier")) },
                         set: { on in
                             Haptics.play(.selection)
@@ -344,12 +344,12 @@ struct MainModelView: View {
 
     private func openChooser() {
         // [model-scope] Owner 2026-11-03: the chooser says whose model it changes, as the page's footer does.
-        let view = ModelChooserView(catalog: catalog, title: "Model", currentProvider: catalog.mainProvider, currentModel: catalog.mainModel,
+        let view = ModelChooserView(catalog: catalog, title: String(localized: "Model"), currentProvider: catalog.mainProvider, currentModel: catalog.mainModel,
                                     note: SettingsWords.mainModelFooter(defaultBot: defaultBot, otherBots: otherBots)) { provider, model in
             router.closeChooser()
             apply(provider: provider, model: model, confirm: false)
         }
-        router.openChooser("Model", view)   // [mac] Stress test 2026-10-28 #51: a sheet on the Mac
+        router.openChooser(String(localized: "Model"), view)   // [mac] Stress test 2026-10-28 #51: a sheet on the Mac
     }
 
     private func apply(provider: String, model: String, confirm: Bool) {
@@ -420,7 +420,7 @@ extension TextPrompt {
                                         done: @escaping () -> Void) {
         guard let host = FailureAlert.topmost(presenter) else { return }
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         let go = UIAlertAction(title: action, style: .default) { _ in done() }
         alert.addAction(go)
         alert.preferredAction = go
@@ -462,14 +462,14 @@ final class BotDefaultModel {
         Haptics.play(.selection)
         let catalog = ModelCatalogModel(api: GatewaySettingsAPI(client: api.client, profile: bot.id))
         let current = editing.defaultModel(bot)
-        let chooser = ModelChooserView(catalog: catalog, title: "Default Model", currentProvider: current.provider ?? "",
+        let chooser = ModelChooserView(catalog: catalog, title: String(localized: "Default Model"), currentProvider: current.provider ?? "",
                                        currentModel: current.model ?? "",
                                        note: SettingsWords.botModelScope(bot: bot.name, isDefault: BotModelPages.isDefault(bot.id))) {   // [model-scope]
             [weak self, weak navigation] provider, model in
             navigation?.popViewController(animated: true)
             self?.save(bot, provider: provider, model: model, baseURL: catalog.provider(provider)?.apiURL, confirm: false, from: navigation)
         }
-        navigation.pushViewController(SettingsPageController(title: "Default Model", chooser.hqMacFormSide(in: navigation)), animated: true)
+        navigation.pushViewController(SettingsPageController(title: String(localized: "Default Model"), chooser.hqMacFormSide(in: navigation)), animated: true)
     }
 
     func save(_ bot: Bot, provider: String, model: String, baseURL: String?, confirm: Bool, from navigation: UINavigationController?) {
@@ -522,7 +522,7 @@ final class BotDefaultModel {
         else { return }
         Haptics.play(.selection)
         let router = SettingsRouter(services: services, navigation: navigation)
-        let page = SettingsPageController(title: "Fallback Models", FallbackModelsView(store: store, router: router, botName: own ? nil : bot.name)
+        let page = SettingsPageController(title: String(localized: "Fallback Models"), FallbackModelsView(store: store, router: router, botName: own ? nil : bot.name)
                                                                  .hqMacFormSide(in: navigation))
         page.onDisappear = { store.flush() }
         router.push(page)
@@ -533,7 +533,7 @@ final class BotDefaultModel {
         Haptics.play(.selection)
         let own = isDefault(bot.id)
         let router = SettingsRouter(services: services, navigation: navigation)
-        router.push("Auxiliary Models", AuxiliaryModelsView(router: router, profile: own ? nil : bot.id, botName: own ? nil : bot.name)
+        router.push(String(localized: "Auxiliary Models"), AuxiliaryModelsView(router: router, profile: own ? nil : bot.id, botName: own ? nil : bot.name)
                                             .hqMacFormSide(in: navigation))
     }
 }
@@ -573,14 +573,14 @@ struct FallbackModelsView: View {
     private var list: [FallbackModel] { FallbackModel.list(store.value("fallback_providers")) }
 
     private func add() {
-        let view = ModelChooserView(catalog: catalog, title: "Add Fallback", currentProvider: "", currentModel: "",
+        let view = ModelChooserView(catalog: catalog, title: String(localized: "Add Fallback"), currentProvider: "", currentModel: "",
                                     note: router.modelScope(bot: botName)) { provider, model in   // [model-scope]
             router.closeChooser()
             var next = list
             next.append(FallbackModel(provider: provider, model: model))
             store.set("fallback_providers", FallbackModel.value(next))
         }
-        router.openChooser("Add Fallback", view)   // [mac] a sheet with Cancel, as every other model choice (Mac polish #40)
+        router.openChooser(String(localized: "Add Fallback"), view)   // [mac] a sheet with Cancel, as every other model choice (Mac polish #40)
     }
 
     private func remove(_ index: Int) {
@@ -757,7 +757,7 @@ struct AuxiliaryModelsView: View {
                                    dismiss: { self.failure = nil; lastAttempt = nil })
             }
             if let error = model.error, !model.loaded {
-                LoadFailureSection(title: "Couldn’t Load Auxiliary Models", text: error) { Task { await model.load() } }
+                LoadFailureSection(title: String(localized: "Couldn’t Load Auxiliary Models"), text: error) { Task { await model.load() } }
             } else if !model.loaded {
                 LoadingSection()
             } else {
@@ -820,7 +820,7 @@ struct AuxiliaryTaskView: View {
                     Button {
                         pick(catalog.mainProvider, catalog.mainModel)
                     } label: {
-                        HQOptionRowLabel(title: "Use Main Model", selected: task.followsMain)   // [mac] Stress test 2026-10-28 #51: a leading radio on the Mac
+                        HQOptionRowLabel(title: String(localized: "Use Main Model"), selected: task.followsMain)   // [mac] Stress test 2026-10-28 #51: a leading radio on the Mac
                     }
                     .disabled(catalog.mainModel.isEmpty)
                     .accessibilityIdentifier("aux.use-main")
@@ -828,7 +828,7 @@ struct AuxiliaryTaskView: View {
             }.hqMacSettingsRowInsets() }
             .settingsList().hqMacSettingsRows()
             .frame(maxHeight: dp(150))
-            ModelChooserView(catalog: catalog, title: "Model", currentProvider: task.followsMain ? "" : task.provider,
+            ModelChooserView(catalog: catalog, title: String(localized: "Model"), currentProvider: task.followsMain ? "" : task.provider,
                              currentModel: task.followsMain ? "" : task.model, note: note, pick: pick)
         }
         .background(Color.hqGroupedPage)
@@ -1049,7 +1049,7 @@ struct MixtureOfAgentsView: View {
                                    dismiss: { model.saveError = nil; model.unsaved = nil })
             }
             if let error = model.error, model.record == nil {
-                LoadFailureSection(title: "Couldn’t Load Mixture of Agents", text: error) { Task { await model.load() } }
+                LoadFailureSection(title: String(localized: "Couldn’t Load Mixture of Agents"), text: error) { Task { await model.load() } }
             } else if model.record == nil || !(catalog.loaded || catalog.loadError != nil) {
                 // [moa-setup] The switch reads the model catalog too: nothing shows until both have come, so it never
                 // stands one way and then flips.
@@ -1067,7 +1067,7 @@ struct MixtureOfAgentsView: View {
                 let dim: Double = on || DeviceWord.isMac ? 1 : 0.45
                 if let preset = model.preset(name) {
                     Section {
-                        SwitchRow(title: "Show in Model Menus", isOn: Binding(
+                        SwitchRow(title: String(localized: "Show in Model Menus"), isOn: Binding(
                             get: { on },
                             set: { model.setShown($0, listed: listed) }), disabled: model.readOnly)
                             .accessibilityIdentifier("moa.enabled")
@@ -1080,8 +1080,8 @@ struct MixtureOfAgentsView: View {
                     referenceSection(name, preset, on: on, dim: dim)
                     Section {
                         let slot = preset["aggregator"]
-                        ChooserRow(title: "Aggregator", value: catalog.describe(provider: slot?["provider"]?.string ?? "", model: slot?["model"]?.string ?? "")) {
-                            chooseSlot(name, title: "Aggregator", slot: slot) { provider, picked in
+                        ChooserRow(title: String(localized: "Aggregator"), value: catalog.describe(provider: slot?["provider"]?.string ?? "", model: slot?["model"]?.string ?? "")) {
+                            chooseSlot(name, title: String(localized: "Aggregator"), slot: slot) { provider, picked in
                                 model.edit(name) { preset in
                                     let current = preset["aggregator"] ?? .object([:])
                                     preset["aggregator"] = ConfigPath.set(ConfigPath.set(current, "provider", .string(provider)), "model", .string(picked))
@@ -1194,8 +1194,8 @@ struct MixtureOfAgentsView: View {
 
     private func newPreset(copying name: String) {
         guard let record = model.record else { return }
-        TextPrompt.present(title: "New Preset", message: "It starts with \(ConfigText.pretty(name))’s models.", placeholder: "Name",
-                           action: "Add", maxLength: 40, identifier: "moa.preset-name", autocorrection: .no,
+        TextPrompt.present(title: String(localized: "New Preset"), message: "It starts with \(ConfigText.pretty(name))’s models.", placeholder: String(localized: "Name"),
+                           action: String(localized: "Add"), maxLength: 40, identifier: "moa.preset-name", autocorrection: .no,
                            problem: { MixtureRecord.nameProblem($0, in: record) }, from: router.presenter) { typed in
             guard let added = model.addPreset(typed, copying: name) else { return }
             selected = added
@@ -1210,8 +1210,8 @@ struct MixtureOfAgentsView: View {
     }
 
     private func askDelete(_ name: String) {
-        TextPrompt.confirm(title: "Delete \(ConfigText.pretty(name))?", message: "A chat set to this preset will need another model.",
-                           action: "Delete", from: router.presenter) {
+        TextPrompt.confirm(title: "Delete \(ConfigText.pretty(name))?", message: String(localized: "A chat set to this preset will need another model."),
+                           action: String(localized: "Delete"), from: router.presenter) {
             model.deletePreset(name)
             selected = ""
             pickedModel = nil
@@ -1229,9 +1229,9 @@ struct MixtureOfAgentsView: View {
             ForEach(Array(refs.enumerated()), id: \.offset) { index, slot in
                 // A reference switched off in the Hermes desktop app (its own `enabled`) says so.
                 let off = slot["enabled"]?.bool == false ? " · Off" : ""
-                ChooserRow(title: "Model \(index + 1)",   // [mac] #51: a pop-up button on the Mac
+                ChooserRow(title: String(localized: "Model \(index + 1)"),   // [mac] #51: a pop-up button on the Mac
                            value: catalog.describe(provider: slot["provider"]?.string ?? "", model: slot["model"]?.string ?? "") + off) {
-                    chooseSlot(name, title: "Model \(index + 1)", slot: slot) { provider, picked in
+                    chooseSlot(name, title: String(localized: "Model \(index + 1)"), slot: slot) { provider, picked in
                         model.edit(name) { preset in
                             var list = preset["reference_models"]?.array ?? []
                             guard index < list.count else { return }
@@ -1304,7 +1304,7 @@ struct MixtureOfAgentsView: View {
 
     /// A reference model for `name`, chosen in the model sheet.
     private func addModel(_ name: String) {
-        chooseSlot(name, title: "Add Model", slot: nil) { provider, picked in
+        chooseSlot(name, title: String(localized: "Add Model"), slot: nil) { provider, picked in
             model.edit(name) { preset in
                 var list = preset["reference_models"]?.array ?? []
                 list.append(["provider": .string(provider), "model": .string(picked)])

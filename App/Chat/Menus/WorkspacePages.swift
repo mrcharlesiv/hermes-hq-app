@@ -77,7 +77,7 @@ final class WorkspacePage: UITableViewController {
         guard let name, !name.isEmpty else { return make(.files, workspace: workspace, directory: folder, media: media) }
         let sure = FileLinks.hasExtension(name)
         let root = WorkspacePage(kind: .files, workspace: workspace, directory: folder, media: media, reveal: sure ? nil : name)
-        let sheet = ChatSheet.wrap(root, title: "Files", detents: [.large()])
+        let sheet = ChatSheet.wrap(root, title: String(localized: "Files"), detents: [.large()])
         SheetStyle.widen(sheet, to: 780, from: nil)   // [ipad-polish]
         if sure { sheet.pushViewController(root.filePage(WorkspaceEntry(name: name, path: path, isDirectory: false)), animated: false) }
         AppLog.trace("chatui", "file link opened in Files (\(sure ? "file" : "folder or file"))")
@@ -150,13 +150,13 @@ final class WorkspacePage: UITableViewController {
         case .loading:
             empty = .loading()
         case .noFolder:
-            empty = HQEmptyState.configuration(symbol: "folder", title: "No Folder Yet", text: kind == .files
+            empty = HQEmptyState.configuration(symbol: "folder", title: String(localized: "No Folder Yet"), text: kind == .files
                 ? "This chat has no folder on \(HostWord.phrase) yet. Its files show here once it has one."
                 : "This chat has no folder on \(HostWord.phrase) yet. Its changes show here once it has one.")
         case .failed(let reason):
             var config = HQEmptyState.configuration(symbol: "exclamationmark.triangle", title: kind == .files ? "Couldn’t Load Files" : "Couldn’t Load Changes", text: reason)
             var retry = UIButton.Configuration.hqPush()
-            retry.title = "Try Again"
+            retry.title = String(localized: "Try Again")
             config.button = retry
             config.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.reload() }
             empty = config
@@ -166,7 +166,7 @@ final class WorkspacePage: UITableViewController {
             config.text = "Empty Folder"
             empty = config
         case .changes(let changes) where changes.isEmpty:
-            var config = HQEmptyState.configuration(symbol: "checkmark.circle", title: "No Changes", text: "Nothing has changed in this chat’s folder since its last saved version.")
+            var config = HQEmptyState.configuration(symbol: "checkmark.circle", title: String(localized: "No Changes"), text: "Nothing has changed in this chat’s folder since its last saved version.")
             empty = config
         default:
             break
@@ -581,7 +581,7 @@ final class WorkspaceTextPage: UIViewController {
         let share = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), primaryAction: UIAction { [weak self] _ in
             self?.shareNow()
         })
-        share.accessibilityLabel = "Share"
+        share.accessibilityLabel = String(localized: "Share")
         share.accessibilityIdentifier = "workspace.share"
         share.isEnabled = false      // nothing to share while it loads, or after it couldn't
         navigationItem.rightBarButtonItem = share
@@ -639,7 +639,7 @@ final class WorkspaceTextPage: UIViewController {
         }
         config.secondaryText = "This file can’t be shown as text. Open it in Quick Look or another app."
         var open = UIButton.Configuration.hqPush()
-        open.title = "Open File"
+        open.title = String(localized: "Open File")
         config.button = open
         config.buttonProperties.primaryAction = UIAction { _ in openElsewhere() }
         return config

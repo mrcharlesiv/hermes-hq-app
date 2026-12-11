@@ -592,8 +592,8 @@ final class MacSidebar: UIView {
         settingsButton.isPointerInteractionEnabled = true
         footOutline(settingsButton)
         settingsButton.accessibilityIdentifier = "mac-sidebar.settings"
-        settingsButton.accessibilityLabel = "Settings"
-        settingsButton.toolTip = KeyCommands.tooltip("Settings", for: KeyCommands.settings)
+        settingsButton.accessibilityLabel = String(localized: "Settings")
+        settingsButton.toolTip = KeyCommands.tooltip(String(localized: "Settings"), for: KeyCommands.settings)
         settingsButton.addAction(UIAction { _ in MacSettingsWindow.toggle() }, for: .touchUpInside)
         addSubview(settingsButton)
         gatewayDot.translatesAutoresizingMaskIntoConstraints = false
@@ -1095,7 +1095,7 @@ final class MacSidebar: UIView {
         guard !toolRows.isEmpty else { return }
         if folded {
             // A row of its own (marked while a tool is on show), with a menu button over it that lists the tools.
-            let item = UITabBarItem(title: "All Tools", image: UIImage(systemName: "square.grid.2x2"), tag: -1)
+            let item = UITabBarItem(title: String(localized: "All Tools"), image: UIImage(systemName: "square.grid.2x2"), tag: -1)
             // Named as the places above it are, in the rail that shows names.
             let named = Self.railNamed
             let row = Row(item: item, shortcut: nil, folded: true, named: named)
@@ -1107,11 +1107,11 @@ final class MacSidebar: UIView {
             row.toolTip = nil
             let button = UIButton(type: .custom).hqPad()
             button.accessibilityIdentifier = "mac-sidebar.tools-menu"
-            button.accessibilityLabel = "All Tools"
-            button.toolTip = "All Tools"
+            button.accessibilityLabel = String(localized: "All Tools")
+            button.toolTip = String(localized: "All Tools")
             button.showsMenuAsPrimaryAction = true
             MacHover.drawsOwnHover(button)   // [Mac AAA 2026-11-16] the row under it draws the hover (as every rail row)
-            button.menu = UIMenu(title: "Tools", children: [UIDeferredMenuElement.uncached { done in
+            button.menu = UIMenu(title: String(localized: "Tools"), children: [UIDeferredMenuElement.uncached { done in
                 done(toolRows.map { tool in
                     UIAction(title: tool.item.title ?? "", image: SidebarEditing.menuImage(tool.item),
                              state: tool.isMarked ? .on : .off) { [weak tool] _ in tool?.sendActions(for: .touchUpInside) }
@@ -1136,7 +1136,7 @@ final class MacSidebar: UIView {
         let lift = ((MacBotsRail.sidebarRowHeight - Self.openRowHeight) / 2).rounded(.down)
         let even = max(0, Self.half(MacBotsRail.sidebarRowHeight - Self.openRowHeight) - lift)
         if let last = stack.arrangedSubviews.last { stack.setCustomSpacing(Self.aboveHeading + lift, after: last) }   // as over the bots' headings
-        let heading = MacSidebarHeading(title: "Tools", key: "tools", below: even) { [weak self] in self?.foldTools() }
+        let heading = MacSidebarHeading(title: String(localized: "Tools"), key: "tools", below: even) { [weak self] in self?.foldTools() }
         toolsHeading = heading
         moreToolsButton = nil
         stack.addArrangedSubview(heading)
@@ -2127,7 +2127,7 @@ final class MacSidebar: UIView {
         }
         settingsDot.isHidden = !shown
         settingsButton.accessibilityValue = shown ? spoken : nil
-        let settingsTip = KeyCommands.tooltip("Settings", for: KeyCommands.settings)
+        let settingsTip = KeyCommands.tooltip(String(localized: "Settings"), for: KeyCommands.settings)
         settingsButton.toolTip = shown ? (spoken.map { "\(settingsTip): \($0)" } ?? settingsTip) : settingsTip
     }
     private let settingsDot = UIView()
@@ -2463,7 +2463,7 @@ final class MacSidebar: UIView {
         let expectedKinds: [MacSidebarProjectRow.Kind] = [.allChats] + pills.map { .project($0.key) } + [.newProject]
         if !force, sessionsProjectRows.count == expectedKinds.count,
            zip(sessionsProjectRows, expectedKinds).allSatisfy({ $0.kind == $1 }) {
-            sessionsProjectRows[0].update(title: "All Chats", look: ProjectLook(), total: totalChats, needs: 0, busy: 0, ready: 0)
+            sessionsProjectRows[0].update(title: String(localized: "All Chats"), look: ProjectLook(), total: totalChats, needs: 0, busy: 0, ready: 0)
             for (idx, pill) in pills.enumerated() {
                 let c = countsByProject[pill.key] ?? (0, 0, 0, 0)
                 sessionsProjectRows[idx + 1].update(title: pill.label, look: store.projectLook(pill.key),
@@ -2475,7 +2475,7 @@ final class MacSidebar: UIView {
         sessionsProjectsStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         sessionsProjectRows = []
 
-        let allRow = MacSidebarProjectRow(kind: .allChats, title: "All Chats", projectKey: nil, look: ProjectLook(),
+        let allRow = MacSidebarProjectRow(kind: .allChats, title: String(localized: "All Chats"), projectKey: nil, look: ProjectLook(),
                                           total: totalChats, needs: 0, busy: 0, ready: 0)
         allRow.addAction(UIAction { [weak self] _ in self?.openSidebarProject(nil) }, for: .touchUpInside)
         sessionsProjectsStack.addArrangedSubview(allRow)

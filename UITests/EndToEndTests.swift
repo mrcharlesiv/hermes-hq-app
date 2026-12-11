@@ -11,8 +11,8 @@ struct FixtureAccount {
     let username: String
     let password: String
 
-    static func load() throws -> FixtureAccount {
-        guard let path = ProcessInfo.processInfo.environment["HQN_UI_CREDENTIALS"], !path.isEmpty else {
+    static func load(credentialsKey: String = "HQN_UI_CREDENTIALS") throws -> FixtureAccount {
+        guard let path = ProcessInfo.processInfo.environment[credentialsKey], !path.isEmpty else {
             throw XCTSkip("Set TEST_RUNNER_HQN_UI_CREDENTIALS to the performance fixture's credentials file (scripts/e2e.sh does).")
         }
         let data = try Data(contentsOf: URL(fileURLWithPath: path))

@@ -11,9 +11,9 @@ enum ConfigScreens {
     /// Display title for a config section on the Settings root and its own page bar.
     @MainActor static func displayTitle(for section: ConfigSection, services: (any AppServices)? = nil) -> String {
         switch section.id {
-        case "model": "Models"
-        case "workspace": MorePages.context != nil ? "Workspace & Tasks" : section.title
-        case "voice": (services as? AppModel)?.client != nil ? "Voice & Calls" : section.title
+        case "model": String(localized: "Models")
+        case "workspace": MorePages.context != nil ? String(localized: "Workspace & Tasks") : section.title
+        case "voice": (services as? AppModel)?.client != nil ? String(localized: "Voice & Calls") : section.title
         default: section.title
         }
     }
@@ -77,7 +77,7 @@ enum ConfigScreens {
         let field = store.field(key)
         let label = field?.label ?? ConfigCopy.labels[key] ?? ConfigText.pretty(String(key.split(separator: ".").last ?? Substring(key)))
         let controller: SettingsPageController<AnyView> = field?.control == .fallbackModels || key == "fallback_providers"
-            ? SettingsPageController(title: "Fallback Models", AnyView(FallbackModelsView(store: store, router: router)))
+            ? SettingsPageController(title: String(localized: "Fallback Models"), AnyView(FallbackModelsView(store: store, router: router)))
             : SettingsPageController(title: label, AnyView(ConfigFieldEditor(key: key, store: store)))
         controller.onDisappear = { store.flush() }
         return controller
@@ -135,8 +135,8 @@ struct ConfigSectionView: View {
     @ViewBuilder private var extraSections: some View {
         if section.id == "browser" {
             Section {
-                NavRow(title: "Browser Use Cloud", systemImage: "cloud") {
-                    router.push("Browser Use Cloud", BrowserCloudSettingsView(model: BrowserCloudSettingsModel(
+                NavRow(title: String(localized: "Browser Use Cloud"), systemImage: "cloud") {
+                    router.push(String(localized: "Browser Use Cloud"), BrowserCloudSettingsView(model: BrowserCloudSettingsModel(
                         service: (router.services as? AppModel)?.browser, router: router,
                         setUp: BrowserCloudSettingsModel.setUp(router.services, router: router))))
                 }
@@ -165,7 +165,7 @@ struct ConfigSectionView: View {
             ConfigFailureSection(store: store)
             if store.config == nil {
                 if case .failed(let text) = store.phase {
-                    LoadFailureSection(title: "Couldn’t Load Settings", text: text) { Task { await store.load(force: true) } }
+                    LoadFailureSection(title: String(localized: "Couldn’t Load Settings"), text: text) { Task { await store.load(force: true) } }
                 } else {
                     LoadingSection(text: "Loading settings…")
                 }
@@ -214,9 +214,9 @@ struct ConfigSectionView: View {
                         .accessibilityIdentifier("config-page.\(page.key)")
                 }
                 if section.id == "model", let account = router.services.account {
-                    ValueRow(title: "Tile Model", value: tileModelSummary ?? TileModels.defaultValue(TileModelSettings(accountId: account.id).defaultModel),
+                    ValueRow(title: String(localized: "Tile Model"), value: tileModelSummary ?? TileModels.defaultValue(TileModelSettings(accountId: account.id).defaultModel),
                              systemImage: "rectangle.3.group") {
-                        router.push("Tile Model", TileModelView(router: router.copy(botSettingsOverride: nil), accountId: account.id))
+                        router.push(String(localized: "Tile Model"), TileModelView(router: router.copy(botSettingsOverride: nil), accountId: account.id))
                     }
                     .accessibilityIdentifier("settings.tile-model")
                 }
@@ -238,21 +238,21 @@ struct ConfigSectionView: View {
     /// the card that ends it on its own page.
     static func savedNote(_ id: String) -> String {
         switch id {
-        case "chat": "Saved on \(HostWord.phrase), except Largest Attachment, which is set on this \(DeviceWord.name)."
-        default: "Saved on \(HostWord.phrase)."
+        case "chat": String(localized: "Saved on \(HostWord.localizedPhrase), except Largest Attachment, which is set on this \(DeviceWord.name).")
+        default: String(localized: "Saved on \(HostWord.localizedPhrase).")
         }
     }
 
     static func footer(_ id: String, defaultBot: String? = nil, otherBots: Bool = false) -> String {
-        let saved = "Saved on \(HostWord.phrase)."
+        let saved = String(localized: "Saved on \(HostWord.localizedPhrase).")
         return switch id {
-        case "model": "Models for the selected bot. Tile Model applies to all bots on this gateway."
-        case "chat": "How Hermes talks and what it does with attachments. Saved on \(HostWord.phrase), except Largest Attachment, which is set on this \(DeviceWord.name)."
-        case "workspace": "Where Hermes works on \(HostWord.phrase). Saved there too."
-        case "safety": "What Hermes asks before it acts, and what it keeps private. \(saved)"
-        case "browser": "How Hermes’s own browser signs in and reaches local addresses. \(saved)"
-        case "memory": "What Hermes remembers between chats, and how it keeps long chats in its context. \(saved)"
-        default: "Limits and tools for power users. \(saved)"
+        case "model": SettingsWords.modelSectionFooter(defaultBot: defaultBot, otherBots: otherBots)
+        case "chat": String(localized: "How Hermes talks and what it does with attachments. Saved on \(HostWord.localizedPhrase), except Largest Attachment, which is set on this \(DeviceWord.name).")
+        case "workspace": String(localized: "Where Hermes works on \(HostWord.localizedPhrase). Saved there too.")
+        case "safety": String(localized: "What Hermes asks before it acts, and what it keeps private. \(saved)")
+        case "browser": String(localized: "How Hermes’s own browser signs in and reaches local addresses. \(saved)")
+        case "memory": String(localized: "What Hermes remembers between chats, and how it keeps long chats in its context. \(saved)")
+        default: String(localized: "Limits and tools for power users. \(saved)")
         }
     }
 }
@@ -320,7 +320,7 @@ struct ConfigFieldsContent: View {
         if store.config == nil {
             if showsLoadState {
                 if case .failed(let text) = store.phase {
-                    LoadFailureSection(title: "Couldn’t Load Settings", text: text) { Task { await store.load(force: true) } }
+                    LoadFailureSection(title: String(localized: "Couldn’t Load Settings"), text: text) { Task { await store.load(force: true) } }
                 } else {
                     LoadingSection(text: "Loading settings…")
                 }
@@ -839,13 +839,13 @@ struct ConfigFieldEditor: View {
         guard let host = FailureAlert.topmost(presenter) else { return }
         Haptics.play(.error)
         let alert = UIAlertController(title: "\(label) Wasn’t Saved", message: reason, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
         host.present(alert, animated: true)
     }
 
     private func confirmToolsetsWipe(_ next: JSONValue) {
         let presenter = UIApplication.shared.hqKeyWindow?.rootViewController   // [mac] the Settings window when it's in front (Mac polish #36)
-        TextPrompt.confirm(title: "Remove All Tool Groups?",
+        TextPrompt.confirm(title: String(localized: "Remove All Tool Groups?"),
                            message: "This turns off memory, terminal, web search, subagents and most other tools until you turn them on again.",
                            action: "Remove All", from: presenter) { [store, key] in
             store.set(key, next)
@@ -882,8 +882,8 @@ struct IOSAttachmentLimitSection: View {
 
     var body: some View {
         Section {
-            NavRow(title: "Largest Attachment", systemImage: "paperclip", value: "\(megabytes) MB") {
-                router.push("Largest Attachment", AttachmentLimitPage { megabytes = $0 })
+            NavRow(title: String(localized: "Largest Attachment"), systemImage: "paperclip", value: "\(megabytes) MB") {
+                router.push(String(localized: "Largest Attachment"), AttachmentLimitPage { megabytes = $0 })
             }
             .accessibilityIdentifier("settings.attachment-limit")
         } footer: { HQSectionFooter {

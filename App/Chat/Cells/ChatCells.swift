@@ -1529,14 +1529,14 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         // [mac] Stress test 2026-10-28 #16: Swipe to Reply's menu twin in this short menu too (the Mac has no swipe).
         if menu == nil, delegate?.chatCellCanReply(rowId: rowId) == true {
             let id = rowId
-            let reply = UIAction(title: "Reply", image: UIImage(systemName: "arrowshape.turn.up.left")) { [weak self] _ in
+            let reply = UIAction(title: String(localized: "Reply"), image: UIImage(systemName: "arrowshape.turn.up.left")) { [weak self] _ in
                 self?.delegate?.chatCellReply(rowId: id)
             }
             reply.accessibilityIdentifier = "message.reply"
             extra.insert(reply, at: 0)
         }
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
-            menu ?? UIMenu(children: [UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { _ in
+            menu ?? UIMenu(children: [UIAction(title: String(localized: "Copy"), image: UIImage(systemName: "doc.on.doc")) { _ in
                 UIPasteboard.general.string = text
                 Haptics.play(.success)
             }] + extra)
@@ -2618,7 +2618,7 @@ final class ChatErrorCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         close.image = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(14), weight: .semibold))
         close.baseForegroundColor = ChatPalette.tintText
         closeButton.configuration = close
-        closeButton.accessibilityLabel = "Close"
+        closeButton.accessibilityLabel = String(localized: "Close")
         closeButton.addTarget(self, action: #selector(dismissTapped), for: .touchUpInside)
         card.addSubview(closeButton)
         var details = UIButton.Configuration.plain()
@@ -2650,7 +2650,7 @@ final class ChatErrorCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         PointerEffects.button(closeButton)
         PointerEffects.surface(detailsButton, pill: true)
         PointerEffects.button(retryButton)
-        closeButton.toolTip = "Close"
+        closeButton.toolTip = String(localized: "Close")
         #endif
         card.addInteraction(UIContextMenuInteraction(delegate: self))
         card.isAccessibilityElement = false
@@ -3145,7 +3145,7 @@ final class ChatActionsCell: ChatBaseCell {
         copyText = spec.copyText
         restore?.cancel()
         setGlyph("doc.on.doc")
-        copyButton.accessibilityLabel = "Copy"   // a reused row isn't "Copied"
+        copyButton.accessibilityLabel = String(localized: "Copy")   // a reused row isn't "Copied"
         // [talk] Read Aloud takes the second place; the others move one 48 pt step along.
         readState = nil
         readButton.setImage(nil, for: .normal)
@@ -3202,11 +3202,11 @@ final class ChatActionsCell: ChatBaseCell {
         Haptics.play(.success)
         HQToast.copied(over: self)   // [toast] the one "Copied" (the button's check stays as its own answer)
         copyButton.hqBlurMorph { [weak self] in self?.setGlyph("checkmark") }
-        copyButton.accessibilityLabel = "Copied"
+        copyButton.accessibilityLabel = String(localized: "Copied")
         restore?.cancel()
         let work = DispatchWorkItem { [weak self] in
             self?.copyButton.hqBlurMorph { [weak self] in self?.setGlyph("doc.on.doc") }
-            self?.copyButton.accessibilityLabel = "Copy"
+            self?.copyButton.accessibilityLabel = String(localized: "Copy")
         }
         restore = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)

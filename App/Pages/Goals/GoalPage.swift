@@ -208,7 +208,7 @@ final class GoalPageModel {
     func setMilestoneDate(_ milestone: GoalMilestone) {
         guard let controller else { return }
         let picker = TodoDatePicker.make(date: milestone.due.flatMap { TodoDates.day(String($0.prefix(10))) }, hasTime: false, dayOnly: true,
-                                         title: "Milestone Date", note: "When you want “\(milestone.title)” done.") { [weak self] date, _ in
+                                         title: String(localized: "Milestone Date"), note: "When you want “\(milestone.title)” done.") { [weak self] date, _ in
             guard let self, let goal = self.goal else { return }
             PagesHaptics.selection()
             let day = TodoViews.dayKey(Calendar.current.startOfDay(for: date), calendar: .current)
@@ -236,8 +236,8 @@ final class GoalPageModel {
         guard let controller else { return }
         let alert = UIAlertController(title: "Delete “\(milestone.title)”?", message: "Its tasks stay in this goal, under No Milestone.",
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Delete Milestone", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Delete Milestone"), style: .destructive) { [weak self] _ in
             guard let self, let goal = self.goal else { return }
             PagesHaptics.success()
             self.saveMilestones(goal.milestones.filter { $0.id != milestone.id })
@@ -338,7 +338,7 @@ final class GoalPageModel {
             let alert = UIAlertController(title: "Set It Yourself?",
                                           message: "\(botName(bot)) reads this number\(measure.source.what.isEmpty ? "" : " from \(measure.source.what)"). If you set it, the number is yours from now on and \(botName(bot)) stops reading it.",
                                           preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
             alert.addAction(UIAlertAction(title: "Set It Myself", style: .default) { [weak self] _ in
                 guard let self, let controller = self.controller, let goal = self.goal else { return }
                 controller.present(GoalUpdateSheet.make(goal: goal) { [weak self] value in
@@ -366,7 +366,7 @@ final class GoalPageModel {
         guard let controller else { return }
         let alert = UIAlertController(title: "Remove the Number?", message: "The ring follows the milestones, or the tasks, instead.",
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: "Remove Number", style: .destructive) { [weak self] _ in
             PagesHaptics.success()
             self?.patch(["measure": .null])
@@ -661,7 +661,7 @@ final class GoalPageModel {
             field.autocapitalizationType = .sentences
             field.clearButtonMode = .whileEditing
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: action, style: .default) { [weak alert] _ in
             let clean = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !clean.isEmpty, clean != name else { return }
@@ -678,7 +678,7 @@ enum GoalPage {
     static func make(goalID: String, store: TasksStore, context: MorePages.Context, chat: Bool = false) -> UINavigationController {
         let model = GoalPageModel(goalID: goalID, store: store, context: context)
         let root: UIViewController = GoalChatPage.make(model: model) ?? GoalPageHost(model: model)
-        let nav = ChatSheet.wrap(root, title: "Goal", detents: [.large()])
+        let nav = ChatSheet.wrap(root, title: String(localized: "Goal"), detents: [.large()])
         nav.sheetPresentationController?.selectedDetentIdentifier = .large
         if chat, model.embedded { model.tuck(.chat) }
         return nav
@@ -708,8 +708,8 @@ final class GoalPageHost: UIHostingController<HQScaledRoot<GoalPlainView>> {
         self.model = model
         super.init(rootView: HQScaledRoot(GoalPlainView(model: model)))
         model.controller = self
-        title = "Goal"
-        goalTitle.title = "Goal"
+        title = String(localized: "Goal")
+        goalTitle.title = String(localized: "Goal")
         goalTitle.accessibilityIdentifier = "goal.title-bar"
         mark.contentMode = .scaleAspectFit
         mark.image = UIImage(systemName: "smallcircle.filled.circle",
@@ -726,7 +726,7 @@ final class GoalPageHost: UIHostingController<HQScaledRoot<GoalPlainView>> {
                 }
             },
         ]))
-        more.accessibilityLabel = "More"
+        more.accessibilityLabel = String(localized: "More")
         more.accessibilityIdentifier = "goal.more"
         navigationItem.rightBarButtonItem = more
         #if targetEnvironment(macCatalyst)
@@ -784,30 +784,30 @@ enum GoalMenu {
         var states: [UIMenuElement] = []
         switch goal.state {
         case .active:
-            states.append(UIAction(title: "Pause", image: UIImage(systemName: "pause.circle")) { _ in setStatus(.paused, goalID: goalID, store: store) })
+            states.append(UIAction(title: String(localized: "Pause"), image: UIImage(systemName: "pause.circle")) { _ in setStatus(.paused, goalID: goalID, store: store) })
         case .paused:
-            states.append(UIAction(title: "Resume", image: UIImage(systemName: "play.circle")) { _ in setStatus(.active, goalID: goalID, store: store) })
+            states.append(UIAction(title: String(localized: "Resume"), image: UIImage(systemName: "play.circle")) { _ in setStatus(.active, goalID: goalID, store: store) })
         case .achieved, .letGo:
-            states.append(UIAction(title: "Make Active Again", image: UIImage(systemName: "arrow.uturn.backward.circle")) { _ in
+            states.append(UIAction(title: String(localized: "Make Active Again"), image: UIImage(systemName: "arrow.uturn.backward.circle")) { _ in
                 setStatus(.active, goalID: goalID, store: store)
             })
         }
         if goal.state != .achieved {
-            states.append(UIAction(title: "Mark Achieved", image: UIImage(systemName: "checkmark.seal")) { _ in setStatus(.achieved, goalID: goalID, store: store) })
+            states.append(UIAction(title: String(localized: "Mark Achieved"), image: UIImage(systemName: "checkmark.seal")) { _ in setStatus(.achieved, goalID: goalID, store: store) })
         }
         if goal.state != .letGo {
             states.append(UIAction(title: "Let It Go", image: UIImage(systemName: "wind")) { _ in setStatus(.letGo, goalID: goalID, store: store) })
         }
         return bots + [
             UIMenu(options: .displayInline, children: [
-                UIAction(title: "Edit Goal…", image: UIImage(systemName: "pencil")) { [weak presenter] _ in
+                UIAction(title: String(localized: "Edit Goal…"), image: UIImage(systemName: "pencil")) { [weak presenter] _ in
                     guard let presenter else { return }
                     edit(goalID: goalID, store: store, from: presenter)
                 },
                 FavoritesPinAction.goalAction(goal, from: presenter),
             ]),
             UIMenu(options: .displayInline, children: states),
-            UIAction(title: "Delete Goal…", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak presenter, weak source] _ in
+            UIAction(title: String(localized: "Delete Goal…"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak presenter, weak source] _ in
                 guard let presenter else { return }
                 confirmDelete(goalID: goalID, store: store, from: presenter, source: source)
             },
@@ -858,7 +858,7 @@ enum GoalMenu {
         while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
         let sheet = UIAlertController(title: "Delete “\(goal.title)”?", message: "Its tasks stay on your list, with no goal.",
                                       preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "Delete Goal", style: .destructive) { [weak presenter] _ in
+        sheet.addAction(UIAlertAction(title: String(localized: "Delete Goal"), style: .destructive) { [weak presenter] _ in
             Task {
                 if await store.deleteGoal(goalID) {
                     PagesHaptics.success()
@@ -886,7 +886,7 @@ enum GoalMenu {
                 }
             }
         })
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         if let popover = sheet.popoverPresentationController {
             popover.sourceView = source ?? top.view
             popover.sourceRect = source?.bounds ?? CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 1, height: 1)

@@ -84,7 +84,7 @@ nonisolated enum EnvKeys {
     private static let keyLabels: [(suffix: String, label: String)] = [
         ("_ALLOW_ALL_USERS", "Allow All Users"), ("_HOME_CHANNEL_NAME", "Home Channel Name"), ("_HOME_CHANNEL", "Home Channel"),
         ("_HOME_ADDRESS", "Home Address"), ("_THREAD_REQUIRE_MENTION", "Require Mention in Threads"),
-        ("_REQUIRE_MENTION", "Require Mention"), ("_DM_AUTO_THREAD", "Threads for Direct Messages"),
+        ("_REQUIRE_MENTION", String(localized: "Require Mention")), ("_DM_AUTO_THREAD", "Threads for Direct Messages"),
         ("_AUTO_THREAD", "Automatic Threads"), ("_FREE_RESPONSE_ROOMS", "Answer Without Mention In"),
         ("_FREE_RESPONSE_CHANNELS", "Answer Without Mention In"), ("_ALLOWED_CHANNELS", "Allowed Channels"),
         ("_REPLY_TO_MODE", "Reply Style"), ("_REPLY_MODE", "Reply Style"), ("_PROXY", "Proxy"),
@@ -96,12 +96,14 @@ nonisolated enum EnvKeys {
         "TOOL_GATEWAY_SCHEME": "Tool Gateway Protocol", "TOOL_GATEWAY_USER_TOKEN": "Tool Gateway User Token",
         "AGENT_BROWSER_ENGINE": "Browser Engine", "GATEWAY_PROXY_KEY": "Gateway Proxy Key",
         // Stress test 2026-10-28 #100, round 2 (both): "API Server Enabled" named a variable, not a setting.
-        "API_SERVER_ENABLED": "API Server",
+        "API_SERVER_ENABLED": String(localized: "API Server"),
+        "API_SERVER_PORT": String(localized: "API Server Port"),
+        "GATEWAY_PROXY_URL": String(localized: "Gateway Proxy URL"),
     ]
 
     /// Gateway descriptions reworded where they speak in developer terms (stress test 2026-10-28 #100, round 2).
     private static let plainDescriptions: [(String, String)] = [
-        ("Run the OpenAI-compatible API server", "Let other apps use your bots the way they use OpenAI’s API"),
+        ("Run the OpenAI-compatible API server", String(localized: "Let other apps use your bots the way they use OpenAI’s API")),
     ]
 
     private static let brandWords: [String: String] = [

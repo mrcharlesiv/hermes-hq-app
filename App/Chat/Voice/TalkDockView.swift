@@ -840,7 +840,7 @@ final class TalkBarView: UIView, ComposerRowDock, UIContextMenuInteractionDelega
         HQToast.copied(over: self)   // [toast] the one "Copied"
         // The icon says it too: a check for two seconds, then the copy icon again (a second tap starts over).
         copyButton.configuration = iconConfig("checkmark", color: ChatPalette.tint)
-        copyButton.accessibilityLabel = "Copied"
+        copyButton.accessibilityLabel = String(localized: "Copied")
         stripCopiedTask?.cancel()
         stripCopiedTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))

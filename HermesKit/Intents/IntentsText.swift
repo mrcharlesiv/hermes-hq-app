@@ -50,7 +50,7 @@ nonisolated enum IntentsText {
     static let searchChats = "Search Chats"
     /// [quick-actions] DECISION I22: the Home Screen's first item, the App Shortcut's short title and the page's title.
     /// [favorites-name] Owner 2026-11-22: "Now I want to rename Quick Actions to Favorites."
-    static let quickActions = "Favorites"
+    static let quickActions = String(localized: "Favorites")
     static let untitledChat = "Chat"
     static let shortcutTitle = "Shortcut Unavailable"
     static let shortcutUnknownTitle = "That shortcut is unavailable."

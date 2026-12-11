@@ -124,7 +124,7 @@ extension AppModel {
         BotMenuHooks.providers[.watchBrowser] = { [weak self] bot, host in
             guard self?.account?.isOpenClaw != true else { return nil }
             guard self?.browser != nil else { return nil }
-            return .action("Watch Browser", "safari") { [weak self, weak host] in
+            return .action(String(localized: "Watch Browser"), "safari") { [weak self, weak host] in
                 guard let self, let host else { return }
                 self.openBrowser(BrowserScope(profile: bot.id, title: bot.name), from: host)
             }

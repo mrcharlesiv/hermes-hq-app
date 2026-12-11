@@ -11,7 +11,7 @@ final class AboutController: UIHostingController<HQScaledRoot<AboutView>> {
     /// marked as the root's rows are.
     init(services: any AppServices, router: SettingsRouter, reveal: String? = nil) {
         super.init(rootView: HQScaledRoot(AboutView(services: services, router: router, reveal: reveal)))
-        title = "About"
+        title = String(localized: "About")
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -34,7 +34,7 @@ struct AboutView: View {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "1.0"
         let build = info?["CFBundleVersion"] as? String ?? "1"
-        return "\(short) (\(build))"
+        return String(localized: "\(short) (\(build))")
     }
 
     var body: some View {
@@ -42,36 +42,36 @@ struct AboutView: View {
         List { Group {
             Section {
                 InfoRow("Version", value: Self.appVersion)
-                InfoRow("Hermes on Your Gateway", value: (services as? SettingsServices)?.gatewayVersion ?? "Unavailable")
+                InfoRow(String(localized: "Hermes on Your Gateway"), value: (services as? SettingsServices)?.gatewayVersion ?? "Unavailable")
             } header: { HQSectionLabel {
                 Text(AppIdentity.current.displayName)
             } } footer: { HQSectionFooter {
                 Text("Your personal agent, based on Hermes Agent by Nous Research (MIT).")
             } }
             Section {
-                NavRow(title: "What’s New") {
+                NavRow(title: String(localized: "What’s New")) {
                     WhatsNewCoordinator.shared.showWhatsNew(from: router.presenter)
                 }
                 .accessibilityIdentifier("about.whats-new")
                 .revealRow("about.whats-new", revealed)
                 if WhatsNewGate.supportsReviewScreen(isMac: DeviceWord.isMac) {
-                    NavRow(title: "Rate HQ") {
+                    NavRow(title: String(localized: "Rate HQ")) {
                         WhatsNewCoordinator.shared.showReview(from: router.presenter)
                     }
                     .accessibilityIdentifier("about.rate")
                     .revealRow("about.rate", revealed)
                 }
-                LinkRow(title: "Support", url: URL(string: "https://gethermeshq.com/support")!)
-                LinkRow(title: "Privacy Policy", url: URL(string: "https://gethermeshq.com/privacy")!)
-                NavRow(title: "Open-Source Licenses") {
-                    router.push("Open-Source Licenses", LicensesView(router: router))
+                LinkRow(title: String(localized: "Support"), url: URL(string: "https://gethermeshq.com/support")!)
+                LinkRow(title: String(localized: "Privacy Policy"), url: URL(string: "https://gethermeshq.com/privacy")!)
+                NavRow(title: String(localized: "Open-Source Licenses")) {
+                    router.push(String(localized: "Open-Source Licenses"), LicensesView(router: router))
                 }
                 .accessibilityIdentifier("about.licenses")
             }
             let isOpenClaw = services.account?.isOpenClaw == true
             Section {
-                NavRow(title: "Diagnostics") {
-                    router.push("Diagnostics", DiagnosticsView(services: services, router: router))
+                NavRow(title: String(localized: "Diagnostics")) {
+                    router.push(String(localized: "Diagnostics"), DiagnosticsView(services: services, router: router))
                 }
                 .accessibilityIdentifier("about.diagnostics")
                 if !isOpenClaw {
@@ -304,7 +304,7 @@ enum LogSharing {
     static func summary() -> String {
         let records = DiagnosticLog.shared.crashRecords()
         guard let last = records.first else {
-            return "The app keeps a log of what it did and any crashes, on this \(DeviceWord.name) only. No messages or passwords are in it."
+            return String(localized: "The app keeps a log of what it did and any crashes, on this \(DeviceWord.name) only. No messages or passwords are in it.")
         }
         let date = (try? last.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
             .map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "recently"

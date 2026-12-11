@@ -16,16 +16,16 @@ nonisolated enum DeviceAccess {
 
         var title: String {
             switch self {
-            case .contacts: "Contacts"
-            case .location: "Location"
-            case .reminders: "Reminders"
-            case .calendar: "Calendar"
-            case .alarms: "Alarms & Timers"
-            case .photos: "Photos"
-            case .health: "Health"
-            case .motion: "Motion & Fitness"
-            case .music: "Music"
-            case .drafts: "Email & Text Drafts"
+            case .contacts: String(localized: "Contacts")
+            case .location: String(localized: "Location")
+            case .reminders: String(localized: "Reminders")
+            case .calendar: String(localized: "Calendar")
+            case .alarms: String(localized: "Alarms & Timers")
+            case .photos: String(localized: "Photos")
+            case .health: String(localized: "Health")
+            case .motion: String(localized: "Motion & Fitness")
+            case .music: String(localized: "Music")
+            case .drafts: String(localized: "Email & Text Drafts")
             }
         }
 
@@ -50,23 +50,23 @@ nonisolated enum DeviceAccess {
             switch self {
             case .contacts: ContactField.allCases.map { Scope(key: $0.rawValue, title: $0.title, short: $0.short, systemImage: $0.systemImage) }
             case .location: [Scope(key: "city", title: "City", short: "City", systemImage: "building.2"),
-                             Scope(key: "address", title: "Street Address", short: "Address", systemImage: "house"),
-                             Scope(key: "exact", title: "Exact Location", short: "Exact", systemImage: "scope"),
-                             Scope(key: "locked", title: "While Locked", short: "While Locked", systemImage: "lock")]
-            case .reminders: [Scope(key: "read", title: "See Reminders", short: "See", systemImage: "eye"),
-                              Scope(key: "write", title: "Add, Edit & Complete", short: "Add & Edit", systemImage: "square.and.pencil")]
-            case .calendar: [Scope(key: "read", title: "See Events", short: "See", systemImage: "eye"),
-                             Scope(key: "write", title: "Add Events", short: "Add", systemImage: "calendar.badge.plus")]
-            case .alarms: [Scope(key: "set", title: "Set Alarms & Timers", short: "On", systemImage: "alarm")]
-            case .photos: [Scope(key: "find", title: "Find Photos", short: "Find", systemImage: "magnifyingglass"),
-                           Scope(key: "send", title: "Send Photos", short: "Send", systemImage: "paperplane")]
+                             Scope(key: "address", title: String(localized: "Street Address"), short: "Address", systemImage: "house"),
+                             Scope(key: "exact", title: String(localized: "Exact Location"), short: "Exact", systemImage: "scope"),
+                             Scope(key: "locked", title: String(localized: "While Locked"), short: String(localized: "While Locked"), systemImage: "lock")]
+            case .reminders: [Scope(key: "read", title: String(localized: "See Reminders"), short: "See", systemImage: "eye"),
+                              Scope(key: "write", title: String(localized: "Add, Edit & Complete"), short: "Add & Edit", systemImage: "square.and.pencil")]
+            case .calendar: [Scope(key: "read", title: String(localized: "See Events"), short: "See", systemImage: "eye"),
+                             Scope(key: "write", title: String(localized: "Add Events"), short: "Add", systemImage: "calendar.badge.plus")]
+            case .alarms: [Scope(key: "set", title: String(localized: "Set Alarms & Timers"), short: "On", systemImage: "alarm")]
+            case .photos: [Scope(key: "find", title: String(localized: "Find Photos"), short: "Find", systemImage: "magnifyingglass"),
+                           Scope(key: "send", title: String(localized: "Send Photos"), short: "Send", systemImage: "paperplane")]
             // [health-all-types] One switch per Health type this iOS has (HealthCatalog), keyed by its HealthKit identifier.
             case .health: DeviceAccess.healthScopes
-            case .motion: [Scope(key: "activity", title: "Activity & Steps", short: "On", systemImage: "figure.walk.motion")]
-            case .music: [Scope(key: "nowPlaying", title: "What’s Playing", short: "Playing", systemImage: "music.note.list"),
-                          Scope(key: "control", title: "Play & Pause", short: "Control", systemImage: "playpause")]
-            case .drafts: [Scope(key: "email", title: "Email Drafts", short: "Email", systemImage: "envelope"),
-                           Scope(key: "text", title: "Text Message Drafts", short: "Texts", systemImage: "message")]
+            case .motion: [Scope(key: "activity", title: String(localized: "Activity & Steps"), short: "On", systemImage: "figure.walk.motion")]
+            case .music: [Scope(key: "nowPlaying", title: String(localized: "What’s Playing"), short: "Playing", systemImage: "music.note.list"),
+                          Scope(key: "control", title: String(localized: "Play & Pause"), short: "Control", systemImage: "playpause")]
+            case .drafts: [Scope(key: "email", title: String(localized: "Email Drafts"), short: "Email", systemImage: "envelope"),
+                           Scope(key: "text", title: String(localized: "Text Message Drafts"), short: "Texts", systemImage: "message")]
             }
         }
 
@@ -82,16 +82,16 @@ nonisolated enum DeviceAccess {
         /// What the page says under the switches.
         var footer: String {
             switch self {
-            case .contacts: "Your bots can look someone up by name, email address or phone number, and get only the details switched on here. They never get your whole address book."
-            case .location: "Your bots can ask where you are, as precisely as you choose here. With While Locked off, they can ask only while the app is open."
-            case .reminders: "Your bots can see your reminders and lists, and with Add, Edit & Complete, add new ones and tick them off."
-            case .calendar: "Your bots can see your events, and with Add Events, put new ones on your calendar. They can’t change or delete events."
-            case .alarms: "Your bots can set alarms and timers that ring like the Clock app’s, and see or cancel only the ones they set. Your own Clock alarms stay private."
-            case .photos: "Your bots can find photos by date, place or favorite, and with Send Photos, get a copy of one to look at. Each photo found comes with about where it was taken (to roughly 100 m), even with Location off. They never get your whole library."
+            case .contacts: String(localized: "Your bots can look someone up by name, email address or phone number, and get only the details switched on here. They never get your whole address book.")
+            case .location: String(localized: "Your bots can ask where you are, as precisely as you choose here. With While Locked off, they can ask only while the app is open.")
+            case .reminders: String(localized: "Your bots can see your reminders and lists, and with Add, Edit & Complete, add new ones and tick them off.")
+            case .calendar: String(localized: "Your bots can see your events, and with Add Events, put new ones on your calendar. They can’t change or delete events.")
+            case .alarms: String(localized: "Your bots can set alarms and timers that ring like the Clock app’s, and see or cancel only the ones they set. Your own Clock alarms stay private.")
+            case .photos: String(localized: "Your bots can find photos by date, place or favorite, and with Send Photos, get a copy of one to look at. Each photo found comes with about where it was taken (to roughly 100 m), even with Location off. They never get your whole library.")
             case .health: "Your bots can read summaries of the kinds of Health data switched on here, never change them. Health can be read only while this \(DeviceWord.name) is unlocked."
-            case .motion: "Your bots can tell whether you’re walking, running, driving or still, and how many steps you’ve taken."
-            case .music: "Your bots can see what’s playing and, with Play & Pause, play something from your library, pause or skip."
-            case .drafts: "Your bots can write an email or a text message for you. It waits on this \(DeviceWord.name) as a draft: nothing is sent until you \(DeviceWord.tap) Send."
+            case .motion: String(localized: "Your bots can tell whether you’re walking, running, driving or still, and how many steps you’ve taken.")
+            case .music: String(localized: "Your bots can see what’s playing and, with Play & Pause, play something from your library, pause or skip.")
+            case .drafts: String(localized: "Your bots can write an email or a text message for you. It waits on this \(DeviceWord.name) as a draft: nothing is sent until you \(DeviceWord.tap) Send.")
             }
         }
 
@@ -273,7 +273,7 @@ nonisolated enum DeviceAccess {
         var rowSummary: String {
             let on = Kind.allCases.filter { $0.available && shares($0) }
             switch on.count {
-            case 0: return "Off"
+            case 0: return String(localized: "Off")
             case 1: return on[0].title
             default: return "\(on.count) On"
             }
@@ -574,7 +574,7 @@ nonisolated enum DeviceAccess {
         func quoted(_ key: String, max: Int = 40) -> String? { request.string(key, max: max).map { "“\($0)”" } }
         switch request.op {
         case "contacts.search": return ["Look up", quoted("query")].compactMap { $0 }.joined(separator: " ")
-        case "location.get": return "Location" + (request.string("precision").map { " (\($0))" } ?? "")
+        case "location.get": return String(localized: "Location") + (request.string("precision").map { " (\($0))" } ?? "")
         case "reminders.list": return quoted("search").map { "Reminders matching \($0)" } ?? "See reminders"
         case "reminders.create": return ["New reminder", quoted("title")].compactMap { $0 }.joined(separator: " ")
         case "reminders.update": return request.bool("completed") == true ? "Complete a reminder" : "Edit a reminder"

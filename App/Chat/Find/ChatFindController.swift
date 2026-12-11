@@ -269,7 +269,7 @@ final class ChatFindBar: UIView {
         #endif
         addSubview(glass)
         glass.translatesAutoresizingMaskIntoConstraints = false
-        field.placeholder = "Find in Chat"
+        field.placeholder = String(localized: "Find in Chat")
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
         field.spellCheckingType = .no
@@ -295,7 +295,7 @@ final class ChatFindBar: UIView {
         configure(previousButton, symbol: "chevron.up", label: "Previous Match", identifier: "chat.find.previous") { [weak self] in self?.onPrevious?() }
         configure(nextButton, symbol: "chevron.down", label: "Next Match", identifier: "chat.find.next") { [weak self] in self?.onNext?() }
         var done = UIButton.Configuration.plain()
-        done.title = "Done"
+        done.title = String(localized: "Done")
         #if targetEnvironment(macCatalyst)
         // [mac] Stress test 2026-10-28 #55 (round 6): the sheets' Done, one font (`MacCloseItem`).
         let doneFont = MacCloseItem.font(semibold: true)
@@ -487,7 +487,7 @@ final class ChatFindBar: UIView {
         guard state != earlier || earlierButton.configuration == nil else { return }
         earlier = state
         var config = UIButton.Configuration.plain()
-        config.title = state == .loading ? "Loading Earlier Messages…" : "Search Earlier Messages"
+        config.title = state == .loading ? String(localized: "Loading Earlier Messages…") : String(localized: "Search Earlier Messages" )
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { a in
             var a = a; a.font = UIFont.menusFont(.footnote, weight: .semibold); return a
         }

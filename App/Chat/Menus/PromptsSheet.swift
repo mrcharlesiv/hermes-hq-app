@@ -10,17 +10,17 @@ enum PromptsSheet {
     /// `draft`: the message box's text now (offered as "Save Current Message"); `insert` puts a prompt in it.
     static func make(library: PromptLibrary = .shared, draft: String, insert: @escaping (String) -> Void) -> UINavigationController {
         let model = PromptsPageModel(library: library, draft: draft, insert: insert)
-        let page = MorePageController(title: "Prompts", identifier: "prompts.page", PromptsView(model: model))
+        let page = MorePageController(title: String(localized: "Prompts"), identifier: "prompts.page", PromptsView(model: model))
         model.host = page
         page.retained = [model]
         let add = UIBarButtonItem(systemItem: .add, primaryAction: UIAction { [weak model] _ in model?.edit(nil) })
         add.accessibilityIdentifier = "prompts.add"
-        add.accessibilityLabel = "New Prompt"
-        let edit = UIBarButtonItem(title: "Edit", primaryAction: UIAction(title: "Edit") { [weak model] _ in model?.editing.toggle() })
+        add.accessibilityLabel = String(localized: "New Prompt")
+        let edit = UIBarButtonItem(title: String(localized: "Edit"), primaryAction: UIAction(title: String(localized: "Edit")) { [weak model] _ in model?.editing.toggle() })
         edit.accessibilityIdentifier = "prompts.edit"
         page.navigationItem.rightBarButtonItems = [add, edit]
         followEdit(edit, add: add, model: model)
-        return ChatSheet.wrap(page, title: "Prompts")
+        return ChatSheet.wrap(page, title: String(localized: "Prompts"))
     }
 
     /// Edit shows only while there is something to edit, and reads Done (prominent) while editing; emptying the list in
@@ -203,7 +203,7 @@ struct PromptsView: View {
     /// [design-study step 2] The one empty state (`HQEmptyStateView`) in every look: symbol, title, line and New Prompt
     /// (the Mac's "New Prompt…" opens a form, as New Job… does). On the glass the button is the sheets' solid action.
     @ViewBuilder private var emptyState: some View {
-        HQEmptyStateView(symbol: "text.book.closed", title: "No Prompts Yet", text: emptyWords, placement: .row) {
+        HQEmptyStateView(symbol: "text.book.closed", title: String(localized: "No Prompts Yet"), text: emptyWords, placement: .row) {
             if GlassSheetKit.designed {
                 Button("New Prompt") { model.edit(nil) }.hqSheetActionButtonStyle()
             } else {
@@ -258,7 +258,7 @@ final class PromptEditorViewController: UIViewController, UITextViewDelegate {
         navigationItem.leftBarButtonItem = cancel
         // [Mac UI check 2026-11-13] L5: a titled Save, so the bar's disabled stand-in can say "Save" as Edit Bot's does
         // (`setProminentEnabled`); the system's disabled prominent Save was white on pale grey in the light look.
-        let save = UIBarButtonItem(title: "Save", primaryAction: UIAction(title: "Save") { [weak self] _ in self?.commit() })
+        let save = UIBarButtonItem(title: String(localized: "Save"), primaryAction: UIAction(title: String(localized: "Save")) { [weak self] _ in self?.commit() })
         save.style = .prominent
         save.accessibilityIdentifier = "prompt.save"
         navigationItem.rightBarButtonItem = save
@@ -299,7 +299,7 @@ final class PromptEditorViewController: UIViewController, UITextViewDelegate {
         textView.textContainer.lineFragmentPadding = 0
         textView.delegate = self
         textView.accessibilityIdentifier = "prompt.text"
-        textView.accessibilityLabel = "Prompt"
+        textView.accessibilityLabel = String(localized: "Prompt")
         placeholder.text = "Write the prompt…"
         placeholder.font = HQFont.preferred(.body)
         placeholder.adjustsFontForContentSizeCategory = true
@@ -377,11 +377,11 @@ final class PromptEditorViewController: UIViewController, UITextViewDelegate {
 
     private func cancel() {
         guard edited else { navigationController?.popViewController(animated: true); return }
-        let alert = UIAlertController(title: "Discard Changes?", message: nil, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Discard Changes", style: .destructive) { [weak self] _ in
+        let alert = UIAlertController(title: String(localized: "Discard Changes?"), message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Discard Changes"), style: .destructive) { [weak self] _ in
             self?.navigationController?.popViewController(animated: true)
         })
-        alert.addAction(UIAlertAction(title: "Keep Editing", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Keep Editing"), style: .cancel))
         present(alert, animated: true)
     }
 

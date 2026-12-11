@@ -92,7 +92,7 @@ nonisolated enum BotExtrasRules {
         if UserDefaults.standard.bool(forKey: "HQDebugResetBotMutes") { BotMuteCenter.shared.resetForTests() }
         #endif
         BotMenuHooks.providers[.newChat] = { bot, host in
-            .action("New Chat", "square.and.pencil") { [weak host] in
+            .action(String(localized: "New Chat"), "square.and.pencil") { [weak host] in
                 (host as? BotsViewController)?.openNewChat(bot)
             }
         }
@@ -107,7 +107,7 @@ nonisolated enum BotExtrasRules {
         }
         BotMenuHooks.providers[.duplicate] = { bot, host in
             guard (host as? BotsViewController)?.organizer?.services.account?.isOpenClaw != true else { return nil }
-            return .action("Duplicate Bot", "plus.square.on.square") { [weak host] in
+            return .action(String(localized: "Duplicate Bot"), "plus.square.on.square") { [weak host] in
                 guard let host else { return }
                 duplicate(bot, services: (host as? BotsViewController)?.organizer?.services, from: host)
             }
@@ -162,7 +162,7 @@ nonisolated enum BotExtrasRules {
 
     static func duplicate(_ bot: Bot, services: (any AppServices)?, from host: UIViewController, done: (() -> Void)? = nil) {
         guard let editing = (services as? SettingsServices)?.botEditing else { return }
-        let title = "Couldn’t Duplicate \(bot.name)"
+        let title = String(localized: "Couldn’t Duplicate \(bot.name)")
         Task { [weak host] in
             do {
                 let id = try await editing.duplicate(bot)
@@ -200,7 +200,7 @@ nonisolated enum BotExtrasRules {
     }
 
     private static func performDelete(_ bot: Bot, editing: any BotEditing, from host: UIViewController?, done: (() -> Void)?) {
-        let title = "Couldn’t Delete \(bot.name)"
+        let title = String(localized: "Couldn’t Delete \(bot.name)")
         Task { [weak host] in
             do {
                 try await editing.delete(bot)
@@ -243,7 +243,7 @@ nonisolated enum BotExtrasRules {
     static func present(_ nodes: [BotMenuNode], title: String, from host: UIViewController, source: UIView?) {
         let sheet = UIAlertController(title: title, message: nil, preferredStyle: .actionSheet)
         add(nodes, to: sheet, host: host, source: source)
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         anchor(sheet, host: host, source: source)
         host.present(sheet, animated: true)
     }
@@ -265,7 +265,7 @@ nonisolated enum BotExtrasRules {
                     }
                 })
             case .submenu(let children):
-                if node.title == "More" {
+                if node.identifier == BotMenuNode.moreIdentifier {
                     add(children, to: sheet, host: host, source: source)
                 } else {
                     sheet.addAction(UIAlertAction(title: node.title + "…", style: .default) { [weak host] _ in

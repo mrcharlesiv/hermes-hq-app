@@ -317,7 +317,7 @@ final class MoreWorkspaceController: UITableViewController {
     }
 
     private var isChooser: Bool { if case .chooser = mode { return true } else { return false } }
-    private var showsChanges: Bool { mode == .root && space.kind == .review }
+    var showsChanges: Bool { mode == .root && space.kind == .review }
     private var headerRows: [HeaderRow] {
         guard mode == .root, !isTable else { return [] }   // [mac-tools] the table has them in its bar
         return (space.bots.count > 1 ? [.bot] : []) + [.root]
@@ -425,7 +425,7 @@ final class MoreWorkspaceController: UITableViewController {
                 AppLog.trace("pages", "workspace \(space.kind == .files ? "files" : "review") root resolved: \(space.root?.source ?? .gateway)")
             }
             guard let directory else {
-                self?.show(.state(.init(title: "No Folder Yet", body: "Choose a folder on \(HostWord.phrase) to browse."),
+                self?.show(.state(.init(title: String(localized: "No Folder Yet"), body: "Choose a folder on \(HostWord.phrase) to browse."),
                                   symbol: "folder.badge.questionmark", retry: false, choose: true))
                 return
             }
@@ -560,7 +560,7 @@ final class MoreWorkspaceController: UITableViewController {
         folder.accessibilityLabel = "Folder Options"
         folder.accessibilityIdentifier = "workspace.root.menu"
         let again = UIBarButtonItem(image: UIImage(systemName: "arrow.clockwise"), primaryAction: UIAction { [weak self] _ in self?.reload() })
-        again.accessibilityLabel = "Refresh"
+        again.accessibilityLabel = String(localized: "Refresh")
         again.accessibilityIdentifier = "workspace.refresh"
         navigationItem.rightBarButtonItems = [folder, again]
         fillTableHeader()
@@ -722,7 +722,7 @@ final class MoreWorkspaceController: UITableViewController {
             let close = UIBarButtonItem(image: UIImage(systemName: "xmark"), primaryAction: UIAction { _ in
                 MainTabController.current?.split?.closeDetail(animated: true)
             })
-            close.accessibilityLabel = "Close File"
+            close.accessibilityLabel = String(localized: "Close File")
             close.accessibilityIdentifier = "workspace.file.close"
             page.navigationItem.leftBarButtonItem = close
         }
@@ -769,7 +769,7 @@ final class MoreWorkspaceController: UITableViewController {
     }
 
     private func rootMenu() -> UIMenu {
-        var actions: [UIMenuElement] = [UIAction(title: "Choose Folder…", image: UIImage(systemName: "folder")) { [weak self] _ in
+        var actions: [UIMenuElement] = [UIAction(title: String(localized: "Choose Folder…"), image: UIImage(systemName: "folder")) { [weak self] _ in
             self?.chooseFolder()
         }]
         if space.chosen != nil {
@@ -865,13 +865,13 @@ final class MoreWorkspaceController: UITableViewController {
             var config = HQEmptyState.configuration(symbol: symbol, title: words.title, text: words.body)
             if retry {
                 var button = UIButton.Configuration.hqEmptyAction()   // [mac] Stress test 2026-10-28 #55 (round 6)
-                button.title = "Try Again"
+                button.title = String(localized: "Try Again")
                 config.button = button
                 config.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.reload() }
             }
             if choose && !isChooser {
                 var button = retry ? UIButton.Configuration.hqMacPush(or: .plain(), capsule: true) : .hqEmptyAction()   // [mac] Stress test 2026-10-28 #55 (round 6)
-                button.title = "Choose Folder…"
+                button.title = String(localized: "Choose Folder…")
                 let action = UIAction { [weak self] _ in self?.chooseFolder() }
                 if retry { config.secondaryButton = button; config.secondaryButtonProperties.primaryAction = action }
                 else { config.button = button; config.buttonProperties.primaryAction = action }
@@ -1216,7 +1216,7 @@ final class MoreWorkspaceController: UITableViewController {
     func rowMenu(at indexPath: IndexPath) -> UIMenu? { rowFile(at: indexPath).map { rowMenu($0, at: indexPath) } }
 
     private func rowMenu(_ file: RowFile, at indexPath: IndexPath) -> UIMenu {
-        let open = UIAction(title: "Open", image: UIImage(systemName: "arrow.up.right.square")) { [weak self] _ in
+        let open = UIAction(title: String(localized: "Open"), image: UIImage(systemName: "arrow.up.right.square")) { [weak self] _ in
             guard let self else { return }
             self.tableView(self.tableView, didSelectRowAt: indexPath)
         }
@@ -1231,8 +1231,8 @@ final class MoreWorkspaceController: UITableViewController {
             items.append(FileSaver.action { [weak self] in
                 self?.handOver(path, failure: "Couldn’t Save This File") { url, host in FileSaver.present(url, from: host) }
             })
-            items.append(UIAction(title: "Copy Path", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.copy(path) })
-            items.append(UIAction(title: "Share…", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
+            items.append(UIAction(title: String(localized: "Copy Path"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.copy(path) })
+            items.append(UIAction(title: String(localized: "Share…"), image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
                 self?.handOver(path, failure: "Couldn’t Share This File") { [weak self] url, host in
                     let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
                     if let popover = sheet.popoverPresentationController {
@@ -1251,7 +1251,7 @@ final class MoreWorkspaceController: UITableViewController {
             })
             AppLog.trace("pages", "workspace row menu (\(name.isEmpty ? "file" : "." + (name as NSString).pathExtension))")
         } else if let shown {
-            items.append(UIAction(title: "Copy Path", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.copy(shown) })
+            items.append(UIAction(title: String(localized: "Copy Path"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.copy(shown) })
         }
         return UIMenu(children: items)
     }
@@ -1603,7 +1603,7 @@ final class MoreWorkspaceTextPage: UIViewController {
         page.didMove(toParent: self)
 
         let item = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), primaryAction: UIAction { [weak self] _ in self?.shareNow() })
-        item.accessibilityLabel = "Share"
+        item.accessibilityLabel = String(localized: "Share")
         item.accessibilityIdentifier = "workspace.share"
         item.isEnabled = false
         navigationItem.rightBarButtonItem = item

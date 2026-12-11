@@ -111,17 +111,17 @@ nonisolated enum OnboardingCopy {
     // MARK: Welcome (`W:src/connection-onboarding.ts:47-57`)
 
     enum Welcome {
-        static let headingLine1 = "Your Hermes,"
-        static let headingLine2 = "wherever you are."
-        static let lead = "Chat with your agents, see what they’re working on, and get a ping when they’re done, right from your \(device)."
+        static let headingLine1 = String(localized: "Your Hermes,")
+        static let headingLine2 = String(localized: "wherever you are.")
+        static let lead = String(localized: "Chat with your agents, see what they’re working on, and get a ping when they’re done, right from your \(device).")
         static let points: [(symbol: String, title: String, text: String)] = [
-            ("desktopcomputer", "Hermes stays on your computer.", "Your agents, chats and files stay there."),
-            (device == "iPad" ? "ipad" : device == "Mac" ? "laptopcomputer" : "iphone", "HQ connects your \(device) to it.", "Set it up once; it takes a few minutes."),
-            ("lock", "Only you can get in.", "HQ never stores your password."),
+            ("desktopcomputer", String(localized: "Hermes stays on your computer."), String(localized: "Your agents, chats and files stay there.")),
+            (device == "iPad" ? "ipad" : device == "Mac" ? "laptopcomputer" : "iphone", String(localized: "HQ connects your \(device) to it."), String(localized: "Set it up once; it takes a few minutes.")),
+            ("lock", String(localized: "Only you can get in."), String(localized: "HQ never stores your password.")),
         ]
-        static let start = "Get Started"
+        static let start = String(localized: "Get Started")
         /// Title case like every other first-run button (UX study #79; the web says "I already have an address").
-        static let haveAddress = "I Already Have an Address"
+        static let haveAddress = String(localized: "I Already Have an Address")
     }
 
     // MARK: Where is your Hermes? (native only: the first question after Get Started)
@@ -130,18 +130,18 @@ nonisolated enum OnboardingCopy {
     /// get Hermes HQ up and running"): a computer, Hermes Cloud, or no Hermes yet. Each row leads to one short path, so
     /// nobody has to read past choices that aren't theirs. The Hermes Cloud row is `Cloud`'s, drawn by the view.
     enum Start {
-        static let heading = "Where is your Hermes?"
-        static let lead = "HQ connects to the Hermes you already use. Pick where yours runs."
+        static let heading = String(localized: "Where is your Hermes?")
+        static let lead = String(localized: "HQ connects to the Hermes you already use. Pick where yours runs.")
         typealias Choice = (id: String, symbol: String, title: String, text: String, step: OnboardingStep)
         static let choices = choices(onMac: DeviceWord.isMac)
         /// [mac] On the Mac, "On this Mac" comes first and goes straight to the form at `localAddress` (no Tailscale, no
         /// QR code); a computer is then another one.
         static func choices(onMac: Bool) -> [Choice] {
-            let kinds = "A Mac, Linux, Windows or a server."
-            guard onMac else { return [(computerID, "laptopcomputer", "On my computer", kinds, .hermes)] }
+            let kinds = String(localized: "A Mac, Linux, Windows or a server.")
+            guard onMac else { return [(computerID, "laptopcomputer", String(localized: "On my computer"), kinds, .hermes)] }
             return [
-                (localID, "laptopcomputer", "On this Mac", "Sign in to the Hermes running here.", .connect),
-                (computerID, "display", "On another computer", kinds, .hermes),
+                (localID, "laptopcomputer", String(localized: "On this Mac"), String(localized: "Sign in to the Hermes running here."), .connect),
+                (computerID, "display", String(localized: "On another computer"), kinds, .hermes),
             ]
         }
         static let computerID = "computer"
@@ -154,44 +154,44 @@ nonisolated enum OnboardingCopy {
         /// an option to pick from on onboarding"): straight to the form, with the service token's two fields open.
         static let accessID = "cloudflare"
         static let accessSymbol = "lock.shield"
-        static let accessTitle = "Behind Cloudflare Access"
-        static let accessText = "Sign in with its address and a Cloudflare service token."
+        static let accessTitle = String(localized: "Behind Cloudflare Access")
+        static let accessText = String(localized: "Sign in with its address and a Cloudflare service token.")
         /// The last row: someone with no Hermes gets a way on, not a footnote.
         static let noneID = "none"
         static let noneSymbol = "questionmark.circle"
-        static let noneTitle = "I don’t have Hermes yet"
-        static let noneText = "See the two ways to get one."
+        static let noneTitle = String(localized: "I don’t have Hermes yet")
+        static let noneText = String(localized: "See the two ways to get one.")
     }
 
     // MARK: Get Hermes first (native only)
 
     enum GetHermes {
-        static let heading = "Get Hermes first."
-        static let lead = "Hermes is the AI agent that HQ talks to. There are two ways to get one."
-        static let cloudTitle = "Start one on Hermes Cloud"
+        static let heading = String(localized: "Get Hermes first.")
+        static let lead = String(localized: "Hermes is the AI agent that HQ talks to. There are two ways to get one.")
+        static let cloudTitle = String(localized: "Start one on Hermes Cloud")
 /// What it costs, said before the tap. [app-store-review] Guideline 3.1.1: no price in the App Store build.
         static var cloudText: String {
             #if APP_STORE
-            "Nous runs it for you: no computer needed. It runs on your Nous account."
+            String(localized: "Nous runs it for you: no computer needed. It runs on your Nous account.")
             #else
             "Nous runs it for you: no computer needed. " + (CloudPrices.lowestPerDay.map { "From \(CloudPrices.dollars($0)) a day, paid from your Nous credit." } ?? "Paid from your Nous credit.")
             #endif
         }
         static let installSymbol = "arrow.down.circle"
-        static let installTitle = "Install it on a computer"
-        static let installText = "Opens the Hermes guide. Follow it on a Mac, Linux, Windows or a server."
+        static let installTitle = String(localized: "Install it on a computer")
+        static let installText = String(localized: "Opens the Hermes guide. Follow it on a Mac, Linux, Windows or a server.")
 static let after = "After you install it, come back here and \(DeviceWord.tap) **\(installed)**."
         /// The way on once Hermes is on a computer: the setup message ([mac] the question, where This Mac is a row).
-        static let installed = "I’ve Installed Hermes"
+        static let installed = String(localized: "I’ve Installed Hermes")
     }
 
     // MARK: Which computer runs Hermes? (`:58-71`)
 
     enum Where {
-        static let eyebrow = "Set it up yourself"
+        static let eyebrow = String(localized: "Set it up yourself")
         /// The web says "Where does Hermes run?"; that question is `Start`'s now, so this one names what is left to pick.
-        static let heading = "Which computer runs Hermes?"
-        static let lead = "Pick the computer Hermes is installed on."
+        static let heading = String(localized: "Which computer runs Hermes?")
+        static let lead = String(localized: "Pick the computer Hermes is installed on.")
         typealias Choice = (id: String, symbol: String, title: String, text: String, step: OnboardingStep)
         static let choices = choices(onMac: DeviceWord.isMac)
         /// Only the computers: an address someone gave you is the welcome's second button, Hermes Cloud and "no Hermes
@@ -199,9 +199,9 @@ static let after = "After you install it, come back here and \(DeviceWord.tap) *
         static func choices(onMac: Bool) -> [Choice] {
             let here = onMac ? "Mac" : device
             return [
-                ("mac", onMac ? "display" : "laptopcomputer", onMac ? "On another Mac" : "On a Mac", "One command sets it up. Then you sign in with your Nous account.", .mac1),
-                ("linux", "server.rack", "On Linux or a server", "The same one command, run there or over SSH. Then you sign in with Nous.", .linux1),
-                ("windows", "desktopcomputer", "On Windows", "Uses Tailscale, a free app, on that computer and this \(here), with a password.", .other1),
+                ("mac", onMac ? "display" : "laptopcomputer", onMac ? String(localized: "On another Mac") : String(localized: "On a Mac"), String(localized: "One command sets it up. Then you sign in with your Nous account."), .mac1),
+                ("linux", "server.rack", String(localized: "On Linux or a server"), String(localized: "The same one command, run there or over SSH. Then you sign in with Nous."), .linux1),
+                ("windows", "desktopcomputer", String(localized: "On Windows"), String(localized: "Uses Tailscale, a free app, on that computer and this \(here), with a password."), .other1),
             ]
         }
     }
@@ -209,21 +209,21 @@ static let after = "After you install it, come back here and \(DeviceWord.tap) *
     // MARK: Let Hermes set it up (`W:src/connection-guide.ts:146-155`)
 
     enum LetHermes {
-        static let heading = "Let Hermes set it up."
-        static let lead = "Send this message to your Hermes, wherever you chat with it: Telegram, Discord, the Hermes app or its terminal. Hermes sets up its own computer for you."
-        static let copy = "Copy Message"
-        static let share = "Send…"
-        static let showMessage = "Show the message"
+        static let heading = String(localized: "Let Hermes set it up.")
+        static let lead = String(localized: "Send this message to your Hermes, wherever you chat with it: Telegram, Discord, the Hermes app or its terminal. Hermes sets up its own computer for you.")
+        static let copy = String(localized: "Copy Message")
+        static let share = String(localized: "Send…")
+        static let showMessage = String(localized: "Show the message")
         static let steps = [
-            "Hermes runs the setup on its computer.",
-            "It may send you a link or two to sign in to, both free: **Nous**, so only you can get in, and **Tailscale**, which gives that computer an address your \(device) can reach from anywhere.",
-            "When it’s done, Hermes sends you the address. Paste it on the next screen and \(DeviceWord.tap) **Sign in with Nous**.",
+            String(localized: "Hermes runs the setup on its computer."),
+            String(localized: "It may send you a link or two to sign in to, both free: **Nous**, so only you can get in, and **Tailscale**, which gives that computer an address your \(device) can reach from anywhere."),
+            String(localized: "When it’s done, Hermes sends you the address. Paste it on the next screen and \(DeviceWord.tap) **Sign in with Nous**."),
         ]
-        static let footnote = "Tailscale runs only on that computer: nothing to install on this \(device). Works when Hermes runs on a Mac or Linux, servers included."
+        static let footnote = String(localized: "Tailscale runs only on that computer: nothing to install on this \(device). Works when Hermes runs on a Mac or Linux, servers included.")
         /// After the footnote: the message can't set up Windows, and that path starts behind Set It Up Myself.
-        static let windows = "Hermes on Windows? \(DeviceWord.Tap) **Set It Up Myself**."
-        static let haveAddress = "I Have the Address"
-        static let myself = "Set It Up Myself"
+        static let windows = String(localized: "Hermes on Windows? \(DeviceWord.Tap) **Set It Up Myself**.")
+        static let haveAddress = String(localized: "I Have the Address")
+        static let myself = String(localized: "Set It Up Myself")
     }
 
     // MARK: Mac and Linux, three steps each (`quickSetup`, `:103-142`)
@@ -231,16 +231,16 @@ static let after = "After you install it, come back here and \(DeviceWord.tap) *
     enum QuickKind: String, Sendable, CaseIterable { case mac, linux }
 
     struct Quick: Sendable {
-        var eyebrow1 = "Step 1 of 3", eyebrow2 = "Step 2 of 3", eyebrow3 = "Step 3 of 3"
+        var eyebrow1 = String(localized: "Step 1 of 3"), eyebrow2 = String(localized: "Step 2 of 3"), eyebrow3 = String(localized: "Step 3 of 3")
         var heading1: String, lead1: String, share: String, footnote1: String
         var heading2: String, steps2: [String], note2: String, troubleTitle: String, trouble: [(problem: String, fix: String)]
         var heading3: String, lead3: String, steps3: [String], note3: String
-        var copy = "Copy", next = "Next", typeAddress = "Type the Address Instead"
+        var copy = String(localized: "Copy"), next = String(localized: "Next"), typeAddress = String(localized: "Type the Address Instead")
     }
 
     /// - Parameter onMac: [mac] HQ itself runs on a Mac, so "On a Mac" is another Mac (a Hermes on this one skips the
     ///   guide) and step 3 copies the address the setup prints instead of scanning its QR code with a camera.
-    static func quick(_ kind: QuickKind, onMac: Bool = DeviceWord.isMac) -> Quick {
+    static func quick(_ kind: QuickKind, tailnetOnly: Bool = false, onMac: Bool = DeviceWord.isMac) -> Quick {
         let mac = kind == .mac
         let here = onMac ? "Mac" : device
         let it = mac ? (onMac ? "the other Mac" : "your Mac") : "that computer"
@@ -250,68 +250,64 @@ static let after = "After you install it, come back here and \(DeviceWord.tap) *
             ("“Hermes didn’t start in the background”", "\(mac ? "Open a new Terminal window with [[⌘ N]], type" : "In a second terminal, type") `hermes serve` and press [[\(enter)]]. Leave it running, then run the command again in the first one."),
         ]
         if mac {
-            trouble.append(("“Needs Node.js 20 or newer”", "Update Hermes: type `hermes update` and press [[Return]], then run the command again."))
+            trouble.append(("“Needs Node.js 20 or newer”", String(localized: "Update Hermes: type `hermes update` and press [[Return]], then run the command again.")))
         } else {
             trouble.append(("“Tailscale is installed but not signed in”", "Type `sudo tailscale up`, open the link it shows and sign in, then run the command again."))
             trouble.append(("“systemd user services … can’t reach”", "Log in to that computer directly or over SSH as yourself, not with su or sudo, then run the command again."))
         }
         trouble += [
-            ("“Turn on MagicDNS and HTTPS Certificates”", "Open the link it shows, switch both on, then run the command again."),
+            ("“Turn on MagicDNS and HTTPS Certificates”", String(localized: "Open the link it shows, switch both on, then run the command again.")),
             ("“Restart Hermes now”", "Stop Hermes where you started it ([[Control C]] in its window) and start it again the same way. The setup carries on by itself."),
-            ("Anything else", "Run the command again; that’s always safe. Still stuck? Paste what the terminal says into a chat with Hermes and ask it for help."),
+            (String(localized: "Anything else"), String(localized: "Run the command again; that’s always safe. Still stuck? Paste what the terminal says into a chat with Hermes and ask it for help.")),
         ]
         let terminal = mac ? "Terminal" : "the terminal"
+        let signIn = switch (kind, tailnetOnly) {
+        case (.mac, true):
+            String(localized: "Do what it asks. It signs \(onMac ? "that" : "this") Mac in to **Nous**, so only you can get in, and to **Tailscale**, with the same Tailscale account as this \(here) (both free). It may open your browser for you to sign in, or ask you to click **Allow**.")
+        case (.mac, false):
+            String(localized: "Do what it asks. It signs \(onMac ? "that" : "this") Mac in to **Nous**, so only you can get in, and to **Tailscale**, which gives \(onMac ? "it" : "your Mac") an address this \(here) can reach from anywhere (both free). It may open your browser for you to sign in, or ask you to click **Allow**.")
+        case (.linux, true):
+            String(localized: "Do what it asks. It signs that computer in to **Nous**, so only you can get in, and to **Tailscale**, with the same Tailscale account as this \(here) (both free). It may show a link to open in any browser (this \(here)’s is fine), or ask for your password once.")
+        case (.linux, false):
+            String(localized: "Do what it asks. It signs that computer in to **Nous**, so only you can get in, and to **Tailscale**, which gives it an address this \(here) can reach from anywhere (both free). It may show a link to open in any browser (this \(here)’s is fine), or ask for your password once.")
+        }
         var copy = Quick(
-            heading1: "Get the setup command onto \(it).",
-            lead1: (mac ? "You’ll paste one line into Terminal on \(onMac ? "the Mac running Hermes" : "your Mac")." : "You’ll paste one line into a terminal on the computer running Hermes, or into an SSH session to it.") + " It sets up everything else for you.",
-            share: mac && !onMac ? "Send to Your Mac…" : "Send…",
-            footnote1: "Or \(mac ? (onMac ? "on the other Mac" : "on your Mac") : "on the computer you’ll type it on"), open **\(connectPage)** in a web browser and copy the command from there.",
-            heading2: mac ? "Run it in Terminal on \(it)." : "Run it in a terminal there.",
+            heading1: String(localized: "Get the setup command onto \(it)."),
+            lead1: (mac ? String(localized: "You’ll paste one line into Terminal on \(onMac ? "the Mac running Hermes" : "your Mac").") : String(localized: "You’ll paste one line into a terminal on the computer running Hermes, or into an SSH session to it.")) + String(localized: " It sets up everything else for you."),
+            share: mac && !onMac ? String(localized: "Send to Your Mac…") : String(localized: "Send…"),
+            footnote1: String(localized: "Or \(mac ? (onMac ? "on the other Mac" : "on your Mac") : "on the computer you’ll type it on"), open **\(connectPage)** in a web browser and copy the command from there."),
+            heading2: mac ? String(localized: "Run it in Terminal on \(it).") : String(localized: "Run it in a terminal there."),
             steps2: mac ? [
-                "Open **Terminal**: press [[⌘ Space]], type **Terminal**, then press [[Return]].",
-                "Paste the command with [[⌘ V]], then press [[Return]].",
-                "Do what it asks. It signs \(onMac ? "that" : "this") Mac in to **Nous**, so only you can get in, and to **Tailscale**, which gives \(onMac ? "it" : "your Mac") an address this \(here) can reach from anywhere (both free). It may open your browser for you to sign in, or ask you to click **Allow**.",
+                String(localized: "Open **Terminal**: press [[⌘ Space]], type **Terminal**, then press [[Return]]."),
+                String(localized: "Paste the command with [[⌘ V]], then press [[Return]]."),
+                signIn,
             ] : [
-                "Open a terminal on the computer running Hermes, or connect to it with **SSH**.",
-                "Paste the command and press [[Enter]].",
-                "Do what it asks. It signs that computer in to **Nous**, so only you can get in, and to **Tailscale**, which gives it an address this \(here) can reach from anywhere (both free). It may show a link to open in any browser (this \(here)’s is fine), or ask for your password once.",
+                String(localized: "Open a terminal on the computer running Hermes, or connect to it with **SSH**."),
+                String(localized: "Paste the command and press [[Enter]]."),
+                signIn,
             ],
-            note2: "It takes about five minutes. Tailscale runs only on \(mac ? (onMac ? "that Mac" : "your Mac") : "that computer"): \(onMac ? "this Mac" : "your \(device)") doesn’t need it. If you stop partway, run the command again: it picks up where it left off.",
-            troubleTitle: "If \(terminal) shows a problem",
+            note2: String(localized: "It takes about five minutes. Tailscale runs only on \(mac ? (onMac ? "that Mac" : "your Mac") : "that computer"): \(onMac ? "this Mac" : "your \(device)") doesn’t need it. If you stop partway, run the command again: it picks up where it left off."),
+            troubleTitle: String(localized: "If \(terminal) shows a problem"),
             trouble: trouble,
-            heading3: "Scan the QR code with this \(device).",
-            lead3: "When the setup is done, \(terminal) shows a QR code. It holds \(mac ? "your Mac’s" : "that computer’s") address, so you don’t have to type it.",
+            heading3: String(localized: "Scan the QR code with this \(device)."),
+            lead3: String(localized: "When the setup is done, \(terminal) shows a QR code. It holds \(mac ? "your Mac’s" : "that computer’s") address, so you don’t have to type it."),
             steps3: [
-                "Open the **Camera** app and point it at the QR code on the screen.",
-                "\(DeviceWord.Tap) **Open in HQ**.",
-                "\(DeviceWord.Tap) **Sign in with Nous**, with the same Nous account you used \(mac ? "on your Mac" : "there").",
+                String(localized: "Open the **Camera** app and point it at the QR code on the screen."),
+                String(localized: "\(DeviceWord.Tap) **Open in HQ**."),
+                String(localized: "\(DeviceWord.Tap) **Sign in with Nous**, with the same Nous account you used \(mac ? "on your Mac" : "there")."),
             ],
-            note3: "\(mac ? (onMac ? "Keep the other Mac on and awake" : "Keep your Mac on and awake") : "Keep that computer on"): HQ can reach Hermes only while it is.")
+            note3: String(localized: "\(mac ? (onMac ? "Keep the other Mac on and awake" : "Keep your Mac on and awake") : "Keep that computer on"): HQ can reach Hermes only while it is."))
         guard onMac else { return copy }
         // [mac] A Mac has no Camera app to scan with: the address the setup prints under its QR code is the way on,
         // and the button to the form leads.
-        copy.heading3 = "Copy the address it prints."
-        copy.lead3 = "When the setup is done, \(terminal) shows a QR code for phones. Under it, the line that starts **Can’t scan it?** ends with \(mac ? "that Mac’s" : "that computer’s") address."
+        copy.heading3 = String(localized: "Copy the address it prints.")
+        copy.lead3 = String(localized: "When the setup is done, \(terminal) shows a QR code for phones. Under it, the line that starts **Can’t scan it?** ends with \(mac ? "that Mac’s" : "that computer’s") address.")
         copy.steps3 = [
-            "Select the address at the end of that line (it starts with **https://**) and copy it with [[⌘ C]].",
-            "Click **Next: Sign In** and paste it with [[⌘ V]].",
-            "Click **Sign in with Nous**, with the same Nous account you used \(mac ? "on that Mac" : "there").",
+            String(localized: "Select the address at the end of that line (it starts with **https://**) and copy it with [[⌘ C]]."),
+            String(localized: "Click **Next: Sign In** and paste it with [[⌘ V]]."),
+            String(localized: "Click **Sign in with Nous**, with the same Nous account you used \(mac ? "on that Mac" : "there")."),
         ]
-        copy.typeAddress = "Next: Sign In"
-        return copy
-    }
-
-    /// The Mac and Linux screens when this device already runs Tailscale (`Tailnet`): the same steps, without the
-    /// "your iPhone doesn't need it" lines, and with the same Tailscale account asked for.
-    static func quick(_ kind: QuickKind, tailnetOnly: Bool, onMac: Bool = DeviceWord.isMac) -> Quick {
-        var copy = quick(kind, onMac: onMac)
-        guard tailnetOnly else { return copy }
-        let mac = kind == .mac, here = onMac ? "Mac" : device
-        copy.steps2[2] = copy.steps2[2].replacingOccurrences(
-            of: ", which gives \(mac && !onMac ? "your Mac" : "it") an address this \(here) can reach from anywhere",
-            with: ", with the same Tailscale account as this \(here)")
-        copy.note2 = "It takes about five minutes. Sign in to Tailscale there with the same account as this \(here). If you stop partway, run the command again: it picks up where it left off."
-        copy.note3 += " Leave Tailscale connected on this \(here) too: the address works only on your Tailscale network."
+        copy.typeAddress = String(localized: "Next: Sign In")
         return copy
     }
 
@@ -321,8 +317,8 @@ static let after = "After you install it, come back here and \(DeviceWord.tap) *
     /// with `--private`, which shares the address with Tailscale Serve (only their own Tailscale network) instead of
     /// Funnel. Nous sign-in still works: it all happens in this device's browser, which is on that network.
     enum Tailnet {
-        static let toggleTitle = "This \(device) already uses Tailscale"
-        static let toggleText = "Keep Hermes off the internet: only devices on your Tailscale network can reach it."
+        static let toggleTitle = String(localized: "This \(device) already uses Tailscale")
+        static let toggleText = String(localized: "Keep Hermes off the internet: only devices on your Tailscale network can reach it.")
         static let command = connectCommand + " -s -- --private"
         static let prompt = hermesConnectPrompt
             .replacingOccurrences(of: "so I can reach you from anywhere", with: "so I can reach you from my phone over Tailscale")
@@ -331,10 +327,10 @@ static let after = "After you install it, come back here and \(DeviceWord.tap) *
                                   with: "It uses Tailscale on this computer (free) and keeps the address off the internet: only devices on my Tailscale network can reach it. My phone already runs Tailscale, so sign this computer in to the same Tailscale account.")
         static let letHermesSteps = [
             LetHermes.steps[0],
-            "It may send you a link or two to sign in to, both free: **Nous**, so only you can get in, and **Tailscale**, on that computer with the same account as this \(device).",
+            String(localized: "It may send you a link or two to sign in to, both free: **Nous**, so only you can get in, and **Tailscale**, on that computer with the same account as this \(device)."),
             LetHermes.steps[2],
         ]
-        static let letHermesFootnote = "Leave Tailscale connected on this \(device): the address works only on your Tailscale network. Works when Hermes runs on a Mac or Linux, servers included."
+        static let letHermesFootnote = String(localized: "Leave Tailscale connected on this \(device): the address works only on your Tailscale network. Works when Hermes runs on a Mac or Linux, servers included.")
     }
 
     // MARK: Hermes Cloud (native only: not in the web's build 240)
@@ -346,8 +342,8 @@ static let after = "After you install it, come back here and \(DeviceWord.tap) *
     enum Cloud {
         static let id = "cloud"
         static let symbol = "cloud"
-        static let title = "On Hermes Cloud"
-        static let text = "Nous runs it for you. Just sign in."
+        static let title = String(localized: "On Hermes Cloud")
+        static let text = String(localized: "Nous runs it for you. Just sign in.")
     }
 
     // MARK: Over SSH (native only: not in the web's build 240)
@@ -413,47 +409,47 @@ static let after = "After you install it, come back here and \(DeviceWord.tap) *
     // MARK: Windows, two steps (`:158-170`)
 
     enum Windows {
-        static let eyebrow1 = "Step 1 of 2"
-        static let heading1 = "Install Tailscale on both."
-        static let lead1 = "Tailscale is a free app that privately links this \(device) and the computer running Hermes, wherever you are."
+        static let eyebrow1 = String(localized: "Step 1 of 2")
+        static let heading1 = String(localized: "Install Tailscale on both.")
+        static let lead1 = String(localized: "Tailscale is a free app that privately links this \(device) and the computer running Hermes, wherever you are.")
         static let steps1 = [
-            "**On this \(device):** install Tailscale and sign in.",
-            "**On the computer running Hermes:** install Tailscale from **tailscale.com/download** and sign in with the same account.",
+            String(localized: "**On this \(device):** install Tailscale and sign in."),
+            String(localized: "**On the computer running Hermes:** install Tailscale from **tailscale.com/download** and sign in with the same account."),
         ]
-        static let getTailscale = "Get Tailscale"
-        static let next = "Next"
-        static let eyebrow2 = "Step 2 of 2"
-        static let heading2 = "Let Hermes do the setup."
-        static let lead2 = "Copy this message and send it to Hermes on that computer, wherever you chat with it: in its terminal, Telegram, Discord or the Hermes app."
-        static let copy = "Copy Message for Hermes"
-        static let showMessage = "Show the message"
-        static let after = "Hermes does the setup, has you choose a password, then tells you the **address** and **username** to sign in with."
-        static let myself = "I’d Rather Do It Myself"   // UX study #79: title case, as the buttons beside it
-        static let signIn = "Next: Sign In"
+        static let getTailscale = String(localized: "Get Tailscale")
+        static let next = String(localized: "Next")
+        static let eyebrow2 = String(localized: "Step 2 of 2")
+        static let heading2 = String(localized: "Let Hermes do the setup.")
+        static let lead2 = String(localized: "Copy this message and send it to Hermes on that computer, wherever you chat with it: in its terminal, Telegram, Discord or the Hermes app.")
+        static let copy = String(localized: "Copy Message for Hermes")
+        static let showMessage = String(localized: "Show the message")
+        static let after = String(localized: "Hermes does the setup, has you choose a password, then tells you the **address** and **username** to sign in with.")
+        static let myself = String(localized: "I’d Rather Do It Myself")   // UX study #79: title case, as the buttons beside it
+        static let signIn = String(localized: "Next: Sign In")
     }
 
     // MARK: Set it up yourself (`:171-179`)
 
     enum Manual {
-        static let eyebrow = "Without Hermes’s help"
-        static let heading = "Set it up yourself."
-        static let lead = "Type these on the computer running Hermes, not on this \(device). Tailscale should already be on both, signed in to the same account, with MagicDNS and HTTPS Certificates turned on in its <<admin console|\(Links.tailscaleAdmin)>>."
-        static let copyAll = "Copy All Steps"
-        static let title1 = "Share Hermes on your Tailscale network"
-        static let text1 = "It prints your address, like https://your-computer.your-tailnet.ts.net. If this computer already shares something with Tailscale Serve, this replaces it: use --https=8443 instead and add :8443 to the address."
-        static let link1 = "Tailscale Serve guide"
+        static let eyebrow = String(localized: "Without Hermes’s help")
+        static let heading = String(localized: "Set it up yourself.")
+        static let lead = String(localized: "Type these on the computer running Hermes, not on this \(device). Tailscale should already be on both, signed in to the same account, with MagicDNS and HTTPS Certificates turned on in its <<admin console|\(Links.tailscaleAdmin)>>.")
+        static let copyAll = String(localized: "Copy All Steps")
+        static let title1 = String(localized: "Share Hermes on your Tailscale network")
+        static let text1 = String(localized: "It prints your address, like https://your-computer.your-tailnet.ts.net. If this computer already shares something with Tailscale Serve, this replaces it: use --https=8443 instead and add :8443 to the address.")
+        static let link1 = String(localized: "Tailscale Serve guide")
         /// [own-vpn] Native only (not in the web's guide): Tailscale is one way, not the only one (tester Papy
         /// 2026-11-12, a WireGuard user: "it's a tailscale only connectivity?").
-        static let ownAddress = "Not using Tailscale? Any address this \(device) can reach works: your own VPN such as WireGuard, your local network, or your own https:// address. Skip this step and use that address in step 2."
-        static let title2 = "Turn on sign-in"
-        static let secretLead = "Make a secret:"
-        static let envLead = "Add four lines to the file ~/.hermes/.env, with your own username, password, that secret and the address from step 1:"
+        static let ownAddress = String(localized: "Not using Tailscale? Any address this \(device) can reach works: your own VPN such as WireGuard, your local network, or your own https:// address. Skip this step and use that address in step 2.")
+        static let title2 = String(localized: "Turn on sign-in")
+        static let secretLead = String(localized: "Make a secret:")
+        static let envLead = String(localized: "Add four lines to the file ~/.hermes/.env, with your own username, password, that secret and the address from step 1:")
         /// The web says "your phone" on every device; Mac polish #143: the iPad and the Mac name themselves.
         static let text2 = "You choose this username and password here; they aren’t your AI provider’s login. Without the last line, Hermes turns \(device == "iPhone" ? "your phone" : "your \(device)") away."
-        static let link2 = "Sign-in guide"
-        static let title3 = "Start Hermes"
-        static let text3 = "Run this and leave it running. Restart it whenever you change those lines."
-        static let signIn = "Next: Sign In"
+        static let link2 = String(localized: "Sign-in guide")
+        static let title3 = String(localized: "Start Hermes")
+        static let text3 = String(localized: "Run this and leave it running. Restart it whenever you change those lines.")
+        static let signIn = String(localized: "Next: Sign In")
     }
 
     // MARK: Copy and share feedback (`COPIES`, `:182-208`)
@@ -507,16 +503,16 @@ static let after = "After you install it, come back here and \(DeviceWord.tap) *
 
     // MARK: The form's extras (`W:src/connection-onboarding.ts:104-106`, `W:src/main.ts:187`)
 
-    static let needHelp = "Need help connecting?"
+    static let needHelp = String(localized: "Need help connecting?")
     /// The form inside the flow (`W:src/connection-onboarding.ts:97-98`, `W:src/main.ts:206`).
-    static let formHeading = "Sign in to Hermes."
+    static let formHeading = String(localized: "Sign in to Hermes.")
     /// UX study #24: the form's own word for the install ("the address of your Hermes", "Name for this Hermes"), not
     /// the web's "Add a gateway.".
-    static let addHeading = "Add another Hermes."
-    static let formLead = "Paste or type the address of your Hermes, then sign in."
+    static let addHeading = String(localized: "Add another Hermes.")
+    static let formLead = String(localized: "Paste or type the address of your Hermes, then sign in.")
     /// Says what it names (UX study 2026-10-19 #78: "Name" beside Username read as your own name).
-    static let nameLabel = "Name for this Hermes"
-    static let namePlaceholder = "Optional, like Home Mac"
+    static let nameLabel = String(localized: "Name for this Hermes")
+    static let namePlaceholder = String(localized: "Optional, like Home Mac")
     static let nameLimit = 60
 }
 

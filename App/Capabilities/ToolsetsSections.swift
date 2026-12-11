@@ -223,7 +223,7 @@ final class ToolsetPageModel {
 
     func removeKey(_ key: String) {
         guard let store else { return }
-        TextPrompt.confirm(title: "Remove \(key)?", message: "\(bot) loses this key.", action: "Remove", from: presenter) { [self] in
+        TextPrompt.confirm(title: String(localized: "Remove \(key)?"), message: "\(bot) loses this key.", action: String(localized: "Remove"), from: presenter) { [self] in
             keyBusy = key
             let start = ContinuousClock.now
             Task {

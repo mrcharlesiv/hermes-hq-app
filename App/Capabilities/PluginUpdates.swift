@@ -251,7 +251,7 @@ import UIKit
     }
 
     /// Settings footer for the automatic plugin update checks section.
-    nonisolated static let autoCheckFooter = "Checks your bots for plugin updates after launch. Turn off on slow gateways to check only when you ask or open Plugins."
+    nonisolated static let autoCheckFooter = String(localized: "Checks your bots for plugin updates after launch. Turn off on slow gateways to check only when you ask or open Plugins.")
 
     private func show(_ value: Saved) {
         guard value != saved else { return }
@@ -277,8 +277,8 @@ import UIKit
     var title: String? {
         switch count {
         case 0: nil
-        case 1: "Plugin Update Available"
-        default: "\(count) Plugin Updates Available"
+        case 1: String(localized: "Plugin Update Available")
+        default: String(localized: "\(count) Plugin Updates Available")
         }
     }
 
@@ -287,15 +287,15 @@ import UIKit
         // [tiles] Friendly names ("Web Clipper", "Proactivity (Beta)"), not folder slugs.
         let names = names.map(AddOnChanges.displayTitle)
         guard !names.isEmpty else { return nil }
-        return names.count == 1 ? "\(names[0]) has a newer version." : "\(AddOnReminder.names(names)) have newer versions."
+        return names.count == 1 ? String(localized: "\(names[0]) has a newer version.") : String(localized: "\(AddOnReminder.names(names)) have newer versions.")
     }
 
     /// For VoiceOver on the tab and More's Settings row.
     var spoken: String? {
         switch count {
         case 0: nil
-        case 1: "Plugin update available"
-        default: "\(count) plugin updates available"
+        case 1: String(localized: "Plugin update available")
+        default: String(localized: "\(count) plugin updates available")
         }
     }
 
@@ -303,8 +303,8 @@ import UIKit
     var hubValue: String? {
         switch count {
         case 0: nil
-        case 1: "1 Update"
-        default: "\(count) Updates"
+        case 1: String(localized: "1 Update")
+        default: String(localized: "\(count) Updates")
         }
     }
 }
@@ -313,20 +313,20 @@ import UIKit
 
 nonisolated enum PluginUpdateWords {
     /// "web-clipper", "3 plugins".
-    static func subject(_ names: [String]) -> String { names.count == 1 ? names[0] : "\(names.count) plugins" }
+    static func subject(_ names: [String]) -> String { names.count == 1 ? names[0] : String(localized: "\(names.count) plugins") }
 
     static func asking(_ names: [String]) -> String {
-        names.count == 1 ? "Update \(names[0])?" : "Update \(names.count) Plugins?"
+        names.count == 1 ? String(localized: "Update \(names[0])?") : String(localized: "Update \(names.count) Plugins?")
     }
 
     static func why(_ names: [String]) -> String {
-        names.count == 1 ? "A newer version of \(names[0]) is out for Hermes." : "Newer versions of \(names.count) plugins are out for Hermes."
+        names.count == 1 ? String(localized: "A newer version of \(names[0]) is out for Hermes.") : String(localized: "Newer versions of \(names.count) plugins are out for Hermes.")
     }
 
     static func headline(_ end: AddOnUpdate.End, _ names: [String]) -> String {
         switch end {
-        case .on: names.count == 1 ? "\(names[0]) Is Updated" : names.isEmpty ? "Plugins Are Updated" : "\(names.count) Plugins Are Updated"
-        case .upToDate: "Plugins Are Up to Date"
+        case .on: names.count == 1 ? String(localized: "\(names[0]) Is Updated") : names.isEmpty ? String(localized: "Plugins Are Updated") : String(localized: "\(names.count) Plugins Are Updated")
+        case .upToDate: String(localized: "Plugins Are Up to Date")
         case .notOut, .unreachable, .slow, .yours, .failed, .more: AddOnUpdate.headline(end, setUp: false)
         }
     }
@@ -334,29 +334,30 @@ nonisolated enum PluginUpdateWords {
     /// The line under the headline; nil where the add-on's own words fit (couldn't reach Hermes, a slow restart).
     static func line(_ end: AddOnUpdate.End, _ names: [String]) -> String? {
         switch end {
-        case .on: names.count == 1 ? "Hermes has the newest \(names[0])." : "Hermes has the newest version of each."
-        case .upToDate: "Every plugin on Hermes is at its newest version. Nothing to do."
+        case .on: names.count == 1 ? String(localized: "Hermes has the newest \(names[0]).") : String(localized: "Hermes has the newest version of each.")
+        case .upToDate: String(localized: "Every plugin on Hermes is at its newest version. Nothing to do.")
         case .yours:
-            "\(names.count == 1 ? "The update is" : "The updates are") installed. Now restart Hermes on its computer (hermes dashboard or hermes serve, and the gateway if it runs on its own). The app finishes once it’s back."
+            names.count == 1 ? String(localized: "The update is installed. Now restart Hermes on its computer (hermes dashboard or hermes serve, and the gateway if it runs on its own). The app finishes once it’s back.")
+                : String(localized: "The updates are installed. Now restart Hermes on its computer (hermes dashboard or hermes serve, and the gateway if it runs on its own). The app finishes once it’s back.")
         case .notOut, .unreachable, .slow, .failed, .more: nil
         }
     }
 
     static func couldnt(_ names: [String]) -> String {
-        names.count == 1 ? "Couldn’t Update \(DisplayName.title(names[0]))" : "Couldn’t Update \(names.count) Plugins"
+        names.count == 1 ? String(localized: "Couldn’t Update \(DisplayName.title(names[0]))") : String(localized: "Couldn’t Update \(names.count) Plugins")
     }
 
     static func stillBehind(_ names: [String]) -> String {
-        names.count == 1 ? "\(DisplayName.title(names[0])) Still Needs Its Update" : "\(names.count) Plugins Still Need Their Update"
+        names.count == 1 ? String(localized: "\(DisplayName.title(names[0])) Still Needs Its Update") : String(localized: "\(names.count) Plugins Still Need Their Update")
     }
 
     /// [update-consent-match] The add-on found the plugin's new version asking for more than the owner approved.
-    static let changedSince = "The plugin changed after you approved it, so nothing changed. Try again to see what the new version asks for."
-    static let scanBlocked = "Hermes’s security scan stopped the update, and nothing changed. Look at what it found on Hermes’s computer (hermes plugins update)."
-    static let checking = "Checking the plugins"
+    static let changedSince = String(localized: "The plugin changed after you approved it, so nothing changed. Try again to see what the new version asks for.")
+    static let scanBlocked = String(localized: "Hermes’s security scan stopped the update, and nothing changed. Look at what it found on Hermes’s computer (hermes plugins update).")
+    static let checking = String(localized: "Checking the plugins")
     /// [plugin-update-run] The install step's line while the gateway is out of reach (the app was in the background).
-    static let paused = "Paused. Carries on when Hermes is back in reach."
-    static let awayTooLong = "Hermes stayed out of reach. Try again."
+    static let paused = String(localized: "Paused. Carries on when Hermes is back in reach.")
+    static let awayTooLong = String(localized: "Hermes stayed out of reach. Try again.")
 
     /// Hermes's refusal for an update that adds Python packages: only `hermes plugins update` on its computer shows
     /// them for review, so nothing the app sends can apply it.
@@ -382,7 +383,7 @@ nonisolated enum PluginUpdateWords {
     static func needsBot(_ names: [String], packages: [String], bot: String) -> String {
         let one = names.count == 1
         let added = packageNames(packages)
-        let what = added.isEmpty ? "Python packages" : "Python packages (\(AddOnReminder.names(added)))"
+        let what = added.isEmpty ? String(localized: "Python packages") : "Python packages (\(AddOnReminder.names(added)))"
         return "\(AddOnReminder.names(names)) \(one ? "adds" : "add") \(what), which Hermes only installs when asked on its own computer. \(bot) can do that from its chat."
     }
 
@@ -417,7 +418,7 @@ nonisolated enum PluginUpdateWords {
         let one = names.count == 1
         return "\(AddOnReminder.names(names)) \(one ? "adds" : "add") Python packages, which Hermes only lets you approve on its computer. Run hermes plugins update \(names[0]) there\(one ? "" : ", and the same for the \(names.count == 2 ? "other" : "others")")."
     }
-    static let othersWentIn = "The other updates went in."
+    static let othersWentIn = String(localized: "The other updates went in.")
 
     /// The restart, asked of the main bot. `profiles`: the bots' profile ids, when not only the main one's.
     static func restartPrompt(_ names: [String], profiles: [String]) -> String {
@@ -489,10 +490,10 @@ nonisolated enum PluginUpdateWords {
             update.reset()
             do {
                 try await MainBotRequest.queue(text: PluginUpdateWords.botUpdatePrompt(handOff.rows), title: PluginUpdateWords.botUpdateTitle(names),
-                                               retryHint: "Try again from Settings.")
+                                               retryHint: String(localized: "Try again from Settings."))
             } catch {
                 AppLog.note("plugins", "update: bot request not queued")
-                FailureAlert.present(title: "Couldn’t Ask \(handOff.bot.name)", reason: (error as? LocalizedError)?.errorDescription ?? "\(error)",
+                FailureAlert.present(title: String(localized: "Couldn’t Ask \(handOff.bot.name)"), reason: (error as? LocalizedError)?.errorDescription ?? "\(error)",
                                      from: MainTabController.current)
             }
         }
@@ -702,8 +703,8 @@ nonisolated enum PluginUpdateWords {
                 update.detail(.check, "Checking \(done) of \(total) bots…")
             }
             if read.unknownMethod {
-                update.end(.failed(title: "Update Hermes First",
-                                   reason: "This Hermes is too old to update plugins from your \(DeviceWord.name). Update Hermes on \(HostWord.updateTarget), then try again."))
+                update.end(.failed(title: String(localized: "Update Hermes First"),
+                                   reason: String(localized: "This Hermes is too old to update plugins from your \(DeviceWord.name). Update Hermes on \(HostWord.updateTarget), then try again.")))
                 return
             }
             lists.merge(read.lists) { _, fresh in fresh }
@@ -731,7 +732,7 @@ nonisolated enum PluginUpdateWords {
             let rawFrom = copies.first?.plugin.version ?? ""
             let from = rawFrom.isEmpty ? nil : rawFrom
             let rawTo = copies.first?.plugin.newVersion
-            let note = several ? "For " + AddOnReminder.names(copies.map(\.bot)) : nil
+            let note = several ? String(localized: "For \(AddOnReminder.names(copies.map(\.bot)))") : nil
             let description = copies.first?.plugin.description
             if AddOnChanges.isHQPlugin(name) {
                 let builtIn = AddOnChanges.builtInChanges(plugin: name, after: from, limit: 25)
@@ -910,11 +911,11 @@ nonisolated enum PluginUpdateWords {
         let names = Self.distinct(done.map(\.plugin.name))
         do {
             try await MainBotRequest.queue(text: PluginUpdateWords.restartPrompt(names, profiles: Self.distinct(done.map(\.profile))),
-                                           title: PluginUpdateWords.restartTitle(names), retryHint: "Try again from Settings.",
+                                           title: PluginUpdateWords.restartTitle(names), retryHint: String(localized: "Try again from Settings."),
                                            keeping: update.shownSheet)
         } catch {
             AppLog.note("plugins", "update: restart request not queued")
-            update.end(.failed(title: "Couldn’t Ask \(bot.name)", reason: (error as? LocalizedError)?.errorDescription ?? "\(error)"))
+            update.end(.failed(title: String(localized: "Couldn’t Ask \(bot.name)"), reason: (error as? LocalizedError)?.errorDescription ?? "\(error)"))
             update.show(from: nil)
             return false
         }
@@ -962,9 +963,9 @@ nonisolated enum PluginUpdateWords {
             guard !Task.isCancelled else { return }
             self?.pending = nil
             AppLog.note("plugins", "update: no restart seen in time")
-            let title = "Hermes Hasn’t Restarted Yet"
+            let title = String(localized: "Hermes Hasn’t Restarted Yet")
             let reason = byHand || botName == nil
-                ? "The update is installed, and loads once Hermes restarts. Restart it on its computer."
+                ? String(localized: "The update is installed, and loads once Hermes restarts. Restart it on its computer.")
                 : "The update is installed, and loads once Hermes restarts. Check \(botName ?? "")’s chat, or restart it on its computer."
             let shown = update.shownSheet != nil
             update.end(.failed(title: title, reason: reason))
@@ -1070,7 +1071,7 @@ nonisolated enum PluginUpdateWords {
         }
         if let failure {
             update.step(.verify, .done)
-            let title = failureTitle ?? "Some Updates Didn’t Go In"
+            let title = failureTitle ?? String(localized: "Some Updates Didn’t Go In")
             update.end(handsOn ? .more(title: title, reason: failure) : .failed(title: title, reason: failure))
             return
         }
@@ -1535,7 +1536,7 @@ nonisolated enum PluginUpdateWords {
                 return .held(parseHeld(held))
             }
             let said = (job?["output"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return .failed(said.isEmpty ? "Hermes didn’t apply the update." : said)
+            return .failed(said.isEmpty ? String(localized: "Hermes didn’t apply the update.") : said)
         default:
             return nil
         }
@@ -1573,7 +1574,7 @@ nonisolated enum PluginUpdateWords {
         }
         guard let job else {
             AppLog.note("plugins", "update: add-on didn't start \(name) (\(lastStart.status))")
-            return .failed((lastStart.body?["detail"] as? String) ?? "Hermes’s add-on couldn’t start the update.")
+            return .failed((lastStart.body?["detail"] as? String) ?? String(localized: "Hermes’s add-on couldn’t start the update."))
         }
         var looks = 0, misses = 0
         while looks < maxLooks, misses < 150, !Task.isCancelled {

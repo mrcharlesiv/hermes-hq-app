@@ -27,7 +27,7 @@ import UIKit
         self.messageId = messageId
 
         var sendConfig = UIButton.Configuration.plain()
-        sendConfig.title = "Send"
+        sendConfig.title = String(localized: "Send")
         sendConfig.titleLineBreakMode = .byClipping
         sendConfig.baseForegroundColor = ChatPalette.tintText
         sendConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in

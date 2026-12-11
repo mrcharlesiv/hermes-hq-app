@@ -10,7 +10,7 @@ extension MorePages {
         ProfilesAccess.resetDraftsIfAsked()
         factories["profiles"] = { context in
             let model = ProfilesModel(context: context)
-            let page = MorePageController(title: "Bot Profiles", identifier: "profiles.page", ProfilesListView(model: model))
+            let page = MorePageController(title: String(localized: "Bot Profiles"), identifier: "profiles.page", ProfilesListView(model: model))
             model.host = page
             let search = UISearchController(searchResultsController: nil)
             search.obscuresBackgroundDuringPresentation = false

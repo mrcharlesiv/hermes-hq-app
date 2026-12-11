@@ -11,7 +11,7 @@ final class CapabilitiesHubController: UIHostingController<HQScaledRoot<Capabili
     init(services: any AppServices, settingsPage: Bool = false, settingsModel: SettingsRootModel? = nil, reveal: String? = nil) {
         let router = SettingsRouter(services: services, navigation: nil)
         super.init(rootView: HQScaledRoot(CapabilitiesHubView(services: services, router: router, settingsPage: settingsPage, settingsModel: settingsModel, reveal: reveal)))
-        title = "Capabilities"
+        title = String(localized: "Capabilities")
         navigationItem.largeTitleDisplayMode = .never
         view.accessibilityIdentifier = "capabilities.hub"
         #if targetEnvironment(macCatalyst)
@@ -64,7 +64,7 @@ struct CapabilitiesHubView: View {
     @State private var revealed: String?
     @State private var didReveal = false
 
-    static let footer = "Each bot has its own. Choose the bot at the top of each page."
+    static let footer = String(localized: "Each bot has its own. Choose the bot at the top of each page.")
     /// [composio-row] Under the Mac's Composio row: why it is apart from the four lists.
     static let composioFooter = "Apps through your own Composio API key, shared by the bots you choose."
     /// [composio-row] Owner 2026-11-12 ("get it right"): on the Mac, where More dissolves and Connectors lives on this
@@ -131,7 +131,7 @@ struct CapabilitiesHubView: View {
         let busy = update.busy && update.pluginRun
         Section {
             Toggle(isOn: Binding(get: { model.autoPluginUpdateChecks }, set: { model.setAutoPluginUpdateChecks($0) })) {
-                SettingsRowLabel(title: "Check Automatically", systemImage: "arrow.triangle.2.circlepath")
+                SettingsRowLabel(title: String(localized: "Check Automatically"), systemImage: "arrow.triangle.2.circlepath")
             }
             .accessibilityHint(PluginUpdateReminder.autoCheckFooter)
             .help(PluginUpdateReminder.autoCheckFooter)

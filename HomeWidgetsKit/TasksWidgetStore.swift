@@ -41,6 +41,16 @@ nonisolated struct TasksWidgetIndex: Codable, Equatable, Sendable {
 
     static let defaultView = "today"
 
+    static func displayName(for key: String, savedName: String) -> String {
+        switch key {
+        case defaultView: String(localized: "Today")
+        case "upcoming": String(localized: "Upcoming")
+        case "inbox": String(localized: "Inbox")
+        case "bots": String(localized: "Bots")
+        default: savedName
+        }
+    }
+
     static func quiet(_ state: State, scheme: String, account: String = "") -> TasksWidgetIndex {
         TasksWidgetIndex(state: state, scheme: scheme, account: account)
     }
@@ -166,11 +176,11 @@ nonisolated enum TasksWidgetLayout {
     }
 
     /// "+3 more".
-    static func moreLine(_ hidden: Int) -> String { "+\(hidden) more" }
+    static func moreLine(_ hidden: Int) -> String { String(localized: "+\(hidden) more") }
 
     /// The count that matters, for Small and the Lock Screen: what a bot has waiting for you first, else the view's.
     static func headline(_ frame: TasksWidgetFrame, view: String) -> (number: Int, words: String, waiting: Bool) {
-        if frame.waiting > 0 { return (frame.waiting, "Waiting on You", true) }
+        if frame.waiting > 0 { return (frame.waiting, String(localized: "Waiting on You"), true) }
         return (frame.count, view, false)
     }
 }
@@ -190,15 +200,17 @@ nonisolated enum TasksWidgetLock {
     }
 
     static func words(_ frame: TasksWidgetFrame?, view: String, state: TasksWidgetIndex.State) -> Words {
+        let tasks = String(localized: "Tasks")
         guard state == .live, let frame else {
-            let word = state == .off ? "Tasks off" : "Open HQ"
-            return Words(number: "–", label: "Tasks", lines: ["Tasks", word], inline: "Tasks · \(word)")
+            let word = state == .off ? String(localized: "Tasks off") : String(localized: "Open HQ")
+            return Words(number: "–", label: String(localized: "Tasks"), lines: [String(localized: "Tasks"), word], inline: String(localized: "Tasks · \(word)"))
         }
-        let viewWord = "\(frame.count) \(view)"
-        var lines = ["Tasks", frame.count == 0 ? "All Done" : viewWord]
-        if frame.waiting > 0 { lines.append("\(frame.waiting) Waiting on You") }
-        let inline = frame.waiting > 0 ? "\(viewWord) · \(frame.waiting) Waiting" : (frame.count == 0 ? "Tasks · All Done" : "Tasks · \(viewWord)")
-        let label = frame.waiting > 0 ? "Waiting" : view
+        let viewWord = String(localized: "\(frame.count) \(view)")
+        var lines = [tasks, frame.count == 0 ? String(localized: "All Done") : viewWord]
+        if frame.waiting > 0 { lines.append(String(localized: "\(frame.waiting) Waiting on You")) }
+        let inline = frame.waiting > 0 ? String(localized: "\(viewWord) · \(frame.waiting) Waiting")
+            : (frame.count == 0 ? String(localized: "Tasks · All Done") : String(localized: "Tasks · \(viewWord)"))
+        let label = frame.waiting > 0 ? String(localized: "Waiting") : view
         return Words(number: "\(frame.waiting > 0 ? frame.waiting : frame.count)", label: label, lines: lines, inline: inline)
     }
 }

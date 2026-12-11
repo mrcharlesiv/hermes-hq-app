@@ -146,7 +146,7 @@ final class ComposioModel {
             // "didn't accept this API key" pointed at nothing on the page.
             if error.kind == .badKey || error.kind == .noKey {
                 phase = .setup
-                setupNotice = Notice(title: "Key Not Accepted",
+                setupNotice = Notice(title: String(localized: "Key Not Accepted"),
                                      message: "Composio didn’t accept the key saved on this \(DeviceWord.name). Paste a new one below.", isError: true)
             }
             else if error.kind == .network { phase = .failed("\(error.message). Check your connection, then try again.") }
@@ -428,7 +428,7 @@ final class ComposioModel {
             do { try await gateway.write(next) }
             catch {
                 Haptics.play(.error)
-                botsNotice = Notice(title: "Couldn’t Change All Bots", message: (error as? BotWriteError)?.reason ?? CapabilitiesStore.detail(error), isError: true)
+                botsNotice = Notice(title: String(localized: "Couldn’t Change All Bots"), message: (error as? BotWriteError)?.reason ?? CapabilitiesStore.detail(error), isError: true)
                 AppLog.note("connect", "composio set all bots on=\(on) failed after \(AppLog.ms(since: start)) ms")
                 return
             }

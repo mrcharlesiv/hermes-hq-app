@@ -9,13 +9,13 @@ import UIKit
 enum ModelPricesSheet {
     static func make(context: ModelMenuContext) -> UINavigationController {
         let model = ModelPricesPageModel(context: context)
-        let page = MorePageController(title: "Model Prices", identifier: "prices.page", ModelPricesView(model: model))
+        let page = MorePageController(title: String(localized: "Model Prices"), identifier: "prices.page", ModelPricesView(model: model))
         let search = PricesSearch(model: model, page: page)
         // [mac] Stress test 2026-10-28 #74: the Mac's field is the list's first row (`PricesMacSearch`), not a bar search:
         // the bar's drew a glass capsule in the iOS look and sat 4 pt left of the cards, and the sheet's height now
         // follows one list.
         if !DeviceWord.isMac {
-            page.navigationItem.searchController = MenusSheet.searchController(placeholder: "Search Models", autocorrect: false, delegate: search)
+            page.navigationItem.searchController = MenusSheet.searchController(placeholder: String(localized: "Search Models"), autocorrect: false, delegate: search)
             page.navigationItem.hidesSearchBarWhenScrolling = false
             page.navigationItem.preferredSearchBarPlacement = .stacked
         }
@@ -23,7 +23,7 @@ enum ModelPricesSheet {
         page.retained = [model, search]
         page.onAppear = { [weak model] in model?.appear() }
         page.keyRefresh = { [weak model] in Task { await model?.reload() } }   // ⌘R, as a pull
-        return ChatSheet.wrap(page, title: "Model Prices", detents: [.large()])
+        return ChatSheet.wrap(page, title: String(localized: "Model Prices"), detents: [.large()])
     }
 }
 

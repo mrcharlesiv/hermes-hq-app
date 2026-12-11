@@ -129,13 +129,13 @@ final class TileModelSync {
                             picked: @escaping (TileModelPick) -> Void) {
         let catalog = ModelCatalogModel(api: GatewaySettingsAPI(client: client, profile: BotModelPages.isDefault(profile) ? nil : profile))
         weak var sheetRef: UINavigationController?
-        let chooser = ModelChooserView(catalog: catalog, title: "Tile Model", currentProvider: current?.provider ?? "",
+        let chooser = ModelChooserView(catalog: catalog, title: String(localized: "Tile Model"), currentProvider: current?.provider ?? "",
                                        currentModel: current?.model ?? "",
                                        note: "This tile alone. \(botName) keeps its own model for everything else.") { provider, model in
             sheetRef?.dismiss(animated: true)
             picked(TileModelPick(provider: provider, model: model))
         }
-        let page = SettingsPageController(title: "Tile Model", chooser.environment(\.macFormLeastSide, MacForm.sheetSide))
+        let page = SettingsPageController(title: String(localized: "Tile Model"), chooser.environment(\.macFormLeastSide, MacForm.sheetSide))
         let sheet = UINavigationController(rootViewController: page)
         sheetRef = sheet
         // [popup-consistency] A pick-or-close chooser, as the chat's Models sheet: the system ✕ named Close on the iPhone

@@ -88,7 +88,7 @@ struct GoalShelfView: View {
     private var heading: some View {
         HStack(alignment: .firstTextBaseline, spacing: dp(8)) {
             Button(action: toggle) {
-                TodoGroupHeaderView.Words(title: "Goals", detail: nil, count: GoalShelf.headingCount(cards.count, folded: folded))
+                TodoGroupHeaderView.Words(title: String(localized: "Goals"), detail: nil, count: GoalShelf.headingCount(cards.count, folded: folded))
                     .padding(.top, dp(16)).padding(.bottom, dp(4)).padding(.trailing, dp(12))
                     .contentShape(Rectangle())
             }

@@ -33,7 +33,7 @@ private final class FavoriteQuickAskHost: UIHostingController<HQScaledRoot<Favor
             self?.dismiss(animated: true)
         })
         navigationItem.hqPlaceFormClose(close)
-        let send = UIBarButtonItem(title: "Send", primaryAction: UIAction { [weak self] _ in self?.submit() })
+        let send = UIBarButtonItem(title: String(localized: "Send"), primaryAction: UIAction { [weak self] _ in self?.submit() })
         send.style = .prominent
         send.accessibilityIdentifier = "favorites.quick-ask.send"
         navigationItem.rightBarButtonItem = send
@@ -42,7 +42,7 @@ private final class FavoriteQuickAskHost: UIHostingController<HQScaledRoot<Favor
     @MainActor required dynamic init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override var keyCommands: [UIKeyCommand]? {
-        (super.keyCommands ?? []) + [UIKeyCommand(title: "Send", action: #selector(submitFromKey), input: "\r", modifierFlags: .command)]
+        (super.keyCommands ?? []) + [UIKeyCommand(title: String(localized: "Send"), action: #selector(submitFromKey), input: "\r", modifierFlags: .command)]
     }
     override var canBecomeFirstResponder: Bool { true }
     @objc private func submitFromKey() { submit() }
@@ -130,7 +130,7 @@ private struct FavoriteQuickAskView: View {
 enum FavoritePresetsSheet {
     static func make(pageId: String, onApply: @escaping ([QuickTile], Bool) -> Void) -> UINavigationController {
         let host = FavoritePresetsHost(pageId: pageId, onApply: onApply)
-        let nav = ChatSheet.wrap(host, title: "Starter Layouts", detents: [.large()])
+        let nav = ChatSheet.wrap(host, title: String(localized: "Starter Layouts"), detents: [.large()])
         nav.sheetPresentationController?.selectedDetentIdentifier = .large
         nav.view.accessibilityIdentifier = "favorites.presets-sheet"
         return nav
@@ -154,7 +154,7 @@ private final class FavoritePresetsHost: UIHostingController<HQScaledRoot<Favori
         }
         super.init(rootView: HQScaledRoot(view))
         weakSelf = self
-        title = "Starter Layouts"
+        title = String(localized: "Starter Layouts")
         navigationItem.largeTitleDisplayMode = .never
         let close = UIBarButtonItem.hqClose(.cancel, action: UIAction { [weak self] _ in self?.dismiss(animated: true) })
         navigationItem.hqPlaceFormClose(close)

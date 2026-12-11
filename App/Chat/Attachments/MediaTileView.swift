@@ -425,7 +425,7 @@ final class MediaTileView: UIView {
     // MARK: Shimmer (a generated image still rendering)
 
     private func startShimmer() {
-        accessibilityLabel = "Rendering image"
+        accessibilityLabel = String(localized: "Rendering image")
         shimmer.frame = bounds
         shimmerBar.frame = shimmer.bounds
         if shimmer.superview == nil { insertSubview(shimmer, at: 0) }

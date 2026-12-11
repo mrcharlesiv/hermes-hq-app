@@ -23,7 +23,7 @@ import UIKit
          loader: @escaping (_ fresh: Bool) async throws -> CommandsCatalog,
          onPick: @escaping (_ row: SlashCatalog.Row, _ action: SlashCatalog.PickAction) -> Void,
          onCancel: @escaping () -> Void) {
-        panel = MacPickPanel(placeholder: "Search Commands", anchor: anchor, clearOf: clearOf, width: dp(500), identifier: "commands.sheet")
+        panel = MacPickPanel(placeholder: String(localized: "Search Commands"), anchor: anchor, clearOf: clearOf, width: dp(500), identifier: "commands.sheet")
         self.loader = loader
         self.pick = onPick
         self.isBotChat = isBotChat
@@ -56,11 +56,11 @@ import UIKit
                 // A list already showing stays (the cached one); only an empty panel says it failed.
                 guard !Task.isCancelled, !self.loaded else { return }
                 let reason = MenusError.text(error)
-                let retry = UIAction(title: "Try Again") { [weak self] _ in self?.load(fresh: true) }
-                let details = UIAction(title: "Show Details") { [weak self] _ in
+                let retry = UIAction(title: String(localized: "Try Again")) { [weak self] _ in self?.load(fresh: true) }
+                let details = UIAction(title: String(localized: "Show Details")) { [weak self] _ in
                     self?.panel.present(ChatErrorDetailsSheet.make(details: reason), animated: true)
                 }
-                self.panel.show(.message(symbol: "exclamationmark.triangle", title: "Couldn’t Load Commands",
+                self.panel.show(.message(symbol: "exclamationmark.triangle", title: String(localized: "Couldn’t Load Commands"),
                                          text: "Hermes didn’t send its list of commands. Show Details has the reason.",
                                          actions: [retry, details]))
             }
@@ -86,7 +86,7 @@ import UIKit
             shown = SlashCatalog.favoritesLeading(shown, all: all, favorites: favorites?.commands ?? [])   // [Mac UI check 2026-11-13] V22
         }
         if all.isEmpty {
-            let retry = UIAction(title: "Check Again") { [weak self] _ in self?.load(fresh: true) }
+            let retry = UIAction(title: String(localized: "Check Again")) { [weak self] _ in self?.load(fresh: true) }
             panel.show(.message(symbol: "command", title: CommandsSheetViewController.emptyTitle,
                                 text: CommandsSheetViewController.emptyText, actions: [retry]))
             return
@@ -157,7 +157,7 @@ import UIKit
     init(anchor: UIView, clearOf: UIView? = nil, context: ModelMenuContext, query: String?, bot: String? = nil,
          selector: Picker? = nil, onPick: @escaping (ModelChoice) -> Void, onCancel: @escaping () -> Void) {
         // [Mac model selector] 440 wide as drawn (the strip's Fast | YOLO halves and Approval Mode's line need it).
-        panel = MacPickPanel(placeholder: "Search Models", anchor: anchor, clearOf: clearOf, width: selector == nil ? dp(400) : Self.selectorWidth,
+        panel = MacPickPanel(placeholder: String(localized: "Search Models"), anchor: anchor, clearOf: clearOf, width: selector == nil ? dp(400) : Self.selectorWidth,
                              showsChecks: true, identifier: "models.sheet")
         self.context = context
         self.scope = ModelPanelModel.switchScope(bot: bot)
@@ -167,7 +167,7 @@ import UIKit
         if let selector { setUpSelector(selector) }
         let initial = query?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         panel.setQuery(initial)
-        panel.setAccessory(symbol: "arrow.clockwise", label: "Refresh Models", identifier: "models.refresh") { [weak self] in
+        panel.setAccessory(symbol: "arrow.clockwise", label: String(localized: "Refresh Models"), identifier: "models.refresh") { [weak self] in
             self?.load(refresh: true)
         }
         panel.onQuery = { [weak self] _ in self?.rebuild(markFirst: true) }
@@ -310,28 +310,28 @@ import UIKit
         updateNote()
         if loading && models.isEmpty { panel.show(.loading); return }
         if let failure, models.isEmpty {
-            let retry = UIAction(title: "Try Again") { [weak self] _ in self?.load(refresh: true) }
-            let details = UIAction(title: "Show Details") { [weak self] _ in
+            let retry = UIAction(title: String(localized: "Try Again")) { [weak self] _ in self?.load(refresh: true) }
+            let details = UIAction(title: String(localized: "Show Details")) { [weak self] _ in
                 self?.panel.present(ChatErrorDetailsSheet.make(details: failure.reason), animated: true)
             }
             panel.show(.message(symbol: "exclamationmark.triangle", title: ModelLoad.failureTitle, text: failure.words, actions: [retry, details]))
             return
         }
         if models.isEmpty && context.sheetFavorites().isEmpty {
-            panel.show(.message(symbol: "cpu", title: "No Models Available",
+            panel.show(.message(symbol: "cpu", title: String(localized: "No Models Available"),
                                 text: "Hermes sent no models for this chat. Try Again asks it once more.",
-                                actions: [UIAction(title: "Try Again") { [weak self] _ in self?.load(refresh: true) }]))
+                                actions: [UIAction(title: String(localized: "Try Again")) { [weak self] _ in self?.load(refresh: true) }]))
             return
         }
         let query = panel.query
         let current = context.current()
         var out = ModelSheetModel.sections(models, query: query, current: (current.id, current.provider))
         let favorites = query.isEmpty ? context.sheetFavorites() : []
-        if !favorites.isEmpty { out.insert(ModelSection(provider: "", title: "Favorites", models: favorites), at: 0) }
+        if !favorites.isEmpty { out.insert(ModelSection(provider: "", title: String(localized: "Favorites"), models: favorites), at: 0) }
         // [Mac model selector] Recent after Favorites, as the card's menu lists it (five at most; not while searching).
         let recents = query.isEmpty && selector != nil ? (selector?.actions.state()?.recents ?? []).map(\.model) : []
         if !out.isEmpty, !recents.isEmpty {
-            out.insert(ModelSection(provider: "", title: "Recent", models: recents), at: favorites.isEmpty ? 0 : 1)
+            out.insert(ModelSection(provider: "", title: String(localized: "Recent"), models: recents), at: favorites.isEmpty ? 0 : 1)
         }
         byKey = [:]
         // [model-fold] Never while searching, never Favorites (as the iPhone's sheet).
@@ -358,8 +358,8 @@ import UIKit
         }
         // [provider-add] Owner 2026-11-04 ("more easily add them"): the last row, under every provider's models (not
         // while searching), opens Settings › Providers with Add Provider over it.
-        let add = MacPickPanel.Section(title: "", rows: [MacPickPanel.Row(key: Self.addProviderKey, title: "Add Provider…",
-                                                                          identifier: "models.add-provider", accessibilityLabel: "Add Provider")])
+        let add = MacPickPanel.Section(title: "", rows: [MacPickPanel.Row(key: Self.addProviderKey, title: String(localized: "Add Provider…"),
+                                                                          identifier: "models.add-provider", accessibilityLabel: String(localized: "Add Provider"))])
         panel.show(.rows(query.isEmpty && !sections.isEmpty ? sections + [add] : sections), markFirst: markFirst && !query.isEmpty, holding: holding)
         // As it opens, the current model is marked and in view (a Mac pop-up opens on its current item).
         if !positioned, query.isEmpty, !sections.isEmpty {

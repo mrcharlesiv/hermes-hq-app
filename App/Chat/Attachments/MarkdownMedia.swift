@@ -94,7 +94,7 @@ nonisolated enum MarkdownMedia {
         guard s.hasPrefix("#media:") || s.hasPrefix("#media-inline:") else { return nil }
         if s.hasPrefix("#media-inline:") {
             let key = String(s.dropFirst("#media-inline:".count))
-            return ref(destination: "#media-inline:" + (key.removingPercentEncoding ?? key), title: "Image", image: true)
+            return ref(destination: "#media-inline:" + (key.removingPercentEncoding ?? key), title: String(localized: "Image"), image: true)
         }
         return ref(destination: s, title: "", image: false)
     }

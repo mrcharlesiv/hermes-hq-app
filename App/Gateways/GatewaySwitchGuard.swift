@@ -24,7 +24,7 @@ import UIKit
         guard let work = liveWork, let host = FailureAlert.topmost(presenter) else { go(); return }
         let alert = UIAlertController(title: name.map { "Switch to \($0)?" } ?? "Add a Gateway?", message: work.message,
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: name == nil ? "Continue" : work.action, style: .destructive) { _ in go() })
         alert.view.accessibilityIdentifier = "gateway.switch-guard"
         host.present(alert, animated: true)

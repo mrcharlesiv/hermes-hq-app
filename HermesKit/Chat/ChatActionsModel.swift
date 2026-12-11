@@ -33,9 +33,9 @@ nonisolated struct ChatMenuState: Hashable, Sendable {
 /// keep the short word.
 nonisolated enum MenuWords {
     #if targetEnvironment(macCatalyst)
-    static let share = "Share…"
+    static let share = String(localized: "Share…")
     #else
-    static let share = "Share"
+    static let share = String(localized: "Share")
     #endif
 }
 
@@ -59,18 +59,18 @@ nonisolated enum ChatMenuModel {
 
     /// The tiles row: Share and Find (when there are messages), then Info.
     static func tiles(_ s: ChatMenuState) -> [ChatMenuRow] {
-        (s.empty ? [] : [row(.share, MenuWords.share, "square.and.arrow.up", s), row(.find, "Find", "magnifyingglass", s)])
-            + [row(.info, "Info", "info.circle", s)]
+        (s.empty ? [] : [row(.share, MenuWords.share, "square.and.arrow.up", s), row(.find, String(localized: "Find"), "magnifyingglass", s)])
+            + [row(.info, String(localized: "Info"), "info.circle", s)]
     }
 
     /// Pin, Mark as Read/Unread, Rename… (under Model ▸).
     static func rows(_ s: ChatMenuState) -> [ChatMenuRow] {
         guard !s.taskChat else { return [] }
-        var out: [ChatMenuRow] = s.openClaw ? [] : [row(.pin, s.pinned ? "Unpin" : "Pin", s.pinned ? "pin.slash" : "pin", writing: true, s)]
+        var out: [ChatMenuRow] = s.openClaw ? [] : [row(.pin, s.pinned ? String(localized: "Unpin") : String(localized: "Pin"), s.pinned ? "pin.slash" : "pin", writing: true, s)]
         if !s.empty || s.unread {
-            out.append(row(.unread, s.unread ? "Mark as Read" : "Mark as Unread", s.unread ? "envelope.open" : "envelope.badge", writing: true, s))
+            out.append(row(.unread, s.unread ? String(localized: "Mark as Read") : String(localized: "Mark as Unread"), s.unread ? "envelope.open" : "envelope.badge", writing: true, s))
         }
-        if !s.botChat { out.append(row(.rename, "Rename…", "pencil", writing: true, s)) }
+        if !s.botChat { out.append(row(.rename, String(localized: "Rename…"), "pencil", writing: true, s)) }
         return out
     }
 
@@ -78,14 +78,14 @@ nonisolated enum ChatMenuModel {
     static func more(_ s: ChatMenuState) -> [ChatMenuRow] {
         if s.openClaw {
             guard !s.empty else { return [] }
-            return [row(.export, "Export Chat…", "square.and.arrow.down", writing: true, s)]
+            return [row(.export, String(localized: "Export Chat…"), "square.and.arrow.down", writing: true, s)]
         }
-        var out = [row(.files, "Files", "folder", s), row(.changes, "Changes", "plus.forwardslash.minus", s)]
+        var out = [row(.files, String(localized: "Files"), "folder", s), row(.changes, String(localized: "Changes"), "plus.forwardslash.minus", s)]
         if !s.empty, s.taskChat {
-            out.append(row(.export, "Export Chat…", "square.and.arrow.down", writing: true, s))
+            out.append(row(.export, String(localized: "Export Chat…"), "square.and.arrow.down", writing: true, s))
         } else if !s.empty {
-            out += [row(.branch, "Branch in New Chat", "arrow.triangle.branch", writing: true, s),
-                    row(.export, "Export Chat…", "square.and.arrow.down", writing: true, s)]
+            out += [row(.branch, String(localized: "Branch in New Chat"), "arrow.triangle.branch", writing: true, s),
+                    row(.export, String(localized: "Export Chat…"), "square.and.arrow.down", writing: true, s)]
         }
         return out
     }
@@ -93,10 +93,10 @@ nonisolated enum ChatMenuModel {
     /// Archive (or Unarchive) and Delete Chat; none in a bot's own chat.
     static func danger(_ s: ChatMenuState) -> [ChatMenuRow] {
         guard !s.botChat, !s.taskChat else { return [] }
-        var delete = row(.delete, "Delete Chat", "trash", writing: true, s)
+        var delete = row(.delete, String(localized: "Delete Chat"), "trash", writing: true, s)
         delete.destructive = true
         if s.openClaw { return [delete] }
-        return [row(.archive, s.archived ? "Unarchive" : "Archive", "archivebox", writing: true, s), delete]
+        return [row(.archive, s.archived ? String(localized: "Unarchive") : String(localized: "Archive"), "archivebox", writing: true, s), delete]
     }
 
     /// Every row the ⋯ offers, in order (the Model ▸ and Watch Browser rows are the screen's own).
@@ -176,7 +176,7 @@ nonisolated struct MessageMenuRow: Hashable, Sendable {
 }
 
 nonisolated enum MessageMenuModel {
-    static let stillReplying = "Still Replying"
+    static let stillReplying = String(localized: "Still Replying")
 
     private static func row(_ id: MessageMenuItemID, _ title: String, _ symbol: String, destructive: Bool = false,
                             writes: Bool = false, waitsForTurn: Bool = false, _ ctx: MessageMenuContext) -> MessageMenuRow {
@@ -187,36 +187,37 @@ nonisolated enum MessageMenuModel {
             out.disabled = true
         } else if writes && ctx.offline {
             out.disabled = true
+            out.subtitle = String(localized: "Offline")
         }
         return out
     }
 
     /// The tiles across the top: yours Copy (and Edit); a reply's Copy and Share.
     static func tiles(_ kind: MessageMenuKind, _ ctx: MessageMenuContext) -> [MessageMenuRow] {
-        let copy = row(.copy, "Copy", "doc.on.doc", ctx)
+        let copy = row(.copy, String(localized: "Copy"), "doc.on.doc", ctx)
         switch kind {
-        case .you: return [copy] + (ctx.canEdit ? [row(.edit, "Edit", "pencil", writes: true, ctx)] : [])
+        case .you: return [copy] + (ctx.canEdit ? [row(.edit, String(localized: "Edit"), "pencil", writes: true, ctx)] : [])
         case .reply:
             // [talk] Copy · Read Aloud · Share, as on the web (`W:src/ui-chat/message-menu.ts`).
-            let read = ctx.reading.map { [row(.readAloud, $0 ? "Stop Reading" : "Read Aloud", $0 ? "stop.fill" : "speaker.wave.2", ctx)] } ?? []
+            let read = ctx.reading.map { [row(.readAloud, $0 ? String(localized: "Stop Reading") : String(localized: "Read Aloud"), $0 ? "stop.fill" : "speaker.wave.2", ctx)] } ?? []
             return [copy] + read + [row(.share, MenuWords.share, "square.and.arrow.up", ctx)]
         }
     }
 
     /// The rows under the tiles, in the web's order.
     static func rows(_ kind: MessageMenuKind, _ ctx: MessageMenuContext) -> [MessageMenuRow] {
-        var out = [row(.selectText, "Select Text", "text.cursor", ctx)]
+        var out = [row(.selectText, String(localized: "Select Text"), "text.cursor", ctx)]
         switch kind {
         case .reply:
-            if ctx.latest { out.append(row(.regenerate, "Regenerate", "arrow.clockwise", writes: true, waitsForTurn: true, ctx)) }
-            out.append(row(.branch, "Branch in New Chat", "arrow.triangle.branch", writes: true, waitsForTurn: true, ctx))
-            if let steps = ctx.steps { out.append(row(.steps, steps == .show ? "Show Steps" : "Hide Steps", "list.bullet", ctx)) }
+            if ctx.latest { out.append(row(.regenerate, String(localized: "Regenerate"), "arrow.clockwise", writes: true, waitsForTurn: true, ctx)) }
+            out.append(row(.branch, String(localized: "Branch in New Chat"), "arrow.triangle.branch", writes: true, waitsForTurn: true, ctx))
+            if let steps = ctx.steps { out.append(row(.steps, steps == .show ? String(localized: "Show Steps") : String(localized: "Hide Steps"), "list.bullet", ctx)) }
         case .you:
             // The kit forbids an ellipsis on destructive rows.
-            if ctx.canRewind { out.append(row(.rewind, "Rewind to Here", "clock.arrow.circlepath", destructive: true, writes: true, ctx)) }
+            if ctx.canRewind { out.append(row(.rewind, String(localized: "Rewind to Here"), "clock.arrow.circlepath", destructive: true, writes: true, ctx)) }
             if ctx.undelivered {
-                out.append(row(.retry, "Send Again", "arrow.clockwise", writes: true, ctx))
-                out.append(row(.delete, "Delete", "trash", destructive: true, ctx))
+                out.append(row(.retry, String(localized: "Send Again"), "arrow.clockwise", writes: true, ctx))
+                out.append(row(.delete, String(localized: "Delete"), "trash", destructive: true, ctx))
             }
         }
         return out
@@ -231,8 +232,8 @@ nonisolated enum MessageMenuModel {
     /// The More at the end of the latest reply's action row: what didn't fit in its icons.
     static func replyMore(running: Bool, offline: Bool) -> [MessageMenuRow] {
         let ctx = MessageMenuContext(running: running, offline: offline)
-        return [row(.share, MenuWords.share, "square.and.arrow.up", ctx), row(.selectText, "Select Text", "text.cursor", ctx),
-                row(.branch, "Branch in New Chat", "arrow.triangle.branch", writes: true, waitsForTurn: true, ctx)]
+        return [row(.share, MenuWords.share, "square.and.arrow.up", ctx), row(.selectText, String(localized: "Select Text"), "text.cursor", ctx),
+                row(.branch, String(localized: "Branch in New Chat"), "arrow.triangle.branch", writes: true, waitsForTurn: true, ctx)]
     }
 }
 

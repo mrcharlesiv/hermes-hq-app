@@ -93,7 +93,7 @@ final class SignInModel {
     /// [own-login] The browser button's words when this Hermes signs in with its own login provider (self-hosted
     /// OIDC), not Nous; nil for Nous.
     private(set) var ownLoginTitle: String?
-    var browserTitle: String { ownLoginTitle ?? "Sign in with Nous" }
+    var browserTitle: String { ownLoginTitle ?? String(localized: "Sign in with Nous") }
     private(set) var checking = false { didSet { if checking && !oldValue { HQAnnounce.say("Checking the address", priority: .low, coalesce: true) } } }   // [a11y]
     /// The probe could not reach the address: the form stays (the probe can be wrong) and this says so under the field.
     private(set) var note: String?
@@ -861,7 +861,7 @@ struct SignInView: View {
 
     private var addressField: some View {
         let isOpenClaw = model.engine == .openclaw
-        let label = isOpenClaw ? SignInCopy.OpenClaw.addressLabel : "Hermes Address"
+        let label = isOpenClaw ? SignInCopy.OpenClaw.addressLabel : String(localized: "Hermes Address")
         let placeholder = isOpenClaw ? SignInCopy.OpenClaw.addressPlaceholder : "my-mac.tail1234.ts.net"
         return VStack(alignment: .leading, spacing: dp(6)) {
             Text(label).font(Font.hq(.footnote, weight: .medium)).foregroundStyle(Color.hqLabel2)
@@ -942,7 +942,7 @@ struct SignInView: View {
         let empty = model.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return Button(action: { focus = nil; model.ask() }) {
             // The field's own spinner shows the check; the button only says so.
-            Text(model.checking ? "Checking…" : "Continue").font(Font.hq(.headline))
+            Text(model.checking ? String(localized: "Checking…") : String(localized: "Continue")).font(Font.hq(.headline))
                 .frame(maxWidth: .infinity, minHeight: fieldHeight - dp(16))
         }
         .hqGlassProminentButtonStyle()
@@ -960,7 +960,7 @@ struct SignInView: View {
                     Button(action: { focus = nil; model.signInWithNous() }) {
                         HStack(spacing: dp(8)) {
                             if model.busy == .nous { ProgressView().tint(Color.hqOnTintFill) }
-                            Text(model.busy == .nous ? "Signing In…" : model.browserTitle).font(Font.hq(.headline))
+                            Text(model.busy == .nous ? String(localized: "Signing In…") : model.browserTitle).font(Font.hq(.headline))
                         }
                         .frame(maxWidth: .infinity, minHeight: fieldHeight - dp(16))
                     }
@@ -990,7 +990,7 @@ struct SignInView: View {
                 Button(action: { focus = nil; model.signInWithPassword() }) {
                     HStack(spacing: dp(8)) {
                         if model.busy == .password { ProgressView() }
-                        Text(model.busy == .password ? "Signing In…" : "Sign In").font(Font.hq(.headline))
+                        Text(model.busy == .password ? String(localized: "Signing In…") : String(localized: "Sign In")).font(Font.hq(.headline))
                     }
                     .frame(maxWidth: .infinity, minHeight: fieldHeight - dp(16))
                 }
@@ -1036,7 +1036,7 @@ struct SignInView: View {
             VStack(alignment: .leading, spacing: dp(12)) {
                 VStack(alignment: .leading, spacing: dp(6)) {
                     Text("Username").font(Font.hq(.footnote, weight: .medium)).foregroundStyle(Color.hqLabel2)
-                    TextField("Username", text: $model.username)
+                    TextField(String(localized: "Username"), text: $model.username)
                         .textContentType(.username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -1048,7 +1048,7 @@ struct SignInView: View {
                 }
                 VStack(alignment: .leading, spacing: dp(6)) {
                     Text("Password").font(Font.hq(.footnote, weight: .medium)).foregroundStyle(Color.hqLabel2)
-                    SecureField("Password", text: $model.password)
+                    SecureField(String(localized: "Password"), text: $model.password)
                         .textContentType(.password)
                         .submitLabel(.go)
                         .focused($focus, equals: .password)
@@ -1384,7 +1384,7 @@ struct SignInView: View {
                 "OpenClaw Auth",
                 options: [
                     ("Token", SignInModel.OpenClawAuthMode.token),
-                    ("Password", SignInModel.OpenClawAuthMode.password),
+                    (String(localized: "Password"), SignInModel.OpenClawAuthMode.password),
                 ],
                 selection: $model.openClawAuthMode
             )
@@ -1474,7 +1474,7 @@ struct SignInView: View {
                     if copiedCommandText == command { copiedCommandText = nil }
                 }
             } label: {
-                Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                Label(copied ? String(localized: "Copied") : String(localized: "Copy"), systemImage: copied ? "checkmark" : "doc.on.doc")
                     .font(Font.hq(.caption, weight: .semibold))
             }
             .hqGlassButtonStyle()

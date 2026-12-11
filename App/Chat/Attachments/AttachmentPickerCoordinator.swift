@@ -116,10 +116,10 @@ import UniformTypeIdentifiers
     private func presentCameraAccessAlert() {
         AppLog.note("attach", "camera access alert shown: not authorized")
         // [mac] Mac polish #11: System Settings › Privacy & Security › Camera on the Mac (`PrivacySettingsLink`).
-        let alert = UIAlertController(title: "Camera Access", message: "Allow camera access for \(AppIdentity.current.displayName) in \(PrivacySettingsLink.place).",
+        let alert = UIAlertController(title: String(localized: "Camera Access"), message: "Allow camera access for \(AppIdentity.current.displayName) in \(PrivacySettingsLink.place).",
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: PrivacySettingsLink.openTitle, style: .default) { _ in PrivacySettingsLink.open(.camera) })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         presenter?.present(alert, animated: true)
     }
 

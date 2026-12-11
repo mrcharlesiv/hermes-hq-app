@@ -95,7 +95,7 @@ enum SettingsNavigator {
             router.push(ProactivityBetaPage.make(router: router, open: ProactivitySubpage.from(rootID: id)))
         case "phone-calls":
             if let client = (services as? AppModel)?.client {
-                let phone = SettingsPageController(title: "Phone Calls (Beta)", PhoneSettingsView(accountID: client.account.id))
+                let phone = SettingsPageController(title: String(localized: "Phone Calls (Beta)"), PhoneSettingsView(accountID: client.account.id))
                 let voice = VoiceSettingsScreens.makeSection(router: router)
                 if let navigation = router.navigation {
                     for page in [voice, phone] { page.navigationItem.largeTitleDisplayMode = .never }
@@ -104,8 +104,8 @@ enum SettingsNavigator {
                     router.push(phone)
                 }
             }
-        case "providers": router.push("Providers", ProvidersPageView(router: router))
-        case "keys": router.push("Keys", KeysPageView(router: router))
+        case "providers": router.push(String(localized: "Providers"), ProvidersPageView(router: router))
+        case "keys": router.push(String(localized: "Keys"), KeysPageView(router: router))
         case "vault": router.push(PasswordsPageController(router: router))   // [passwords-page] the page More › Passwords opens
         case "shopping": router.push(ShoppingPaymentsPageController(router: router))   // [shopping-payments] Stripe Link + Shop Pay
         case ComposioRow.id:   // [composio-row] the page More › Composio opens; on the Mac it lives in Capabilities (Back goes there)
@@ -114,9 +114,9 @@ enum SettingsNavigator {
             } else {
                 router.push(ConnectAppsScreens.makeRoot(services: services))
             }
-        case "billing": router.push("Billing", BillingPageView(router: router))
+        case "billing": router.push(String(localized: "Billing"), BillingPageView(router: router))
         case "browser-use-cloud":   // consolidated under Browser
-            let cloud = SettingsPageController(title: "Browser Use Cloud", BrowserCloudSettingsView(model: BrowserCloudSettingsModel(
+            let cloud = SettingsPageController(title: String(localized: "Browser Use Cloud"), BrowserCloudSettingsView(model: BrowserCloudSettingsModel(
                 service: (services as? AppModel)?.browser, router: router, setUp: BrowserCloudSettingsModel.setUp(services, router: router))))
             if let section = ConfigCatalog.section("browser"), let store = router.gatewaySettings?.configStore, let navigation = router.navigation {
                 let browser = SettingsPageController(title: ConfigScreens.displayTitle(for: section, services: services),
@@ -141,7 +141,7 @@ enum SettingsNavigator {
         case "capabilities": router.push(CapabilitiesHubController(services: services, settingsPage: true))
         case "tile-model":   // [tile-models] consolidated under Models
             guard let account = services.account else { return }
-            let tile = SettingsPageController(title: "Tile Model", TileModelView(router: router, accountId: account.id))
+            let tile = SettingsPageController(title: String(localized: "Tile Model"), TileModelView(router: router, accountId: account.id))
             if let section = ConfigCatalog.section("model"), let store = router.gatewaySettings?.configStore, let navigation = router.navigation {
                 let models = SettingsPageController(title: ConfigScreens.displayTitle(for: section, services: services),
                                                     ConfigSectionView(section: section, store: store, router: router))
@@ -162,7 +162,7 @@ enum SettingsNavigator {
                 for page in [model, auxiliary] { page.navigationItem.largeTitleDisplayMode = .never }
                 navigation.setViewControllers(navigation.viewControllers + [model, auxiliary], animated: true)
             } else {
-                router.push("Auxiliary Models", AuxiliaryModelsView(router: router))
+                router.push(String(localized: "Auxiliary Models"), AuxiliaryModelsView(router: router))
             }
         case "theme": router.push(ThemeSettingsController(services: services))   // [desktoplook]
         // [theme-pages] Pages of their own beside Theme (they were its tabs); a background's search result opens its
@@ -191,27 +191,27 @@ enum SettingsNavigator {
             // [macpass-settings2] The search result "Open-Source Licenses" opened About and left the row to be found:
             // the list itself now, About under it so Back goes there.
             let about = AboutController(services: services, router: router)
-            let licenses = SettingsPageController(title: "Open-Source Licenses", LicensesView(router: router))
+            let licenses = SettingsPageController(title: String(localized: "Open-Source Licenses"), LicensesView(router: router))
             if let navigation = router.navigation {
                 for page in [about, licenses] { page.navigationItem.largeTitleDisplayMode = .never }
                 navigation.setViewControllers(navigation.viewControllers + [about, licenses], animated: true)
             } else {
                 router.push(about)
             }
-        case "diagnostics": router.push("Diagnostics", DiagnosticsView(services: services, router: router))
+        case "diagnostics": router.push(String(localized: "Diagnostics"), DiagnosticsView(services: services, router: router))
         case "tool-calls": if let screen = SettingsHooks.toolCallsScreen { router.push(screen()) }
-        case "sound-picker": router.push("Sound", CompletionSoundPicker())
+        case "sound-picker": router.push(String(localized: "Sound"), CompletionSoundPicker())
         case "attachment-limit":   // [settings]
             // [mac] Stress test 2026-10-28 #81, round 2: on the Mac it is a row of Chat Behavior › Attachments.
             if DeviceWord.isMac, router.gatewaySettings?.configStore != nil, let chat = ConfigCatalog.section("chat") {
                 ConfigScreens.open(section: chat, router: router)
             } else {
-                router.push("Largest Attachment", AttachmentLimitPage { _ in })
+                router.push(String(localized: "Largest Attachment"), AttachmentLimitPage { _ in })
             }
         case "tab-order": router.push(SettingsWords.tabsPageTitle(), TabOrderPage(account: services.account))   // [taborder] Mac polish #131
         // [kanban-tab-one] The Kanban Tab picker's search result: Tabs, scrolled to the picker and marked.
         case SettingsSearch.kanbanTabTarget: router.push(SettingsWords.tabsPageTitle(), TabOrderPage(account: services.account, revealKanban: true))
-        case "app-icon": router.push("App Icon", AppIconPage())   // [app-icons]
+        case "app-icon": router.push(String(localized: "App Icon"), AppIconPage())   // [app-icons]
         default: break   // rows on the root itself ("row:…"): the root's list scrolls to them (SettingsRootView.open)
         }
     }
@@ -260,7 +260,7 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
                 }
             } catch {
                 AppLog.note("settings", "export failed: \(type(of: error))")
-                FailureAlert.present(title: "Couldn’t Export Settings", reason: SettingsErrorText.load(error), from: router.presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Export Settings"), reason: SettingsErrorText.load(error), from: router.presenter)
             }
         }
     }
@@ -282,7 +282,7 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
     func importFile(_ data: Data?) {
         guard let store else { return }
         guard let data, let file = try? JSONValue.parse(data), file.object != nil else {
-            FailureAlert.present(title: "Couldn’t Import Settings", reason: "That file isn’t a Hermes settings file.", from: router.presenter)
+            FailureAlert.present(title: String(localized: "Couldn’t Import Settings"), reason: String(localized: "That file isn’t a Hermes settings file."), from: router.presenter)
             return
         }
         Task { [weak self] in
@@ -293,7 +293,7 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
                 let patch = ConfigPath.diff(current, next)
                 let changes = SettingsImportWords.changeCount(patch)
                 if ConfigPath.clearsEnabledToolsets(current, next) {
-                    TextPrompt.confirm(title: "Remove All Tool Groups?",
+                    TextPrompt.confirm(title: String(localized: "Remove All Tool Groups?"),
                                        message: "This file turns off memory, terminal, web search, subagents and most other tools.",
                                        action: "Import Anyway", from: router.presenter) { [weak self] in self?.applyImport(patch, store: store) }
                 } else if changes == 0 {
@@ -308,7 +308,7 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
                 }
             } catch {
                 AppLog.note("settings", "import read failed: \(type(of: error))")
-                FailureAlert.present(title: "Couldn’t Import Settings", reason: SettingsErrorText.load(error), from: router.presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Import Settings"), reason: SettingsErrorText.load(error), from: router.presenter)
             }
         }
     }
@@ -329,7 +329,7 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
                 }
             } catch {
                 AppLog.note("settings", "import apply failed: \(type(of: error))")
-                FailureAlert.present(title: "Couldn’t Import Settings", reason: SettingsErrorText.save(error), from: router.presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Import Settings"), reason: SettingsErrorText.save(error), from: router.presenter)
             }
         }
     }
@@ -342,21 +342,21 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
         onStatus?(nil)
         let prefs = ModelPrefs(accountId: account.id)
         let words = SettingsWords.clearModelsMessage(favorites: prefs.favorites.count, recents: prefs.recents.count)
-        TextPrompt.confirm(title: "Clear Favorite & Recent Models?", message: words,
+        TextPrompt.confirm(title: String(localized: "Clear Favorite & Recent Models?"), message: words,
                            action: "Clear", from: router.presenter) { [weak self] in
             prefs.clearFavoritesAndRecents()
             Haptics.play(.success)
             AppLog.note("settings", "model favourites and recents cleared")
-            self?.onStatus?("Favorite and recent models cleared.")
+            self?.onStatus?(String(localized: "Favorite and recent models cleared."))
         }
     }
 
     func confirmReset() {
         guard !resetting else { return }
         onStatus?(nil)
-        TextPrompt.confirm(title: "Reset All Settings to Defaults?",
-                           message: "Every setting on \(HostWord.phrase) goes back to its Hermes default. Keys, bots and chats stay. Export Settings… first to keep a copy.",
-                           action: "Reset to Defaults", from: router.presenter) { [weak self] in self?.reset() }
+        TextPrompt.confirm(title: String(localized: "Reset All Settings to Defaults?"),
+                           message: String(localized: "Every setting on \(HostWord.phrase) goes back to its Hermes default. Keys, bots and chats stay. Export Settings… first to keep a copy."),
+                           action: String(localized: "Reset to Defaults"), from: router.presenter) { [weak self] in self?.reset() }
     }
 
     /// UX study 2026-10-21 #209: while the reset's two gateway calls run, the row says so and can't be tapped again.
@@ -422,7 +422,7 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
             } catch {
                 AppLog.note("settings", "settings reset failed: \(type(of: error))")
                 onStatus?(nil)
-                FailureAlert.present(title: "Couldn’t Reset Settings", reason: SettingsErrorText.save(error), from: router.presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Reset Settings"), reason: SettingsErrorText.save(error), from: router.presenter)
             }
         }
     }

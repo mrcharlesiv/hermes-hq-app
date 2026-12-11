@@ -594,7 +594,7 @@ final class SubagentDetailView: UIView {
         // The Steer box (owner, 2026-10-29: the old grey capsule with ↑ and ■ beside it "looks pretty lame"): one
         // composer-style box, a steer mark at its start, the round ↑ inside its end; its outline takes the tint while you
         // type. Stop is a small red pill on the status line, out of the way of Send.
-        field.placeholder = "Steer this helper…"
+        field.placeholder = String(localized: "Steer this helper…")
         field.font = HQFont.preferred(.body)
         field.adjustsFontForContentSizeCategory = true
         field.textColor = ChatPalette.label
@@ -623,14 +623,14 @@ final class SubagentDetailView: UIView {
         field.addAction(UIAction { [weak self] _ in self?.refreshFocus() }, for: [.editingDidBegin, .editingDidEnd])
         send.layer.cornerRadius = dp(16)
         send.setImage(SubagentLook.image("arrow.up", size: dp(14), weight: .bold), for: .normal)
-        send.accessibilityLabel = "Steer"
+        send.accessibilityLabel = String(localized: "Steer")
         send.accessibilityIdentifier = "chat.subagent.steer"
         var stopLook = UIButton.Configuration.tinted()
         stopLook.baseForegroundColor = ChatPalette.red
         stopLook.baseBackgroundColor = ChatPalette.red
         stopLook.image = SubagentLook.image("stop.fill", size: dp(9), weight: .bold)
         stopLook.imagePadding = 5
-        stopLook.title = "Stop"
+        stopLook.title = String(localized: "Stop")
         // One line always: a configuration's title wraps to the width the button has, so a first pass at a narrow
         // width left "Stop" one letter to a line in a tall thin box (Mac UI check 2026-11-13).
         stopLook.titleLineBreakMode = .byClipping
@@ -640,7 +640,7 @@ final class SubagentDetailView: UIView {
             var a = a; a.font = ShelfText.footnoteBold; return a
         }
         stop.configuration = stopLook
-        stop.accessibilityLabel = "Stop"
+        stop.accessibilityLabel = String(localized: "Stop")
         stop.accessibilityIdentifier = "chat.subagent.stop"
         stop.setContentHuggingPriority(.required, for: .horizontal)
         stop.setContentCompressionResistancePriority(.required, for: .horizontal)

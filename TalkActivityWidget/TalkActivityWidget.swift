@@ -155,7 +155,7 @@ enum TalkPhaseStyle {
     /// `staleAfter`) is drawn as over, not "Listening" with its clock running for hours.
     static func shown(_ context: ActivityViewContext<TalkActivityAttributes>) -> TalkActivityAttributes.ContentState {
         guard context.isStale, context.state.phase != ended else { return context.state }
-        return TalkActivityAttributes.ContentState(phase: ended, title: "Ended", muted: false, link: context.state.link)
+        return TalkActivityAttributes.ContentState(phase: ended, title: String(localized: "Ended"), muted: false, link: context.state.link)
     }
 
     static func symbol(_ state: TalkActivityAttributes.ContentState) -> String {
@@ -257,7 +257,7 @@ struct TalkButtons: View {
                         .frame(width: 22, height: 22)
                 }
                 .tint(state.muted ? .red : .gray)
-                .accessibilityLabel(state.muted ? "Unmute" : "Mute")
+                .accessibilityLabel(state.muted ? String(localized: "Unmute") : String(localized: "Mute"))
                 Button(intent: TalkEndIntent()) {
                     Image(systemName: "xmark")
                         .frame(width: 22, height: 22)

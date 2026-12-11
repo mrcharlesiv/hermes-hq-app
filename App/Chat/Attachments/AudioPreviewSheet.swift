@@ -250,7 +250,7 @@ final class AudioPreviewController: UIHostingController<HQScaledRoot<AudioPrevie
         // [memo-slim] Share in the bar's other corner (the iPhone and iPad; the Mac's corner has Done).
         if !DeviceWord.isMac {
             let share = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), primaryAction: UIAction { [weak self] _ in self?.share() })
-            share.accessibilityLabel = "Share"
+            share.accessibilityLabel = String(localized: "Share")
             share.accessibilityIdentifier = "audio.preview.share"
             navigationItem.rightBarButtonItem = share
             shareItem = share

@@ -33,7 +33,7 @@ final class ChatQueueCard: UIView {
     private let header = UILabel()
     private lazy var resume: UIButton = {
         var config = UIButton.Configuration.hqGlass()   // [desktoplook3] outlined in the look
-        config.title = "Resume"
+        config.title = String(localized: "Resume")
         config.buttonSize = .small
         if !Theme.isDesktop { config.cornerStyle = .capsule }
         config.baseForegroundColor = ChatPalette.tint
@@ -323,7 +323,7 @@ final class ChatQueueCard: UIView {
         var trailing: [UIView] = []
         if editing == nil, !isSending, canSendNow?(item) ?? true {
             var config = UIButton.Configuration.hqGlass()     // the Desktop Look's outlined button, not glass
-            config.title = "Send Now"
+            config.title = String(localized: "Send Now")
             config.buttonSize = .small
             if !Theme.isDesktop { config.cornerStyle = .capsule }
             config.baseForegroundColor = ChatPalette.tint
@@ -336,7 +336,7 @@ final class ChatQueueCard: UIView {
                 Haptics.play(.selection)
                 self?.onSendNow?(item.id)
             }).hqPad()
-            send.accessibilityLabel = "Send Now"
+            send.accessibilityLabel = String(localized: "Send Now")
             // While a reply runs, Send Now steers: the message joins that reply (owner-approved, one label).
             send.accessibilityHint = running ? "Adds it to the current reply" : nil
             send.accessibilityIdentifier = "queue.sendnow"
@@ -382,7 +382,8 @@ final class ChatQueueCard: UIView {
             children.append(thread)
         }
         if steers, editing == nil, !sending {
-            let send = UIAction(title: "Send Now", image: UIImage(systemName: "arrow.up")) { [weak self] _ in self?.onSendNow?(item.id) }
+            let send = UIAction(title: String(localized: "Send Now"), image: UIImage(systemName: "arrow.up")) { [weak self] _ in self?.onSendNow?(item.id) }
+            // While a reply runs the two sends differ: say how.
             if running { send.accessibilityHint = "Adds it to the current reply" }
             children.append(send)
         }
@@ -395,7 +396,7 @@ final class ChatQueueCard: UIView {
             children.append(stopAndSend)
         }
         if canEdit?(item) ?? false, editing != item.id {   // [activity] a goal continuation has no words of yours to edit
-            let edit = UIAction(title: "Edit", image: UIImage(systemName: "pencil"),
+            let edit = UIAction(title: String(localized: "Edit"), image: UIImage(systemName: "pencil"),
                                 attributes: editing != nil || sending ? .disabled : []) { [weak self] _ in
                 Haptics.play(.selection)
                 self?.onEdit?(item.id)
@@ -405,7 +406,7 @@ final class ChatQueueCard: UIView {
         }
         // [voice record] A voice chat's words always reach the bot: no Delete (owner, 2026-11-18).
         if !VoiceChatRecord.isRecord(item.text) {
-            children.append(UIAction(title: "Delete", image: UIImage(systemName: "trash"),
+            children.append(UIAction(title: String(localized: "Delete"), image: UIImage(systemName: "trash"),
                                      attributes: sending ? [.destructive, .disabled] : .destructive) { [weak self] _ in
                 Haptics.play(.light)
                 self?.onDelete?(item.id)
@@ -426,7 +427,7 @@ final class ChatQueueCard: UIView {
         button.showsMenuAsPrimaryAction = true
         // VoiceOver names the message it is for ("More, Fix the typo"); Voice Control still answers to "More".
         button.accessibilityLabel = QueueWords.moreLabel(words)
-        button.accessibilityUserInputLabels = ["More"]
+        button.accessibilityUserInputLabels = [String(localized: "More")]
         button.accessibilityIdentifier = "queue.more"
         button.widthAnchor.constraint(equalToConstant: dp(44)).isActive = true
         button.heightAnchor.constraint(equalToConstant: dp(36)).isActive = true

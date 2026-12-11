@@ -164,9 +164,9 @@ final class TileVersionsModel {
         #endif
         let alert = UIAlertController(title: Self.rollBackQuestion, message: rollBackWords(version),
                                       preferredStyle: pointed ? .actionSheet : .alert)
-        let roll = UIAlertAction(title: "Roll Back", style: .default) { [weak self] _ in self?.rollBack(version) }
+        let roll = UIAlertAction(title: String(localized: "Roll Back"), style: .default) { [weak self] _ in self?.rollBack(version) }
         alert.addAction(roll)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.preferredAction = roll
         if pointed, let anchor, let popover = alert.popoverPresentationController {
             popover.sourceView = anchor
@@ -212,7 +212,7 @@ final class TileVersionsModel {
     private func alert(_ title: String, _ words: String) {
         guard let controller else { return }
         let alert = UIAlertController(title: title, message: words, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
         controller.present(alert, animated: true)
     }
 }
@@ -225,7 +225,7 @@ enum TileVersionsSheet {
         let host = UIHostingController(rootView: HQScaledRoot(TileVersionsView(model: model)))
         host.view.accessibilityIdentifier = "tile.versions.sheet"
         model.controller = host
-        let nav = ChatSheet.wrap(host, title: "Versions")
+        let nav = ChatSheet.wrap(host, title: String(localized: "Versions"))
         host.navigationItem.subtitle = name
         nav.sheetPresentationController?.selectedDetentIdentifier = .large
         model.load()

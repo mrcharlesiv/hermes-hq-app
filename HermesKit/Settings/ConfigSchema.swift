@@ -186,66 +186,66 @@ nonisolated struct ConfigSection: Sendable, Hashable, Identifiable {
 nonisolated enum ConfigCatalog {
     /// `constants.ts` SECTIONS (Voice and Appearance are other streams'), with the pages of `config-subpages.ts`.
     static let sections: [ConfigSection] = [
-        ConfigSection(id: "model", title: "Model", symbol: "cube", keys: [
+        ConfigSection(id: "model", title: String(localized: "Model"), symbol: "cube", keys: [
             "model_context_length", "fallback_providers", "agent.reasoning_effort", "agent.service_tier",
         ], pages: [
-            ConfigPage(section: "model", id: "main", title: "Main Model", symbol: "cube",
+            ConfigPage(section: "model", id: "main", title: String(localized: "Main Model"), symbol: "cube",
                        fields: ["model", "agent.reasoning_effort", "agent.service_tier"], prefixes: ["model."]),
             // [context-window] Owner 2026-11-01: "If I have to ask you, then I'm sure others may not ever even find it"
             // (it was one field on Main Model). Hermes' desktop app names it Context Window too.
-            ConfigPage(section: "model", id: "context", title: "Context Window", symbol: "viewfinder", fields: [ContextWindow.key]),
+            ConfigPage(section: "model", id: "context", title: String(localized: "Context Window"), symbol: "viewfinder", fields: [ContextWindow.key]),
             // Stress test 2026-10-28 #103, round 2 (both): Fallback Models had Changes' branch, Agent Limits had Auxiliary
             // Models' chip, and MoA's and Subagents' people were wider than the icon column; each has its own, narrower one.
-            ConfigPage(section: "model", id: "fallbacks", title: "Fallback Models", symbol: "arrow.turn.down.right", fields: ["fallback_providers"]),
-            ConfigPage(section: "model", id: "auxiliary", title: "Auxiliary Models", symbol: "cpu", prefixes: ["auxiliary."]),
-            ConfigPage(section: "model", id: "moa", title: "Mixture of Agents", symbol: "rectangle.3.group", prefixes: ["moa."]),
+            ConfigPage(section: "model", id: "fallbacks", title: String(localized: "Fallback Models"), symbol: "arrow.turn.down.right", fields: ["fallback_providers"]),
+            ConfigPage(section: "model", id: "auxiliary", title: String(localized: "Auxiliary Models"), symbol: "cpu", prefixes: ["auxiliary."]),
+            ConfigPage(section: "model", id: "moa", title: String(localized: "Mixture of Agents"), symbol: "rectangle.3.group", prefixes: ["moa."]),
         ]),
-        ConfigSection(id: "chat", title: "Chat Behavior", symbol: "bubble.left.and.text.bubble.right", keys: [
+        ConfigSection(id: "chat", title: String(localized: "Chat Behavior"), symbol: "bubble.left.and.text.bubble.right", keys: [
             "display.personality", "timezone", "display.show_reasoning", "agent.clarify_timeout", "agent.image_input_mode",
         ], pages: [
-            ConfigPage(section: "chat", id: "behavior", title: "Behavior", symbol: "bubble.left",
+            ConfigPage(section: "chat", id: "behavior", title: String(localized: "Behavior"), symbol: "bubble.left",
                        fields: ["display.personality", "timezone", "display.show_reasoning", "agent.clarify_timeout"]),
-            ConfigPage(section: "chat", id: "attachments", title: "Attachments", symbol: "photo", fields: ["agent.image_input_mode"]),
+            ConfigPage(section: "chat", id: "attachments", title: String(localized: "Attachments"), symbol: "photo", fields: ["agent.image_input_mode"]),
         ]),
-        ConfigSection(id: "workspace", title: "Workspace", symbol: "folder", keys: [
+        ConfigSection(id: "workspace", title: String(localized: "Workspace"), symbol: "folder", keys: [
             "terminal.cwd", "desktop.repo_scan_enabled", "desktop.repo_scan_roots", "desktop.repo_scan_exclude_paths",
             "code_execution.mode", "terminal.persistent_shell", "terminal.env_passthrough", "file_read_max_chars",
         ], pages: [
-            ConfigPage(section: "workspace", id: "projects", title: "Projects", symbol: "folder",
+            ConfigPage(section: "workspace", id: "projects", title: String(localized: "Projects"), symbol: "folder",
                        fields: ["terminal.cwd"], prefixes: ["desktop.repo_scan_"]),
-            ConfigPage(section: "workspace", id: "shell", title: "Shell", symbol: "terminal",
+            ConfigPage(section: "workspace", id: "shell", title: String(localized: "Shell"), symbol: "terminal",
                        fields: ["terminal.persistent_shell", "terminal.env_passthrough"]),
-            ConfigPage(section: "workspace", id: "files", title: "Files", symbol: "doc.text",
+            ConfigPage(section: "workspace", id: "files", title: String(localized: "Files"), symbol: "doc.text",
                        fields: ["code_execution.mode", "file_read_max_chars"]),
         ]),
-        ConfigSection(id: "safety", title: "Safety", symbol: "lock.shield", keys: [
+        ConfigSection(id: "safety", title: String(localized: "Safety"), symbol: "lock.shield", keys: [
             "approvals.mode", "approvals.timeout", "approvals.mcp_reload_confirm", "command_allowlist",
             "security.redact_secrets", "security.allow_private_urls", "checkpoints.enabled",
         ], pages: [
-            ConfigPage(section: "safety", id: "approvals", title: "Approvals", symbol: "checkmark.shield",
+            ConfigPage(section: "safety", id: "approvals", title: String(localized: "Approvals"), symbol: "checkmark.shield",
                        fields: ["command_allowlist"], prefixes: ["approvals."]),
-            ConfigPage(section: "safety", id: "privacy", title: "Privacy & Network", symbol: "lock", prefixes: ["security."]),
-            ConfigPage(section: "safety", id: "checkpoints", title: "Checkpoints", symbol: "archivebox", prefixes: ["checkpoints."]),
+            ConfigPage(section: "safety", id: "privacy", title: String(localized: "Privacy & Network"), symbol: "lock", prefixes: ["security."]),
+            ConfigPage(section: "safety", id: "checkpoints", title: String(localized: "Checkpoints"), symbol: "archivebox", prefixes: ["checkpoints."]),
         ]),
-        ConfigSection(id: "browser", title: "Browser", symbol: "globe", keys: [
+        ConfigSection(id: "browser", title: String(localized: "Browser"), symbol: "globe", keys: [
             "browser.use_real_profile", "browser.allow_private_urls", "browser.auto_local_for_private_urls",
         ], pages: [
-            ConfigPage(section: "browser", id: "profile", title: "Browser Profile", symbol: "globe", fields: ["browser.use_real_profile"]),
-            ConfigPage(section: "browser", id: "network", title: "Local & Private URLs", symbol: "network",
+            ConfigPage(section: "browser", id: "profile", title: String(localized: "Browser Profile"), symbol: "globe", fields: ["browser.use_real_profile"]),
+            ConfigPage(section: "browser", id: "network", title: String(localized: "Local & Private URLs"), symbol: "network",
                        fields: ["browser.allow_private_urls", "browser.auto_local_for_private_urls"]),
         ]),
-        ConfigSection(id: "memory", title: "Memory", symbol: "brain", keys: [
+        ConfigSection(id: "memory", title: String(localized: "Memory"), symbol: "brain", keys: [
             "memory.memory_enabled", "memory.user_profile_enabled", "memory.memory_char_limit", "memory.user_char_limit",
             "memory.provider", "context.engine", "compression.enabled", "compression.threshold",
             "compression.codex_gpt55_autoraise", "compression.target_ratio", "compression.protect_last_n",
             "auxiliary.compression.timeout",
         ], pages: [
-            ConfigPage(section: "memory", id: "persistent", title: "Persistent Memory", symbol: "brain", prefixes: ["memory."]),
-            ConfigPage(section: "memory", id: "context", title: "Context & Compression", symbol: "doc.text",
+            ConfigPage(section: "memory", id: "persistent", title: String(localized: "Persistent Memory"), symbol: "brain", prefixes: ["memory."]),
+            ConfigPage(section: "memory", id: "context", title: String(localized: "Context & Compression"), symbol: "doc.text",
                        prefixes: ["context.", "compression.", "auxiliary.compression."]),
         ]),
         VoiceSettingsCatalog.section,   // [talk] Voice, between Memory and Advanced as on the web (docs/spec/3x-talk.md §9.1)
-        ConfigSection(id: "advanced", title: "Advanced", symbol: "gearshape.2", keys: [   // UX #116: the wrench stays on Tool Calls
+        ConfigSection(id: "advanced", title: String(localized: "Advanced"), symbol: "gearshape.2", keys: [   // UX #116: the wrench stays on Tool Calls
             "toolsets", "terminal.backend", "terminal.timeout", "terminal.docker_image", "terminal.singularity_image",
             "terminal.modal_image", "terminal.daytona_image", "tool_output.max_bytes", "tool_output.max_lines",
             "tool_output.max_line_length", "checkpoints.max_snapshots", "agent.max_turns", "agent.api_max_retries",
@@ -253,12 +253,12 @@ nonisolated enum ConfigCatalog {
             "delegation.max_iterations", "delegation.max_concurrent_children", "delegation.child_timeout_seconds",
             "delegation.reasoning_effort",
         ], pages: [
-            ConfigPage(section: "advanced", id: "runtime", title: "Agent Limits", symbol: "timer",
+            ConfigPage(section: "advanced", id: "runtime", title: String(localized: "Agent Limits"), symbol: "timer",
                        fields: ["agent.max_turns", "agent.api_max_retries", "agent.service_tier"]),
-            ConfigPage(section: "advanced", id: "tools", title: "Tool Access", symbol: "wrench", fields: ["toolsets", "agent.tool_use_enforcement"]),
-            ConfigPage(section: "advanced", id: "terminal", title: "Terminal Backend", symbol: "terminal", prefixes: ["terminal."]),
-            ConfigPage(section: "advanced", id: "output", title: "Output Limits", symbol: "doc.plaintext", prefixes: ["tool_output.", "checkpoints."]),
-            ConfigPage(section: "advanced", id: "delegation", title: "Subagents", symbol: "person.crop.rectangle.stack", prefixes: ["delegation."]),
+            ConfigPage(section: "advanced", id: "tools", title: String(localized: "Tool Access"), symbol: "wrench", fields: ["toolsets", "agent.tool_use_enforcement"]),
+            ConfigPage(section: "advanced", id: "terminal", title: String(localized: "Terminal Backend"), symbol: "terminal", prefixes: ["terminal."]),
+            ConfigPage(section: "advanced", id: "output", title: String(localized: "Output Limits"), symbol: "doc.plaintext", prefixes: ["tool_output.", "checkpoints."]),
+            ConfigPage(section: "advanced", id: "delegation", title: String(localized: "Subagents"), symbol: "person.crop.rectangle.stack", prefixes: ["delegation."]),
         ]),
     ]
 
@@ -431,19 +431,19 @@ nonisolated enum ConfigRenderer {
     static func timeZoneLabel(_ id: String) -> String {
         let parts = id.split(separator: "/").map { $0.replacingOccurrences(of: "_", with: " ") }
         guard let city = parts.last, parts.count > 1 else { return id.replacingOccurrences(of: "_", with: " ") }
-        return parts[0] == "Etc" ? city : "\(city) (\(parts[0]))"   // round 2 (both): "New York (America)", not a comma list
+        return parts[0] == "Etc" ? city : String(localized: "\(city) (\(parts[0]))")   // round 2 (both): "New York (America)", not a comma list
     }
 
     /// How a choice reads in its picker.
     static func optionLabel(key: String, _ option: String) -> String {
         if option.isEmpty {
             switch key {
-            case "display.personality": return "None"
-            case "memory.provider": return "Built-in Only"
+            case "display.personality": return String(localized: "None")
+            case "memory.provider": return String(localized: "Built-in Only")
             // Stress test 2026-10-28 #101 (both): named as the Model page names it (Settings › Model › Main Model).
-            case "delegation.reasoning_effort": return "Same as Main Model"
-            case "timezone": return "System Default"
-            default: return VoiceSettingsCatalog.emptyLabels[key] ?? "None"   // [talk]
+            case "delegation.reasoning_effort": return String(localized: "Same as Main Model")
+            case "timezone": return String(localized: "System Default")
+            default: return VoiceSettingsCatalog.emptyLabels[key] ?? String(localized: "None")   // [talk]
             }
         }
         if let label = ConfigCopy.optionLabels[key]?[option] { return label }
@@ -490,11 +490,11 @@ nonisolated enum ConfigRenderer {
             // Mac polish #132: lower case, with what the list holds ("3 toolsets"), not "3 Items".
             let count = field.value?.array?.count ?? 0
             let noun = ConfigCopy.listNouns[field.key] ?? ("item", "items")
-            return count == 0 ? "None" : "\(count) \(count == 1 ? noun.one : noun.many)"
+            return count == 0 ? String(localized: "None") : "\(count) \(count == 1 ? noun.one : noun.many)"
         default:
             let text = ConfigText.text(field.value)
             // [talk] An empty language is detected ("Automatic"); Max Dictation Length reads "120 s".
-            if text.isEmpty { return VoiceSettingsCatalog.emptyLabels[field.key] ?? "Not Set" }
+            if text.isEmpty { return VoiceSettingsCatalog.emptyLabels[field.key] ?? String(localized: "Not Set") }
             // Mac UX stress test #59: a 0 that means "use what the model says" reads "Automatic", not "0".
             if ConfigCopy.zeroMeansAutomatic.contains(field.key), field.value?.double == 0 { return "Automatic" }
             if let unit = VoiceSettingsCatalog.units[field.key] { return "\(text) \(unit)" }

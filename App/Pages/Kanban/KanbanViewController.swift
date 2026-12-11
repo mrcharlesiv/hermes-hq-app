@@ -65,7 +65,7 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
         self.services = services
         self.makeChat = makeChat
         super.init(nibName: nil, bundle: nil)
-        if DeviceWord.isMac { title = "Kanban" } else { PageChrome.applyListHeader(to: self, title: "Kanban") }
+        if DeviceWord.isMac { title = String(localized: "Kanban") } else { PageChrome.applyListHeader(to: self, title: String(localized: "Kanban")) }
     }
 
     /// [mac] Stress test 2026-10-28 #23, #56: pushed from More, Kanban is a More page: the small Title Case title the
@@ -92,7 +92,7 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
         if board {
             installBoardBar()   // [mac-tools]
         } else if DeviceWord.isMac && !pushedOnMac {
-            PageChrome.applyListHeader(to: self, title: "Kanban")   // [mac] #23
+            PageChrome.applyListHeader(to: self, title: String(localized: "Kanban"))   // [mac] #23
         }
         if pushedOnMac && !board { navigationItem.largeTitleDisplayMode = .never }
         // The app's page colour, as Bots, Sessions, Jobs and the chat (verify round 1: Kanban alone was grouped grey).
@@ -119,9 +119,9 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
         let capsule = PageBarCapsule.search(on: self, page: "kanban", placeholder: "Search Tasks", updater: self)   // [morepages] §5
         searchCapsule = capsule
         let about = UIBarButtonItem(image: UIImage(systemName: "info.circle"), primaryAction: UIAction { [weak self] _ in self?.showAbout() })
-        about.accessibilityLabel = "How Kanban Works"
+        about.accessibilityLabel = String(localized: "How Kanban Works")
         let add = UIBarButtonItem(image: UIImage(systemName: "plus"), primaryAction: UIAction { [weak self] _ in self?.newTask() })
-        add.accessibilityLabel = "New Task"
+        add.accessibilityLabel = String(localized: "New Task")
         add.accessibilityIdentifier = "kanban.new"
         addItem = add
         // Trailing edge inward: New Task · Search · How Kanban Works.
@@ -475,14 +475,14 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
 
     /// The bar: "Kanban" leading it, as every place's title does, and the board's pop-up button beside it.
     private func installBoardBar() {
-        title = "Kanban"
+        title = String(localized: "Kanban")
         navigationItem.largeTitleDisplayMode = .never
         ListBarAppearance.apply(to: navigationItem)
         let label = UILabel()
         label.font = MacType.pageTitle
         label.textColor = HQPalette.label
         label.adjustsFontForContentSizeCategory = true
-        label.text = "Kanban"
+        label.text = String(localized: "Kanban")
         label.accessibilityTraits = .header
         label.setContentHuggingPriority(.required, for: .horizontal)
         barBoardTitle = label
@@ -702,7 +702,7 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
             // [kanban-boards] Owner 2026-11-22 ("There are some on there that I’d like to delete or rename and I can’t"):
             // the open board's Rename and Delete under the list, and Manage Boards for any other.
             let picks = UIMenu(options: [.displayInline, .singleSelection], children: items)
-            button.menu = UIMenu(title: "Boards", children: [picks, boardActionsMenu(includeManage: true)])
+            button.menu = UIMenu(title: String(localized: "Boards"), children: [picks, boardActionsMenu(includeManage: true)])
         }
     }
 
@@ -713,12 +713,12 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
             UIAction(title: "Rename Board…", image: UIImage(systemName: "pencil")) { [weak self] _ in self?.renameBoard(slug) },
         ]
         if KanbanModel.canDelete(slug) {
-            actions.append(UIAction(title: "Delete Board…", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+            actions.append(UIAction(title: String(localized: "Delete Board…"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
                 self?.deleteBoard(slug)
             })
         }
         if includeManage {
-            let manage = UIAction(title: "Manage Boards…", image: UIImage(systemName: "list.bullet")) { [weak self] _ in self?.showBoardList() }
+            let manage = UIAction(title: String(localized: "Manage Boards…"), image: UIImage(systemName: "list.bullet")) { [weak self] _ in self?.showBoardList() }
             manage.accessibilityIdentifier = "kanban.board.manage"
             actions.append(manage)
         }
@@ -1022,7 +1022,7 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
         // The shared sheet frame (verify round 1: this one had its ✕ trailing, a grabber and no opaque page).
         let about = UIHostingController(rootView: HQScaledRoot(KanbanAboutView()))
         // Large only: at medium height the statuses were cut off after Todo and the gestures line was out of sight.
-        present(ChatSheet.wrap(about, title: "How Kanban Works", detents: [.large()]), animated: true)
+        present(ChatSheet.wrap(about, title: String(localized: "How Kanban Works"), detents: [.large()]), animated: true)
     }
 
     // MARK: Hold menu and swipes
@@ -1048,7 +1048,7 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
             })
         }
         let targets = (store.board?.columns.map(\.name) ?? []).filter { $0 != task.status && $0 != "archived" && !KanbanModel.isLocked($0) }
-        children.append(UIMenu(title: "Move To", image: UIImage(systemName: "tray"), children: targets.map { name in
+        children.append(UIMenu(title: String(localized: "Move To"), image: UIImage(systemName: "tray"), children: targets.map { name in
             UIAction(title: KanbanModel.label(name)) { [weak self] _ in Task { await self?.store.move(task, to: name) } }
         }))
         let people = store.profiles.map(\.name)
@@ -1063,14 +1063,14 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
                 Task { await self?.store.assign(task, to: name) }
             }
         }
-        children.append(UIMenu(title: "Assign To", image: UIImage(systemName: "person.crop.circle"),
+        children.append(UIMenu(title: String(localized: "Assign To"), image: UIImage(systemName: "person.crop.circle"),
                                children: picks + [UIMenu(options: .displayInline, children: [nobody])]))
         var manage: [UIMenuElement] = []
         if task.status == "done" {
-            manage.append(UIAction(title: "Archive", image: UIImage(systemName: "archivebox")) { [weak self] _ in self?.archive(task) })
+            manage.append(UIAction(title: String(localized: "Archive"), image: UIImage(systemName: "archivebox")) { [weak self] _ in self?.archive(task) })
         }
         // [mac-audit] Owner 2026-11-02 (#26): "…", since Delete asks first.
-        manage.append(UIAction(title: "Delete Task…", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+        manage.append(UIAction(title: String(localized: "Delete Task…"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
             self?.confirmDelete(task, source: source)
         })
         children.append(UIMenu(options: .displayInline, children: manage))
@@ -1096,11 +1096,11 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
 
     private func confirmDelete(_ task: KanbanTask, source: UIView?) {
         if store.readOnlyGateway { KanbanFeedback.readOnly(from: self); return }
-        let sheet = UIAlertController(title: "Delete This Task?",
+        let sheet = UIAlertController(title: String(localized: "Delete This Task?"),
                                       message: "“\(task.title)” is deleted for every bot and device. This can’t be undone.",
                                       preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "Delete Task", style: .destructive) { [weak self] _ in self?.delete(task) })
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Delete Task"), style: .destructive) { [weak self] _ in self?.delete(task) })
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         if let popover = sheet.popoverPresentationController {
             popover.sourceView = source ?? view
             popover.sourceRect = source?.bounds ?? CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
@@ -1134,14 +1134,14 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
     private func trailingSwipe(_ path: IndexPath) -> UISwipeActionsConfiguration? {
         guard let task = task(at: path) else { return nil }
         let cell = collectionView.cellForItem(at: path)
-        let delete = UIContextualAction(style: .destructive, title: "Delete") { [weak self] _, _, done in
+        let delete = UIContextualAction(style: .destructive, title: String(localized: "Delete")) { [weak self] _, _, done in
             self?.confirmDelete(task, source: cell)
             done(false)
         }
         delete.image = UIImage(systemName: "trash.fill")
         var actions = [delete]
         if task.status == "done" {
-            let archive = UIContextualAction(style: .normal, title: "Archive") { [weak self] _, _, done in
+            let archive = UIContextualAction(style: .normal, title: String(localized: "Archive")) { [weak self] _, _, done in
                 self?.archive(task)
                 done(true)
             }
@@ -1149,7 +1149,7 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
             archive.image = UIImage(systemName: "archivebox.fill")
             actions.append(archive)
         }
-        let more = UIContextualAction(style: .normal, title: "More") { [weak self] _, _, done in
+        let more = UIContextualAction(style: .normal, title: String(localized: "More")) { [weak self] _, _, done in
             done(true)
             RowMoreMenu.afterSwipe { [weak self] in
                 guard let self else { return }
@@ -1171,11 +1171,11 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
         if let quick = KanbanModel.quickMove(task.status), !KanbanModel.isLocked(quick.to) {
             sheet.addAction(UIAlertAction(title: quick.label, style: .default) { [weak self] _ in Task { await self?.store.move(task, to: quick.to) } })
         }
-        sheet.addAction(UIAlertAction(title: "Move To…", style: .default) { [weak self] _ in self?.presentMoveSheet(task, source: source) })
-        sheet.addAction(UIAlertAction(title: "Assign To…", style: .default) { [weak self] _ in self?.presentAssignSheet(task, source: source) })
-        if task.status == "done" { sheet.addAction(UIAlertAction(title: "Archive", style: .default) { [weak self] _ in self?.archive(task) }) }
-        sheet.addAction(UIAlertAction(title: "Delete…", style: .destructive) { [weak self] _ in self?.confirmDelete(task, source: source) })
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Move To…"), style: .default) { [weak self] _ in self?.presentMoveSheet(task, source: source) })
+        sheet.addAction(UIAlertAction(title: String(localized: "Assign To…"), style: .default) { [weak self] _ in self?.presentAssignSheet(task, source: source) })
+        if task.status == "done" { sheet.addAction(UIAlertAction(title: String(localized: "Archive"), style: .default) { [weak self] _ in self?.archive(task) }) }
+        sheet.addAction(UIAlertAction(title: String(localized: "Delete…"), style: .destructive) { [weak self] _ in self?.confirmDelete(task, source: source) })
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         if let popover = sheet.popoverPresentationController {
             popover.sourceView = source ?? view
             popover.sourceRect = source?.bounds ?? CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
@@ -1185,11 +1185,11 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
     }
 
     private func presentMoveSheet(_ task: KanbanTask, source: UIView?) {
-        let sheet = UIAlertController(title: "Move To", message: nil, preferredStyle: .actionSheet)
+        let sheet = UIAlertController(title: String(localized: "Move To"), message: nil, preferredStyle: .actionSheet)
         for name in (store.board?.columns.map(\.name) ?? []) where name != task.status && name != "archived" && !KanbanModel.isLocked(name) {
             sheet.addAction(UIAlertAction(title: KanbanModel.label(name), style: .default) { [weak self] _ in Task { await self?.store.move(task, to: name) } })
         }
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         if let popover = sheet.popoverPresentationController {
             popover.sourceView = source ?? view
             popover.sourceRect = source?.bounds ?? CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
@@ -1199,7 +1199,7 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
     }
 
     private func presentAssignSheet(_ task: KanbanTask, source: UIView?) {
-        let sheet = UIAlertController(title: "Assign To", message: nil, preferredStyle: .actionSheet)
+        let sheet = UIAlertController(title: String(localized: "Assign To"), message: nil, preferredStyle: .actionSheet)
         for profile in store.profiles {
             let name = PagesNames.botName(profile.name, bots: services?.bots ?? [])
             // The current bot is named and greyed out (a typed "✓" read as "check mark" and looked unfinished).
@@ -1217,7 +1217,7 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
         }
         unassign.isEnabled = !none
         sheet.addAction(unassign)
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         if let popover = sheet.popoverPresentationController {
             popover.sourceView = source ?? view
             popover.sourceRect = source?.bounds ?? CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
@@ -1245,7 +1245,7 @@ final class KanbanBoardListController: UITableViewController, UISearchResultsUpd
         self.pick = pick
         shown = boards
         super.init(style: .insetGrouped)
-        title = "Boards"
+        title = String(localized: "Boards")
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -1295,7 +1295,7 @@ final class KanbanBoardListController: UITableViewController, UISearchResultsUpd
         var actions: [UIContextualAction] = []
         if KanbanModel.canDelete(slug) {
             // The alert confirms first, so the row stays until the delete lands (as a task's Delete).
-            let delete = UIContextualAction(style: .destructive, title: "Delete") { [weak self] _, _, done in
+            let delete = UIContextualAction(style: .destructive, title: String(localized: "Delete")) { [weak self] _, _, done in
                 self?.onDelete?(slug); done(false)
             }
             delete.image = UIImage(systemName: "trash.fill")
@@ -1317,7 +1317,7 @@ final class KanbanBoardListController: UITableViewController, UISearchResultsUpd
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
             var items: [UIMenuElement] = [UIAction(title: "Rename…", image: UIImage(systemName: "pencil")) { _ in self?.onRename?(slug) }]
             if KanbanModel.canDelete(slug) {
-                items.append(UIAction(title: "Delete…", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in self?.onDelete?(slug) })
+                items.append(UIAction(title: String(localized: "Delete…"), image: UIImage(systemName: "trash"), attributes: .destructive) { _ in self?.onDelete?(slug) })
             }
             return UIMenu(children: items)
         }

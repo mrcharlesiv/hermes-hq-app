@@ -262,7 +262,7 @@ enum ChatStepSheet {
             add(call.state == .failed ? "Error" : "Output", call.summary)
         }
         if let d = call.durationSeconds { blocks.append(.init(label: "Duration", text: String(format: "%.1f s", d), mono: false)) }
-        if blocks.isEmpty { blocks.append(.init(label: "Details", text: "No details for this step.", mono: false)) }
+        if blocks.isEmpty { blocks.append(.init(label: String(localized: "Details"), text: "No details for this step.", mono: false)) }
         return blocks
     }
 }
@@ -276,7 +276,7 @@ enum ChatErrorDetailsSheet {
     /// is as tall as that, not half the screen with its lower half empty.
     static func make(details: String, retry: (() -> Void)? = nil) -> UIViewController {
         var copy: UIAction!
-        copy = UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { action in
+        copy = UIAction(title: String(localized: "Copy"), image: UIImage(systemName: "doc.on.doc")) { action in
             UIPasteboard.general.string = details
             Haptics.play(.success)
             HQToast.copied(over: action.sender as? UIView)   // [toast] the one "Copied"
@@ -285,7 +285,7 @@ enum ChatErrorDetailsSheet {
         var actions: [UIAction] = [copy]
         var navigation: UINavigationController?
         if let retry {
-            actions.insert(UIAction(title: "Try Again", image: UIImage(systemName: "arrow.clockwise")) { _ in
+            actions.insert(UIAction(title: String(localized: "Try Again"), image: UIImage(systemName: "arrow.clockwise")) { _ in
                 navigation?.dismiss(animated: true) { retry() }
             }, at: 0)
         }
@@ -663,7 +663,7 @@ private final class ChatInfoList: UITableViewController {
     override func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
         guard indexPath.section == commandSection, indexPath.row < commands.count else { return nil }
         let command = commands[indexPath.row]
-        let stop = UIContextualAction(style: .destructive, title: "Stop") { [weak self] _, _, done in
+        let stop = UIContextualAction(style: .destructive, title: String(localized: "Stop")) { [weak self] _, _, done in
             self?.stop(command)
             done(true)
         }
@@ -727,12 +727,12 @@ private final class ChatInfoList: UITableViewController {
         if let note = row.note, let cell = cell as? ChatInfoNoteCell {
             // MENUS (spec 1x §4.3): the value with its note smaller under it; both wrap, and at the accessibility
             // sizes they stack under the label like the other rows (verification: AX3 clipped a fixed-size accessory).
-            cell.configure(label: row.label, value: row.value, note: note, mono: row.mono, bar: row.bar)
+            cell.configure(label: row.localizedLabel, value: row.value, note: note, mono: row.mono, bar: row.bar)
             cell.accessibilityIdentifier = row.identifier
             return
         }
         var content = UIListContentConfiguration.valueCell().hqScaled()
-        content.text = row.label
+        content.text = row.localizedLabel
         content.secondaryText = row.value
         content.prefersSideBySideTextAndSecondaryText = !row.mono
         // The note rows' fonts and colours (ChatInfoNoteCell), so Desktop Look draws every row the same size: the
@@ -743,7 +743,7 @@ private final class ChatInfoList: UITableViewController {
         content.secondaryTextProperties.color = ChatPalette.label2
         if row.mono {
             content = UIListContentConfiguration.subtitleCell().hqScaled()
-            content.text = row.label
+            content.text = row.localizedLabel
             content.textProperties.font = HQFont.preferred(.body)
             content.textProperties.color = ChatPalette.label
             content.secondaryText = row.value
@@ -756,7 +756,7 @@ private final class ChatInfoList: UITableViewController {
         }
         cell.contentConfiguration = content
         cell.selectionStyle = row.copiesValue ? .default : .none
-        cell.accessibilityHint = row.copiesValue ? "Copies it" : nil
+        cell.accessibilityHint = row.copiesValue ? String(localized: "Copies it") : nil
         cell.accessibilityIdentifier = row.identifier
     }
 
@@ -828,7 +828,7 @@ private final class ChatInfoList: UITableViewController {
         // Copy: the row as Copy Session Info writes it (raw ids), else `Label: value (note)`.
         let text = rows[indexPath.row].copyText
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
-            UIMenu(children: [UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { _ in
+            UIMenu(children: [UIAction(title: String(localized: "Copy"), image: UIImage(systemName: "doc.on.doc")) { _ in
                 UIPasteboard.general.string = text
                 Haptics.play(.success)   // as a tap on the row and Copy Chat Info
 #if DEBUG
@@ -1068,7 +1068,7 @@ private final class ChatInfoFormCell: UITableViewCell {
             contentView.preservesSuperviewLayoutMargins = false
             contentView.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: InspectorLook.margin, bottom: 0, trailing: InspectorLook.margin)
         }
-        label.text = row.label
+        label.text = row.localizedLabel
         value.text = row.value
         value.font = row.mono ? UIFontMetrics(forTextStyle: .body).scaledFont(for: HQFont.mono(ofSize: 13, weight: .regular))
             : HQFont.preferred(.body)
@@ -1093,7 +1093,7 @@ private final class ChatInfoFormCell: UITableViewCell {
         note.isHidden = row.note == nil
         bar.isHidden = row.bar == nil
         bar.share = row.bar ?? 0
-        accessibilityLabel = row.label
+        accessibilityLabel = row.localizedLabel
         accessibilityValue = row.note.map { "\(row.value), \($0)" } ?? row.value
         accessibilityIdentifier = row.identifier
     }

@@ -815,7 +815,7 @@ nonisolated struct TodoRowLine: Hashable, Sendable {
 nonisolated enum TodoWords {
     static func whoWords(_ task: TodoTask, botName: (String?) -> String) -> String {
         switch task.whoKind {
-        case .me: return "You"
+        case .me: return String(localized: "You")
         case .bot: return botName(task.helper)
         case .together: return "You & \(botName(task.helper))"
         }
@@ -823,11 +823,11 @@ nonisolated enum TodoWords {
 
     static func statusLabel(_ status: String) -> String {
         switch status {
-        case "working": return "Working"
-        case "ready": return "Ready for You"
-        case "needs_you": return "Needs You"
-        case "done": return "Done"
-        default: return "To Do"
+        case "working": return String(localized: "Working")
+        case "ready": return String(localized: "Ready for You")
+        case "needs_you": return String(localized: "Needs You")
+        case "done": return String(localized: "Done")
+        default: return String(localized: "To Do")
         }
     }
 
@@ -842,11 +842,11 @@ nonisolated enum TodoWords {
 
     static func repeatLabel(_ rule: String?) -> String {
         switch rule {
-        case "daily": return "Every Day"
-        case "weekdays": return "Every Weekday"
-        case "weekly": return "Every Week"
-        case "monthly": return "Every Month"
-        case "yearly": return "Every Year"
+        case "daily": return String(localized: "Every Day")
+        case "weekdays": return String(localized: "Every Weekday")
+        case "weekly": return String(localized: "Every Week")
+        case "monthly": return String(localized: "Every Month")
+        case "yearly": return String(localized: "Every Year")
         case let custom? where custom.hasPrefix("every:") || custom.hasPrefix("after:"):
             let parts = custom.split(separator: ":").map(String.init)
             guard parts.count == 3, let count = Int(parts[1]), count > 0 else { return custom }
@@ -862,7 +862,7 @@ nonisolated enum TodoWords {
                 return "\(count) \(unitBase) After Completion"
             }
             return count == 1 ? "Every \(unitBase)" : "Every \(count) \(unitBase)"
-        default: return "Never"
+        default: return String(localized: "Never")
         }
     }
 
@@ -889,15 +889,15 @@ nonisolated enum TodoWords {
 
     /// "Today", "Tomorrow", "Yesterday" or "Nov 12".
     static func day(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
-        if calendar.isDate(date, inSameDayAs: now) { return "Today" }
-        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) { return "Tomorrow" }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return "Yesterday" }
+        if calendar.isDate(date, inSameDayAs: now) { return String(localized: "Today") }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) { return String(localized: "Tomorrow") }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return String(localized: "Yesterday") }
         return monthDay(date, now: now, calendar: calendar)
     }
 
     /// The due in a tile or a sheet: "Today", "Today, 5:00 PM", "Nov 12", "None".
     static func dueTile(_ task: TodoTask, now: Date, calendar: Calendar = .current) -> String {
-        guard let due = TodoDates.due(task.due, calendar: calendar) else { return "None" }
+        guard let due = TodoDates.due(task.due, calendar: calendar) else { return String(localized: "None") }
         let day = day(due.date, now: now, calendar: calendar)
         return due.hasTime ? "\(day), \(clock(due.date, calendar: calendar))" : day
     }
@@ -913,7 +913,7 @@ nonisolated enum TodoWords {
             let day = section == .upcoming ? Self.day(due.date, now: now, calendar: calendar) : monthDay(due.date, now: now, calendar: calendar)
             return time.map { "\(day), \($0)" } ?? day
         default:
-            if calendar.isDate(due.date, inSameDayAs: now) { return time.map { "Due \($0)" } ?? "Due today" }
+            if calendar.isDate(due.date, inSameDayAs: now) { return time.map { "Due \($0)" } ?? String(localized: "Due today") }
             let day = Self.day(due.date, now: now, calendar: calendar)
             return "Due \(day)" + (time.map { ", \($0)" } ?? "")
         }
@@ -928,16 +928,16 @@ nonisolated enum TodoWords {
         switch task.status {
         case "done":
             let when = TodoDates.moment(task.doneAt).map { day($0, now: now, calendar: calendar) }
-            return TodoRowLine(lead: nil, tone: .plain, rest: [when.map { "Done \($0 == "Today" || $0 == "Yesterday" ? $0.lowercased() : $0)" } ?? "Done"])
+            return TodoRowLine(lead: nil, tone: .plain, rest: [when.map { "Done \($0 == "Today" || $0 == "Yesterday" ? $0.lowercased() : $0)" } ?? String(localized: "Done")])
         case "ready":
             // A note that says what is ready ("Draft ready") is the lead itself; otherwise "Ready", then the note, or
             // when there is none, the due.
             if !note.isEmpty, note.lowercased().contains("ready"), note.count <= 28 {
                 return TodoRowLine(lead: note, tone: .ready, rest: [due].compactMap { $0 })
             }
-            return TodoRowLine(lead: "Ready", tone: .ready, rest: [note.isEmpty ? due : note].compactMap { $0 })
+            return TodoRowLine(lead: String(localized: "Ready"), tone: .ready, rest: [note.isEmpty ? due : note].compactMap { $0 })
         case "needs_you":
-            return TodoRowLine(lead: "Needs you", tone: .needsYou, rest: [note.isEmpty ? due : note].compactMap { $0 })
+            return TodoRowLine(lead: String(localized: "Needs you"), tone: .needsYou, rest: [note.isEmpty ? due : note].compactMap { $0 })
         case "working":
             if task.whoKind == .together {
                 return TodoRowLine(lead: "\(name) is on it", tone: .working, rest: [stepsProgress(task) ?? (note.isEmpty ? nil : note)].compactMap { $0 })
@@ -957,7 +957,7 @@ nonisolated enum TodoWords {
             case .bot: if rest.isEmpty { rest.append(task.prep ? "\(name) gets it ready" : "For \(name)") }
             case .me: if task.repeatRule != nil { rest.append(repeatLabel(task.repeatRule)) }
             }
-            if section == .overdue { return TodoRowLine(lead: "Overdue", tone: .overdue, rest: rest) }
+            if section == .overdue { return TodoRowLine(lead: String(localized: "Overdue"), tone: .overdue, rest: rest) }
             return TodoRowLine(lead: nil, tone: .plain, rest: rest)
         }
     }
@@ -967,7 +967,7 @@ nonisolated enum TodoWords {
         let source: String
         switch task.source?.kind {
         case "chat": source = "Added from your chat with \(botName(task.source?.profile ?? task.createdBy ?? task.helper))"
-        case "reminders": source = "Imported from Reminders"
+        case "reminders": source = String(localized: "Imported from Reminders")
         default:
             if let by = task.createdBy, by != "you", !by.isEmpty { source = "Added by \(botName(by))" } else { source = "Added by you" }
         }
@@ -1001,7 +1001,7 @@ nonisolated enum TodoWords {
         case "working": return "\(botName(task.helper)) is on it"
         case "ready": return "Ready for you"
         case "needs_you": return "\(botName(task.helper)) needs you"
-        case "done": return "Done"
+        case "done": return String(localized: "Done")
         default: return "To do"
         }
     }
@@ -1432,8 +1432,8 @@ nonisolated enum TodoReadable {
         case "open": return "Back to To Do"
         case "working": return "Started"
         case "ready": return "Got it ready"
-        case "needs_you": return "Needs you"
-        case "done": return "Done"
+        case "needs_you": return String(localized: "Needs you")
+        case "done": return String(localized: "Done")
         default: return text
         }
     }

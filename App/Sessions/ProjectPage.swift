@@ -565,7 +565,7 @@ extension SessionsViewController {
     func presentProjectRepository(_ key: String) {
         guard let store else { return }
         let page = ProjectRepositoryPage(project: key, store: store)
-        present(ChatSheet.wrap(UIHostingController(rootView: page), title: "Repository", detents: [.large()]), animated: true)
+        present(ChatSheet.wrap(UIHostingController(rootView: page), title: String(localized: "Repository"), detents: [.large()]), animated: true)
     }
 
     /// Presents a project sheet safely even when invoked from a dismissing SwiftUI popover (e.g. a project pill's hold menu).
@@ -598,7 +598,7 @@ extension SessionsViewController {
         let page = StoreProjectLookPickerView(project: key, projectName: name, store: store) { [weak self] in
             self?.reload(animated: false)
         }
-        presentProjectSheet(ChatSheet.wrap(UIHostingController(rootView: page), title: "Icon & Color", detents: [.large()]))
+        presentProjectSheet(ChatSheet.wrap(UIHostingController(rootView: page), title: String(localized: "Icon & Color"), detents: [.large()]))
     }
 
     /// [project-settings] ⋯ › Project Settings…: the project's settings as a sheet titled with its name. The page
@@ -616,14 +616,14 @@ extension SessionsViewController {
                 refresh.tick += 1
                 self?.reload(animated: false)
             })
-            picker.title = "Icon & Color"
+            picker.title = String(localized: "Icon & Color")
             picker.navigationItem.largeTitleDisplayMode = .never
             sheet?.pushViewController(picker, animated: true)
         }
         let openRepository: (() -> Void)? = store.prManageAvailable ? { [weak store] in
             guard let store else { return }
             let repo = UIHostingController(rootView: ProjectRepositoryPage(project: key, store: store))
-            repo.title = "Repository"
+            repo.title = String(localized: "Repository")
             repo.navigationItem.largeTitleDisplayMode = .never
             sheet?.pushViewController(repo, animated: true)
         } : nil
@@ -631,7 +631,7 @@ extension SessionsViewController {
             self?.reload(animated: false)
         }, onLook: openLook, onRepository: openRepository, onIconGuide: { [weak store] in
             let guide = UIHostingController(rootView: ProjectIconGuide(coding: store?.isCodingProject(key) ?? false))
-            guide.title = "Icon Guide"
+            guide.title = String(localized: "Icon Guide")
             guide.navigationItem.largeTitleDisplayMode = .never
             sheet?.pushViewController(guide, animated: true)
         }, refresh: refresh)

@@ -73,6 +73,12 @@ nonisolated enum JobWords {
 
     static func weekdayIndex(_ date: Date, calendar: Calendar) -> Int { calendar.component(.weekday, from: date) - 1 }
 
+    static func displayWeekday(_ index: Int, short: Bool = false, calendar: Calendar = .current) -> String {
+        let formatter = ListTime.formatter("EEE", calendar: calendar)
+        let names: [String]? = short ? formatter.shortWeekdaySymbols : formatter.weekdaySymbols
+        return names?[index] ?? (short ? shortDays[index] : days[index])
+    }
+
     /// "Wed, Sep 30" (+ ", 2025" when `year`).
     static func dayDate(_ date: Date, calendar: Calendar, year: Bool = false) -> String {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
@@ -104,14 +110,16 @@ nonisolated enum JobWords {
 
     private static func dayField(_ field: String) -> String? {
         if field == "*" { return "" }
-        if field == "1-5" { return "weekdays" }
-        if RX.c(#"^(0,6|6,0|6,7|7,6|6-7)$"#).test(field) { return "weekends" }
+        if field == "1-5" { return String(localized: "weekdays") }
+        if RX.c(#"^(0,6|6,0|6,7|7,6|6-7)$"#).test(field) { return String(localized: "weekends") }
         if let range = RX.c(#"^(\d)-(\d)$"#).exec(field), let a = Int(range[1] ?? ""), let b = Int(range[2] ?? "") {
             return "\(shortDays[a % 7])–\(shortDays[b % 7])"
         }
         let values = field.split(separator: ",", omittingEmptySubsequences: false).map { int(String($0)) }
         if values.contains(where: { $0 == nil || $0! > 7 }) { return nil }
-        return values.count == 1 ? "every \(days[values[0]! % 7])" : list(values.map { shortDays[$0! % 7] })
+        return values.count == 1
+            ? String(localized: "every \(displayWeekday(values[0]! % 7))")
+            : list(values.map { displayWeekday($0! % 7, short: true) })
     }
 
     /// "15 8 * * 1-5" → "Weekdays at 8:15 AM". nil for expressions it cannot say plainly.
@@ -123,18 +131,21 @@ nonisolated enum JobWords {
         guard let on = dayField(dayOfWeek) else { return nil }
         let dom: Int? = dayOfMonth == "*" ? nil : int(dayOfMonth)
         if dayOfMonth != "*" && (dom == nil || !on.isEmpty) { return nil }
-        let when = dom != nil ? "monthly on day \(dom!)" : (on.isEmpty ? "every day" : on)
+        let when = dom.map { day in String(localized: "monthly on day \(day)") }
+            ?? (on.isEmpty ? String(localized: "every day") : on)
         let m = int(minute)
         let everyMinutes = RX.c(#"^\*/(\d+)$"#).exec(minute)
         let everyHours = RX.c(#"^\*/(\d+)$"#).exec(hour)
         let hourRange = RX.c(#"^(\d+)-(\d+)$"#).exec(hour)
         let hours = hour.split(separator: ",", omittingEmptySubsequences: false).map { int(String($0)) }
         if let m, !hours.contains(where: { $0 == nil }) {
-            return when.prefix(1).uppercased() + when.dropFirst() + " at " + list(hours.map { clock($0!, m) })
+            let heading = when.prefix(1).uppercased() + when.dropFirst()
+            let times = list(hours.map { clock($0!, m) })
+            return String(localized: "\(heading) at \(times)")
         }
         let window = hourRange.map { ", \(clock(Int($0[1] ?? "") ?? 0, 0))–\(clock(Int($0[2] ?? "") ?? 0, 59))" } ?? ""
         if hour != "*" && hourRange == nil && everyHours == nil { return nil }
-        let suffix = when == "every day" ? "" : " (\(when))"
+        let suffix = dom == nil && on.isEmpty ? "" : " (\(when))"
         if let everyMinutes { return "Every \(everyMinutes[1] ?? "") minutes\(window)\(suffix)" }
         if minute == "*" { return "Every minute\(window)\(suffix)" }
         guard let m else { return nil }
@@ -151,7 +162,7 @@ nonisolated enum JobWords {
             let minutes = n * (unit == "h" ? 60 : unit == "d" ? 1440 : 1)
             if minutes % 1440 == 0 { return minutes == 1440 ? "Every day" : "Every \(minutes / 1440) days" }
             if minutes % 60 == 0 { return minutes == 60 ? "Every hour" : "Every \(minutes / 60) hours" }
-            return "Every \(minutes) minutes"
+            return String(localized: "Every \(minutes) minutes")
         }
         if let once = RX.c(#"^(?:once in )?(\d+)\s*([mhd])$"#, .caseInsensitive).exec(text) {
             return "Once, \(once[1] ?? "")\((once[2] ?? "").lowercased()) after it was set"
@@ -345,11 +356,12 @@ nonisolated enum JobWords {
         guard let date else { return "" }
         let time = clock(date, calendar: calendar)
         let d = daysFrom(date, now, calendar: calendar)
-        if d == 0 { return "Today at \(time)" }
-        if d == -1 { return "Yesterday at \(time)" }
-        if d == 1 { return "Tomorrow at \(time)" }
-        if abs(d) < 7 { return "\(shortDays[weekdayIndex(date, calendar: calendar)]) at \(time)" }
-        return "\(monthDay(date, calendar: calendar, year: !sameYear(date, now, calendar: calendar))) at \(time)"
+        if d == 0 { return String(localized: "Today at \(time)") }
+        if d == -1 { return String(localized: "Yesterday at \(time)") }
+        if d == 1 { return String(localized: "Tomorrow at \(time)") }
+        let day = abs(d) < 7 ? displayWeekday(weekdayIndex(date, calendar: calendar), short: true, calendar: calendar)
+            : monthDay(date, calendar: calendar, year: !sameYear(date, now, calendar: calendar))
+        return String(localized: "\(day) at \(time)")
     }
 
     static func relativeDateTime(_ iso: String?, now: Date = Date(), calendar: Calendar = .current) -> String {
@@ -645,6 +657,16 @@ nonisolated enum JobWords {
 
     enum Section: String, CaseIterable, Sendable {
         case needsAttention = "Needs Attention", running = "Running", scheduled = "Scheduled", paused = "Paused", completed = "Completed"
+
+        var title: String {
+            switch self {
+            case .needsAttention: String(localized: "Needs Attention")
+            case .running: String(localized: "Running")
+            case .scheduled: String(localized: "Scheduled")
+            case .paused: String(localized: "Paused")
+            case .completed: String(localized: "Completed")
+            }
+        }
     }
 
     /// Explicit inactive states win over stale next dates and errors from older runs.
@@ -764,6 +786,16 @@ nonisolated enum JobWords {
     /// nothing.
     enum RowLead: String, Sendable {
         case none = "", running = "Running · ", failed = "Last run failed · ", overdue = "Overdue · ", paused = "Paused · "
+
+        var title: String {
+            switch self {
+            case .none: ""
+            case .running: String(localized: "Running · ")
+            case .failed: String(localized: "Last run failed · ")
+            case .overdue: String(localized: "Overdue · ")
+            case .paused: String(localized: "Paused · ")
+            }
+        }
     }
 
     /// [model-scope] Owner 2026-11-03: under the editor's Model row, what a pick changes (the job's own `model`) and what
@@ -782,17 +814,17 @@ nonisolated enum JobWords {
     /// The detail's status line: "Scheduled", "Running", "Paused", "Completed", "Off", or "Last run failed". A run
     /// out says Running over an earlier failure, as the row's lead does.
     static func statusWord(_ job: CronJob, now: Date = Date()) -> String {
-        if isRunning(job) { return "Running" }
-        if lastRunFailed(job) { return "Last run failed" }
+        if isRunning(job) { return String(localized: "Running") }
+        if lastRunFailed(job) { return String(localized: "Last run failed") }
         // [Mac full pass 2026-11-14] The list files an overdue job under Needs Attention with "Overdue" as its lead;
         // its page said "Scheduled".
-        if jobState(job) != "error", nextRunOverdue(job, now: now) != nil { return "Overdue" }
+        if jobState(job) != "error", nextRunOverdue(job, now: now) != nil { return String(localized: "Overdue") }
         switch jobState(job) {
-        case "paused": return "Paused"
-        case "completed": return "Completed"
-        case "disabled": return "Off"
-        case "error": return "Last run failed"
-        default: return "Scheduled"
+        case "paused": return String(localized: "Paused")
+        case "completed": return String(localized: "Completed")
+        case "disabled": return String(localized: "Off")
+        case "error": return String(localized: "Last run failed")
+        default: return String(localized: "Scheduled")
         }
     }
 }

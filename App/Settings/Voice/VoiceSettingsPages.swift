@@ -14,7 +14,7 @@ import UIKit
 
     /// The Voice & Calls page list (also where "Voice Settings…" lands).
     static func makeSection(router: SettingsRouter) -> UIViewController {
-        let title = (router.services as? AppModel)?.client != nil ? "Voice & Calls" : "Voice"
+        let title = (router.services as? AppModel)?.client != nil ? String(localized: "Voice & Calls") : String(localized: "Voice")
         return SettingsPageController(title: title, VoiceSectionView(router: router))
     }
 
@@ -81,7 +81,7 @@ import UIKit
 
     static func openDiagnostics(router: SettingsRouter) {
         let model = VoiceDiagnosticsModel(services: router.services)
-        let page = SettingsPageController(title: "Voice Diagnostics", VoiceDiagnosticsView(model: model))
+        let page = SettingsPageController(title: String(localized: "Voice Diagnostics"), VoiceDiagnosticsView(model: model))
         page.onDisappear = { model.pageLeft() }
         router.push(page)
     }
@@ -102,8 +102,8 @@ struct VoiceSectionView: View {
             }
             if let client = (router.services as? AppModel)?.client {
                 Section {
-                    NavRow(title: "Phone Calls (Beta)", systemImage: "phone") {
-                        router.push("Phone Calls (Beta)", PhoneSettingsView(accountID: client.account.id))
+                    NavRow(title: String(localized: "Phone Calls (Beta)"), systemImage: "phone") {
+                        router.push(String(localized: "Phone Calls (Beta)"), PhoneSettingsView(accountID: client.account.id))
                     }
                     .accessibilityIdentifier("settings.phone-calls")
                 } header: { HQSectionLabel { Text("Calls") } }
@@ -250,7 +250,7 @@ struct VoiceConversationPage: View {
             } }
             LiveVoiceSection(engine: shownEngine, router: router)   // [voice picker]
             Section {
-                ValueRow(title: "How Voice Works", value: nil) {
+                ValueRow(title: String(localized: "How Voice Works"), value: nil) {
                     guard let presenter = router.presenter else { return }
                     TalkIntroSheet.present(.info, name: "your bot", from: presenter)
                 }
@@ -382,7 +382,7 @@ struct VoiceConversationPage: View {
                     .accessibilityIdentifier("voice.settings.memo-note")
             } }
             Section {
-                ValueRow(title: "Voice Diagnostics", value: nil) {
+                ValueRow(title: String(localized: "Voice Diagnostics"), value: nil) {
                     VoiceSettingsScreens.openDiagnostics(router: router)
                 }
                 .accessibilityHint(VoiceSettingsCatalog.diagnosticsHint)
@@ -437,7 +437,7 @@ struct VoiceFieldsPage: View {
         List { Group {
             if readsReplies {
                 Section {
-                    SwitchRow(title: "Read Replies Aloud", isOn: Binding(
+                    SwitchRow(title: String(localized: "Read Replies Aloud"), isOn: Binding(
                         get: { readRepliesAloud },
                         set: { on in
                             Haptics.play(.selection)
@@ -468,7 +468,7 @@ struct VoiceFieldsPage: View {
                         .hqRadioRow()   // [mac] Stress test 2026-10-28 #51 (round 6)
                     }
                 } header: { HQSectionLabel {
-                    Text("Voice")
+                    Text(String(localized: "Voice"))
                 } } footer: { HQSectionFooter {
                     // Stress test 2026-10-28 #96, round 2 (both): one paragraph, not two.
                     Text(PhoneVoiceChoice.footer(providerBelow: hasProvider,
@@ -477,7 +477,7 @@ struct VoiceFieldsPage: View {
                 } }
                 // Which installed voice the iPhone's voice reads with: Automatic follows Spoken Content (as Speak does).
                 Section {
-                    ValueRow(title: "Voice", value: phoneVoiceLabel) {
+                    ValueRow(title: String(localized: "Voice"), value: phoneVoiceLabel) {
                         router.push(PhoneVoicePage.title, PhoneVoicePage())
                     }
                     .accessibilityIdentifier("voice.settings.phone-voice")
@@ -547,7 +547,7 @@ struct VoiceGatewayFields: View {
         ConfigFailureSection(store: store)
         if store.config == nil {
             if case .failed(let text) = store.phase {
-                LoadFailureSection(title: "Couldn’t Load Settings", text: text) { Task { await store.load(force: true) } }
+                LoadFailureSection(title: String(localized: "Couldn’t Load Settings"), text: text) { Task { await store.load(force: true) } }
             } else {
                 LoadingSection(text: "Loading settings…")
             }
@@ -559,7 +559,7 @@ struct VoiceGatewayFields: View {
             // the page has content, and the Voice footer already says where the voice comes from.
             if fields.isEmpty, alone {
                 Section {
-                    HQEmptyStateView(symbol: "waveform", title: "Nothing to Change", text: "Hermes has no \(page.title) settings to change.", placement: .row)
+                    HQEmptyStateView(symbol: "waveform", title: String(localized: "Nothing to Change"), text: String(localized: "Hermes has no \(page.title) settings to change."), placement: .row)
                     .listRowBackground(Color.clear)
                     // [mac] Stress test 2026-10-28 round 6: the page's empty state as every other, in both looks:
                     // centred a little above the middle with no card (a bordered card near the top in the Desktop

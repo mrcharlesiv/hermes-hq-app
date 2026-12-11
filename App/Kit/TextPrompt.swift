@@ -47,7 +47,7 @@ enum TextPrompt {
         }
         // [provider-manager] A second way out (Reset to Original), between Cancel and the action.
         if let secondary { alert.addAction(UIAlertAction(title: secondary.title, style: .default) { _ in secondary.action() }) }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(confirm)
         alert.preferredAction = confirm
         check(text)
@@ -65,7 +65,7 @@ enum TextPrompt {
         guard let host = FailureAlert.topmost(presenter) else { return }
         let alert = UIAlertController(title: title, message: message, preferredStyle: style)
         alert.addAction(UIAlertAction(title: action, style: .destructive) { _ in done() })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         if let popover = alert.popoverPresentationController {
             popover.sourceView = sourceView ?? host.view
             if let sourceRect, sourceView != nil { popover.sourceRect = sourceRect }
@@ -107,7 +107,7 @@ enum TextPrompt {
 
 extension UIAlertAction {
     /// A Cancel whose handler also runs when Escape closes the alert from its text field (`AlertCancel`).
-    static func hqCancel(_ title: String = "Cancel", handler: @escaping () -> Void) -> UIAlertAction {
+    static func hqCancel(_ title: String = String(localized: "Cancel"), handler: @escaping () -> Void) -> UIAlertAction {
         let action = UIAlertAction(title: title, style: .cancel) { _ in handler() }
         AlertCancel.store(handler, on: action)
         return action

@@ -78,9 +78,9 @@ nonisolated enum LinkBrowserChoice: Hashable, Sendable {
     /// Its name in Settings.
     func title(installed: [LinkBrowser]) -> String {
         switch self {
-        case .inApp: "In the App"
-        case .system: "Default Browser"
-        case .browser(let id): installed.first { $0.id == id }?.name ?? "Default Browser"
+        case .inApp: String(localized: "In the App")
+        case .system: String(localized: "Default Browser")
+        case .browser(let id): installed.first { $0.id == id }?.name ?? String(localized: "Default Browser")
         }
     }
 }

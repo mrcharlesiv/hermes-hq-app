@@ -88,7 +88,7 @@ struct JobRowView: View {
     }
 
     private var subtitle: Text {
-        let leadWords = row.lead.rawValue
+        let leadWords = row.lead.title
         let lead: Text
         switch row.lead {
         case .running: lead = Text(leadWords).foregroundStyle(Color.hqTintText)
@@ -111,7 +111,7 @@ struct JobRowView: View {
     }
 
     private var accessibilitySubtitle: String {
-        row.lead.rawValue + row.subtitle + (row.edge.map { ", " + $0.spoken } ?? "")
+        row.lead.title + row.subtitle + (row.edge.map { ", " + $0.spoken } ?? "")
     }
 }
 
@@ -174,7 +174,7 @@ struct JobSectionHeaderView: View {
             }
             // Owner 2026-11-17 (Mac calls Q12): folded, Completed says no count of its own; "Show 1 Completed" under it
             // does (it read "Completed 1", then "Show 1 Completed").
-            JobsHeaderWords(title: section.rawValue, count: section == .completed && !open ? nil : count)
+            JobsHeaderWords(title: section.title, count: section == .completed && !open ? nil : count)
             Spacer(minLength: 8)
             if section == .completed, open, let toggle {
                 // A 44 pt target inside the header's own padding (UX study #169), so the header keeps its height.
@@ -242,7 +242,7 @@ final class ScopeBarItem {
     }
 
     init() {
-        item = UIBarButtonItem(title: "All Bots", menu: nil)
+        item = UIBarButtonItem(title: String(localized: "All Bots"), menu: nil)
         item.accessibilityIdentifier = "pages.scope"
         lookButton.showsMenuAsPrimaryAction = true
         lookButton.accessibilityIdentifier = "pages.scope"
@@ -402,11 +402,11 @@ enum ScopeMenu {
     /// [bot-pills] `me`: Me after All Bots (Tasks: your own tasks), as the iPhone's Me pill.
     static func make(scope: PagesScope, bots: [Bot], me: Bool = false, changed: @escaping (String) -> Void) -> UIMenu {
         let current = scope.effective(bots: bots)
-        var items: [UIMenuElement] = [UIAction(title: "All Bots", state: current == PagesScope.all ? .on : .off) { _ in
+        var items: [UIMenuElement] = [UIAction(title: String(localized: "All Bots"), state: current == PagesScope.all ? .on : .off) { _ in
             PagesHaptics.selection(); scope.set(PagesScope.all); changed(PagesScope.all)
         }]
         if me {
-            items.append(UIAction(title: "Just Me", image: UIImage(systemName: "person"), state: current == PagesScope.me ? .on : .off) { _ in
+            items.append(UIAction(title: String(localized: "Just Me"), image: UIImage(systemName: "person"), state: current == PagesScope.me ? .on : .off) { _ in
                 PagesHaptics.selection(); scope.set(PagesScope.me); changed(PagesScope.me)
             })
         }
@@ -429,8 +429,8 @@ enum ScopeMenu {
     static func title(scope: PagesScope, bots: [Bot], me: Bool = false) -> String? {
         guard bots.count >= 2 else { return nil }
         let current = scope.effective(bots: bots)
-        if me && current == PagesScope.me { return "Just Me" }
-        return current == PagesScope.all ? "All Bots" : PagesNames.botName(current, bots: bots)
+        if me && current == PagesScope.me { return String(localized: "Just Me") }
+        return current == PagesScope.all ? String(localized: "All Bots") : PagesNames.botName(current, bots: bots)
     }
 }
 
@@ -470,12 +470,12 @@ struct BlueprintRowView: View {
     var body: some View {
         HStack(spacing: dp(12)) {
             VStack(alignment: .leading, spacing: dp(4)) {
-                Text(blueprint.title)
+                Text(blueprint.displayTitle)
                     .font(Font.hq(.body))
                     .foregroundStyle(Color.hqLabel)
                     .multilineTextAlignment(.leading)
-                if !blueprint.description.isEmpty {
-                    Text(blueprint.description)
+                if !blueprint.displayDescription.isEmpty {
+                    Text(blueprint.displayDescription)
                         .font(Font.hq(.subheadline))
                         .foregroundStyle(Color.hqLabel2)
                         .lineLimit(2)
@@ -499,7 +499,7 @@ struct JobsEmptyNoteView: View {
 
     var body: some View {
         // [design-study step 2] The one empty state (`HQEmptyStateView`), as a row over the blueprints.
-        HQEmptyStateView(symbol: "clock.arrow.circlepath", title: "No Jobs", text: text, placement: .inline)
+        HQEmptyStateView(symbol: "clock.arrow.circlepath", title: String(localized: "No Jobs"), text: text, placement: .inline)
         .hqPictureBacking()   // [backdrop-cards]
         .frame(maxWidth: .infinity)
         .padding(.horizontal, dp(32))

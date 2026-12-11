@@ -195,7 +195,7 @@ final class SettingsRootModel {
     }
 
     func newChatKeyTitle(_ id: String) -> String {
-        if id == NewChatKeyBot.ask { return "Ask Every Time" }
+        if id == NewChatKeyBot.ask { return String(localized: "Ask Every Time") }
         return services.bots.first { $0.id == id }?.name ?? (id == "default" ? "Hermes" : id)
     }
 
@@ -208,7 +208,7 @@ final class SettingsRootModel {
     }
 
     func shortcutDefaultBotTitle(_ id: String) -> String {
-        if id.isEmpty { return "Ask Every Time" }
+        if id.isEmpty { return String(localized: "Ask Every Time") }
         return services.bots.first { $0.id == id }?.name ?? (id == "default" ? "Hermes" : id)
     }
     var gatewaySettings: (any GatewaySettingsServices)? { services as? GatewaySettingsServices }
@@ -401,11 +401,11 @@ final class SettingsRootModel {
 
     var stateWords: String {
         switch connection {
-        case .ready: "Connected"
-        case .connecting: "Connecting…"
-        case .reconnecting: "Reconnecting…"
-        case .offline: "Offline"
-        case .signedOut: "Signed Out"
+        case .ready: String(localized: "Connected")
+        case .connecting: String(localized: "Connecting…")
+        case .reconnecting: String(localized: "Reconnecting…")
+        case .offline: String(localized: "Offline")
+        case .signedOut: String(localized: "Signed Out")
         }
     }
 
@@ -424,7 +424,10 @@ final class SettingsRootModel {
     /// `["9 Bots", "Hermes 0.21.5"]` or `["2 Bots", "OpenClaw 2026.4"]`: the card's line under the state.
     var factPieces: [String] {
         var pieces: [String] = []
-        if rosterCount > 0 { pieces.append("\(rosterCount)\u{00A0}\(rosterCount == 1 ? "Bot" : "Bots")") }
+        if rosterCount > 0 {
+            let bots = rosterCount == 1 ? String(localized: "1 Bot") : String(localized: "\(rosterCount) Bots")
+            pieces.append(bots)
+        }
         let engine = services.account?.engine ?? .hermes
         if let version, !version.isEmpty {
             pieces.append("\(engine.displayName)\u{00A0}\(version)")
@@ -490,11 +493,11 @@ final class SettingsRootController: UIHostingController<HQScaledRoot<SettingsRoo
         actions.onStatus = { [weak model] in model?.fileStatus = $0 }
         actions.onResetting = { [weak model] in model?.resetting = $0 }
         model.endSearch = { [weak self] then in self?.endSearch(then: then) }
-        title = "Settings"
+        title = String(localized: "Settings")
         navigationItem.largeTitleDisplayMode = .always
         // The iOS search field over the whole settings index (`IosSettingsList`), unfolded by the magnifier.
         // [mac] Stress test 2026-10-28 #66: beside More's own magnifier the field says what it searches.
-        searchCapsule = PageBarCapsule.search(on: self, page: "settings", placeholder: DeviceWord.isMac ? "Search Settings" : "Search",
+        searchCapsule = PageBarCapsule.search(on: self, page: "settings", placeholder: DeviceWord.isMac ? String(localized: "Search Settings") : String(localized: "Search"),
                                               updater: self)
         search.searchBar.autocapitalizationType = .none
         search.searchBar.searchTextField.accessibilityIdentifier = "settings.search"
@@ -695,7 +698,7 @@ final class SettingsRootController: UIHostingController<HQScaledRoot<SettingsRoo
 
     private func namePane() {
         let searching = !model.query.trimmingCharacters(in: .whitespaces).isEmpty
-        paneRoot?.title = searching ? "Search" : (model.category?.title ?? "Settings")
+        paneRoot?.title = searching ? String(localized: "Search") : (model.category?.title ?? String(localized: "Settings"))
         // [Mac UI check 2026-11-13] `MacBackTitle` names Back once and keeps it: a later category's pages said
         // "‹ General" (the first category shown) under Hermes or About. Cleared, the next push names it afresh.
         paneRoot?.navigationItem.backButtonTitle = nil
@@ -941,7 +944,7 @@ struct SettingsRootView: View {
              "openclaw-voice", "openclaw-labs", "command-center", "openclaw-debug":
             return "OpenClaw"
         case "openclaw-secrets", "openclaw-profile", "profiles", "import-sessions":
-            return "Secrets & Profile"
+            return String(localized: "Secrets & Profile")
         default:
             return "Extensions & Workspace"
         }
@@ -996,7 +999,7 @@ struct SettingsRootView: View {
                 // [Mac AAA 2026-11-16] The app's empty state, as Tools' and Voice's no-result pages draw it (and System
                 // Settings' search), not one grey line in a card at the top of a blank pane.
                 Section {
-                    HQEmptyStateView(symbol: "magnifyingglass", title: "No Results for “\(model.query.trimmingCharacters(in: .whitespaces))”", text: "Check the spelling or try other words.", placement: .row)
+                    HQEmptyStateView(symbol: "magnifyingglass", title: String(localized: "No Results for “\(model.query.trimmingCharacters(in: .whitespaces))”"), text: "Check the spelling or try other words.", placement: .row)
                     .listRowBackground(Color.clear)
                     .hqMacEmptyPlacement()
                     .hqMacListedEmptyState(above: 40)
@@ -1149,13 +1152,13 @@ struct SettingsRootView: View {
                 Section {
                     if !model.isOpenClaw {
                         // UX study 2026-10-21 #119: its state, as the rows beside it show theirs.
-                        NavRow(title: "Notifications", systemImage: "bell.badge", value: model.notificationsSummary) {
+                        NavRow(title: String(localized: "Notifications"), systemImage: "bell.badge", value: model.notificationsSummary) {
                             router.push(NotificationsSettingsController(app: model.services as? AppModel))
                         }
                         .accessibilityIdentifier("settings.notifications")
                     }
                     if SettingsHooks.completionCueWired {
-                        Toggle(isOn: $model.completionSound) { SettingsRowLabel(title: "Completion Sound", systemImage: "speaker.wave.2") }
+                        Toggle(isOn: $model.completionSound) { SettingsRowLabel(title: String(localized: "Completion Sound"), systemImage: "speaker.wave.2") }
                             .accessibilityIdentifier("settings.completion-sound")
                             .onChange(of: model.completionSound) { _, value in
                                 Haptics.play(.selection)
@@ -1166,7 +1169,7 @@ struct SettingsRootView: View {
                             // [mac] Owner 2026-11-09 (Settings "too iOS-like"): one choice is a pop-up in its row, not a
                             // page of its own. Choosing a sound plays it; the play button hears the chosen one again.
                             HStack(spacing: dp(12)) {
-                                SettingsRowLabel(title: "Sound", systemImage: "music.note")
+                                SettingsRowLabel(title: String(localized: "Sound"), systemImage: "music.note")
                                 Spacer(minLength: 16)
                                 Button { CompletionCue.preview(CompletionCue.variant) } label: {
                                     Image(systemName: "play.circle")
@@ -1178,7 +1181,7 @@ struct SettingsRootView: View {
                                 .buttonStyle(.borderless)
                                 .help("Play \(model.soundName)")
                                 .accessibilityLabel("Play \(model.soundName)")
-                                MacPopUp(label: "Sound", selection: Binding(get: { CompletionSoundVariant.preset(CompletionCue.variant).id }, set: { id in
+                                MacPopUp(label: String(localized: "Sound"), selection: Binding(get: { CompletionSoundVariant.preset(CompletionCue.variant).id }, set: { id in
                                     CompletionCue.variant = id
                                     model.soundName = CompletionSoundVariant.preset(id).name
                                     CompletionCue.preview(id)
@@ -1191,7 +1194,7 @@ struct SettingsRootView: View {
                     }
                     if !model.isOpenClaw {
                         // [device-access] What the bots may use from this Mac.
-                        NavRow(title: "Device Access", systemImage: "hand.raised", value: DeviceAccessCenter.shared.settings.rowSummary) {
+                        NavRow(title: String(localized: "Device Access"), systemImage: "hand.raised", value: DeviceAccessCenter.shared.settings.rowSummary) {
                             router.push(DeviceAccessSettingsController())
                         }
                         .accessibilityIdentifier("settings.device-access")
@@ -1210,7 +1213,7 @@ struct SettingsRootView: View {
                 Section {
                     if model.configStore != nil {
                         Toggle(isOn: Binding(get: { model.resumeLastSession }, set: { model.setResumeLastSession($0) })) {
-                            SettingsRowLabel(title: "Reopen Last Chat on Launch", systemImage: "arrow.counterclockwise")
+                            SettingsRowLabel(title: String(localized: "Reopen Last Chat on Launch"), systemImage: "arrow.counterclockwise")
                         }
                         .help(ChatRowNotes.resumeLastChat)
                         .accessibilityIdentifier("settings.resume-last-chat")
@@ -1221,7 +1224,7 @@ struct SettingsRootView: View {
                         model.inAppTips = on
                         InAppTips.isOn = on
                     })) {
-                        SettingsRowLabel(title: "In-App Tips", systemImage: "lightbulb")
+                        SettingsRowLabel(title: String(localized: "In-App Tips"), systemImage: "lightbulb")
                     }
                     .accessibilityIdentifier("settings.tips")
                     .revealRow(ChatSettingsRows.tips, model.revealed)
@@ -1229,7 +1232,7 @@ struct SettingsRootView: View {
                     // [mac] Stress test 2026-10-28 #40: macOS keeps a new app's Share extension off until it is switched on, and
                     // nothing said so. The row opens the System Settings page that does it.
                     HStack(spacing: dp(12)) {
-                        SettingsRowLabel(title: "Share Menu", systemImage: "square.and.arrow.up")
+                        SettingsRowLabel(title: String(localized: "Share Menu"), systemImage: "square.and.arrow.up")
                         Spacer(minLength: 16)
                         Button("Open System Settings") {
                             if let url = URL(string: "x-apple.systempreferences:com.apple.ExtensionsPreferences?extensionPointIdentifier=com.apple.share-services") {
@@ -1263,7 +1266,7 @@ struct SettingsRootView: View {
                     .accessibilityIdentifier("settings.chat-row")
                     if !model.isOpenClaw {
                         // UX study 2026-10-21 #119: its state, as the rows beside it show theirs.
-                        NavRow(title: "Notifications", systemImage: "bell.badge", value: model.notificationsSummary) {
+                        NavRow(title: String(localized: "Notifications"), systemImage: "bell.badge", value: model.notificationsSummary) {
                             router.push(NotificationsSettingsController(app: model.services as? AppModel))
                         }
                         .accessibilityIdentifier("settings.notifications")
@@ -1274,7 +1277,7 @@ struct SettingsRootView: View {
                     .accessibilityIdentifier("settings.sounds-row")
                     if !model.isOpenClaw {
                         // [device-access] What the bots may use from this phone.
-                        NavRow(title: "Device Access", systemImage: "hand.raised", value: DeviceAccessCenter.shared.settings.rowSummary) {
+                        NavRow(title: String(localized: "Device Access"), systemImage: "hand.raised", value: DeviceAccessCenter.shared.settings.rowSummary) {
                             router.push(DeviceAccessSettingsController())
                         }
                         .accessibilityIdentifier("settings.device-access")
@@ -1303,7 +1306,7 @@ struct SettingsRootView: View {
                         if !model.twoColumn, section.id == "advanced" {
                             // [cap-pages] Capabilities sits alongside the gateway configuration sections on iPhone/iPad.
                             let issue = CapabilitiesIssues.moreStatus()
-                            NavRow(title: "Capabilities", systemImage: "square.grid.2x2", value: issue?.text, valueIsIssue: issue != nil) {
+                            NavRow(title: String(localized: "Capabilities"), systemImage: "square.grid.2x2", value: issue?.text, valueIsIssue: issue != nil) {
                                 router.push(CapabilitiesHubController(services: model.services, settingsPage: true))
                             }
                             .accessibilityValue(issue?.spoken ?? "")
@@ -1355,54 +1358,54 @@ struct SettingsRootView: View {
             // [talk] Without the gateway's settings Voice still opens on Hermes: its switches belong to this device (3x-talk §9.1).
             if model.configStore == nil, !model.isOpenClaw {
                 Section {
-                    NavRow(title: "Voice & Calls", systemImage: "mic") { VoiceSettingsScreens.openSection(router: router) }
+                    NavRow(title: String(localized: "Voice & Calls"), systemImage: "mic") { VoiceSettingsScreens.openSection(router: router) }
                         .accessibilityIdentifier("settings.config.voice")
                 }
             }
 
             if model.isOpenClaw, let app = model.services as? AppModel, let client = app.gateway, let account = app.account {
                 Section {
-                    NavRow(title: "Model Providers", systemImage: "cpu") {
+                    NavRow(title: String(localized: "Model Providers"), systemImage: "cpu") {
                         router.push(OpenClawModelsScreen.make(client: client, account: account))
                     }
                     .accessibilityIdentifier("settings.openclaw.models")
-                    NavRow(title: "Web Search", systemImage: "globe") {
+                    NavRow(title: String(localized: "Web Search"), systemImage: "globe") {
                         router.push(OpenClawWebSearchScreen.make(client: client, account: account))
                     }
                     .accessibilityIdentifier("settings.openclaw.search")
-                    NavRow(title: "Gateway Config", systemImage: "slider.horizontal.3") {
+                    NavRow(title: String(localized: "Gateway Config"), systemImage: "slider.horizontal.3") {
                         router.push(OpenClawConfigScreen.make(client: client, account: account))
                     }
                     .accessibilityIdentifier("settings.openclaw.config")
-                    NavRow(title: "Exec Approvals & Grants", systemImage: "checkmark.shield") {
+                    NavRow(title: String(localized: "Exec Approvals & Grants"), systemImage: "checkmark.shield") {
                         router.push(OpenClawExecApprovalsScreen.make(client: client, account: account))
                     }
                     .accessibilityIdentifier("settings.openclaw.approvals")
-                    NavRow(title: "Questions", systemImage: "questionmark.bubble") {
+                    NavRow(title: String(localized: "Questions"), systemImage: "questionmark.bubble") {
                         router.push(OpenClawQuestionsScreen.make(client: client, account: account))
                     }
                     .accessibilityIdentifier("settings.openclaw.questions")
-                    NavRow(title: "Voice & Speech", systemImage: "waveform") {
+                    NavRow(title: String(localized: "Voice & Speech"), systemImage: "waveform") {
                         router.push(OpenClawVoiceSettingsScreen.make(client: client, account: account))
                     }
                     .accessibilityIdentifier("settings.openclaw.voice")
-                    NavRow(title: "Devices & Nodes", systemImage: "desktopcomputer") {
+                    NavRow(title: String(localized: "Devices & Nodes"), systemImage: "desktopcomputer") {
                         router.push(OpenClawGatewayControlScreen.make(client: client, account: account, initialTab: .devices))
                     }
                     .accessibilityIdentifier("settings.openclaw.devices")
-                    NavRow(title: "Status, Updates & Logs", systemImage: "gauge.with.dots.needle.67percent") {
+                    NavRow(title: String(localized: "Status, Updates & Logs"), systemImage: "gauge.with.dots.needle.67percent") {
                         router.push(OpenClawGatewayControlScreen.make(client: client, account: account, initialTab: .status))
                     }
                     .accessibilityIdentifier("settings.openclaw.status")
-                    NavRow(title: "Labs", systemImage: "flask") {
+                    NavRow(title: String(localized: "Labs"), systemImage: "flask") {
                         router.push(OpenClawLabsScreen.make(client: client, account: account))
                     }
                     .accessibilityIdentifier("settings.openclaw.labs")
-                    NavRow(title: "Debug & Diagnostics", systemImage: "ant") {
+                    NavRow(title: String(localized: "Debug & Diagnostics"), systemImage: "ant") {
                         router.push(OpenClawDebugScreen.make(client: client, account: account))
                     }
                     .accessibilityIdentifier("settings.openclaw.debug")
-                    NavRow(title: "About OpenClaw", systemImage: "info.circle") {
+                    NavRow(title: String(localized: "About OpenClaw"), systemImage: "info.circle") {
                         router.push(OpenClawAboutScreen.make(client: client, account: account))
                     }
                     .accessibilityIdentifier("settings.openclaw.about")
@@ -1414,11 +1417,11 @@ struct SettingsRootView: View {
 
         if model.shows(.accounts), model.isOpenClaw, let app = model.services as? AppModel, let client = app.gateway, let account = app.account {
             Section {
-                NavRow(title: "Secrets & Env", systemImage: "key") {
+                NavRow(title: String(localized: "Secrets & Env"), systemImage: "key") {
                     router.push(OpenClawSecretsScreen.make(client: client, account: account))
                 }
                 .accessibilityIdentifier("settings.openclaw.secrets")
-                NavRow(title: "Profile, GitHub & Artifacts", systemImage: "person.crop.square") {
+                NavRow(title: String(localized: "Profile, GitHub & Artifacts"), systemImage: "person.crop.square") {
                     router.push(OpenClawProfileActivityScreen.make(client: client, account: account, bots: app.bots))
                 }
                 .accessibilityIdentifier("settings.openclaw.profile")
@@ -1429,71 +1432,71 @@ struct SettingsRootView: View {
 
         if model.shows(.tools), model.isOpenClaw, let app = model.services as? AppModel, let client = app.gateway, let account = app.account {
             Section {
-                NavRow(title: "Skills, Workshop & Tools", systemImage: "sparkles") {
+                NavRow(title: String(localized: "Skills, Workshop & Tools"), systemImage: "sparkles") {
                     router.push(OpenClawSkillsScreen.make(client: client, account: account))
                 }
                 .accessibilityIdentifier("settings.openclaw.skills")
-                NavRow(title: "Skill Workshop", systemImage: "hammer") {
+                NavRow(title: String(localized: "Skill Workshop"), systemImage: "hammer") {
                     router.push(OpenClawSkillWorkshopScreen.make(client: client, account: account, bots: app.bots))
                 }
                 .accessibilityIdentifier("settings.openclaw.skill-workshop")
-                NavRow(title: "Plugins", systemImage: "puzzlepiece.extension") {
+                NavRow(title: String(localized: "Plugins"), systemImage: "puzzlepiece.extension") {
                     router.push(OpenClawPluginsScreen.make(client: client, account: account))
                 }
                 .accessibilityIdentifier("settings.openclaw.plugins")
-                NavRow(title: "MCP Servers & Apps", systemImage: "powerplug") {
+                NavRow(title: String(localized: "MCP Servers & Apps"), systemImage: "powerplug") {
                     router.push(OpenClawMCPScreen.make(client: client, account: account))
                 }
                 .accessibilityIdentifier("settings.openclaw.mcp")
-                NavRow(title: "Channels & Pairing", systemImage: "message") {
+                NavRow(title: String(localized: "Channels & Pairing"), systemImage: "message") {
                     router.push(OpenClawChannelsScreen.make(client: client, account: account))
                 }
                 .accessibilityIdentifier("settings.openclaw.channels")
-                NavRow(title: "Dreaming", systemImage: "moon.stars") {
+                NavRow(title: String(localized: "Dreaming"), systemImage: "moon.stars") {
                     router.push(OpenClawDreamingScreen.make(client: client, account: account, bots: app.bots))
                 }
                 .accessibilityIdentifier("settings.openclaw.dreaming")
-                NavRow(title: "Memory & Wiki", systemImage: "brain.head.profile") {
+                NavRow(title: String(localized: "Memory & Wiki"), systemImage: "brain.head.profile") {
                     router.push(OpenClawMemoryWikiScreen.make(client: client, account: account, bots: app.bots))
                 }
                 .accessibilityIdentifier("settings.openclaw.memory")
-                NavRow(title: "Memory Import", systemImage: "square.and.arrow.down") {
+                NavRow(title: String(localized: "Memory Import"), systemImage: "square.and.arrow.down") {
                     router.push(OpenClawMemoryImportScreen.make(client: client, account: account, bots: app.bots))
                 }
                 .accessibilityIdentifier("settings.openclaw.memory-import")
-                NavRow(title: "Workboard", systemImage: "rectangle.split.3x1") {
+                NavRow(title: String(localized: "Workboard"), systemImage: "rectangle.split.3x1") {
                     router.push(OpenClawWorkboardScreen.make(client: client, account: account, bots: app.bots))
                 }
                 .accessibilityIdentifier("settings.openclaw.workboard")
-                NavRow(title: "Dashboards", systemImage: "rectangle.3.group") {
+                NavRow(title: String(localized: "Dashboards"), systemImage: "rectangle.3.group") {
                     router.push(OpenClawDashboardsScreen.make(client: client, account: account))
                 }
                 .accessibilityIdentifier("settings.openclaw.dashboards")
-                NavRow(title: "Activity", systemImage: "waveform.path.ecg") {
+                NavRow(title: String(localized: "Activity"), systemImage: "waveform.path.ecg") {
                     router.push(OpenClawActivityScreen.make(client: client, account: account))
                 }
                 .accessibilityIdentifier("settings.openclaw.activity")
-                NavRow(title: "Systems, Workers & Worktrees", systemImage: "server.rack") {
+                NavRow(title: String(localized: "Systems, Workers & Worktrees"), systemImage: "server.rack") {
                     router.push(OpenClawSystemsWorktreesScreen.make(client: client, account: account))
                 }
                 .accessibilityIdentifier("settings.openclaw.systems")
-                NavRow(title: "Portals", systemImage: "globe") {
+                NavRow(title: String(localized: "Portals"), systemImage: "globe") {
                     router.push(OpenClawSystemsWorktreesScreen.make(client: client, account: account, initialTab: .portals))
                 }
                 .accessibilityIdentifier("settings.openclaw.portals")
-                NavRow(title: "Terminal, Browser & Desktop", systemImage: "apple.terminal") {
+                NavRow(title: String(localized: "Terminal, Browser & Desktop"), systemImage: "apple.terminal") {
                     router.push(OpenClawLiveWorkspaceScreen.make(client: client, account: account))
                 }
                 .accessibilityIdentifier("settings.openclaw.live")
-                NavRow(title: "Ask OpenClaw (Custodian)", systemImage: "wand.and.stars") {
+                NavRow(title: String(localized: "Ask OpenClaw (Custodian)"), systemImage: "wand.and.stars") {
                     router.push(OpenClawCustodianScreen.make(client: client, account: account))
                 }
                 .accessibilityIdentifier("settings.openclaw.custodian")
-                NavRow(title: "Meetings & Logbook", systemImage: "text.bubble") {
+                NavRow(title: String(localized: "Meetings & Logbook"), systemImage: "text.bubble") {
                     router.push(OpenClawMeetingsLogbookScreen.make(client: client, account: account))
                 }
                 .accessibilityIdentifier("settings.openclaw.meetings")
-                NavRow(title: "Agent Files & Workspace", systemImage: "folder") {
+                NavRow(title: String(localized: "Agent Files & Workspace"), systemImage: "folder") {
                     router.push(OpenClawAgentFilesScreen.make(client: client, account: account, bots: app.bots))
                 }
                 .accessibilityIdentifier("settings.openclaw.files")
@@ -1505,15 +1508,15 @@ struct SettingsRootView: View {
         if model.shows(.accounts), model.configStore != nil, !model.isOpenClaw {
             Section {
                 // UX study #67: Safety keeps the shield; Keys already has "key".
-                NavRow(title: "Passwords", systemImage: "person.badge.key") { SettingsNavigator.openRoot("vault", router: router) }
+                NavRow(title: String(localized: "Passwords"), systemImage: "person.badge.key") { SettingsNavigator.openRoot("vault", router: router) }
                     .accessibilityIdentifier("settings.vault")
-                NavRow(title: "Shopping & Payments", systemImage: "bag") { SettingsNavigator.openRoot("shopping", router: router) }
+                NavRow(title: String(localized: "Shopping & Payments"), systemImage: "bag") { SettingsNavigator.openRoot("shopping", router: router) }
                     .accessibilityIdentifier("settings.shopping")
-                NavRow(title: "Providers", systemImage: "bolt") { SettingsNavigator.openRoot("providers", router: router) }
+                NavRow(title: String(localized: "Providers"), systemImage: "bolt") { SettingsNavigator.openRoot("providers", router: router) }
                     .accessibilityIdentifier("settings.providers")
-                NavRow(title: "Keys", systemImage: "key") { SettingsNavigator.openRoot("keys", router: router) }
+                NavRow(title: String(localized: "Keys"), systemImage: "key") { SettingsNavigator.openRoot("keys", router: router) }
                     .accessibilityIdentifier("settings.keys")
-                NavRow(title: "Billing", systemImage: "creditcard") { SettingsNavigator.openRoot("billing", router: router) }
+                NavRow(title: String(localized: "Billing"), systemImage: "creditcard") { SettingsNavigator.openRoot("billing", router: router) }
                     .accessibilityIdentifier("settings.billing")
             } header: {
                 if !model.twoColumn {
@@ -1527,7 +1530,7 @@ struct SettingsRootView: View {
                 Section {
                     // [cap-pages] Owner 2026-11-03 (one home per page): Capabilities by its own name, the page More lists.
                     let issue = CapabilitiesIssues.moreStatus()
-                    NavRow(title: "Capabilities", systemImage: "square.grid.2x2", value: issue?.text, valueIsIssue: issue != nil) {
+                    NavRow(title: String(localized: "Capabilities"), systemImage: "square.grid.2x2", value: issue?.text, valueIsIssue: issue != nil) {
                         router.push(CapabilitiesHubController(services: model.services, settingsPage: true))
                     }
                     .accessibilityValue(issue?.spoken ?? "")
@@ -1556,7 +1559,7 @@ struct SettingsRootView: View {
                 let busy = update.busy && update.pluginRun
                 Section {
                     Toggle(isOn: Binding(get: { model.autoPluginUpdateChecks }, set: { model.setAutoPluginUpdateChecks($0) })) {
-                        SettingsRowLabel(title: "Check Automatically", systemImage: "arrow.triangle.2.circlepath")
+                        SettingsRowLabel(title: String(localized: "Check Automatically"), systemImage: "arrow.triangle.2.circlepath")
                     }
                     .accessibilityIdentifier("settings.plugin-update-checks")
                     .revealRow("row:plugin-update-checks", model.revealed)
@@ -1586,7 +1589,7 @@ struct SettingsRootView: View {
 
         if model.shows(.about) {
             Section {
-                NavRow(title: "About", systemImage: "info.circle") {
+                NavRow(title: String(localized: "About"), systemImage: "info.circle") {
                     router.push(AboutController(services: model.services, router: router))
                 }
                 .accessibilityIdentifier("settings.about")
@@ -1598,7 +1601,7 @@ struct SettingsRootView: View {
                 }
             } header: {
                 if !model.twoColumn {
-                    HQSectionLabel { Text(model.configStore != nil ? "Backup & About" : "About") }
+                    HQSectionLabel { Text(model.configStore != nil ? String(localized: "Backup & About") : String(localized: "About")) }
                 }
             }
         }
@@ -1612,21 +1615,21 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .general: "General"
-        case .appearance: "Appearance"
-        case .chat: "Chat"
+        case .general: String(localized: "General")
+        case .appearance: String(localized: "Appearance")
+        case .chat: String(localized: "Chat")
         case .gateway: "Hermes"
-        case .accounts: "Accounts & Keys"
-        case .tools: "Bots & Tools"
-        case .about: "About"
+        case .accounts: String(localized: "Accounts & Keys")
+        case .tools: String(localized: "Bots & Tools")
+        case .about: String(localized: "About")
         }
     }
     func title(isOpenClaw: Bool) -> String {
         guard isOpenClaw else { return title }
         switch self {
         case .gateway: return "OpenClaw"
-        case .accounts: return "Secrets & Env"
-        case .tools: return "Skills & Channels"
+        case .accounts: return String(localized: "Secrets & Env")
+        case .tools: return String(localized: "Skills & Channels")
         default: return title
         }
     }
@@ -1710,7 +1713,7 @@ struct SettingsCategoryColumn: View {
             // editing field is a point taller than a resting one, and the whole column jumped as you typed.
             Text(verbatim: " ").font(Font.hq(.body)).frame(maxWidth: .infinity).hidden().accessibilityHidden(true)
                 .overlay {
-                    TextField("Search Settings", text: Binding(get: { model.query }, set: { guard $0 != model.query else { return }; model.query = $0; model.columnChanged?() }))
+                    TextField(String(localized: "Search Settings"), text: Binding(get: { model.query }, set: { guard $0 != model.query else { return }; model.query = $0; model.columnChanged?() }))
                         .textFieldStyle(.plain)
                         .font(Font.hq(.body))
                         .autocorrectionDisabled()
@@ -1746,7 +1749,7 @@ struct SettingsCategoryColumn: View {
                 Image(systemName: "xmark.circle.fill").font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel3)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Clear Search")
+            .accessibilityLabel(String(localized: "Clear Search"))
             .opacity(model.query.isEmpty ? 0 : 1)
             .disabled(model.query.isEmpty)
             .accessibilityHidden(model.query.isEmpty)

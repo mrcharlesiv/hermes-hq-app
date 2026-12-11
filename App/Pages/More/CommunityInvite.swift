@@ -82,7 +82,7 @@ struct DiscordInviteCard: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Close")
+                .accessibilityLabel(String(localized: "Close"))
                 .accessibilityHint("Hides this card. The Discord link stays at the bottom of More.")
                 .accessibilityIdentifier("more.discord.close")
             }

@@ -249,7 +249,7 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
         copyItem = UIBarButtonItem(title: Self.copyTitle, style: .prominent, target: self, action: #selector(copyTapped))
         copyItem.accessibilityIdentifier = "table.sheet.copy"
         shareItem = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), menu: nil)
-        shareItem.accessibilityLabel = "Share"
+        shareItem.accessibilityLabel = String(localized: "Share")
         shareItem.accessibilityIdentifier = "table.sheet.share"
         #if targetEnvironment(macCatalyst)
         // [mac] Mac polish #67: a plain glyph like the bar's ⋯, set on the item itself: the toolbar hooks
@@ -278,7 +278,7 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
             search.searchResultsUpdater = self
             search.obscuresBackgroundDuringPresentation = false
             search.hidesNavigationBarDuringPresentation = false
-            search.searchBar.placeholder = "Search \(table.rows.count) Rows"
+            search.searchBar.placeholder = String(localized: "Search \(table.rows.count) Rows")
             search.searchBar.accessibilityIdentifier = "table.sheet.search"
             navigationItem.searchController = search
             PageSearchField.hidesOnScroll(navigationItem)
@@ -722,7 +722,7 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
             let glyph = on ? UIImage(systemName: sort?.ascending == true ? "chevron.up" : "chevron.down") : nil
             return UIAction(title: name, image: glyph, state: on ? .on : .off) { [weak self] _ in self?.cycleSort(c) }
         }
-        sorting.append(UIMenu(title: "Sort By", image: UIImage(systemName: "arrow.up.arrow.down"), children: sortBy))
+        sorting.append(UIMenu(title: String(localized: "Sort By"), image: UIImage(systemName: "arrow.up.arrow.down"), children: sortBy))
         moreItem.menu = UIMenu(children: [UIMenu(options: .displayInline, children: viewing),
                                           UIMenu(options: .displayInline, children: sorting)])
         shareItem.menu = UIMenu(children: [

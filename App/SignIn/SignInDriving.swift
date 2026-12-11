@@ -116,49 +116,49 @@ nonisolated enum SignInCopy {
     static var device: String { DeviceWord.name }   // [m9/ipad]
 
     static let messages: [String: String] = [
-        "auth-rejected": "Hermes didn’t accept that username or password.",
+        "auth-rejected": String(localized: "Hermes didn’t accept that username or password."),
         "no-password": "No password sign-in here: try Sign in with Nous, or add HERMES_DASHBOARD_BASIC_AUTH_USERNAME and HERMES_DASHBOARD_BASIC_AUTH_PASSWORD to ~/.hermes/.env on the computer running Hermes and restart the Hermes dashboard.",
-        "signed-out": "Sign in to Hermes to continue.",
-        "session-ended": "Your session on this Hermes ended. Enter your password to sign in again.",
+        "signed-out": String(localized: "Sign in to Hermes to continue."),
+        "session-ended": String(localized: "Your session on this Hermes ended. Enter your password to sign in again."),
         "insecure-url": "Use an https:// address. Plain http:// works only for private addresses: your local network, a VPN such as Tailscale or WireGuard, and names ending in .local, .lan, .internal or .home.arpa.",
         "tailscale-ip": "\(device) allows plain http:// to a Tailscale machine only by its name. Use the Tailscale name of the computer running Hermes (in the Tailscale app, like mac-mini.tailnet-name.ts.net) instead of its 100.x address, or use https://.",
-        "invalid-url": "Enter the full address, like https://my-mac.tail1234.ts.net.",
-        "missing-fields": "Enter the address, username and password.",
-        "unreachable": "Can’t reach that address. Check that it’s typed right and that the computer running Hermes is on. If you use Tailscale, check that it’s on here too.",
-        "timeout": "Hermes didn’t answer in time. Check that the computer running it is on and awake, and that Tailscale is on if you use it.",
+        "invalid-url": String(localized: "Enter the full address, like https://my-mac.tail1234.ts.net."),
+        "missing-fields": String(localized: "Enter the address, username and password."),
+        "unreachable": String(localized: "Can’t reach that address. Check that it’s typed right and that the computer running Hermes is on. If you use Tailscale, check that it’s on here too."),
+        "timeout": String(localized: "Hermes didn’t answer in time. Check that the computer running it is on and awake, and that Tailscale is on if you use it."),
         "tls": "\(device) doesn’t trust the HTTPS certificate at this address. Use a certificate from a public authority, such as Tailscale HTTPS.",
-        "not-hermes": "That address answered, but it isn’t Hermes. Check the address, including any :port at the end.",
-        "not-openclaw": "That address answered, but it isn’t an OpenClaw gateway. Check the address, including :18789.",
+        "not-hermes": String(localized: "That address answered, but it isn’t Hermes. Check the address, including any :port at the end."),
+        "not-openclaw": String(localized: "That address answered, but it isn’t an OpenClaw gateway. Check the address, including :18789."),
         "pairing-required": "Approve this \(device) on your OpenClaw gateway, then tap Resume After Approval.",
-        "bootstrap-token-invalid": "That setup code expired or was already used. Run /pair qr in your OpenClaw chat or openclaw qr in your terminal for a fresh code.",
-        "rate-limited": "Hermes is limiting sign-in attempts. Wait a minute, then try again.",
+        "bootstrap-token-invalid": String(localized: "That setup code expired or was already used. Run /pair qr in your OpenClaw chat or openclaw qr in your terminal for a fresh code."),
+        "rate-limited": String(localized: "Hermes is limiting sign-in attempts. Wait a minute, then try again."),
         "keychain-locked": "Unlock your \(device), then try again.",
-        "keychain-unreadable": "Your saved sign-in couldn’t be read. Sign in again.",
+        "keychain-unreadable": String(localized: "Your saved sign-in couldn’t be read. Sign in again."),
         "keychain-unavailable": "\(device) couldn’t open your saved sign-in. Try again.",
-        "gateway-error": "Couldn’t sign in. Check the Hermes address and try again.",
-        "tailscale-off": "Turn on Tailscale to reach your Hermes, then try again.",
+        "gateway-error": String(localized: "Couldn’t sign in. Check the Hermes address and try again."),
+        "tailscale-off": String(localized: "Turn on Tailscale to reach your Hermes, then try again."),
         "gateway-outdated": "\(HostWord.sentence) runs a version of Hermes that’s too old for HQ. Update Hermes on it, then try again.",
         "host-rejected": "Hermes doesn’t accept connections at this address yet. On the computer running Hermes, set HERMES_DASHBOARD_PUBLIC_URL in ~/.hermes/.env to this exact address, restart the Hermes dashboard, then try again.",
         "nous-unavailable": "This Hermes doesn’t offer Sign in with Nous yet. Sign in with its username and password, or finish the Mac setup: \(DeviceWord.tap) Need help connecting? below.",
         "nous-cancelled": "",
-        "nous-failed": "Nous sign-in didn’t finish. Try again.",
+        "nous-failed": String(localized: "Nous sign-in didn’t finish. Try again."),
         "not-owner": "This Nous account isn’t allowed in. \(DeviceWord.Tap) Use Another Nous Account and sign in with the one this Hermes was set up with.",
     ]
 
     /// [cf-access] The form's Cloudflare Access part (public issue #37).
     enum Access {
-        static let open = "Behind Cloudflare Access?"
+        static let open = String(localized: "Behind Cloudflare Access?")
         static let title = "Cloudflare Access"
-        static let clientId = "Client ID", clientSecret = "Client Secret"
+        static let clientId = String(localized: "Client ID"), clientSecret = String(localized: "Client Secret")
         static var footnote: String { "A service token from Cloudflare Zero Trust. It stays in this \(device)’s Keychain and goes only to this address." }
-        static let needed = "This address is behind Cloudflare Access. Enter a service token’s Client ID and Client Secret to reach it."
-        static let refused = "Cloudflare Access didn’t take this service token. Check the Client ID and Client Secret, and that the token is allowed for this address."
+        static let needed = String(localized: "This address is behind Cloudflare Access. Enter a service token’s Client ID and Client Secret to reach it.")
+        static let refused = String(localized: "Cloudflare Access didn’t take this service token. Check the Client ID and Client Secret, and that the token is allowed for this address.")
     }
 
     /// Under the address when the probe got no answer (UX study #130); the full form stays, as the probe can be wrong.
-    static let unreachableNote = "Can’t reach this address right now. Check that it’s typed right, or sign in anyway."
+    static let unreachableNote = String(localized: "Can’t reach this address right now. Check that it’s typed right, or sign in anyway.")
     /// [macpass-settings r3] The address answered but didn't say how it signs in: it was reached, so never "can't reach".
-    static let unansweredWaysNote = "This address answered, but didn’t say how to sign in. Check the address, including any :port at the end, or sign in anyway."
+    static let unansweredWaysNote = String(localized: "This address answered, but didn’t say how to sign in. Check the address, including any :port at the end, or sign in anyway.")
 
     /// The calm note under the address once the probe settled (nil: none). `hasAccess`: the form holds a Cloudflare
     /// Access token.
@@ -209,40 +209,40 @@ nonisolated enum SignInCopy {
 
     /// [openclaw] Copy for the OpenClaw gateway onboarding, QR / setup code, and device pairing UI.
     enum OpenClaw {
-        static let addressLabel = "OpenClaw Address"
+        static let addressLabel = String(localized: "OpenClaw Address")
         static var addressPlaceholder: String { DeviceWord.isMac ? "ws://127.0.0.1:18789" : "wss://my-mac.tail1234.ts.net" }
-        static let subtitle = "Scan a QR code, paste a setup code from /pair qr, or connect manually."
+        static let subtitle = String(localized: "Scan a QR code, paste a setup code from /pair qr, or connect manually.")
         static let footnote = "Hermes HQ signs each OpenClaw connection with an Ed25519 key stored in the \(DeviceWord.system) Keychain."
-        static let howToPairTitle = "How to pair"
-        static let pairChatLead = "In your OpenClaw chat, run:"
+        static let howToPairTitle = String(localized: "How to pair")
+        static let pairChatLead = String(localized: "In your OpenClaw chat, run:")
         static let pairChatCommand = "/pair qr"
-        static let pairTerminalLead = "Or in your terminal, run:"
+        static let pairTerminalLead = String(localized: "Or in your terminal, run:")
         static let pairTerminalCommand = "openclaw qr"
         static var pairHint: String { "Then scan the QR code or paste the setup code to connect this \(DeviceWord.name)." }
-        static let scanQRButton = "Scan QR Code"
-        static let chooseQRImageButton = "Choose QR Image"
-        static let pasteCodeButton = "Paste Code"
-        static let pasteFromClipboard = "Paste"
-        static let pasteCodeTitle = "Paste Setup Code"
-        static let pasteCodePlaceholder = "Paste setup code from /pair qr, openclaw qr, or wss:// URL"
-        static let connectWithCodeButton = "Connect with Setup Code"
-        static let manualSetupButton = "Manual Setup"
-        static let nearbyTitle = "Nearby OpenClaw Gateways"
-        static let tokenLabel = "Gateway Token"
-        static let tokenPlaceholder = "Optional on loopback or paired hosts"
-        static let passwordLabel = "Gateway Password"
-        static let passwordPlaceholder = "Gateway password"
-        static let connectButton = "Connect"
-        static let connecting = "Connecting…"
-        static let detectedNote = "OpenClaw gateway detected."
+        static let scanQRButton = String(localized: "Scan QR Code")
+        static let chooseQRImageButton = String(localized: "Choose QR Image")
+        static let pasteCodeButton = String(localized: "Paste Code")
+        static let pasteFromClipboard = String(localized: "Paste")
+        static let pasteCodeTitle = String(localized: "Paste Setup Code")
+        static let pasteCodePlaceholder = String(localized: "Paste setup code from /pair qr, openclaw qr, or wss:// URL")
+        static let connectWithCodeButton = String(localized: "Connect with Setup Code")
+        static let manualSetupButton = String(localized: "Manual Setup")
+        static let nearbyTitle = String(localized: "Nearby OpenClaw Gateways")
+        static let tokenLabel = String(localized: "Gateway Token")
+        static let tokenPlaceholder = String(localized: "Optional on loopback or paired hosts")
+        static let passwordLabel = String(localized: "Gateway Password")
+        static let passwordPlaceholder = String(localized: "Gateway password")
+        static let connectButton = String(localized: "Connect")
+        static let connecting = String(localized: "Connecting…")
+        static let detectedNote = String(localized: "OpenClaw gateway detected.")
         static let authRejected = "OpenClaw didn’t accept those credentials. Scan a fresh /pair qr code or update the token or password."
-        static let bootstrapTokenInvalid = "That setup code expired or was already used. Run /pair qr in your OpenClaw chat or openclaw qr in your terminal for a fresh code."
-        static var pairingTitle: String { "Pairing Approval" }
+        static let bootstrapTokenInvalid = String(localized: "That setup code expired or was already used. Run /pair qr in your OpenClaw chat or openclaw qr in your terminal for a fresh code.")
+        static var pairingTitle: String { String(localized: "Pairing Approval") }
         static var pairingBody: String { "Approve this \(DeviceWord.name) on your OpenClaw gateway using either command:" }
         static let pairingChatCommand = "/pair approve"
-        static let pairingAutoNote = "Hermes HQ checks automatically when you return to the app."
-        static let pairingConfirm = "Resume After Approval"
-        static let scanAgain = "Scan QR Code Again"
+        static let pairingAutoNote = String(localized: "Hermes HQ checks automatically when you return to the app.")
+        static let pairingConfirm = String(localized: "Resume After Approval")
+        static let scanAgain = String(localized: "Scan QR Code Again")
         static func approveCommand(requestId: String?) -> String {
             if let requestId, !requestId.isEmpty { return "openclaw devices approve \(requestId)" }
             return "openclaw devices approve"
@@ -259,8 +259,8 @@ nonisolated enum SignInCopy {
 
     /// [own-login] The words for a gateway that signs in with its own login provider (self-hosted OIDC), not Nous.
     enum OwnLogin {
-        static let subtitleOnly = "This Hermes uses its own sign-in page. Use the account it was set up with."
-        static let subtitleBoth = "This Hermes has its own sign-in page, and a username and password."
+        static let subtitleOnly = String(localized: "This Hermes uses its own sign-in page. Use the account it was set up with.")
+        static let subtitleBoth = String(localized: "This Hermes has its own sign-in page, and a username and password.")
         static let footnote = "You sign in on your own sign-in page, in a secure sheet; HQ never sees that password. Your session stays in \(DeviceWord.system) Keychain to reconnect."
         static let messages: [String: String] = [
             "nous-failed": "The sign-in didn’t finish. Try again.",
@@ -290,20 +290,20 @@ nonisolated enum SignInCopy {
 
     static func subtitle(_ ways: SignInWays?) -> String {
         switch ways {
-        case .password: return "This Hermes uses a username and password. To sign in with your Nous account instead, it needs a one-time setup on its computer: \(DeviceWord.tap) Need help connecting? below."
-        case .nous: return "This Hermes uses Nous sign-in. Use the Nous account it was set up with."
-        default: return "Paste or type the address of your Hermes, then sign in."
+        case .password: return String(localized: "This Hermes uses a username and password. To sign in with your Nous account instead, it needs a one-time setup on its computer: \(DeviceWord.tap) Need help connecting? below.")
+        case .nous: return String(localized: "This Hermes uses Nous sign-in. Use the Nous account it was set up with.")
+        default: return String(localized: "Paste or type the address of your Hermes, then sign in.")
         }
     }
 
     /// [nous-different-account] Under Sign in with Nous: a private sheet, so Safari's saved Nous login can't pick the
     /// account.
-    static let otherNousAccount = "Use Another Nous Account"
+    static let otherNousAccount = String(localized: "Use Another Nous Account")
 
     static func footnote(_ ways: SignInWays?) -> String {
         ways == .nous
-            ? "Nous handles the sign-in in a secure sheet; HQ never sees your Nous password. Your session stays in \(DeviceWord.system) Keychain to reconnect."
-            : "HQ keeps your session in \(DeviceWord.system) Keychain to reconnect. Your password is never stored."
+            ? String(localized: "Nous handles the sign-in in a secure sheet; HQ never sees your Nous password. Your session stays in \(DeviceWord.system) Keychain to reconnect.")
+            : String(localized: "HQ keeps your session in \(DeviceWord.system) Keychain to reconnect. Your password is never stored.")
     }
 }
 

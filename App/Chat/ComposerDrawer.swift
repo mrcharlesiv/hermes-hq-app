@@ -680,7 +680,7 @@ final class ComposerDrawerPanel: UIView, KeepsKeyboardOnTap {
         table.accessibilityIdentifier = "composer.drawer.list"
         glass.contentView.addSubview(table)
         glass.accessibilityContainerType = .list
-        glass.accessibilityLabel = "Commands"
+        glass.accessibilityLabel = String(localized: "Commands")
         heightConstraint = heightAnchor.constraint(equalToConstant: dp(52))
         // Low: the drawer gives way to everything that places the composer (the keyboard-follow constraints are not
         // required), so a tall drawer never pushes the field down (verify: at AX XXXL a 999 height moved it under the keys).

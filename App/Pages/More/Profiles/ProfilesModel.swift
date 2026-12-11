@@ -245,7 +245,7 @@ final class ProfilesModel {
                 title: "Rename Agent",
                 text: title(row),
                 placeholder: title(row),
-                action: "Save",
+                action: String(localized: "Save"),
                 maxLength: 64,
                 requireChange: true,
                 selectText: true,
@@ -421,7 +421,7 @@ enum ProfileRenamePrompt {
                 check(field)
             }, for: .editingChanged)
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(confirm)
         alert.preferredAction = confirm
         if let field = alert.textFields?.first { check(field) }

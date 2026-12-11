@@ -63,7 +63,7 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
         self.client = client
         self.services = services
         super.init(nibName: nil, bundle: nil)
-        title = page.label
+        title = page.displayLabel
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -111,7 +111,7 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
         view.backgroundColor = HQPalette.groupedPage
         view.accessibilityIdentifier = "plugin-web-page"
         let reload = UIBarButtonItem(image: UIImage(systemName: "arrow.clockwise"), primaryAction: UIAction { [weak self] _ in self?.reload() })
-        reload.accessibilityLabel = "Reload"
+        reload.accessibilityLabel = String(localized: "Reload")
         reload.accessibilityIdentifier = "plugin-web-page.reload"
         navigationItem.rightBarButtonItem = reload
         // [plugin-pages-more] Whose page this is (each bot's plugin reads its own data), and a switch when several have it.
@@ -124,7 +124,7 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
             MacToolBar.setTitle(botName, on: pop)
             pop.menu = botMenu()
             pop.accessibilityLabel = "Bot: \(botName)"
-            navigationItem.leftBarButtonItem = MacToolBar.lead(title: page.label, popUp: pop)
+            navigationItem.leftBarButtonItem = MacToolBar.lead(title: page.displayLabel, popUp: pop)
             navigationItem.leftItemsSupplementBackButton = true
             navigationItem.titleView = UIView()   // the middle stays empty; `title` still names the page (VoiceOver)
         }
@@ -132,7 +132,7 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
         if otherBots.count > 1 {
             navigationItem.subtitle = botName
             let bots = UIBarButtonItem(image: UIImage(systemName: "person.crop.circle"), menu: botMenu())
-            bots.accessibilityLabel = "Bot"
+            bots.accessibilityLabel = String(localized: "Bot")
             bots.accessibilityValue = botName
             bots.accessibilityIdentifier = "plugin-web-page.bot"
             navigationItem.rightBarButtonItems = [reload, bots]
@@ -209,11 +209,11 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
                 let status = (error as? HTTPError)?.status
                 AppLog.note("plugin-pages", "\(page.name) bundle failed after \(AppLog.ms(since: started)) ms: \(status.map { "HTTP \($0)" } ?? "\(type(of: error))")")
                 if status == 404 {
-                    self.state.phase = .failed(title: "Couldn’t Open \(page.label)",
+                    self.state.phase = .failed(title: String(localized: "Couldn’t Open \(page.label)"),
                                                words: "Hermes didn’t send this page’s files. Check that the plugin is on for \(self.botName) in Plugins. If it was just installed, Hermes may need a restart first.")
                 } else {
                     let words = (error as? HTTPError)?.plainWords ?? (error as? LocalizedError)?.errorDescription ?? "Hermes didn’t answer."
-                    self.state.phase = .failed(title: "Couldn’t Open \(page.label)", words: words)
+                    self.state.phase = .failed(title: String(localized: "Couldn’t Open \(page.label)"), words: words)
                 }
             }
         }
@@ -268,7 +268,7 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
             try? await Task.sleep(for: .seconds(20))
             guard let self, !Task.isCancelled, self.state.phase == .loading else { return }
             AppLog.note("plugin-pages", "\(self.page.name) never said it was ready")
-            self.state.phase = .failed(title: "\(self.page.label) Didn’t Start", words: "Its page took too long to load. Try again.")
+            self.state.phase = .failed(title: String(localized: "\(self.page.label) Didn’t Start"), words: String(localized: "Its page took too long to load. Try again."))
         }
     }
 
@@ -313,7 +313,7 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
 
     /// [plugin-pages-more] The bots that have this page; picking one shows its page in this one's place.
     private func botMenu() -> UIMenu {
-        UIMenu(title: "Show For", children: otherBots.map { bot in
+        UIMenu(title: String(localized: "Show For"), children: otherBots.map { bot in
             UIAction(title: bot.name, state: bot.profile == profile ? .on : .off) { [weak self] _ in
                 guard let self, bot.profile != self.profile, let navigation = self.navigationController,
                       let next = PluginPagesMore.open(self.page.name, profile: bot.profile) else { return }
@@ -355,17 +355,19 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
     // MARK: The shell
 
     func shellHTML() -> Data {
-        let info: [String: String] = ["name": page.name, "label": page.label, "profile": profile == "default" ? "" : profile]
+        let locale = Bundle.main.preferredLocalizations.first ?? "en"
+        let info: [String: String] = ["name": page.name, "label": page.label, "locale": locale,
+                                      "profile": profile == "default" ? "" : profile]
         let infoJSON = (try? JSONSerialization.data(withJSONObject: info)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
         let entry = PluginDashboardPage.assetPath(name: page.name, file: page.entry, profile: profile)
         let hostCSS = Self.resource("plugin-host", "css").flatMap { String(data: $0, encoding: .utf8) } ?? ""
         let pluginCSS = page.css.map { "<link rel=\"stylesheet\" href=\"\(PluginDashboardPage.assetPath(name: page.name, file: $0, profile: profile))\">" } ?? ""
         let html = """
         <!doctype html>
-        <html lang="en"><head>
+        <html lang="\(Self.escape(locale))"><head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-        <title>\(Self.escape(page.label))</title>
+        <title>\(Self.escape(page.displayLabel))</title>
         <style id="hq-vars">\(PluginPageTheme.css(traitCollection))</style>
         <script>window.__HQ_PAGE__ = \(infoJSON);</script>
         <script src="/__hq/tailwind.js"></script>
@@ -458,15 +460,15 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
         case "unregistered":
             guard state.phase == .loading else { return }
             AppLog.note("plugin-pages", "\(page.name) bundle ran but never registered")
-            state.phase = .failed(title: "\(page.label) Didn’t Start",
-                                  words: "Its page loaded but never showed itself. It may need a newer version of HQ, or of the plugin.")
+            state.phase = .failed(title: String(localized: "\(page.label) Didn’t Start"),
+                                  words: String(localized: "Its page loaded but never showed itself. It may need a newer version of HQ, or of the plugin."))
         case "script-error":
             guard state.phase == .loading else { return }
             AppLog.note("plugin-pages", "\(page.name) script error: \(detail ?? "")")
-            state.phase = .failed(title: "\(page.label) Didn’t Start", words: "Its page hit an error while loading" + (detail.map { ": \($0)" } ?? "."))
+            state.phase = .failed(title: String(localized: "\(page.label) Didn’t Start"), words: String(localized: "Its page hit an error while loading") + (detail.map { ": \($0)" } ?? "."))
         case "crashed":
             AppLog.note("plugin-pages", "\(page.name) crashed: \(detail ?? "")")
-            state.phase = .failed(title: "\(page.label) Stopped", words: "Its page hit an error" + (detail.map { ": \($0)" } ?? "."))
+            state.phase = .failed(title: String(localized: "\(page.label) Stopped"), words: String(localized: "Its page hit an error") + (detail.map { ": \($0)" } ?? "."))
         default:
             break
         }
@@ -511,8 +513,8 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
         await withCheckedContinuation { done in
             let alert = UIAlertController(title: page.label, message: prompt, preferredStyle: .alert)
             alert.addTextField { field in field.text = defaultText }
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in done.resume(returning: nil) })
-            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in done.resume(returning: alert.textFields?.first?.text ?? "") })
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in done.resume(returning: nil) })
+            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { _ in done.resume(returning: alert.textFields?.first?.text ?? "") })
             guard let host = FailureAlert.topmost(self) else { done.resume(returning: nil); return }
             host.present(alert, animated: true)
         }
@@ -521,8 +523,8 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
     private func runConfirmPanel(_ message: String, cancel: Bool) async -> Bool {
         await withCheckedContinuation { done in
             let alert = UIAlertController(title: page.label, message: message, preferredStyle: .alert)
-            if cancel { alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in done.resume(returning: false) }) }
-            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in done.resume(returning: true) })
+            if cancel { alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in done.resume(returning: false) }) }
+            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { _ in done.resume(returning: true) })
             guard let host = FailureAlert.topmost(self) else { done.resume(returning: false); return }
             host.present(alert, animated: true)
         }
@@ -764,11 +766,11 @@ struct PluginWebPageStatus: View {
                 }
                 .accessibilityIdentifier("plugin-web-page.failed")
             case .needsRestart:
-                message(symbol: "arrow.clockwise.circle", title: "Restart Hermes to Finish",
-                        words: "\(page.label) is installed, but Hermes loads a plugin’s web routes only when its web server starts. Restart Hermes once and this page will work.") {
+                message(symbol: "arrow.clockwise.circle", title: String(localized: "Restart Hermes to Finish"),
+                        words: String(localized: "\(page.label) is installed, but Hermes loads a plugin’s web routes only when its web server starts. Restart Hermes once and this page will work.")) {
                     VStack(spacing: dp(10)) {
                         if canAsk {
-                            Button(state.asking ? "Asking…" : "Ask Hermes to Restart", action: restart)
+                            Button(state.asking ? String(localized: "Asking…") : String(localized: "Ask Hermes to Restart"), action: restart)
                                 .hqEmptyActionButtonStyle(glass: true)
                                 .disabled(state.asking)
                                 .accessibilityIdentifier("plugin-web-page.ask-restart")

@@ -25,7 +25,7 @@ final class OtherAppsViewController: UIViewController, UICollectionViewDelegate 
         self.list = list
         self.store = store
         super.init(nibName: nil, bundle: nil)
-        title = "Other Apps"
+        title = String(localized: "Other Apps")
         navigationItem.largeTitleDisplayMode = .never
     }
 

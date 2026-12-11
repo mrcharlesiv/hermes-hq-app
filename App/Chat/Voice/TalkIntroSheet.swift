@@ -162,14 +162,14 @@ final class TalkIntroSheet: UIViewController {
             stack.addArrangedSubview(startButton)
             stack.setCustomSpacing(dp(4), after: startButton)
             var later = UIButton.Configuration.plain()
-            later.title = "Not Now"
+            later.title = String(localized: "Not Now")
             let laterButton = UIButton(configuration: later, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) }).hqPad()
             laterButton.accessibilityIdentifier = "talk.intro.not-now"
             laterButton.heightAnchor.constraint(greaterThanOrEqualToConstant: dp(44)).isActive = true
             stack.addArrangedSubview(laterButton)
         } else {
             var done = UIButton.Configuration.borderedProminent()
-            done.title = "Done"
+            done.title = String(localized: "Done")
             if Theme.inkIcons != nil { done.baseForegroundColor = HQPalette.onTint }   // [paper-ink] ivory accent in dark
             done.cornerStyle = .capsule
             done.buttonSize = .large

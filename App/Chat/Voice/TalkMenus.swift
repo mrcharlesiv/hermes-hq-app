@@ -22,7 +22,7 @@ import UIKit
             node.identifier = "voice.options.\(option.rawValue)"
             return node
         }
-        var read = item(.readReplies, asList ? (readsAloud ? "Turn Off Read Replies Aloud" : "Turn On Read Replies Aloud") : "Read Replies Aloud",
+        var read = item(.readReplies, asList ? (readsAloud ? String(localized: "Turn Off Read Replies Aloud") : String(localized: "Turn On Read Replies Aloud")) : String(localized: "Read Replies Aloud"),
                         "speaker.wave.2")
         read.checked = readsAloud && !asList
         read.keepsOpen = !asList
@@ -161,7 +161,7 @@ import UIKit
             memoItems.append(action)
         }
         if talkAllowed {
-            let action = UIAction(title: "Talk with \(name)", image: UIImage(systemName: "waveform")) { _ in talk() }
+            let action = UIAction(title: String(localized: "Talk with \(name)"), image: UIImage(systemName: "waveform")) { _ in talk() }
             action.accessibilityIdentifier = "composer.plus.talk"
             talkItems.append(action)
         }

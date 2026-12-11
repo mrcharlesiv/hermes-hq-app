@@ -15,23 +15,23 @@ nonisolated enum BotInfoWords {
 
     /// Edit Bot's footer under Display Name: an empty field means no custom title, so the bot keeps its usual name.
     static func titleFooter(defaultName: String) -> String {
-        "Leave blank to use \(defaultName)."
+        String(localized: "Leave blank to use \(defaultName).")
     }
 
     /// Brain's Instructions row footer (Bot Info and More › Bot Profiles): plain words for what the file developers
     /// call SOUL.md actually is, and that an edit does not reach a chat already running.
     static func instructionsFooter(botName: String) -> String {
-        "What \(botName) is told about who it is and how to work. Changes apply to its next chat."
+        String(localized: "What \(botName) is told about who it is and how to work. Changes apply to its next chat.")
     }
 
     /// [botinfo-chats] Bot Info › Chats' read row marks only the bot's own chat (its dot on Bots: BotStore.markRead /
     /// markUnread touch the canonical session ids), never its other chats, so it names the Bot Chat. "Mark All as
     /// Read" would promise more than it does. A chat's ⋯ keeps "Mark as Read" for that one chat (owner 2026-11-03).
     static func readTitle(unread: Bool) -> String {
-        unread ? "Mark Bot Chat as Read" : "Mark Bot Chat as Unread"
+        unread ? String(localized: "Mark Bot Chat as Read") : String(localized: "Mark Bot Chat as Unread")
     }
 
     /// [botinfo-chats] All Chats with <bot> closes the sheet and switches to the Sessions tab, so its line says where
     /// it lands rather than wearing a chevron that promises a page inside the sheet (owner 2026-11-03).
-    static let allChatsSubtitle = "Opens in Sessions"
+    static let allChatsSubtitle = String(localized: "Opens in Sessions")
 }

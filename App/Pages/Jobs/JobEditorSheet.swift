@@ -118,7 +118,7 @@ final class JobEditorHostController: UIHostingController<HQScaledRoot<JobEditorV
                 spinner.startAnimating()
                 let item = UIBarButtonItem(customView: spinner)
                 item.accessibilityIdentifier = "job.editor.saving"
-                item.accessibilityLabel = "Saving"
+                item.accessibilityLabel = String(localized: "Saving")
                 navigationItem.rightBarButtonItem = item
             }
         } else {
@@ -241,7 +241,7 @@ final class JobModelPickerViewController: JobPickerController {
 
     init(model: JobEditorModel) {
         self.model = model
-        super.init(title: "Model", root: AnyView(EmptyView()))
+        super.init(title: String(localized: "Model"), root: AnyView(EmptyView()))
         rootView = HQScaledRoot(AnyView(JobModelPickerView(model: model, query: query) { [weak self] in self?.picked() }))
     }
 
@@ -258,13 +258,13 @@ final class JobModelPickerViewController: JobPickerController {
         let count = withObservationTracking { model.providers.reduce(0) { $0 + $1.models.count } } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
-        setSearch(count > 20, placeholder: "Search Models")
+        setSearch(count > 20, placeholder: String(localized: "Search Models"))
     }
 }
 
 final class JobBlueprintPickerViewController: JobPickerController {
     init(model: JobEditorModel) {
-        super.init(title: "Blueprints", root: AnyView(EmptyView()))
+        super.init(title: String(localized: "Blueprints"), root: AnyView(EmptyView()))
         rootView = HQScaledRoot(AnyView(JobBlueprintPickerView(model: model, query: query) { [weak self] in self?.picked() }))
     }
 
@@ -273,7 +273,7 @@ final class JobBlueprintPickerViewController: JobPickerController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.accessibilityIdentifier = "job.editor.blueprints"
-        setSearch(true, placeholder: "Search Blueprints")
+        setSearch(true, placeholder: String(localized: "Search Blueprints"))
     }
 }
 
@@ -339,7 +339,7 @@ struct JobModelPickerView: View {
         List {
             if words.isEmpty {
                 Section {
-                    JobCheckRow(title: "Default (global model)", checked: model.form.model == nil, identifier: "job.editor.model.default") { choose(nil) }
+                    JobCheckRow(title: String(localized: "Default (global model)"), checked: model.form.model == nil, identifier: "job.editor.model.default") { choose(nil) }
                 } footer: { HQSectionFooter {
                     Text("Uses whatever model this bot is set to.")
                 } }
@@ -394,7 +394,7 @@ struct JobBlueprintPickerView: View {
         List {
             if words.isEmpty {
                 Section {
-                    JobCheckRow(title: "Write Your Own", checked: model.form.blueprintKey == nil,
+                    JobCheckRow(title: String(localized: "Write Your Own"), checked: model.form.blueprintKey == nil,
                                 icon: AnyView(JobSymbolTile(symbol: "square.and.pencil", size: 30, tint: .hqTint)),
                                 identifier: "job.editor.start.custom") {
                         model.chooseBlueprint(nil)
@@ -404,7 +404,7 @@ struct JobBlueprintPickerView: View {
             }
             Section {
                 ForEach(shown) { blueprint in
-                    JobCheckRow(title: blueprint.title, note: blueprint.description, checked: model.form.blueprintKey == blueprint.key,
+                    JobCheckRow(title: blueprint.displayTitle, note: blueprint.displayDescription, checked: model.form.blueprintKey == blueprint.key,
                                 icon: AnyView(JobSymbolTile(symbol: JobTemplateSymbol.name(blueprint), size: 30, tint: .hqTint)),
                                 identifier: "job.editor.start.\(blueprint.key)") {
                         model.chooseBlueprint(blueprint.key)

@@ -77,14 +77,14 @@ final class NewBotController: UIHostingController<HQScaledRoot<NewBotView>>, Edi
         self.services = services
         self.settings = settings
         super.init(rootView: HQScaledRoot(NewBotView(model: model)))
-        title = "New Bot"
+        title = String(localized: "New Bot")
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.leftBarButtonItem = UIBarButtonItem.hqClose(.cancel, action: UIAction { [weak self] _ in
             guard let self else { return }
             self.view.endEditing(true)
             self.confirmLeaving { [weak self] in self?.dismiss(animated: true) }
         })
-        createItem = UIBarButtonItem(title: "Create", style: .prominent, target: self, action: #selector(create))
+        createItem = UIBarButtonItem(title: String(localized: "Create"), style: .prominent, target: self, action: #selector(create))
         createItem.accessibilityIdentifier = "new-bot.create"
         navigationItem.rightBarButtonItem = createItem
         observe()
@@ -113,7 +113,7 @@ final class NewBotController: UIHostingController<HQScaledRoot<NewBotView>>, Edi
     }
 
     private func refreshBar() {
-        createItem.title = model.creating ? "Creating…" : "Create"
+        createItem.title = model.creating ? String(localized: "Creating…") : String(localized: "Create")
         createItem.setProminentEnabled(model.canCreate)
         navigationItem.leftBarButtonItem?.isEnabled = !model.creating
         if let navigation = navigationController { EditingGuard.refreshLock(navigation) }
@@ -125,7 +125,7 @@ final class NewBotController: UIHostingController<HQScaledRoot<NewBotView>>, Edi
     }
 
     override var keyCommands: [UIKeyCommand]? {
-        var commands = (super.keyCommands ?? []) + (createItem?.isEnabled == true ? [.save("Create", #selector(create))] : [])
+        var commands = (super.keyCommands ?? []) + (createItem?.isEnabled == true ? [.save(String(localized: "Create"), #selector(create))] : [])
         #if targetEnvironment(macCatalyst)
         // [macpass-chat r5] The Mac's own Tab never left Display Name for Description (a many-line field), so a
         // second Tab stayed put and the next words joined the display name. The form moves the focus itself.
@@ -161,7 +161,7 @@ final class NewBotController: UIHostingController<HQScaledRoot<NewBotView>>, Edi
             } catch {
                 model.creating = false
                 let display = BotIdentity.displayName(name: model.slug, title: model.identity.title)
-                FailureAlert.present(error, fallbackTitle: "Couldn’t Create \(display)", from: self) { self.create() }
+                FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Create \(display)"), from: self) { self.create() }
             }
         }
     }
@@ -214,7 +214,7 @@ struct NewBotView: View {
                 Text("Lowercase letters, numbers and dashes. Spaces become dashes.")
             } }
             Section {
-                TextField("Inbox Triage", text: $model.title)
+                TextField(String(localized: "Inbox Triage"), text: $model.title)
                     .textInputAutocapitalization(.words)
                     .foregroundStyle(Color.hqLabel)   // [theme review] the skin's ink, not the system's black
                     .focused($focused, equals: .title)

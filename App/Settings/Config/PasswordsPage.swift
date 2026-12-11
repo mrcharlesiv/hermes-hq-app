@@ -84,7 +84,7 @@ final class PasswordsPageController: UIHostingController<HQScaledRoot<PasswordsP
         self.vault = vault
         let keys = EnvKeysModel(api: router.gatewaySettings?.settingsAPI, readOnly: router.gatewaySettings?.isReadOnlyGateway ?? false)
         super.init(rootView: HQScaledRoot(PasswordsPageView(router: router, model: vault, keys: keys)))
-        title = "Passwords"
+        title = String(localized: "Passwords")
         navigationItem.largeTitleDisplayMode = .never
         // The iPhone's one way to add is the + in the bar (as the Passwords app); the Mac has its add row in the list.
         if !DeviceWord.isMac, vault.api != nil {
@@ -122,7 +122,7 @@ struct PasswordsPageView: View {
     @State private var composio: (saved: Bool, hint: String) = (false, "")
 
     static func openAdd(_ model: VaultModel, router: SettingsRouter) {
-        router.push("Add to Vault", VaultAddView(model: model) { [weak router] in router?.navigation?.popViewController(animated: true) })
+        router.push(String(localized: "Add to Vault"), VaultAddView(model: model) { [weak router] in router?.navigation?.popViewController(animated: true) })
     }
 
     var body: some View {
@@ -164,12 +164,12 @@ struct PasswordsPageView: View {
     // MARK: 1. What the bots fill
 
     private var savedFooter: String {
-        "Your bots fill these in Hermes’s browser without ever seeing them. They’re kept encrypted on \(HostWord.phrase)."
+        String(localized: "Your bots fill these in Hermes’s browser without ever seeing them. They’re kept encrypted on \(HostWord.localizedPhrase).")
     }
 
     @ViewBuilder private var saved: some View {
         if let error = model.loadError, !model.loaded {
-            LoadFailureSection(title: "Couldn’t Load Passwords", text: error) { Task { await model.load() } }
+            LoadFailureSection(title: String(localized: "Couldn’t Load Passwords"), text: error) { Task { await model.load() } }
         } else if !model.loaded {
             LoadingSection()
         } else {
@@ -201,7 +201,7 @@ struct PasswordsPageView: View {
 
     /// [mac] Stress test 2026-10-28 round 8: the Mac's one add row (the iPhone's is the + in the bar).
     private var addRow: some View {
-        Button { Self.openAdd(model, router: router) } label: { MacAddRowLabel(title: "Add to Vault…") }
+        Button { Self.openAdd(model, router: router) } label: { MacAddRowLabel(title: String(localized: "Add to Vault…")) }
             .accessibilityIdentifier("vault.add")
     }
 
@@ -307,8 +307,8 @@ struct PasswordsPageView: View {
                 Text("Password Managers")
             } } footer: { HQSectionFooter {
                 Text(onePassword.supported
-                     ? "Let bots fill logins from a password manager on \(HostWord.phrase). 1Password is allowed in its own app there, once, with no master password."
-                     : "Let bots fill logins from a password manager on \(HostWord.phrase). Its master password is sent once to unlock it and never kept.")
+                     ? String(localized: "Let bots fill logins from a password manager on \(HostWord.localizedPhrase). 1Password is allowed in its own app there, once, with no master password.")
+                     : String(localized: "Let bots fill logins from a password manager on \(HostWord.localizedPhrase). Its master password is sent once to unlock it and never kept."))
             } }
         }
     }
@@ -317,12 +317,12 @@ struct PasswordsPageView: View {
 
     private var gatewayKeys: some View {
         Section {
-            NavRow(title: "Provider Keys", systemImage: "bolt",
+            NavRow(title: String(localized: "Provider Keys"), systemImage: "bolt",
                    value: keys.loaded ? PasswordsLayout.setCount(EnvKeys.providerKeys(keys.vars)) : nil) {
                 SettingsNavigator.openRoot("providers", router: router)
             }
             .accessibilityIdentifier("passwords.provider-keys")
-            NavRow(title: "Tool Keys", systemImage: "wrench",
+            NavRow(title: String(localized: "Tool Keys"), systemImage: "wrench",
                    value: keys.loaded ? PasswordsLayout.setCount(EnvKeys.toolKeys(keys.vars) + EnvKeys.otherKeys(keys.vars)) : nil) {
                 SettingsNavigator.openRoot("keys", router: router)
             }
@@ -330,7 +330,7 @@ struct PasswordsPageView: View {
         } header: { HQSectionLabel {
             Text("Keys")
         } } footer: { HQSectionFooter {
-            Text("Kept in Hermes’s settings on \(HostWord.phrase). HQ shows them hidden.")
+            Text(String(localized: "Kept in Hermes’s settings on \(HostWord.localizedPhrase). HQ shows them hidden."))
         } }
     }
 
@@ -344,12 +344,12 @@ struct PasswordsPageView: View {
     private var onThisDevice: some View {
         Section {
             if router.services.account != nil {
-                NavRow(title: "Gateway Sign-In", systemImage: "person.badge.key", value: signInValue) {
+                NavRow(title: String(localized: "Gateway Sign-In"), systemImage: "person.badge.key", value: signInValue) {
                     router.push(GatewayPageController(services: router.services, router: router))
                 }
                 .accessibilityIdentifier("passwords.sign-in")
             }
-            NavRow(title: "Composio Key", systemImage: "powerplug", value: composio.saved ? "····\(composio.hint)" : "Not Set") {
+            NavRow(title: String(localized: "Composio Key"), systemImage: "powerplug", value: composio.saved ? "····\(composio.hint)" : String(localized: "Not Set")) {
                 router.push(ConnectAppsScreens.makeRoot(services: router.services))
             }
             .accessibilityIdentifier("passwords.composio")
@@ -364,7 +364,7 @@ struct PasswordsPageView: View {
 
     private func openAllow(_ source: VaultSource) {
         let asking = OnePasswordAllowModel(byPassword: !DeviceWord.isMac && onePassword.password)   // away from the computer
-        router.push("Allow in 1Password", OnePasswordAllowView(model: asking, done: { [weak router] _, _ in
+        router.push(String(localized: "Allow in 1Password"), OnePasswordAllowView(model: asking, done: { [weak router] _, _ in
             router?.navigation?.popViewController(animated: true)
             Task {
                 onePassword = await OnePasswordAllowModel.status()
@@ -377,9 +377,9 @@ struct PasswordsPageView: View {
     }
 
     private func confirmDisconnect() {
-        TextPrompt.confirm(title: "Disconnect 1Password?",
+        TextPrompt.confirm(title: String(localized: "Disconnect 1Password?"),
                            message: "Your bots stop filling logins from 1Password. To cancel the key itself, remove the “Hermes HQ” service account at 1Password.com › Developer.",
-                           action: "Disconnect", from: router.presenter) {
+                           action: String(localized: "Disconnect"), from: router.presenter) {
             Task {
                 if await OnePasswordAllowModel.disconnect() { Haptics.play(.success) } else { Haptics.play(.error) }
                 onePassword = await OnePasswordAllowModel.status()
@@ -389,8 +389,8 @@ struct PasswordsPageView: View {
     }
 
     private func confirmRemove(_ item: VaultItem) {
-        TextPrompt.confirm(title: "Delete “\(item.label)”?", message: "Bots can’t fill it any more. This can’t be undone.",
-                           action: "Delete", from: router.presenter) {
+        TextPrompt.confirm(title: String(localized: "Delete “\(item.label)”?"), message: "Bots can’t fill it any more. This can’t be undone.",
+                           action: String(localized: "Delete"), from: router.presenter) {
             Task {
                 if await model.remove(item) { Haptics.play(.success) }
             }

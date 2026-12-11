@@ -31,7 +31,7 @@ nonisolated enum SettingsWords {
 
     /// [mac] Mac polish #131: Settings › Appearance › Tabs is the sidebar's page on the Mac, where there is no tab bar;
     /// its row and its bar say Sidebar there.
-    static func tabsPageTitle(mac: Bool = DeviceWord.isMac) -> String { mac ? "Sidebar" : "Tabs" }
+    static func tabsPageTitle(mac: Bool = DeviceWord.isMac) -> String { mac ? String(localized: "Sidebar") : String(localized: "Tabs") }
 
     /// The footer under the Kanban Tab picker (Settings › Appearance › Tabs). On and Off start with the web's words;
     /// Automatic says what it chose and why. [kanban-tab-one] Each says where Artifacts goes, so a tab that changes by

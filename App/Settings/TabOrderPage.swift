@@ -332,9 +332,9 @@ struct TabOrderPage: View {
     }
 
     /// [mac] The Mac shows the tabs in its sidebar, not a bar (stress test 2026-10-31).
-    private static var barName: String { DeviceWord.isMac ? "Sidebar" : "Tab Bar" }
+    private static var barName: String { DeviceWord.isMac ? "Sidebar" : String(localized: "Tab Bar") }
     /// [mac] Mac polish #131: the control is "Kanban" on the Mac, which has places, not tabs.
-    private static var kanbanName: String { DeviceWord.isMac ? "Kanban" : "Kanban Tab" }
+    private static var kanbanName: String { DeviceWord.isMac ? String(localized: "Kanban") : "Kanban Tab" }
     private static var barWord: String { DeviceWord.isMac ? "sidebar" : "bar" }
 
     /// [mac-sidebar] The Mac's sidebar has no cap: every page can join it, from here or from the sidebar itself.
@@ -348,13 +348,13 @@ struct TabOrderPage: View {
                 + "to the places above. You can also \(DeviceWord.hold) a row under Tools and choose Move to Places."
         }
         return full ? "The \(Self.barWord) holds \(TabOrder.limit) tabs, then More. Turn one off to add another."
-                    : "Turn a page on to give it a tab of its own. Until then it opens from More."
+                    : String(localized: "Turn a page on to give it a tab of its own. Until then it opens from More.")
     }
 
     private var barFooter: String {
         var words = DeviceWord.isMac
-            ? "Bots or Sessions always stays: chats open there."
-            : "More always stays last. Bots or Sessions always stays: chats open there."
+            ? String(localized: "Bots or Sessions always stays: chats open there.")
+            : String(localized: "More always stays last. Bots or Sessions always stays: chats open there.")
         // [more-bots] The Mac has no More: its list of bots is the first of the sidebar's Tools then.
         if !shown.contains(.main(.bots)) {
             words += DeviceWord.isMac ? " With Bots hidden, the list is under Tools, and a bot’s chat opens on Sessions."
@@ -411,18 +411,18 @@ struct TabOrderPage: View {
     /// Tab 3 is named as the bar names it now (Kanban or Artifacts).
     static func title(_ tab: TabChoice) -> String {
         switch tab {
-        case .main(.bots): "Bots"
-        case .main(.sessions): "Sessions"
-        case .main(.jobs): "Jobs"
+        case .main(.bots): String(localized: "Bots")
+        case .main(.sessions): String(localized: "Sessions")
+        case .main(.jobs): String(localized: "Jobs")
         case .main(.workspace): workspaceTitle ?? "Kanban or Artifacts"
-        case .main(.more): "More"
+        case .main(.more): String(localized: "More")
         case .page(let id): fallback(id).title
         }
     }
 
     static var workspaceTitle: String? {
         guard let pages = MainTabController.current?.pages else { return nil }
-        return pages.workspaceRowID == "kanban" ? "Kanban" : "Artifacts"
+        return pages.workspaceRowID == "kanban" ? String(localized: "Kanban") : String(localized: "Artifacts")
     }
 
     /// The tab's own glyph, at a row's size.
@@ -504,36 +504,36 @@ struct TabOrderPage: View {
         if let page = MorePages.pages.first(where: { $0.id == id }) {
             return PageChoice(id: id, title: page.title, symbol: PagesTabs.outlineSymbol(page.symbol))
         }
-        let known: [String: (String, String)] = ["settings": ("Settings", "gearshape"), "capabilities": ("Capabilities", "square.grid.2x2"),
-                                                  "connectors": ("Connectors", "powerplug"), "artifacts": ("Artifacts", "photo.on.rectangle"),
-                                                  "kanban": ("Kanban", "rectangle.split.3x1"), "pinned": ("Tiles", "rectangle.3.group"),
-                                                  "marketplace": ("Marketplace", "bag"), "passwords": ("Passwords", "key"),
+        let known: [String: (String, String)] = ["settings": (String(localized: "Settings"), "gearshape"), "capabilities": (String(localized: "Capabilities"), "square.grid.2x2"),
+                                                  "connectors": ("Connectors", "powerplug"), "artifacts": (String(localized: "Artifacts"), "photo.on.rectangle"),
+                                                  "kanban": (String(localized: "Kanban"), "rectangle.split.3x1"), "pinned": ("Tiles", "rectangle.3.group"),
+                                                  "marketplace": ("Marketplace", "bag"), "passwords": (String(localized: "Passwords"), "key"),
                                                   ComposioRow.id: (ComposioRow.title, ComposioRow.outline),
                                                   QuickTileStore.rowID: (IntentsText.quickActions, "star.circle"),
-                                                  "openclaw-workboard": ("Workboard", "rectangle.split.3x1"),
-                                                  "openclaw-dashboards": ("Dashboards", "rectangle.3.group"),
-                                                  "openclaw-live": ("Terminal, Browser & Desktop", "apple.terminal"),
+                                                  "openclaw-workboard": (String(localized: "Workboard"), "rectangle.split.3x1"),
+                                                  "openclaw-dashboards": (String(localized: "Dashboards"), "rectangle.3.group"),
+                                                  "openclaw-live": (String(localized: "Terminal, Browser & Desktop"), "apple.terminal"),
                                                   "openclaw-systems": ("Systems & Worktrees", "server.rack"),
                                                   "openclaw-custodian": ("Ask OpenClaw", "wand.and.stars"),
-                                                  "openclaw-dreaming": ("Dreaming", "moon.stars"),
-                                                  "openclaw-activity": ("Activity", "waveform.path.ecg"),
-                                                  "openclaw-memory": ("Memory & Wiki", "brain.head.profile"),
-                                                  "openclaw-memory-import": ("Memory Import", "square.and.arrow.down"),
-                                                  "openclaw-meetings": ("Meetings & Logbook", "text.bubble"),
+                                                  "openclaw-dreaming": (String(localized: "Dreaming"), "moon.stars"),
+                                                  "openclaw-activity": (String(localized: "Activity"), "waveform.path.ecg"),
+                                                  "openclaw-memory": (String(localized: "Memory & Wiki"), "brain.head.profile"),
+                                                  "openclaw-memory-import": (String(localized: "Memory Import"), "square.and.arrow.down"),
+                                                  "openclaw-meetings": (String(localized: "Meetings & Logbook"), "text.bubble"),
                                                   "openclaw-skills": ("Skills & Tools", "sparkles"),
-                                                  "openclaw-skill-workshop": ("Skill Workshop", "hammer"),
-                                                  "openclaw-plugins": ("Plugins", "puzzlepiece.extension"),
+                                                  "openclaw-skill-workshop": (String(localized: "Skill Workshop"), "hammer"),
+                                                  "openclaw-plugins": (String(localized: "Plugins"), "puzzlepiece.extension"),
                                                   "openclaw-mcp": ("MCP Servers", "powerplug"),
-                                                  "openclaw-models": ("Model Providers", "cpu"),
-                                                  "openclaw-search": ("Web Search", "globe"),
-                                                  "openclaw-config": ("Gateway Config", "slider.horizontal.3"),
-                                                  "openclaw-secrets": ("Secrets & Env", "key"),
+                                                  "openclaw-models": (String(localized: "Model Providers"), "cpu"),
+                                                  "openclaw-search": (String(localized: "Web Search"), "globe"),
+                                                  "openclaw-config": (String(localized: "Gateway Config"), "slider.horizontal.3"),
+                                                  "openclaw-secrets": (String(localized: "Secrets & Env"), "key"),
                                                   "openclaw-approvals": ("Exec Approvals", "checkmark.shield"),
-                                                  "openclaw-questions": ("Questions", "questionmark.bubble"),
-                                                  "openclaw-voice": ("Voice & Speech", "waveform"),
-                                                  "openclaw-labs": ("Labs", "flask"),
+                                                  "openclaw-questions": (String(localized: "Questions"), "questionmark.bubble"),
+                                                  "openclaw-voice": (String(localized: "Voice & Speech"), "waveform"),
+                                                  "openclaw-labs": (String(localized: "Labs"), "flask"),
                                                   "openclaw-profile": ("Profile & Artifacts", "person.crop.square"),
-                                                  "openclaw-debug": ("Debug & Diagnostics", "ant")]   // [quick-actions]
+                                                  "openclaw-debug": (String(localized: "Debug & Diagnostics"), "ant")]   // [quick-actions]
         let (title, symbol) = known[id] ?? (id.capitalized, "square.dashed")
         return PageChoice(id: id, title: title, symbol: symbol)
     }

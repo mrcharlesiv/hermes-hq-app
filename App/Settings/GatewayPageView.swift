@@ -131,16 +131,16 @@ final class GatewayPageModel {
     }
 
     /// "Gateways" once there are several (the title menu's Manage Gateways… and the list's own header say so too).
-    var pageTitle: String { rows.count > 1 ? "Gateways" : "Gateway" }
+    var pageTitle: String { rows.count > 1 ? String(localized: "Gateways") : String(localized: "Gateway") }
 
     var footer: String {
         if let failure { return failure }
         return rows.count > 1
             // Push comes from one gateway (MEM gateway-switcher): the footer says so (UX study #268).
-            ? "Each gateway keeps its own chats, drafts and sign-in on this \(DeviceWord.name). Switching doesn’t sign you out. "
-                + "Alerts come only from the gateway in use."
+            ? String(localized: "Each gateway keeps its own chats, drafts and sign-in on this \(DeviceWord.name). Switching doesn’t sign you out.") + " "
+                + String(localized: "Alerts come only from the gateway in use.")
             // [gateway-rows] A sentence (design pick 25 as approved): Add Gateway… is the row right above it.
-            : "Each gateway keeps its own chats, drafts and sign-in."
+            : String(localized: "Each gateway keeps its own chats, drafts and sign-in.")
     }
 
     /// The address and account are the rows just above, so the footer says only what they don't. UX study #24: it ties
@@ -150,9 +150,9 @@ final class GatewayPageModel {
     var connectionFooter: String {
         // [gateway-rows] Two short sentences (design pick 25 as approved).
         if services.account?.isOpenClaw == true {
-            return "The address is where HQ finds your OpenClaw gateway. You stay signed in through the \(DeviceWord.system) Keychain."
+            return String(localized: "The address is where HQ finds your OpenClaw gateway. You stay signed in through the \(DeviceWord.system) Keychain.")
         }
-        return "The address is where HQ finds \(HostWord.phrase). You stay signed in through the \(DeviceWord.system) Keychain."
+        return String(localized: "The address is where HQ finds \(HostWord.localizedPhrase). You stay signed in through the \(DeviceWord.system) Keychain.")
     }
 
     /// The gateway in use, for the Connection card's Name row (Rename without a swipe or Edit).
@@ -189,9 +189,9 @@ final class GatewayPageModel {
     }
 
     func rename(_ row: GatewayAccountRow) {
-        TextPrompt.present(title: "Rename Gateway",
+        TextPrompt.present(title: String(localized: "Rename Gateway"),
                            message: "A name for \(row.hostAndPort) on this \(DeviceWord.name). Leave it blank to use its address.",
-                           text: row.label ?? "", placeholder: row.title, action: "Save", maxLength: 60, allowBlank: true,
+                           text: row.label ?? "", placeholder: row.title, action: String(localized: "Save"), maxLength: 60, allowBlank: true,
                            // A gateway's name is often a host-style label ("studio", "my-mac.tail"): typed as is.
                            identifier: "gateway.rename.field", autocapitalization: .none, autocorrection: .no,
                            from: router.presenter) { [weak self] text in
@@ -204,7 +204,7 @@ final class GatewayPageModel {
                 self.failure = nil
             } catch {
                 Haptics.play(.error)
-                self.failure = "Couldn’t rename \(row.title). Try again."
+                self.failure = String(localized: "Couldn’t rename \(row.title). Try again.")
             }
             self.refresh()
         }
@@ -224,12 +224,12 @@ final class GatewayPageModel {
                                       message: "A service token from Cloudflare Zero Trust, for \(target) behind Cloudflare Access. It stays in this \(DeviceWord.name)’s Keychain and goes only to \(host).",
                                       preferredStyle: .alert)
         alert.addTextField { field in
-            field.placeholder = "Client ID"; field.text = saved?.clientId
+            field.placeholder = String(localized: "Client ID"); field.text = saved?.clientId
             field.autocapitalizationType = .none; field.autocorrectionType = .no
             field.accessibilityIdentifier = "gateway.access.id"
         }
         alert.addTextField { field in
-            field.placeholder = "Client Secret"; field.text = saved?.clientSecret
+            field.placeholder = String(localized: "Client Secret"); field.text = saved?.clientSecret
             field.isSecureTextEntry = true
             field.accessibilityIdentifier = "gateway.access.secret"
         }
@@ -245,9 +245,9 @@ final class GatewayPageModel {
             }
             self.refresh()
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        if saved != nil { alert.addAction(UIAlertAction(title: "Remove", style: .destructive) { _ in apply(nil) }) }
-        let save = UIAlertAction(title: "Save", style: .default) { [weak alert] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        if saved != nil { alert.addAction(UIAlertAction(title: String(localized: "Remove"), style: .destructive) { _ in apply(nil) }) }
+        let save = UIAlertAction(title: String(localized: "Save"), style: .default) { [weak alert] _ in
             // Half a token opens nothing: both fields, or it is left as it was.
             guard let access = CloudflareAccess(clientId: alert?.textFields?.first?.text, clientSecret: alert?.textFields?.last?.text) else { return }
             apply(access)
@@ -271,7 +271,7 @@ final class GatewayPageModel {
 
     func remove(_ row: GatewayAccountRow) {
         guard !row.isCurrent else { return }
-        TextPrompt.confirm(title: "Remove \(row.title)?",
+        TextPrompt.confirm(title: String(localized: "Remove \(row.title)?"),
                            message: SignOutWords.remove(row),
                            action: "Remove Gateway", from: router.presenter) { [weak self] in
             guard let self, self.removing == nil else { return }
@@ -284,7 +284,7 @@ final class GatewayPageModel {
                     self.failure = nil
                 } catch {
                     Haptics.play(.error)
-                    self.failure = "Couldn’t remove \(row.title). Try again."
+                    self.failure = String(localized: "Couldn’t remove \(row.title). Try again.")
                 }
                 self.removing = nil
                 self.refresh()
@@ -352,7 +352,7 @@ final class GatewayPageModel {
         let next = rows.first { !$0.isCurrent }?.title
         let words = SignOutWords.signOut(accountId: services.account?.id, name: name, next: next)
         let alert = UIAlertController(title: words.title, message: words.message, preferredStyle: .actionSheet)
-        alert.addAction(UIAlertAction(title: "Sign Out", style: .destructive) { [weak presenter] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Sign Out"), style: .destructive) { [weak presenter] _ in
             // A sheet goes first: the app's root changes after a sign-out.
             if let sheet = presenter?.navigationController?.presentingViewController {
                 sheet.dismiss(animated: true) { services.signOut() }
@@ -360,7 +360,7 @@ final class GatewayPageModel {
                 services.signOut()
             }
         })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         if let popover = alert.popoverPresentationController, let view = presenter?.view {
             // From the Sign Out row itself (verify round 3: a fixed point near the view's bottom landed in the tab bar
             // on More's stack, and in empty space in the Bots bar's sheet).
@@ -485,7 +485,7 @@ struct GatewayPageView: View {
                                 // [mac] Stress test 2026-10-28 #85: on the Mac a name given is grey like the others and has
                                 // no chevron (Rename asks in a prompt; it doesn't push a page). Mac polish #97: none yet
                                 // is tinted there too, or "Add Name…" read as a value you can't change.
-                                Text(current.label ?? "Add Name…")
+                                Text(current.label ?? String(localized: "Add Name…"))
                                     .foregroundStyle(current.label == nil ? Color.hqTintText : Color.hqLabel2)
                                 if !DeviceWord.isMac {
                                     Image(systemName: "chevron.forward")
@@ -499,8 +499,8 @@ struct GatewayPageView: View {
                         }
                     }
                     .accessibilityIdentifier("gateway.name")
-                    .accessibilityLabel("Name")
-                    .accessibilityValue(current.label ?? "None")
+                    .accessibilityLabel(String(localized: "Name"))
+                    .accessibilityValue(current.label ?? String(localized: "None"))
                     .accessibilityHint("Renames this gateway on this \(DeviceWord.name)")
                 }
                 Group {
@@ -561,7 +561,7 @@ struct GatewayPageView: View {
                     .accessibilityHint("Sets a Cloudflare Access service token for this gateway")
                 }
                 LabeledContent {
-                    Text(model.rows.first(where: \.isCurrent)?.hasSession == false ? "None" : "\(DeviceWord.system) Keychain").foregroundStyle(Color.hqLabel2)
+                    Text(model.rows.first(where: \.isCurrent)?.hasSession == false ? String(localized: "None") : String(localized: "\(DeviceWord.system) Keychain")).foregroundStyle(Color.hqLabel2)
                 } label: { Text("Saved Sign-In").foregroundStyle(Color.hqLabel) }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("gateway.keychain")
@@ -658,7 +658,7 @@ struct GatewayRowView: View {
                             .accessibilityIdentifier("gateway-row-engine-openclaw")
                     }
                 }
-                let subtitle = switching ? "Switching…" : removing ? "Removing…" : cloudLine ?? row.subtitle
+                let subtitle = switching ? String(localized: "Switching…") : removing ? String(localized: "Removing…") : cloudLine ?? row.subtitle
                 if !subtitle.isEmpty {
                     Text(SettingsRootModel.wrappable(subtitle))
                         // [mac] Stress test 2026-10-28 round 10: the subtitle size of every other Settings row (it read as
@@ -696,7 +696,7 @@ struct GatewayRowView: View {
                 Button("Update", action: action)
                     .hqMacBordered()   // [mac-ui-issues] the Mac's push button, as Add Gateway… under it (was a tinted pill)
                     .controlSize(.small)
-                    .accessibilityLabel("Update Hermes on \(row.title)")
+                    .accessibilityLabel(String(localized: "Update Hermes on \(row.title)"))
                     .accessibilityIdentifier("gateway-row-update-\(row.title)")
             }
             if let manage, !editing, !removing {

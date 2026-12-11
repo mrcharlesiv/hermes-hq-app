@@ -91,7 +91,7 @@ struct PluginsSections: View {
                 HermesUpdateButton()
             }
         } else if let error = model.pluginsError {
-            LoadErrorSection(title: "Couldn’t Load Plugins", reason: error) { Task { await model.reloadPlugins() } }
+            LoadErrorSection(title: String(localized: "Couldn’t Load Plugins"), reason: error) { Task { await model.reloadPlugins() } }
         } else if !model.isConnected {
             Section { Text("Waiting for your gateway…").foregroundStyle(Color.hqLabel2).padding(.vertical, dp(12)) }
         } else {
@@ -166,7 +166,7 @@ struct PluginsSections: View {
                     .font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .accessibilityLabel("Show Kanban in HQ")
+        .accessibilityLabel(String(localized: "Show Kanban in HQ"))
         .accessibilityIdentifier("plugin-kanban-show")
         .padding(.vertical, dp(4))
     }
@@ -221,7 +221,7 @@ struct PluginRow: View {
                 Button("Open") { openPage(page) }
                     .font(Font.hq(.subheadline, weight: .semibold))
                     .hqRowActionButtonStyle()
-                    .accessibilityLabel("Open \(page.label)")
+                    .accessibilityLabel(String(localized: "Open \(page.label)"))
                     .accessibilityIdentifier("plugin-open-\(plugin.name)")
             }
             if let key = plugin.key, !readOnly {
@@ -411,7 +411,7 @@ final class PluginPageModel {
     func uninstall() {
         guard let store, !busy else { return }
         TextPrompt.confirm(title: "Uninstall \(name)?", message: "This deletes the plugin’s files from \(bot) on \(HostWord.phrase). You can install it again later.",
-                           action: "Uninstall", from: presenter) { [self] in
+                           action: String(localized: "Uninstall"), from: presenter) { [self] in
             busy = true
             let start = ContinuousClock.now
             Task {
@@ -449,9 +449,9 @@ final class PluginPageController: UIHostingController<HQScaledRoot<PluginPageVie
         navigationItem.backAction = UIAction { [weak self] _ in
             guard let self else { return }
             guard self.page.canEdit, self.page.dirty else { self.hqBackOut(); return }
-            let alert = UIAlertController(title: "Discard Changes?", message: nil, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Discard", style: .destructive) { _ in self.hqBackOut() })
-            alert.addAction(UIAlertAction(title: "Keep Editing", style: .cancel))
+            let alert = UIAlertController(title: String(localized: "Discard Changes?"), message: nil, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: String(localized: "Discard"), style: .destructive) { _ in self.hqBackOut() })
+            alert.addAction(UIAlertAction(title: String(localized: "Keep Editing"), style: .cancel))
             self.present(alert, animated: true)
         }
     }
@@ -660,9 +660,9 @@ final class PluginInstallState {
     func ask() {
         guard canInstall else { return }
         let identifier = repo.trimmingCharacters(in: .whitespacesAndNewlines)
-        TextPrompt.confirmPlain(title: "Install This Plugin?",
+        TextPrompt.confirmPlain(title: String(localized: "Install This Plugin?"),
                                 message: "Hermes will download \(identifier) and run its code on \(HostWord.phrase) for \(model.botName).",
-                                action: "Install", from: presenter) { [weak self] in self?.run(identifier) }
+                                action: String(localized: "Install"), from: presenter) { [weak self] in self?.run(identifier) }
     }
 
     private func run(_ identifier: String) {
@@ -698,7 +698,7 @@ final class PluginInstallState {
                     Task { try? await Task.sleep(for: .seconds(30)); lockedUntil = nil }
                 } else {
                     AppLog.note("capabilities", "plugin install \(tag) failed after \(AppLog.ms(since: start)) ms: \(detail)")
-                    FailureAlert.present(title: "Couldn’t Install Plugin", reason: String(McpEntryMask.phone.text(detail).prefix(600)), from: presenter)
+                    FailureAlert.present(title: String(localized: "Couldn’t Install Plugin"), reason: String(McpEntryMask.phone.text(detail).prefix(600)), from: presenter)
                 }
             }
         }
@@ -753,7 +753,7 @@ struct PluginInstallView: View {
                 Toggle("Replace If Already Installed", isOn: $state.force).accessibilityIdentifier("plugins.install.force")
                 TextField("Full 40-character commit SHA", text: $state.ref)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().font(Font.hqMono(.body))
-                    .accessibilityLabel("Pin to Commit (Optional)")
+                    .accessibilityLabel(String(localized: "Pin to Commit (Optional)"))
                     .accessibilityIdentifier("plugins.install.ref")
             } header: { HQSectionLabel {
                 Text("Options")

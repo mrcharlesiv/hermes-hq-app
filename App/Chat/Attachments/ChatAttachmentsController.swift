@@ -141,7 +141,7 @@ private extension AttachmentPrepareError {
             return ComposerPlusMenu.paste(enabled: self.count < AttachmentStaging.maxPerMessage) { [weak self] in self?.pasteFromBoard() }
         }
         plusMenu.register(.link) { [weak self] in
-            let item = UIAction(title: "Link…", image: UIImage(systemName: "link")) { [weak self] _ in self?.presentLinkDialog() }
+            let item = UIAction(title: String(localized: "Link…"), image: UIImage(systemName: "link")) { [weak self] _ in self?.presentLinkDialog() }
             item.accessibilityIdentifier = "composer.plus.link"
             return [item]
         }
@@ -231,7 +231,7 @@ private extension AttachmentPrepareError {
 
     private func presentLinkDialog() {
         guard let screen else { return }
-        let alert = UIAlertController(title: "Add Link", message: LinkDialogDelegate.message, preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "Add Link"), message: LinkDialogDelegate.message, preferredStyle: .alert)
         alert.view.accessibilityIdentifier = "link.dialog"
         var attach: UIAlertAction!
         let commit: (String) -> Void = { [weak self] text in self?.attachLink(LinkText.normalised(text)) }
@@ -245,10 +245,10 @@ private extension AttachmentPrepareError {
             field.clearButtonMode = .whileEditing
             field.accessibilityIdentifier = "link.field"
         }
-        attach = UIAlertAction(title: "Attach", style: .default) { [weak alert] _ in commit(alert?.textFields?.first?.text ?? "") }
+        attach = UIAlertAction(title: String(localized: "Attach"), style: .default) { [weak alert] _ in commit(alert?.textFields?.first?.text ?? "") }
         attach.isEnabled = false
         attach.accessibilityIdentifier = "link.attach"
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(attach)
         #if !targetEnvironment(macCatalyst)
         alert.preferredAction = attach
@@ -476,8 +476,8 @@ private extension AttachmentPrepareError {
             screen.showNotice(reason.hasPrefix("Couldn") ? reason : "Couldn’t attach: \(reason)")
             return
         }
-        let alert = UIAlertController(title: "Couldn’t Attach", message: reason, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        let alert = UIAlertController(title: String(localized: "Couldn’t Attach"), message: reason, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
         top.present(alert, animated: true)
     }
 
@@ -679,7 +679,7 @@ nonisolated enum LibraryImport {
 /// The Link… alert's field: Attach follows whether the text is a link; Return (Go) attaches a link and does nothing
 /// for anything else; a hint replaces the message while the text is not a link.
 @MainActor final class LinkDialogDelegate: NSObject, UITextFieldDelegate {
-    static let message = "The page is fetched and included with your next message."
+    static let message = String(localized: "The page is fetched and included with your next message.")
     static let hint = "Include the full URL, e.g. https://…"
     private weak var alert: UIAlertController?
     private weak var attach: UIAlertAction?

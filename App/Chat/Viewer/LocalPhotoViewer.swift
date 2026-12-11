@@ -70,7 +70,7 @@ final class LocalPhotoViewer: UIViewController, UIScrollViewDelegate {
         view.addGestureRecognizer(single)
 
         let close = PhotoViewerChrome.close(action: UIAction { [weak self] _ in self?.dismiss(animated: true) })
-        close.accessibilityLabel = "Close"
+        close.accessibilityLabel = String(localized: "Close")
         close.accessibilityIdentifier = "file.photo.close"
         navigationItem.hqPlaceClose(close)
         let share = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), primaryAction: nil)
@@ -80,12 +80,12 @@ final class LocalPhotoViewer: UIViewController, UIScrollViewDelegate {
             sheet.popoverPresentationController?.barButtonItem = share
             self.present(sheet, animated: true)
         }
-        share.accessibilityLabel = "Share"
+        share.accessibilityLabel = String(localized: "Share")
         share.accessibilityIdentifier = "file.photo.share"
         let markup = UIBarButtonItem(image: UIImage(systemName: "pencil.tip.crop.circle"), primaryAction: UIAction { [weak self] _ in
             self?.openMarkup()
         })
-        markup.accessibilityLabel = "Mark Up"
+        markup.accessibilityLabel = String(localized: "Mark Up")
         markup.accessibilityIdentifier = "file.photo.markup"
         toolbarItems = [share, .flexibleSpace(), markup]
         // Fling up or down to close: the photo follows the finger and flies off the way it's thrown.

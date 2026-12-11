@@ -8,7 +8,7 @@ enum TaskTagPickerSheet {
     static func make(selected: [String], existing: [String], onSave: @escaping ([String]) -> Void) -> UIViewController {
         let model = TaskTagPickerModel(selected: selected, existing: existing, onSave: onSave)
         let host = TaskTagPickerHost(model: model)
-        let nav = ChatSheet.wrap(host, title: "Tags", detents: [.medium(), .large()])
+        let nav = ChatSheet.wrap(host, title: String(localized: "Tags"), detents: [.medium(), .large()])
         nav.preferredContentSize = CGSize(width: dp(440), height: dp(420))
         return nav
     }
@@ -101,8 +101,8 @@ final class TaskTagPickerHost: UIHostingController<HQScaledRoot<TaskTagPickerVie
         self.model = model
         super.init(rootView: HQScaledRoot(TaskTagPickerView(model: model)))
         model.controller = self
-        title = "Tags"
-        let save = UIBarButtonItem(title: "Save", primaryAction: UIAction { [weak self] _ in
+        title = String(localized: "Tags")
+        let save = UIBarButtonItem(title: String(localized: "Save"), primaryAction: UIAction { [weak self] _ in
             guard let self else { return }
             guard self.model.commit() else { return }
             self.dismiss(animated: true)

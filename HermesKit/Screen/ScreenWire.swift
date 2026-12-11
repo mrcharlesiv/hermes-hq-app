@@ -87,9 +87,9 @@ nonisolated enum ScreenKind: String, Equatable, Sendable {
 
     var menuTitle: String {
         switch self {
-        case .screenshots: "Latest Screenshots"
-        case .live: "Watch Screen"
-        case .unknown: "View Screen"
+        case .screenshots: String(localized: "Latest Screenshots")
+        case .live: String(localized: "Watch Screen")
+        case .unknown: String(localized: "View Screen")
         }
     }
 

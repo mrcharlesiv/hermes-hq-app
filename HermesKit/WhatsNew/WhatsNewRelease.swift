@@ -31,43 +31,43 @@ nonisolated struct WhatsNewRelease: Equatable, Hashable, Identifiable, Sendable 
     static let current = WhatsNewRelease(
         id: "1.0.6",
         versionLabel: "1.0.6",
-        title: "What’s New",
-        subtitle: "Our biggest update yet, shaped by the HQ community.",
+        title: String(localized: "What’s New"),
+        subtitle: String(localized: "Our biggest update yet, shaped by the HQ community."),
         features: [
             WhatsNewFeature(
                 id: "favorites-2",
                 symbol: "square.grid.2x2.fill",
                 accent: .tint,
-                title: "Favorites 2.0",
-                detail: "A live Bento dashboard with Tasks, Approvals, Inline Ask, Jobs, and Starter Layouts."
+                title: String(localized: "Favorites 2.0"),
+                detail: String(localized: "A live Bento dashboard with Tasks, Approvals, Inline Ask, Jobs, and Starter Layouts.")
             ),
             WhatsNewFeature(
                 id: "provider-rotation",
                 symbol: "arrow.triangle.2.circlepath",
                 accent: .emerald,
-                title: "Multi-Account Provider Rotation",
-                detail: "Pool subscriptions or backup API keys with live usage bars and auto quota switching."
+                title: String(localized: "Multi-Account Provider Rotation"),
+                detail: String(localized: "Pool subscriptions or backup API keys with live usage bars and auto quota switching.")
             ),
             WhatsNewFeature(
                 id: "grouped-live-notifications",
                 symbol: "bell.badge.fill",
                 accent: .amber,
-                title: "Grouped Live Notifications",
-                detail: "Active replies, side chats, and jobs combine into one Lock Screen & Dynamic Island card."
+                title: String(localized: "Grouped Live Notifications"),
+                detail: String(localized: "Active replies, side chats, and jobs combine into one Lock Screen & Dynamic Island card.")
             ),
             WhatsNewFeature(
                 id: "decision-cards",
                 symbol: "checkmark.bubble.fill",
                 accent: .indigo,
-                title: "Redesigned Ask & Draft Cards",
-                detail: "Clearer decision cards with inline editing, Explain First, and travel & shopping cards."
+                title: String(localized: "Redesigned Ask & Draft Cards"),
+                detail: String(localized: "Clearer decision cards with inline editing, Explain First, and travel & shopping cards.")
             ),
             WhatsNewFeature(
                 id: "kanban-proactivity-themes",
                 symbol: "sparkles",
                 accent: .violet,
-                title: "Live Kanban, Proactivity & Themes",
-                detail: "Real-time Kanban with voice comments, swipeable Proactivity cards, and 19 themes."
+                title: String(localized: "Live Kanban, Proactivity & Themes"),
+                detail: String(localized: "Real-time Kanban with voice comments, swipeable Proactivity cards, and 19 themes.")
             ),
         ]
     )

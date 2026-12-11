@@ -236,7 +236,7 @@ struct FavoriteTasksCard: View {
                                     .contentShape(Rectangle().inset(by: -6))
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Add Task")
+                            .accessibilityLabel(String(localized: "Add Task"))
                         }
                     }
                 }
@@ -497,7 +497,7 @@ struct FavoriteNeedsYouCard: View {
             if items.isEmpty {
                 Spacer(minLength: 0)
                 VStack(alignment: .leading, spacing: dp(4)) {
-                    Text("All Caught Up")
+                    Text(String(localized: "All Caught Up"))
                         .font(Font.hq(.headline))
                         .foregroundStyle(Color.hqLabel)
                     Text("Approvals, waiting tasks, failed jobs, and active bots appear here.")
@@ -1069,7 +1069,7 @@ struct FavoriteGatewayStatusCard: View {
                 }
 
                 HStack(spacing: dp(12)) {
-                    statChip(label: "Active", value: status.sessionsWords)
+                    statChip(label: String(localized: "Active"), value: status.sessionsWords)
                     if let subs = model.activeSubagents {
                         statChip(label: "Helpers", value: "\(subs)")
                     }
@@ -1974,7 +1974,7 @@ struct FavoriteProactivityCard: View {
                     .font(Font.hq(.subheadline))
                     .foregroundStyle(status.checkingInNow || busy ? Color.hqTint : Color.hqGreen)
                     .accessibilityHidden(true)
-                Text(status.checkingInNow || busy ? "Checking in…" : "All Caught Up")
+                Text(status.checkingInNow || busy ? "Checking in…" : String(localized: "All Caught Up"))
                     .font(Font.hq(.subheadline, weight: .semibold))
                     .foregroundStyle(Color.hqLabel)
                     .lineLimit(1)
@@ -2032,7 +2032,7 @@ struct FavoriteProactivityCard: View {
                     .foregroundStyle(checking ? Color.hqTint : Color.hqGreen)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: dp(2)) {
-                    Text(checking ? "Checking in right now" : "All Caught Up")
+                    Text(checking ? "Checking in right now" : String(localized: "All Caught Up"))
                         .font(Font.hq(.subheadline, weight: .semibold))
                         .foregroundStyle(Color.hqLabel)
                     Text(emptyDetail(status: status, checking: checking))

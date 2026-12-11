@@ -473,6 +473,6 @@ enum LiveLook {
         if attributes.subject.kind == .job, let detail = attributes.detail, !detail.isEmpty { return state.words + " · " + detail }
         if state.isOver { return trail.steps > 0 ? state.words + " · " + LiveStepTrail.count(trail.steps) : state.words }
         if let step = trail.step { return LiveStepTrail.running(step) }
-        return trail.steps > 0 ? "Writing…" : state.words
+        return trail.steps > 0 ? String(localized: "Writing…") : state.words
     }
 }

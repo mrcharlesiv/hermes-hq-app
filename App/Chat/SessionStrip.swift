@@ -1014,9 +1014,9 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
         newChat.isPointerInteractionEnabled = true
         newChat.translatesAutoresizingMaskIntoConstraints = false
         newChat.accessibilityIdentifier = "chat.strip.new"
-        newChat.accessibilityLabel = "New Chat"
+        newChat.accessibilityLabel = String(localized: "New Chat")
         if tabs {
-            newChat.toolTip = "New Chat"
+            newChat.toolTip = String(localized: "New Chat")
             PointerEffects.surface(newChat, pill: true)
         }
         newChat.addAction(UIAction { [weak self] _ in
@@ -1408,7 +1408,7 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
         config.baseForegroundColor = ChatPalette.label2
         allChats.configuration = config
         allChats.accessibilityLabel = tabs && more > 0 ? "All chats, \(more) more" : "All chats, \(count)"
-        allChats.toolTip = "All Chats"
+        allChats.toolTip = String(localized: "All Chats")
     }
 
     private func showAll() {
@@ -1540,13 +1540,13 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
     private func tabMenu(_ entry: SessionStripEntry) -> UIMenu {
         var items: [UIMenuElement] = []
         if !entry.current {
-            items.append(UIAction(title: "Open", image: UIImage(systemName: "bubble.left")) { [weak self] _ in
+            items.append(UIAction(title: String(localized: "Open"), image: UIImage(systemName: "bubble.left")) { [weak self] _ in
                 guard let self, let screen = self.screen, let app = self.app else { return }
                 SessionStrip.open(entry, from: screen, app: app)
             })
         }
         if entry.unread {
-            items.append(UIAction(title: "Mark as Read", image: UIImage(systemName: "envelope.open")) { [weak self] _ in
+            items.append(UIAction(title: String(localized: "Mark as Read"), image: UIImage(systemName: "envelope.open")) { [weak self] _ in
                 self?.act(entry, failed: "") { store, chat in store.setUnread(chat, false) }
             })
         }
@@ -1562,7 +1562,7 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
                 SessionStrip.forget(entry.id, profile: screen.session.profile.isEmpty ? "default" : screen.session.profile)
             })
         }
-        tail.append(UIAction(title: "Archive", image: UIImage(systemName: "archivebox")) { [weak self] _ in
+        tail.append(UIAction(title: String(localized: "Archive"), image: UIImage(systemName: "archivebox")) { [weak self] _ in
             self?.act(entry, failed: "Couldn’t archive that chat.") { store, chat in try await store.setArchived(chat, true) }
         })
         items.append(UIMenu(options: .displayInline, children: tail))

@@ -245,7 +245,14 @@ nonisolated enum ComposerDrawerModel {
                     .map { Row(id: "chat.\($0.id)", title: $0.title, detail: "", action: .openChat($0.id)) }
                 return rows.isEmpty ? nil : [Section(title: "Chats", rows: Array(rows))]
             }
-            return optionSections(text: text, remote: remote)
+            var allowed = remote
+            if let catalog, catalog.sessionAuthority, let remote {
+                let prefix = optionPrefix(text: text, replaceFrom: remote.replaceFrom)
+                allowed = Answer(items: remote.items.filter {
+                    SlashCatalog.authorityRefusal(prefix + $0.text, catalog: catalog) == nil
+                }, replaceFrom: remote.replaceFrom)
+            }
+            return optionSections(text: text, remote: allowed)
         }
         guard let catalog else {
             if catalogLoading { return note(loadingCommands, spinner: true) }

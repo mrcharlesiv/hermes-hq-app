@@ -278,7 +278,7 @@ extension LiveChatSession {
 
     /// The steer wasn't part of this reply after all: the reply carries on in the bubble it was sealed out of, unless the
     /// turn ended or the bot already went on in a new one.
-    private func unsealSteer(_ steer: SteerHandle) {
+    func unsealSteer(_ steer: SteerHandle) {
         guard let sid = steer.sealedStreamId, indexById[sid] != nil, turn.busy, turn.streamId == nil,
               turn.turnStartedAt == steer.turnStartedAt else { return }
         turn.streamId = sid

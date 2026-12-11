@@ -143,7 +143,16 @@ extension LiveChatSession: ChatSlashRunning {
             return
         }
         let shown: String? = recordInput ? "/\(name)" : nil
-        let catalog = latestCommandsCatalog
+        var catalog = latestCommandsCatalog
+        if ModelMutation.isAuthority(client) {
+            // Local controls (especially Stop) must not wait for command discovery.
+            if catalog == nil, SlashCatalog.resolve(command, catalog: nil) == nil,
+               name != "steer", name != "s" {
+                catalog = try? await loadCommandsCatalog()
+            }
+            if catalog == nil { catalog = CommandsCatalog() }
+            catalog?.sessionAuthority = true
+        }
         // [v0.23.6] Retired commands answer the backend's redirect notice and run nothing.
         if let retiredNotice = SlashCatalog.retiredNotice("/\(name)", catalog: catalog) {
             appendSlashRow(command: shown, output: retiredNotice)
@@ -157,6 +166,14 @@ extension LiveChatSession: ChatSlashRunning {
         // reason ⋯ offers no Rename there, spec 1x §4.1).
         if name == "title", !arg.isEmpty, isBotChat {
             appendSlashRow(command: shown, output: SlashResults.botChatTitle)
+            return
+        }
+        if let refusal = SlashCatalog.authorityRefusal(command, catalog: catalog) {
+            appendSlashRow(command: shown, output: refusal)
+            return
+        }
+        if ModelMutation.isAuthority(client), name == "steer" || name == "s" {
+            await slashAuthoritySteer(arg, shown: shown)
             return
         }
         let spec = SlashCatalog.resolve("/\(name)", catalog: catalog)
@@ -374,6 +391,11 @@ extension LiveChatSession: ChatSlashRunning {
         do {
             var queued = false
             let final = try await titleWrites.rename(to: arg) { [self] in
+                if ModelMutation.isAuthority(client) {
+                    guard let session = runtimeSessionId else { throw MenusError.loading }
+                    let result = try await TitleMutation.send(client, session: session, profile: profileParam, title: arg)
+                    return result["title"]?.string ?? arg
+                }
                 let result = try await sessionCall("session.title", timeout: .seconds(30), runtime: .resumeFirst) { _ in
                     ["title": .string(arg)]
                 }

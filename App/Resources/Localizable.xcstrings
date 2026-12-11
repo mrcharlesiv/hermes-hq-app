@@ -25280,7 +25280,1017 @@
           }
         }
       }
-    }
+    },
+      "%@ **Open in HQ**.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "选择 **在 HQ 中打开**。"
+            }
+          }
+        }
+      },
+      "%@ and %@ more": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%@，另有 %@ 个"
+            }
+          }
+        }
+      },
+      "%@: HQ can reach Hermes only while it is.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%@：HQ 只能在这台电脑运行期间连接 Hermes，请保持它开机且不休眠。"
+            }
+          }
+        }
+      },
+      "A morning check-in only. No heads-ups.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "只有早间问候，没有其他提醒。"
+            }
+          }
+        }
+      },
+      "A morning check-in, daytime heads-ups every 3 hours and a night-before heads-up.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "早间问候，白天每 3 小时提醒一次，前一晚再提醒一次。"
+            }
+          }
+        }
+      },
+      "Active Days": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "活跃日"
+            }
+          }
+        }
+      },
+      "Add to Vault": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "添加到保险库"
+            }
+          }
+        }
+      },
+      "Beyond scheduled check-ins": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "在定时问候之外"
+            }
+          }
+        }
+      },
+      "Cards, open items and check-in history": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "卡片、待处理事项与问候记录"
+            }
+          }
+        }
+      },
+      "Chats Scanned": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "已扫描的聊天"
+            }
+          }
+        }
+      },
+      "Chats scanned %@": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "聊天上次扫描：%@"
+            }
+          }
+        }
+      },
+      "Check-in started": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "问候已开始"
+            }
+          }
+        }
+      },
+      "Choose your ~/.hermes folder to sync model lists and favorites with Hermes Desktop on this Mac. Hermes Cloud and Webapp gateways sync automatically.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "选择 ~/.hermes 文件夹，即可与这台 Mac 上的 Hermes Desktop 同步模型列表和收藏。Hermes Cloud 与 Webapp 网关会自动同步。"
+            }
+          }
+        }
+      },
+      "Composio Key Saved": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Composio 密钥已保存"
+            }
+          }
+        }
+      },
+      "Composio Key · •••• %@": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Composio 密钥 · •••• %@"
+            }
+          }
+        }
+      },
+      "Controls read-only follow-ups, how many open items enter an ordinary reply, and repeated-request suggestions.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "控制只读跟进、每条回复最多带入的待处理事项数量，以及重复请求的建议。"
+            }
+          }
+        }
+      },
+      "Couldn’t Save Changes": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "无法保存更改"
+            }
+          }
+        }
+      },
+      "Couldn’t remove it. Try again.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "无法移除，请重试。"
+            }
+          }
+        }
+      },
+      "Couldn’t undo. It stays hidden.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "无法撤销，它仍保持隐藏。"
+            }
+          }
+        }
+      },
+      "Daytime Heads-Ups": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "白天提醒"
+            }
+          }
+        }
+      },
+      "Dictate with Hermes": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "用 Hermes 听写"
+            }
+          }
+        }
+      },
+      "Does the one obvious read-only check in its reply instead of only suggesting it.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "在回复中直接做那项显而易见的只读检查，而不是只给出建议。"
+            }
+          }
+        }
+      },
+      "During quiet hours extra nudges wait until they end and heads-ups are skipped. A check-in set inside quiet hours still posts at its time.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "免打扰时段内，额外提醒会等到时段结束再发，其他提醒会跳过；设在免打扰时段内的问候仍会按时发送。"
+            }
+          }
+        }
+      },
+      "Extra Nudges a Day": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "每日额外提醒次数"
+            }
+          }
+        }
+      },
+      "First check-in %@.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "首次问候：%@。"
+            }
+          }
+        }
+      },
+      "Follow-up": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "跟进"
+            }
+          }
+        }
+      },
+      "GBrain": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "GBrain"
+            }
+          }
+        }
+      },
+      "GBrain Knowledge Base": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "GBrain 知识库"
+            }
+          }
+        }
+      },
+      "HQ can tell you the moment Hermes finishes or needs you. %@ asks next.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Hermes 完成任务或需要你操作时，HQ 可以立即通知你。接下来 %@ 会询问是否允许通知。"
+            }
+          }
+        }
+      },
+      "HQ connects to the Hermes you already use.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "HQ 可连接你正在使用的 Hermes。"
+            }
+          }
+        }
+      },
+      "HQ connects to the Hermes you already use. Pick where yours runs.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "选择你的 Hermes 运行的位置，即可用 HQ 连接。"
+            }
+          }
+        }
+      },
+      "HQ connects your %@ to it.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "用 HQ 将你的 %@ 连接到这台电脑。"
+            }
+          }
+        }
+      },
+      "HQ keeps your session in %@ Keychain to reconnect. Your password is never stored.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "HQ 会将登录会话保存在 %@ 的钥匙串中，以便重新连接。你的密码不会被保存。"
+            }
+          }
+        }
+      },
+      "HQ never stores your password.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "HQ 不会存储你的密码。"
+            }
+          }
+        }
+      },
+      "Hermes answered HTTP %@.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Hermes 返回了 HTTP %@。"
+            }
+          }
+        }
+      },
+      "Hermes is the AI agent that HQ talks to. There are two ways to get one.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Hermes 是 HQ 连接的 AI 智能体，你可以通过以下两种方式获取。"
+            }
+          }
+        }
+      },
+      "Hermes refused the %@ timer": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Hermes 拒绝了%@定时器"
+            }
+          }
+        }
+      },
+      "Hidden · Fewer like this": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "已隐藏 · 减少此类内容"
+            }
+          }
+        }
+      },
+      "Install GBrain on this host to pull read-only background into check-ins.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "在这台主机上安装 GBrain，即可在问候中带入只读背景信息。"
+            }
+          }
+        }
+      },
+      "It only reads; it never sends, books or changes anything for you.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "它只读取信息，绝不会替你发送、预订或更改任何内容。"
+            }
+          }
+        }
+      },
+      "It opens HQ, ready to sign in.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "链接会打开 HQ 的登录页。"
+            }
+          }
+        }
+      },
+      "It still posts at %@, inside quiet hours.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "它仍会在 %@ 发送，正处于免打扰时段内。"
+            }
+          }
+        }
+      },
+      "Its page loaded but never showed itself. It may need a newer version of HQ, or of the plugin.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "页面已加载，但未能显示。可能需要更新 HQ 或此插件。"
+            }
+          }
+        }
+      },
+      "It’s reading your recent chats now. Nothing is sent.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "正在读取你最近的聊天，不会发送任何内容。"
+            }
+          }
+        }
+      },
+      "It’s skipped while quiet hours are on.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "免打扰时段开启时会被跳过。"
+            }
+          }
+        }
+      },
+      "Keeping track quietly. Nothing is posted until you turn Speak Up back on.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "正在安静地记录。重新开启「主动提醒」前，不会发送任何内容。"
+            }
+          }
+        }
+      },
+      "Kept in Hermes’s settings on %@. HQ shows them hidden.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "保存在%@的 Hermes 设置中，HQ 会隐藏密钥内容。"
+            }
+          }
+        }
+      },
+      "Leave alone: %@": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "忽略：%@"
+            }
+          }
+        }
+      },
+      "Light": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "轻量"
+            }
+          }
+        }
+      },
+      "Make %@ & Add %@": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "创建 %@ 并添加 %@"
+            }
+          }
+        }
+      },
+      "Morning and midday check-ins, daytime heads-ups every 2 hours and a night-before heads-up.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "早间和午间问候，白天每 2 小时提醒一次，前一晚再提醒一次。"
+            }
+          }
+        }
+      },
+      "Night-Before Heads-Up": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "前一晚提醒"
+            }
+          }
+        }
+      },
+      "No chats scanned yet": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "尚未扫描聊天"
+            }
+          }
+        }
+      },
+      "Nothing is posted in chat: check-ins, heads-ups and nudges all wait on the Proactivity page.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "聊天中不会发送任何内容：问候与提醒都只在主动助手页面等你查看。"
+            }
+          }
+        }
+      },
+      "Nothing is sent": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "不会发送任何内容"
+            }
+          }
+        }
+      },
+      "Notice Repeated Requests": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "留意重复请求"
+            }
+          }
+        }
+      },
+      "Notices what you’ve left open in your chats: replies you owe, deadlines, trips.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "留意聊天里未了结的事项：欠回复、截止日期、行程。"
+            }
+          }
+        }
+      },
+      "Nous handles the sign-in in a secure sheet; HQ never sees your Nous password. Your session stays in %@ Keychain to reconnect.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Nous 会在安全窗口中处理登录，HQ 无法读取你的 Nous 密码。登录会话保存在 %@ 的钥匙串中，以便重新连接。"
+            }
+          }
+        }
+      },
+      "Nudges Today": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "今日提醒"
+            }
+          }
+        }
+      },
+      "On · %@": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "已开启 · %@"
+            }
+          }
+        }
+      },
+      "On · Heads-ups only": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "已开启 · 仅提醒"
+            }
+          }
+        }
+      },
+      "On · Keeping track quietly": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "已开启 · 安静记录中"
+            }
+          }
+        }
+      },
+      "Only on the Proactivity page": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "仅在主动助手页面"
+            }
+          }
+        }
+      },
+      "Only when something early tomorrow needs it": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "仅当明天一早有事需要处理时"
+            }
+          }
+        }
+      },
+      "Open Items per Message": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "每条消息的待处理事项上限"
+            }
+          }
+        }
+      },
+      "Our biggest update yet, shaped by the HQ community.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "这是迄今最大的一次更新，来自 HQ 社区的反馈与建议。"
+            }
+          }
+        }
+      },
+      "Past items and check-in history": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "过往事项与问候记录"
+            }
+          }
+        }
+      },
+      "Pause Until Tomorrow": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "暂停到明天"
+            }
+          }
+        }
+      },
+      "Paused until %@": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "暂停到 %@"
+            }
+          }
+        }
+      },
+      "Paused until tomorrow": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "暂停到明天"
+            }
+          }
+        }
+      },
+      "Proactivity for %@": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "%@ 的主动助手"
+            }
+          }
+        }
+      },
+      "Put Overdue Items First": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "逾期事项优先"
+            }
+          }
+        }
+      },
+      "Quiet hours are active until %@.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "免打扰时段持续到 %@。"
+            }
+          }
+        }
+      },
+      "Rate HQ": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "为 HQ 评分"
+            }
+          }
+        }
+      },
+      "Read Mail and Calendar Directly": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "直接读取邮件和日历"
+            }
+          }
+        }
+      },
+      "Read-only background on people, companies, and projects from your local GBrain.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "来自本地 GBrain 的人物、公司与项目只读背景信息。"
+            }
+          }
+        }
+      },
+      "Removed from open items": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "已从待处理事项中移除"
+            }
+          }
+        }
+      },
+      "Rename": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "重命名"
+            }
+          }
+        }
+      },
+      "Saving…": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "正在保存…"
+            }
+          }
+        }
+      },
+      "Shopping & Payments": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "购物与支付"
+            }
+          }
+        }
+      },
+      "Show Fewer": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "收起"
+            }
+          }
+        }
+      },
+      "Show Kanban in HQ": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "在 HQ 中显示看板"
+            }
+          }
+        }
+      },
+      "Standard": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "标准"
+            }
+          }
+        }
+      },
+      "Suggests turning something you ask for again and again into a skill or a scheduled job.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "建议把你反复提出的要求变成技能或定时任务。"
+            }
+          }
+        }
+      },
+      "Swipe Left in a Bot's Chat": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "在智能体聊天中左滑"
+            }
+          }
+        }
+      },
+      "Syncing model lists and favorites with %@ (and to your other HQ devices).": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "正在与 %@ 同步模型列表和收藏（并同步到你的其他 HQ 设备）。"
+            }
+          }
+        }
+      },
+      "Tell %@ what to highlight or ignore": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "告诉 %@ 哪些要关注、哪些要忽略"
+            }
+          }
+        }
+      },
+      "The address is where HQ finds %@. You stay signed in through the %@ Keychain.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "HQ 使用此地址连接%@。登录状态保存在%@的钥匙串中。"
+            }
+          }
+        }
+      },
+      "The address is where HQ finds your OpenClaw gateway. You stay signed in through the %@ Keychain.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "HQ 使用此地址连接 OpenClaw 网关。登录状态保存在%@的钥匙串中。"
+            }
+          }
+        }
+      },
+      "The chat is busy right now. Try Check In Now again in a moment.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "聊天正忙，请稍后再试「立即汇报」。"
+            }
+          }
+        }
+      },
+      "The most it brings into one ordinary reply": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "每条普通回复最多带入的待处理事项数量"
+            }
+          }
+        }
+      },
+      "This Hermes can’t run scheduled jobs": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "这个 Hermes 无法运行定时任务"
+            }
+          }
+        }
+      },
+      "To send files, links and text to a bot from other apps' Share menus, switch on HQ in System Settings › General › Login Items & Extensions › Sharing.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "如需从其他应用的共享菜单向智能体发送文件、链接和文本，请在「系统设置 › 通用 › 登录项与扩展 › 共享」中开启 HQ。"
+            }
+          }
+        }
+      },
+      "Update Open Items": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "更新待处理事项"
+            }
+          }
+        }
+      },
+      "Update Proactivity": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "更新主动助手"
+            }
+          }
+        }
+      },
+      "Watch for: %@": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "关注：%@"
+            }
+          }
+        }
+      },
+      "Your own mix of check-ins and heads-ups.": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "按你的设置组合问候与提醒。"
+            }
+          }
+        }
+      },
+      "daytime heads-up": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "白天提醒"
+            }
+          }
+        }
+      },
+      "midday": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "中午"
+            }
+          }
+        }
+      },
+      "morning": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "早上"
+            }
+          }
+        }
+      },
+      "night-before": {
+        "localizations": {
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "前一晚"
+            }
+          }
+        }
+      }
   },
   "version": "1.0"
 }

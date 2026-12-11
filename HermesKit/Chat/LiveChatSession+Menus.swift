@@ -176,20 +176,26 @@ extension LiveChatSession {
 
     /// The newest catalog this account and profile has seen (typed commands resolve against it).
     var latestCommandsCatalog: CommandsCatalog? {
-        CommandsCatalogCache.shared.cached(commandsCatalogKey) ?? CommandsCatalogCache.shared.latest(account: account.id, profile: profile)
+        authorityCatalog(CommandsCatalogCache.shared.cached(commandsCatalogKey) ?? CommandsCatalogCache.shared.latest(account: account.id, profile: profile))
+    }
+
+    private func authorityCatalog(_ catalog: CommandsCatalog?) -> CommandsCatalog? {
+        guard var catalog else { return nil }
+        catalog.sessionAuthority = ModelMutation.isAuthority(client)
+        return catalog
     }
 
     /// `commands.catalog`, from the 1 h cache unless `fresh` (Try Again). Offline, or when the read fails, this
     /// profile's newest list answers if there is one (spec 1x §7.1: offline ☰ still opens with the cached list; a
     /// resumed chat's new runtime id or an hour-old entry doesn't empty it).
     func loadCommandsCatalog(fresh: Bool = false) async throws -> CommandsCatalog {
-        if !fresh, let cached = CommandsCatalogCache.shared.fresh(commandsCatalogKey) { return cached }
+        if !fresh, let cached = authorityCatalog(CommandsCatalogCache.shared.fresh(commandsCatalogKey)) { return cached }
         let fallback = latestCommandsCatalog
         if connection != .ready, let fallback { return fallback }
         do {
             let result = try await sessionCall("commands.catalog", timeout: .seconds(30), runtime: .optional) { _ in [:] }
             guard result.object != nil else { throw MenusError("Hermes sent its list of commands in a shape this app doesn't read.") }
-            let catalog = CommandsCatalog(json: result)
+            let catalog = authorityCatalog(CommandsCatalog(json: result))!
             CommandsCatalogCache.shared.store(catalog, for: commandsCatalogKey, profile: profile)
             return catalog
         } catch {

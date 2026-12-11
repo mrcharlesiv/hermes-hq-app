@@ -230,6 +230,29 @@ extension AppModel {
         Task { @MainActor in await push.removeDevice(from: leaving, call: call) }
     }
 
+    /// [all-gateways] Non-blocking push/device-access handoff for fast cross-gateway focus hops (`preserveLists: true`):
+    /// detaches push from the demoted gateway and unregisters it asynchronously so tapping a bot on another healthy
+    /// gateway never stalls behind a slow or unreachable outgoing gateway, and preserves delivered alerts across gateways.
+    func notificationsLeavingForFocus() {
+        let push = PushRegistrar.shared
+        let leaving = push.owner
+        let leavingAccount = account
+        let stored = leavingAccount.flatMap { signIn.store.stored($0) }
+        push.call = nil
+        NotificationHub.shared.viewing = nil
+        NotificationHub.shared.viewingStored = nil
+        PushSetupOffer.shared.reset()
+        guard let leaving else { return }
+        let canRemove = stored?.hasSession == true && !sharesGateway(stored!, leaving: leavingAccount)
+        let call = canRemove ? stored.map { Self.pushCall($0, vault: signIn.store.vault, persisted: true) } : nil
+        Task { @MainActor in
+            await PushRegistrar.withBudget(seconds: 2) { await DeviceAccessCenter.shared.leaving() }
+            if let call {
+                await push.removeDevice(from: leaving, call: call)
+            }
+        }
+    }
+
     /// Another saved account is on the same gateway address as `stored` (two usernames on one Hermes).
     private func sharesGateway(_ stored: StoredAccount, leaving: GatewayAccount?) -> Bool {
         let key = GatewayAddress.accountKey(url: stored.url, username: "")

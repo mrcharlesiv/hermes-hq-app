@@ -183,11 +183,16 @@ import UIKit
             // [offline] §3.4: this phone's saved app data must open for the account, or the switch is not made.
             try await AccountStorage.checkOffMain(account, switching: true)
             guard switchEpoch == op, model.account?.id == leavingId else { return }
-            // [notifications] Push comes from one gateway: this device leaves the one it is on first (<= 4 s).
+            // [notifications] Push comes from one gateway: on full switches await removal (<= 4 s); on fast All Gateways
+            // focus hops, hand off push removal asynchronously so a slow outgoing gateway never blocks opening another bot.
             await model.screenLeaving()               // [screen] an open Screen in control hands back before the client ends
             guard switchEpoch == op, model.account?.id == leavingId else { return }
-            await model.notificationsLeaving(signingOut: false)
-            guard switchEpoch == op, model.account?.id == leavingId else { return }
+            if preserveLists && keepPool {
+                model.notificationsLeavingForFocus()
+            } else {
+                await model.notificationsLeaving(signingOut: false)
+                guard switchEpoch == op, model.account?.id == leavingId else { return }
+            }
             guard !removing.contains(id), signIn.store.accounts.contains(where: { $0.id == id }) else {
                 model.notificationsResume()
                 throw GatewayFailure.accountMissing

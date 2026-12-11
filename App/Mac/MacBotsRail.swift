@@ -859,7 +859,7 @@ final class MacSidebarHeading: UIControl {
         case .pending: .systemOrange
         case .offline: .systemGray2
         }
-        labelLeading?.constant = MacSidebar.contentLeading + dp(12)
+        labelLeading?.constant = MacSidebar.contentLeading + dp(15)
         let note: String? = if let status, !status.isEmpty {
             status
         } else if isFolded, let count, count > 0 {

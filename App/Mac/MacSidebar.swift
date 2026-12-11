@@ -1833,7 +1833,7 @@ final class MacSidebar: UIView {
         let switcher = switcherActive
         let switching = switcher ? gateways?.switchingTo.flatMap { id in rows.first { $0.id == id }?.title } : nil
         let allMode = switcher && AllGatewaysMode.effective(accounts: rows.map(\.account), activeAccount: tabs.services.account)
-        let allLabel = rows.contains(where: { $0.account.isOpenClaw }) ? "All Hermes Gateways" : "All Gateways"
+        let allLabel = rows.contains(where: { $0.account.isOpenClaw }) ? "All Hermes" : "All Gateways"
         let news = switcher && switching == nil && (gateways?.otherNews ?? 0) > 0
         let title = switching.map { "Switching to \($0)…" } ?? (allMode ? allLabel : current)
         let state = tabs.services.connection

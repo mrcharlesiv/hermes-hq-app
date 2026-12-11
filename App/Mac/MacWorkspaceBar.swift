@@ -567,7 +567,7 @@ final class MacWorkspaceBar: UIView {
         } else if unified {
             var loaded = WorkspaceTabList.loadUnified()
             if let appModel {
-                let validIds = Set(appModel.signIn.store.accounts.map(\.id))
+                let validIds = Set(AllGatewaysMode.eligibleAccounts(appModel.signIn.store.accounts).map(\.id))
                 if loaded.prune(keepingAccounts: validIds) { loaded.saveUnified() }
             }
             tabList = loaded

@@ -2,7 +2,7 @@ import Testing
 import UIKit
 @testable import HermesHQNative
 
-@Suite("Reply swipe · swipe-left for all messages and timestamp routing")
+@Suite("Reply swipe · swipe-right for all messages and timestamp routing")
 struct ReplySwipeTests {
     private func quotes(mine: Bool, x: CGFloat, y: CGFloat = 0, inside: Bool = true,
                         eligible: Bool = true, windowX: CGFloat = 200) -> Bool {
@@ -10,31 +10,34 @@ struct ReplySwipeTests {
                             canReply: eligible, windowX: windowX)
     }
 
-    @Test func bothBotAndOwnMessagesQuoteOnSwipeLeftAndNeverOnSwipeRight() {
-        #expect(quotes(mine: false, x: -200))
+    @Test func swipeRightQuotesBothAuthorsAndOwnMessagesAlsoAcceptSwipeLeft() {
+        #expect(quotes(mine: false, x: 200))
+        #expect(quotes(mine: true, x: 200))
         #expect(quotes(mine: true, x: -200))
-        #expect(!quotes(mine: false, x: 200))
-        #expect(!quotes(mine: true, x: 200))
+        #expect(!quotes(mine: false, x: -200))
     }
 
-    @Test func rowsFollowTheFingerLeftwardOnly() {
-        #expect(ReplySwipe.pull(mine: false, translationX: -90, width: 402) == 90)
-        #expect(ReplySwipe.pull(mine: true, translationX: -90, width: 402) == 90)
-        #expect(ReplySwipe.pull(mine: false, translationX: 90, width: 402) == 0)
-        #expect(ReplySwipe.pull(mine: true, translationX: 90, width: 402) == 0)
-        #expect(ReplySwipe.pull(mine: false, translationX: -500, width: 402) == 402)
-        #expect(ReplySwipe.pull(mine: true, translationX: -500, width: 402) == 402)
-        #expect(ReplySwipe.direction(mine: false) == -1)
-        #expect(ReplySwipe.direction(mine: true) == -1)
+    @Test func rowsFollowTheFingerAlongTheirActiveDirectionOnly() {
+        #expect(ReplySwipe.pull(direction: 1, translationX: 90, width: 402) == 90)
+        #expect(ReplySwipe.pull(direction: 1, translationX: -90, width: 402) == 0)
+        #expect(ReplySwipe.pull(direction: -1, translationX: -90, width: 402) == 90)
+        #expect(ReplySwipe.pull(direction: -1, translationX: 90, width: 402) == 0)
+        #expect(ReplySwipe.pull(direction: 1, translationX: 500, width: 402) == 402)
+        #expect(ReplySwipe.pull(direction: -1, translationX: -500, width: 402) == 402)
+        #expect(ReplySwipe.direction(mine: false) == 1)
+        #expect(ReplySwipe.direction(mine: true) == 1)
+        #expect(ReplySwipe.activeDirection(mine: false, velocityX: 200) == 1)
+        #expect(ReplySwipe.activeDirection(mine: false, velocityX: -200) == nil)
+        #expect(ReplySwipe.activeDirection(mine: true, velocityX: 200) == 1)
+        #expect(ReplySwipe.activeDirection(mine: true, velocityX: -200) == -1)
     }
 
-    @Test func timestampPeekYieldsToEligibleMessagesAndKeepsOutsideSpace() {
+    @Test func timestampPeekStillWorksOnBotBubblesAndOutsideOwnBubbles() {
         let left = CGPoint(x: -200, y: 0)
-        #expect(!ReplySwipe.canPeek(velocity: left, claimsReply: quotes(mine: false, x: left.x)))
-        #expect(!ReplySwipe.canPeek(velocity: left, claimsReply: quotes(mine: true, x: left.x)))
-        #expect(ReplySwipe.canPeek(velocity: left, claimsReply: quotes(mine: false, x: left.x, eligible: false)))
+        #expect(ReplySwipe.canPeek(velocity: left, claimsReply: quotes(mine: false, x: left.x)))
         #expect(ReplySwipe.canPeek(velocity: left, claimsReply: quotes(mine: true, x: left.x, inside: false)))
         #expect(ReplySwipe.canPeek(velocity: left, claimsReply: quotes(mine: true, x: left.x, eligible: false)))
+        #expect(!ReplySwipe.canPeek(velocity: left, claimsReply: quotes(mine: true, x: left.x)))
         #expect(!ReplySwipe.canPeek(velocity: CGPoint(x: 200, y: 0), claimsReply: false))
         #expect(!ReplySwipe.canPeek(velocity: CGPoint(x: -100, y: 200), claimsReply: false))
     }
@@ -53,14 +56,14 @@ struct ReplySwipeTests {
         }
     }
 
-    @MainActor @Test func replyFeedbackSlidesLeftAndUncoversTrailingEdgeForBothAuthors() throws {
+    @MainActor @Test func replyFeedbackSlidesRightAndUncoversLeadingEdgeForBothAuthors() throws {
         for mine in [false, true] {
             let cell = try makeCell(mine: mine)
             cell.debugHoldReplySwipe(pull: 96)
-            #expect(cell.slideLeft == 96)
+            #expect(cell.slideLeft == -96)
             let arrow = try #require(cell.subviews.first { $0.accessibilityIdentifier == "chat.swipe-reply" })
             #expect(arrow.alpha == 1)
-            #expect(arrow.frame.midX > cell.bounds.midX)
+            #expect(arrow.frame.midX < cell.bounds.midX)
             cell.prepareForReuse()
             #expect(cell.slideLeft == 0)
             #expect(arrow.alpha == 0)
@@ -76,11 +79,11 @@ struct ReplySwipeTests {
             #expect(names.allSatisfy { $0.contains("Reply") })
             let bubble = try #require(cell.contentView.subviews.first)
             let point = bubble.convert(CGPoint(x: bubble.bounds.midX, y: bubble.bounds.midY), to: cell)
-            #expect(cell.claimsReplySwipe(at: point, velocity: CGPoint(x: -200, y: 0)))
-            #expect(!cell.claimsReplySwipe(at: point, velocity: CGPoint(x: 200, y: 0)))
-            // Short bot replies accept swipe-left across their row; blank space beside own bubbles keeps timestamp peek.
-            let beside = cell.contentView.convert(CGPoint(x: mine ? 30 : 320, y: bubble.frame.midY), to: cell)
-            #expect(cell.claimsReplySwipe(at: beside, velocity: CGPoint(x: -200, y: 0)) == !mine)
+            #expect(cell.claimsReplySwipe(at: point, velocity: CGPoint(x: 200, y: 0)))
+            #expect(cell.claimsReplySwipe(at: point, velocity: CGPoint(x: -200, y: 0)) == mine)
+            let outside = cell.contentView.convert(CGPoint(x: mine ? 30 : 320, y: bubble.frame.midY), to: cell)
+            #expect(!cell.claimsReplySwipe(at: outside, velocity: CGPoint(x: 200, y: 0)))
+            #expect(!cell.claimsReplySwipe(at: outside, velocity: CGPoint(x: -200, y: 0)))
         }
     }
 
@@ -107,30 +110,39 @@ struct ReplySwipeTests {
 
     @Test func scrollingNavigationAndUnquotableMessagesKeepTheirGestures() {
         for mine in [false, true] {
-            #expect(!quotes(mine: mine, x: -200, y: 200))
-            #expect(!quotes(mine: mine, x: -200, inside: false))
-            #expect(!quotes(mine: mine, x: -200, eligible: false))
-            #expect(!quotes(mine: mine, x: -200, windowX: 20))
+            #expect(!quotes(mine: mine, x: 200, y: 200))
+            #expect(!quotes(mine: mine, x: 200, inside: false))
+            #expect(!quotes(mine: mine, x: 200, eligible: false))
+            #expect(!quotes(mine: mine, x: 200, windowX: 20))
         }
     }
 
-    @Test func leadingEdgeAndRightSwipesNeverInterfereWithBackNavigation() {
-        // Rightward drags never trigger reply anywhere on a bot bubble (so Back swipe always wins).
-        #expect(!ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: 200, y: 0), insideBubble: true, canReply: true, windowX: 25))
-        #expect(!ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: 200, y: 0), insideBubble: true, canReply: true, windowX: 200))
-        // Leftward drags respect leading safe area + margin.
-        #expect(!ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: -200, y: 0), insideBubble: true, canReply: true, windowX: 24))
-        #expect(ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: -200, y: 0), insideBubble: true, canReply: true, windowX: 25))
-        #expect(!ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: -200, y: 0), insideBubble: true, canReply: true, windowX: 64, safeLeading: 40))
-        #expect(ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: -200, y: 0), insideBubble: true, canReply: true, windowX: 65, safeLeading: 40))
+    @Test func leadingEdgeMarginPreservesEdgeBackWithoutBlockingShortBotBubbles() {
+        // The 20 pt leading strip (+ safe area) belongs to edge Back; touches further in on a bot bubble claim Reply.
+        #expect(!ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: 200, y: 0), insideBubble: true, canReply: true, windowX: 20))
+        #expect(ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: 200, y: 0), insideBubble: true, canReply: true, windowX: 21))
+        #expect(ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: 200, y: 0), insideBubble: true, canReply: true, windowX: 45))
+        #expect(!ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: 200, y: 0), insideBubble: true, canReply: true, windowX: 60, safeLeading: 40))
+        #expect(ReplySwipe.canBegin(mine: false, velocity: CGPoint(x: 200, y: 0), insideBubble: true, canReply: true, windowX: 61, safeLeading: 40))
     }
 
-    @MainActor @Test func replyPanRequiresScreenEdgeSwipesToFail() throws {
+    @MainActor @Test func replyPanYieldsToEdgeSwipesAndBeatsContentPop() throws {
+        let nav = UINavigationController(rootViewController: UIViewController())
+        let top = UIViewController()
+        nav.pushViewController(top, animated: false)
         let edgeSwipe = UIScreenEdgePanGestureRecognizer()
         for mine in [false, true] {
             let cell = try makeCell(mine: mine)
+            top.view.addSubview(cell)
             let pan = try #require(cell.contentView.gestureRecognizers?.compactMap { $0 as? UIPanGestureRecognizer }.first)
             #expect(pan.delegate?.gestureRecognizer?(pan, shouldRequireFailureOf: edgeSwipe) == true)
+            if let edgePop = nav.interactivePopGestureRecognizer {
+                #expect(pan.delegate?.gestureRecognizer?(pan, shouldRequireFailureOf: edgePop) == true)
+            }
+            if let contentPop = nav.interactiveContentPopGestureRecognizer {
+                #expect(pan.delegate?.gestureRecognizer?(pan, shouldRequireFailureOf: contentPop) == false)
+                #expect(pan.delegate?.gestureRecognizer?(pan, shouldBeRequiredToFailBy: contentPop) == true)
+            }
         }
     }
 }

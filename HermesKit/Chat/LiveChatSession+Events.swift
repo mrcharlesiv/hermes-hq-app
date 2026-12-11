@@ -490,6 +490,7 @@ extension LiveChatSession {
         let input = args.isEmpty ? nil : ToolArgs.inputText(args)
         let rawText = args.isEmpty ? p["args_text"]?.string : nil
         let argsText = DraftCards.wholeArgsText(name: name, args: args)   // [drafts] a draft card draws its call whole
+            ?? ClarifyContext.wholeArgsText(name: name, args: args)       // [clarify-context] so does a clarify's context
             ?? ShoppingCards.wholeArgsText(name: name, args: args)        // [shopping] so do product and order cards
             ?? TravelCards.wholeArgsText(name: name, args: args)          // [travel] so do flight and hotel cards
             ?? AskCards.wholeArgsText(name: name, args: args)             // [asks] and ask cards
@@ -582,6 +583,7 @@ extension LiveChatSession {
         }
         var call = ToolCall(id: resolvedId, name: name, title: title,
                             argsText: DraftCards.wholeArgsText(name: name, args: args)   // [drafts]
+                                ?? ClarifyContext.wholeArgsText(name: name, args: args)  // [clarify-context]
                                 ?? ShoppingCards.wholeArgsText(name: name, args: args)   // [shopping]
                                 ?? TravelCards.wholeArgsText(name: name, args: args)     // [travel]
                                 ?? AskCards.wholeArgsText(name: name, args: args)        // [asks]

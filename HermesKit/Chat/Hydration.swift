@@ -1264,6 +1264,7 @@ nonisolated private struct Folder {
         if hasResult { summary = ClarifySettled.summary(name: tool.name, result: tool.result, fallback: summary) }
         var toolCall = ToolCall(id: tool.id, name: tool.name, title: title.isEmpty ? tool.name : title,
                                 argsText: DraftCards.wholeArgsText(name: tool.name, args: tool.args)   // [drafts]
+                                    ?? ClarifyContext.wholeArgsText(name: tool.name, args: tool.args)   // [clarify-context]
                                     ?? ShoppingCards.wholeArgsText(name: tool.name, args: tool.args)   // [shopping]
                                     ?? TravelCards.wholeArgsText(name: tool.name, args: tool.args)     // [travel]
                                     ?? AskCards.wholeArgsText(name: tool.name, args: tool.args)        // [asks]

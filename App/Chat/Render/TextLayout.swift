@@ -51,13 +51,37 @@ nonisolated final class TextKitLayout: @unchecked Sendable {
 
     func draw(at origin: CGPoint) {
         let range = manager.glyphRange(for: container)
+        #if targetEnvironment(macCatalyst)
+        // [type-mac-light] CoreGraphics font smoothing thickens SF Pro strokes on Retina Macs (especially light ink on
+        // dark bubbles); disabling it keeps drawn chat prose crisp and light.
+        if let ctx = UIGraphicsGetCurrentContext() {
+            ctx.saveGState()
+            ctx.setAllowsFontSmoothing(false)
+            ctx.setShouldSmoothFonts(false)
+            manager.drawBackground(forGlyphRange: range, at: origin)
+            manager.drawGlyphs(forGlyphRange: range, at: origin)
+            ctx.restoreGState()
+            return
+        }
+        #endif
         manager.drawBackground(forGlyphRange: range, at: origin)
         manager.drawGlyphs(forGlyphRange: range, at: origin)
     }
 
     /// [theme review C1] Only the glyphs, no backgrounds (Find redraws the matched words over their marks).
     func drawGlyphs(at origin: CGPoint) {
-        manager.drawGlyphs(forGlyphRange: manager.glyphRange(for: container), at: origin)
+        let range = manager.glyphRange(for: container)
+        #if targetEnvironment(macCatalyst)
+        if let ctx = UIGraphicsGetCurrentContext() {
+            ctx.saveGState()
+            ctx.setAllowsFontSmoothing(false)
+            ctx.setShouldSmoothFonts(false)
+            manager.drawGlyphs(forGlyphRange: range, at: origin)
+            ctx.restoreGState()
+            return
+        }
+        #endif
+        manager.drawGlyphs(forGlyphRange: range, at: origin)
     }
 
     /// MENUS (Find in chat): the line boxes a character range covers, in the text's own coordinates.
@@ -178,7 +202,8 @@ nonisolated final class ChatLayoutManager: NSLayoutManager, @unchecked Sendable 
             var corners: UIRectCorner = []
             if part.location == run.location { corners.formUnion([.topLeft, .bottomLeft]) }
             if NSMaxRange(part) == NSMaxRange(run) { corners.formUnion([.topRight, .bottomRight]) }
-            let radius = min(6, box.height / 2)
+            // [portal] The desktop's 3 px corner at its code's size (`PortalTranscript.chipRadius`), not a capsule's.
+            let radius = ThemeTable.portalDesktop ? PortalTranscript.chipRadius(codeSize: font.pointSize) : min(6, box.height / 2)
             UIBezierPath(roundedRect: box, byRoundingCorners: corners, cornerRadii: CGSize(width: radius, height: radius)).fill()
         }
     }
@@ -465,6 +490,17 @@ nonisolated struct TextPiece: @unchecked Sendable {
     /// [tables] The width this piece's words wrap at, when it is not its block's (`PlacedBlock.layoutWidth`): a table
     /// cell narrowed to fit the card wraps at its column's width.
     var wrap: CGFloat? = nil
+    /// Precomputed off-main so Mac pointer hover skips `NSLayoutManager` hit-testing on link-free pieces.
+    var hasLink: Bool = false
+
+    static func containsLink(_ text: NSAttributedString) -> Bool {
+        guard text.length > 0 else { return false }
+        var found = false
+        text.enumerateAttribute(.chatLink, in: NSRange(location: 0, length: text.length), options: []) { value, _, stop in
+            if value != nil { found = true; stop.pointee = true }
+        }
+        return found
+    }
 }
 
 nonisolated struct PlacedBlock: @unchecked Sendable {
@@ -578,6 +614,8 @@ nonisolated struct LineLayout: @unchecked Sendable {
     /// "Stopped before <Bot> replied": the Retry capsule as drawn, and its 44 pt target (spec 06 §5.6.3).
     var retryFrame: CGRect? = nil
     var retryTap: CGRect? = nil
+    /// [openclaw-chat] "Replying to …": the reply arrow before its words.
+    var glyphFrame: CGRect? = nil
 }
 
 nonisolated struct ErrorLayout: @unchecked Sendable {
@@ -701,7 +739,7 @@ nonisolated enum TextLayout {
         guard case .bubble(let b) = layout.content else { return [] }
         var keys = Set<TextKitPool.Key>()
         for block in b.blocks {
-            for piece in block.pieces { keys.insert(TextKitPool.Key(id: ObjectIdentifier(piece.text), width: block.layoutWidth)) }
+            for piece in block.pieces { keys.insert(TextKitPool.Key(id: ObjectIdentifier(piece.text), width: piece.wrap ?? block.layoutWidth)) }
         }
         return keys
     }
@@ -797,6 +835,8 @@ nonisolated enum TextLayout {
             let tk = TextKitLayout(line(text, font: style.caption, color: ChatPalette.lineInk, align: .natural), width: width - 2 * ChatMetrics.sideInset)
             return RowLayout(height: ceil(gap + tk.size.height + dp(2)),
                              content: .line(LineLayout(text: tk, frame: CGRect(x: ChatMetrics.sideInset, y: gap, width: width - 2 * ChatMetrics.sideInset, height: tk.size.height))))
+        case .contextLine(let line):
+            return contextLine(line, gap: gap, width: width, style: style)
         case .stoppedEarly(let text, let retry):
             // The line, then a Retry capsule 12 pt after it (under it when it doesn't fit), 4 pt above and below; the
             // row is at least the capsule's 44 pt target tall (spec 06 §5.6.3). A row that offers no Retry (an older
@@ -874,6 +914,50 @@ nonisolated enum TextLayout {
                 face: face, capsule: capsule,
                 textFrame: CGRect(x: textX, y: gap + (h - textH) / 2, width: max(0, width - textX - 16), height: textH))))
         }
+    }
+
+    /// [openclaw-chat] "Replying to Ivy  Is the release ready…" over a reply (leading, the reply arrow before it) and
+    /// "Ivy · via Telegram" under your message (trailing, as "Sending…" sits): one line each, cut at its end, the
+    /// name in the strong ink and the rest in the line's grey (which turns strong on the frosted pill).
+    static func contextLine(_ c: ContextLineRow, gap: CGFloat, width: CGFloat, style: ChatStyle) -> RowLayout {
+        let side = ChatMetrics.sideInset
+        let font = style.notice
+        let strong = HQFont.face(ofSize: font.pointSize, weight: .semibold)
+        let p = NSMutableParagraphStyle()
+        p.alignment = c.mine ? .right : .natural
+        p.lineBreakMode = .byTruncatingTail
+        let plain: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ChatPalette.lineInk, .paragraphStyle: p]
+        let named: [NSAttributedString.Key: Any] = [.font: strong, .foregroundColor: ChatPalette.label, .paragraphStyle: p]
+        let text = NSMutableAttributedString()
+        switch c.what {
+        case .replyingTo:
+            text.append(NSAttributedString(string: "Replying to ", attributes: plain))
+            text.append(NSAttributedString(string: c.name, attributes: named))
+            if !c.rest.isEmpty { text.append(NSAttributedString(string: "  " + c.rest, attributes: plain)) }
+        case .source:
+            if !c.name.isEmpty {
+                text.append(NSAttributedString(string: c.name, attributes: named))
+                text.append(NSAttributedString(string: " · ", attributes: plain))
+            }
+            text.append(NSAttributedString(string: c.rest, attributes: plain))
+        }
+        // Your side keeps the 6 pt the send line keeps from the bubble's edge; a reply's line starts where its words do.
+        let pad: CGFloat = c.mine ? dp(6) : 0
+        let glyph: CGFloat = c.what == .replyingTo ? ceil(font.pointSize) : 0
+        let lead = glyph > 0 ? glyph + dp(5) : 0
+        // A reply's line keeps its pill's outset (`ChatLineCell`, 8 pt) inside the side inset: a long excerpt's pill
+        // stood past every bubble's edge.
+        let outset: CGFloat = c.mine ? 0 : dp(8)
+        let available = max(0, min(width - 2 * side, c.mine ? .greatestFiniteMagnitude : ChatMetrics.replyMaxWidth) - 2 * pad - lead - outset)
+        let tk = TextKitLayout(text, width: available)
+        let rowH = tk.size.height + dp(8)
+        let y = gap + dp(4)
+        let x = c.mine ? width - side - pad - available : side + pad + lead
+        var layout = LineLayout(text: tk, frame: CGRect(x: x, y: y, width: available, height: tk.size.height))
+        if glyph > 0 {
+            layout.glyphFrame = CGRect(x: side + pad, y: y + ((tk.size.height - glyph) / 2).rounded(), width: glyph, height: glyph)
+        }
+        return RowLayout(height: ceil(max(0, gap + rowH)), content: .line(layout))
     }
 
     static func line(_ text: String, font: UIFont, color: UIColor, align: NSTextAlignment) -> NSAttributedString {
@@ -973,6 +1057,10 @@ nonisolated enum TextLayout {
             if HQShape.plainReplies || ThemeTable.desktopLook || style.isAccessibilitySize { return replyWidth(width) }
             return min(floor(column * ChatMetrics.replyMaxFraction), ChatMetrics.replyMaxWidth)
         }
+        // [portal] On the Mac in Portal, the desktop's prompt: 60 % of the column, 380 pt at least (redesign.css:634).
+        if !style.isAccessibilitySize, ThemeTable.portalFillsColumn {
+            return (PortalTranscript.userMaxWidth(column: column * ChatMetrics.portalScreen) / ChatMetrics.portalScreen).rounded()
+        }
         return style.isAccessibilitySize ? column * 0.9 : min(column * ChatMetrics.userMaxFraction, ChatMetrics.userMaxWidth)
     }
 
@@ -991,7 +1079,8 @@ nonisolated enum TextLayout {
             if i > 0 { y += part.gapBefore }
             let tk = TextKitLayout(part.text, width: width)
             if keep { TextKitPool.offer(tk, width: width) }
-            out.append(TextPiece(text: part.text, frame: CGRect(x: 0, y: y, width: tk.size.width, height: tk.size.height)))
+            out.append(TextPiece(text: part.text, frame: CGRect(x: 0, y: y, width: tk.size.width, height: tk.size.height),
+                                 hasLink: TextPiece.containsLink(part.text)))
             baseline = y + tk.lastBaseline
             y += tk.size.height
             w = max(w, tk.size.width)
@@ -1177,7 +1266,8 @@ nonisolated enum TextLayout {
                     fullWidth = true
                     y += h
                 } else {
-                    let indent: CGFloat = dp(12)
+                    // [portal] The desktop's 2 px rule and 12 px after it (`PortalTranscript.quoteLead`).
+                    let indent: CGFloat = ThemeTable.portalDesktop ? PortalTranscript.quoteLead(bodySize: style.body.pointSize) : dp(12)
                     let laid = pieces(s, width: blockMax - indent, keep: keep)
                     let w = laid.width + indent
                     placed.append(PlacedBlock(block: block, frame: CGRect(x: 0, y: y, width: w, height: laid.height),
@@ -1196,9 +1286,16 @@ nonisolated enum TextLayout {
                 // compact: it scrolls in that room and fades out short of the button (`updateEdgeFade`). It had moved
                 // to the labelled cards' layout (n20 revisit, 2026-10-31: the line met the button), under a strip that
                 // held only the button and read as a card missing its label (Mac polish #73).
-                let compact = label == nil && lines < 3
-                let strip = compact ? 0 : ChatMetrics.codeStrip
-                let trailing = compact ? ChatMetrics.codeCompactTrailing : ChatMetrics.codePadH
+                // [portal] The desktop's card is its code alone: "no border, no header, no language label"
+                // (code-card.tsx:5-10; shiki-highlighter.tsx:33-37). So no strip and no language in Portal, whatever
+                // the fence names; Copy stays, in the corner, and the code keeps clear of it at its trailing end as a
+                // compact card's does (the desktop's floats over the code).
+                let portal = ChatMetrics.portalBlocks
+                let compact = (portal || label == nil) && lines < 3
+                let strip = compact || portal ? 0 : ChatMetrics.codeStrip
+                // [portal] Copy's room only where it is always drawn over a short card (`codeKeepsCopyRoom`).
+                let copyRoom = portal ? PortalTranscript.codeKeepsCopyRoom(compact: compact) : compact
+                let trailing = copyRoom ? ChatMetrics.codeCompactTrailing : ChatMetrics.codePadH
                 let textWidth = blockMax - ChatMetrics.codePadH - trailing
                 let codeWidth: CGFloat? = ChatRenderOptions.codeBlocksWrap ? textWidth : nil
                 var laid = pieces(s, width: codeWidth, keep: keep)
@@ -1211,13 +1308,15 @@ nonisolated enum TextLayout {
                 var open: Bool?
                 let content = padV + laid.height + below
                 if compact {
-                    h = max(content, ChatMetrics.codeCompactMinHeight)
+                    // [portal] As tall as its lines and the desktop's padding (measured 10 + 18.2 + 10 for one line).
+                    h = portal ? content : max(content, ChatMetrics.codeCompactMinHeight)
                     area = h
                     // Centred in the room over the bar's lane.
                     let top = ((h - laid.height - (below - padV)) / 2).rounded()
                     for p in laid.pieces.indices { laid.pieces[p].frame.origin.y += top }
                 } else {
                     // The code area clamps at 120 pt; open, at 40 % of the screen, scrolling inside (spec 06 §2.6).
+                    // [portal] The desktop clamps at the same height (`ChatMetrics.codeClamp`).
                     if content > ChatMetrics.codeClamp + 1 {
                         let isOpen = b.openCode.contains(i)
                         open = isOpen
@@ -1239,10 +1338,23 @@ nonisolated enum TextLayout {
                 // still can't (spec 03 §9.5), on a card whose footer (the Expand pill, which opens the Table page:
                 // docs/spec/3x-transcript.md §3.4, L309) never scrolls, so no control sits over the cells (owner 2026-10-29: the Expand glyph on the header row
                 // "meshed together with the text"). Every table has it, so it never comes and goes.
-                let laid = measuredTables[i] ?? tableGrid(table, style: style, keep: keep, minWidth: ChatMetrics.tableStripMinWidth, fit: maxTable)
+                // [portal] As wide as the words (the desktop's `w-full` table; measured 660 in the 660 pt column).
+                let fill: CGFloat? = ChatMetrics.portalBlocks ? maxText : nil
+                // The grid measured ahead has no fill (the words' width was not settled yet), so Portal lays it again,
+                // unless it is already as wide as the words (`PortalTranscript.reusesMeasured`).
+                let measured = measuredTables[i].flatMap { PortalTranscript.reusesMeasured(width: $0.grid.size.width, fill: fill) ? $0 : nil }
+                let laid = measured
+                    ?? tableGrid(table, style: style, keep: keep, minWidth: ChatMetrics.tableStripMinWidth, fit: maxTable, fill: fill)
                 let size = laid.grid.size
-                let footer = ChatMetrics.tableFooter(style)
                 let w = min(maxTable, size.width)
+                // [portal] The desktop's table ends at its last row (markdown-table.tsx:157-160). The footer and its
+                // Expand stay only where the table does not show whole here: it runs on sideways past the card, or
+                // a column was narrowed and its cells wrap.
+                let whole = size.width <= w + 0.5 && !laid.pieces.contains { $0.wrap != nil }
+                // Its Expand then stands in the head's corner (`PortalTranscript.tableExpand`, `BlockView`).
+                let lastTrailing = table.columnCount > 0 && table.alignment(table.columnCount - 1) == .right
+                let corner = fill != nil && PortalTranscript.tableExpand(whole: whole, lastColumnTrailing: lastTrailing) == .corner
+                let footer = corner ? 0 : ChatMetrics.tableFooter(style)
                 if w > maxText { maxBubble = max(maxBubble, w + 2 * padH) }
                 placed.append(PlacedBlock(block: block, frame: CGRect(x: 0, y: y, width: w, height: size.height + footer),
                                           textFrame: CGRect(x: 0, y: 0, width: w, height: size.height),
@@ -1421,8 +1533,10 @@ nonisolated enum TextLayout {
     /// wrapping (owner 2026-12-07, option B: a wide table showed its first column alone, the others a swipe away).
     /// No column goes under its longest word (at most `tableWrapWordShare` of the room) or `tableWrapMinColumn`; a
     /// table that can't fit even so keeps those widths and scrolls sideways as before.
+    /// [portal] `fill`: a narrower table's columns spread to it (`PortalTranscript.spread`); nil leaves it as wide as
+    /// its cells.
     static func tableGrid(_ table: MarkdownTable, style: ChatStyle, keep: Bool, minWidth: CGFloat = 0,
-                          fit: CGFloat = .infinity) -> (pieces: [TextPiece], grid: TableGrid) {
+                          fit: CGFloat = .infinity, fill: CGFloat? = nil) -> (pieces: [TextPiece], grid: TableGrid) {
         let columns = table.columnCount
         let all = [table.header] + table.rows
         let padH = ChatMetrics.tableCellPadH, padV = ChatMetrics.tableCellPadV
@@ -1485,6 +1599,7 @@ nonisolated enum TextLayout {
             }
             heights.append((h > 0 ? h : emptyHeight) + 2 * padV)
         }
+        if let fill { widths = PortalTranscript.spread(widths, padding: 2 * padH, fill: fill) }
         let total = widths.reduce(0) { $0 + $1 + 2 * padH }
         if total < minWidth, !widths.isEmpty { widths[widths.count - 1] += minWidth - total }
         var xs: [CGFloat] = [0]
@@ -1501,7 +1616,7 @@ nonisolated enum TextLayout {
                 let shift = align == .right ? free : align == .center ? (free / 2).rounded() : 0
                 pieces.append(TextPiece(text: tk.text, frame: CGRect(x: xs[c] + padH + shift, y: ys[r] + padV,
                                                                      width: tk.size.width, height: tk.size.height),
-                                        wrap: wraps[c]))
+                                        wrap: wraps[c], hasLink: TextPiece.containsLink(tk.text)))
             }
         }
         return (pieces, TableGrid(columns: xs, rows: ys))

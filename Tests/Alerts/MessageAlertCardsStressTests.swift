@@ -87,7 +87,7 @@ struct MessageAlertCardsStressTests {
                 Issue.record("Missing alert layout for \(def.canonical)")
                 continue
             }
-            #expect(cardFrame.width > 200 && cardFrame.height > 80)
+            #expect(cardFrame.width > 200 && cardFrame.height > 50)
             #expect(cardFrame.maxY < layout.height)
             #expect(g.brandFrame != nil)
             #expect(g.accentBar != nil)
@@ -457,17 +457,19 @@ struct MessageAlertCardsStressTests {
             #expect(!DraftCards.isNormalHumanTurn(uMsg))
         }
 
-        // Delivery states: queued -> sending -> sent -> failed, positional on duplicate alert #4 (not #1!)
+        // Delivery states: queued -> sending -> sent -> failed. [alerts] Duplicates #1 and #4 are the same message, so a
+        // reply to either marks both (every card with that id above the reply); the other cards stay open.
         let dupWire = MessageAlertCards.replyMessage(cards[3].1.alert, text: "Ship it!")
         let queuedCards = alertRows(in: [msg], queued: [dupWire])
-        #expect(queuedCards[0].1.reply == nil)
+        #expect(queuedCards[0].1.reply == MessageAlertCards.RowReply(text: "Ship it!", delivery: .queued))
+        #expect(queuedCards[1].1.reply == nil && queuedCards[2].1.reply == nil)
         #expect(queuedCards[3].1.reply == MessageAlertCards.RowReply(text: "Ship it!", delivery: .queued))
 
         var failedReply = ChatMessage(id: "u-fail", role: .user, parts: [.text(dupWire)], timestamp: Date(), rowId: 52)
         failedReply.error = "Offline"
         let failedCards = alertRows(in: [msg, failedReply])
         #expect(failedCards[3].1.reply?.delivery == .failed)
-        #expect(!failedCards[3].1.hasReplied)
+        #expect(failedCards[3].1.hasReplied, "unconfirmed: it may have gone, so the card never sends it again")
 
         // Reach lookback finds alert message when a later user reply arrives
         let spacer = ChatMessage(id: "sp", role: .assistant, parts: [.text("Noted.")], timestamp: Date(), rowId: 53)
@@ -641,6 +643,41 @@ struct MessageAlertCardsStressTests {
         view.cancelLoads()
     }
 
+    @Test func widePaneReconfigureKeepsAlertOverlayAlignedWithCard() throws {
+        let paneWidth: CGFloat = 1100
+        let fit = ReadableColumn.fit(pane: paneWidth)
+        #expect(fit.margin > 0)
+
+        let alert = try #require(MessageAlertCards.parse(toolCall([
+            "app": .string("Slack"), "workspace": .string("Acme"), "from": .string("Dana Reyes"),
+            "where": .string("#launch"), "when": .string("11:03 AM"),
+            "body": .string((1...10).map { "Line \($0): status update for the pilot rollout." }.joined(separator: "\n")),
+            "url": .string("https://example.com/archives/C1/p1"),
+        ])))
+        let collapsedCard = MessageAlertCardRow(alert: alert, rowId: "r-wide", messageId: "m-wide", bodyExpanded: false)
+        let expandedCard = MessageAlertCardRow(alert: alert, rowId: "r-wide", messageId: "m-wide", bodyExpanded: true)
+        let collapsedRow = PromptRows.row(id: "r-wide", messageId: "m-wide", kind: .alert(collapsedCard), scope: "stress")
+        let expandedRow = PromptRows.row(id: "r-wide", messageId: "m-wide", kind: .alert(expandedCard), scope: "stress")
+
+        let collapsedLayout = MessageAlertCardLayout.make(collapsedCard, gap: 6, width: fit.width, category: .large)
+        let expandedLayout = MessageAlertCardLayout.make(expandedCard, gap: 6, width: fit.width, category: .large)
+
+        let cell = ChatPromptCell(style: .default, reuseIdentifier: ChatPromptCell.reuse)
+        cell.frame = CGRect(x: 0, y: 0, width: paneWidth, height: collapsedLayout.height)
+        cell.configure(collapsedRow, layout: collapsedLayout)
+        cell.setNeedsLayout()
+        cell.layoutIfNeeded()
+        #expect(cell.contentView.bounds.origin.x == -fit.margin)
+
+        // Clicking More reconfigures the already-shifted cell; the overlay must keep origin .zero.
+        cell.frame = CGRect(x: 0, y: 0, width: paneWidth, height: expandedLayout.height)
+        cell.configure(expandedRow, layout: expandedLayout)
+        let overlay = try #require(cell.alertViews.view)
+        #expect(overlay.frame.origin == .zero)
+        #expect(overlay.frame.size == cell.contentView.bounds.size)
+        overlay.cancelLoads()
+    }
+
     // MARK: - 8. Extreme Layout Geometry (Unicode/RTL/Long Words/AX) & ReDoS Performance
 
     @Test func extremeLayoutMatrixAndReDoSPerformanceStayWithinStrictBounds() throws {
@@ -688,7 +725,7 @@ struct MessageAlertCardsStressTests {
                         Issue.record("Missing layout")
                         continue
                     }
-                    #expect(layout.height.isFinite && layout.height > 100)
+                    #expect(layout.height.isFinite && layout.height > 60)
                     #expect(card.width.isFinite && card.height.isFinite && card.maxY < layout.height)
                     // Buttons must stay inside card horizontal bounds and never intersect each other.
                     for (i, (_, rect)) in g.buttons.enumerated() {
@@ -700,10 +737,20 @@ struct MessageAlertCardsStressTests {
                                     "Buttons intersect at w=\(width) cat=\(cat.rawValue)")
                         }
                     }
-                    // Meta pills must stay inside card horizontal bounds.
-                    for pill in g.metaPills {
-                        #expect(pill.width > 0 && pill.height > 0)
-                        #expect(pill.minX >= card.minX && pill.maxX <= card.maxX + 0.5)
+                    // [quiet-card] The drawn words' tap targets (Thread, More) get the same checks as the buttons:
+                    // 44 pt, inside the card, clear of every other target.
+                    let hits = g.buttons.map(\.1) + [g.threadToggle, g.bodyToggle].compactMap { $0 }
+                    for (i, rect) in hits.enumerated() {
+                        #expect(rect.width >= 44 && rect.height >= 44)
+                        #expect(rect.minX >= card.minX && rect.maxX <= card.maxX + 0.5 && rect.maxY <= card.maxY + 0.5,
+                                "Tap target leaves the card at w=\(width) cat=\(cat.rawValue): \(rect) vs \(card)")
+                        for other in hits[(i + 1)...] {
+                            #expect(!rect.intersects(other), "Tap targets intersect at w=\(width) cat=\(cat.rawValue)")
+                        }
+                    }
+                    // [quiet-card] Every drawn line (facts included) must stay inside the card's horizontal bounds.
+                    for placed in p.texts {
+                        #expect(placed.frame.minX >= card.minX && placed.frame.maxX <= card.maxX + 0.5)
                     }
                 }
             }
@@ -762,9 +809,7 @@ struct MessageAlertCardsStressTests {
             gap: 6, width: 375, category: .large
         )
         if case .prompt(let p) = dualLayout.content, let g = p.alert {
-            #expect(g.previewBox != nil)
             #expect(g.accentBar != nil)
-            #expect(g.avatar != nil)
             #expect(!p.accessibility.contains("**"))
             #expect(p.accessibility.contains("3:30pm partner demo"))
             #expect(p.accessibility.contains("do you have that staging webhook token handy"))
@@ -844,9 +889,7 @@ struct MessageAlertCardsStressTests {
             gap: 6, width: 375, category: .large
         )
         if case .prompt(let p) = noteOnlyLayout.content, let g = p.alert {
-            #expect(g.previewBox == nil)
             #expect(g.accentBar == nil)
-            #expect(g.avatar != nil)
             #expect(!p.accessibility.contains("**"))
         } else {
             Issue.record("Expected prompt alert layout")

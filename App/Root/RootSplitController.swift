@@ -44,7 +44,10 @@ final class RootSplitController: UIViewController {
         if let dragWidth { return dragWidth }
         let narrow = window < Self.narrowWindow
         let saved = UserDefaults.standard.double(forKey: narrow ? Self.narrowListWidthKey : Self.listWidthKey)
-        return saved > 0 ? saved : narrow ? PaneLayout.narrowSidebar : MacIdiom.pt(440)   // [mac-idiom] window points (MacSavedWidth)
+        // Keep the 3-column Sessions Queue comfortably legible (320-360pt on Mac) instead of collapsing to 246pt.
+        let floor: CGFloat = MacIdiom.on ? 320 : PaneLayout.narrowSidebar
+        let fallback: CGFloat = narrow ? floor : (MacIdiom.on ? 360 : MacIdiom.pt(440))
+        return saved > 0 ? max(floor, saved) : fallback
     }
     /// [mac] The tabs, down the window's leading edge (App/Mac/MacSidebar.swift); the panes share what is left.
     private(set) lazy var macSidebar = MacSidebar(tabs: tabs)
@@ -52,10 +55,11 @@ final class RootSplitController: UIViewController {
     private let macBackdrop = MacShellBackdrop()
     /// [mac] Unified top navigation & workspace tab bar aligned with the traffic lights.
     private(set) lazy var macWorkspaceBar = MacWorkspaceBar(split: self, tabs: tabs)
-    /// [mac] Ambient drop-shadow host for the floating rounded content canvas card.
-    private let macCanvasShadow = UIView()
-    private var lastCanvasShadowBounds: CGRect = .zero
-    /// [mac] Rounded, clipped elevated card holding the list, detail, and inspector panes.
+    /// [mac] Rounded, clipped card holding the list, detail, and inspector panes.
+    /// [refine 2026-12-08] Its drop shadow and the host view that carried it are gone: the shadow spilled above the
+    /// card's top edge and fell away under the tab row, a dark fringe outside the rim. The card reads by its own
+    /// tone and one hairline (`MacGlassShell.canvasBorderColor`), inside the window's see-through lip
+    /// (`MacGlassShell.canvasInset`; owner after 1630: keep the lip).
     let macCanvas = UIView()
     /// [mac-settings-in-window] In-window Settings mode: swaps the sidebar to the Settings nav and `macCanvas` to
     /// the Settings detail stack, keeping the user's chats/tabs/inspector untouched underneath.
@@ -142,20 +146,13 @@ final class RootSplitController: UIViewController {
         view.isOpaque = false
         macBackdrop.autoresizingMask = []
         view.addSubview(macBackdrop)
-        macCanvasShadow.autoresizingMask = []
-        macCanvasShadow.backgroundColor = .clear
-        macCanvasShadow.isOpaque = false
-        macCanvasShadow.layer.shadowColor = UIColor.black.cgColor
-        macCanvasShadow.layer.shadowOffset = CGSize(width: 0, height: dp(2))
-        macCanvasShadow.layer.shadowRadius = dp(12)
-        view.addSubview(macCanvasShadow)
         macCanvas.autoresizingMask = []
         macCanvas.clipsToBounds = true
         macCanvas.isOpaque = false
         macCanvas.layer.cornerRadius = MacGlassShell.canvasCornerRadius
         macCanvas.layer.cornerCurve = .continuous
         macCanvas.accessibilityIdentifier = "mac-canvas"
-        macCanvasShadow.addSubview(macCanvas)
+        view.addSubview(macCanvas)
         // [mac-settings-in-window] Clear UIKit's default flexibleWidth/Height on every pane inside `macCanvas` so
         // resizing `macCanvas` (opening/closing Settings or collapsing the sidebar) never stretches or overlaps panes.
         tabs.view.autoresizingMask = []
@@ -275,6 +272,7 @@ final class RootSplitController: UIViewController {
     #endif
 
     override var childForStatusBarStyle: UIViewController? { tabs }
+    override var childForStatusBarHidden: UIViewController? { tabs }   // a chat can hide it (its chats drawer)
     override var childForHomeIndicatorAutoHidden: UIViewController? { tabs }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .all }
 
@@ -323,9 +321,6 @@ final class RootSplitController: UIViewController {
         macCanvas.backgroundColor = MacGlassShell.canvasSurfaceColor
         macCanvas.layer.borderWidth = HQShape.pixel(traitCollection.displayScale)
         macCanvas.layer.borderColor = MacGlassShell.canvasBorderColor.resolvedColor(with: traitCollection).cgColor
-        macCanvasShadow.layer.shadowOffset = CGSize(width: 0, height: dark ? 3 : 2)
-        macCanvasShadow.layer.shadowRadius = dark ? 14 : 12
-        macCanvasShadow.layer.shadowOpacity = dark ? 0.30 : 0.075
         hairline.backgroundColor = dark ? UIColor(white: 1, alpha: 0.08) : UIColor(white: 0, alpha: 0.06)
         macBackdrop.refresh()
     }
@@ -542,13 +537,8 @@ final class RootSplitController: UIViewController {
         if macBackdrop.frame != windowRect { macBackdrop.frame = windowRect }
         if macSidebar.frame != shell.sidebar { macSidebar.frame = shell.sidebar }
         if macWorkspaceBar.frame != shell.topBar { macWorkspaceBar.frame = shell.topBar }
-        if macCanvasShadow.frame != shell.canvas { macCanvasShadow.frame = shell.canvas }
-        let canvasBounds = CGRect(origin: .zero, size: shell.canvas.size)
-        if macCanvas.frame != canvasBounds { macCanvas.frame = canvasBounds }
-        if lastCanvasShadowBounds != canvasBounds {
-            lastCanvasShadowBounds = canvasBounds
-            macCanvasShadow.layer.shadowPath = UIBezierPath(roundedRect: canvasBounds, cornerRadius: MacGlassShell.canvasCornerRadius).cgPath
-        }
+        if macCanvas.frame != shell.canvas { macCanvas.frame = shell.canvas }
+        let canvasBounds = CGRect(origin: .zero, size: shell.canvas.size)   // the panes' own space, inside the card
         if macSidebar.isHidden { macSidebar.isHidden = false }
         #endif
         if tabs.view.frame != tabsFrame { tabs.view.frame = tabsFrame }
@@ -748,10 +738,22 @@ final class RootSplitController: UIViewController {
     }
 
     /// Empties the right pane (the placeholder shows).
+    /// [start-page] On the Mac, with the bots in the sidebar, the Bots place has no list of its own: closing its chat left
+    /// the whole card saying "No Chat Open". A new start page takes the pane instead (closing a start page itself, still
+    /// untouched, does leave the pane empty).
     func closeDetail(animated: Bool) {
         guard !detailIsEmpty else { return }
         settleMoves()
-        let swap = { self.detail.setViewControllers([DetailPlaceholderViewController()], animated: false) }
+        var empty: UIViewController = DetailPlaceholderViewController()
+        #if targetEnvironment(macCatalyst)
+        let closing = detail.viewControllers.first as? ChatViewController
+        if isDouble, tabs.shownTab == .bots, MacSidebar.botsInSidebar, closing?.isUntouchedStartPage != true,
+           let bots = tabs.listStack(.bots), origin == nil || origin === bots, let start = tabs.makeStartPage() {
+            empty = start
+            origin = bots
+        }
+        #endif
+        let swap = { self.detail.setViewControllers([empty], animated: false) }
         if animated, isDouble, detail.viewIfLoaded?.window != nil, !HQMotion.reduced {
             UIView.transition(with: detail.view, duration: HQMotion.quick, options: [.transitionCrossDissolve, .allowUserInteraction]) {
                 UIView.performWithoutAnimation(swap)
@@ -865,7 +867,10 @@ final class RootSplitController: UIViewController {
 
     /// Manual list collapse on Mac (workspace bar list toggle, ⇧⌘L, or clicking the active Sessions/Bots rail icon),
     /// persisted across launches via `HQMacListHidden`.
-    private(set) var macListHidden: Bool = UserDefaults.standard.bool(forKey: RootSplitController.listHiddenKey)
+    private(set) var macListHidden: Bool = {
+        MacSidebar.ensureSlimRailDefaults()
+        return UserDefaults.standard.bool(forKey: RootSplitController.listHiddenKey)
+    }()
 
     /// True when the active tab has a middle list column that can be collapsed or expanded beside the open detail pane.
     var canToggleList: Bool {
@@ -1016,9 +1021,7 @@ final class RootSplitController: UIViewController {
     private static let wholePages: Set<String> = ["more-usage.page", "spawn-tree.page", "starmap.page", "command-center.page"]
     private static func isWholePage(_ page: UIViewController) -> Bool {
         switch page {
-        // Sessions uses the browsing area until a conversation opens. The saved divider width is
-        // used again by the split view as soon as it has a detail to display.
-        case is SessionsViewController: true
+        // Option 1A: Sessions stays in the 3-column split (MacSidebar | Sessions Queue | Live Chat) instead of stretching full-width.
         case is PluginWebPageController, is TerminalViewController: true
         case let kanban as KanbanViewController: kanban.isBoard   // [mac-tools] the board of columns
         case let files as MoreWorkspaceController: files.isTable  // [mac-tools] Files' and Changes' table, until a file opens beside it

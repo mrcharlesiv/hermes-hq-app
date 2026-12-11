@@ -65,6 +65,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         FrameMeter.install()                           // [diagnostics] `frames` records: hitches while things move
         DesktopBars.hookBars()                         // 2026-10-30: a count's Back is fitted in the iOS look too
         DesktopBack.install()
+        ScrollBarHider.install()                       // hide scroll bars globally across iOS, iPad, and Mac
         SkinListCards.install()                        // 2026-11-02: list rows take a coloured skin's card
         AppIcons.dropStaleLaunchPicture()              // 2026-11-02: no old Hermes head on the system launch screen
         WidgetRefresh.register()                       // [tile-widgets] the widgets' background refresh, before launch ends
@@ -626,7 +627,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, LaunchHost {
         #if DEBUG
         DebugHooks.applyAfterLaunch(root)
         ThemeDebugHooks.applyAfterLaunch(root)         // [desktoplook] -HQDebugOpenTheme
+        DesignCatalogDebugHook.presentIfAsked(over: root) // [design-system] -HQDebugDesignCatalog YES
         DesktopLookTourHooks.applyAfterLaunch(root)    // [desktoplook2] -HQDebugTour (screenshot tour)
+        OpenClawPageDebugHook.applyAfterLaunch(root)   // [openclaw-look] -HQDebugOpenClawPage (one page, for pictures)
         #endif
         WhatsNewCoordinator.shared.appShown(on: root, returningUser: wasReturningUser, externalLaunch: externalLaunch)
     }

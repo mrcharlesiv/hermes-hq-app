@@ -888,6 +888,34 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         #endif
     }
 
+    /// [mac-tiles] The cell a tile's page is made for: a widget's square on a phone or a Mac's desktop (a Small tile's
+    /// page lays out about this wide, whatever the cell's size on the screen).
+    nonisolated static let tileDesignCell: CGFloat = 235
+
+    /// [mac-tiles] How much a Grid tile's page is grown. Owner 2026-12-08 (the Mac's Tiles: "the contents of them are
+    /// sized strange"): the Mac's cells are 260 pt and wider, and a page laid out in one at 100 % kept a phone tile's
+    /// type, so a Medium tile's lower half stood empty and a Large one's words were bigger than its neighbours'. The page
+    /// lays out in the design cell and is drawn grown to its tile, as a widget is: the same type and the same fill in
+    /// every size. Never under the app's own scale (`scale`), never over 160 % of it (UI Scale widens the cells too), on a
+    /// 5 % step (`PageSnapshots.Shape`).
+    /// Off the desktop a cell is already a widget's size: the app's scale alone.
+    nonisolated static func tileZoom(cell: CGFloat, scale: CGFloat, desktop: Bool = DeviceWord.isMac) -> CGFloat {
+        guard desktop, cell > 0 else { return scale }
+        var design = tileDesignCell
+        #if DEBUG
+        let asked = UserDefaults.standard.double(forKey: "HQDebugTileDesign")   // `-HQDebugTileDesign <pt>`: another design cell
+        if asked > 0 { design = asked }
+        #endif
+        return max(scale, min(((1.6 * max(1, scale)) * 20).rounded(.down) / 20, (cell / design * 20).rounded(.down) / 20))
+    }
+
+    /// [mac-tiles] The zoom of the Grid's tiles now, for the live pages in them (`LiveTileBox`).
+    var gridTileZoom: CGFloat {
+        let width = (collectionView.bounds.width > 0 ? collectionView.bounds.width : view.bounds.width) - ScrollBarLane.listTrailing
+        let metrics = Self.gridMetrics(width: width - 2 * Self.gridInset, spacing: Self.tileGridSpacing, scale: Self.tileScale)
+        return Self.tileZoom(cell: metrics.cell, scale: Self.tileScale)
+    }
+
     /// [dashboard] The shape of a pin's picture where it shows (its page is drawn in that shape): its Grid tile, a card's
     /// picture, a list row's square.
     func pinPictureShape(_ pin: ArtifactPin) -> PageSnapshots.Shape {
@@ -901,7 +929,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             let across = CGFloat(min(span.columns, metrics.columns)), down = CGFloat(span.rows)
             let rowGap = spacing + (ArtifactPins.showsNames ? PinTileView.nameHeight : 0)
             return .frame(width: across * metrics.cell + (across - 1) * spacing,
-                          height: down * metrics.cell + (down - 1) * rowGap, zoom: scale)
+                          height: down * metrics.cell + (down - 1) * rowGap, zoom: Self.tileZoom(cell: metrics.cell, scale: scale))
         case .cards:
             let wide = width >= dp(600)
             if pinnedOnly {
@@ -1077,7 +1105,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                 // (the Desktop Look's tracked capitals), and no line (`itemSeparatorHandler`).
                 content.textProperties.font = MacType.sectionHeader
                 if Theme.isDesktop {
-                    content.attributedText = NSAttributedString(string: (content.text ?? "").uppercased(), attributes: DesktopLayout.labelAttributes())
+                    content.attributedText = NSAttributedString(string: DesktopLayout.labelText(content.text ?? ""), attributes: DesktopLayout.labelAttributes())
                 } else {
                     // [Mac AAA 2026-11-16] Drawn as every other folding head is (Sessions' "Recent ⌄", "Projects ⌄"):
                     // the name on the headings' edge, its caret after it, the count after that while folded. It read
@@ -1178,7 +1206,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             if let section = self.dataSource.sectionIdentifier(for: path.section), let head = self.countedHead(section) {
                 content.attributedText = head
             } else if Theme.isDesktop, !count {
-                content.attributedText = NSAttributedString(string: (content.text ?? "").uppercased(), attributes: DesktopLayout.labelAttributes())
+                content.attributedText = NSAttributedString(string: DesktopLayout.labelText(content.text ?? ""), attributes: DesktopLayout.labelAttributes())
             }
             header.contentConfiguration = content.hqMacSectionHeader()   // [mac] Stress test 2026-10-28 #52
             // [pins] Beside "Pinned": View As Cards | List, and Open Pinned.
@@ -1277,7 +1305,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         let pinned = pins.isPinned(record)
         cell.contentConfiguration = UIHostingConfiguration {
             ArtifactTileView(image: image, failed: failed, hosted: hosted, rounded: rounded, pinned: pinned)
-        }.hqMargins().margins(.all, 0)
+        }.margins(.all, 0)   // [mac-tiles] as the pinned tiles: hqMargins' side margins outlived the zero and cropped the picture
         cell.accessibilityIdentifier = "artifact-tile-\(record.label)"
         cell.isAccessibilityElement = true
         cell.accessibilityLabel = (hosted ? "\(record.label), on another site, \(record.sessionTitle)" : "\(record.label), \(record.sessionTitle)")
@@ -1323,6 +1351,8 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     #endif
 
     private func configurePin(_ cell: UICollectionViewCell, _ kept: ArtifactPin) {
+        cell.clipsToBounds = false
+        cell.contentView.clipsToBounds = false
         let pin = pins.shown(kept)   // Mac polish #45: its name as every list shows it
         let traits = traitCollection
         let grid = ArtifactPins.view == .grid
@@ -1359,19 +1389,22 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             let capped = !editing && (liveTiles?.isCapped(pin) == true)        // [tiles-v2]
             cell.contentConfiguration = UIHostingConfiguration {
                 PinTileView(pin: pin, picture: tilePicture, fills: fills, busy: busy, showsName: names, health: tileHealth,
-                            editing: editing, live: live, liveCapped: capped, hover: hover, failed: failed,
+                            editing: editing, live: live, liveZoom: self.gridTileZoom, liveCapped: capped, hover: hover, failed: failed,
                             working: editing ? nil : working, ringed: ringed && !editing) { [weak self] in
                     guard let self else { return }
                     PinActions.toggle(pin.record, pins: self.pins, from: self)
                 }
-            }.hqMargins().margins(.all, 0)
+            // [mac-tiles] No `hqMargins()` here: on the Mac its side margins outlived the `.margins(.all, 0)` after it
+            // (measured in the running app, macOS 27), so a tile drew 17 pt narrower than its cell on each side, its
+            // picture cut at both edges and the gaps between tiles three times the gaps between rows.
+            }.margins(.all, 0)
         } else {
             cell.contentConfiguration = UIHostingConfiguration {
                 PinCardView(pin: pin, picture: tilePicture, fills: fills, subtitle: subtitle, busy: busy, health: tileHealth,
                             hover: hover, failed: failed, working: working, ringed: ringed) { [weak self, weak cell] in
                     self?.pinMenu(kept, anchor: cell) ?? UIMenu(children: [])   // the kept pin: Rename… starts from its own name
                 }
-            }.hqMargins().margins(.all, 0)
+            }.margins(.all, 0)   // [mac-tiles] as the Grid's tile: the card fills its cell
         }
         cell.accessibilityIdentifier = "pin-card-\(pin.label)"
         cell.isAccessibilityElement = true
@@ -1771,12 +1804,13 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                           before: ((@escaping () -> Void) -> Void)? = nil) -> UIAction {
         // [tiles] Its bot is changing it now: the menu shows that, and opens the chat (a second change would race the first).
         if let maker = TileMaker.working(on: pin.id, accountId: store.account.id), maker.isChange {
-            let open = UIAction(title: "Changing…", subtitle: "\(maker.bot.name) is working on it. Open Chat",
+            let open = UIAction(title: "Changing…",
                                 image: UIImage(systemName: "wand.and.sparkles")) { [weak self, weak maker] _ in
                 guard let self, let maker else { return }
                 let show: () -> Void = { [weak self, weak maker] in if let maker { self?.openTileChat(maker.chat) } }
                 if let before { before(show) } else { show() }
             }
+            open.accessibilityHint = "\(maker.bot.name) is working on it. Open Chat"
             open.accessibilityIdentifier = "tile.change.working"
             return open
         }
@@ -1827,7 +1861,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     func versionsAction(_ pin: ArtifactPin, presenter: (() -> UIViewController?)? = nil,
                         before: ((@escaping () -> Void) -> Void)? = nil) -> UIAction {
         let shown = pins.pins.first { $0.id == pin.id }?.version
-        let action = UIAction(title: "Versions", subtitle: shown.map { "Version \($0)" }, image: UIImage(systemName: "square.stack.3d.up")) {
+        let action = UIAction(title: "Versions", image: UIImage(systemName: "square.stack.3d.up")) {
             [weak self] _ in
             let show: () -> Void = { [weak self] in
                 guard let self else { return }
@@ -1835,6 +1869,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             }
             if let before { before(show) } else { show() }
         }
+        if let shown { action.accessibilityValue = "Version \(shown)" }
         action.accessibilityIdentifier = "tile.versions"
         if pin.gatewayPath == nil { action.attributes = .disabled }
         return action
@@ -2472,10 +2507,27 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     /// which left it no room at all: the column went blank, New Tile with it.
     private var stateMarginsSize: CGSize = .zero
 
+    /// [mac-tiles] The zoom the Grid's tiles were last drawn at: a resize that moves it draws them again.
+    private var drawnTileZoom: CGFloat = 0
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         if pinnedOnly { pagesHeader.layout() }
         if barFilterHost, dataSource != nil { placeBarFilter() }
+        // [mac-tiles] The window (or the list beside a chat) changed width: the tiles' pages follow their new cell. The
+        // zoom is on a 5 % step, so this runs when a step is crossed, not on every frame of a drag.
+        if DeviceWord.isMac, let dataSource, collectionView != nil, ArtifactPins.view == .grid {
+            let zoom = gridTileZoom
+            if abs(zoom - drawnTileZoom) > 0.001 {
+                let first = drawnTileZoom == 0
+                drawnTileZoom = zoom
+                var snapshot = dataSource.snapshot()
+                if !first, snapshot.sectionIdentifiers.contains(.pinned) {
+                    snapshot.reconfigureItems(snapshot.itemIdentifiers(inSection: .pinned))
+                    dataSource.apply(snapshot, animatingDifferences: false)
+                }
+            }
+        }
         // [mac] Stress test 2026-10-28 #9: the window grew or shrank under an empty state; centre it again.
         guard DeviceWord.isMac, let collectionView, let dataSource,
               abs(collectionView.bounds.height - stateMarginsSize.height) > 1
@@ -2508,7 +2560,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         }
         guard count > 0 else { return nil }
         if Theme.isDesktop {
-            return NSAttributedString(string: "\(name) · \(count)".uppercased(), attributes: DesktopLayout.labelAttributes())
+            return NSAttributedString(string: DesktopLayout.labelText("\(name) · \(count)"), attributes: DesktopLayout.labelAttributes())
         }
         let head = NSMutableAttributedString(string: name, attributes: [.font: MacType.sectionHeader, .foregroundColor: HQPalette.label2])
         head.append(NSAttributedString(string: " \(count)", attributes: [.font: HQFont.preferred(.subheadline),
@@ -3150,7 +3202,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             }
             // [tiles] The sheet opens in the page's own colour, read off the tile's picture: no black sheet with white bar
             // words before a white page draws (Mac pass 2026-11-14).
-            tile.backdrop = pinPictures.shown(pin).flatMap(PinPictures.edgeColor)
+            tile.backdrop = pinPictures.shown(pin, traits: traitCollection).flatMap(PinPictures.edgeColor)
             // [tiles] At once, from the copy the Tiles page drew; read again behind it (HTMLPageSheet.openTile).
             HTMLPageSheet.openTile(path: path, name: pin.label, context: context, tile: tile, from: self)
             return

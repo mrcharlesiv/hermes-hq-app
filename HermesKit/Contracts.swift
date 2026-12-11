@@ -198,10 +198,20 @@ nonisolated struct GatewayEvent: Sendable {
     var generation: Int? = nil
 }
 
+/// Structured OpenClaw Protocol v4 error metadata attached to `RPCError` without altering `data` or conforming
+/// `RPCError` to `LocalizedError` (Hermes curated error copy relies on `RPCError` not being a `LocalizedError`).
+nonisolated struct OpenClawErrorMeta: Sendable, Equatable, Hashable {
+    var code: String?
+    var detailCode: String?
+    var retryable: Bool = false
+    var retryAfterMs: Int? = nil
+}
+
 nonisolated struct RPCError: Error, Sendable, CustomStringConvertible {
     var code: Int
     var message: String
     var data: JSONValue?
+    var openClaw: OpenClawErrorMeta? = nil
     var description: String { "RPC \(code): \(message)" }
 }
 
@@ -403,7 +413,7 @@ nonisolated struct SessionPRStatus: Hashable, Sendable {
         switch unknownReason {
         case .checking: return "Checking pull request status…"
         case .unavailable: return "Couldn’t reach the gateway to check pull request status."
-        case .unsupported: return "Pull request tracking requires the Hermes HQ add-on on this gateway."
+        case .unsupported: return "Pull request tracking requires the HQ add-on on this gateway."
         case .unmatched, nil: return "No linked repository matched this chat’s branch."
         }
     }
@@ -561,6 +571,26 @@ nonisolated struct SessionSummary: Identifiable, Hashable, Sendable {
     var owner: String? = nil
     /// nil means not coding, not yet known, or unavailable; `.none` is a confirmed absence.
     var pullRequest: SessionPRStatus? = nil
+    // OpenClaw-native session metadata (nil/false on Hermes accounts).
+    var isMainChat: Bool = false
+    var openClawZone: String? = nil
+    var openClawGroupId: String? = nil
+    var openClawSnoozedUntil: Date? = nil
+    var openClawRepo: String? = nil
+    var openClawNodeHost: String? = nil
+    /// The chat this side chat branched from (OpenClaw `parentSessionKey` / `spawnedBy`, or a fork's source).
+    var openClawParentId: String? = nil
+    /// What the parent is called on its row ("Main chat", a side chat's title); nil when it isn't listed.
+    var openClawParentTitle: String? = nil
+    /// Helper (subagent) runs working for this chat right now: its row says "2 helpers working".
+    var openClawHelpers: Int = 0
+    /// A snooze that ended: the row came back to the top with a dot.
+    var openClawWoke: Bool = false
+
+    func isSnoozed(at now: Date = Date()) -> Bool {
+        guard let until = openClawSnoozedUntil else { return false }
+        return until > now && !archived
+    }
 }
 
 // MARK: - Chat (owner: Data/Chat)
@@ -669,6 +699,13 @@ nonisolated struct ChatMessage: Identifiable, Hashable, Sendable {
     var pluginCard: PluginCard? = nil
     /// [v0.23.x] Non-nil when this row is a safety-refused user turn (`display_kind == "content_refused"`).
     var contentRefusedNotice: String? = nil
+    /// [openclaw-chat] Where the message came from when that is not this app, which message a reply answers, and the
+    /// ids the gateway knows the message by (a reply names one). Set from an OpenClaw gateway's history only
+    /// (`MessageThreading`); a Hermes gateway's messages leave all three empty. Not kept in the transcript cache: a
+    /// chat opened from it gets them with its first fresh page.
+    var source: MessageSource? = nil
+    var replyTo: MessageReplyRef? = nil
+    var externalIds: [String] = []
 
     /// The row `message.react` addresses; nil for a message not stored yet.
     var reactionTarget: Int? { reactionRow ?? rowId }

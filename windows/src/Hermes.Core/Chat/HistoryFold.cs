@@ -297,16 +297,23 @@ public static class HistoryFold
         List<ChatPart>? turn = null;
         string? turnId = null;
         long? turnRow = null;
+        long? turnLastRow = null;
         DateTimeOffset? turnTime = null;
         DateTimeOffset? turnLatestTime = null;
         var generatedArgs = new Dictionary<string, JsonNode?>(); // image_generate calls' arguments, by call id
 
         IReadOnlyList<MessageReaction> turnReactions = [];
         long? turnWordsRow = null;
+        long? turnMineReactionRow = null;
 
         void NoteTurnTime(DateTimeOffset? at)
         {
             if (at is { } t && (turnLatestTime is not { } cur || t > cur)) turnLatestTime = t;
+        }
+
+        void NoteTurnRow(long? row)
+        {
+            if (row is { } r && (turnLastRow is not { } cur || r > cur)) turnLastRow = r;
         }
 
         void Flush()
@@ -316,10 +323,11 @@ public static class HistoryFold
                 DateTimeOffset? latest = turnTime is { } first && turnLatestTime is { } end && (end - first).TotalSeconds > 0.5
                     ? (DateTimeOffset?)end : null;
                 output.Add(new ChatMessage(turnId!, Role.Assistant, SealTools(turn), turnTime, turnRow,
-                    Reactions: turnReactions.Count > 0 ? turnReactions : null, ReactionRow: turnWordsRow,
-                    LatestTimestamp: latest));
+                    Reactions: turnReactions.Count > 0 ? turnReactions : null, ReactionRow: turnMineReactionRow ?? turnWordsRow,
+                    LatestTimestamp: latest) { LastRowId = turnLastRow ?? turnRow });
             }
-            turn = null; turnId = null; turnRow = null; turnTime = null; turnLatestTime = null; turnReactions = []; turnWordsRow = null;
+            turn = null; turnId = null; turnRow = null; turnLastRow = null; turnTime = null; turnLatestTime = null;
+            turnReactions = []; turnWordsRow = null; turnMineReactionRow = null;
         }
 
         var index = 0;
@@ -429,10 +437,13 @@ public static class HistoryFold
                 case "assistant":
                     if (turn == null) { turn = []; turnId = Id("assistant"); turnRow = rowId; turnTime = time; turnLatestTime = time; }
                     else NoteTurnTime(time);
+                    NoteTurnRow(rowId);
                     if (Reasoning(r) is { } reasoning) turn.Add(new ReasoningPart(reasoning));
                     var answer = RowText(r);
                     if (answer.Length > 0) { turn.AddRange(AttachmentHydration.ReplyParts(answer)); turnWordsRow = rowId ?? turnWordsRow; }
-                    turnReactions = MessageReactions.Merge(turnReactions, MessageReactions.FromRow(r));
+                    var rowReactions = MessageReactions.FromRow(r);
+                    turnReactions = MessageReactions.Merge(turnReactions, rowReactions);
+                    if (rowId != null && rowReactions.Any(x => x.IsMine)) turnMineReactionRow = rowId;
                     var calls = r.Arr("tool_calls") ?? [];
                     for (var c = 0; c < calls.Count; c++)
                     {
@@ -442,14 +453,20 @@ public static class HistoryFold
                         if (turn.OfType<ToolPart>().Any(t => t.Call.Id == id)) id = $"{id}-{turnId}-{c}";
                         var name = call.Text("name") ?? call.Text("tool_name") ?? fn.Text("name") ?? "tool";
                         var rawArgs = fn?.Get("arguments") ?? call.Get("arguments") ?? call.Get("args") ?? call.Get("input");
-                        if (name == GeneratedImages.ToolName) generatedArgs[id] = fn?.Get("arguments") ?? call.Get("arguments");
+                        if (UnwrapDeferredCall(name, rawArgs) is { } unwrapped)
+                        {
+                            name = unwrapped.Name;
+                            rawArgs = unwrapped.Args;
+                        }
+                        if (name == GeneratedImages.ToolName) generatedArgs[id] = rawArgs;
                         turn.Add(new ToolPart(new ToolCall(id, name, ArgsText(rawArgs), null, ToolState.Running,
-                            ArgsJson: ArgsJson(rawArgs))));
+                            ArgsJson: WholeCardArgsJson(name, rawArgs))));
                     }
                     break;
                 case "tool":
                     if (turn == null) { turn = []; turnId = Id("tools"); turnRow = rowId; turnTime = time; turnLatestTime = time; }
                     else NoteTurnTime(time);
+                    NoteTurnRow(rowId);
                     PairResult(turn, r);
                     GeneratedImages.Apply(turn, r, generatedArgs);
                     break;
@@ -496,6 +513,55 @@ public static class HistoryFold
     private static List<ChatPart> SealTools(List<ChatPart> parts) => [.. parts.Select(p =>
         p is ToolPart { Call.State: ToolState.Running } t
             ? new ToolPart(t.Call with { State = ToolState.Done, Summary = t.Call.Summary ?? "Result unavailable" }) : p)];
+
+    /// <summary>
+    /// Unwraps a deferred `tool_call` wrapper when it contains a single inner call (`calls` array of 1,
+    /// `calls` object, stringified `calls`, or top-level `{name, arguments}`). Multi-call batches stay wrapped.
+    /// </summary>
+    public static (string Name, JsonNode? Args)? UnwrapDeferredCall(string name, JsonNode? rawArgs)
+    {
+        if (name != "tool_call" || rawArgs == null) return null;
+        var obj = rawArgs as JsonObject;
+        if (obj == null && rawArgs is JsonValue sv && sv.TryGetValue(out string? s))
+            obj = J.Parse(s) as JsonObject;
+        if (obj == null) return null;
+
+        JsonObject? entry = null;
+        if (obj.Get("calls") is { } callsNode)
+        {
+            var resolved = callsNode;
+            if (resolved is JsonValue cv && cv.TryGetValue(out string? cs))
+                resolved = J.Parse(cs) ?? resolved;
+            if (resolved is JsonArray arr)
+                entry = arr.Count == 1 ? arr[0] as JsonObject : null;
+            else if (resolved is JsonObject single)
+                entry = single;
+        }
+        else
+        {
+            entry = obj;
+        }
+
+        if (entry == null) return null;
+        var innerName = entry.Str("name")?.Trim();
+        if (string.IsNullOrEmpty(innerName) || innerName == "tool_call") return null;
+
+        var innerArgs = entry.Get("arguments");
+        if (innerArgs is JsonValue av && av.TryGetValue(out string? argsStr) && J.Parse(argsStr) is { } parsedArgs)
+            innerArgs = parsedArgs;
+        return (innerName, innerArgs);
+    }
+
+    /// Whole-args serialization for interactive cards (Ask/Draft/Shopping/Travel), falling back to ArgsJson.
+    public static string? WholeCardArgsJson(string name, JsonNode? rawArgs)
+    {
+        var obj = rawArgs as JsonObject;
+        return Asks.AskCards.WholeArgsText(name, obj)
+            ?? Drafts.DraftCards.WholeArgsText(name, obj)
+            ?? Shopping.ShoppingCards.WholeArgsText(name, obj)
+            ?? Travel.TravelCards.WholeArgsText(name, obj)
+            ?? ArgsJson(rawArgs);
+    }
 
     /// Arguments arrive as a JSON string, an object, or text. Show the most telling value: command, path, query, url.
     public static string? ArgsText(JsonNode? args)

@@ -6,12 +6,16 @@
 import Foundation
 import Synchronization
 
-nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
+nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestAnswering, Sendable {
     let account: GatewayAccount
     let capabilities: GatewayCapabilities = .openClawStock
 
     private let connection: OpenClawConnection
     private let eventHub = Broadcast<GatewayEvent>()
+    private let openClawEventHub = Broadcast<OpenClawServerEvent>()
+    private let terminalDataHub = OpenClawTerminalDataHub()
+    private let handshakeInfo = Locked<OpenClawHandshakeInfo>(.empty)
+    private let handshakeHub = Broadcast<OpenClawHandshakeInfo>()
     private let stateHub = StateHub(.connecting)
     private let readyPayload = Locked<JSONValue?>(nil)
     private let failure = Locked<GatewayFailure?>(nil)
@@ -20,23 +24,51 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
     private let closed = Locked(false)
     private let vault: AccountVault
     private let storedKey: String
+    private let storedAccessHeaders: [String: String]
+    private let selfDeviceId: String
 
     /// Mutable runtime translation state protected by a Mutex (active runs, seq counters, pending approvals,
     /// inline attachments staged by `image.attach_bytes`, default agent metadata).
     private struct BridgeState {
         var defaultAgentId: String = "main"
         var mainKey: String = "main"
+        var knownAgentIds: [String] = []
+        /// Highest compatible `sessions.list` parameter tier supported by this gateway (0 = rich, 1 = standard+previews, 2 = compact, 3 = minimal).
+        var sessionsListTier: Int = 0
         var seqBySession: [String: Int] = [:]
         /// runId -> (sessionKey, emittedStart, streamedText)
         var runs: [String: RunTracker] = [:]
         /// sessionKey -> active runId
         var activeRunBySession: [String: String] = [:]
-        /// requestId -> (sessionKey, Hermes approval row JSON)
-        var pendingApprovals: [String: (sessionKey: String, row: JSONValue)] = [:]
+        /// requestId -> pending OpenClaw approval (exec / plugin / system-agent)
+        var pendingApprovals: [String: PendingApproval] = [:]
+        /// questionId -> pending OpenClaw question bridged to HQ's native Clarify dock
+        var pendingQuestions: [String: PendingQuestion] = [:]
         /// sessionKey -> pending inline image attachments staged before `prompt.submit`
         var stagedAttachments: [String: [StagedAttachment]] = [:]
         /// Bounded ring buffer of recent raw OpenClaw WS events for the Debug console.
         var recentEvents: [JSONValue] = []
+        /// agentId -> last read `SOUL.md` optimistic concurrency version (for `PUT /api/profiles/{name}/soul`).
+        var soulFileVersions: [String: (hash: String?, missing: Bool)] = [:]
+        /// agentId -> workspace absolute path cached from `agents.list`.
+        var workspaceByAgent: [String: String] = [:]
+    }
+
+    private struct PendingApproval {
+        var id: String
+        var sessionKey: String
+        var kind: String // "exec" | "plugin" | "system-agent"
+        var createdAtMs: Double
+        var row: JSONValue
+    }
+
+    private struct PendingQuestion {
+        var id: String
+        var sessionKey: String
+        var questionIds: [String]
+        var multiSelectIds: Set<String>
+        var optionValueByLabel: [String: [String: String]]
+        var bufferedAnswers: [String: [String]] = [:]
     }
 
     private struct RunTracker {
@@ -66,13 +98,17 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
         )
         self.vault = vault
         self.storedKey = stored.key
+        self.storedAccessHeaders = stored.accessHeaders
 
         let creds = stored.openclaw ?? OpenClawCredentials(
             devicePrivateKey: OpenClawDeviceIdentity.generatePrivateKey(),
             clientId: OpenClawDeviceIdentity.defaultClientId()
         )
+        self.selfDeviceId = (try? OpenClawDeviceIdentity(privateKeyData: creds.devicePrivateKey))?.deviceId ?? ""
 
         let events = eventHub
+        let handshakeLock = handshakeInfo
+        let handshakes = handshakeHub
         let states = stateHub
         let readyLock = readyPayload
         let failureLock = failure
@@ -85,6 +121,9 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
 
         let callbacks = OpenClawConnection.Callbacks(
             onReady: { hello in
+                let info = hello.info
+                handshakeLock.set(info)
+                handshakes.yield(info)
                 let syntheticReady = JSONValue.object([
                     "engine": .string("openclaw"),
                     "version": .string(hello.serverVersion),
@@ -93,6 +132,7 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
                 ])
                 readyLock.set(syntheticReady)
                 events.yield(GatewayEvent(type: "gateway.ready", sessionId: "", seq: nil, payload: syntheticReady))
+                Task { await box.value?.hydratePendingApprovalsAndQuestions() }
             },
             onEvent: { name, payload, seq in
                 box.value?.handleOpenClawEvent(name: name, payload: payload, seq: seq)
@@ -132,6 +172,14 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
     }
 
     // MARK: GatewayClient lifecycle & state
+
+    var openClawAccessHeaders: [String: String] { storedAccessHeaders }
+
+    var openClawDefaultSessionKey: String {
+        bridge.withLock { "agent:\($0.defaultAgentId):\($0.mainKey)" }
+    }
+
+    var openClawSelfDeviceId: String { selfDeviceId }
 
     var state: ConnectionState { stateHub.value }
     var connectionState: ConnectionState { stateHub.value }
@@ -180,18 +228,75 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
         }
         guard !already else { return }
         eventHub.finish()
+        openClawEventHub.finish()
+        terminalDataHub.finish()
+        handshakeHub.finish()
         stateHub.finish()
         retryHub.finish()
         Task { await connection.shutdown() }
     }
 
-    // MARK: Native OpenClaw RPC helper
+    // MARK: OpenClawNativeRPC
+
+    var openClawHandshake: OpenClawHandshakeInfo { handshakeInfo.value }
+
+    func handshakeUpdates() -> AsyncStream<OpenClawHandshakeInfo> {
+        handshakeHub.subscribe(first: handshakeInfo.value)
+    }
+
+    func openClawEvents(matching names: Set<String>) -> AsyncStream<OpenClawServerEvent> {
+        if names.isEmpty {
+            return openClawEventHub.subscribe()
+        }
+        return openClawEventHub.subscribe(where: { names.contains($0.name) })
+    }
+
+    func terminalDataStream() -> AsyncStream<OpenClawTerminalDataChunk> {
+        terminalDataHub.subscribe()
+    }
+
+    func openClawRecentEvents() -> [JSONValue] {
+        bridge.withLock { $0.recentEvents }
+    }
 
     /// Sends a raw OpenClaw Protocol v4 WebSocket RPC directly (used by OpenClaw-native screens).
     func openClawRequest(_ method: String, params: JSONValue = .object([:]),
-                         timeout: Duration = .seconds(30)) async throws -> JSONValue {
+                         timeout: Duration = .seconds(30), requestId: String? = nil) async throws -> JSONValue {
         if closed.value { throw RPCError.notSent(.connectionChanged) }
-        return try await connection.request(method, params: params, timeout: timeout)
+        return try await connection.request(method, params: params, timeout: timeout, requestId: requestId)
+    }
+
+    // MARK: ServerRequestAnswering (bridges OpenClaw `question.*` into HQ's native QuestionDockView)
+
+    var declinesNotShown: Bool { false }
+
+    @discardableResult
+    func respond(serverRequest id: String, result: JSONValue) async throws -> Int {
+        if closed.value { throw RPCError.notSent(.connectionChanged) }
+        guard id.hasPrefix("ocq:") else { return 0 }
+        let qid = String(id.dropFirst(4))
+        // Empty result object `{}` is HQ's `skipClarify` signal -> cancel the OpenClaw question.
+        if (result.object ?? [:]).isEmpty {
+            _ = try await connection.request("question.resolve", params: .object([
+                "id": .string(qid),
+                "cancel": .bool(true),
+            ]), timeout: .seconds(20))
+            bridge.withLock { _ = $0.pendingQuestions.removeValue(forKey: qid) }
+        }
+        return 0
+    }
+
+    @discardableResult
+    func fail(serverRequest id: String, code: Int, message: String) async throws -> Int {
+        if closed.value { throw RPCError.notSent(.connectionChanged) }
+        guard id.hasPrefix("ocq:") else { return 0 }
+        let qid = String(id.dropFirst(4))
+        _ = try? await connection.request("question.resolve", params: .object([
+            "id": .string(qid),
+            "cancel": .bool(true),
+        ]), timeout: .seconds(15))
+        bridge.withLock { _ = $0.pendingQuestions.removeValue(forKey: qid) }
+        return 0
     }
 
     private func defaultAgent() -> String {
@@ -236,6 +341,8 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
                 ]), timeout: dur)
                 let file = res["file"] ?? res
                 let missing = file["missing"]?.bool ?? false
+                let hash = RosterText.trimmed(file["hash"])
+                bridge.withLock { $0.soulFileVersions[agentId] = (hash: hash, missing: missing) }
                 return try JSONValue.object([
                     "content": .string(file["content"]?.string ?? ""),
                     "exists": .bool(!missing),
@@ -244,11 +351,34 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
             if verb == "PUT" {
                 let bodyJSON = body.flatMap { try? JSONValue.parseFast($0) }
                 let content = bodyJSON?["content"]?.string ?? ""
-                _ = try await connection.request("agents.files.set", params: .object([
+                var version = bridge.withLock { $0.soulFileVersions[agentId] }
+                if version == nil {
+                    if let current = try? await connection.request("agents.files.get", params: .object([
+                        "agentId": .string(agentId),
+                        "name": .string("SOUL.md"),
+                    ]), timeout: .seconds(15)) {
+                        let f = current["file"] ?? current
+                        version = (hash: RosterText.trimmed(f["hash"]), missing: f["missing"]?.bool ?? false)
+                    }
+                }
+                var setParams: [String: JSONValue] = [
                     "agentId": .string(agentId),
                     "name": .string("SOUL.md"),
                     "content": .string(content),
-                ]), timeout: dur)
+                ]
+                if let version {
+                    // `AgentsFilesSetParamsSchema` forbids sending both `expectedHash` and `expectedMissing`.
+                    if version.missing {
+                        setParams["expectedMissing"] = .bool(true)
+                    } else if let h = version.hash, h.count >= 64 {
+                        setParams["expectedHash"] = .string(h)
+                    }
+                }
+                let saved = try await connection.request("agents.files.set", params: .object(setParams), timeout: dur)
+                let savedFile = saved["file"] ?? saved
+                if let newHash = RosterText.trimmed(savedFile["hash"]) {
+                    bridge.withLock { $0.soulFileVersions[agentId] = (hash: newHash, missing: false) }
+                }
                 return Data("{\"ok\":true}".utf8)
             }
         }
@@ -257,35 +387,73 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
         if verb == "DELETE", path.hasPrefix("/api/profiles/"), !path.dropFirst("/api/profiles/".count).contains("/") {
             let rawName = String(path.dropFirst("/api/profiles/".count))
             let agentId = rawName.removingPercentEncoding ?? rawName
-            _ = try await connection.request("agents.delete", params: .object([
-                "agentId": .string(agentId),
-            ]), timeout: dur)
+            var delParams: [String: JSONValue] = ["agentId": .string(agentId)]
+            let bodyJSON = body.flatMap { try? JSONValue.parseFast($0) }
+            if let df = bodyJSON?["delete_files"]?.bool ?? bodyJSON?["deleteFiles"]?.bool {
+                delParams["deleteFiles"] = .bool(df)
+            } else if let q = query.first(where: { $0.name == "delete_files" || $0.name == "deleteFiles" })?.value {
+                delParams["deleteFiles"] = .bool(q != "false" && q != "0")
+            }
+            let res = try await connection.request("agents.delete", params: .object(delParams), timeout: dur)
+            bridge.withLock {
+                _ = $0.soulFileVersions.removeValue(forKey: agentId)
+                _ = $0.workspaceByAgent.removeValue(forKey: agentId)
+            }
             eventHub.yield(GatewayEvent(type: "profiles.changed", sessionId: "", seq: nil, payload: .object([:])))
-            return Data("{\"ok\":true}".utf8)
+            var out: [String: JSONValue] = ["ok": .bool(true), "agentId": .string(agentId)]
+            if let bindings = res["removedBindings"] { out["removedBindings"] = bindings }
+            if let failed = res["failed"] { out["failed"] = failed }
+            if let purgeFailed = res["purgeFailed"] { out["purgeFailed"] = purgeFailed }
+            return try JSONValue.object(out).encoded()
         }
 
-        // PATCH /api/profiles/{name} (rename)
+        // PATCH /api/profiles/{name} (display name update — OpenClaw `agents.update` NEVER renames `agentId`)
         if verb == "PATCH", path.hasPrefix("/api/profiles/"), !path.dropFirst("/api/profiles/".count).contains("/") {
             let rawName = String(path.dropFirst("/api/profiles/".count))
             let agentId = rawName.removingPercentEncoding ?? rawName
             let bodyJSON = body.flatMap { try? JSONValue.parseFast($0) }
-            let newName = bodyJSON?["new_name"]?.string ?? agentId
+            let newDisplayName = bodyJSON?["new_name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !newDisplayName.isEmpty else {
+                throw HTTPError(status: 400, body: "Agent name cannot be empty.")
+            }
             _ = try await connection.request("agents.update", params: .object([
                 "agentId": .string(agentId),
-                "name": .string(newName),
+                "name": .string(newDisplayName),
             ]), timeout: dur)
             eventHub.yield(GatewayEvent(type: "profiles.changed", sessionId: "", seq: nil, payload: .object([:])))
-            return try JSONValue.object(["name": .string(newName), "ok": .bool(true)]).encoded()
+            // Return `name: agentId` (preserving the immutable agent ID!) alongside the updated `display_name`.
+            return try JSONValue.object([
+                "name": .string(agentId),
+                "display_name": .string(newDisplayName),
+                "ok": .bool(true),
+            ]).encoded()
         }
 
         // GET /api/profiles/sessions/sidebar or /api/profiles/sessions
         if verb == "GET", path == "/api/profiles/sessions/sidebar" || path == "/api/profiles/sessions" {
-            let sessions = try await connection.request("sessions.list", params: .object([
-                "rowMode": .string("compact"),
-                "limit": .number(200),
-            ]), timeout: dur)
-            let (defId, mainKey) = bridge.withLock { ($0.defaultAgentId, $0.mainKey) }
-            let sidebar = OpenClawTranslation.sidebarPayload(sessionsPayload: sessions, defaultAgentId: defId, mainKey: mainKey)
+            let archivedOnly = query.first(where: { $0.name == "archived" })?.value == "only"
+            let needsAgents = bridge.withLock { $0.knownAgentIds.isEmpty }
+            async let agentsTask: JSONValue? = needsAgents
+                ? (try? await connection.request("agents.list", params: .object([:]), timeout: .seconds(6)))
+                : nil
+            async let sessionsTask = fetchOpenClawSessions(archivedOnly: archivedOnly, timeout: dur)
+            async let groupsTask: JSONValue? = path == "/api/profiles/sessions/sidebar"
+                ? (try? await connection.request("sessions.groups.list", params: .object([:]), timeout: .seconds(6)))
+                : nil
+            if let agentsPayload = await agentsTask {
+                recordAgentsMetadata(from: agentsPayload)
+            }
+            let sessions = try await sessionsTask
+            let groups = await groupsTask
+            let (defId, mainKey, knownAgents) = bridge.withLock { ($0.defaultAgentId, $0.mainKey, $0.knownAgentIds) }
+            let sidebar = OpenClawTranslation.sidebarPayload(
+                sessionsPayload: sessions,
+                defaultAgentId: defId,
+                mainKey: mainKey,
+                groupsPayload: groups,
+                archivedOnly: archivedOnly,
+                synthesizedMainAgentIds: archivedOnly ? [] : knownAgents
+            )
             if path == "/api/profiles/sessions" {
                 return try (sidebar["recents"] ?? .object(["sessions": .array([])])).encoded()
             }
@@ -328,13 +496,29 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
             return try page.encoded()
         }
 
-        // PATCH /api/sessions/{id} (rename / label)
+        // PATCH /api/sessions/{id} (rename / pin / archive / unread / snooze / custom group)
         if verb == "PATCH", path.hasPrefix("/api/sessions/") {
             let rawId = String(path.dropFirst("/api/sessions/".count))
             let sessionKey = rawId.removingPercentEncoding ?? rawId
             let bodyJSON = body.flatMap { try? JSONValue.parseFast($0) }
             var params: [String: JSONValue] = ["key": .string(sessionKey)]
-            if let title = bodyJSON?["title"]?.string { params["label"] = .string(title) }
+            if let title = bodyJSON?["title"] {
+                params["label"] = title.isNull ? .null : .string(title.string ?? "")
+            }
+            if let pinned = bodyJSON?["pinned"]?.bool { params["pinned"] = .bool(pinned) }
+            if let archived = bodyJSON?["archived"]?.bool { params["archived"] = .bool(archived) }
+            if let unread = bodyJSON?["unread"]?.bool { params["unread"] = .bool(unread) }
+            if let snoozed = bodyJSON?["snoozed_until"] {
+                if snoozed.isNull {
+                    params["snoozedUntil"] = .null
+                } else if let secs = snoozed.double {
+                    let ms = max(1, Int((secs * 1000.0).rounded()))
+                    params["snoozedUntil"] = .number(Double(ms))
+                }
+            }
+            if let category = bodyJSON?["category"] {
+                params["category"] = category.isNull ? .null : .string(category.string ?? "")
+            }
             _ = try await connection.request("sessions.patch", params: .object(params), timeout: dur)
             eventHub.yield(GatewayEvent(type: "sessions.changed", sessionId: "", seq: nil, payload: .object([:])))
             return Data("{\"ok\":true}".utf8)
@@ -373,22 +557,32 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
             return try OpenClawTranslation.modelOptionsPayload(from: models).encoded()
         }
 
-        // POST /api/model/set (set agent default model)
+        // POST /api/model/set (set or clear agent default model; empty/null clears override to inherit default)
         if verb == "POST", path == "/api/model/set" {
             let bodyJSON = body.flatMap { try? JSONValue.parseFast($0) }
             let agentId = resolveAgentId(from: query)
             let model = RosterText.trimmed(bodyJSON?["model"]) ?? ""
             let provider = RosterText.trimmed(bodyJSON?["provider"]) ?? ""
-            let modelRef = (!provider.isEmpty && provider != "openclaw" && !model.contains("/"))
-                ? "\(provider)/\(model)" : model
-            _ = try await connection.request("agents.update", params: .object([
+            let modelValue: JSONValue
+            if model.isEmpty || bodyJSON?["model"]?.isNull == true {
+                modelValue = .null
+            } else {
+                let modelRef = (!provider.isEmpty && provider != "openclaw" && !model.contains("/"))
+                    ? "\(provider)/\(model)" : model
+                modelValue = .string(modelRef)
+            }
+            var updateParams: [String: JSONValue] = [
                 "agentId": .string(agentId),
-                "model": .string(modelRef),
-            ]), timeout: dur)
+                "model": modelValue,
+            ]
+            if let runtime = RosterText.trimmed(bodyJSON?["agentRuntime"] ?? bodyJSON?["agent_runtime"]), !runtime.isEmpty {
+                updateParams["agentRuntime"] = .string(runtime)
+            }
+            _ = try await connection.request("agents.update", params: .object(updateParams), timeout: dur)
             eventHub.yield(GatewayEvent(type: "profiles.changed", sessionId: "", seq: nil, payload: .object([:])))
             return try JSONValue.object([
                 "ok": .bool(true),
-                "model": .string(model),
+                "model": modelValue,
                 "provider": .string(provider),
             ]).encoded()
         }
@@ -433,14 +627,22 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
                 let action = parts.count > 1 ? parts[1] : nil
 
                 if verb == "GET", action == nil {
-                    let cron = try await connection.request("cron.list", params: .object([
-                        "includeDisabled": .bool(true),
-                        "limit": .number(200),
-                    ]), timeout: dur)
-                    let jobs = cron["jobs"]?.array ?? cron.array ?? []
-                    if let match = jobs.first(where: { ($0["id"]?.string ?? $0["jobId"]?.string) == jobId }),
-                       let mapped = OpenClawTranslation.cronJobObject(from: match, defaultAgentId: defaultAgent()) {
-                        return try mapped.encoded()
+                    do {
+                        let res = try await connection.request("cron.get", params: .object(["id": .string(jobId)]), timeout: dur)
+                        let rawJob = res["job"] ?? res
+                        if let mapped = OpenClawTranslation.cronJobObject(from: rawJob, defaultAgentId: defaultAgent()) {
+                            return try mapped.encoded()
+                        }
+                    } catch let err where OpenClawErrors.isUnknownMethod(err) {
+                        let cron = try await connection.request("cron.list", params: .object([
+                            "includeDisabled": .bool(true),
+                            "limit": .number(200),
+                        ]), timeout: dur)
+                        let jobs = cron["jobs"]?.array ?? cron.array ?? []
+                        if let match = jobs.first(where: { ($0["id"]?.string ?? $0["jobId"]?.string) == jobId }),
+                           let mapped = OpenClawTranslation.cronJobObject(from: match, defaultAgentId: defaultAgent()) {
+                            return try mapped.encoded()
+                        }
                     }
                     throw HTTPError(status: 404, body: "Job not found: \(jobId)")
                 }
@@ -448,25 +650,31 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
                 if verb == "GET", action == "runs" {
                     let limit = query.first(where: { $0.name == "limit" })?.value.flatMap(Int.init) ?? 20
                     let runs = try await connection.request("cron.runs", params: .object([
+                        "scope": .string("job"),
                         "id": .string(jobId),
                         "limit": .number(Double(min(max(limit, 1), 200))),
                     ]), timeout: dur)
                     let profile = query.first(where: { $0.name == "profile" })?.value
-                    return try OpenClawTranslation.cronRunsPayload(from: runs, defaultProfile: profile).encoded()
+                    return try OpenClawTranslation.cronRunsPayload(from: runs, jobId: jobId, defaultProfile: profile).encoded()
                 }
 
                 if verb == "PUT", action == nil {
                     let bodyJSON = body.flatMap { try? JSONValue.parseFast($0) } ?? .object([:])
-                    let patch = OpenClawTranslation.openClawCronUpdatePatch(from: bodyJSON)
-                    let updated = try await connection.request("cron.update", params: .object([
+                    let (patch, expectedRev) = OpenClawTranslation.openClawCronUpdatePatch(from: bodyJSON)
+                    var reqParams: [String: JSONValue] = [
                         "id": .string(jobId),
                         "patch": patch,
-                    ]), timeout: dur)
+                    ]
+                    if let expectedRev, !expectedRev.isEmpty {
+                        reqParams["expectedConfigRevision"] = .string(expectedRev)
+                    }
+                    let updated = try await connection.request("cron.update", params: .object(reqParams), timeout: dur)
+                    let rawJob = updated["job"] ?? updated
                     eventHub.yield(GatewayEvent(type: "cron.changed", sessionId: "", seq: nil, payload: .object([:])))
-                    if let mapped = OpenClawTranslation.cronJobObject(from: updated, defaultAgentId: defaultAgent()) {
+                    if let mapped = OpenClawTranslation.cronJobObject(from: rawJob, defaultAgentId: defaultAgent()) {
                         return try mapped.encoded()
                     }
-                    return try updated.encoded()
+                    return try rawJob.encoded()
                 }
 
                 if verb == "POST", action == "pause" || action == "resume" {
@@ -475,11 +683,12 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
                         "id": .string(jobId),
                         "patch": .object(["enabled": .bool(enabled)]),
                     ]), timeout: dur)
+                    let rawJob = updated["job"] ?? updated
                     eventHub.yield(GatewayEvent(type: "cron.changed", sessionId: "", seq: nil, payload: .object([:])))
-                    if let mapped = OpenClawTranslation.cronJobObject(from: updated, defaultAgentId: defaultAgent()) {
+                    if let mapped = OpenClawTranslation.cronJobObject(from: rawJob, defaultAgentId: defaultAgent()) {
                         return try mapped.encoded()
                     }
-                    return try updated.encoded()
+                    return try rawJob.encoded()
                 }
 
                 if verb == "POST", action == "trigger" {
@@ -488,13 +697,11 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
                         "mode": .string("force"),
                     ]), timeout: dur)
                     eventHub.yield(GatewayEvent(type: "cron.changed", sessionId: "", seq: nil, payload: .object([:])))
-                    let cron = try? await connection.request("cron.list", params: .object([
-                        "includeDisabled": .bool(true),
-                        "limit": .number(200),
-                    ]), timeout: dur)
-                    if let match = (cron?["jobs"]?.array ?? []).first(where: { ($0["id"]?.string ?? $0["jobId"]?.string) == jobId }),
-                       let mapped = OpenClawTranslation.cronJobObject(from: match, defaultAgentId: defaultAgent()) {
-                        return try mapped.encoded()
+                    if let res = try? await connection.request("cron.get", params: .object(["id": .string(jobId)]), timeout: dur) {
+                        let rawJob = res["job"] ?? res
+                        if let mapped = OpenClawTranslation.cronJobObject(from: rawJob, defaultAgentId: defaultAgent()) {
+                            return try mapped.encoded()
+                        }
                     }
                     return try JSONValue.object(["id": .string(jobId), "ok": .bool(true)]).encoded()
                 }
@@ -530,9 +737,41 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
         // GET /api/analytics/usage (usage.cost + sessions.usage)
         if verb == "GET", path == "/api/analytics/usage" {
             let days = query.first(where: { $0.name == "days" })?.value.flatMap(Int.init) ?? 30
-            let range = days <= 7 ? "7d" : (days <= 30 ? "30d" : "90d")
-            let cost = try? await connection.request("usage.cost", params: .object(["days": .number(Double(days))]), timeout: dur)
-            let sessions = try? await connection.request("sessions.usage", params: .object(["range": .string(range)]), timeout: dur)
+            let range = days <= 7 ? "7d" : (days <= 30 ? "30d" : (days <= 90 ? "90d" : "1y"))
+            let explicitAgent = query.first(where: { $0.name == "profile" })?.value
+                .flatMap { ($0.isEmpty || $0 == "all" || $0 == "default") ? nil : $0 }
+
+            var costParams: [String: JSONValue] = ["days": .number(Double(days))]
+            var sessionsParams: [String: JSONValue] = ["range": .string(range), "limit": .number(1000)]
+            if let explicitAgent {
+                costParams["agentId"] = .string(explicitAgent)
+                sessionsParams["agentId"] = .string(explicitAgent)
+            } else {
+                // Only send `agentScope: "all"` when neither `agentId` nor `key` is set (2026.10.2 rule).
+                costParams["agentScope"] = .string("all")
+                sessionsParams["agentScope"] = .string("all")
+            }
+
+            var cost: JSONValue?
+            var costError: Error?
+            var sessions: JSONValue?
+            var sessionsError: Error?
+
+            do {
+                sessions = try await connection.request("sessions.usage", params: .object(sessionsParams), timeout: dur)
+            } catch {
+                sessionsError = error
+            }
+            do {
+                cost = try await connection.request("usage.cost", params: .object(costParams), timeout: dur)
+            } catch {
+                costError = error
+            }
+
+            // Never silently return zeroed stats when the gateway failed or refused both RPCs.
+            if sessions == nil && cost == nil {
+                throw sessionsError ?? costError ?? RPCError(code: -32603, message: "Usage unavailable", data: nil)
+            }
             return try OpenClawTranslation.usageAnalyticsPayload(costPayload: cost, sessionsUsagePayload: sessions, days: days).encoded()
         }
 
@@ -546,9 +785,18 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
             return try OpenClawTranslation.logsPayload(from: tail, levelFilter: level).encoded()
         }
 
-        // Agent Workspace Files (/api/fs/default-cwd, /api/fs/list, /api/fs/read-text, /api/fs/write-text)
+        // Agent Workspace Files (/api/fs/default-cwd, /api/fs/list, /api/fs/read-text)
+        // Note: OpenClaw `agents.workspace.*` is intentionally read-only; `/api/fs/write-text` falls through to 404.
         if verb == "GET", path == "/api/fs/default-cwd" {
-            return Data("{\"cwd\":\"\"}".utf8)
+            let agentId = resolveAgentId(from: query)
+            var cwd = bridge.withLock { $0.workspaceByAgent[agentId] }
+            if cwd == nil {
+                if let agents = try? await connection.request("agents.list", params: .object([:]), timeout: .seconds(8)) {
+                    recordAgentsMetadata(from: agents)
+                    cwd = bridge.withLock { $0.workspaceByAgent[agentId] }
+                }
+            }
+            return try JSONValue.object(["cwd": .string(cwd ?? "")]).encoded()
         }
 
         if verb == "GET", path == "/api/fs/list" {
@@ -571,17 +819,7 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
         }
 
         if verb == "POST", path == "/api/fs/write-text" {
-            let agentId = resolveAgentId(from: query)
-            let bodyJSON = body.flatMap { try? JSONValue.parseFast($0) }
-            let filePath = bodyJSON?["path"]?.string ?? ""
-            let content = bodyJSON?["text"]?.string ?? bodyJSON?["content"]?.string ?? ""
-            let name = (filePath as NSString).lastPathComponent
-            _ = try await connection.request("agents.files.set", params: .object([
-                "agentId": .string(agentId),
-                "name": .string(name),
-                "content": .string(content),
-            ]), timeout: dur)
-            return Data("{\"ok\":true}".utf8)
+            throw HTTPError(status: 404, body: "Workspace writes are not supported on OpenClaw gateway")
         }
 
         // Local no-op preferences sync (OpenClaw doesn't host HQ UI prefs).
@@ -612,27 +850,41 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
                 throw RPCError(code: -32602, message: "missing name", data: nil)
             }
             var createParams: [String: JSONValue] = ["name": .string(name)]
+            if let workspace = RosterText.trimmed(params["workspace"]), !workspace.isEmpty {
+                createParams["workspace"] = .string(workspace)
+            }
             if let model = RosterText.trimmed(params["model"]), !model.isEmpty {
                 createParams["model"] = .string(model)
             }
             if let emoji = RosterText.trimmed(params["emoji"]), !emoji.isEmpty {
                 createParams["emoji"] = .string(emoji)
             }
+            if let avatar = RosterText.trimmed(params["avatar"]), !avatar.isEmpty {
+                createParams["avatar"] = .string(avatar)
+            }
             let created = try await connection.request("agents.create", params: .object(createParams), timeout: timeout)
             let agentId = created["agentId"]?.string ?? name
+            var soulWarning: String?
             if let soul = params["soul"]?.string, !soul.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                _ = try? await connection.request("agents.files.set", params: .object([
-                    "agentId": .string(agentId),
-                    "name": .string("SOUL.md"),
-                    "content": .string(soul),
-                ]), timeout: timeout)
+                do {
+                    _ = try await connection.request("agents.files.set", params: .object([
+                        "agentId": .string(agentId),
+                        "name": .string("SOUL.md"),
+                        "content": .string(soul),
+                    ]), timeout: timeout)
+                } catch {
+                    soulWarning = OpenClawErrors.message(for: error)
+                }
             }
             eventHub.yield(GatewayEvent(type: "profiles.changed", sessionId: "", seq: nil, payload: .object([:])))
-            return .object([
+            var out: [String: JSONValue] = [
                 "ok": .bool(true),
                 "name": .string(agentId),
                 "profile": .string(agentId),
-            ])
+            ]
+            if let ws = RosterText.trimmed(created["workspace"]) { out["workspace"] = .string(ws) }
+            if let soulWarning { out["soul_warning"] = .string(soulWarning) }
+            return .object(out)
 
         case "profiles.configure":
             if let agentId = RosterText.trimmed(params["name"]), !agentId.isEmpty {
@@ -646,16 +898,30 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
                     updateParams["emoji"] = .string(emoji)
                     hasRemoteChange = true
                 }
+                if let avatar = RosterText.trimmed(params["avatar"]), !avatar.isEmpty {
+                    updateParams["avatar"] = .string(avatar)
+                    hasRemoteChange = true
+                }
+                if let workspace = RosterText.trimmed(params["workspace"]), !workspace.isEmpty {
+                    updateParams["workspace"] = .string(workspace)
+                    hasRemoteChange = true
+                }
+                if let runtime = RosterText.trimmed(params["agentRuntime"] ?? params["agent_runtime"]), !runtime.isEmpty {
+                    updateParams["agentRuntime"] = .string(runtime)
+                    hasRemoteChange = true
+                }
                 if hasRemoteChange {
-                    _ = try? await connection.request("agents.update", params: .object(updateParams), timeout: timeout)
+                    _ = try await connection.request("agents.update", params: .object(updateParams), timeout: timeout)
                     eventHub.yield(GatewayEvent(type: "profiles.changed", sessionId: "", seq: nil, payload: .object([:])))
                 }
             }
+            // Keep `"ui_meta": true` for meta-only writes (pin/move/alert/group) because local state is the sole
+            // metadata store on OpenClaw (`BotWriteOutcome.meta` and `GroupSync.publish` require `ui_meta == true`).
             return .object([
                 "ok": .bool(true),
                 "applied": .object([
                     "ui_meta": .bool(true),
-                    "description": .bool(true),
+                    "description": .bool(false),
                 ]),
             ])
 
@@ -663,10 +929,7 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
             return .object(["ok": .bool(true)])
 
         case "session.list":
-            let sessions = try await connection.request("sessions.list", params: .object([
-                "rowMode": .string("compact"),
-                "limit": .number(Double(params["limit"]?.int ?? 200)),
-            ]), timeout: timeout)
+            let sessions = try await fetchOpenClawSessions(archivedOnly: false, timeout: timeout)
             let (defId, mainKey) = bridge.withLock { ($0.defaultAgentId, $0.mainKey) }
             return OpenClawTranslation.sessionListRPC(
                 sessionsPayload: sessions,
@@ -680,17 +943,42 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
             let profile = params["profile"]?.string ?? bridge.withLock { $0.defaultAgentId }
             let title = params["title"]?.string
             let mainKey = bridge.withLock { $0.mainKey }
-            let key: String
+            var key: String
             if title == RosterRules.botChatTitle {
                 key = OpenClawTranslation.canonicalSessionKey(agentId: profile, mainKey: mainKey)
             } else {
                 let short = String(UUID().uuidString.prefix(8)).lowercased()
                 key = "agent:\(profile):hq-\(short)"
-                if let title, !title.isEmpty {
-                    _ = try? await connection.request("sessions.patch", params: .object([
-                        "key": .string(key),
-                        "label": .string(title),
-                    ]), timeout: timeout)
+                var createParams: [String: JSONValue] = [
+                    "key": .string(key),
+                    "agentId": .string(profile),
+                    "idempotencyKey": .string(UUID().uuidString),
+                ]
+                if let title, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    createParams["displayName"] = .string(title.trimmingCharacters(in: .whitespacesAndNewlines))
+                }
+                if let cwd = RosterText.trimmed(params["cwd"]), !cwd.isEmpty {
+                    createParams["cwd"] = .string(cwd)
+                }
+                if let category = RosterText.trimmed(params["category"]), !category.isEmpty {
+                    createParams["category"] = .string(category)
+                }
+                if let model = RosterText.trimmed(params["model"]), !model.isEmpty {
+                    createParams["model"] = .string(model)
+                }
+                do {
+                    let res = try await connection.request("sessions.create", params: .object(createParams), timeout: timeout)
+                    if let returnedKey = RosterText.trimmed(res["key"] ?? res["sessionKey"]), !returnedKey.isEmpty {
+                        key = returnedKey
+                    }
+                    eventHub.yield(GatewayEvent(type: "sessions.changed", sessionId: "", seq: nil, payload: .object([:])))
+                } catch let err where OpenClawErrors.isUnknownMethod(err) {
+                    if let title, !title.isEmpty {
+                        _ = try? await connection.request("sessions.patch", params: .object([
+                            "key": .string(key),
+                            "label": .string(title),
+                        ]), timeout: timeout)
+                    }
                 }
             }
             return .object([
@@ -707,6 +995,7 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
             let (running, seq, defId) = bridge.withLock {
                 ($0.activeRunBySession[sessionKey] != nil, $0.seqBySession[sessionKey] ?? 0, $0.defaultAgentId)
             }
+            emitOpenRequestsSnapshot(for: sessionKey, method: method)
             let profile = params["profile"]?.string ?? OpenClawTranslation.agentId(fromSessionKey: sessionKey, fallback: defId)
             return .object([
                 "session_id": .string(sessionKey),
@@ -826,12 +1115,87 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
             }
             let choice = params["choice"]?.string ?? "deny"
             let decision = OpenClawTranslation.openClawApprovalDecision(from: choice)
-            _ = try await connection.request("exec.approval.resolve", params: .object([
+            let pending = bridge.withLock { $0.pendingApprovals[requestId] }
+            let kind = pending?.kind ?? "exec"
+            var resolveParams: [String: JSONValue] = [
                 "id": .string(requestId),
+                "kind": .string(kind),
                 "decision": .string(decision),
-            ]), timeout: timeout)
-            bridge.withLock { _ = $0.pendingApprovals.removeValue(forKey: requestId) }
-            return .object(["ok": .bool(true)])
+            ]
+            if let days = params["grantExpiresInDays"]?.int, days >= 1, days <= 3650 {
+                resolveParams["grantExpiresInDays"] = .number(Double(days))
+            }
+            let res: JSONValue
+            do {
+                res = try await connection.request("approval.resolve", params: .object(resolveParams), timeout: timeout)
+            } catch let err where OpenClawErrors.isUnknownMethod(err) {
+                let fallbackMethod = kind == "plugin" ? "plugin.approval.resolve" : "exec.approval.resolve"
+                res = try await connection.request(fallbackMethod, params: .object([
+                    "id": .string(requestId),
+                    "decision": .string(decision),
+                ]), timeout: timeout)
+            }
+            let removed = bridge.withLock { $0.pendingApprovals.removeValue(forKey: requestId) }
+            let applied = res["applied"]?.bool ?? true
+            if !applied {
+                eventHub.yield(GatewayEvent(
+                    type: "approval.cancelled",
+                    sessionId: removed?.sessionKey ?? "",
+                    seq: nil,
+                    payload: .object(["request_ids": .array([.string(requestId)])])
+                ))
+            }
+            return .object(["ok": .bool(true), "applied": .bool(applied)])
+
+        case "clarify.lock":
+            guard let rawReqId = params["request_id"]?.string, rawReqId.hasPrefix("ocq:"),
+                  let qid = params["question_id"]?.string, !qid.isEmpty else {
+                throw RPCError(code: -32602, message: "invalid clarify.lock request", data: nil)
+            }
+            let openClawId = String(rawReqId.dropFirst(4))
+            let answerStr: String? = params["answer"]?.isNull == true ? nil : params["answer"]?.string
+            enum LockAction {
+                case missing
+                case buffered
+                case readyToResolve([String: JSONValue])
+            }
+            let action: LockAction = bridge.withLock { b in
+                guard var pending = b.pendingQuestions[openClawId] else { return .missing }
+                let arr = OpenClawTranslation.openClawQuestionAnswerArray(
+                    rawAnswer: answerStr,
+                    isMultiSelect: pending.multiSelectIds.contains(qid),
+                    valueByLabel: pending.optionValueByLabel[qid] ?? [:]
+                )
+                pending.bufferedAnswers[qid] = arr
+                b.pendingQuestions[openClawId] = pending
+                let allDone = pending.questionIds.allSatisfy { pending.bufferedAnswers[$0] != nil }
+                if allDone {
+                    var answersObj: [String: JSONValue] = [:]
+                    for (k, vals) in pending.bufferedAnswers {
+                        answersObj[k] = .array(vals.map(JSONValue.string))
+                    }
+                    return .readyToResolve(answersObj)
+                }
+                return .buffered
+            }
+            switch action {
+            case .missing:
+                return .object(["status": .string("expired")])
+            case .buffered:
+                return .object(["status": .string("locked")])
+            case .readyToResolve(let answersObj):
+                do {
+                    _ = try await connection.request("question.resolve", params: .object([
+                        "id": .string(openClawId),
+                        "answers": .object(["answers": .object(answersObj)]),
+                    ]), timeout: timeout)
+                    bridge.withLock { _ = $0.pendingQuestions.removeValue(forKey: openClawId) }
+                    return .object(["status": .string("resolved")])
+                } catch {
+                    bridge.withLock { $0.pendingQuestions[openClawId]?.bufferedAnswers.removeAll() }
+                    throw error
+                }
+            }
 
         case "config.get":
             return (try? await connection.request("config.get", params: .object([:]), timeout: timeout)) ?? .object([:])
@@ -939,30 +1303,65 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
 
         case "session.foreign.list":
             var listParams: [String: JSONValue] = ["allowPartialResults": .bool(true)]
-            if let limit = params["limit"]?.int { listParams["limitPerHost"] = .number(Double(limit)) }
+            if let limit = params["limit"]?.int, limit >= 1 { listParams["limitPerHost"] = .number(Double(limit)) }
+            if let catalogId = RosterText.trimmed(params["catalogId"]), !catalogId.isEmpty {
+                listParams["catalogId"] = .string(catalogId)
+            }
+            if let search = RosterText.trimmed(params["search"] ?? params["query"]), !search.isEmpty {
+                listParams["search"] = .string(search)
+            }
+            if let profile = RosterText.trimmed(params["profile"]), !profile.isEmpty, profile != "all" {
+                listParams["agentId"] = .string(profile)
+            }
+            if let cursors = params["cursors"], cursors.object != nil {
+                listParams["cursors"] = cursors
+            }
+            let sourceFilter = RosterText.trimmed(params["source"])?.lowercased()
+            let includeArchived = params["include_archived"]?.bool ?? false
             let catalog = try await connection.request("sessions.catalog.list", params: .object(listParams), timeout: timeout)
-            return OpenClawTranslation.foreignSessionsListPayload(from: catalog)
+            return OpenClawTranslation.foreignSessionsListPayload(
+                from: catalog,
+                sourceFilter: sourceFilter,
+                includeArchived: includeArchived
+            )
 
         case "session.foreign.preview":
-            return .object([
-                "messages": .array([]),
-                "total": .number(0),
-                "truncated": .bool(false),
-            ])
+            let rawHandle = params["id"]?.string ?? ""
+            guard let handle = OpenClawTranslation.CatalogHandle.decode(rawHandle) else {
+                throw RPCError(code: -32602, message: "invalid catalog session id", data: nil)
+            }
+            var readParams: [String: JSONValue] = [
+                "catalogId": .string(handle.catalogId),
+                "hostId": .string(handle.hostId),
+                "threadId": .string(handle.threadId),
+                "limit": .number(100),
+            ]
+            if let sourceHome = handle.sourceHomeId, !sourceHome.isEmpty {
+                readParams["sourceHomeId"] = .string(sourceHome)
+            }
+            if let profile = RosterText.trimmed(params["profile"]), !profile.isEmpty, profile != "all" {
+                readParams["agentId"] = .string(profile)
+            }
+            if let cursor = RosterText.trimmed(params["cursor"]), !cursor.isEmpty {
+                readParams["cursor"] = .string(cursor)
+            }
+            let readRes = try await connection.request("sessions.catalog.read", params: .object(readParams), timeout: timeout)
+            return OpenClawTranslation.foreignSessionPreviewPayload(from: readRes, handle: handle)
 
         case "session.foreign.import":
-            let handle = params["id"]?.string ?? ""
-            let parts = handle.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
-            guard parts.count >= 3, !parts[0].isEmpty, !parts[1].isEmpty, !parts[2].isEmpty else {
+            let rawHandle = params["id"]?.string ?? ""
+            guard let handle = OpenClawTranslation.CatalogHandle.decode(rawHandle) else {
                 throw RPCError(code: -32602, message: "invalid catalog session id", data: nil)
             }
             var imp: [String: JSONValue] = [
-                "catalogId": .string(parts[0]),
-                "hostId": .string(parts[1]),
-                "threadId": .string(parts[2]),
+                "catalogId": .string(handle.catalogId),
+                "hostId": .string(handle.hostId),
+                "threadId": .string(handle.threadId),
             ]
-            if parts.count >= 4, !parts[3].isEmpty { imp["sourceHomeId"] = .string(parts[3]) }
-            if let profile = params["profile"]?.string, !profile.isEmpty { imp["agentId"] = .string(profile) }
+            if let sourceHome = handle.sourceHomeId, !sourceHome.isEmpty { imp["sourceHomeId"] = .string(sourceHome) }
+            if let profile = RosterText.trimmed(params["profile"]), !profile.isEmpty, profile != "all" {
+                imp["agentId"] = .string(profile)
+            }
             let res = try await connection.request("sessions.catalog.import", params: .object(imp), timeout: timeout)
             let sessionKey = res["sessionKey"]?.string ?? ""
             let created = res["created"]?.bool ?? true
@@ -979,6 +1378,9 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
             return .object(["sessions": .array(active)])
 
         case "session.events.since":
+            if let sessionKey = params["session_id"]?.string, !sessionKey.isEmpty {
+                emitOpenRequestsSnapshot(for: sessionKey, method: "session.events.since")
+            }
             return .object(["events": .array([]), "truncated": .bool(false)])
 
         case "subagent.list", "subagent.roster", "delegation.status", "bot_delivery.list", "process.list", "projects.tree":
@@ -995,20 +1397,22 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
     /// Native OpenClaw Protocol v4 RPC namespaces passed directly to `connection.request`.
     static func isNativeOpenClawMethod(_ method: String) -> Bool {
         if method == "plugins.manage" { return false } // Hermes-only RPC
-        if method == "health" || method == "status" || method == "system-presence" || method == "last-heartbeat" {
+        if method == "health" || method == "status" || method == "system-presence" || method == "last-heartbeat"
+            || method == "set-heartbeats" || method == "system-event" || method == "wake" || method == "presence.activity" {
             return true
         }
         let prefixes = [
-            "agents.", "agent.", "channels.", "skills.", "tools.", "logs.", "update.",
+            "agents.", "agent.", "channels.", "chat.", "skills.", "tools.", "logs.", "update.",
             "device.", "node.", "exec.", "secrets.", "tts.", "talk.", "voicewake.",
             "usage.", "cron.", "sessions.", "session.", "web.login.", "models.",
             "plugins.", "plugin.", "mcp.", "memory.", "doctor.", "wiki.", "migrations.",
-            "webSearch.", "approval.", "openclaw.", "diagnostics.", "system.",
+            "webSearch.", "approval.", "question.", "openclaw.", "diagnostics.", "system.",
             "worktrees.", "projects.", "environments.", "crabbox.", "backup.", "storage.",
-            "portal.", "board.", "workboard.", "canvas.", "transcripts.", "logbook.", "users.",
+            "portal.", "board.", "progressCard.", "workboard.", "canvas.", "transcripts.", "logbook.", "users.",
             "audit.", "artifacts.", "terminal.", "browser.", "desktop.", "wizard.",
-            "commands.", "codex.", "taskSuggestions.", "themes.", "push.web.", "controlUi.",
+            "commands.", "codex.", "taskSuggestions.", "themes.", "controlUi.",
             "claws.", "fs.", "a2a.", "geolocation.", "reef.", "policy.",
+            "gateway.", "computer.", "worker.",
         ]
         if prefixes.contains(where: { method.hasPrefix($0) }) { return true }
         return method == "config.schema" || method == "config.schema.lookup" || method == "config.patch" || method == "config.apply" || method == "config.set" || method == "config.openFile"
@@ -1016,19 +1420,95 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
 
     // MARK: Internal helpers
 
+    private func recordAgentsMetadata(from agents: JSONValue) {
+        let defId = agents["defaultId"]?.string ?? bridge.withLock { $0.defaultAgentId }
+        let visibleAgents: [String] = (agents["agents"]?.array ?? []).compactMap { raw in
+            guard let id = raw["id"]?.string, !id.isEmpty else { return nil }
+            if raw["kind"]?.string == "system", id != defId { return nil }
+            return id
+        }
+        var workspaces: [String: String] = [:]
+        for raw in agents["agents"]?.array ?? [] {
+            if let id = raw["id"]?.string, !id.isEmpty,
+               let ws = RosterText.trimmed(raw["workspace"]), !ws.isEmpty {
+                workspaces[id] = ws
+            }
+        }
+        bridge.withLock {
+            if let d = agents["defaultId"]?.string, !d.isEmpty { $0.defaultAgentId = d }
+            if let m = agents["mainKey"]?.string, !m.isEmpty { $0.mainKey = m }
+            if !visibleAgents.isEmpty { $0.knownAgentIds = visibleAgents }
+            for (k, v) in workspaces { $0.workspaceByAgent[k] = v }
+        }
+    }
+
+    /// Builds `sessions.list` parameters for compatibility tier 0..4. OpenClaw 2026.10.2 `SessionsListParamsSchema`
+    /// uses `additionalProperties: false` (`closedObject`) with `archived: boolean | "all"` (never `includeArchived`).
+    /// Includes `archived: true` in EVERY tier when `archivedOnly` is set so sticky tier fallback never drops archived rows.
+    static func sessionsListParams(tier: Int, archivedOnly: Bool) -> JSONValue {
+        var p: [String: JSONValue]
+        switch tier {
+        case 0:
+            p = [
+                "rowMode": .string("compact"),
+                "limit": .number(300),
+                "includeGlobal": .bool(true),
+                "includeDerivedTitles": .bool(true),
+                "includeLastMessage": .bool(true),
+            ]
+        case 1:
+            p = [
+                "rowMode": .string("compact"),
+                "limit": .number(200),
+                "includeDerivedTitles": .bool(true),
+                "includeLastMessage": .bool(true),
+            ]
+        case 2:
+            p = [
+                "limit": .number(200),
+                "includeDerivedTitles": .bool(true),
+                "includeLastMessage": .bool(true),
+            ]
+        case 3:
+            p = [
+                "rowMode": .string("compact"),
+                "limit": .number(200),
+            ]
+        default:
+            p = [
+                "limit": .number(200),
+            ]
+        }
+        if archivedOnly { p["archived"] = .bool(true) }
+        return .object(p)
+    }
+
+    private func fetchOpenClawSessions(archivedOnly: Bool, timeout: Duration) async throws -> JSONValue {
+        let startTier = bridge.withLock { $0.sessionsListTier }
+        var lastError: Error?
+        for tier in startTier...4 {
+            do {
+                let params = Self.sessionsListParams(tier: tier, archivedOnly: archivedOnly)
+                let res = try await connection.request("sessions.list", params: params, timeout: timeout)
+                if tier != startTier, !archivedOnly {
+                    bridge.withLock { $0.sessionsListTier = max($0.sessionsListTier, tier) }
+                }
+                return res
+            } catch let error as RPCError where !error.isTimeout && !error.isConnectionLost && tier < 4 {
+                lastError = error
+                continue
+            } catch {
+                throw error
+            }
+        }
+        throw lastError ?? RPCError(code: -32602, message: "sessions.list rejected", data: nil)
+    }
+
     private func fetchProfilesList(includeSessions: Bool = true, timeout: Duration) async throws -> JSONValue {
         let agents = try await connection.request("agents.list", params: .object([:]), timeout: timeout)
-        if let defId = agents["defaultId"]?.string, !defId.isEmpty {
-            bridge.withLock { $0.defaultAgentId = defId }
-        }
-        if let mainKey = agents["mainKey"]?.string, !mainKey.isEmpty {
-            bridge.withLock { $0.mainKey = mainKey }
-        }
+        recordAgentsMetadata(from: agents)
         let sessions: JSONValue? = includeSessions
-            ? (try? await connection.request("sessions.list", params: .object([
-                "rowMode": .string("compact"),
-                "limit": .number(100),
-            ]), timeout: timeout))
+            ? (try? await fetchOpenClawSessions(archivedOnly: false, timeout: timeout))
             : nil
         return OpenClawTranslation.profilesList(agentsPayload: agents, sessionsPayload: sessions)
     }
@@ -1041,13 +1521,73 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
         }
     }
 
+    /// Active native OpenClaw server event names forwarded onto `eventHub` under the `openclaw.event.<name>`
+    /// namespace (never colliding with Hermes bare event names like `skills.changed`).
+    private static let forwardedOpenClawEvents: Set<String> = [
+        "config.changed",
+        "plugin.approval.requested",
+        "plugin.approval.resolved",
+        "openclaw.approval.requested",
+        "openclaw.approval.resolved",
+        "question.requested",
+        "question.resolved",
+        "skills.changed",
+        "plugins.changed",
+        "plugins.install.progress",
+        "plugins.controlUi.changed",
+        "mcp.app.hostContextChanged",
+        "mcp.app.resourceUpdated",
+        "plugin.workboard.changed",
+        "board.changed",
+        "board.command",
+        "progressCard.changed",
+        "task.suggestion",
+        "terminal.exit",
+        "portal.changed",
+        "device.pair.requested",
+        "device.pair.resolved",
+        "device.pair.changed",
+        "device.pair.setup.completed",
+        "device.pair.setup.deliveryUncertain",
+        "node.pair.requested",
+        "node.pair.resolved",
+        "node.presence",
+        "node.hostStats",
+        "node.runnerInventory.changed",
+        "update.available",
+        "update.run.changed",
+        "models.snapshot",
+        "talk.mode",
+        "talk.event",
+        "talk.voice.change",
+        "voicewake.changed",
+        "voicewake.routing.changed",
+        "users.prefs.changed",
+        "shutdown",
+        "gateway.suspension",
+    ]
+
     private func handleOpenClawEvent(name: String, payload: JSONValue, seq: Int?) {
-        // Record raw event into the Debug console ring buffer (capped at 100 entries).
+        // A6: High-volume `terminal.data` goes ONLY to the dedicated bounded terminal sink — never into
+        // the 100-entry Debug ring, `openclaw.raw_event`, or AppLog.
+        if name == "terminal.data" {
+            let sid = payload["sessionId"]?.string ?? payload["id"]?.string ?? ""
+            let text = payload["data"]?.string ?? payload["chunk"]?.string ?? ""
+            let chunkSeq = payload["seq"]?.int ?? seq
+            if !sid.isEmpty || !text.isEmpty {
+                terminalDataHub.yield(OpenClawTerminalDataChunk(sessionId: sid, data: text, seq: chunkSeq))
+            }
+            return
+        }
+
+        // A6: Redact sensitive keys BEFORE storing in the Debug ring or broadcasting to subscribers.
+        let safePayload = OpenClawSafetyPolicy.redact(payload)
+        let now = Date()
         let debugEntry: JSONValue = .object([
-            "ts": .number(Date().timeIntervalSince1970 * 1000),
+            "ts": .number(now.timeIntervalSince1970 * 1000),
             "event": .string(name),
             "seq": seq.map { .number(Double($0)) } ?? .null,
-            "payload": payload,
+            "payload": safePayload,
         ])
         bridge.withLock { b in
             b.recentEvents.append(debugEntry)
@@ -1056,6 +1596,12 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
             }
         }
         eventHub.yield(GatewayEvent(type: "openclaw.raw_event", sessionId: "", seq: seq, payload: debugEntry))
+        openClawEventHub.yield(OpenClawServerEvent(name: name, payload: safePayload, seq: seq, receivedAt: now))
+
+        if Self.forwardedOpenClawEvents.contains(name) {
+            let sessionKey = safePayload["sessionKey"]?.string ?? ""
+            eventHub.yield(GatewayEvent(type: "openclaw.event.\(name)", sessionId: sessionKey, seq: seq, payload: safePayload))
+        }
 
         switch name {
         case "chat":
@@ -1063,17 +1609,41 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
         case "agent":
             handleAgentEvent(payload)
         case "exec.approval.requested":
-            handleExecApprovalRequested(payload)
+            handleApprovalRequested(payload, defaultKind: "exec")
         case "exec.approval.resolved":
-            handleExecApprovalResolved(payload)
+            handleApprovalResolved(payload)
+        case "plugin.approval.requested":
+            handleApprovalRequested(payload, defaultKind: "plugin")
+        case "plugin.approval.resolved", "plugin.approval.removed":
+            handleApprovalResolved(payload)
+        case "openclaw.approval.requested":
+            handleApprovalRequested(payload, defaultKind: "system-agent")
+        case "openclaw.approval.resolved":
+            handleApprovalResolved(payload)
+        case "session.approval":
+            let phase = (payload["phase"]?.string ?? "").lowercased()
+            let nested = payload["approval"]?.object != nil ? payload["approval"]! : payload
+            var enriched = nested.object ?? [:]
+            if enriched["sessionKey"] == nil, let sk = payload["sessionKey"]?.string {
+                enriched["sessionKey"] = .string(sk)
+            }
+            if phase == "pending" {
+                handleApprovalRequested(.object(enriched), defaultKind: enriched["kind"]?.string ?? "exec")
+            } else if phase == "terminal" {
+                handleApprovalResolved(.object(enriched))
+            }
+        case "question.requested":
+            handleQuestionRequested(payload)
+        case "question.resolved":
+            handleQuestionResolved(payload)
         case "sessions.changed":
-            eventHub.yield(GatewayEvent(type: "sessions.changed", sessionId: "", seq: nil, payload: payload))
+            eventHub.yield(GatewayEvent(type: "sessions.changed", sessionId: "", seq: nil, payload: safePayload))
         case "cron", "cron.changed":
-            eventHub.yield(GatewayEvent(type: "cron.changed", sessionId: "", seq: nil, payload: payload))
+            eventHub.yield(GatewayEvent(type: "cron.changed", sessionId: "", seq: nil, payload: safePayload))
         case "channels", "channel", "channels.changed":
-            eventHub.yield(GatewayEvent(type: "platforms.changed", sessionId: "", seq: nil, payload: payload))
-        case "agents", "agents.changed":
-            eventHub.yield(GatewayEvent(type: "profiles.changed", sessionId: "", seq: nil, payload: payload))
+            eventHub.yield(GatewayEvent(type: "platforms.changed", sessionId: "", seq: nil, payload: safePayload))
+        case "agents", "agents.changed", "config.changed":
+            eventHub.yield(GatewayEvent(type: "profiles.changed", sessionId: "", seq: nil, payload: safePayload))
         default:
             break
         }
@@ -1240,9 +1810,138 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
         }
     }
 
-    private func handleExecApprovalRequested(_ payload: JSONValue) {
-        guard let mapped = OpenClawTranslation.pendingApprovalRow(from: payload) else { return }
-        bridge.withLock { $0.pendingApprovals[mapped.requestId] = (mapped.sessionKey, mapped.row) }
+    private func hydratePendingApprovalsAndQuestions() async {
+        guard !closed.value else { return }
+        async let execRes: JSONValue? = try? await connection.request("exec.approval.list", params: .object([:]), timeout: .seconds(10))
+        async let pluginRes: JSONValue? = try? await connection.request("plugin.approval.list", params: .object([:]), timeout: .seconds(10))
+        async let sysRes: JSONValue? = try? await connection.request("openclaw.approval.list", params: .object([:]), timeout: .seconds(10))
+        async let qRes: JSONValue? = try? await connection.request("question.list", params: .object([:]), timeout: .seconds(10))
+
+        let (execList, pluginList, sysList, questionsList) = await (execRes, pluginRes, sysRes, qRes)
+        guard !closed.value else { return }
+
+        func extractArray(_ v: JSONValue?, keys: [String]) -> [JSONValue] {
+            guard let v else { return [] }
+            if let arr = v.array { return arr }
+            for k in keys {
+                if let arr = v[k]?.array { return arr }
+            }
+            return []
+        }
+
+        var seenByKind: [String: Set<String>] = [:]
+        if let execList {
+            var ids = Set<String>()
+            for row in extractArray(execList, keys: ["approvals", "items", "pending"]) {
+                if let id = row["id"]?.string ?? row["request"]?["id"]?.string { ids.insert(id) }
+                handleApprovalRequested(row, defaultKind: "exec")
+            }
+            seenByKind["exec"] = ids
+        }
+        if let pluginList {
+            var ids = Set<String>()
+            for row in extractArray(pluginList, keys: ["approvals", "items", "pending"]) {
+                if let id = row["id"]?.string ?? row["request"]?["id"]?.string { ids.insert(id) }
+                handleApprovalRequested(row, defaultKind: "plugin")
+            }
+            seenByKind["plugin"] = ids
+        }
+        if let sysList {
+            var ids = Set<String>()
+            for row in extractArray(sysList, keys: ["approvals", "items", "pending"]) {
+                if let id = row["id"]?.string ?? row["request"]?["id"]?.string { ids.insert(id) }
+                handleApprovalRequested(row, defaultKind: "system-agent")
+            }
+            seenByKind["system-agent"] = ids
+        }
+        // Reconcile stale approvals whose list RPC succeeded and no longer includes them (answered while offline).
+        let staleApprovals: [(id: String, sessionKey: String)] = bridge.withLock { b in
+            var removed: [(String, String)] = []
+            for (id, entry) in b.pendingApprovals {
+                if let liveIds = seenByKind[entry.kind], !liveIds.contains(id) {
+                    removed.append((id, entry.sessionKey))
+                }
+            }
+            for (id, _) in removed { b.pendingApprovals.removeValue(forKey: id) }
+            return removed
+        }
+        for (id, sessionKey) in staleApprovals {
+            eventHub.yield(GatewayEvent(
+                type: "approval.cancelled",
+                sessionId: sessionKey,
+                seq: nil,
+                payload: .object(["request_ids": .array([.string(id)])])
+            ))
+        }
+
+        if let questionsList {
+            var liveQIds = Set<String>()
+            for q in extractArray(questionsList, keys: ["questions", "items"]) {
+                if let id = q["id"]?.string ?? q["question"]?["id"]?.string { liveQIds.insert(id) }
+                handleQuestionRequested(q)
+            }
+            let staleQuestions: [(id: String, sessionKey: String)] = bridge.withLock { b in
+                var removed: [(String, String)] = []
+                for (id, entry) in b.pendingQuestions where !liveQIds.contains(id) {
+                    removed.append((id, entry.sessionKey))
+                }
+                for (id, _) in removed { b.pendingQuestions.removeValue(forKey: id) }
+                return removed
+            }
+            for (id, sessionKey) in staleQuestions {
+                eventHub.yield(GatewayEvent(
+                    type: "request.cancel",
+                    sessionId: sessionKey,
+                    seq: nil,
+                    payload: .object(["id": .string("ocq:\(id)"), "reason": .string("resolved")])
+                ))
+            }
+        }
+    }
+
+    private func emitOpenRequestsSnapshot(for sessionKey: String, method: String) {
+        let (qIds, firstApproval) = bridge.withLock { state -> ([JSONValue], JSONValue?) in
+            let ids = state.pendingQuestions.values
+                .filter { $0.sessionKey == sessionKey }
+                .map { JSONValue.string("ocq:\($0.id)") }
+            let pendingApproval = state.pendingApprovals.values
+                .filter { $0.sessionKey == sessionKey }
+                .min(by: { lhs, rhs in
+                    if lhs.createdAtMs != rhs.createdAtMs { return lhs.createdAtMs < rhs.createdAtMs }
+                    return lhs.id < rhs.id
+                })?.row
+            return (ids, pendingApproval)
+        }
+        var payload: [String: JSONValue] = [
+            "session_id": .string(sessionKey),
+            "ids": .array(qIds),
+            "method": .string(method),
+        ]
+        if let firstApproval {
+            payload["pending_approval"] = firstApproval
+        }
+        eventHub.yield(GatewayEvent(
+            type: LocalEvent.openRequests,
+            sessionId: sessionKey,
+            seq: nil,
+            payload: .object(payload)
+        ))
+    }
+
+    private func handleApprovalRequested(_ payload: JSONValue, defaultKind: String) {
+        guard let mapped = OpenClawTranslation.pendingApprovalRow(from: payload, defaultKind: defaultKind) else { return }
+        let createdAtMs = payload["createdAtMs"]?.double
+            ?? payload["request"]?["createdAtMs"]?.double
+            ?? (Date().timeIntervalSince1970 * 1000.0)
+        bridge.withLock {
+            $0.pendingApprovals[mapped.requestId] = PendingApproval(
+                id: mapped.requestId,
+                sessionKey: mapped.sessionKey,
+                kind: mapped.kind,
+                createdAtMs: createdAtMs,
+                row: mapped.row
+            )
+        }
         eventHub.yield(GatewayEvent(
             type: "approval.request",
             sessionId: mapped.sessionKey,
@@ -1251,7 +1950,7 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
         ))
     }
 
-    private func handleExecApprovalResolved(_ payload: JSONValue) {
+    private func handleApprovalResolved(_ payload: JSONValue) {
         guard let id = payload["id"]?.string ?? payload["requestId"]?.string, !id.isEmpty else { return }
         let removed = bridge.withLock { $0.pendingApprovals.removeValue(forKey: id) }
         let sessionKey = payload["sessionKey"]?.string ?? removed?.sessionKey ?? ""
@@ -1260,6 +1959,47 @@ nonisolated final class OpenClawGatewayClient: GatewayClient, Sendable {
             sessionId: sessionKey,
             seq: nil,
             payload: .object(["request_ids": .array([.string(id)])])
+        ))
+    }
+
+    private func handleQuestionRequested(_ payload: JSONValue) {
+        let record = payload["question"]?.object != nil ? payload["question"]! : payload
+        guard let mapped = OpenClawTranslation.clarifyParams(fromQuestionRecord: record) else { return }
+        bridge.withLock {
+            $0.pendingQuestions[mapped.id] = PendingQuestion(
+                id: mapped.id,
+                sessionKey: mapped.sessionKey,
+                questionIds: mapped.questionIds,
+                multiSelectIds: mapped.multiSelectIds,
+                optionValueByLabel: mapped.optionValueByLabel
+            )
+        }
+        eventHub.yield(GatewayEvent(
+            type: LocalEvent.serverRequest,
+            sessionId: mapped.sessionKey,
+            seq: nextSeq(for: mapped.sessionKey),
+            payload: .object([
+                "id": .string("ocq:\(mapped.id)"),
+                "method": .string("clarify"),
+                "params": mapped.params,
+                "epoch": .number(0),
+            ])
+        ))
+    }
+
+    private func handleQuestionResolved(_ payload: JSONValue) {
+        guard let id = payload["id"]?.string ?? payload["question"]?["id"]?.string, !id.isEmpty else { return }
+        let removed = bridge.withLock { $0.pendingQuestions.removeValue(forKey: id) }
+        let sessionKey = payload["sessionKey"]?.string ?? removed?.sessionKey ?? ""
+        let reason = payload["status"]?.string ?? "resolved"
+        eventHub.yield(GatewayEvent(
+            type: "request.cancel",
+            sessionId: sessionKey,
+            seq: nil,
+            payload: .object([
+                "id": .string("ocq:\(id)"),
+                "reason": .string(reason),
+            ])
         ))
     }
 

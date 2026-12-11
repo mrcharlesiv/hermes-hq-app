@@ -37,17 +37,18 @@ import SwiftUI
 struct SettingsBotPage<Content: View>: View {
     let router: SettingsRouter
     let content: (SettingsRouter, GatewayConfigStore) -> Content
-    @State private var scope: SettingsBotScope
+    @State private var scope: SettingsBotScope?
 
     init(router: SettingsRouter, @ViewBuilder content: @escaping (SettingsRouter, GatewayConfigStore) -> Content) {
         self.router = router
         self.content = content
-        _scope = State(initialValue: SettingsBotScope(base: (router.services as? GatewaySettingsServices)!, profile: router.botSettingsOverride?.profile ?? "default"))
+        let base = router.services as? GatewaySettingsServices
+        _scope = State(initialValue: base.map { SettingsBotScope(base: $0, profile: router.botSettingsOverride?.profile ?? "default") })
     }
 
     var body: some View {
-        if let store = scope.configStore {
-            let scoped = scopedRouter()
+        if let scope, let store = scope.configStore {
+            let scoped = router.copy(botSettingsOverride: scope)
             content(scoped, store)
                 .id(scope.profile)
                 .safeAreaInset(edge: .top, spacing: 0) {
@@ -65,12 +66,5 @@ struct SettingsBotPage<Content: View>: View {
                 }
                 .onDisappear { store.flush() }
         }
-    }
-
-    private func scopedRouter() -> SettingsRouter {
-        let copy = SettingsRouter(services: router.services, navigation: router.navigation)
-        copy.botSettingsOverride = scope
-        copy.jump = router.jump
-        return copy
     }
 }

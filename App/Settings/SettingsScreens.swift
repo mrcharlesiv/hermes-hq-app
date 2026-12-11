@@ -76,6 +76,18 @@ enum KanbanTabOverride: String, CaseIterable, Identifiable {
         self.navigation = navigation
     }
 
+    /// A copy sharing navigation and Mac routing callbacks, with its own optional bot-settings scope.
+    func copy(botSettingsOverride: SettingsBotScope? = nil) -> SettingsRouter {
+        let out = SettingsRouter(services: services, navigation: navigation)
+        out.chooserSheet = chooserSheet
+        out.jump = jump
+        out.openGateway = openGateway
+        out.selectRoot = selectRoot
+        out.selectConfigSection = selectConfigSection
+        out.botSettingsOverride = botSettingsOverride
+        return out
+    }
+
     func push(_ controller: UIViewController) {
         controller.navigationItem.largeTitleDisplayMode = .never
         navigation?.pushViewController(controller, animated: true)

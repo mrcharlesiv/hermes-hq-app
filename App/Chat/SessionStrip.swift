@@ -332,6 +332,12 @@ extension SessionStripRules {
             guard let screen, let app else { return nil }
             return BotChatsPanel(screen: screen, app: app)
         }
+        #else
+        // Right-edge slide-over drawer listing the bot's main chat and all eligible chats owned by this bot.
+        screen.makeBotChatsDrawer = { [weak screen, weak app] in
+            guard let screen, let app, screen.menus?.isTaskChat != true else { return nil }
+            return PhoneBotChatsDrawer.install(on: screen, app: app)
+        }
         #endif
     }
 
@@ -618,12 +624,26 @@ extension SessionStripRules {
         }
     }
 
+    private struct FaceMarkKey: Hashable {
+        let faceID: ObjectIdentifier
+        let status: SessionStripLeadingMark.Status?
+        let slotSide: Int
+        let dark: Bool
+        let scale: Int
+        let themeGen: Int
+    }
+    private static var faceMarkCache: [FaceMarkKey: UIImage] = [:]
+
     /// [strip-quiet-chips] The bot's face at `slotSide`, a status dot cut into its lower trailing corner while live.
-    /// Not cached: the face can change any time (a new photo), and there is one Bot Chat tab per strip.
+    /// Keyed by image identity so new photos invalidate automatically while repeated strip reloads avoid re-rendering.
     private static func faceMark(_ face: UIImage, status: SessionStripLeadingMark.Status?, slotSide: CGFloat,
                                  traits: UITraitCollection, format: UIGraphicsImageRendererFormat) -> UIImage {
+        let key = FaceMarkKey(faceID: ObjectIdentifier(face), status: status, slotSide: Int((slotSide * 2).rounded()),
+                              dark: traits.userInterfaceStyle == .dark, scale: Int((format.scale * 2).rounded()),
+                              themeGen: ThemeTable.generation)
+        if let hit = faceMarkCache[key] { return hit }
         let canvas = CGSize(width: slotSide, height: slotSide)
-        return UIGraphicsImageRenderer(size: canvas, format: format).image { ctx in
+        let rendered = UIGraphicsImageRenderer(size: canvas, format: format).image { ctx in
             face.draw(in: CGRect(origin: .zero, size: canvas))
             guard let status else { return }
             let badgeColor = (status == .working ? workingColor : unreadColor).resolvedColor(with: traits)
@@ -636,6 +656,9 @@ extension SessionStripRules {
             badgeColor.setFill()
             UIBezierPath(ovalIn: badgeRect).fill()
         }.withRenderingMode(.alwaysOriginal)
+        if faceMarkCache.count >= 64 { faceMarkCache.removeAll(keepingCapacity: true) }
+        faceMarkCache[key] = rendered
+        return rendered
     }
 }
 
@@ -658,11 +681,13 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
     private weak var app: AppModel?
     /// [bot-tabs-seamless] The Mac's strip shares the top bar's exact surface: Desktop Look's 94 % page frost
     /// (`DesktopFrostView`). In the iOS look it is clear, as the bar is ([soft-chat-bar] 2026-11-28: the rows stop at the foot
-    /// of the strip, `ChatViewController.macBarFoot`); `macIOSBand` is kept for `setTopBandShown`, which nothing turns on.
+    /// of the strip, the chat's soft top edge).
+    /// [refine 2026-12-08] The iOS look's frosted band (`macIOSBand`, its veil and `setTopBandShown`) is deleted: nothing
+    /// had turned it on since [soft-chat-bar], and a full-width frost behind the tabs is what the owner called "a
+    /// little out of place".
     private let macDesktopFrost = DesktopFrostView()
-    private let macIOSBand = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
-    private let macIOSVeil = UIView()
-    private var topBandShown = false
+    private var reloadScheduled = false
+    private var reloadDeferredWhileHidden = false
     /// [bot-tabs-seamless] Whether this mobile strip currently has active chats to display, so `ChatViewController`
     /// keeps the unified translucent top banner across the navigation bar and strip in both Native and Hermes looks.
     private(set) var hasBanner = false
@@ -786,6 +811,7 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         appeared = true
+        reloadDeferredWhileHidden = false
         reload()
     }
 
@@ -946,14 +972,6 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
             macDesktopFrost.translatesAutoresizingMaskIntoConstraints = false
             macDesktopFrost.fade = .none
             view.addSubview(macDesktopFrost)
-            macIOSBand.isUserInteractionEnabled = false
-            macIOSBand.translatesAutoresizingMaskIntoConstraints = false
-            macIOSVeil.isUserInteractionEnabled = false
-            macIOSVeil.backgroundColor = ChatPalette.popupVeil
-            macIOSVeil.frame = macIOSBand.contentView.bounds
-            macIOSVeil.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            macIOSBand.contentView.addSubview(macIOSVeil)
-            view.addSubview(macIOSBand)
         } else {
             phoneCluster.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(phoneCluster)
@@ -1085,10 +1103,6 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
                 macDesktopFrost.trailingAnchor.constraint(equalTo: view.trailingAnchor),
                 macDesktopFrost.topAnchor.constraint(equalTo: view.topAnchor),
                 macDesktopFrost.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-                macIOSBand.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                macIOSBand.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                macIOSBand.topAnchor.constraint(equalTo: view.topAnchor),
-                macIOSBand.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             ]
         } else {
             let hugContent = scroller.widthAnchor.constraint(equalTo: scroller.contentLayoutGuide.widthAnchor)
@@ -1115,7 +1129,7 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
         let center = NotificationCenter.default
         for name in [SessionStrip.listChanged, SessionStripPref.didChange, TileMaker.changed, ArtifactPins.didChange] {
             watches.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.reload() }
+                MainActor.assumeIsolated { self?.scheduleReload() }
             })
         }
         watches.append(center.addObserver(forName: HQAccessibility.didChange, object: nil, queue: .main) { [weak self] _ in
@@ -1184,14 +1198,6 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
         reload(animated: false)
     }
 
-    /// [bot-tabs-seamless] The strip's backing follows the Mac's iOS look bar so both read as one surface. The bar is
-    /// always clear since [soft-chat-bar] (`ChatViewController.updateTopBand`), so this is only ever told false.
-    func setTopBandShown(_ shown: Bool) {
-        guard tabs, topBandShown != shown else { return }
-        topBandShown = shown
-        if isViewLoaded { applyLook() }
-    }
-
     /// Mac: exact match to `ThemeChrome.solidBar(frosted: true)` in Desktop Look, and `ChatViewController.barClear`
     /// in iOS Look.
     /// iPhone/iPad: transparent over `ChatViewController.edgeStandIn` down to its bottom hairline in both looks.
@@ -1203,21 +1209,41 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
             macDesktopFrost.effectView.isHidden = solid
             macDesktopFrost.color = HQPalette.barSurface
             macDesktopFrost.tintAlpha = solid ? 1 : DesktopFrost.barTintAlpha
-            macIOSBand.isHidden = desktop || !topBandShown
-            macIOSBand.effect = (solid || !topBandShown) ? nil : UIBlurEffect(style: .systemUltraThinMaterial)
-            macIOSVeil.backgroundColor = solid ? ChatPalette.page : ChatPalette.popupVeil
-            macIOSBand.alpha = topBandShown ? 1 : 0
+            #if targetEnvironment(macCatalyst)
+            // [portal] Under the chat's bar it is the same frosted stage band (`DesktopFrost.portalChatBar`).
+            if ThemeTable.portalDesktop {
+                macDesktopFrost.color = DesktopFrost.portalStage
+                macDesktopFrost.tintAlpha = DesktopFrost.macPortalBarAlpha
+            }
+            #endif
             rule.backgroundColor = Self.ruleColor
             leftRule.backgroundColor = Self.ruleColor
             rightRule.backgroundColor = Self.ruleColor
             return
         }
-        rule.isHidden = !desktop
+        // [openclaw-look] The OpenClaw Look's chat has no line under its top (chat.html: the strip stands on the page
+        // colour, the rows fade out under it), so the Desktop Look's rule stays off there.
+        rule.isHidden = !desktop || screen?.ocLookChat == true
         rule.backgroundColor = Self.ruleColor
         phoneRule.backgroundColor = Self.ruleColor
     }
 
     @objc private func scrolledByPerson() { personScrolled = true }
+
+    private func scheduleReload() {
+        guard isViewLoaded else { return }
+        if view.window == nil {
+            reloadDeferredWhileHidden = true
+            return
+        }
+        guard !reloadScheduled else { return }
+        reloadScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.reloadScheduled = false
+            self.reload()
+        }
+    }
 
     private func reload(animated: Bool = true) {
         guard let screen else { return }
@@ -1373,10 +1399,10 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
         config.contentInsets = tabs ? NSDirectionalEdgeInsets(top: dp(4), leading: dp(8), bottom: dp(4), trailing: dp(6))
             : NSDirectionalEdgeInsets(top: dp(4), leading: dp(6), bottom: dp(4), trailing: dp(8))
         let words = !tabs ? "All \(count)" : more > 0 ? "\(more) more" : "All"
-        config.attributedTitle = AttributedString(words, attributes: AttributeContainer([.font: tabs ? macFont(weight: .medium) : phoneFont(weight: .medium)]))
+        config.attributedTitle = AttributedString(words, attributes: AttributeContainer([.font: tabs ? macFont(weight: .regular) : phoneFont(weight: .regular)]))
         let chevronSize: CGFloat = tabs ? (9.5 * max(MacIdiom.design, ChatTitleView.macChrome)).rounded() : 9.5
         config.image = UIImage(systemName: "chevron.right",
-                               withConfiguration: UIImage.SymbolConfiguration(pointSize: chevronSize, weight: .semibold))
+                               withConfiguration: UIImage.SymbolConfiguration(pointSize: chevronSize, weight: .medium))
         config.imagePlacement = .trailing
         config.imagePadding = 3
         config.baseForegroundColor = ChatPalette.label2
@@ -1439,7 +1465,8 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
         config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: dp(12), bottom: 0, trailing: dp(12))   // [strip-breathe]
         config.imagePadding = dp(7)
         config.titleLineBreakMode = .byTruncatingTail
-        let weight: UIFont.Weight = (entry.current || live) ? .medium : .regular
+        // [type-mac-light] On Mac, only the current tab steps up to medium; status dots mark working/unread tabs.
+        let weight: UIFont.Weight = entry.current ? .medium : .regular
         let face = macFont(weight: weight)
         config.attributedTitle = AttributedString(entry.title, attributes: AttributeContainer([.font: face]))
         let iconInk: UIColor = entry.current ? ChatPalette.label : ChatPalette.label2

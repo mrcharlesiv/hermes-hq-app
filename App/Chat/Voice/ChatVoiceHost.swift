@@ -261,6 +261,9 @@ import UIKit
     func talkIntro() -> ChatPlaceholderView.Intro { isAvailable ? talk.intro() : ChatPlaceholderView.Intro() }
     func talkShowBotInfo() { if isAvailable { talk.showBotInfo() } }
     func talkPillTop(base: CGFloat) -> CGFloat { isAvailable ? talk.pillTop(base: base) : base }
+    var readAloudStripFrame: CGRect? { isAvailable ? reader.stripNaturalFrame : nil }
+    func setReadAloudCenterOffset(_ offset: CGFloat) { if isAvailable { reader.centerOffset = offset } }
+    var talkCaptionFrame: CGRect? { isAvailable ? talk.captionFrame : nil }
     /// From the composer up: the Talk tip, the Read Aloud strip, the "Voice chat ended" caption.
     func talkCaptionTop(base: CGFloat) -> CGFloat {
         // [threads] A tip that shows where voice is not offered (the thread tip needs no voice) still docks on the box.
@@ -358,8 +361,8 @@ import UIKit
     }
 
     /// The seam for the + menu, Bots "hold › Memo", the Action Button and Siri (spec §2.4): the locked recorder in this
-    /// chat (`startMemoIn` → `memoDown(…, {a11y:true})`). Set-aside (typed text going back into the field after the memo
-    /// sends on its own) isn't reachable yet: the mic only shows on an empty composer.
+    /// chat (`startMemoIn` → `memoDown(…, {a11y:true})`). Typed words stay in the composer until Send,
+    /// then travel with the memo and attachments; cancelling the take leaves the draft unchanged.
     func beginMemo(handsFree: Bool) {
         micDown(a11y: handsFree)
     }
@@ -408,7 +411,9 @@ import UIKit
         // A held memo sent with the keyboard down: nothing raises it by itself (spec §3.8). Only programmatic focus
         // waits (`ChatViewController.focusComposer`); a tap on the field always focuses it.
         if !keyboardWasUp { composer.focusSuppressedUntil = CACurrentMediaTime() + 1.5 }
-        screen?.sendMemo(file, text: "", liftSource: liftSource)
+        let text = composer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        composer.text = ""
+        screen?.sendMemo(file, text: text, liftSource: liftSource)
     }
 
     // MARK: Recorder state
@@ -790,7 +795,10 @@ import UIKit
         let top = safe.top + dp(8)
         let limit = max(120, (base - safe.top) * 0.35)
         let height = bubble.height(for: width, limit: limit)
-        return CGRect(x: safe.left + side, y: max(top, base - height - dp(8)), width: width, height: height)
+        // [portal] Over the desktop's card it keeps the dock's clearance from the card's own top
+        // (`PortalComposer.dockClear`): at 8 pt from the row, two outlined boxes stood 5 pt apart.
+        let gap = ComposerView.portalCard && !DeviceWord.isMac ? PortalComposer.dockClear + PortalDockBand.boxRise : dp(8)
+        return CGRect(x: safe.left + side, y: max(top, base - height - gap), width: width, height: height)
     }
 
     /// [mac] Stress test 2026-10-28 round 8: the room the tip adds above itself on the Mac (7 + the transcript's own 7 = the bubbles' 14).

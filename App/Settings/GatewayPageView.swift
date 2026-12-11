@@ -169,6 +169,11 @@ final class GatewayPageModel {
     /// The gateway in use, for the Connection card's Name row (Rename without a swipe or Edit).
     var current: GatewayAccountRow? { gateways == nil ? nil : rows.first(where: \.isCurrent) }
 
+    /// [all-gateways] True when at least two Hermes gateways are saved on this device.
+    var canShowAllGateways: Bool {
+        AllGatewaysMode.canEnable(accounts: rows.map(\.account))
+    }
+
     func setAllGateways(_ on: Bool) {
         allGateways = on
         AllGatewaysMode.isOn = on
@@ -176,7 +181,10 @@ final class GatewayPageModel {
 
     /// [all-gateways] Footer under the "Show All Gateways Together" switch.
     var allGatewaysFooter: String {
-        "Show bots from every signed-in gateway grouped together in one list. Gateway tools, settings and alerts follow the active gateway."
+        if rows.contains(where: { $0.account.isOpenClaw }) {
+            return "Show bots from every signed-in Hermes gateway grouped together in one list. OpenClaw gateways stay separate in the gateway switcher."
+        }
+        return "Show bots from every signed-in gateway grouped together in one list. Gateway tools, settings and alerts follow the active gateway."
     }
 
     // MARK: Actions
@@ -492,10 +500,11 @@ struct GatewayPageView: View {
                     .foregroundStyle(model.failure == nil ? Color.hqLabel2 : Color.hqRed)
             } }
 
-            if model.rows.count > 1 {
+            if model.canShowAllGateways {
                 Section {
                     Toggle(isOn: Binding(get: { model.allGateways }, set: { model.setAllGateways($0) })) {
-                        Text("Show All Gateways Together").foregroundStyle(Color.hqLabel)
+                        Text(model.rows.contains(where: { $0.account.isOpenClaw }) ? "Show All Hermes Gateways Together" : "Show All Gateways Together")
+                            .foregroundStyle(Color.hqLabel)
                     }
                     .tint(Color.hqTint)
                     .accessibilityIdentifier("gateway.all-gateways")

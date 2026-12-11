@@ -1148,10 +1148,18 @@ final class MacSidebar: UIView {
         // place above it and the Tool under it than every bots' heading sits to its rows (their names measured 46
         // and 32 apart where the bots' are 49 and 35). Half the difference over the heading and half under it, so
         // every heading's words keep one distance to the names round them; the rows under it stay on the grid.
+        let toolsTitle: String
+        if let appModel = tabs?.services as? AppModel, appModel.isAllGatewaysActive,
+           let activeTitle = tabs?.botsViewController.gatewaySwitcher?.gateways.accounts.first(where: \.isCurrent)?.title,
+           !activeTitle.isEmpty {
+            toolsTitle = "Tools · \(activeTitle)"
+        } else {
+            toolsTitle = "Tools"
+        }
         let lift = ((MacBotsRail.sidebarRowHeight - Self.openRowHeight) / 2).rounded(.down)
         let even = max(0, Self.half(MacBotsRail.sidebarRowHeight - Self.openRowHeight) - lift)
         if let last = stack.arrangedSubviews.last { stack.setCustomSpacing(Self.aboveHeading + lift, after: last) }   // as over the bots' headings
-        let heading = MacSidebarHeading(title: "Tools", key: "tools", below: even) { [weak self] in self?.foldTools() }
+        let heading = MacSidebarHeading(title: toolsTitle, key: "tools", below: even) { [weak self] in self?.foldTools() }
         toolsHeading = heading
         moreToolsButton = nil
         stack.addArrangedSubview(heading)
@@ -1824,9 +1832,10 @@ final class MacSidebar: UIView {
         let current = rows.first(where: \.isCurrent)?.title ?? tabs.services.account?.label ?? tabs.services.account?.baseURL.host() ?? ""
         let switcher = switcherActive
         let switching = switcher ? gateways?.switchingTo.flatMap { id in rows.first { $0.id == id }?.title } : nil
-        let allMode = switcher && AllGatewaysMode.effective(accountCount: rows.count)
+        let allMode = switcher && AllGatewaysMode.effective(accounts: rows.map(\.account), activeAccount: tabs.services.account)
+        let allLabel = rows.contains(where: { $0.account.isOpenClaw }) ? "All Hermes Gateways" : "All Gateways"
         let news = switcher && switching == nil && (gateways?.otherNews ?? 0) > 0
-        let title = switching.map { "Switching to \($0)…" } ?? (allMode ? "All Gateways" : current)
+        let title = switching.map { "Switching to \($0)…" } ?? (allMode ? allLabel : current)
         let state = tabs.services.connection
         let shapes = HQAccessibility.differentiateWithoutColour
         let (dotColour, ring, square): (UIColor, Bool, Bool) = switch state {

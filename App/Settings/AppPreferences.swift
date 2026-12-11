@@ -398,13 +398,35 @@ enum AllGatewaysMode {
         }
     }
 
-    /// Whether the multi-gateway view is actually in effect for a device with `accountCount` saved gateways.
+    /// [all-gateways] Gateways eligible to combine in All Gateways Together.
+    /// Scoped to Hermes gateways so OpenClaw keeps its own dedicated Chats-first layout, tools, and theme.
+    nonisolated static func eligibleAccounts(_ accounts: [GatewayAccount]) -> [GatewayAccount] {
+        accounts.filter { !$0.isOpenClaw }
+    }
+
+    /// True when at least two eligible (Hermes) gateways are saved on this device.
+    nonisolated static func canEnable(accounts: [GatewayAccount]) -> Bool {
+        eligibleAccounts(accounts).count > 1
+    }
+
+    /// Whether the multi-gateway view is actually in effect for a device with `accountCount` eligible saved gateways.
     nonisolated static func effective(isOn: Bool, accountCount: Int) -> Bool {
         isOn && accountCount > 1
     }
 
+    /// Whether the multi-gateway view is in effect for `accounts` and the currently focused `activeAccount`.
+    /// Focusing an OpenClaw gateway suspends unified Hermes mode so OpenClaw renders its full native experience.
+    nonisolated static func effective(isOn: Bool, accounts: [GatewayAccount], activeAccount: GatewayAccount?) -> Bool {
+        guard isOn, activeAccount?.isOpenClaw != true else { return false }
+        return eligibleAccounts(accounts).count > 1
+    }
+
     static func effective(accountCount: Int) -> Bool {
         effective(isOn: isOn, accountCount: accountCount)
+    }
+
+    static func effective(accounts: [GatewayAccount], activeAccount: GatewayAccount?) -> Bool {
+        effective(isOn: isOn, accounts: accounts, activeAccount: activeAccount)
     }
 }
 

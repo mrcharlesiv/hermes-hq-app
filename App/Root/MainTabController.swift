@@ -237,6 +237,24 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         }
     }
 
+    /// [all-gateways] Rebuilds only the gateway-scoped tool tabs (`PagesTabs`: Jobs, Kanban/Artifacts, More)
+    /// for the newly focused Hermes gateway while keeping `botsViewController`, `sessionsViewController`, the
+    /// open chat, and `MacWorkspaceBar` completely intact.
+    func refreshToolTabsForFocusedGateway() {
+        guard !builtTabs.isEmpty else { return }
+        let selectedTag = selectedViewController?.tabBarItem.tag
+        let lists = builtTabs.filter { $0.tabBarItem.tag == HQTab.bots.rawValue || $0.tabBarItem.tag == HQTab.sessions.rawValue }
+        guard !lists.isEmpty else { return }
+        pages = PagesTabs(services: services, makeChat: makeChat, host: self)
+        pages?.skipRestore()
+        setViewControllers(lists + (pages?.tabs ?? []), animated: false)
+        if let selectedTag, let match = placedTab(tagged: selectedTag) {
+            show(match)
+        } else if let botsTab = controller(for: .bots) ?? controller(for: .sessions) {
+            show(botsTab)
+        }
+    }
+
     // MARK: The Mac's places ([mac-sidebar])
 
     #if targetEnvironment(macCatalyst)

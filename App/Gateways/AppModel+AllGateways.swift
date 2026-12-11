@@ -4,9 +4,10 @@
 import UIKit
 
 extension AppModel {
-    /// True when the optional All Gateways Together toggle is on AND at least two gateways are saved.
+    /// True when the optional All Gateways Together toggle is on, at least two Hermes gateways are saved,
+    /// and the currently focused gateway is a Hermes gateway (OpenClaw stays separate).
     var isAllGatewaysActive: Bool {
-        AllGatewaysMode.effective(accountCount: signIn.store.accounts.count)
+        AllGatewaysMode.effective(accounts: signIn.store.accounts, activeAccount: account)
     }
 
     /// Assembles the unified roster across the primary gateway and every secondary gateway in `gatewayPool`.
@@ -16,7 +17,7 @@ extension AppModel {
                        showHiddenInSearch: Bool = false) -> UnifiedGatewayRoster {
         let rows = settingsHub.accounts
         let rowsById = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let saved = signIn.store.accounts
+        let saved = AllGatewaysMode.eligibleAccounts(signIn.store.accounts)
         let primaryId = account?.id
 
         var sources: [GatewayRosterBuilder.Source] = []

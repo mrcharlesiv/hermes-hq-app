@@ -169,7 +169,8 @@ import UIKit
         guard switcher.hasUsableSession(account) else { throw GatewaySwitchError.needsSignIn(account) }
         let tag = AppLog.tag(id)
         let start = ContinuousClock.now
-        let keepPool = AllGatewaysMode.effective(accountCount: signIn.store.accounts.count)
+        let keepPool = AllGatewaysMode.effective(accounts: signIn.store.accounts, activeAccount: account)
+            && model.account?.isOpenClaw != true
         switchEpoch += 1
         let op = switchEpoch
         switchingTo = id

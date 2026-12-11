@@ -220,4 +220,24 @@ struct AllGatewaysFoundationTests {
         #expect(moods.mood(for: "default", accountId: Self.accountB.id) == nil)
         #expect(moods.mood(for: "default") == .thinking)
     }
+
+    // MARK: - Hermes-only AllGatewaysMode scoping
+
+    @Test func allGatewaysModeExcludesOpenClawAndSuspendsWhenOpenClawIsFocused() {
+        let hermesA = GatewayAccount(id: "https://a.example.com|me", baseURL: URL(string: "https://a.example.com")!, kind: .password, username: "me", label: "Studio", engine: .hermes)
+        let hermesB = GatewayAccount(id: "https://b.example.com|me", baseURL: URL(string: "https://b.example.com")!, kind: .password, username: "me", label: "Cloud", engine: .hermes)
+        let openClaw = GatewayAccount(id: "https://oc.example.com|me", baseURL: URL(string: "https://oc.example.com")!, kind: .openclaw, username: nil, label: "OpenClaw Lab", engine: .openclaw)
+
+        // 1 Hermes + 1 OpenClaw -> cannot enable (only 1 Hermes gateway).
+        #expect(!AllGatewaysMode.canEnable(accounts: [hermesA, openClaw]))
+        #expect(!AllGatewaysMode.effective(isOn: true, accounts: [hermesA, openClaw], activeAccount: hermesA))
+
+        // 2 Hermes + 1 OpenClaw -> eligible accounts exclude OpenClaw; active only while focused on Hermes.
+        let fleet = [hermesA, hermesB, openClaw]
+        #expect(AllGatewaysMode.eligibleAccounts(fleet).map(\.id) == [hermesA.id, hermesB.id])
+        #expect(AllGatewaysMode.canEnable(accounts: fleet))
+        #expect(AllGatewaysMode.effective(isOn: true, accounts: fleet, activeAccount: hermesA))
+        #expect(!AllGatewaysMode.effective(isOn: true, accounts: fleet, activeAccount: openClaw))
+        #expect(!AllGatewaysMode.effective(isOn: false, accounts: fleet, activeAccount: hermesA))
+    }
 }

@@ -433,16 +433,18 @@ import Foundation
         lastEnabled = enabled
 
         let accounts = signIn.store.accounts
-        let accountIds = Set(accounts.map(\.id))
-        parkedAuthAccounts = parkedAuthAccounts.intersection(accountIds)
-        GatewayGroupPrefs.prune(keeping: accountIds)
+        let eligible = AllGatewaysMode.eligibleAccounts(accounts)
+        let eligibleIds = Set(eligible.map(\.id))
+        let primaryAccount = primaryId.flatMap { id in accounts.first { $0.id == id } }
+        parkedAuthAccounts = parkedAuthAccounts.intersection(eligibleIds)
+        GatewayGroupPrefs.prune(keeping: eligibleIds)
 
-        guard AllGatewaysMode.effective(isOn: enabled, accountCount: accounts.count), let primaryId else {
+        guard AllGatewaysMode.effective(isOn: enabled, accounts: accounts, activeAccount: primaryAccount), let primaryId else {
             tearDownAll()
             return
         }
 
-        let wanted = accounts.filter { $0.id != primaryId }
+        let wanted = eligible.filter { $0.id != primaryId }
         let wantedIds = Set(wanted.map(\.id))
 
         // Drop contexts for removed accounts or the newly promoted primary.

@@ -26,6 +26,13 @@ import UIKit
             label: "Mac Studio",
             engine: .hermes
         )
+        let homeStored = StoredAccount(
+            url: "https://home.example.com",
+            username: "demo",
+            cookies: [SavedCookie(name: "session", value: "demo-home", domain: "home.example.com", secure: true)],
+            label: "Home Server",
+            engine: .hermes
+        )
         let cloudStored = StoredAccount(
             url: "https://demo.agents.nousresearch.com",
             username: "demo",
@@ -33,31 +40,32 @@ import UIKit
             label: "Cloud",
             engine: .hermes
         )
-        var labStored = StoredAccount(
+        var openClawStored = StoredAccount(
             url: "https://lab.example.com",
             username: "demo",
             cookies: nil,
             label: "OpenClaw Lab",
             engine: .openclaw
         )
-        labStored.openclaw = OpenClawCredentials(
+        openClawStored.openclaw = OpenClawCredentials(
             token: "demo-openclaw",
             devicePrivateKey: Data(repeating: 1, count: 32),
             clientId: "openclaw-demo"
         )
 
         try? store.save(studioStored)
+        try? store.save(homeStored)
         try? store.save(cloudStored)
-        try? store.save(labStored)
+        try? store.save(openClawStored)
 
         let studioAccount = studioStored.gatewayAccount!
+        let homeAccount = homeStored.gatewayAccount!
         let cloudAccount = cloudStored.gatewayAccount!
-        let labAccount = labStored.gatewayAccount!
         _ = try? store.select(studioAccount)
 
-        // Reset clean demo ordering & fold state and turn All Gateways Together ON.
-        GatewayGroupPrefs.order = [studioAccount.id, cloudAccount.id, labAccount.id]
-        for id in [studioAccount.id, cloudAccount.id, labAccount.id] {
+        // Reset clean demo ordering & fold state and turn All Gateways Together ON (Hermes gateways only).
+        GatewayGroupPrefs.order = [studioAccount.id, cloudAccount.id, homeAccount.id]
+        for id in [studioAccount.id, cloudAccount.id, homeAccount.id] {
             GatewayGroupPrefs.setCollapsed(id, false)
         }
         AllGatewaysMode.isOn = true
@@ -134,29 +142,29 @@ import UIKit
                     ],
                 ]
             ),
-            labAccount.id: DemoGatewayFixture(
-                account: labAccount,
+            homeAccount.id: DemoGatewayFixture(
+                account: homeAccount,
                 profiles: [
                     makeProfile(
                         name: "juno", displayName: "Juno", role: "Automation",
-                        pinned: false, sessionId: "lab-juno-s1",
+                        pinned: false, sessionId: "home-juno-s1",
                         preview: "Overnight check finished — 3 items ready for review.",
                         lastActive: now - 120, messageCount: 3
                     ),
                     makeProfile(
                         name: "ivy", displayName: "Ivy", role: "Triage",
-                        pinned: false, sessionId: "lab-ivy-s1",
+                        pinned: false, sessionId: "home-ivy-s1",
                         preview: "Queue is clear and sensors are green.",
                         lastActive: now - 2400, messageCount: 2
                     ),
                 ],
                 activeProfiles: [],
                 transcripts: [
-                    "lab-juno-s1": [
-                        ("user", "Status report from OpenClaw Lab?"),
-                        ("assistant", "Promoted via MultiGatewayPool without closing Mac Studio's socket, and AllGatewaysThemePolicy kept the window theme stable across the mixed Hermes + OpenClaw fleet."),
+                    "home-juno-s1": [
+                        ("user", "Status report from Home Server?"),
+                        ("assistant", "Promoted via MultiGatewayPool without closing Mac Studio's socket, and Tools refreshed to Home Server automatically."),
                     ],
-                    "lab-ivy-s1": [
+                    "home-ivy-s1": [
                         ("user", "Anything waiting in triage?"),
                         ("assistant", "All clear — nothing urgent right now."),
                     ],
@@ -202,7 +210,7 @@ import UIKit
         let snapDir = argument("-HQDemoAllGatewaysSnap")
         let postBase = argument("-HQDemoAllGatewaysPost")
         if snapDir != nil || postBase != nil {
-            runSnapshotTour(window: window, tabs: tabs, model: model, labAccount: labAccount,
+            runSnapshotTour(window: window, tabs: tabs, model: model, secondHermesAccount: homeAccount,
                             outputDir: snapDir, postBase: postBase)
         }
 
@@ -262,7 +270,7 @@ import UIKit
     }
 
     private static func runSnapshotTour(window: UIWindow, tabs: MainTabController, model: AppModel,
-                                        labAccount: GatewayAccount, outputDir: String?, postBase: String?) {
+                                        secondHermesAccount: GatewayAccount, outputDir: String?, postBase: String?) {
         let dir = outputDir.map { URL(fileURLWithPath: $0, isDirectory: true) }
         if let dir { try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
 
@@ -276,8 +284,8 @@ import UIKit
             try? await Task.sleep(for: .milliseconds(800))
             await shoot(window, name: "mac-01-all-gateways.png", dir: dir, postBase: postBase)
 
-            // 2. Cross-gateway open: click Juno on OpenClaw Lab -> zero-teardown promote + cross-gateway workspace tabs
-            model.focusGatewayForUnifiedOpen(accountId: labAccount.id, from: tabs) {
+            // 2. Cross-gateway open: click Juno on Home Server -> zero-teardown promote + cross-gateway workspace tabs + Tools refresh
+            model.focusGatewayForUnifiedOpen(accountId: secondHermesAccount.id, from: tabs) {
                 if let juno = model.bots.first(where: { $0.id == "juno" }) {
                     tabs.sessionsViewController.openChat(model: model.chat(for: juno))
                 }

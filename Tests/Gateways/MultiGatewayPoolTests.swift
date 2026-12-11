@@ -300,4 +300,37 @@ struct MultiGatewayPoolTests {
         #expect(reader.count == 0)
         #expect(switcher.otherNews == 3)
     }
+
+    @Test func poolExcludesOpenClawGatewaysAndTearsDownWhenFocusedOnOpenClaw() throws {
+        let hermesA = StoredAccount(url: "https://a.example.com", username: "qa", cookies: [SavedCookie(name: "s", value: "1", domain: "a.example.com")], label: "Studio", engine: .hermes)
+        let hermesB = StoredAccount(url: "https://b.example.com", username: "qa", cookies: [SavedCookie(name: "s", value: "2", domain: "b.example.com")], label: "Home", engine: .hermes)
+        var openClaw = StoredAccount(url: "https://oc.example.com", username: "qa", cookies: nil, label: "OpenClaw Lab", engine: .openclaw)
+        openClaw.openclaw = OpenClawCredentials(token: "demo", devicePrivateKey: Data(repeating: 1, count: 32), clientId: "test")
+        let (store, vault) = try makeStore([hermesA, hermesB, openClaw])
+        defer { vault.removeAll() }
+
+        let accA = try #require(hermesA.gatewayAccount)
+        let accB = try #require(hermesB.gatewayAccount)
+        let accOC = try #require(openClaw.gatewayAccount)
+
+        let signIn = SignInService(store: store)
+        let pool = MultiGatewayPool(signIn: signIn, cacheDirectory: BotsTest.tempDirectory())
+        var dialed: [String: PoolFakeClient] = [:]
+        pool.makeClient = { account in
+            let fake = PoolFakeClient(account: account)
+            dialed[account.id] = fake
+            return fake
+        }
+
+        // Focused on Hermes A: only Hermes B is pooled; OpenClaw is never dialed.
+        pool.reconcile(primaryId: accA.id, enabled: true)
+        #expect(Set(pool.contexts.keys) == [accB.id])
+        #expect(dialed[accB.id] != nil)
+        #expect(dialed[accOC.id] == nil)
+
+        // Switching focus to OpenClaw tears down the secondary Hermes pool cleanly.
+        pool.reconcile(primaryId: accOC.id, enabled: true)
+        #expect(pool.contexts.isEmpty)
+        #expect(dialed[accB.id]?.isShutDown == true)
+    }
 }

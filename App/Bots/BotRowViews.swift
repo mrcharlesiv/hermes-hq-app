@@ -606,6 +606,8 @@ struct PinnedTileView: View {
                         .font(Font.hq(.caption2))
                         .foregroundStyle(Color.hqLabel2)
                         .lineLimit(1)
+                        .allowsTightening(true)
+                        .minimumScaleFactor(DeviceWord.isMac ? 0.72 : 0.85)
                 }
             }
         }

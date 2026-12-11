@@ -310,7 +310,7 @@ struct BackgroundPage: View {
             // Compact Wash slider + Blur pill in one row.
             HStack(spacing: dp(10)) {
                 Text("Wash")
-                    .font(Font.hq(.subheadline).weight(.medium))
+                    .font(Font.hq(.subheadline, weight: .medium))
                     .foregroundStyle(Color.hqLabel)
                 Slider(value: Binding(get: { draftDim ?? Double(backdrop.dim) }, set: { value in
                     if Int(value.rounded()) / 10 != dim / 10 { Haptics.play(.selection) }
@@ -322,7 +322,7 @@ struct BackgroundPage: View {
                     dragging = editing
                     if !editing { finishDim() }
                 }
-                .tint(Color.hqTint)
+                .tint(Color.hqTintFill)   // [portal] a slider's track is a fill
                 .accessibilityLabel("Wash")
                 .accessibilityValue("\(dim) percent")
                 .accessibilityIdentifier("theme.backgroundDim")
@@ -340,11 +340,11 @@ struct BackgroundPage: View {
                         backdrop.setBlur(!backdrop.blur)
                     } label: {
                         Text("Blur")
-                            .font(Font.hq(.footnote).weight(.semibold))
-                            .foregroundStyle(backdrop.blur ? Color.hqOnTint : Color.hqLabel)
+                            .font(Font.hq(.footnote, weight: .semibold))
+                            .foregroundStyle(backdrop.blur ? Color.hqOnTintFill : Color.hqLabel)
                             .padding(.horizontal, dp(12))
                             .padding(.vertical, dp(6))
-                            .background(backdrop.blur ? Color.hqTint : Color.hqFill3, in: Capsule())
+                            .background(backdrop.blur ? Color.hqTintFill : Color.hqFill3, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Blur")
@@ -359,7 +359,7 @@ struct BackgroundPage: View {
                 VStack(alignment: .leading, spacing: dp(6)) {
                     HStack(alignment: .firstTextBaseline) {
                         Text("Cards")
-                            .font(Font.hq(.subheadline).weight(.medium))
+                            .font(Font.hq(.subheadline, weight: .medium))
                             .foregroundStyle(Color.hqLabel)
                         Spacer(minLength: 8)
                         Text(choice.caption)
@@ -406,11 +406,11 @@ struct BackgroundPage: View {
                         selectedGroup = group
                     } label: {
                         Text(group.shortTitle)
-                            .font(Font.hq(.footnote).weight(.semibold))
-                            .foregroundStyle(on ? Color.hqOnTint : Color.hqLabel2)
+                            .font(Font.hq(.footnote, weight: .semibold))
+                            .foregroundStyle(on ? Color.hqOnTintFill : Color.hqLabel2)
                             .padding(.horizontal, dp(12))
                             .padding(.vertical, dp(6))
-                            .background(on ? Color.hqTint : Color(uiColor: HQPalette.card), in: Capsule())
+                            .background(on ? Color.hqTintFill : Color(uiColor: HQPalette.card), in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(group.title)
@@ -558,7 +558,7 @@ private struct BackdropGrid: View {
                                 .frame(width: dp(28), height: dp(28))
                                 .overlay {
                                     Image(systemName: "plus")
-                                        .font(Font.hq(.callout).weight(.semibold))
+                                        .font(Font.hq(.callout, weight: .semibold))
                                         .foregroundStyle(Color.white)
                                 }
                         }
@@ -627,13 +627,13 @@ private struct BackdropTile<Face: View>: View {
                 .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(Color.hqStroke, lineWidth: HQShape.line(0.5)))
                 .padding(dp(4))
                 .overlay(RoundedRectangle(cornerRadius: Self.radius + 3, style: .continuous)
-                    .strokeBorder(selected ? Color.hqTintText : Color.clear, lineWidth: dp(2)))
+                    .strokeBorder(selected ? Color.hqSelectionRing : Color.clear, lineWidth: dp(2)))
                 .overlay(alignment: .bottomTrailing) {
                     if selected {
                         Image(systemName: "checkmark.circle.fill")
                             .font(Font.hq(.body))
                             .symbolRenderingMode(.palette)
-                            .foregroundStyle(Color.hqOnTint, Color.hqTintText)
+                            .foregroundStyle(Color.hqOnTintFill, Color.hqSelectionRing)
                             .padding(dp(8))
                     }
                 }

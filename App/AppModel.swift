@@ -395,6 +395,16 @@ final class AppModel: AppServices {
         freshChat(for: bot, folder: folder, shownTitle: "New Chat", extra: [:], created: nil)
     }
 
+    /// [start-page] The Mac's start page: a new chat with the bot that is made on the gateway by its first message, not
+    /// by being on show (`LiveChatSession.opensOnFirstSend`, as a task's), so a launch leaves no empty chat behind.
+    /// Nil when no live chat can be made (signed out).
+    func startChat(for bot: Bot) -> ChatSessionModel? {
+        guard let live = newChat(for: bot, folder: nil) as? LiveChatSession else { return nil }
+        live.opensOnFirstSend = true
+        botStore?.noteChatOpening(false)
+        return live
+    }
+
     /// [project-new-chat-model] A project's New Chat: `start` is what its settings add to `session.create` (`model` and
     /// `provider`, `reasoning_effort`); empty, the call is the one above exactly.
     func newChat(for bot: Bot, folder: String?, start: [String: JSONValue]) -> ChatSessionModel {
@@ -1868,10 +1878,15 @@ final class AppModel: AppServices {
             live.onDraftReturned = { [weak screen, weak live] text, reason in
                 guard let screen else { return }
                 // [transcript] §6.3: typing done meanwhile is never overwritten; the returned words go before it.
+                // [cards] Nothing comes back for a card's answer (empty words, or its wire words after a Stop): the card
+                // is live again, and the field is left as it is.
                 let typed = screen.composer.text
-                if typed.isEmpty { screen.composer.text = text }
-                else if !text.isEmpty, typed != text, !typed.hasPrefix(text + "\n") { screen.composer.text = text + "\n" + typed }
-                // A refused send says why in the "Couldn’t Send" card; only a send Stop withdrew says so in a notice.
+                if !text.isEmpty, !CardWire.isAnswer(text) {
+                    if typed.isEmpty { screen.composer.text = text }
+                    else if typed != text, !typed.hasPrefix(text + "\n") { screen.composer.text = text + "\n" + typed }
+                }
+                // A refused send says why in the "Couldn’t Send" card; only a send Stop withdrew, or a card's refused
+                // answer (no card), says so in a notice.
                 if live?.sendFailure == nil { screen.showNotice(reason) }
             }
             live.onNotice = { [weak screen] text in screen?.showNotice(text) }

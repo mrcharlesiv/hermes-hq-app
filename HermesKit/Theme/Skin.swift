@@ -35,7 +35,8 @@ nonisolated struct Skin: Sendable, Hashable, Identifiable {
     var id: String
     var label: String
     var description: String
-    /// A typeface iOS ships, or nil for the system font.
+    /// The skin's own typeface (`monospacedFamily` for Cyberpunk), or nil for the system font. What text is drawn in
+    /// is `ThemeState.effectiveSansFamily`.
     var sansFamily: String?
     var light: SkinSeeds
     var dark: SkinSeeds?
@@ -45,6 +46,9 @@ nonisolated struct Skin: Sendable, Hashable, Identifiable {
 
     /// Sentinel family name requesting the system monospace typeface (`SF Mono`) instead of a named font family.
     static let monospacedFamily = "SF Mono"
+    /// [portal] The redesigned desktop app's UI face, bundled as MonaSans.ttf (`--portal-font-body`,
+    /// app/redesign/tokens/type.css:27). No skin names it: Portal draws in it (`ThemeState.effectiveSansFamily`).
+    static let portalSansFamily = "Mona Sans"
 
     /// Whether this skin uses the system monospace typeface (`SF Mono`) for UI text in both looks.
     var usesMonospacedUI: Bool { sansFamily == Self.monospacedFamily }
@@ -55,6 +59,17 @@ nonisolated struct Skin: Sendable, Hashable, Identifiable {
     var onlyModeTag: String? { hasOneLook ? (light.rendersDark ? "Dark Only" : "Light Only") : nil }
 
     func seeds(dark wantsDark: Bool) -> SkinSeeds { wantsDark ? (dark ?? light) : light }
+
+    /// [portal] The line under the skin's name on its card. Nous is "neutral greys" in the Native Look only: in the
+    /// Hermes Look it draws as the Hermes desktop app (`ThemeSet.isPortalDesktop`), and its card says so. Hermes Portal
+    /// draws the same there, so its card (shown only while it is the one picked, `SkinCatalog.offered`) says that
+    /// instead of repeating Nous's line.
+    func description(in state: ThemeState) -> String {
+        guard ThemeResolver.paintsPortal(skinID: id, desktopLook: state.desktopLook, side: state.side) else { return description }
+        return id == SkinCatalog.defaultID ? Skin.portalLookLine : Skin.portalTwinLine
+    }
+    static let portalLookLine = "The Hermes desktop app’s look: navy, soft white, electric blue"
+    static let portalTwinLine = "The same as Nous in the Hermes Look. A navy theme of its own in the Native Look"
 
     /// [paper-links] The accent can't be told from the text in either palette (ΔE76 under 15): Paper's ink and
     /// Cyberpunk's green. A link in a reply is drawn in the accent, so in these skins it is underlined as well.
@@ -67,12 +82,17 @@ nonisolated enum SkinCatalog {
     static let defaultID = "nous"
     /// The default before this layer existed (the migration compares against it, §4.4).
     static let oldDefaultID = "nous"
+    /// [portal] The redesigned desktop app's skin (`themes/portal.ts`); see `ThemeSet.isPortalDesktop`.
+    static let portalID = "portal"
     static let iosID = "ios"
     /// The desktop's default skin: what the Desktop Look hands iOS System over to (§5.6).
     static let desktopDefaultID = "nous"
 
     private static let meta: [(String, String, String, String?)] = [
         ("nous", "Nous", "Neutral greys with Nous blue", nil),   // UX study #70: was "GitHub chrome, Nous blue accent"
+        // [portal] The redesigned desktop app's own skin. In the Hermes Look, Nous (that look's default) draws as it does.
+        // Its typeface comes with Portal (`ThemeState.effectiveSansFamily`), so in the Native Look it is the system's.
+        ("portal", "Hermes Portal", "Hermes Desktop’s midnight navy and soft white with electric blue", nil),
         // Not a desktop skin (owner 2026-11-16): Claude's warm ivory page; its palettes are desktop-tokens.py's APP_ONLY.
         ("paper", "Paper", "Warm ivory and ink, easy on the eyes", nil),
         ("github", "GitHub", "GitHub Light Default and Dark Default", nil),
@@ -116,6 +136,12 @@ nonisolated enum SkinCatalog {
 
     /// [openclaw-themes] The skins the theme picker offers on that side.
     static func list(for side: ThemeSide) -> [Skin] { side == .openClaw ? openClaw : all }
+    /// [portal] The cards the picker shows for a state: the side's list, less Hermes Portal where it draws exactly as
+    /// Nous does (the Hermes Look on the Hermes side), unless it is the one picked. Nothing stored changes.
+    static func offered(in state: ThemeState) -> [Skin] {
+        let twin = ThemeResolver.paintsPortal(skinID: portalID, desktopLook: state.desktopLook, side: state.side)
+        return list(for: state.side).filter { !(twin && $0.id == portalID && state.skinID != portalID) }
+    }
     static func defaultID(for side: ThemeSide) -> String { side == .openClaw ? openClawDefaultID : defaultID }
     /// The side whose list holds this id, nil for an id in neither.
     static func side(of id: String) -> ThemeSide? {

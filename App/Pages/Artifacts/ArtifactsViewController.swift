@@ -1105,7 +1105,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                 // (the Desktop Look's tracked capitals), and no line (`itemSeparatorHandler`).
                 content.textProperties.font = MacType.sectionHeader
                 if Theme.isDesktop {
-                    content.attributedText = NSAttributedString(string: (content.text ?? "").uppercased(), attributes: DesktopLayout.labelAttributes())
+                    content.attributedText = NSAttributedString(string: DesktopLayout.labelText(content.text ?? ""), attributes: DesktopLayout.labelAttributes())
                 } else {
                     // [Mac AAA 2026-11-16] Drawn as every other folding head is (Sessions' "Recent ⌄", "Projects ⌄"):
                     // the name on the headings' edge, its caret after it, the count after that while folded. It read
@@ -1206,7 +1206,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             if let section = self.dataSource.sectionIdentifier(for: path.section), let head = self.countedHead(section) {
                 content.attributedText = head
             } else if Theme.isDesktop, !count {
-                content.attributedText = NSAttributedString(string: (content.text ?? "").uppercased(), attributes: DesktopLayout.labelAttributes())
+                content.attributedText = NSAttributedString(string: DesktopLayout.labelText(content.text ?? ""), attributes: DesktopLayout.labelAttributes())
             }
             header.contentConfiguration = content.hqMacSectionHeader()   // [mac] Stress test 2026-10-28 #52
             // [pins] Beside "Pinned": View As Cards | List, and Open Pinned.
@@ -1351,6 +1351,8 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     #endif
 
     private func configurePin(_ cell: UICollectionViewCell, _ kept: ArtifactPin) {
+        cell.clipsToBounds = false
+        cell.contentView.clipsToBounds = false
         let pin = pins.shown(kept)   // Mac polish #45: its name as every list shows it
         let traits = traitCollection
         let grid = ArtifactPins.view == .grid
@@ -1802,12 +1804,13 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                           before: ((@escaping () -> Void) -> Void)? = nil) -> UIAction {
         // [tiles] Its bot is changing it now: the menu shows that, and opens the chat (a second change would race the first).
         if let maker = TileMaker.working(on: pin.id, accountId: store.account.id), maker.isChange {
-            let open = UIAction(title: "Changing…", subtitle: "\(maker.bot.name) is working on it. Open Chat",
+            let open = UIAction(title: "Changing…",
                                 image: UIImage(systemName: "wand.and.sparkles")) { [weak self, weak maker] _ in
                 guard let self, let maker else { return }
                 let show: () -> Void = { [weak self, weak maker] in if let maker { self?.openTileChat(maker.chat) } }
                 if let before { before(show) } else { show() }
             }
+            open.accessibilityHint = "\(maker.bot.name) is working on it. Open Chat"
             open.accessibilityIdentifier = "tile.change.working"
             return open
         }
@@ -1858,7 +1861,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     func versionsAction(_ pin: ArtifactPin, presenter: (() -> UIViewController?)? = nil,
                         before: ((@escaping () -> Void) -> Void)? = nil) -> UIAction {
         let shown = pins.pins.first { $0.id == pin.id }?.version
-        let action = UIAction(title: "Versions", subtitle: shown.map { "Version \($0)" }, image: UIImage(systemName: "square.stack.3d.up")) {
+        let action = UIAction(title: "Versions", image: UIImage(systemName: "square.stack.3d.up")) {
             [weak self] _ in
             let show: () -> Void = { [weak self] in
                 guard let self else { return }
@@ -1866,6 +1869,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             }
             if let before { before(show) } else { show() }
         }
+        if let shown { action.accessibilityValue = "Version \(shown)" }
         action.accessibilityIdentifier = "tile.versions"
         if pin.gatewayPath == nil { action.attributes = .disabled }
         return action
@@ -2556,7 +2560,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         }
         guard count > 0 else { return nil }
         if Theme.isDesktop {
-            return NSAttributedString(string: "\(name) · \(count)".uppercased(), attributes: DesktopLayout.labelAttributes())
+            return NSAttributedString(string: DesktopLayout.labelText("\(name) · \(count)"), attributes: DesktopLayout.labelAttributes())
         }
         let head = NSMutableAttributedString(string: name, attributes: [.font: MacType.sectionHeader, .foregroundColor: HQPalette.label2])
         head.append(NSAttributedString(string: " \(count)", attributes: [.font: HQFont.preferred(.subheadline),
@@ -3198,7 +3202,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             }
             // [tiles] The sheet opens in the page's own colour, read off the tile's picture: no black sheet with white bar
             // words before a white page draws (Mac pass 2026-11-14).
-            tile.backdrop = pinPictures.shown(pin).flatMap(PinPictures.edgeColor)
+            tile.backdrop = pinPictures.shown(pin, traits: traitCollection).flatMap(PinPictures.edgeColor)
             // [tiles] At once, from the copy the Tiles page drew; read again behind it (HTMLPageSheet.openTile).
             HTMLPageSheet.openTile(path: path, name: pin.label, context: context, tile: tile, from: self)
             return

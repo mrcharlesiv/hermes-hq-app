@@ -120,8 +120,8 @@ enum ProjectCardSlice {
     /// The folder's box on the page (a closed project): a small piece of card. On a soft card, a shade of the ink.
     static var boxOnPage: UIColor { soft ? SoftCard.rowPressed : fill }
     static var line: UIColor { HQPalette.separator }
-    /// Whisper-quiet Sand hairline border on open project cards in standard look; full stroke in Desktop Look.
-    static var edge: UIColor? { Theme.isDesktop ? HQPalette.stroke : (soft ? nil : ChatPalette.strokeSecondary) }
+    /// [editorial-cards] Crisp hairline border aligned with `EditorialCard.edge` in standard look; full stroke in Desktop Look.
+    static var edge: UIColor? { Theme.isDesktop ? HQPalette.stroke : (soft ? nil : EditorialCard.edge) }
     static let edgeWidth: CGFloat = 1
 
     /// The piece of card behind a cell: the card's fill (the press's while pressed), its corners where the slice has them.
@@ -986,8 +986,8 @@ struct ProjectCardHeader: View {
     /// Grok Bot / Sand project row on BOTH Mac and iOS: calm decluttered row with tinted folder tile, cutout corner
     /// star & working badges, and curved tree connectors to live nested chats inside a bordered card.
     private var grokRow: Bool { opensPage && !Theme.isDesktop && !large }
-    /// 2-line Grok Bot rhythm at standard density (collapses cleanly to 1-line when Compact density or Bot Faces off).
-    private var grokTwoLine: Bool { grokRow && !Density.compact && !ProjectCard.slim }
+    /// 2-line Grok Bot rhythm at standard density (collapses cleanly to 1-line when Compact density).
+    private var grokTwoLine: Bool { grokRow && !Density.compact }
     private var showsNestedCard: Bool { grokRow && summary.hasNested && !ProjectCard.soft && !carded }
     private var hoverMenu: Bool { quiet && menuSpot && !grokRow }
     /// [projects-tidy] Owner 2026-11-22 ("more left align the projects so that the sessions under them can feel like
@@ -999,13 +999,22 @@ struct ProjectCardHeader: View {
     static var quietColumn: CGFloat { (ProjectCard.face * 0.8).rounded() }
     // [ui-sizing] Compact's callout, as the chat rows under it.
     private var nameFont: Font {
-        if grokTwoLine { return Font.hq(.callout).weight(.semibold) }
-        if grokRow { return Font.hq(.callout).weight(.medium) }
-        return desk || Density.compact ? Font.hq(.callout).weight(.semibold) : Font.hq(.body).weight(.semibold)
+        if grokTwoLine { return Font.hq(.callout, weight: .semibold) }
+        if grokRow { return Font.hq(.callout, weight: .medium) }
+        return desk || Density.compact ? Font.hq(.callout, weight: .semibold) : Font.hq(.body, weight: .semibold)
     }
     /// The header sits on its card: open, or closed with a dragged chat held over it.
     private var carded: Bool { open || dropTarget }
     private var boxSize: CGFloat { grokTwoLine ? ProjectCard.grokTileSize : ProjectCard.face }
+    /// [openclaw-look] One of the gateway's own groups in the OpenClaw Look on an iPhone: chats.html's `.fd`, a plain
+    /// tile of `--bg-hover` (7 pt corners, no ring) at the chat faces' size, standing where Pinned's faces do so its
+    /// name starts under theirs (review 2026-12-09: a ringed, wider tile put the names 14 pt right of the titles).
+    private var ocTile: Bool { summary.ownGroup && Theme.isDesktop && !DeviceWord.isMac && !grokRow && ProjectCard.fresh }
+    /// The fresh rows' face (`SessionRowView.freshBody`) and where it stands from the list's edge.
+    private var ocFace: CGFloat { HQFont.scaled(DesktopRows.roomy ? 24 : 20) }
+    private var ocFaceX: CGFloat { (ProjectCard.soft ? ProjectCard.gutter : dp(4)) + dp(14) }
+    /// The tile's column, so the name starts at the fresh rows' titles (`SessionRowView.freshTitleLead`).
+    private var ocColumn: CGFloat { max(ocFace, SessionRowView.freshTitleLead - ocFaceX - ProjectCard.columnGap) }
     /// An open card's folder stands a little lower than a row's face, clear of the card's rounded top.
     private var topPad: CGFloat {
         if showsNestedCard { return dp(10) }
@@ -1024,7 +1033,9 @@ struct ProjectCardHeader: View {
             folder
                 .animation(motion, value: carded)   // motion-ok: nil unless a fold's unfold runs (reload skips it under Reduce Motion)
                 .geometryGroup()   // [project-unfold] its move down is the list's: only what changes inside it animates
-                .frame(width: grokTwoLine ? boxSize : quiet ? Self.quietColumn : ProjectCard.column, alignment: .leading)
+                .frame(width: ocTile && !carded ? ocColumn : grokRow ? boxSize : quiet ? Self.quietColumn : ProjectCard.column,
+                       alignment: .leading)
+                .padding(.leading, ocTile && !carded ? ocFaceX - ProjectCard.lead : 0)
             Group {
                 if grokTwoLine {
                     grokTwoLineBody
@@ -1128,8 +1139,8 @@ struct ProjectCardHeader: View {
 
     /// Option 2A Compact 2-Line Live-Digest Project Row (~56-60pt tall, fitting 7-10 projects above the fold):
     /// - Line 1: Project name + favorite star + right-aligned non-zero triage badges (`◆ N`, `◌ N`, `N`, or calm grey time) + 1-tap `+` quick-start.
-    /// - Line 2: Tappable live digest (amber prompt / live step / latest unread title + `· BotName`, or `N chats · latest` if quiet)
-    ///           jumping straight to the top active chat in 1 tap.
+    /// - Line 2: Live digest (amber prompt / live step / latest unread title + `· BotName`, or `N chats · latest` if quiet);
+    ///           tapping anywhere on the row opens the project.
     private var grokTwoLineBody: some View {
         let digest = summary.digestSubtitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let latest = digest.isEmpty ? (summary.latestTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "") : digest
@@ -1156,7 +1167,7 @@ struct ProjectCardHeader: View {
                     HStack(spacing: dp(4)) {
                         StatusDiamond(size: dp(5.5), color: Color.hqOrange)
                         Text(BadgeMath.badge(summary.needs))
-                            .font(Font.hq(.caption2).weight(.semibold))
+                            .font(Font.hq(.caption2, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(Color.hqOrange)
                     }
@@ -1169,7 +1180,7 @@ struct ProjectCardHeader: View {
                     HStack(spacing: dp(4)) {
                         StatusWorkingRing(size: dp(9.5), lineWidth: dp(1.5), neutral: true)
                         Text(BadgeMath.badge(summary.busy))
-                            .font(Font.hq(.caption2).weight(.semibold))
+                            .font(Font.hq(.caption2, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(Color.hqLabel2)
                     }
@@ -1180,7 +1191,7 @@ struct ProjectCardHeader: View {
                 }
                 if summary.ready > 0 {
                     Text(BadgeMath.badge(summary.ready))
-                        .font(Font.hq(.caption2).weight(.semibold))
+                        .font(Font.hq(.caption2, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(Color.hqTintText)
                         .padding(.horizontal, dp(6))
@@ -1230,16 +1241,15 @@ struct ProjectCardHeader: View {
         }
     }
 
-    @ViewBuilder
     private func liveDigestLine(latest: String, countText: String) -> some View {
         let botSuffix: String = summary.digestBotName.flatMap { $0.isEmpty ? nil : " · \($0)" } ?? ""
-        let content = Group {
+        return Group {
             if summary.total == 0 {
                 Text("No chats yet")
                     .foregroundStyle(Color.hqLabel3)
             } else if summary.digestState == .needsYou {
                 let lead = latest.isEmpty ? "Needs Your Input" : latest
-                Text("\(Text(lead).fontWeight(.medium).foregroundStyle(Color.hqOrange))\(Text(botSuffix).foregroundStyle(Color.hqLabel3))")
+                Text("\(Text(lead).hqWeight(.medium, in: .footnote).foregroundStyle(Color.hqOrange))\(Text(botSuffix).foregroundStyle(Color.hqLabel3))")
             } else if summary.digestState == .working {
                 let lead = latest.isEmpty ? "Working…" : latest
                 Text("\(Text(lead).foregroundStyle(Color.hqLabel2))\(Text(botSuffix).foregroundStyle(Color.hqLabel3))")
@@ -1256,18 +1266,7 @@ struct ProjectCardHeader: View {
         .font(Font.hq(.footnote))
         .lineLimit(1)
         .truncationMode(.tail)
-        if let onOpenDigest = summary.onOpenDigest, summary.digestState != .quiet {
-            Button(action: onOpenDigest) {
-                content
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Open \(latest)")
-            .accessibilityHint("Jumps directly into the top active chat in \(title)")
-        } else {
-            content.accessibilityHidden(true)
-        }
+        .accessibilityHidden(true)
     }
 
     /// [mac] How much of a project's name a narrow list keeps before it lets the count and then the time go.
@@ -1316,9 +1315,11 @@ struct ProjectCardHeader: View {
             .layoutPriority(1)
             if folds && !quiet && !grokRow {
                 Image(systemName: "chevron.down")
-                    .font(Font.hq(.caption).weight(.semibold))
+                    .font(Font.hq(.caption, weight: .semibold))
                     .foregroundStyle(Color.hqLabel3)
-                    .rotationEffect(.degrees(summary.collapsed ? -90 : 0))
+                    // [openclaw-chats] One of the gateway's own groups folds as the web's does (chats.png, both looks'
+                    // mockups): ⌄ while closed, ⌃ while open. A project's row keeps › closed, ⌄ open.
+                    .rotationEffect(.degrees(summary.ownGroup ? (summary.collapsed ? 0 : 180) : (summary.collapsed ? -90 : 0)))
             }
             Spacer(minLength: 4)
             trailing(time: showTime)
@@ -1327,7 +1328,15 @@ struct ProjectCardHeader: View {
 
     /// A folder (Home: a house) in a status-safe muted tinted tile (clean, with no overlaid cutout dots).
     @ViewBuilder private var folder: some View {
-        if grokRow && !ProjectCard.slim {
+        if ocTile {
+            Image(systemName: "folder")
+                .font(Font.hqSystem(size: ocFace * 0.58, weight: .regular))
+                .foregroundStyle(Color.hqLabel2)
+                .frame(width: ocFace, height: ocFace)
+                .background(RoundedRectangle(cornerRadius: dp(7), style: .continuous).fill(OCColor.hover))   // scale-ok: the mockup's .fd corner
+                .frame(height: boxSize)
+                .accessibilityHidden(true)
+        } else if grokRow {
             ProjectFolderTile(
                 key: summary.key.isEmpty ? title : summary.key,
                 look: summary.look,
@@ -1521,12 +1530,12 @@ struct ProjectCountBadge: View {
     var count: Int
     var body: some View {
         Text(BadgeMath.badge(count))
-            .font(Font.hq(.caption).weight(.semibold))
+            .font(Font.hq(.caption, weight: .semibold))
             .monospacedDigit()
-            .foregroundStyle(Color.hqOnTint)
+            .foregroundStyle(Color.hqOnTintFill)
             .padding(.horizontal, dp(8))
             .frame(minWidth: dp(20), minHeight: dp(20))
-            .background(Capsule().fill(Color.hqTint))
+            .background(Capsule().fill(Color.hqTintFill))
             .accessibilityHidden(true)
     }
 }
@@ -1619,7 +1628,7 @@ struct ProjectNewChatRow: View {
                 Text(picked.name)
                     .lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(Font.hq(.caption2).weight(.semibold))
+                    .font(Font.hq(.caption2, weight: .semibold))
             }
             .font(Font.hq(desk ? .footnote : .subheadline))
             .foregroundStyle(Color.hqLabel2)
@@ -1656,7 +1665,7 @@ struct ProjectShowMoreRow: View {
                 .frame(width: dp(10), height: dp(10))
                 .frame(width: ProjectCard.column)
             Text(more > 0 ? "Show \(more) More" : "Show Less")   // Owner 2026-11-17 (Mac calls Q12): was "Show More (X)"
-                .font(Font.hq(desk ? .footnote : .subheadline).weight(.medium))
+                .font(Font.hq(desk ? .footnote : .subheadline, weight: .medium))
                 .foregroundStyle(Color.hqTintText)
             Spacer(minLength: 0)
         }

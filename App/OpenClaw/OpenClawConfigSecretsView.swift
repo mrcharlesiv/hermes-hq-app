@@ -517,7 +517,8 @@ struct OpenClawConfigView: View {
     }
 
     @ToolbarContentBuilder private var compactToolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
+        // One item a button, as a UIKit page's bar items: the same round buttons and spacing (review 2026-12-09).
+        ToolbarItem(placement: .primaryAction) {
             Button {
                 showSearch.toggle()
                 if !showSearch { model.searchQuery = "" }
@@ -525,6 +526,10 @@ struct OpenClawConfigView: View {
                 Image(systemName: "magnifyingglass")
             }
             .accessibilityLabel("Search sections")
+            .ocBarGlyph()
+        }
+        .ocBarItem()
+        ToolbarItem(placement: .primaryAction) {
             Menu {
                 Toggle("Show advanced sections", isOn: $model.showAdvanced)
                 Button {
@@ -537,7 +542,9 @@ struct OpenClawConfigView: View {
                 Image(systemName: "ellipsis")
             }
             .accessibilityLabel("More")
+            .ocBarGlyph()
         }
+        .ocBarItem()
     }
 
     private var fileName: String {
@@ -869,7 +876,7 @@ struct OpenClawConfigView: View {
             } label: {
                 HStack(spacing: dp(6)) {
                     Image(systemName: "chevron.right")
-                        .font(Font.hq(.caption2).weight(.semibold))
+                        .font(Font.hq(.caption2, weight: .semibold))
                         .foregroundStyle(Color.hqLabel3)
                         .rotationEffect(.degrees(pendingOpen ? 90 : 0))
                         .accessibilityHidden(true)

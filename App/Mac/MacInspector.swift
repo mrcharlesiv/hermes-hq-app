@@ -322,6 +322,7 @@ final class MacInspector: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = HQPalette.panePage
         view.accessibilityIdentifier = "mac.inspector"
+        PortalGrainView.install(.panel, in: view)   // [portal] the desktop's file and review panes carry its panel grain
         edge.backgroundColor = HQPalette.paneLine
         edge.isUserInteractionEnabled = false
         tabs.selectedIndex = shownTab.rawValue
@@ -931,8 +932,9 @@ private final class NativeInspectorTabs: UIView {
     }
 
     private func refreshButtons() {
-        let activeFont = HQFont.face(ofSize: fontSize, weight: .semibold)
-        let inactiveFont = HQFont.face(ofSize: fontSize, weight: .medium)
+        // [mac-polish-1209] Resting tabs regular, the chosen one medium (were medium / semibold): one step, as the sidebar.
+        let activeFont = HQFont.face(ofSize: fontSize, weight: .medium)
+        let inactiveFont = HQFont.face(ofSize: fontSize, weight: .regular)
         for (index, button) in buttons.enumerated() {
             let active = index == selectedIndex
             let hovered = index == hoveredIndex

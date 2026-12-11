@@ -144,7 +144,7 @@ struct ProjectPageHeader: View {
     static var cardPad: CGFloat { Theme.isDesktop ? 10 : 12 }
     /// Room inside the card over the name and under the counts.
     static var cardPadV: CGFloat { Theme.isDesktop ? 8 : 10 }
-    static var cardRadius: CGFloat { HQShape.radius(18, .card) }
+    static var cardRadius: CGFloat { EditorialCard.Tier.card.radius }
     /// The least contrast (WCAG ratio) between the card and its page: about what iOS's own grouped card has on a white
     /// page (#F2F2F7, 1.11), a little under it.
     nonisolated static let cardLeast = 1.08
@@ -191,17 +191,14 @@ struct ProjectPageHeader: View {
 
     @ViewBuilder private var card: some View {
         if carded {
-            let shape = RoundedRectangle(cornerRadius: Self.cardRadius, style: .continuous)
-            shape
-                .fill(Color(uiColor: Self.fill))
-                .overlay { if Theme.isDesktop { shape.strokeBorder(Color(uiColor: HQPalette.stroke), lineWidth: HQShape.hairline) } }
+            Color.clear
+                .hqEditorialCard(.card)
                 .accessibilityHidden(true)
         }
     }
 
-    /// A count's capsule: on the card, a step off it (the page's colour in light, a raised grey in dark, as a project's
-    /// folder box on its card); off it, the list's grey.
-    private var chipFill: Color { Color(uiColor: carded ? ProjectCard.box : HQPalette.fill3) }
+    /// A count's capsule: on the card, a recessed editorial well; off it, the list's grey.
+    private var chipFill: Color { Color(uiColor: carded ? EditorialCard.wellFill : HQPalette.fill3) }
 
     var body: some View {
         let place = Self.meta(folder: folder, branch: branch, bots: bots)
@@ -226,7 +223,7 @@ struct ProjectPageHeader: View {
                         .accessibilityIdentifier("sessions.projectPage.look")
                 }
                 Text(name)
-                    .font(Font.hq(.title3).weight(.bold))
+                    .font(Font.hq(.title3, weight: .bold))
                     .foregroundStyle(Color.hqLabel)
                     .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
@@ -294,7 +291,7 @@ struct ProjectPageHeader: View {
         } label: {
             HStack(spacing: dp(4)) {
                 Text("Switch")
-                    .font(Font.hq(.caption).weight(.medium))
+                    .font(Font.hq(.caption, weight: .medium))
                 Image(systemName: "chevron.down")
                     .font(.system(size: dp(9), weight: .semibold))   // a11y-font-ok: compact chevron
             }
@@ -381,7 +378,7 @@ struct ProjectPageHeader: View {
                         .resizable().frame(width: dp(14), height: dp(14))
                         .foregroundStyle(Color(uiColor: SessionPRGlyph.color(state)))
                     Text(picked ? "\(count) \(Self.prWord(state))" : "\(count)")
-                        .font(Font.hq(.caption).weight(.medium)).monospacedDigit()
+                        .font(Font.hq(.caption, weight: .medium)).monospacedDigit()
                         .lineLimit(1).fixedSize()
                 }
                 .padding(.horizontal, picked ? dp(8) : dp(4)).frame(minHeight: dp(32))
@@ -426,12 +423,12 @@ struct ProjectPageHeader: View {
                             .accessibilityHidden(true)
                     }
                     Text("\(count)")
-                        .font(Font.hq(.subheadline).weight(.semibold))
+                        .font(Font.hq(.subheadline, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(dim ? Color.hqLabel3 : (bucket == .shipped && !picked ? Color.hqLabel2 : Color.hqLabel))
                 }
                 Text(bucket.label)
-                    .font(Font.hq(.caption2).weight(picked ? .semibold : .regular))
+                    .font(Font.hq(.caption2, weight: picked ? .semibold : .regular))
                     .foregroundStyle(picked ? Color.hqLabel : Color.hqLabel2)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
@@ -477,7 +474,7 @@ struct ProjectPageHeader: View {
             Spacer(minLength: 4)
             if let title = health.actionTitle, let onHealthAction {
                 Button(title, action: onHealthAction)
-                    .font(Font.hq(.caption).weight(.semibold))
+                    .font(Font.hq(.caption, weight: .semibold))
                     .foregroundStyle(Color.hqTintText)
                     .buttonStyle(.plain)
                     .fixedSize()
@@ -541,7 +538,7 @@ struct ProjectPageHeader: View {
             HStack(spacing: dp(6)) {
                 mark()
                 Text(words ? "\(count) \(word)" : "\(count)")
-                    .font(Font.hq(.caption).weight(litNow ? .semibold : .medium)).monospacedDigit()
+                    .font(Font.hq(.caption, weight: litNow ? .semibold : .medium)).monospacedDigit()
                     .foregroundStyle(id == "needs" && (count > 0 || litNow) ? Color.hqOrange : Color.hqLabel)
                     .lineLimit(1)
             }
@@ -777,7 +774,7 @@ extension SessionsViewController {
     func projectCodingHealth(_ key: String) -> ProjectPageHeader.CodingHealth? {
         guard let store, store.isCodingProject(key) else { return nil }
         if store.isPRRouteUnsupported {
-            return .init(kind: .unsupported, message: "Pull request tracking needs the Hermes HQ add-on.", actionTitle: nil)
+            return .init(kind: .unsupported, message: "Pull request tracking needs the HQ add-on.", actionTitle: nil)
         }
         let rows = projectCodingRows(key)
         let unavailable = rows.filter { $0.pullRequest?.state == .unknown && $0.pullRequest?.unknownReason == .unavailable }.count

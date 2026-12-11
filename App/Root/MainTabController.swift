@@ -21,6 +21,9 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
     /// (MainTabController+LaunchChat.swift). What it still waits for, if anything.
     var launchChatSettled = false
     var launchChatWatch: LaunchChatWatch?
+    /// [start-page] The start page the launch put up, while nothing else has been on show since: it is not written
+    /// over the chat remembered for the next launch (opening the app and quitting forgets nothing).
+    weak var launchStartScreen: ChatViewController?
     /// [desktoplook] The docked tab bar of the Desktop Look (App/Theme/DesktopTabBar.swift); not in the view tree with
     /// the look off. [mac] On the Mac it stands in for the system bar in the iOS look too, as a glass capsule.
     private(set) lazy var desktopTabBar = DesktopTabBar(host: self)
@@ -204,7 +207,7 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         bots.tabBarItem = UITabBarItem(title: "Bots", image: TabIcons.bot, tag: 0)
         bots.tabBarItem.accessibilityIdentifier = "tab-bots"
         let sessions = Self.navigation(sessionsViewController)
-        sessions.tabBarItem = UITabBarItem(title: "Sessions", image: TabIcons.barSymbol("bubble.left.and.bubble.right"), tag: 1)
+        sessions.tabBarItem = UITabBarItem(title: DeviceWord.isMac ? "Chats" : "Sessions", image: TabIcons.barSymbol("bubble.left.and.bubble.right"), tag: 1)
         sessions.tabBarItem.accessibilityIdentifier = "tab-sessions"
         // [m2/pages] Jobs, Kanban/Artifacts and More follow Bots and Sessions; cold launch reopens the last tab. A gateway
         // switch makes them again for the new account (the old PagesTabs cancels its work when released).
@@ -838,6 +841,23 @@ enum TabIcons {
             symbolNames.setObject(outlineName as NSString, forKey: plain)
         }
         return image
+    }
+
+    /// [openclaw-look] A tab's line glyph for the OpenClaw Look's capsule (chats.html `.tabs svg.i`: outline icons at
+    /// 23 pt): the outline of the system bar's filled symbol (Chats' two bubbles, More's ringed dots), or the app's own
+    /// bars' redrawn glyph (Jobs' calendar, its running ring, Bots, Kanban). Named for the tab motion as the others are.
+    static func lineSymbol(of image: UIImage?, pointSize: CGFloat) -> UIImage? {
+        if let image, image === jobs || spinner(of: image) != nil || glyph(of: image) != nil {
+            return redrawn(image, pointSize: pointSize)
+        }
+        if let name = symbolName(of: image) {
+            let plain = name.hasSuffix(".fill") ? String(name.dropLast(5)) : name
+            if let line = UIImage(systemName: plain) {
+                symbolNames.setObject(plain as NSString, forKey: line)
+                return line
+            }
+        }
+        return redrawn(image, pointSize: pointSize)
     }
 
     /// Pages a tab can show (Settings › Tabs) whose symbol has no `.fill`: a solid relative, or for a glyph of lines

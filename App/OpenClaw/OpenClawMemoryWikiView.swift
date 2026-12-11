@@ -1120,6 +1120,7 @@ struct OpenClawMemoryWikiView: View {
                 ToolbarItem(placement: .primaryAction) {
                     agentMenu { agentFace }
                 }
+                .ocBarItem()
             }
         }
         .onChange(of: model.selectedAgentId) { _, _ in
@@ -1316,7 +1317,7 @@ struct OpenClawMemoryWikiView: View {
                 OCChip(hit.source == "sessions" ? "sessions" : "memory")
                 if hit.canPreviewFile {
                     Image(systemName: "chevron.right")
-                        .font(Font.hq(.caption2).weight(.semibold))
+                        .font(Font.hq(.caption2, weight: .semibold))
                         .foregroundStyle(Color.hqLabel3)
                         .accessibilityHidden(true)
                 }

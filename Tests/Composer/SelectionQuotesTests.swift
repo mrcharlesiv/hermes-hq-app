@@ -44,7 +44,7 @@ struct SelectionQuotesTests {
             bar.overrideUserInterfaceStyle = style
             MacHover.debugHoverSurface(quote)
             let fill = try #require(quote.subviews.first { $0.backgroundColor == MacHover.rowFill })
-            #expect(fill.frame == quote.bounds && fill.layer.cornerRadius == 11 && fill.alpha == 1)
+            #expect(fill.frame == quote.bounds && fill.layer.cornerRadius == 10 && fill.alpha == 1)
             #expect(!fill.isUserInteractionEnabled)
             quote.isHighlighted = true
             quote.configurationUpdateHandler?(quote)
@@ -58,7 +58,7 @@ struct SelectionQuotesTests {
         MacHover.debugHoverSurface(bar.field)
         let host = try #require(find("selection.field-highlight", in: bar))
         let fieldFill = try #require(host.subviews.first { $0.backgroundColor == MacHover.rowFill })
-        #expect(fieldFill.frame == host.bounds && fieldFill.layer.cornerRadius == 11 && fieldFill.alpha == 1)
+        #expect(fieldFill.frame == host.bounds && fieldFill.layer.cornerRadius == 10 && fieldFill.alpha == 1)
     }
     #endif
 
@@ -105,7 +105,7 @@ struct SelectionQuotesTests {
             #expect(backing == ChatPalette.page.resolvedColor(with: traits))
         }
         #expect(bar.subviews.contains { ($0 as? UIVisualEffectView)?.effect is UIGlassEffect })
-        #expect(bar.layer.cornerRadius == 17)
+        #expect(bar.layer.cornerRadius == 16)
         #expect(!bar.clipsToBounds)
         #expect(bar.layer.shadowOpacity > 0)
         #expect(bar.layer.shadowRadius == 8)

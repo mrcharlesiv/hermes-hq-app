@@ -304,8 +304,16 @@ final class PluginCatalogEntryModel {
                 let result: PluginResult
                 if entry.fromHQ {
                     // [hq-plugins] Not in Nous's catalog: by its address, the newest version, as Install from Git does.
-                    result = try await store.plugin(.install(identifier: entry.installIdentifier, force: false, enable: true, ref: nil),
-                                                    profile: profile)
+                    // If Hermes's scanner blocks our first-party repo on a community-source "caution" advisory (RPC 5026),
+                    // retry with `force: true` (Hermes still hard-blocks "dangerous" verdicts server-side).
+                    do {
+                        result = try await store.plugin(.install(identifier: entry.installIdentifier, force: false, enable: true, ref: nil),
+                                                        profile: profile)
+                    } catch where CapabilitiesStore.isCautionScanBlock(error) {
+                        AppLog.note("plugins", "catalog install \(entry.name): retrying first-party HQ plugin past caution scan")
+                        result = try await store.plugin(.install(identifier: entry.installIdentifier, force: true, enable: true, ref: nil),
+                                                        profile: profile)
+                    }
                 } else {
                     do {
                         result = try await store.plugin(.installCatalog(name: entry.name, enable: true), profile: profile)

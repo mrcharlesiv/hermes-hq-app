@@ -642,6 +642,7 @@ final class PluginInstallState {
     var force = false
     var ref = ""
     var installing = false
+    var inspecting = false
     var already: String?
     var uncertain = false
     var lockedUntil: Date?
@@ -654,18 +655,47 @@ final class PluginInstallState {
 
     var check: PluginRepo.Check { PluginRepo.check(repo) }
     var canInstall: Bool {
-        (check == .ok || check == .insecure) && PluginRepo.refValid(ref) && !installing && !Self.running && (lockedUntil.map { $0 < Date() } ?? true)
+        (check == .ok || check == .insecure) && PluginRepo.refValid(ref) && !installing && !inspecting && !Self.running && (lockedUntil.map { $0 < Date() } ?? true)
     }
 
     func ask() {
         guard canInstall else { return }
         let identifier = repo.trimmingCharacters(in: .whitespacesAndNewlines)
-        TextPrompt.confirmPlain(title: "Install This Plugin?",
-                                message: "Hermes will download \(identifier) and run its code on \(HostWord.phrase) for \(model.botName).",
-                                action: "Install", from: presenter) { [weak self] in self?.run(identifier) }
+        let pin = ref.trimmingCharacters(in: .whitespaces)
+        let pinOrNil = pin.isEmpty ? nil : pin
+        guard let store = model.store else {
+            presentConfirm(identifier: identifier, inspectedSha: nil, disclosure: nil, consent: nil)
+            return
+        }
+        inspecting = true
+        let profile = model.profile
+        Task {
+            defer { inspecting = false }
+            let inspected = try? await store.inspectPlugin(identifier: identifier, ref: pinOrNil, profile: profile)
+            presentConfirm(
+                identifier: identifier,
+                inspectedSha: inspected?.sha,
+                disclosure: inspected?.capabilities,
+                consent: inspected?.capabilityConsent
+            )
+        }
     }
 
-    private func run(_ identifier: String) {
+    private func presentConfirm(identifier: String, inspectedSha: String?, disclosure: PluginCapabilityDisclosure?, consent: PluginCapabilityConsent?) {
+        var message = "Hermes will download \(identifier) and run its code on \(HostWord.phrase) for \(model.botName)."
+        if let disclosure, !disclosure.isEmpty {
+            let lines = disclosure.summaryLines().map { "• \($0)" }.joined(separator: "\n")
+            message += "\n\nDeclared host capabilities:\n\(lines)"
+        }
+        TextPrompt.confirmPlain(title: "Install This Plugin?",
+                                message: message,
+                                action: disclosure?.isEmpty == false ? "Grant & Install" : "Install",
+                                from: presenter) { [weak self] in
+            self?.run(identifier, inspectedSha: inspectedSha, capabilityConsent: consent)
+        }
+    }
+
+    private func run(_ identifier: String, inspectedSha: String? = nil, capabilityConsent: PluginCapabilityConsent? = nil) {
         guard let store = model.store, !Self.running else { return }
         installing = true
         Self.running = true
@@ -673,7 +703,10 @@ final class PluginInstallState {
         uncertain = false
         let profile = model.profile, model = self.model
         let pin = ref.trimmingCharacters(in: .whitespaces)
-        let action = PluginAction.install(identifier: identifier, force: force, enable: enable, ref: pin.isEmpty ? nil : pin)
+        let action = PluginAction.install(identifier: identifier, force: force, enable: enable,
+                                          ref: pin.isEmpty ? nil : pin,
+                                          inspectedSha: inspectedSha,
+                                          capabilityConsent: capabilityConsent)
         let start = ContinuousClock.now
         let tag = AppLog.tag(identifier)
         AppLog.trace("capabilities", "plugin install \(tag) started, force=\(force), enable=\(enable), pinned=\(!pin.isEmpty)")
@@ -777,8 +810,8 @@ struct PluginInstallView: View {
                     state.ask()
                 } label: {
                     HStack(spacing: dp(8)) {
-                        if state.installing { ProgressView() }
-                        Text(state.installing ? "Installing…" : "Install")
+                        if state.installing || state.inspecting { ProgressView() }
+                        Text(state.installing ? "Installing…" : state.inspecting ? "Checking…" : "Install")
                     }
                     .frame(maxWidth: .infinity)
                 }

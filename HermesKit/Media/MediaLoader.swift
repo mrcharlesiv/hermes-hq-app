@@ -75,9 +75,12 @@ actor AsyncLimiter {
     nonisolated static var imageCeiling: Int64 { min(32 << 20, AttachmentLimit.bytes) }
     /// File preview / share downloads.
     nonisolated static let fileCeiling: Int64 = 512 << 20
+    /// Auto-prefetch ceiling for inline video cards (matches `MediaStore.keepFileLimit`; larger videos download on click).
+    nonisolated static let videoPrefetchCeiling: Int64 = MediaStore.keepFileLimit
 
     private var stores: [String: MediaStore] = [:]
     private var limiters: [String: AsyncLimiter] = [:]
+    private var videoLimiters: [String: AsyncLimiter] = [:]
     /// Image downloads in flight, by media key, with who waits for them: when the last waiter goes (its tile was
     /// reused or left the screen), the download is cancelled and its partial file deleted (spec §8.2). One already
     /// moving bytes is kept for `orphanGrace` first, so a tile that comes back (a scroll, the viewer closing, the Mac
@@ -133,6 +136,13 @@ actor AsyncLimiter {
         if let known = limiters[accountId] { return known }
         let made = AsyncLimiter(limit: 3)
         limiters[accountId] = made
+        return made
+    }
+
+    private func videoLimiter(for accountId: String) -> AsyncLimiter {
+        if let known = videoLimiters[accountId] { return known }
+        let made = AsyncLimiter(limit: 2)
+        videoLimiters[accountId] = made
         return made
     }
 
@@ -452,6 +462,70 @@ actor AsyncLimiter {
                 if error is CancellationError || Task.isCancelled { throw CancellationError() }
                 let mapped = Self.map(error)
                 if mapped == .unreachable { AppLog.swallowed("media", "download a gateway file", error) }
+                throw mapped
+            }
+            if Task.isCancelled || self.purgeGeneration(for: accountId) != purgeGen {
+                try? FileManager.default.removeItem(at: partial)
+                throw CancellationError()
+            }
+            guard let adopted = store.adoptDownloadedFile(partial, as: key, name: name) else { throw MediaLoadError.unreachable }
+            return adopted
+        }
+        let flight = FileFlight(accountId: accountId, task: task)
+        fileFlights[key] = flight
+        defer { if fileFlights[key]?.id == flight.id { fileFlights[key] = nil } }
+        return try await task.value
+    }
+
+    /// The cached file on disk for `path`, if already downloaded (synchronous; no network).
+    func cachedFile(path: String, name: String, context: MediaContext) -> URL? {
+        let name = MediaStore.fileName(name, path: path)
+        #if DEBUG
+        if context.accountId == MediaContext.demoAccount, !path.hasPrefix("http") {
+            let local = URL(fileURLWithPath: path)
+            return FileManager.default.fileExists(atPath: local.path) ? local : nil
+        }
+        #endif
+        let store = store(for: context.accountId)
+        let key = MediaStore.gatewayKey(accountId: context.accountId, profile: context.profile, path: path)
+        return store.cachedFile(key, name: name)
+    }
+
+    /// Background prefetch for an inline video card (capped at `videoPrefetchCeiling` so giant recordings wait for a tap).
+    func prefetchVideo(path: String, name: String, context: MediaContext, progressKey: String? = nil) async throws -> URL {
+        let name = MediaStore.fileName(name, path: path)
+        #if DEBUG
+        if context.accountId == MediaContext.demoAccount, !path.hasPrefix("http") {
+            return URL(fileURLWithPath: path)
+        }
+        #endif
+        let store = store(for: context.accountId)
+        let key = MediaStore.gatewayKey(accountId: context.accountId, profile: context.profile, path: path)
+        if let hit = store.cachedFile(key, name: name) { return hit }
+        if let flight = fileFlights[key] { return try await flight.task.value }
+        guard let client = AttachmentCenter.existing(context.accountId)?.client as? GatewayFileTransfers else { throw MediaLoadError.unavailable }
+        let limiter = videoLimiter(for: context.accountId)
+        let query = Self.downloadQuery(path: path, profile: context.profile, sessionId: context.storedSessionId)
+        let partial = store.partialURL(key)
+        let pKey = progressKey ?? FilePreviewPresenter.progressKey(path)
+        let accountId = context.accountId
+        let purgeGen = purgeGeneration(for: accountId)
+        let task = Task<URL, Error> { [self] in
+            try await limiter.acquire()
+            defer {
+                Task { await limiter.release() }
+                TransferProgressCenter.finish(pKey)
+            }
+            do {
+                try Task.checkCancellation()
+                _ = try await client.download("/api/fs/download", query: query, to: partial, ceiling: Self.videoPrefetchCeiling,
+                                              priority: URLSessionTask.lowPriority,
+                                              progress: { got, expected in TransferProgressCenter.report(pKey, sent: got, total: expected) })
+            } catch {
+                try? FileManager.default.removeItem(at: partial)
+                if error is CancellationError || Task.isCancelled { throw CancellationError() }
+                let mapped = Self.map(error)
+                if mapped == .unreachable { AppLog.swallowed("media", "prefetch a gateway video", error) }
                 throw mapped
             }
             if Task.isCancelled || self.purgeGeneration(for: accountId) != purgeGen {

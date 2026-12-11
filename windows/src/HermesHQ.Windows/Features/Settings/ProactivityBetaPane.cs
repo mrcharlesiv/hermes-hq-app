@@ -326,7 +326,16 @@ internal static class ProactivityBetaPane
             try
             {
                 var caps = CapabilitiesServices.Api ?? new CapabilitiesApi(client.Session, client.Rpc);
-                var result = await caps.PluginAsync(new PluginAction.Install(ProactivityBeta.PluginSource, false, true, null), profile);
+                PluginResult result;
+                try
+                {
+                    result = await caps.PluginAsync(new PluginAction.Install(ProactivityBeta.PluginSource, false, true, null), profile);
+                }
+                catch (Exception ex) when (CapabilitiesWords.IsCautionScanBlock(ex))
+                {
+                    AppLog.Note("proactivity", "install: retrying first-party HQ plugin past caution scan");
+                    result = await caps.PluginAsync(new PluginAction.Install(ProactivityBeta.PluginSource, true, true, null), profile);
+                }
                 if (result.ConsentRequired)
                 {
                     Say($"Hermes asks to confirm this one in its terminal: hermes plugins install {ProactivityBeta.PluginSource} --enable",

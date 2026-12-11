@@ -155,6 +155,8 @@ public sealed partial class ChatComposer : IQueueHost, IDisposable
 
     /// The chat's folder (`cwd`) as the gateway last reported it.
     public string? Cwd { get; private set; }
+    /// [v1.0.2] The session's frozen terminal backend (`local`, `docker`, `ssh`, …) from `CanonicalSnapshotInfo`.
+    public string? TerminalBackend { get; private set; }
     /// `session.info`'s `usage` as last reported (replaced whole).
     public JsonNode? Usage { get; private set; }
 
@@ -166,8 +168,16 @@ public sealed partial class ChatComposer : IQueueHost, IDisposable
     {
         if (info.Get("usage") is JsonObject usage) Usage = usage.DeepClone();
         if (info.Text("cwd") is { } cwd) Cwd = cwd;
-        SetState(s =>
+        var backendChanged = false;
+        if (info.Text("terminal_backend") is { } backend && !string.Equals(backend, TerminalBackend, StringComparison.Ordinal))
         {
+            TerminalBackend = backend;
+            backendChanged = true;
+        }
+        var stateChanged = false;
+        lock (_lock)
+        {
+            var s = _state;
             if (!_switchPending)
             {
                 if (info.Str("model") is { } model) s = s with { Model = model };
@@ -177,8 +187,9 @@ public sealed partial class ChatComposer : IQueueHost, IDisposable
             if (info.Bool("fast") is { } fast) s = s with { Fast = fast };
             if (info.Bool("yolo") is { } yolo) s = s with { Yolo = yolo };
             if (info.Text("approval_mode") is { } mode) s = s with { ApprovalMode = mode.ToLowerInvariant() };
-            return s;
-        });
+            if (s != _state) { _state = s; stateChanged = true; }
+        }
+        if (stateChanged || backendChanged) StateChanged?.Invoke();
     }
 
     private async Task<JsonNode> Call(string method, JsonObject p, TimeSpan timeout, SessionNeed need, CancellationToken ct = default)

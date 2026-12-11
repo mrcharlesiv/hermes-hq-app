@@ -192,6 +192,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// What the transcript shows while it has no rows: a skeleton while the open runs (spec 06 §4.2), the reason and
     /// Retry when it failed (spec 03 §4.7), or the bot's intro for an empty chat.
     private let placeholder = ChatPlaceholderView()
+    /// Whether the empty chat's inline Name Chat field is open (used by Escape handling in `KeyCommands`).
+    var isNamingChat: Bool { !placeholder.isHidden && placeholder.isNamingChat }
+    func cancelNamingChat() { placeholder.cancelNamingChat() }
     /// [tasks] A page's own content above the first message (`setLead`): the table's footer, at the top of an inverted
     /// table, holding the lead upright.
     private let leadBox = UIView()
@@ -671,7 +674,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                     case .text(let t), .quote(let t, _), .code(_, _, let t, _): _ = TextKitLayout(t, width: dp(300))
                     case .table(let t): t.header.forEach { _ = TextKitLayout($0, width: nil) }
                     case .mermaid: break
-                    case .spacer, .media, .linkChip, .pageCard, .phoneProposal: break
+                    case .spacer, .media, .linkChip, .pageCard, .videoCard, .phoneProposal: break
                     }
                 }
             }
@@ -1138,7 +1141,11 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         placeholder.onName = { [weak self] in
             guard let self else { return }
             AppLog.trace("chatui", "intro Name Chat tapped \(self.logTag)")
-            self.menus?.promptRename()
+        }
+        placeholder.onCommitName = { [weak self] typed in
+            guard let self else { return }
+            AppLog.trace("chatui", "intro Name Chat saved \(self.logTag)")
+            self.menus?.renameChat(to: typed)
         }
         view.addSubview(placeholder)
 
@@ -2093,13 +2100,15 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private func pinBarStyle() {
         guard let window = view.window else { return }
         let style = window.traitCollection.userInterfaceStyle
-        var pinned: [UIView] = [titleView, statusPill, noticeToast]
-        if let bar = navigationController?.navigationBar, navigationController?.topViewController === self { pinned.append(bar) }
+        let pinned: [UIView] = [titleView, statusPill, noticeToast]
         // Owner 2026-11-17, a fourth photo of the foot of the chat gone black, under a green voice memo this time: "Any
         // color behind the text input makes the whole thing go black." The message box is no longer the transcript's
         // edge element (viewDidLoad), which was what the system redrew; the box and everything that floats at it are
         // pinned to the window's light or dark as well, so nothing else can redraw them for what lies under them.
         for item in pinned where item.overrideUserInterfaceStyle != style { item.overrideUserInterfaceStyle = style }
+        if let bar = navigationController?.navigationBar, navigationController?.topViewController === self {
+            bar.hqPinOwnStyle()
+        }
         // These follow the chat's own view (the window's style, or a style the chat page itself was given on purpose).
         let own = view.traitCollection.userInterfaceStyle
         for item in [composer, queueCard, progressCard, approvalCard, jumpButton, activity.shelf] as [UIView] where item.overrideUserInterfaceStyle != own {
@@ -2267,10 +2276,8 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     override func viewWillDisappear(_ animated: Bool) {
         #if targetEnvironment(macCatalyst)
-        // [Mac AAA 2026-11-17] The bar is the navigation's: a page pushed over the chat follows the window again.
-        if let bar = navigationController?.navigationBar, bar.overrideUserInterfaceStyle != .unspecified {
-            bar.overrideUserInterfaceStyle = .unspecified
-        }
+        // [Mac AAA 2026-11-17] Keep the navigation bar pinned cleanly to its holder's appearance.
+        navigationController?.navigationBar.hqPinOwnStyle()
         #endif
         super.viewWillDisappear(animated)
         TalkAwayPill.setHorizontalOffset(0, animated: false)

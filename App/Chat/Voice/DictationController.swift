@@ -234,6 +234,8 @@ import UIKit
         self.take = take
         started += 1
         KeepAwake.hold(.dictation)
+        // If local Live Words isn't ready yet (or had a transient error earlier), retry preparing it for the next take.
+        if LiveWords.isOn, LiveWords.source == .device, !LiveWords.canListen { LiveWords.prepare(.use) }
         VoiceEvents.note("dictation: starting")
         AppLog.trace("talk", "dictation \(AppLog.tag(source.memoScope)) starting")
         publish()
@@ -284,11 +286,18 @@ import UIKit
             cancel(why: "the app left the screen while it started")
             return
         }
+        // Start Live Words and its mic tap before switching to `.recording` so initial spoken words aren't clipped
+        // and a tap failure never leaves a stuck "Listening…" bar with zero words.
+        await startWords(take)   // [live words]
+        guard self.take === take else { return }
+        guard isOnScreen() else {
+            cancel(why: "the app left the screen while it started")
+            return
+        }
         take.phase = .recording
         take.startedAt = now()
         take.heldBackground = true
         take.source.voiceClient.holdThroughBackground(true)
-        startWords(take)   // [live words]
         if holdsLeases && !take.skippedConfigCheck {
             take.leased = true
             VoiceGateway.lease(client: take.source.voiceClient, kind: .stt, lease: .voiceInput, active: true, profile: take.source.profile.isEmpty ? nil : take.source.profile)
@@ -315,7 +324,6 @@ import UIKit
             take.wantsSend = wantsSend
             take.phase = .transcribing
             take.stoppedAt = now()
-            stopMic(take)   // [live words] nothing said after Stop belongs to it
             stopTicker()
             publish()
             Task { [weak self] in await self?.finish(take) }
@@ -329,7 +337,12 @@ import UIKit
         let bgTask = BackgroundTaskHolder()
         _ = bgTask.begin(name: "hq.dictation.finish") {}
         defer { bgTask.end() }
-        // [live words] The words settle while the file closes (a moment at most).
+        // [live words] Drain the mic tap BEFORE closing the listener so trailing spoken buffers are never dropped.
+        if let mic = take.mic {
+            take.mic = nil
+            await AudioWork.perform { mic.stop() }
+        }
+        guard self.take === take else { return }
         let heard = take.listener
         let settling = Task { await Self.settledWords(heard) }
         let recorded = await take.recorder.finish()
@@ -503,8 +516,9 @@ import UIKit
     // MARK: [live words] Words as the take is recorded (docs/spec/3x-live-words.md §3.3)
 
     /// A listener and its microphone tap for the take that just started recording (nothing when Live Words can't run:
-    /// the gateway transcribes it then).
-    private func startWords(_ take: Take) {
+    /// the gateway transcribes it then). Awaits mic tap activation so first words aren't clipped and a failed tap
+    /// drops the listener cleanly instead of leaving a dead "Listening…" row.
+    private func startWords(_ take: Take) async {
         let source = take.source
         let make = makeWords ?? { LiveWords.listen(hermes: GatewayWordsLink.forTake(client: source.voiceClient, profile: source.profile), onText: $0) }
         guard let listener = make({ [weak self, weak take] text in
@@ -513,23 +527,45 @@ import UIKit
             NotificationCenter.default.post(name: Self.wordsChanged, object: self)
         }) else { return }
         take.listener = listener
-        NotificationCenter.default.post(name: Self.wordsChanged, object: self)
-        guard tapsMicrophone else { return }
+        guard tapsMicrophone else {
+            NotificationCenter.default.post(name: Self.wordsChanged, object: self)
+            return
+        }
         #if DEBUG
-        if LiveWords.debugScript != nil { return }   // the stand-in hears its script without a microphone
+        if LiveWords.debugScript != nil {
+            NotificationCenter.default.post(name: Self.wordsChanged, object: self)
+            return   // the stand-in hears its script without a microphone
+        }
         #endif
         let mic = LiveWordsMic()
         take.mic = mic
         #if DEBUG
         if let file = LiveWords.debugFile {
-            AudioWork.later { _ = mic.start(file: file, listener) }
+            let started = await AudioWork.perform { mic.start(file: file, listener) }
+            guard self.take === take else { AudioWork.later { mic.stop() }; return }
+            if !started {
+                take.mic = nil
+                take.listener = nil
+                listener.cancel()
+            } else {
+                NotificationCenter.default.post(name: Self.wordsChanged, object: self)
+            }
             return
         }
         #endif
-        AudioWork.later {
-            // A tap that won't start only means no words: the listener settles on none and the gateway transcribes.
-            if !mic.start(listener) { VoiceEvents.noteLater("dictation words: the microphone tap didn’t start") }
+        let started = await AudioWork.perform { mic.start(listener) }
+        guard self.take === take else {
+            AudioWork.later { mic.stop() }
+            return
         }
+        if !started {
+            VoiceEvents.note("dictation words: the microphone tap didn’t start")
+            take.mic = nil
+            take.listener = nil
+            listener.cancel()
+            return
+        }
+        NotificationCenter.default.post(name: Self.wordsChanged, object: self)
     }
 
     private func stopMic(_ take: Take) {

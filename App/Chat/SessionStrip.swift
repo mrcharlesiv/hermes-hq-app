@@ -248,6 +248,46 @@ nonisolated enum SessionStripRules {
         let placed = fresh + old
         return (entries.filter(\.isBotChat) + placed, placed.map(\.id))
     }
+    /// Selects the Mac strip's entries from a bot's non-archived chats (already filtered & sorted newest first):
+    /// the pinned Bot Chat first, then up to `most - 1` extra chats ranked by priority (currently open child chat,
+    /// working / waiting for input, unread, pinned, previously shown this run, then newest other chats not explicitly
+    /// removed from tabs) so the strip shows a bot's extra chats even when none are actively working or unread.
+    static func macSelect(bot: Bot?, allChats: [SessionSummary], currentId: String?, onBotChat: Bool,
+                          kept: Set<String> = [], dismissed: Set<String> = []) -> (entries: [SessionStripEntry], stickyIds: [String]) {
+        var out: [SessionStripEntry] = []
+        if let bot {
+            out.append(SessionStripEntry(id: bot.canonicalSessionId ?? "", title: bot.name, isBotChat: true,
+                                         working: bot.isWorking, unread: bot.unread && !onBotChat, current: onBotChat))
+        }
+        func priority(_ chat: SessionSummary) -> Int {
+            if !onBotChat && chat.id == currentId { return 0 }
+            if chat.isRunning || chat.status == .working || chat.status == .needsInput { return 1 }
+            if chat.unread { return 2 }
+            if chat.pinned { return 3 }
+            if kept.contains(chat.id) { return 4 }
+            return 5
+        }
+        let ranked = allChats.enumerated()
+            .filter { _, chat in priority(chat) < 5 || !dismissed.contains(chat.id) }
+            .sorted { a, b in
+                let ap = priority(a.element), bp = priority(b.element)
+                return ap != bp ? ap < bp : a.offset < b.offset
+            }
+        var stickyIds: [String] = []
+        for (_, chat) in ranked {
+            let tier = priority(chat)
+            let isCurrent = !onBotChat && chat.id == currentId
+            guard isCurrent || out.count < most else { continue }
+            let working = chat.isRunning || chat.status == .working
+            let said = (chat.preview ?? "").split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+            out.append(SessionStripEntry(id: chat.id, title: chat.title, isBotChat: false, working: working,
+                                         unread: chat.unread && !isCurrent, current: isCurrent,
+                                         detail: working ? (chat.step ?? "Working…") : said, pinned: chat.pinned))
+            if tier <= 3 { stickyIds.append(chat.id) }
+        }
+        return (out, stickyIds)
+    }
+
     /// [mac-session-tabs] The Mac's persistent tab bar keeps the bot's own chat pinned first, followed by its live
     /// sessions in settled order.
     static func macEntries(_ entries: [SessionStripEntry]) -> [SessionStripEntry] {
@@ -378,8 +418,10 @@ extension SessionStripRules {
         return hidden
     }
 
-    /// Chats that have been a pill this run, by bot (kept in memory only).
+    /// Chats that have been a live/opened pill this run, by bot (kept in memory only).
     private static var shownBefore: [String: Set<String>] = [:]
+    /// Idle extra chats explicitly dismissed via "Remove from Tabs" this run, by bot (kept in memory only).
+    private static var dismissedTabs: [String: Set<String>] = [:]
 
     /// Single-pass combined `entries` + `count` (avoids filtering & sorting `sessions` twice per strip update).
     static func entriesAndCount(app: AppModel, model: any ChatSessionModel) -> (entries: [SessionStripEntry], count: Int) {
@@ -396,24 +438,13 @@ extension SessionStripRules {
         let bot = app.botStore?.bot(named: profile)
         let allChats = SessionStripRules.chats(bot: bot, sessions: app.sessionsOutsideKeptProjects(keeping: currentId), profile: profile)
         let onBotChat = live?.isBotChat == true
-        let kept = shownBefore[profile] ?? []
-        var out: [SessionStripEntry] = []
-        if let bot {
-            out.append(SessionStripEntry(id: bot.canonicalSessionId ?? "", title: bot.name, isBotChat: true,
-                                         working: bot.isWorking, unread: bot.unread && !onBotChat, current: onBotChat))
+        let selected = SessionStripRules.macSelect(bot: bot, allChats: allChats, currentId: currentId, onBotChat: onBotChat,
+                                                   kept: shownBefore[profile] ?? [], dismissed: dismissedTabs[profile] ?? [])
+        if !selected.stickyIds.isEmpty {
+            shownBefore[profile, default: []].formUnion(selected.stickyIds)
+            dismissedTabs[profile]?.subtract(selected.stickyIds)
         }
-        for chat in allChats {
-            guard chat.id == currentId || kept.contains(chat.id) || chat.isRunning || chat.status == .working || chat.unread || chat.pinned else { continue }
-            let isCurrent = !onBotChat && chat.id == currentId
-            guard isCurrent || out.count < SessionStripRules.most else { continue }
-            let working = chat.isRunning || chat.status == .working
-            let said = (chat.preview ?? "").split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
-            out.append(SessionStripEntry(id: chat.id, title: chat.title, isBotChat: false, working: working,
-                                         unread: chat.unread && !isCurrent, current: isCurrent,
-                                         detail: working ? (chat.step ?? "Working…") : said, pinned: chat.pinned))
-        }
-        shownBefore[profile, default: []].formUnion(out.filter { !$0.isBotChat }.map(\.id))
-        let settled = SessionStripRules.settled(out, order: tabOrder[profile] ?? [])
+        let settled = SessionStripRules.settled(selected.entries, order: tabOrder[profile] ?? [])
         tabOrder[profile] = settled.order
         return (settled.entries, allChats.count)
     }
@@ -426,9 +457,10 @@ extension SessionStripRules {
     private static var tabOrder: [String: [String]] = [:]
     private static var phoneOrder: [String: [String]] = [:]
 
-    /// Remove from Tabs: a chat kept in the row only because it was shown before leaves it.
+    /// Remove from Tabs: a chat kept in the row only because it was shown before (or filled as a recent chat) leaves it.
     static func forget(_ id: String, profile: String) {
         shownBefore[profile]?.remove(id)
+        dismissedTabs[profile, default: []].insert(id)
         NotificationCenter.default.post(name: listChanged, object: nil)
     }
 
@@ -1002,6 +1034,7 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
         scroller.contentInsetAdjustmentBehavior = .never
         scroller.showsVerticalScrollIndicator = false
         scroller.alwaysBounceVertical = false
+        scroller.bouncesVertically = false
         scroller.clipsToBounds = true
         scroller.translatesAutoresizingMaskIntoConstraints = false
         scroller.panGestureRecognizer.addTarget(self, action: #selector(scrolledByPerson))

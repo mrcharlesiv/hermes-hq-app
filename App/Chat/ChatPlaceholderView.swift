@@ -8,7 +8,7 @@
 
 import UIKit
 
-final class ChatPlaceholderView: UIView {
+final class ChatPlaceholderView: UIView, UITextFieldDelegate {
     enum Mode: Equatable {
         case loading
         case failed(String)
@@ -44,8 +44,13 @@ final class ChatPlaceholderView: UIView {
     // [talk] The intro's two capsules.
     var onTalk: (() -> Void)?
     var onInfo: (() -> Void)?
-    /// Name Chat: the Rename Chat prompt, its field empty.
+    /// Name Chat: notified when the intro's Name Chat shortcut is tapped.
     var onName: (() -> Void)?
+    /// Name Chat: commits a name typed inline in the intro's morphed field. When set, tapping Name Chat expands in place
+    /// instead of opening a modal alert.
+    var onCommitName: ((String) -> Void)?
+    /// Whether the inline Name Chat field is currently open in the intro.
+    var isNamingChat: Bool { !nameEditor.isHidden }
     /// [start-page] The bots the start page can change to (nil: the name is plain words). Asked for as the menu opens.
     var botMenu: (() -> UIMenu?)? { didSet { if case .empty = mode { apply() } } }
     private let botButton = UIButton(type: .custom)
@@ -78,6 +83,11 @@ final class ChatPlaceholderView: UIView {
     private let talkButton = UIButton(configuration: .tinted()).hqPad()
     private let infoButton = UIButton(configuration: .tinted()).hqPad()
     private let nameButton = UIButton(configuration: .plain()).hqPad()
+    private let nameEditor = UIView()
+    private let nameField = UITextField()
+    private let nameSaveButton = UIButton(type: .system)
+    private let nameCancelButton = UIButton(type: .system)
+    private var isCommittingName = false
 
     private let skeleton = HQSkeletonView()
     private lazy var bubble = skeleton.addBar()
@@ -181,9 +191,69 @@ final class ChatPlaceholderView: UIView {
         // Its label is its title, so "Tap Name Chat" (Voice Control) finds it; the hint says what it names.
         nameButton.accessibilityHint = "Names this chat"
         nameButton.heightAnchor.constraint(greaterThanOrEqualToConstant: dp(44)).isActive = true
-        nameButton.addAction(UIAction { [weak self] _ in self?.onName?() }, for: .touchUpInside)
+        nameButton.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            self.onName?()
+            if self.onCommitName != nil { self.beginNamingChat() }
+        }, for: .touchUpInside)
         nameButton.isHidden = true
-        for view in [head, titleLabel, roleLabel, bodyLabel, capsules, nameButton, retryButton] as [UIView] { stack.addArrangedSubview(view) }
+
+        // Inline morph for Name Chat: replaces the button in place with a slim pill/rounded field, Save ✓ and Cancel ✕.
+        nameEditor.translatesAutoresizingMaskIntoConstraints = false
+        nameEditor.layer.cornerCurve = .continuous
+        nameEditor.isHidden = true
+        nameEditor.accessibilityIdentifier = "chat.intro.name.editor"
+
+        nameField.translatesAutoresizingMaskIntoConstraints = false
+        nameField.placeholder = "Chat Name"
+        nameField.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: HQFont.system(ofSize: 15, weight: .regular))
+        nameField.adjustsFontForContentSizeCategory = true
+        nameField.textColor = ChatPalette.label
+        nameField.tintColor = ChatPalette.caret
+        nameField.autocapitalizationType = .sentences
+        nameField.autocorrectionType = .yes
+        nameField.returnKeyType = .done
+        nameField.delegate = self
+        nameField.accessibilityLabel = "Chat Name"
+        nameField.accessibilityIdentifier = "rename.field"
+        nameField.addAction(UIAction { [weak self] _ in self?.updateNameSaveState() }, for: .editingChanged)
+
+        nameSaveButton.translatesAutoresizingMaskIntoConstraints = false
+        nameSaveButton.accessibilityLabel = "Save"
+        nameSaveButton.accessibilityIdentifier = "chat.intro.name.save"
+        nameSaveButton.addAction(UIAction { [weak self] _ in self?.commitNamingChat() }, for: .touchUpInside)
+
+        nameCancelButton.translatesAutoresizingMaskIntoConstraints = false
+        nameCancelButton.accessibilityLabel = "Cancel"
+        nameCancelButton.accessibilityIdentifier = "chat.intro.name.cancel"
+        nameCancelButton.addAction(UIAction { [weak self] _ in self?.cancelNamingChat() }, for: .touchUpInside)
+
+        nameEditor.addSubview(nameField)
+        nameEditor.addSubview(nameSaveButton)
+        nameEditor.addSubview(nameCancelButton)
+
+        let editorWidth = nameEditor.widthAnchor.constraint(equalToConstant: dp(300))
+        editorWidth.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            editorWidth,
+            nameEditor.heightAnchor.constraint(equalToConstant: dp(44)),
+            nameField.leadingAnchor.constraint(equalTo: nameEditor.leadingAnchor, constant: dp(16)),
+            nameField.centerYAnchor.constraint(equalTo: nameEditor.centerYAnchor),
+            nameField.trailingAnchor.constraint(equalTo: nameSaveButton.leadingAnchor, constant: -dp(6)),
+            nameSaveButton.widthAnchor.constraint(equalToConstant: dp(30)),
+            nameSaveButton.heightAnchor.constraint(equalToConstant: dp(30)),
+            nameSaveButton.centerYAnchor.constraint(equalTo: nameEditor.centerYAnchor),
+            nameSaveButton.trailingAnchor.constraint(equalTo: nameCancelButton.leadingAnchor, constant: -dp(4)),
+            nameCancelButton.widthAnchor.constraint(equalToConstant: dp(30)),
+            nameCancelButton.heightAnchor.constraint(equalToConstant: dp(30)),
+            nameCancelButton.centerYAnchor.constraint(equalTo: nameEditor.centerYAnchor),
+            nameCancelButton.trailingAnchor.constraint(equalTo: nameEditor.trailingAnchor, constant: -dp(8)),
+        ])
+
+        for view in [head, titleLabel, roleLabel, bodyLabel, capsules, nameButton, nameEditor, retryButton] as [UIView] {
+            stack.addArrangedSubview(view)
+        }
+        nameEditor.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor).isActive = true
         // [start-page] Over the face and the name: a click opens the bots' menu.
         botButton.showsMenuAsPrimaryAction = true
         botButton.isHidden = true
@@ -199,6 +269,7 @@ final class ChatPlaceholderView: UIView {
         stack.setCustomSpacing(dp(16), after: bodyLabel)
         stack.setCustomSpacing(dp(4), after: capsules)
         stack.setCustomSpacing(dp(20), after: nameButton)
+        stack.setCustomSpacing(dp(20), after: nameEditor)
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeGenerationTrait.self]) { (view: ChatPlaceholderView, _) in
             view.fitCapsuleCorners()
             if case .empty = view.mode { view.apply() }   // [portal] the start page's words follow the look
@@ -213,7 +284,7 @@ final class ChatPlaceholderView: UIView {
     }
 
     /// [Mac AAA 2026-11-16] Talk and Bot Info in the Desktop Look on the Mac: the look's 4 pt corners, not iOS's capsule
-    /// (the only round buttons left in a flat, square-cornered chat).
+    /// (the only round buttons left in a flat, square-cornered chat). Also styles the inline Name Chat editor.
     private func fitCapsuleCorners() {
         let desktop = Theme.isDesktop && DeviceWord.isMac
         for button in [talkButton, infoButton] {
@@ -221,6 +292,117 @@ final class ChatPlaceholderView: UIView {
             config.cornerStyle = desktop ? .fixed : .capsule
             config.background.cornerRadius = desktop ? DesktopRows.radius : 0
             button.configuration = config
+        }
+        let editorDesktop = Theme.isDesktop
+        nameEditor.backgroundColor = editorDesktop ? ChatPalette.editor : ChatPalette.elevated
+        nameEditor.layer.cornerRadius = editorDesktop ? DesktopRows.radius + 3 : dp(22)
+        nameEditor.layer.borderWidth = 1.5
+        nameEditor.layer.borderColor = ChatPalette.tint.withAlphaComponent(0.68).resolvedColor(with: traitCollection).cgColor
+
+        var cancel = UIButton.Configuration.plain()
+        cancel.image = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold))
+        cancel.baseForegroundColor = ChatPalette.label2
+        cancel.cornerStyle = editorDesktop ? .fixed : .capsule
+        cancel.background.cornerRadius = editorDesktop ? DesktopRows.radius + 1 : 0
+        cancel.contentInsets = .zero
+        nameCancelButton.configuration = cancel
+
+        updateNameSaveState()
+    }
+
+    private func updateNameSaveState() {
+        let trimmed = (nameField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let savable = !ChatMenus.isUnnamed(trimmed)
+        nameSaveButton.isEnabled = savable
+        let editorDesktop = Theme.isDesktop
+        var save = UIButton.Configuration.filled()
+        save.image = UIImage(systemName: "checkmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .bold))
+        save.baseBackgroundColor = savable ? ChatPalette.tint : ChatPalette.fill3
+        save.baseForegroundColor = savable ? ChatPalette.onTint : ChatPalette.label3
+        save.cornerStyle = editorDesktop ? .fixed : .capsule
+        save.background.cornerRadius = editorDesktop ? DesktopRows.radius + 1 : 0
+        save.contentInsets = .zero
+        nameSaveButton.configuration = save
+    }
+
+    /// Expands the intro's Name Chat button into the inline text field and focuses it.
+    func beginNamingChat() {
+        guard case .empty(_, _, _, let intro) = mode, intro.name, nameEditor.isHidden else { return }
+        nameField.text = ""
+        updateNameSaveState()
+        let animate = window != nil && !HQMotion.reduced
+        let show = {
+            self.nameButton.isHidden = true
+            self.nameEditor.isHidden = false
+            self.setNeedsLayout()
+            self.layoutIfNeeded()
+        }
+        if animate {
+            nameEditor.alpha = 0
+            nameEditor.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
+            show()
+            UIView.animate(withDuration: 0.18, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {   // motion-ok: `animate` is false under Reduce Motion
+                self.nameEditor.alpha = 1
+                self.nameEditor.transform = .identity
+            }
+        } else {
+            nameEditor.alpha = 1
+            nameEditor.transform = .identity
+            show()
+        }
+        nameField.becomeFirstResponder()
+    }
+
+    /// Collapses the inline Name Chat editor back to the plain Name Chat button without saving.
+    func cancelNamingChat() {
+        guard !nameEditor.isHidden else { return }
+        endNaming(restoreButton: introAllowsNaming)
+    }
+
+    private var introAllowsNaming: Bool {
+        if case .empty(_, _, _, let intro) = mode { return intro.name }
+        return false
+    }
+
+    private func commitNamingChat() {
+        let typed = nameField.text ?? ""
+        let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !ChatMenus.isUnnamed(trimmed), !isCommittingName else { return }
+        isCommittingName = true
+        endNaming(restoreButton: false)
+        onCommitName?(typed)
+        isCommittingName = false
+    }
+
+    private func endNaming(restoreButton: Bool) {
+        if nameField.isFirstResponder { nameField.resignFirstResponder() }
+        nameField.text = ""
+        nameEditor.alpha = 1
+        nameEditor.transform = .identity
+        nameEditor.isHidden = true
+        nameButton.isHidden = !restoreButton
+        updateNameSaveState()
+        setNeedsLayout()
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        guard isNamingChat else { return nil }
+        let esc = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(handleInlineEscape))
+        esc.wantsPriorityOverSystemBehavior = true
+        return [esc]
+    }
+
+    @objc private func handleInlineEscape() { cancelNamingChat() }
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        if nameSaveButton.isEnabled { commitNamingChat() }
+        return false
+    }
+
+    func textFieldDidEndEditing(_ textField: UITextField) {
+        guard !isCommittingName, !nameEditor.isHidden else { return }
+        if (textField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            cancelNamingChat()
         }
     }
     /// [settings] Whether the skeleton's light is running (tests).
@@ -255,7 +437,7 @@ final class ChatPlaceholderView: UIView {
             retryButton.isHidden = false
             roleLabel.isHidden = true
             capsules.isHidden = true
-            nameButton.isHidden = true
+            endNaming(restoreButton: false)
             stack.setCustomSpacing(dp(10), after: titleLabel)
             bodyLabel.isHidden = false
             botButton.isHidden = true
@@ -304,9 +486,13 @@ final class ChatPlaceholderView: UIView {
             talkButton.accessibilityLabel = "Talk with \(name)"
             infoButton.isHidden = !intro.info
             capsules.isHidden = !intro.talk && !intro.info
-            nameButton.isHidden = !intro.name
+            if !intro.name {
+                endNaming(restoreButton: false)
+            } else {
+                nameButton.isHidden = isNamingChat
+            }
         default:
-            break
+            endNaming(restoreButton: false)
         }
         setNeedsLayout()
     }
@@ -317,7 +503,7 @@ final class ChatPlaceholderView: UIView {
         head.isHidden = true
         roleLabel.isHidden = true
         capsules.isHidden = true
-        nameButton.isHidden = true
+        endNaming(restoreButton: false)
         portalCompact = portalIsCompact
         let size = portalCompact ? PortalComposer.greetingCompactSize : PortalComposer.greetingSize
         let font = HQFont.displayTitle(size) ?? HQFont.preferred(.title2)
@@ -453,10 +639,10 @@ final class ChatPlaceholderView: UIView {
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        // Only Retry, the intro's two capsules and Name Chat take touches; the rest lets the transcript (and keyboard
-        // dismissal) work underneath.
+        // Only Retry, the intro's two capsules, Name Chat and its inline editor take touches; the rest lets the
+        // transcript (and keyboard dismissal) work underneath.
         let hit = super.hitTest(point, with: event)
         guard let hit else { return nil }
-        return [retryButton, talkButton, infoButton, nameButton, botButton].contains { hit.isDescendant(of: $0) } ? hit : nil
+        return [retryButton, talkButton, infoButton, nameButton, nameEditor, botButton].contains { hit.isDescendant(of: $0) } ? hit : nil
     }
 }

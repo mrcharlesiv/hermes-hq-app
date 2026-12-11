@@ -82,6 +82,8 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
     private var commentItem: UIBarButtonItem?
     private var moreItem: UIBarButtonItem?
     private var modeControl: UISegmentedControl?
+    /// [artifact-ask] Inline bottom Ask bar to question or edit the open page with its bot.
+    private var askBar: ArtifactAskBar?
     /// The ink that reads on the page's own colour (`inkBar`): the Source view takes it too.
     private var pageInk: UIUserInterfaceStyle = .unspecified
     private let status = UILabel()
@@ -423,16 +425,41 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         skeleton.compact = false
         skeleton.over = tile?.backdrop
         view.addSubview(skeleton)
+        let safe = view.safeAreaLayoutGuide
+        if canAsk {
+            let bar = ArtifactAskBar(botName: tile?.botName ?? source?.botName)
+            bar.translatesAutoresizingMaskIntoConstraints = false
+            bar.onSend = { [weak self] question in self?.ask(question) }
+            view.addSubview(bar)
+            askBar = bar
+            let barFill = bar.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -dp(24))
+            barFill.priority = UILayoutPriority(999)
+            #if targetEnvironment(macCatalyst)
+            let barBottom = bar.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -dp(8))
+            #else
+            let barBottom = bar.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -dp(8))
+            #endif
+            NSLayoutConstraint.activate([
+                bar.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+                barFill,
+                bar.widthAnchor.constraint(lessThanOrEqualToConstant: dp(760)),
+                bar.leadingAnchor.constraint(greaterThanOrEqualTo: safe.leadingAnchor, constant: dp(12)),
+                bar.trailingAnchor.constraint(lessThanOrEqualTo: safe.trailingAnchor, constant: -dp(12)),
+                barBottom,
+            ])
+        }
+        let webBottom = askBar.map { webBox.bottomAnchor.constraint(equalTo: $0.topAnchor, constant: -dp(8)) }
+            ?? webBox.bottomAnchor.constraint(equalTo: safe.bottomAnchor)
         NSLayoutConstraint.activate([
             skeleton.topAnchor.constraint(equalTo: webBox.topAnchor),
             skeleton.bottomAnchor.constraint(equalTo: webBox.bottomAnchor),
-            skeleton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            { let c = skeleton.widthAnchor.constraint(equalTo: view.widthAnchor); c.priority = .defaultHigh; return c }(),
+            skeleton.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            { let c = skeleton.widthAnchor.constraint(equalTo: safe.widthAnchor); c.priority = .defaultHigh; return c }(),
             skeleton.widthAnchor.constraint(lessThanOrEqualToConstant: dp(860)),
-            webBox.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            webBox.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
-            webBox.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            webBox.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            webBox.topAnchor.constraint(equalTo: safe.topAnchor),
+            webBottom,
+            webBox.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+            webBox.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
         ])
         webView = web
         // Not loaded yet: the sheet takes the app's own look (Appearance, a skin) only once it is on screen, and a
@@ -483,17 +510,19 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         updatePill.contentView.addSubview(updateButton)
         view.addSubview(updatePill)
 
+        let statusBottom = askBar.map { statusBar.bottomAnchor.constraint(equalTo: $0.topAnchor, constant: -dp(8)) }
+            ?? statusBar.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -dp(12))
         NSLayoutConstraint.activate([
-            statusBar.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            statusBar.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -dp(12)),
-            statusBar.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -dp(32)),
+            statusBar.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            statusBottom,
+            statusBar.widthAnchor.constraint(lessThanOrEqualTo: safe.widthAnchor, constant: -dp(32)),
             status.leadingAnchor.constraint(equalTo: statusBar.contentView.leadingAnchor, constant: dp(14)),
             status.trailingAnchor.constraint(equalTo: statusBar.contentView.trailingAnchor, constant: -dp(14)),
             status.topAnchor.constraint(equalTo: statusBar.contentView.topAnchor, constant: dp(8)),
             status.bottomAnchor.constraint(equalTo: statusBar.contentView.bottomAnchor, constant: -dp(8)),
-            updatePill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            updatePill.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: dp(10)),
-            updatePill.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -dp(32)),
+            updatePill.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            updatePill.topAnchor.constraint(equalTo: safe.topAnchor, constant: dp(10)),
+            updatePill.widthAnchor.constraint(lessThanOrEqualTo: safe.widthAnchor, constant: -dp(32)),
             updateButton.leadingAnchor.constraint(equalTo: updatePill.contentView.leadingAnchor),
             updateButton.trailingAnchor.constraint(equalTo: updatePill.contentView.trailingAnchor),
             updateButton.topAnchor.constraint(equalTo: updatePill.contentView.topAnchor),
@@ -940,9 +969,9 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         view.insertSubview(text, aboveSubview: webBox)
         NSLayoutConstraint.activate([
             text.topAnchor.constraint(equalTo: webBox.topAnchor),
-            text.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            text.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            text.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            text.bottomAnchor.constraint(equalTo: webBox.bottomAnchor),
+            text.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            text.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
         ])
         sourceView = text
         return text
@@ -1019,15 +1048,44 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         }
     }
 
-    // MARK: Comment
+    // MARK: Ask & Comment
 
+    /// The page has a bot to answer questions or edit it (an earlier version of a tile is read-only).
+    private var canAsk: Bool { tile?.version == nil && (source?.comment != nil || tile?.send != nil || source?.send != nil) }
     /// The page has someone to hear a comment: the chat it was opened from, or its tile's bot.
     private var canComment: Bool { tile?.version == nil && (source?.comment != nil || tile?.send != nil) }
     /// [tile-chats] Comment is under ⋯, not on the bar: the tile's chat button took its place.
     private var commentsUnderMore: Bool { tile?.version == nil && tile?.openChat != nil }
 
+    private func ask(_ question: String) {
+        let name = file?.lastPathComponent ?? tile?.fileName ?? "the page"
+        let message = ArtifactAskBar.message(question, file: name, path: source?.path, isPage: true)
+        var sent = true
+        if let send = tile?.send {
+            sent = send(message.text, self) { [weak self] in
+                guard let self, self.waitingForReply else { return }
+                self.waitingForReply = false
+                self.readAgain(note: "Updated")
+            }
+        } else if let comment = source?.comment {
+            comment(message.text, message.display)
+        } else if let send = source?.send {
+            send(message.text)
+        } else {
+            sent = false
+        }
+        guard sent else {
+            show("Couldn’t send your message", for: 3)
+            return
+        }
+        AppLog.trace("chatui", "html page ask sent (\(question.count) chars)")
+        waitingForReply = true
+        show("Sent to \(tile?.botName ?? source?.botName ?? "the bot") · the page updates when it answers")
+    }
+
     private func setCommenting(_ on: Bool) {
         guard on != commenting, !on || (painted && !showsSource) else { return }
+        if on { askBar?.dismissKeyboard() }
         commenting = on
         Haptics.play(.selection)
         commentItem?.isSelected = on
@@ -1191,7 +1249,8 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
         // The page itself (and its own #anchors) loads here; any other address opens outside it.
-        if url.isFileURL, let target = file, url.standardizedFileURL.path == target.standardizedFileURL.path {
+        if url.isFileURL, let target = file,
+           url.resolvingSymlinksInPath().standardizedFileURL.path == target.resolvingSymlinksInPath().standardizedFileURL.path {
             decisionHandler(.allow)
             return
         }

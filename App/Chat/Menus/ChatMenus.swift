@@ -996,41 +996,31 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         guard let actions = session as? ChatSessionActions else { return }
         let current = session.title
         let unnamed = Self.isUnnamed(current)
-        let alert = UIAlertController(title: unnamed ? "Name Chat" : "Rename Chat", message: nil, preferredStyle: .alert)
-        var field: UITextField?
-        alert.addTextField { text in
-            text.text = prefill ?? (unnamed ? "" : current)
-            text.placeholder = unnamed ? "Chat Name" : "Untitled Chat"
-            text.autocapitalizationType = .sentences
-            text.autocorrectionType = .yes
-            text.clearButtonMode = .whileEditing
-            text.accessibilityIdentifier = "rename.field"
-            field = text
-        }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        let save = UIAlertAction(title: "Save", style: .default) { [weak self] _ in
-            let typed = field?.text ?? ""
+        let initial = prefill ?? (unnamed ? "" : current)
+        TextPrompt.present(
+            title: unnamed ? "Name Chat" : "Rename Chat",
+            text: initial,
+            placeholder: unnamed ? "Chat Name" : "Untitled Chat",
+            action: "Save",
+            allowBlank: !unnamed,
+            requireChange: false,
+            identifier: "rename.field",
+            selectText: !unnamed && prefill == nil,
+            autocapitalization: .sentences,
+            autocorrection: .yes,
+            isValid: { trimmed in trimmed != current && !(unnamed && Self.isUnnamed(trimmed)) },
+            from: MenusSheet.top(screen)
+        ) { [weak self] typed in
             self?.rename(actions, to: typed)
         }
-        func savable(_ typed: String) -> Bool {
-            let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed != current && !(unnamed && Self.isUnnamed(trimmed))
-        }
-        save.isEnabled = savable(prefill ?? (unnamed ? "" : current))
-        alert.addAction(save)
-        #if targetEnvironment(macCatalyst)
-        alert.preferredAction = save.isEnabled ? save : nil
-        #else
-        alert.preferredAction = save
-        #endif
-        field?.addAction(UIAction { [weak alert] _ in
-            let ok = savable(field?.text ?? "")
-            save.isEnabled = ok
-            #if targetEnvironment(macCatalyst)
-            alert?.preferredAction = ok ? save : nil
-            #endif
-        }, for: .editingChanged)
-        MenusSheet.top(screen)?.present(alert, animated: true)
+    }
+
+    /// Commits a name typed inline in the empty chat's intro (`ChatPlaceholderView`).
+    func renameChat(to typed: String) {
+        guard let actions = session as? ChatSessionActions else { return }
+        let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed != session.title, !Self.isUnnamed(trimmed) else { return }
+        rename(actions, to: typed)
     }
 
     private func rename(_ actions: ChatSessionActions, to typed: String) {

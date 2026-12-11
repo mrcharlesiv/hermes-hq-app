@@ -485,6 +485,7 @@ final class MacSettingsModalController: UIViewController {
         cardView.layer.cornerRadius = 16
         cardView.layer.cornerCurve = .continuous
         cardView.accessibilityIdentifier = "mac-settings.card"
+        MacTitleBarClick.markInteractive(cardView)
         cardShadow.addSubview(cardView)
 
         addChild(sidebarNav)

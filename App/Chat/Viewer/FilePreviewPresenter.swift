@@ -28,6 +28,42 @@ import AVFoundation
         return row
     }
 
+    /// Opens a video in the native player (`AVPlayerViewController` / `MacFileWindow`), downloading first if needed.
+    func openVideo(url localURL: URL?, path: String?, name: String, context: MediaContext?, startTime: CMTime?, from vc: UIViewController) {
+        if let localURL, FileManager.default.fileExists(atPath: localURL.path) {
+            Task { [weak self, weak vc] in
+                let playable = await Self.canPreview(localURL)
+                guard let self, let vc else { return }
+                if playable && VideoPlayerController.handles(localURL) {
+                    VideoPlayerController.present(localURL, startTime: startTime, from: vc)
+                } else {
+                    self.present(localURL, from: vc, anchor: nil)
+                }
+            }
+            return
+        }
+        guard let path, let context else { return }
+        let safeName = MediaStore.fileName(name, path: path)
+        let store = MediaLoader.shared.store(for: context.accountId)
+        if let cached = store.cachedFile(MediaStore.gatewayKey(accountId: context.accountId, profile: context.profile, path: path), name: safeName) {
+            openVideo(url: cached, path: path, name: safeName, context: context, startTime: startTime, from: vc)
+            return
+        }
+        let key = Self.progressKey(path)
+        Task { [weak self, weak vc] in
+            do {
+                let downloaded = try await MediaLoader.shared.file(path: path, name: safeName, context: context, progressKey: key)
+                guard let self, let vc else { return }
+                self.openVideo(url: downloaded, path: path, name: safeName, context: context, startTime: startTime, from: vc)
+            } catch is CancellationError {
+            } catch {
+                guard let vc else { return }
+                let message = (error as? MediaLoadError)?.fileMessage ?? MediaLoadError.unreachable.fileMessage
+                Self.alert(message, on: vc)
+            }
+        }
+    }
+
     /// Opens a gateway file (a tap on a file row, "Tap to open" on a too-large photo).
     func open(path: String, name: String, context: MediaContext, from vc: UIViewController, row: FileRowView?,
               tile: HTMLPageSheet.Tile? = nil) {

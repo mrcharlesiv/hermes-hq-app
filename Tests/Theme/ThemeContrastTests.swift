@@ -205,5 +205,34 @@ import UIKit
             }
         }
     }
+
+    @Test func macGlassShellClearsWindowAppearanceInSystemMode() {
+        #expect(MacGlassShell.nsAppearanceName(for: .unspecified) == nil)
+        #expect(MacGlassShell.nsAppearanceName(for: .light) == "NSAppearanceNameAqua")
+        #expect(MacGlassShell.nsAppearanceName(for: .dark) == "NSAppearanceNameDarkAqua")
+    }
+
+    @MainActor @Test func macNavigationBarPinFollowsAppearanceChanges() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 600))
+        let root = UIViewController()
+        let nav = UINavigationController(rootViewController: root)
+        window.rootViewController = nav
+        window.overrideUserInterfaceStyle = .dark
+        window.makeKeyAndVisible()
+        window.updateTraitsIfNeeded()
+        nav.view.layoutIfNeeded()
+        nav.navigationBar.hqPinOwnStyle()
+        #expect(nav.navigationBar.overrideUserInterfaceStyle == .dark)
+
+        window.overrideUserInterfaceStyle = .light
+        window.updateTraitsIfNeeded()
+        UINavigationBar.hqSyncPinnedStyles(in: window)
+        #expect(nav.navigationBar.overrideUserInterfaceStyle == .light)
+
+        window.overrideUserInterfaceStyle = .dark
+        window.updateTraitsIfNeeded()
+        UINavigationBar.hqSyncPinnedStyles(in: window)
+        #expect(nav.navigationBar.overrideUserInterfaceStyle == .dark)
+    }
     #endif
 }

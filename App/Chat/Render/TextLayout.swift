@@ -1401,6 +1401,17 @@ nonisolated enum TextLayout {
                 placed.append(p)
                 contentWidth = max(contentWidth, w)
                 y += h + 4
+            case .videoCard:
+                let w = VideoCardView.width(maxText: maxText)
+                let h = VideoCardView.height(maxText: maxText, style: style)
+                y += 6
+                var p = PlacedBlock(block: block, frame: CGRect(x: 0, y: y, width: w, height: h), textFrame: .zero,
+                                    contentWidth: w, contentHeight: h, layoutWidth: nil, pieces: [], codeOpen: nil)
+                p.pageContext = b.mediaContext
+                p.pageBuilding = b.streaming
+                placed.append(p)
+                contentWidth = max(contentWidth, w)
+                y += h + 4
             case .spacer(let h):
                 placed.append(PlacedBlock(block: block, frame: CGRect(x: 0, y: y, width: 0, height: h), textFrame: .zero,
                                           contentWidth: 0, contentHeight: 0, layoutWidth: nil, pieces: [], codeOpen: nil))
@@ -1780,7 +1791,7 @@ nonisolated enum TextLayout {
                                            attributes: [.font: style.body, .foregroundColor: ChatPalette.label])
             case .mermaid(let d):
                 piece = NSAttributedString(string: d.source, attributes: [.font: style.code, .foregroundColor: ChatPalette.codeText])
-            case .spacer, .media, .linkChip, .pageCard, .phoneProposal: piece = nil
+            case .spacer, .media, .linkChip, .pageCard, .videoCard, .phoneProposal: piece = nil
             }
             guard let piece, piece.length > 0 else { continue }
             if out.length > 0 { out.append(gap) }

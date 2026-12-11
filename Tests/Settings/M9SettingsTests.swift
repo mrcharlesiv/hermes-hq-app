@@ -412,6 +412,14 @@ private func swiftSources(_ folders: [String]) -> [(file: String, lines: [String
         #expect(find("react to yours").contains("app:message-reactions"))
     }
 
+    @Test func quickThinkingSwipeSearchRevealsTheChatRow() throws {
+        let entry = try #require(SettingsSearch.results("swipe up", in: SettingsSearch.appRows)
+            .first { $0.id == "app:quick-thinking-swipe" })
+        #expect(entry.target == .root(ChatSettingsRows.quickThinkingSwipe))
+        #expect(ChatSettingsRows.contains(ChatSettingsRows.quickThinkingSwipe))
+        #expect(SettingsSearch.isAvailableOnOpenClaw(entry))
+    }
+
     // MARK: §13 hidden on phone (web-shell-only)
 
     /// The desktop renderer's controls the web shell had to hide on iPhone have no native counterpart: they must not

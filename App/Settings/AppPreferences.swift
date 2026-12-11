@@ -96,6 +96,16 @@ enum FileBrowserPref {
     }
 }
 
+/// Settings › Chat › Quick Swipe to Thinking.
+enum QuickThinkingSwipePref {
+    static let key = "hqn.quickThinkingSwipe"
+    static let defaultValue = true
+
+    static var isOn: Bool {
+        UserDefaults.standard.object(forKey: key) as? Bool ?? defaultValue
+    }
+}
+
 /// Tester 2026-11-10: with a bot's pill picked, Sessions' New Chat started in no project at once; a chat in a
 /// project (or a new project) sat behind the Filter menu. Compose now always opens the one New Chat sheet (the bot,
 /// then the project). Off: with a pill picked, a chat in no project straight away, as before.

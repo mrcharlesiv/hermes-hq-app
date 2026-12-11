@@ -762,24 +762,14 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             quickThinking.updateExternalPan(pan)
             return
         }
-        guard !DeviceWord.isMac, !modelPanelOpen, let screen,
-              screen.presentedViewController == nil, screen.drawer?.isOpen != true else { return }
-        let lift = -pan.translation(in: screen.composer).y
-        let upSpeed = -pan.velocity(in: screen.composer).y
-        switch pan.state {
-        case .began, .changed:
-            guard lift >= dp(14) || (lift >= dp(6) && upSpeed >= 320) else { return }
-            presentQuickThinking(pinned: false, initialPanPoint: pan.location(in: screen.view))
-        case .ended:
-            guard lift >= dp(14) || upSpeed >= 320 else { return }
-            presentQuickThinking(pinned: true)
-        default:
-            break
-        }
+        guard pan.state == .began, let screen else { return }
+        presentQuickThinking(pinned: false)
+        guard let quickThinking else { return }
+        quickThinking.updateExternalPan(pan, origin: screen.composer.thinkingPullOrigin(in: quickThinking))
     }
 
     /// Presents the compact floating thinking slider above the composer without dismissing the keyboard.
-    func presentQuickThinking(pinned: Bool, initialPanPoint: CGPoint? = nil) {
+    func presentQuickThinking(pinned: Bool) {
         guard !DeviceWord.isMac, !modelPanelOpen, let screen, let switcher,
               screen.presentedViewController == nil, screen.drawer?.isOpen != true,
               let state = modelPanelState() else { return }
@@ -814,7 +804,6 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             state: state,
             modelId: modelId,
             pinned: pinned,
-            initialPanPoint: initialPanPoint,
             floor: floor,
             actions: actions
         )

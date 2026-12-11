@@ -20,8 +20,13 @@ final class QuickThinkingOverlay: UIView {
         var closed: () -> Void
     }
 
-    static let horizontalDeadzone: CGFloat = 10
+    static let horizontalDeadzone: CGFloat = dp(6)
     static let holdThreshold: CFTimeInterval = 0.35
+    private static let driveDelay: CFTimeInterval = 0.09
+    private static let confirmationDuration: TimeInterval = 0.14
+    private static let minimumPull: CGFloat = dp(14)
+    private static let detachPull: CGFloat = dp(36)
+    private static let flickSpeed: CGFloat = dp(320)
     static let radius: CGFloat = MacIdiom.pt(28)
     private static let padX: CGFloat = MacIdiom.pt(16)
     private static let padTop: CGFloat = MacIdiom.pt(12)
@@ -33,15 +38,26 @@ final class QuickThinkingOverlay: UIView {
 
     static func classifyRelease(
         cancelled: Bool,
+        pulledBack: Bool = false,
         didScrubHorizontally: Bool,
         stopChanged: Bool,
         holdDuration: CFTimeInterval
     ) -> QuickThinkingRelease {
-        if cancelled { return .cancelAndClose }
+        if cancelled || pulledBack { return .cancelAndClose }
         if didScrubHorizontally || stopChanged || holdDuration >= holdThreshold {
             return .commitAndClose
         }
         return .pinOpen
+    }
+
+    /// Keep the first few points of travel when switching from a vertical pull to a scrub.
+    static func scrubOffset(_ translation: CGFloat) -> CGFloat {
+        let t = min(1, abs(translation) / (2 * horizontalDeadzone))
+        return translation * t * t * (3 - 2 * t)
+    }
+
+    static func dismissTarget(from y: CGFloat) -> CGFloat {
+        max(y + dp(28), dp(36))
     }
 
     private let actions: Actions
@@ -51,7 +67,9 @@ final class QuickThinkingOverlay: UIView {
 
     private let dim = UIView()
     private var backdrop: ThinkingBackdrop?
-    private let card = BackedGlassCard(effect: UIGlassEffect(style: .regular))
+    // Separate the opening spring from the motion that follows the finger.
+    private let cardMotion = UIView()
+    private let card = BackedGlassCard(effect: nil)
     private let starsView = ThinkingCard()
     private let headerLogo = UIImageView()
     private let headerName = UILabel()
@@ -59,11 +77,20 @@ final class QuickThinkingOverlay: UIView {
     let thinking = ThinkingBar()
 
     private var closing = false
+    private var confirming = false
     private(set) var isPinned = false
     private var openedAt: CFTimeInterval = 0
-    private var engagedX: CGFloat = 0
-    private var lastPanX: CGFloat = 0
+    private var panOrigin: CGPoint?
+    private var lift: CGFloat = 0
+    private var reachedPullThreshold = false
+    private var detachedLift: CGFloat?
+    private var scrubOriginX: CGFloat = 0
+    private var lastScrubOffset: CGFloat = 0
     private var didScrubHorizontally = false
+    private var scrubActive = false
+    private var driveTask: Task<Void, Never>?
+    private var driveDeadline: CFTimeInterval = 0
+    private var pinnedPanStart: CGFloat = 0
     private var initialStop = 0
     private var heldSwipes: [(recognizer: UIGestureRecognizer, wasEnabled: Bool)] = []
     private var keyboardObserver: NSObjectProtocol?
@@ -76,7 +103,6 @@ final class QuickThinkingOverlay: UIView {
         state: ModelPanelState,
         modelId: String,
         pinned: Bool,
-        initialPanPoint: CGPoint? = nil,
         floor: @escaping () -> CGFloat,
         actions: Actions
     ) -> QuickThinkingOverlay {
@@ -90,7 +116,7 @@ final class QuickThinkingOverlay: UIView {
         }
         overlay.holdSwipeBack(true)
         overlay.layoutIfNeeded()
-        overlay.open(pinned: pinned, initialPanPoint: initialPanPoint)
+        overlay.open(pinned: pinned)
         return overlay
     }
 
@@ -116,7 +142,8 @@ final class QuickThinkingOverlay: UIView {
 
         card.clipsToBounds = true
         card.accessibilityIdentifier = "quick.thinking"
-        addSubview(card)
+        addSubview(cardMotion)
+        cardMotion.addSubview(card)
 
         starsView.isHidden = Theme.isDesktop || thinking.drive == .calm
         card.contentView.addSubview(starsView)
@@ -147,6 +174,7 @@ final class QuickThinkingOverlay: UIView {
         thinking.addTarget(self, action: #selector(levelMoved), for: .valueChanged)
         thinking.addTarget(self, action: #selector(effortChosen), for: .primaryActionTriggered)
         thinking.onDrive = { [weak self] frame, beat in self?.driveMoved(frame, beat) }
+        thinking.onTrackOverscroll = { [weak self] overscroll in self?.pinnedOverscroll(overscroll) }
         card.contentView.addSubview(thinking)
 
         let cardPan = UIPanGestureRecognizer(target: self, action: #selector(cardPanned(_:)))
@@ -184,7 +212,10 @@ final class QuickThinkingOverlay: UIView {
 
     override func willMove(toSuperview newSuperview: UIView?) {
         super.willMove(toSuperview: newSuperview)
-        if newSuperview == nil { holdSwipeBack(false) }
+        if newSuperview == nil {
+            driveTask?.cancel()
+            holdSwipeBack(false)
+        }
     }
 
     // MARK: State & Look
@@ -217,7 +248,11 @@ final class QuickThinkingOverlay: UIView {
             card.layer.cornerCurve = .continuous
             starsView.isHidden = true
         } else {
-            if card.effect == nil { card.effect = UIGlassEffect(style: .regular) }
+            if card.effect == nil {
+                let glass = UIGlassEffect(style: .regular)
+                glass.isInteractive = true
+                card.effect = glass
+            }
             card.backgroundColor = nil
             card.layer.borderWidth = 0
             card.cornerConfiguration = .capsule(maximumRadius: Self.radius)
@@ -246,10 +281,11 @@ final class QuickThinkingOverlay: UIView {
         dim.frame = bounds
         backdrop?.frame = bounds
         let target = restingCardFrame()
-        let savedTransform = card.transform
-        card.transform = .identity
-        card.frame = target
-        card.transform = savedTransform
+        cardMotion.bounds.size = target.size
+        cardMotion.center = CGPoint(x: target.midX, y: target.midY)
+        card.bounds.size = target.size
+        card.center = CGPoint(x: target.width / 2, y: target.height / 2)
+        if !isPinned, detachedLift == nil, !closing { updateReveal() }
         layoutCardContents()
     }
 
@@ -277,53 +313,67 @@ final class QuickThinkingOverlay: UIView {
 
     // MARK: Open / Close
 
-    private func open(pinned: Bool, initialPanPoint: CGPoint?) {
-        openedAt = CACurrentMediaTime()
-        didScrubHorizontally = false
-        initialStop = thinking.stop
-        if let point = initialPanPoint {
-            engagedX = point.x
-            lastPanX = point.x
-        }
-        Haptics.play(.selection)
+    private func open(pinned: Bool) {
+        updateReveal()
         if pinned {
-            pinOpen(announce: true)
+            pinOpen(upSpeed: 0)
             thinking.fillUp(after: 0.14)
         } else {
-            accessibilityViewIsModal = false
-            thinking.beginExternalScrub()
-        }
-        if HQMotion.reduced {
-            card.alpha = 0
-            HQMotion.animate(HQMotion.quick) { [self] in
-                card.alpha = 1
-                dim.alpha = 1
-            }
-        } else {
-            card.alpha = 0
-            card.transform = CGAffineTransform(translationX: 0, y: dp(28)).scaledBy(x: 0.94, y: 0.94)
-            HQMotion.spring(duration: 0.36, damping: 0.84) { [self] in
-                card.alpha = 1
-                card.transform = .identity
-                dim.alpha = 1
-            }
+            card.isUserInteractionEnabled = false
         }
     }
 
-    private func pinOpen(announce: Bool = false) {
+    private func updateReveal() {
+        let progress = min(1, max(0, lift / dp(48)))
+        card.alpha = min(1, progress * 1.25)
+        dim.alpha = min(1, max(0, lift / Self.detachPull))
+        guard !HQMotion.reduced else { return }
+        let remaining = 1 - progress
+        card.transform = bloomTransform(amount: remaining, translation: dp(24) * remaining)
+    }
+
+    private func bloomTransform(amount: CGFloat, translation: CGFloat) -> CGAffineTransform {
+        let scaleY = 1 - 0.28 * amount
+        let bottomAnchor = (1 - scaleY) * card.bounds.height / 2
+        return CGAffineTransform(translationX: 0, y: translation + bottomAnchor)
+            .scaledBy(x: 1 - 0.14 * amount, y: scaleY)
+    }
+
+    private func springOpen(upSpeed: CGFloat) {
+        let remainingTravel = max(dp(16), card.transform.ty)
+        HQMotion.spring(duration: 0.39, damping: 0.70, velocity: min(4, max(0, upSpeed) / remainingTravel)) { [self] in
+            card.alpha = 1
+            card.transform = .identity
+        }
+    }
+
+    private func pinOpen(upSpeed: CGFloat) {
+        if detachedLift == nil {
+            Haptics.play(.selection)
+            springOpen(upSpeed: upSpeed)
+        }
         isPinned = true
+        card.isUserInteractionEnabled = true
         accessibilityViewIsModal = true
+        HQMotion.spring(duration: 0.36, damping: 0.72) { [self] in
+            cardMotion.transform = .identity
+            dim.alpha = 1
+        }
         if !moreButton.isHidden {
             HQMotion.animate(HQMotion.quick) { self.moreButton.alpha = 1 }
         }
-        if announce {
-            UIAccessibility.post(notification: .screenChanged, argument: thinking)
-        }
+        UIAccessibility.post(notification: .screenChanged, argument: thinking)
     }
 
     func close(then: (() -> Void)? = nil) {
+        close(downwardVelocity: nil, then: then)
+    }
+
+    private func close(downwardVelocity: CGFloat?, then: (() -> Void)? = nil) {
         guard !closing else { return }
         closing = true
+        driveTask?.cancel()
+        card.isUserInteractionEnabled = false
         thinking.endExternalScrub(commit: false)
         holdSwipeBack(false)
         let finish = { [self] in
@@ -338,9 +388,17 @@ final class QuickThinkingOverlay: UIView {
                 backdrop?.alpha = 0
             }, completion: { _ in finish() })
         } else {
-            HQMotion.spring(duration: 0.28, damping: 0.92, changes: { [self] in
+            let y = downwardVelocity == nil
+                ? cardMotion.layer.presentation()?.affineTransform().ty ?? cardMotion.transform.ty
+                : cardMotion.transform.ty
+            let target = downwardVelocity != nil ? Self.dismissTarget(from: y) : max(y + dp(12), dp(24))
+            let springVelocity = min(12, max(0, downwardVelocity ?? 0) / (target - y))
+            HQMotion.spring(duration: 0.30, damping: 0.92, velocity: springVelocity, changes: { [self] in
                 card.alpha = 0
-                card.transform = CGAffineTransform(translationX: 0, y: dp(22)).scaledBy(x: 0.95, y: 0.95)
+                cardMotion.transform = CGAffineTransform(translationX: 0, y: target)
+                if downwardVelocity == nil {
+                    card.transform = bloomTransform(amount: 1, translation: 0)
+                }
                 dim.alpha = 0
                 backdrop?.alpha = 0
             }, completion: { _ in finish() })
@@ -349,40 +407,160 @@ final class QuickThinkingOverlay: UIView {
 
     // MARK: External Pan Forwarding
 
-    /// Feeds subsequent events from `ComposerView`'s upward pan gesture while the user keeps holding.
-    func updateExternalPan(_ pan: UIPanGestureRecognizer) {
-        guard !closing, !isPinned else { return }
+    /// Feeds the composer pan from recognition through release, in a coordinate space that stays still.
+    func updateExternalPan(_ pan: UIPanGestureRecognizer, origin: CGPoint? = nil) {
+        guard !closing, !confirming, !isPinned else { return }
         let point = pan.location(in: self)
+        let velocity = pan.velocity(in: self)
+        let upSpeed = -velocity.y
         switch pan.state {
+        case .began:
+            let travel = pan.translation(in: self)
+            let start = origin ?? CGPoint(x: point.x - travel.x, y: point.y - travel.y)
+            panOrigin = start
+            scrubOriginX = start.x
+            openedAt = CACurrentMediaTime()
+            followPull(to: point, velocity: velocity, holding: true)
         case .changed:
-            let dx = point.x - lastPanX
-            lastPanX = point.x
-            if !didScrubHorizontally, abs(point.x - engagedX) >= Self.horizontalDeadzone {
-                didScrubHorizontally = true
-            }
-            if didScrubHorizontally {
-                thinking.scrubExternal(byDeltaX: dx)
-            }
+            followPull(to: point, velocity: velocity, holding: true)
         case .ended, .cancelled, .failed:
+            driveTask?.cancel()
+            let cancelled = pan.state != .ended
+            if !cancelled { followPull(to: point, velocity: velocity, holding: false) }
+            let pulledBack = reachedPullThreshold && lift <= 0
+            let shortPull = !reachedPullThreshold && !(lift > 0 && upSpeed >= Self.flickSpeed)
             let decision = Self.classifyRelease(
-                cancelled: pan.state != .ended,
+                cancelled: cancelled || shortPull,
+                pulledBack: pulledBack,
                 didScrubHorizontally: didScrubHorizontally,
                 stopChanged: thinking.stop != initialStop,
                 holdDuration: CACurrentMediaTime() - openedAt
             )
             switch decision {
             case .commitAndClose:
+                let changed = thinking.stop != initialStop
                 thinking.endExternalScrub(commit: true)
-                close()
+                if changed { confirmAndClose() } else { close() }
             case .pinOpen:
                 thinking.endExternalScrub(commit: false)
-                pinOpen(announce: true)
+                pinOpen(upSpeed: upSpeed)
             case .cancelAndClose:
-                thinking.endExternalScrub(commit: false)
+                if pulledBack && !cancelled { Haptics.play(.light) }
                 close()
             }
         default:
             break
+        }
+    }
+
+    private func followPull(to point: CGPoint, velocity: CGPoint, holding: Bool) {
+        guard let panOrigin else { return }
+        lift = panOrigin.y - point.y
+        let upSpeed = -velocity.y
+        // Ignore sideways drift during the upward stroke. Accumulate travel once the thumb turns across the bar.
+        if !didScrubHorizontally, lift < Self.minimumPull || upSpeed > max(dp(60), abs(velocity.x)) {
+            scrubOriginX = point.x
+        }
+        if lift >= Self.minimumPull { reachedPullThreshold = true }
+        let dx = point.x - scrubOriginX
+        if detachedLift == nil { updateReveal() }
+        if lift >= Self.detachPull { detach(upSpeed: upSpeed) }
+
+        var overscroll: CGFloat = 0
+        if lift >= Self.minimumPull, thinking.isEnabled, thinking.stops.count > 1 {
+            if abs(dx) >= Self.horizontalDeadzone { didScrubHorizontally = true }
+            if didScrubHorizontally {
+                detach(upSpeed: upSpeed)
+                beginScrub()
+            } else if holding, !scrubActive {
+                armDrive(upSpeed: upSpeed)
+            }
+        }
+        if scrubActive, didScrubHorizontally, lift > 0 {
+            let offset = Self.scrubOffset(dx)
+            overscroll = thinking.scrubExternal(byDeltaX: offset - lastScrubOffset)
+            lastScrubOffset = offset
+        }
+        updateHeldMotion(overscroll: overscroll)
+    }
+
+    private func detach(upSpeed: CGFloat) {
+        guard detachedLift == nil else { return }
+        detachedLift = min(lift, Self.detachPull)
+        Haptics.play(.selection)
+        springOpen(upSpeed: upSpeed)
+    }
+
+    private func armDrive(upSpeed: CGFloat) {
+        let now = CACurrentMediaTime()
+        if driveTask == nil || upSpeed >= dp(240) { driveDeadline = now + Self.driveDelay }
+        guard driveTask == nil else { return }
+        driveTask = Task { [weak self] in
+            while let deadline = self?.driveDeadline {
+                let remaining = deadline - CACurrentMediaTime()
+                guard remaining > 0 else { break }
+                try? await Task.sleep(for: .seconds(remaining))
+                guard !Task.isCancelled else { return }
+            }
+            guard let self, lift >= Self.minimumPull else {
+                self?.driveTask = nil
+                return
+            }
+            detach(upSpeed: 0)
+            beginScrub()
+            updateHeldMotion(overscroll: 0)
+        }
+    }
+
+    private func beginScrub() {
+        guard !scrubActive else { return }
+        driveTask?.cancel()
+        driveTask = nil
+        scrubActive = true
+        thinking.beginExternalScrub()
+    }
+
+    private func updateHeldMotion(overscroll: CGFloat) {
+        guard let detachedLift else { return }
+        let rise = lift - detachedLift
+        let tuck = min(1, max(0, -rise / detachedLift))
+        dim.alpha = min(1, max(0, lift / Self.detachPull))
+        guard !HQMotion.reduced else { return }
+        let y = dp(30) * tuck - min(dp(24), dp(10) * log1p(max(0, rise) / dp(22)))
+        cardMotion.transform = stretch(overscroll, y: y, scaleY: 1 - 0.12 * tuck)
+    }
+
+    private func stretch(_ overscroll: CGFloat, y: CGFloat = 0, scaleY: CGFloat = 1) -> CGAffineTransform {
+        let elasticity = overscroll / (0.24 + abs(overscroll))
+        let bend = 0.08 * abs(elasticity)
+        return CGAffineTransform(translationX: dp(9) * elasticity, y: y)
+            .scaledBy(x: 1 + bend, y: scaleY * (1 - bend * 0.35))
+    }
+
+    private func pinnedOverscroll(_ overscroll: CGFloat?) {
+        guard isPinned, !closing, !HQMotion.reduced else { return }
+        if let overscroll {
+            cardMotion.transform = stretch(overscroll)
+        } else {
+            HQMotion.spring(duration: 0.34, damping: 0.69) { self.cardMotion.transform = .identity }
+        }
+    }
+
+    private func confirmAndClose() {
+        confirming = true
+        let duration = Self.confirmationDuration
+        if !HQMotion.reduced {
+            HQMotion.spring(duration: duration, damping: 0.69) { self.cardMotion.transform = .identity }
+            HQMotion.animate(0.05, changes: { [self] in
+                card.transform = CGAffineTransform(scaleX: 1.03, y: 1.03)
+            }, completion: { [self] _ in
+                guard !closing else { return }
+                HQMotion.spring(duration: duration - 0.05, damping: 0.76) { self.card.transform = .identity }
+            })
+        }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(duration))
+            self?.close()
         }
     }
 
@@ -402,12 +580,23 @@ final class QuickThinkingOverlay: UIView {
     }
 
     private func driveMoved(_ frame: ThinkingFrame, _ beat: ThinkingBeat?) {
-        guard let backdrop, !closing, backdrop.window != nil else { return }
+        guard let backdrop, backdrop.window != nil else { return }
         if let beat { return backdrop.beat(beat, frame) }
+        let knob: CGPoint
+        let cardRect: CGRect
+        if let liveBar = thinking.layer.presentation(),
+           let liveCard = card.layer.presentation(),
+           let liveBackdrop = backdrop.layer.presentation() {
+            knob = liveBar.convert(frame.knob, to: liveBackdrop)
+            cardRect = liveCard.convert(liveCard.bounds, to: liveBackdrop)
+        } else {
+            knob = thinking.convert(frame.knob, to: backdrop)
+            cardRect = card.convert(card.bounds, to: backdrop)
+        }
         backdrop.render(
             frame,
-            knob: thinking.convert(frame.knob, to: backdrop),
-            card: card.convert(card.bounds, to: backdrop),
+            knob: knob,
+            card: cardRect,
             cardRadius: Theme.isDesktop ? HQShape.desktopRadius(.card) : Self.radius
         )
     }
@@ -425,24 +614,38 @@ final class QuickThinkingOverlay: UIView {
 
     @objc private func cardPanned(_ pan: UIPanGestureRecognizer) {
         guard isPinned, !closing else { return }
-        let y = pan.translation(in: self).y
+        let translation = pan.translation(in: self).y
         switch pan.state {
+        case .began:
+            let transform = cardMotion.layer.presentation()?.affineTransform() ?? cardMotion.transform
+            pinnedPanStart = transform.ty
+            cardMotion.layer.removeAllAnimations()
+            dim.layer.removeAllAnimations()
+            updatePinnedDrag(pinnedPanStart + translation)
         case .changed:
-            let shift = y > 0 ? y : -sqrt(-y) * 2
-            card.transform = CGAffineTransform(translationX: 0, y: shift)
-            dim.alpha = max(0.3, 1 - max(0, y) / 280)
-        case .ended, .cancelled:
-            if y > 56 || pan.velocity(in: self).y > 700 {
-                close()
+            updatePinnedDrag(pinnedPanStart + translation)
+        case .ended, .cancelled, .failed:
+            let downSpeed = pan.velocity(in: self).y
+            let y = pinnedPanStart + translation
+            if pan.state == .ended, y > dp(56) || downSpeed > dp(700) {
+                updatePinnedDrag(y)
+                close(downwardVelocity: downSpeed)
             } else {
-                HQMotion.spring(duration: 0.36, damping: 0.84) { [self] in
-                    card.transform = .identity
+                HQMotion.spring(duration: 0.36, damping: 0.72) { [self] in
+                    cardMotion.transform = .identity
                     dim.alpha = 1
                 }
             }
         default:
             break
         }
+    }
+
+    private func updatePinnedDrag(_ y: CGFloat) {
+        dim.alpha = max(0, 1 - max(0, y) / dp(280))
+        guard !HQMotion.reduced else { return }
+        let shift = y >= 0 ? y : -dp(24) * (-y / (dp(22) - y))
+        cardMotion.transform = CGAffineTransform(translationX: 0, y: shift)
     }
 
     override func accessibilityPerformEscape() -> Bool {
@@ -454,9 +657,9 @@ final class QuickThinkingOverlay: UIView {
         guard let pan = gestureRecognizer as? UIPanGestureRecognizer, pan.view === card else {
             return super.gestureRecognizerShouldBegin(gestureRecognizer)
         }
-        guard isPinned, !thinking.keepsTouch else { return false }
-        let v = pan.velocity(in: card)
-        return v.y > 0 && v.y > abs(v.x)
+        guard isPinned, !closing, !thinking.keepsTouch else { return false }
+        let v = pan.velocity(in: self)
+        return abs(v.y) > abs(v.x)
     }
 
     // MARK: Navigation swipe-back guard

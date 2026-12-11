@@ -669,7 +669,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
     /// or primary button (so hold-and-slide-up-to-lock voice memos never conflict). In a scrollable multi-line field,
     /// only once scrolled to the bottom (or when starting outside the text view), mirroring `pullMayBegin`.
     func canBeginThinkingPull(velocity: CGPoint, locationInSelf: CGPoint, locationInTextView: CGPoint) -> Bool {
-        guard onThinkingPull != nil else { return false }
+        guard QuickThinkingSwipePref.isOn, onThinkingPull != nil else { return false }
         guard memoPrimary == .normal, !memoActive, recorderContent == nil, memoChip == nil, !dictating else { return false }
         guard velocity.y < 0, -velocity.y > abs(velocity.x) * 1.35 else { return false }
         if !mic.isHidden, mic.alpha > 0.01, mic.frame.insetBy(dx: -dp(6), dy: -dp(6)).contains(locationInSelf) { return false }
@@ -681,11 +681,16 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
     }
 
     private func thinkingPullMayBegin(_ pan: UIPanGestureRecognizer) -> Bool {
-        canBeginThinkingPull(
+        let start = thinkingPullGate.touchOrigin ?? pan.location(in: self)
+        return canBeginThinkingPull(
             velocity: pan.velocity(in: self),
-            locationInSelf: pan.location(in: self),
-            locationInTextView: pan.location(in: textView)
+            locationInSelf: start,
+            locationInTextView: convert(start, to: textView)
         )
+    }
+
+    func thinkingPullOrigin(in view: UIView) -> CGPoint? {
+        thinkingPullGate.touchOrigin.map { convert($0, to: view) }
     }
 
     @objc private func pulledUpForThinking(_ pan: UIPanGestureRecognizer) {
@@ -769,6 +774,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
 
             let upPull = UIPanGestureRecognizer(target: self, action: #selector(pulledUpForThinking(_:)))
             upPull.cancelsTouchesInView = true
+            upPull.maximumNumberOfTouches = 1
             upPull.delegate = thinkingPullGate
             thinkingPullGate.begins = { [weak self] pan in self?.thinkingPullMayBegin(pan) ?? false }
             addGestureRecognizer(upPull)
@@ -2609,6 +2615,12 @@ final class ComposerPullGate: NSObject, UIGestureRecognizerDelegate {
 /// simultaneous scrolling in the text view or transcript stays off so the finger cleanly scrubs the slider.
 final class ComposerThinkingPullGate: NSObject, UIGestureRecognizerDelegate {
     var begins: ((UIPanGestureRecognizer) -> Bool)?
+    private(set) var touchOrigin: CGPoint?
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        touchOrigin = touch.location(in: gestureRecognizer.view)
+        return true
+    }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         (gestureRecognizer as? UIPanGestureRecognizer).flatMap { begins?($0) } ?? false

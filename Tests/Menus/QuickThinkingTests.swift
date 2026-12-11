@@ -68,6 +68,25 @@ struct QuickThinkingTests {
         #expect(commits == 0, "cancel does not commit")
     }
 
+    @MainActor @Test func externalScrubTracksOverscrollAndReturnsThroughBothEndpoints() {
+        let bar = ThinkingBar(frame: CGRect(x: 0, y: 0, width: 320, height: 80))
+        bar.stops = ["none", "low", "medium", "high", "ultra"]
+        bar.setStop(0, animated: false)
+        bar.layoutIfNeeded()
+
+        bar.beginExternalScrub()
+        #expect(bar.scrubExternal(byDeltaX: -40) < 0)
+        #expect(bar.level == "none")
+        #expect(bar.scrubExternal(byDeltaX: 20) < 0, "easing back still bends the card until the finger reaches Off")
+        #expect(bar.scrubExternal(byDeltaX: 20) == 0)
+        #expect(bar.scrubExternal(byDeltaX: 320) > 0)
+        #expect(bar.level == "ultra")
+        #expect(bar.scrubExternal(byDeltaX: -170) == 0)
+        #expect(bar.level == "high")
+        bar.endExternalScrub(commit: false)
+        #expect(bar.level == "none")
+    }
+
     @Test func releaseClassifierSeparatesHoldSlideFromQuickFlick() {
         #expect(QuickThinkingOverlay.classifyRelease(
             cancelled: true, didScrubHorizontally: true, stopChanged: true, holdDuration: 0.8
@@ -88,9 +107,77 @@ struct QuickThinkingTests {
         #expect(QuickThinkingOverlay.classifyRelease(
             cancelled: false, didScrubHorizontally: false, stopChanged: false, holdDuration: 0.12
         ) == .pinOpen)
+
+        #expect(QuickThinkingOverlay.classifyRelease(
+            cancelled: false, pulledBack: true, didScrubHorizontally: true, stopChanged: true, holdDuration: 0.8
+        ) == .cancelAndClose)
+    }
+
+    @Test func horizontalHandoffKeepsEarlyTravelAndReachesFullSensitivity() {
+        let threshold = QuickThinkingOverlay.horizontalDeadzone
+        let offset = QuickThinkingOverlay.scrubOffset(threshold)
+        #expect(offset > 0 && offset < threshold)
+        #expect(QuickThinkingOverlay.scrubOffset(-threshold) == -offset)
+        #expect(QuickThinkingOverlay.scrubOffset(2 * threshold) == 2 * threshold)
+    }
+
+    @Test func pinnedDismissContinuesDownFromDragPosition() {
+        #expect(QuickThinkingOverlay.dismissTarget(from: 80) > 80)
+        #expect(QuickThinkingOverlay.dismissTarget(from: -12) > 0)
+    }
+
+    @MainActor @Test func returningToTheComposerCancelsAnActiveScrub() {
+        let host = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let composer = UIView(frame: CGRect(x: 0, y: 740, width: 390, height: 64))
+        host.addSubview(composer)
+        let overlay = QuickThinkingOverlay.present(
+            in: host, under: composer, state: Self.makeState(), modelId: "anthropic/opus-5-5",
+            pinned: false, floor: { composer.frame.minY - 12 },
+            actions: .init(setEffort: { _ in }, closed: {})
+        )
+        var commits = 0
+        overlay.thinking.addAction(UIAction { _ in commits += 1 }, for: .primaryActionTriggered)
+        let pan = TestPan()
+        let origin = CGPoint(x: 120, y: 760)
+
+        pan.move(.began, to: CGPoint(x: origin.x, y: origin.y - 12))
+        overlay.updateExternalPan(pan, origin: origin)
+        pan.move(.changed, to: CGPoint(x: origin.x + 150, y: origin.y - 70))
+        overlay.updateExternalPan(pan)
+        #expect(overlay.thinking.level == "ultra")
+        pan.move(.ended, to: CGPoint(x: origin.x + 150, y: origin.y + 4))
+        overlay.updateExternalPan(pan)
+        #expect(overlay.thinking.level == "medium")
+        #expect(!overlay.isPinned)
+        #expect(commits == 0)
+    }
+
+    private final class TestPan: UIPanGestureRecognizer {
+        private var point: CGPoint = .zero
+        private var phase: State = .possible
+
+        override var state: State {
+            get { phase }
+            set { phase = newValue }
+        }
+
+        func move(_ phase: State, to point: CGPoint) {
+            self.point = point
+            self.phase = phase
+        }
+
+        override func location(in view: UIView?) -> CGPoint { point }
+        override func translation(in view: UIView?) -> CGPoint { .zero }
+        override func velocity(in view: UIView?) -> CGPoint { .zero }
     }
 
     @MainActor @Test func composerThinkingPullGateRules() {
+        let defaults = UserDefaults.standard
+        let key = QuickThinkingSwipePref.key
+        let savedPreference = defaults.object(forKey: key)
+        defer { defaults.set(savedPreference, forKey: key) }
+        defaults.removeObject(forKey: key)
+
         let composer = ComposerView(frame: CGRect(x: 0, y: 0, width: 390, height: 64))
         composer.layoutIfNeeded()
         let centerInSelf = CGPoint(x: composer.bounds.midX, y: composer.bounds.midY)
@@ -101,7 +188,21 @@ struct QuickThinkingTests {
 
         composer.onThinkingPull = { _ in }
         #expect(composer.canBeginThinkingPull(velocity: CGPoint(x: 0, y: -400), locationInSelf: centerInSelf, locationInTextView: centerInText),
-                "steep upward pull on message box begins")
+                "steep upward pull on message box begins by default")
+
+        var accessibilityActionCalled = false
+        composer.onQuickThinkingAction = { accessibilityActionCalled = true }
+        defaults.set(false, forKey: key)
+        #expect(!composer.canBeginThinkingPull(velocity: CGPoint(x: 0, y: -400), locationInSelf: centerInSelf, locationInTextView: centerInText),
+                "turning the preference off blocks the next swipe")
+        let action = composer.textView.accessibilityCustomActions?.first { $0.name == "Adjust Thinking Level" }
+        if let action {
+            #expect(action.actionHandler?(action) == true)
+        }
+        #expect(accessibilityActionCalled, "VoiceOver can still open the slider")
+        defaults.set(true, forKey: key)
+        #expect(composer.canBeginThinkingPull(velocity: CGPoint(x: 0, y: -400), locationInSelf: centerInSelf, locationInTextView: centerInText),
+                "turning it back on restores the swipe on the same composer")
 
         #expect(!composer.canBeginThinkingPull(velocity: CGPoint(x: 0, y: 400), locationInSelf: centerInSelf, locationInTextView: centerInText),
                 "downward pull is reserved for keyboard dismiss")

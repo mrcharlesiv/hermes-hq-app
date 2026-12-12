@@ -121,6 +121,15 @@ nonisolated struct GatewaySettingsAPI: Sendable {
         return answer
     }
 
+    private static func checkRefused(_ answer: JSONValue) throws {
+        if answer["ok"]?.bool == false {
+            if let message = RosterText.trimmed(answer["error"]) ?? RosterText.trimmed(answer["detail"]) ?? RosterText.trimmed(answer["message"]) {
+                throw SettingsSaveError.message(message)
+            }
+            throw SettingsSaveError.refused
+        }
+    }
+
     // MARK: Delegation routing (`DelegationRouting.swift`, `?profile=` scoped)
 
     func delegationRouting() async throws -> DelegationRoutingState {
@@ -131,21 +140,21 @@ nonisolated struct GatewaySettingsAPI: Sendable {
     func selectDelegationBackend(_ backend: String) async throws -> String {
         let normalized = DelegationMode.normalized(backend)
         let answer = try await json("PUT", "/api/delegation/backend", query: profileQuery, body: ["backend": .string(normalized)])
-        if answer["ok"]?.bool == false { throw SettingsSaveError.refused }
+        try Self.checkRefused(answer)
         return DelegationMode.normalized(answer["backend"]?.string ?? normalized)
     }
 
     @discardableResult
     func saveDelegationModelRoutes(_ map: DelegationModelMap) async throws -> DelegationModelMap {
         let answer = try await json("PUT", "/api/delegation/backends/model_map", query: profileQuery, body: map.wireJSON(includeOriginalName: true))
-        if answer["ok"]?.bool == false { throw SettingsSaveError.refused }
+        try Self.checkRefused(answer)
         return DelegationModelMap(answer[DelegationMode.modelMap])
     }
 
     @discardableResult
     func saveDelegationProfileRoutes(_ routes: DelegationProfileRoutes) async throws -> DelegationProfileRoutes {
         let answer = try await json("PUT", "/api/delegation/backends/profile_routes", query: profileQuery, body: routes.wireJSON)
-        if answer["ok"]?.bool == false { throw SettingsSaveError.refused }
+        try Self.checkRefused(answer)
         return DelegationProfileRoutes(answer[DelegationMode.profileRoutes])
     }
 
@@ -159,6 +168,7 @@ nonisolated struct GatewaySettingsAPI: Sendable {
     func saveDelegationPreset(_ name: String, overwrite: Bool = false) async throws -> DelegationPresetsState {
         let answer = try await json("POST", "/api/plugins/advanced-delegation/presets", query: profileQuery,
                                     body: ["action": "save", "name": .string(name), "overwrite": .bool(overwrite)])
+        try Self.checkRefused(answer)
         return DelegationPresetsState(answer)
     }
 
@@ -166,6 +176,7 @@ nonisolated struct GatewaySettingsAPI: Sendable {
     func useDelegationPreset(_ name: String) async throws -> DelegationPresetsState {
         let answer = try await json("POST", "/api/plugins/advanced-delegation/presets", query: profileQuery,
                                     body: ["action": "use", "name": .string(name)])
+        try Self.checkRefused(answer)
         return DelegationPresetsState(answer)
     }
 
@@ -173,6 +184,7 @@ nonisolated struct GatewaySettingsAPI: Sendable {
     func renameDelegationPreset(from name: String, to newName: String) async throws -> DelegationPresetsState {
         let answer = try await json("POST", "/api/plugins/advanced-delegation/presets", query: profileQuery,
                                     body: ["action": "rename", "name": .string(name), "new_name": .string(newName)])
+        try Self.checkRefused(answer)
         return DelegationPresetsState(answer)
     }
 
@@ -180,6 +192,7 @@ nonisolated struct GatewaySettingsAPI: Sendable {
     func deleteDelegationPreset(_ name: String) async throws -> DelegationPresetsState {
         let answer = try await json("POST", "/api/plugins/advanced-delegation/presets", query: profileQuery,
                                     body: ["action": "delete", "name": .string(name)])
+        try Self.checkRefused(answer)
         return DelegationPresetsState(answer)
     }
 
@@ -334,7 +347,13 @@ nonisolated struct GatewaySettingsAPI: Sendable {
 
 nonisolated enum SettingsSaveError: Error, LocalizedError, Equatable {
     case refused
-    var errorDescription: String? { "Your gateway didn’t accept the change." }
+    case message(String)
+    var errorDescription: String? {
+        switch self {
+        case .refused: "Your gateway didn’t accept the change."
+        case .message(let text): text
+        }
+    }
 }
 
 nonisolated enum ModelSetError: Error, LocalizedError, Equatable {

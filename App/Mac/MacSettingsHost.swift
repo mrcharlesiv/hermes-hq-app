@@ -850,7 +850,9 @@ final class MacSettingsController {
                 select(.config(page.section))
             } else {
                 select(.config(page.section))
-                if !ConfigCatalog.customPages.contains(pageKey) { ConfigFieldReveal.shared.pending = key }
+                if pageKey == "advanced.delegation" || !ConfigCatalog.customPages.contains(pageKey) {
+                    ConfigFieldReveal.shared.pending = key
+                }
                 if let controller = ConfigScreens.makePage(page, router: router) {
                     router.push(controller)
                 }

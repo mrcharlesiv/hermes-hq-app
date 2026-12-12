@@ -23,8 +23,10 @@ enum SettingsNavigator {
             guard let page = ConfigCatalog.page(pageKey), let pageController = ConfigScreens.makePage(page, router: router) else { return }
             var controllers = [pageController]
             // [mac] Only the setting's page, scrolled to its row and marked, not a page holding only the setting over it
-            // (Mac polish #39).
-            if DeviceWord.isMac, !ConfigCatalog.customPages.contains(pageKey) { ConfigFieldReveal.shared.pending = key }
+            // (Mac polish #39). `advanced.delegation` handles `ConfigFieldReveal` directly on both iOS and Mac.
+            if pageKey == "advanced.delegation" || (DeviceWord.isMac && !ConfigCatalog.customPages.contains(pageKey)) {
+                ConfigFieldReveal.shared.pending = key
+            }
             if !DeviceWord.isMac, !ConfigCatalog.customPages.contains(pageKey), let store = router.gatewaySettings?.configStore,
                store.field(key)?.control != .toggle,
                let editor = ConfigScreens.makeField(key, store: store, router: router) {

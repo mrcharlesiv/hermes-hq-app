@@ -11,9 +11,7 @@ final class MoreViewController: UIViewController, UICollectionViewDelegate {
     private var presentations: [MoreLauncher.Section] = []
     private var details: [String: String] = [:]
     private var layoutButton: UIBarButtonItem?
-    var pinToastLift: CGFloat { searchUI?.dockHeight ?? 0 }
     private var dataSource: UICollectionViewDiffableDataSource<String, String>!
-    /// [morepages] One search index for the iPhone dock and the bar's magnifier on larger screens.
     private var searchUI: MoreSearchUI?
     private var notificationTokens: [NSObjectProtocol] = []
 
@@ -305,13 +303,9 @@ final class MoreViewController: UIViewController, UICollectionViewDelegate {
             })
             picker.accessibilityIdentifier = "more.layout"
             layoutButton = picker
-            navigationItem.rightBarButtonItems = [picker]
             registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (host: MoreViewController, _) in
                 host.reload()
             }
-            notificationTokens.append(NotificationCenter.default.addObserver(forName: TalkAwayPill.changed, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.searchUI?.updateTalkPill() }
-            })
             for name in MoreTileDetails.changeNotifications + [Backdrop.didChange, TabOrder.didChange] {
                 notificationTokens.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                     // Let the tab controller finish rebuilding before reading the displayed tabs for search.
@@ -322,7 +316,8 @@ final class MoreViewController: UIViewController, UICollectionViewDelegate {
                 })
             }
         }
-        navigationItem.rightBarButtonItems = (navigationItem.rightBarButtonItems ?? []) + [editTabs]
+        // UIKit places the first item at the trailing edge. Keep the magnifier in its usual spot.
+        navigationItem.rightBarButtonItems = (navigationItem.rightBarButtonItems ?? []) + [layoutButton, editTabs].compactMap { $0 }
         #endif
         reload()
         #if targetEnvironment(macCatalyst)
@@ -368,16 +363,6 @@ final class MoreViewController: UIViewController, UICollectionViewDelegate {
         if !paneKeepsSelection, let selected = collectionView.indexPathsForSelectedItems?.first {
             transitionCoordinator?.animate(alongsideTransition: { _ in self.collectionView.deselectItem(at: selected, animated: true) })
             if transitionCoordinator == nil { collectionView.deselectItem(at: selected, animated: animated) }
-        }
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        guard let collectionView, let searchUI, searchUI.dockHeight > 0 else { return }
-        let lift = searchUI.dockHeight
-        if abs(collectionView.contentInset.bottom - lift) > 0.5 {
-            collectionView.contentInset.bottom = lift
-            collectionView.verticalScrollIndicatorInsets.bottom = lift
         }
     }
 

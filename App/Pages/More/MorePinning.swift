@@ -114,14 +114,14 @@ import UIKit
         guard main.placedTab(tagged: request.target.tag) != nil, main.placedTab(tagged: HQTab.more.rawValue) != nil else {
             // Keep More and the previous tab if the gateway cannot build the requested layout.
             TabOrder.setTabs(request.original, for: request.accountID)
-            HQToast.show("Couldn’t pin \(request.title)", in: host, lift: host.pinToastLift)
+            HQToast.show("Couldn’t pin \(request.title)", in: host)
             return
         }
         Haptics.play(.selection)
         HQToast.show("\(request.title) pinned to tabs", symbol: "checkmark.circle", action: (title: "Undo", run: { [weak main] in
             guard request.canUndo(next, on: main?.services.account?.id, current: TabOrder.tabs(for: request.accountID)) else { return }
             TabOrder.setTabs(request.original, for: request.accountID)
-        }), in: host, lift: host.pinToastLift)
+        }), in: host)
     }
 
     private struct Replacement: Identifiable {

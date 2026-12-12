@@ -20,12 +20,18 @@ final class MoreLauncherUITests: MorePagesCase {
         try launchGrid()
         let files = app.cells["more-row-files"]
         let changes = app.cells["more-row-review"]
-        let layout = app.buttons["more.layout"]
+        let layout = app.navigationBars.buttons["more.layout"]
+        let search = app.navigationBars.buttons["more.search"]
+        XCTAssertTrue(search.isHittable)
+        XCTAssertTrue(app.navigationBars.buttons["more.edit-tabs"].isHittable)
+        XCTAssertGreaterThan(search.frame.midX, layout.frame.midX)
+        XCTAssertFalse(app.searchFields["more.search.field"].exists)
         XCTAssertTrue(waitUntil(5) { changes.exists && files.frame.minY == changes.frame.minY })
         XCTAssertLessThanOrEqual(changes.frame.maxX, app.frame.maxX)
         shot("grid")
         layout.tap()
         XCTAssertTrue(waitUntil(5) { changes.frame.minY > files.frame.minY })
+        XCTAssertTrue(search.isHittable)
         shot("list")
         layout.tap()
         XCTAssertTrue(waitUntil(5) { files.frame.minY == changes.frame.minY })
@@ -70,9 +76,10 @@ final class MoreLauncherUITests: MorePagesCase {
         app.launch()
         let tab = app.tabBars.buttons["Files"]
         XCTAssertTrue(tab.waitForExistence(timeout: 15))
-        XCTAssertTrue(app.buttons["more.search"].waitForExistence(timeout: 8))
+        let search = app.navigationBars.buttons["more.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
         XCTAssertFalse(files.exists)
-        app.buttons["more.search"].tap()
+        search.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         app.typeText("Files")
         let result = app.cells["more.result.goTo.tab-2"]

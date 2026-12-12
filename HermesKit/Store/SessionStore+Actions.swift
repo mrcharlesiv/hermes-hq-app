@@ -844,6 +844,9 @@ extension SessionStore {
     /// Every stored row, oldest first, unfolded (`getAllSessionMessages`), with the same 32 M-character cap.
     @concurrent
     nonisolated static func fetchAllRows(client: any GatewayClient, storedSessionId: String, profile: String) async throws -> [JSONValue] {
+        if client.account.isOpenClaw {
+            return try await ChatTranscript.fetchAllRows(client: client, storedSessionId: storedSessionId, profile: profile)
+        }
         var rows: [JSONValue] = []
         var offset = 0
         var characters = 0
@@ -944,7 +947,9 @@ extension SessionStore {
     /// Snooze (or unsnooze when `wakeDate == nil`) an OpenClaw session via `sessions.patch`.
     func setSnoozed(_ session: SessionSummary, until wakeDate: Date?) async throws {
         try refuseWhenReadOnly()
-        let before = storedRow(session)?.openClawSnoozedUntil
+        let previous = storedRow(session)
+        let before = previous?.openClawSnoozedUntil
+        let wasPinned = previous?.pinned ?? session.pinned
         let next = wakeDate?.timeIntervalSince1970
         update(session) {
             $0.openClawSnoozedUntil = next
@@ -954,7 +959,11 @@ extension SessionStore {
             let value: JSONValue = next.map { .number($0) } ?? .null
             _ = try await patch(session, ["snoozed_until": value])
         } catch {
-            update(session) { $0.openClawSnoozedUntil = before }
+            update(session) {
+                guard $0.openClawSnoozedUntil == next else { return }
+                $0.openClawSnoozedUntil = before
+                if next != nil { $0.pinned = wasPinned }
+            }
             throw error
         }
     }

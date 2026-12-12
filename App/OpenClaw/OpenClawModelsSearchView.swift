@@ -147,6 +147,7 @@ final class OpenClawModelsModel {
     var agentChoices: [AgentChoice] = [AgentChoice(id: "", label: "Gateway default")]
     var selectedAgentId = "" // "" = default / omit agentId
     var searchQuery = ""
+    @ObservationIgnored private var providerRequest = 0
 
     var providers: [ProviderRow] = []
     var capabilities: [ProviderCapability] = []
@@ -281,10 +282,12 @@ final class OpenClawModelsModel {
     // MARK: Loading
 
     func load(refresh: Bool) async {
+        providerRequest += 1
+        let request = providerRequest
         loading = true
         errorMessage = nil
         unavailableBanner = nil
-        defer { loading = false }
+        defer { if request == providerRequest { loading = false } }
 
         if let agentsRes = try? await client.openClawNativeRequest("agents.list", params: .object([:]), timeout: .seconds(10)) {
             var list = [AgentChoice(id: "", label: "Gateway default")]
@@ -296,11 +299,13 @@ final class OpenClawModelsModel {
             agentChoices = list
         }
 
+        guard request == providerRequest else { return }
         var statusParams: [String: JSONValue] = ["refresh": .bool(refresh)]
         if !selectedAgentId.isEmpty { statusParams["agentId"] = .string(selectedAgentId) }
 
         do {
             let res = try await client.openClawNativeRequest("models.authStatus", params: .object(statusParams), timeout: .seconds(20))
+            guard request == providerRequest else { return }
             if let unavail = res["unavailable"]?.object {
                 let code = RosterText.trimmed(unavail["code"]) ?? "UNAVAILABLE"
                 let msg = RosterText.trimmed(unavail["message"]) ?? "Model authentication status unavailable."
@@ -371,6 +376,7 @@ final class OpenClawModelsModel {
             }
             updatedAt = Date()
         } catch {
+            guard request == providerRequest else { return }
             errorMessage = OpenClawErrors.message(for: error)
         }
 
@@ -873,10 +879,12 @@ struct OpenClawLinkedPageHead<Actions: View>: View {
     var body: some View {
         HStack(alignment: .top, spacing: dp(12)) {
             VStack(alignment: .leading, spacing: dp(4)) {
-                Text(title)
-                    .font(Font.hq(DeviceWord.isMac ? .title3 : .title2, weight: .semibold))
-                    .foregroundStyle(Color.hqLabel)
-                    .accessibilityAddTraits(.isHeader)
+                if DeviceWord.isMac {
+                    Text(title)
+                        .font(Font.hq(.title3, weight: .semibold))
+                        .foregroundStyle(Color.hqLabel)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 OpenClawLinkedHelp(subtitle: subtitle, link: link, identifier: identifier)
             }
             Spacer(minLength: 0)
@@ -892,7 +900,9 @@ private struct OpenClawWideMenuLabel: View {
 
     var body: some View {
         HStack(spacing: dp(8)) {
-            Text(text).lineLimit(1).truncationMode(.middle)
+            Text(text)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Image(systemName: OCLook.on ? "chevron.down" : "chevron.up.chevron.down")
                 .font(Font.hq(.caption2, weight: .semibold))
@@ -1425,8 +1435,10 @@ private struct OpenClawModelsAccess: View {
                     connectButton
                 }
             }
-            OCSearchField("Search providers…", text: $model.searchQuery)
-                .accessibilityIdentifier("openclaw.models.search")
+            if !model.providers.isEmpty || !model.searchQuery.isEmpty {
+                OCSearchField("Search providers…", text: $model.searchQuery)
+                    .accessibilityIdentifier("openclaw.models.search")
+            }
             if let unavailable = model.unavailableBanner {
                 OCNotice("Provider credentials are currently unavailable. \(unavailable)", tone: .warn)
             }
@@ -1442,6 +1454,10 @@ private struct OpenClawModelsAccess: View {
                     OpenClawMenuChoice(title: choice.label, chosen: choice.id == model.selectedAgentId) {
                         guard choice.id != model.selectedAgentId else { return }
                         model.selectedAgentId = choice.id
+                        model.providers = []
+                        model.capabilities = []
+                        model.probeByProvider = [:]
+                        model.updatedAt = nil
                         Task { await model.load(refresh: false) }
                     }
                 }
@@ -1476,13 +1492,23 @@ private struct OpenClawModelsAccess: View {
                 }
             }
         } else if model.providers.isEmpty {
-            if model.unavailableBanner == nil {
+            if model.unavailableBanner != nil || model.errorMessage != nil {
+                Button("Retry") { Task { await model.load(refresh: true) } }.ocButton()
+            } else {
                 OCCard {
-                    OCEmpty("No model providers configured", message: "Sign in to a provider or add an API key, then refresh.")
+                    OCEmpty("No model providers configured", message: model.isAdmin
+                            ? "Sign in to a provider or add an API key to get started."
+                            : "A gateway administrator can connect a model provider.", systemImage: "key") {
+                        if model.isAdmin && model.capabilities.isEmpty {
+                            Button("Guided model setup") { model.openGuidedSetup() }.ocButton(.primary)
+                        }
+                    }
                 }
             }
         } else if model.filteredProviders.isEmpty {
-            OCEmpty("No providers match your search.")
+            OCEmpty("No matching providers", systemImage: "magnifyingglass") {
+                Button("Clear Search") { model.searchQuery = "" }.ocButton()
+            }
         } else {
             ForEach(model.filteredProviders) { provider in
                 OpenClawProviderCard(model: model, provider: provider, wide: wide)
@@ -2154,23 +2180,22 @@ private struct OpenClawModelsConnectSheet: View {
                 OCHint("Save credentials for this agent. Choose the active model separately.")
                 OCSearchField("Search providers…", text: $model.addProviderQuery)
                     .accessibilityIdentifier("openclaw.models.connect.search")
-                if model.filteredCapabilities.isEmpty {
-                    OCEmpty(model.capabilities.isEmpty ? "No providers are available to connect." : "No providers match your search.")
+                if model.capabilities.isEmpty {
+                    OCEmpty("No providers are available to connect.")
+                } else if model.filteredCapabilities.isEmpty {
+                    OCEmpty("No matching providers", systemImage: "magnifyingglass") {
+                        Button("Clear Search") { model.addProviderQuery = "" }.ocButton()
+                    }
                 }
                 ForEach(model.filteredCapabilities) { capability in tile(capability) }
-                HStack(spacing: dp(8)) {
-                    Button {
-                        model.showingAddProvider = false
-                        model.openGuidedSetup()
-                    } label: {
-                        Label("On this Gateway", systemImage: "wand.and.stars")
-                    }
-                    .ocButton()
-                    .accessibilityIdentifier("openclaw.models.connect.gateway")
-                    Spacer(minLength: 0)
-                    Button("Cancel") { model.showingAddProvider = false }
-                        .ocButton(.ghost)
+                Button {
+                    model.showingAddProvider = false
+                    model.openGuidedSetup()
+                } label: {
+                    Label("On this Gateway", systemImage: "wand.and.stars")
                 }
+                .ocButton()
+                .accessibilityIdentifier("openclaw.models.connect.gateway")
             }
             .navigationTitle("Connect a provider")
             .navigationBarTitleDisplayMode(.inline)
@@ -2725,8 +2750,8 @@ struct OpenClawWebSearchView: View {
     private var wide: Bool { sizeClass == .regular }
 
     var body: some View {
-        OCPage("Search", subtitle: "Choose how agents search the web and check provider health.", actions: {
-            if wide {
+        OCPage(DeviceWord.isMac ? "Search" : nil, subtitle: "Search settings apply to all agents. Choose an agent and model to see which provider they use.", actions: {
+            if DeviceWord.isMac {
                 Button {
                     Task { await model.load() }
                 } label: {
@@ -2778,15 +2803,12 @@ private struct OpenClawSearchSettingsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            // The web page has no name over this card, only its grey line.
-            OCHint("Search settings apply to all agents. Choose an agent and model to see their effective route.")
-                .padding(.horizontal, dp(OCLook.on ? 2 : 16))
             OCRows {
                 OCToggleRow("Web search", subtitle: "Allow agents to find up-to-date information on the web.", isOn: enabled)
                     .accessibilityIdentifier("openclaw.websearch.enabled")
                 OpenClawSettingRow(
                     title: "Search provider",
-                    subtitle: "Prefer native search when supported; otherwise use a configured search provider.",
+                    subtitle: "Use the model’s own search when available, then the selected provider.",
                     stacked: !wide
                 ) {
                     Menu {

@@ -100,6 +100,40 @@ extension LiveChatSession {
                 return .refused(error.reason)
             }
         }
+        if account.isOpenClaw {
+            let policy = (client as? any OpenClawNativeRPC)?.openClawHandshake ?? .empty
+            var remaining = OpenClawChatAttachments.budget(policy)
+            var sent = AttachedSend()
+            sent.viaAuthority = true  // bytes travel with this send, no remote state to detach or recreate
+            for attachment in attachments {
+                let item = center.items[attachment.id] ?? attachment
+                if item.kind == .link {
+                    sent.fileRefs.append(item.name)
+                    sent.storedPaths[item.id] = item.name
+                    continue
+                }
+                guard let url = center.staging.url(for: item) else {
+                    center.sendEnded(ids)
+                    return .refused("Couldn’t read “\(item.name)”. Attach it again.")
+                }
+                do {
+                    let wire = try await OpenClawChatAttachments.encode(item, at: url, policy: policy, remaining: remaining)
+                    if stopEpoch != epoch || liveAttachmentCenter !== center {
+                        center.sendEnded(ids)
+                        return .stopped
+                    }
+                    remaining -= wire["sizeBytes"]?.int ?? 0
+                    sent.submitAttachments.append(wire)
+                    let key = OpenClawChatAttachments.cacheKey(item)
+                    sent.storedPaths[item.id] = key
+                    if item.kind == .image { sent.photos.append((item.id, key)) }
+                } catch {
+                    center.sendEnded(ids)
+                    return stopEpoch != epoch ? .stopped : .refused(error.localizedDescription)
+                }
+            }
+            return .ready(sent)
+        }
         AppLog.trace("send", "send \(AppLog.tag(localId)): uploads ready, \(AppLog.ms(since: attachStart)) ms")
         var resumed = false
         while true {

@@ -664,7 +664,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, LaunchHost {
         #endif
         // A prefill means this account's saved session ended (refused after renewal, revoked, or the gateway forgot it):
         // say so, as the web does (spec 01 §5, `connection-startup.ts:312-314`), instead of a silent form.
-        let notice: String? = prefill.map { $0.username == nil ? GatewayFailure.sessionEnded.message : SignInCopy.messages["session-ended"]! }
+        let notice: String? = prefill.map {
+            if $0.engine == .openclaw { return SignInCopy.OpenClaw.sessionEnded }
+            return $0.username == nil ? GatewayFailure.sessionEnded.message : SignInCopy.messages["session-ended"]!
+        }
         // [onboarding] The welcome for a first run, the form (one Back from the welcome) for a returning one (§3.2).
         let entry = OnboardingGate.entry(
             linkAddress: nil, prefillAddress: address, notice: notice, signedInBefore: OnboardingGate.signedInBefore,
@@ -688,6 +691,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, LaunchHost {
             case .update(let info): self.showUpdate(info, account: account, name: name)
             }
         }
+        if !linked, prefill?.engine == .openclaw { flow.formModel.engine = .openclaw }
         // Audit 06-13: a gateway that ended this phone's session doesn't hide the other saved ones (the offline screen's
         // "Switch to <name>", on the form's bar).
         if prefill != nil {

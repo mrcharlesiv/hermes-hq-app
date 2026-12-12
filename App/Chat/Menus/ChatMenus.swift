@@ -244,17 +244,29 @@ final class ChatMenus: NSObject, ModelSwitchUI {
     private func openClawRows() -> [UIMenuElement] {
         guard let live, live.client.account.isOpenClaw, !isTaskChat, !(session is ChatRoomSurface) else { return [] }
         var out: [UIMenuElement] = []
-        let side = UIAction(title: "Side Chat",
-                            image: UIImage(systemName: "bubble.left.and.text.bubble.right")) { [weak live] _ in
+        let key = live.readSessionId ?? live.storedSessionId ?? live.runtimeSessionId ?? ""
+        let available: UIMenuElement.Attributes = key.isEmpty ? .disabled : []
+        let side = UIAction(title: "Side Chat", image: UIImage(systemName: "bubble.left.and.text.bubble.right"),
+                            attributes: available) { [weak live, weak screen] _ in
             guard let live else { return }
-            let key = live.readSessionId ?? live.storedSessionId ?? live.runtimeSessionId ?? ""
-            guard !key.isEmpty else { return }
-            NotificationCenter.default.post(name: .hqOpenClawOpenSideChat, object: nil,
-                                            userInfo: ["sessionKey": key, "title": live.title])
+            var info = ["sessionKey": key, "title": live.title]
+            #if targetEnvironment(macCatalyst)
+            info["quote"] = ChatTextSelector.selectedText(in: screen?.viewIfLoaded)
+            #endif
+            NotificationCenter.default.post(name: .hqOpenClawOpenSideChat, object: live.client, userInfo: info)
         }
         side.accessibilityHint = "Ask without interrupting (/btw)"
         side.accessibilityIdentifier = "chat.more.sideChat"
         out.append(side)
+        let tools = UIAction(title: "Session Tools", image: UIImage(systemName: "wrench.and.screwdriver"),
+                             attributes: available) { [weak live, weak screen] _ in
+            guard let live, let screen else { return }
+            screen.stowKeys()
+            let page = OpenClawSessionWorkspaceScreen.make(client: live.client, account: live.account, sessionKey: key, title: live.title)
+            screen.present(ChatSheet.wrap(page, title: "Session Tools", detents: [.large()]), animated: true)
+        }
+        tools.accessibilityIdentifier = "chat.more.sessionTools"
+        out.append(tools)
         if live.openClawParentId != nil, let screen, let app = host as? AppModel {
             let title = live.openClawParentTitle ?? "Main chat"
             let back = UIAction(title: "Open \(title)", image: UIImage(systemName: "arrow.turn.up.left")) { [weak live, weak screen, weak app] _ in
@@ -1184,6 +1196,16 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             }
             reply.accessibilityIdentifier = "message.reply"
             children.insert(reply, at: 1)
+        }
+        if let live, live.account.isOpenClaw, !message.isPending, message.error == nil, !markdown.isEmpty,
+           let key = live.readSessionId ?? live.storedSessionId ?? live.runtimeSessionId, !key.isEmpty {
+            let side = UIAction(title: "Ask in Side Chat", image: UIImage(systemName: "bubble.left.and.text.bubble.right")) { [weak live] _ in
+                guard let live else { return }
+                NotificationCenter.default.post(name: .hqOpenClawOpenSideChat, object: live.client,
+                    userInfo: ["sessionKey": key, "title": live.title, "quote": markdown])
+            }
+            side.accessibilityIdentifier = "message.sideChat"
+            children.insert(side, at: min(2, children.count))
         }
         // [threads] Reply in Thread, in a bot's own chat: the next message starts a thread hung under this one
         // (the way in when the bot is idle; while it works the thread button stands before Send).

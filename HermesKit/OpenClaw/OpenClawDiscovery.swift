@@ -32,6 +32,9 @@ final class OpenClawDiscovery {
 
     func start() {
         stop()
+        bonjourGateways.removeAll()
+        localMacGateway = nil
+        gateways = []
         isScanning = true
         localNetworkDenied = false
         startBonjour()
@@ -53,10 +56,12 @@ final class OpenClawDiscovery {
         params.includePeerToPeer = true
         let descriptor = NWBrowser.Descriptor.bonjourWithTXTRecord(type: Self.serviceType, domain: nil)
         let browser = NWBrowser(for: descriptor, using: params)
-        browser.stateUpdateHandler = { [weak self] state in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
+        browser.stateUpdateHandler = { [weak self, weak browser] state in
+            Task { @MainActor [weak self, weak browser] in
+                guard let self, let browser, self.browser === browser else { return }
                 switch state {
+                case .ready:
+                    self.localNetworkDenied = false
                 case .failed(let error):
                     if case .dns(let code) = error, code == kDNSServiceErr_PolicyDenied {
                         self.localNetworkDenied = true
@@ -73,14 +78,14 @@ final class OpenClawDiscovery {
                 }
             }
         }
-        browser.browseResultsChangedHandler = { [weak self] results, _ in
+        browser.browseResultsChangedHandler = { [weak self, weak browser] results, _ in
             var found: [String: DiscoveredOpenClawGateway] = [:]
             for result in results {
                 guard let gateway = Self.parseResult(result) else { continue }
                 found[gateway.id] = gateway
             }
-            Task { @MainActor [weak self] in
-                guard let self else { return }
+            Task { @MainActor [weak self, weak browser] in
+                guard let self, let browser, self.browser === browser else { return }
                 self.bonjourGateways = found
                 self.publish()
             }

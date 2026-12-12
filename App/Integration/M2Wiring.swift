@@ -28,7 +28,7 @@ import UIKit
         SettingsHooks.kanbanAvailability = { account in PagesTabs.probedKanbanAvailability(account) }
 
         // Owner 2026-11-23: the Hermes HQ Discord card over the gateway card, until it's closed.
-        HQCommunity.registerMoreCard()
+        HQCommunity.registerMoreCard { M2Wiring.model?.account?.isOpenClaw == true }
         // [settings] → pages: the gateway card and Settings share the top card on More (on the Mac, MoreViewController
         // filters out Settings since it has its own window).
         func makeSettingsRow(_ model: AppModel) -> MoreRow {

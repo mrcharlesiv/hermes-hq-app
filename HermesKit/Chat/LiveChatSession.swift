@@ -1021,6 +1021,12 @@ final class LiveChatSession: ChatSessionModel {
                 AppLog.swallowed("history", "open: re-read of the resolved stored id's first page", error)
             }
         }
+        // OpenClaw carries the partial answer on chat.history. Frames received during
+        // the read will replay below, so never graft a second copy of their text.
+        if let gateway = client as? OpenClawGatewayClient, let page = firstPage,
+           !parked.contains(where: { $0.sessionId == runtimeSessionId && Self.isTurnFrame($0.type) }) {
+            snapshot = gateway.restoreChat(page.openClawRun, session: stored)
+        }
         if snapshot?["running"]?.bool == true, let page = firstPage, page.possiblyTruncated,
            !page.rows.contains(where: LiveChatSession.isTurnStart), let stored = readSessionId {
             // Opened in the middle of a turn longer than the first page: read back to its prompt first, so the running

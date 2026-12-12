@@ -106,11 +106,10 @@ import Foundation
         return done
     }
 
-    /// The current account's address and username when its session ended (the prefilled sign-in form). Nous accounts
-    /// have no username to show.
-    func prefill() -> (address: String, username: String?)? {
+    /// Only password accounts have a user-facing username. The OpenClaw account key is a sentinel.
+    func prefill() -> (address: String, username: String?, engine: GatewayEngine)? {
         guard let stored = currentStored, !stored.hasSession else { return nil }
-        return (stored.url, stored.isNous ? nil : stored.username)
+        return (stored.url, stored.isNous || stored.isOpenClaw ? nil : stored.username, stored.resolvedEngine)
     }
 
     /// [cf-access] Sets or clears a saved gateway's Cloudflare Access token. False when it isn't saved. The gateway's

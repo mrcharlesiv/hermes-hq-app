@@ -21,6 +21,7 @@ struct JobRowModel: Hashable {
     var running: Bool
     var paused: Bool
     var overdue = false
+    var wrapsSchedule = false
     /// [jobs-edge] When it runs next (or how late, or how long it has run), at the row's trailing edge.
     var edge: JobWords.RowEdge?
     /// [jobfaces] The bot that owns the job, and its head as the bot list has it (nil before the bots load).
@@ -61,7 +62,8 @@ struct JobRowView: View {
                 }
                 subtitle
                     .font(Font.hq(.footnote))
-                    .lineLimit(large ? nil : 1)
+                    .lineLimit(large ? nil : (row.wrapsSchedule ? 2 : 1))
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }

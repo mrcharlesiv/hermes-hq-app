@@ -233,12 +233,14 @@ final class OpenClawSkillWorkshopModel {
     // MARK: Load
 
     func load() async {
+        let agent = selectedAgentId
         loading = true
         errorMessage = nil
-        defer { loading = false }
+        defer { if selectedAgentId == agent { loading = false } }
 
         do {
             let res = try await client.openClawNativeRequest("skills.proposals.list", params: .object(baseParams()), timeout: .seconds(15))
+            guard selectedAgentId == agent else { return }
             proposals = (res["proposals"]?.array ?? []).compactMap { p in
                 guard let id = RosterText.trimmed(p["id"]) else { return nil }
                 return Proposal(
@@ -264,6 +266,7 @@ final class OpenClawSkillWorkshopModel {
                 )
             }
         } catch {
+            guard selectedAgentId == agent else { return }
             errorMessage = OpenClawErrors.message(for: error)
         }
 
@@ -728,7 +731,15 @@ struct OpenClawSkillWorkshopView: View {
         .onOpenClawEvents(client: model.client, matching: ["skills.changed"]) { _ in
             await model.load()
         }
-        .onChange(of: model.selectedAgentId) { _, _ in Task { await model.load() } }
+        .onChange(of: model.selectedAgentId) { _, _ in
+            model.proposals = []
+            model.installedSkills = []
+            model.inspectedDetail = nil
+            model.proposingUpdateForSkill = nil
+            model.showSkillReaderSheet = false
+            model.showDetailSheet = false
+            Task { await model.load() }
+        }
         .toolbar {
             if !wide {
                 // One item a button, as a UIKit page's bar items: the same round buttons and spacing (review 2026-12-09).
@@ -760,6 +771,7 @@ struct OpenClawSkillWorkshopView: View {
             Text("Default agent").tag("")
             ForEach(model.bots) { bot in Text(bot.name).tag(bot.id) }
         }
+        .disabled(model.busy)
     }
 
     @ViewBuilder private var wideHeadActions: some View {
@@ -970,8 +982,8 @@ private struct OCWorkshopSkillsPanel: View {
     var body: some View {
         OCWorkshopPanel {
             HStack(spacing: dp(10)) {
-                OCSearchField("Search installed skills…", text: $model.installedSearch)
-                OCHint("\(model.installedSkills.count) installed").fixedSize()
+                OCSearchField("Search skills", text: $model.installedSearch)
+                if wide { OCHint("\(model.installedSkills.count) installed").fixedSize() }
                 if !wide {
                     Button { Task { await model.load() } } label: { Image(systemName: "arrow.clockwise") }
                         .ocButton(.secondary, iconOnly: true)
@@ -1005,6 +1017,8 @@ private struct OCWorkshopSkillsPanel: View {
     @ViewBuilder private var empty: some View {
         if model.loading {
             OCSkillsLoading(text: "Loading skills…")
+        } else if model.errorMessage != nil {
+            Button("Retry") { Task { await model.load() } }.ocButton().frame(maxWidth: .infinity).padding(dp(16))
         } else {
             OCEmpty("No skills installed yet.", message: "Apply a suggestion and it appears here as an installed skill.",
                     systemImage: "book") {
@@ -1017,8 +1031,8 @@ private struct OCWorkshopSkillsPanel: View {
     @ViewBuilder private var list: some View {
         let shown = model.visibleInstalledSkills
         if shown.isEmpty {
-            OCEmpty("No skills match that search", message: "Clear the search or try another word.") {
-                Button("Clear search") { model.installedSearch = "" }
+            OCEmpty("No matching skills", systemImage: "magnifyingglass") {
+                Button("Clear Search") { model.installedSearch = "" }
                     .ocButton()
             }
         } else {
@@ -1302,10 +1316,16 @@ private struct OCWorkshopSuggestionsPanel: View {
     }
 
     @ViewBuilder private var emptyList: some View {
-        if !model.proposalSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            OCEmpty("Nothing matches that search", message: "Clear the search or try another word.") {
-                Button("Clear search") { model.proposalSearch = "" }
+        if model.proposals.isEmpty && model.errorMessage != nil {
+            Button("Retry") { Task { await model.load() } }.ocButton().frame(maxWidth: .infinity).padding(dp(16))
+        } else if !model.proposalSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            OCEmpty(model.showsRecords ? "No matching records" : "No matching suggestions", systemImage: "magnifyingglass") {
+                Button("Clear Search") { model.proposalSearch = "" }
                     .ocButton()
+            }
+        } else if model.statusFilter != "all" && !model.proposals.isEmpty {
+            OCEmpty("No \(model.statusFilter) suggestions") {
+                Button("Show All") { model.statusFilter = "all" }.ocButton()
             }
         } else if model.showsRecords {
             OCEmpty("No records yet.")

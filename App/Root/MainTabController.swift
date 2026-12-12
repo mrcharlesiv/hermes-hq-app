@@ -577,12 +577,18 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
     @objc private func handleOpenClawSideChat(_ note: Notification) {
         guard let account = services.account, account.isOpenClaw,
               let client = (services as? PagesServices)?.gateway,
+              client.account.id == account.id,
+              let source = note.object as? any GatewayClient, source === client,
               let info = note.userInfo,
               let key = info["sessionKey"] as? String else { return }
+        var presenter: UIViewController = split ?? self
+        while let next = presenter.presentedViewController { presenter = next }
+        guard presenter.viewIfLoaded?.window?.isKeyWindow == true else { return }
         let title = (info["title"] as? String) ?? "Chat"
         let model: OpenClawSideChatModel
-        if let existing = openClawSideChatModels[key] {
+        if let existing = openClawSideChatModels[key], existing.client === client {
             model = existing
+            model.sessionTitle = title
         } else {
             model = OpenClawSideChatModel(client: client, sessionKey: key, sessionTitle: title)
             openClawSideChatModels[key] = model
@@ -598,11 +604,9 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
             sideChatOrder.removeAll { $0 == victim }
         }
         if let quote = info["quote"] as? String, !quote.isEmpty { model.stageSelection(quote) }
-        if let q = (info["question"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !q.isEmpty {
-            Task { await model.ask(q) }
-        }
-        var presenter: UIViewController = split ?? self
-        while let next = presenter.presentedViewController { presenter = next }
+        let question = info["question"] as? String
+        Task { await model.open(question: question) }
+        if let visible = presenter as? OpenClawSideChatViewController, visible.model === model { return }
         let vc = OpenClawSideChatViewController(model: model) { [weak presenter] in
             presenter?.dismiss(animated: true)
         }

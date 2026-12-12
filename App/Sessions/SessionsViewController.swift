@@ -2001,7 +2001,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
             sessions = groups.flatMap(\.sessions)
             // [openclaw-chats] The Mac's way into the sessions table: the list's last row (the iPhone's is in Filter).
             if isOpenClaw, DeviceWord.isMac, store.statusChip == nil, !sessions.isEmpty || groups.contains(where: \.collapsed),
-               OpenClawManageSessions.isAvailable {
+               organizer != nil {
                 groups.append(SessionGroup(id: Self.manageGroupId, title: "", sessions: []))
             }
         } else if isOpenClaw {
@@ -2810,7 +2810,7 @@ extension SessionsViewController {
             state.projects = []
             if state.prefs.groupBy == .project { state.prefs.groupBy = .date }
             // [openclaw-chats] The iPhone's way into the sessions table (the Mac has the list's last row).
-            state.manageSessions = !DeviceWord.isMac && OpenClawManageSessions.isAvailable
+            state.manageSessions = !DeviceWord.isMac && organizer != nil
         }
         return state
     }

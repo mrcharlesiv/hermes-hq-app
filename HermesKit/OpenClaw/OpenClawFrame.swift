@@ -12,7 +12,15 @@ nonisolated struct OpenClawErrorPayload: Sendable, Hashable {
     var detailCode: String? { details?["code"]?.string }
 
     var pairingRequestId: String? {
-        details?["requestId"]?.string ?? details?["pairingRequestId"]?.string
+        Self.safePairingRequestId(details?["requestId"]?.string ?? details?["pairingRequestId"]?.string)
+    }
+
+    /// Approval commands can be copied into a shell or chat. Accept one literal ID, never a flag or command.
+    static func safePairingRequestId(_ raw: String?) -> String? {
+        guard let id = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              (1...128).contains(id.utf8.count), id.lowercased() != "latest",
+              id.range(of: #"^[A-Za-z0-9][A-Za-z0-9_-]*$"#, options: .regularExpression) != nil else { return nil }
+        return id
     }
 
     var isPairingRequired: Bool {
@@ -130,6 +138,8 @@ nonisolated enum OpenClawFrame {
         "operator.approvals",
         "operator.admin",
     ]
+    /// The native mobile pairing profile issued for private LAN codes and `openclaw qr --limited`.
+    static let limitedScopes = ["operator.read", "operator.write", "operator.approvals", "operator.questions", "operator.talk.secrets"]
     static let defaultCaps = [
         "agent-kind",
         "approvals",
@@ -189,7 +199,8 @@ nonisolated enum OpenClawFrame {
     static func connectParams(credentials: OpenClawCredentials, nonce: String, challengeTs: Int64?,
                               appVersion: String, platform: String = OpenClawDeviceIdentity.defaultPlatform(),
                               deviceFamily: String = OpenClawDeviceIdentity.defaultDeviceFamily(),
-                              scopes: [String] = defaultScopes, caps: [String] = defaultCaps) throws -> JSONValue {
+                              scopes override: [String]? = nil, caps: [String] = defaultCaps) throws -> JSONValue {
+        let scopes = override ?? credentials.operatorScopes ?? defaultScopes
         let identity = try OpenClawDeviceIdentity(privateKeyData: credentials.devicePrivateKey)
         let nowMs = Int64(SafeInt.clamped((Date().timeIntervalSince1970 * 1000).rounded(), min: 0))
         let signedAtMs: Int64
@@ -269,7 +280,9 @@ nonisolated enum OpenClawFrame {
     /// Extract the operator device token from `hello-ok.auth`, supporting both top-level `deviceToken`
     /// and bootstrap-handoff `deviceTokens: [{ role, deviceToken, scopes }]`.
     static func extractDeviceToken(from hello: JSONValue, role: String = "operator") -> String? {
-        if let direct = hello["auth"]?["deviceToken"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+        let directRole = hello["auth"]?["role"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if directRole == role || directRole == nil,
+           let direct = hello["auth"]?["deviceToken"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
            !direct.isEmpty {
             return direct
         }
@@ -307,6 +320,8 @@ nonisolated struct OpenClawHandshakeInfo: Sendable, Equatable {
     var advertisedEvents: Set<String> = []
     var serverCapabilities: Set<String> = []
     var maxPayload: Int? = nil
+    var maxAttachmentBytes: Int? = nil
+    var maxImageBytes: Int? = nil
     var maxBufferedBytes: Int? = nil
     var tickIntervalMs: Int? = nil
     var controlUiUrl: String? = nil
@@ -455,6 +470,8 @@ nonisolated struct OpenClawHandshakeInfo: Sendable, Equatable {
             advertisedEvents: events,
             serverCapabilities: caps,
             maxPayload: maxPayload,
+            maxAttachmentBytes: policy?["attachments"]?["maxBytes"]?.positiveInt,
+            maxImageBytes: policy?["attachments"]?["maxImageBytes"]?.positiveInt,
             maxBufferedBytes: maxBufferedBytes,
             tickIntervalMs: tickIntervalMs,
             controlUiUrl: controlUiUrl,

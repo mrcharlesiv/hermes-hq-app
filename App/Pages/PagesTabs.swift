@@ -229,12 +229,18 @@ final class PagesTabs {
         availability = account.isOpenClaw ? .absent : Self.decision(account)
 
         let jobsList = JobsViewController(store: jobs, scope: scope, services: pages, makeChat: makeChat)
+        let more = MoreViewController(sections: { [weak self] in self?.visibleMoreSections() ?? [] })
+        if account.isOpenClaw && !DeviceWord.isMac {
+            for root in [jobsList as UIViewController, more] {
+                OCLookBar.markTab(root.navigationItem)
+                ListBarAppearance.apply(to: root.navigationItem)
+            }
+        }
         let jobsNav = PageChrome.navigation(jobsList)
         jobsNav.tabBarItem = UITabBarItem(title: "Jobs", image: Self.jobsIcon, tag: 2)
         jobsNav.tabBarItem.accessibilityIdentifier = "tab-jobs"
         self.jobsNav = jobsNav
         watchWorking()
-        let more = MoreViewController(sections: { [weak self] in self?.visibleMoreSections() ?? [] })
         self.more = more
         let moreNav = PageChrome.navigation(more)
         moreNav.tabBarItem = UITabBarItem(title: "More", image: TabIcons.barSymbol("ellipsis.circle", outline: "ellipsis"), tag: 4)

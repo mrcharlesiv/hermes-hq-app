@@ -101,6 +101,7 @@ enum KanbanTabOverride: String, CaseIterable, Identifiable {
     /// The Settings root page (for a navigation stack someone else owns, e.g. a More tab).
     static func makeSettings(services: any AppServices, navigation: UINavigationController? = nil) -> UIViewController {
         let page = SettingsRootController(services: services)
+        if services.account?.isOpenClaw == true && !DeviceWord.isMac { OCLookBar.mark(page.navigationItem) }
         page.router.navigation = navigation
         return page
     }

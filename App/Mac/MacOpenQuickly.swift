@@ -657,7 +657,7 @@ extension MacOpenQuickly {
         case .settings:
             // K4: a setting opens in-window Settings (⌘,), as Settings' own search opens it: a row on its
             // page is scrolled to and marked, any other setting's page opens in the detail pane.
-            guard let entry = SettingsSearch.index().first(where: { $0.id == item.id }) else { return false }
+            guard let entry = SettingsRootModel.searchIndex(for: root.services).first(where: { $0.id == item.id }) else { return false }
             return MacSettingsWindow.open { router in
                 if let controller = MacSettingsWindow.controller {
                     controller.open(target: entry.target)

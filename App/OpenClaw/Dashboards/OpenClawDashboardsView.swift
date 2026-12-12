@@ -146,7 +146,12 @@ final class OpenClawDashboardsModel {
     var draftWidgetHTML = ""
 
     var loading = false
-    var busy = false
+    var loadingMore = false
+    var galleryError: String?
+    var boardError: String?
+    private var boardRead: UUID?
+    private var writing = false
+    var busy: Bool { writing || boardRead != nil }
     var banner: String?
     var errorMessage: String?
 
@@ -209,6 +214,9 @@ final class OpenClawDashboardsModel {
 
     /// Opens one task's dashboard: the board page, pushed over the gallery.
     func openBoard(_ session: DashboardSession) {
+        boardError = nil
+        banner = nil
+        errorMessage = nil
         if selectedSessionKey != session.sessionKey {
             selectedSessionKey = session.sessionKey
             hiddenWidgetIds.removeAll()
@@ -227,8 +235,10 @@ final class OpenClawDashboardsModel {
 
     func reloadBoard() async {
         guard !selectedSessionKey.isEmpty else { return }
-        await loadBoard(sessionKey: selectedSessionKey)
-        await loadProgressCard(sessionKey: selectedSessionKey)
+        let key = selectedSessionKey
+        await loadBoard(sessionKey: key)
+        guard key == selectedSessionKey else { return }
+        await loadProgressCard(sessionKey: key)
     }
 
     /// A card's preview: the first tab's first widget (its name and what it says it does) and the board's counts.
@@ -277,11 +287,14 @@ final class OpenClawDashboardsModel {
     // MARK: Loading
 
     func load(appendSessions: Bool = false) async {
-        if !appendSessions {
-            loading = true
-            errorMessage = nil
+        guard !loading, !appendSessions || nextOffset != nil else { return }
+        loading = true
+        loadingMore = appendSessions
+        galleryError = nil
+        defer {
+            loading = false
+            loadingMore = false
         }
-        defer { loading = false }
 
         var params: [String: JSONValue] = [
             "hasBoard": .bool(true),
@@ -321,37 +334,30 @@ final class OpenClawDashboardsModel {
             hasMoreSessions = res["hasMore"]?.bool ?? false
             nextOffset = res["nextOffset"]?.int
 
-            if !sessions.contains(where: { $0.sessionKey == selectedSessionKey }) {
-                selectedSessionKey = filteredSessions.first?.sessionKey ?? sessions.first?.sessionKey ?? ""
-            }
-            if !selectedSessionKey.isEmpty {
-                await loadBoard(sessionKey: selectedSessionKey)
-                await loadProgressCard(sessionKey: selectedSessionKey)
-            } else {
-                tabs = []
-                widgets = []
-                progressCard = nil
-            }
+            // Gallery previews load on demand. Only opening a task should load its
+            // full board and progress card or change the board selection.
         } catch {
-            errorMessage = OpenClawErrors.message(for: error)
+            galleryError = OpenClawErrors.message(for: error)
         }
     }
 
     func loadBoard(sessionKey: String) async {
-        guard !sessionKey.isEmpty else { return }
-        busy = true
-        defer { busy = false }
+        guard !sessionKey.isEmpty, sessionKey == selectedSessionKey else { return }
+        let id = UUID()
+        boardRead = id
+        boardError = nil
+        defer { if boardRead == id { boardRead = nil } }
         var params: [String: JSONValue] = ["sessionKey": .string(sessionKey)]
         if let aid = sessions.first(where: { $0.sessionKey == sessionKey })?.agentId, !aid.isEmpty {
             params["agentId"] = .string(aid)
         }
         do {
             let snap = try await client.openClawNativeRequest("board.get", params: .object(params), timeout: .seconds(15))
+            guard boardRead == id, sessionKey == selectedSessionKey, !Task.isCancelled else { return }
             applyBoardSnapshot(snap)
         } catch {
-            widgets = []
-            tabs = []
-            errorMessage = OpenClawErrors.message(for: error)
+            guard boardRead == id, sessionKey == selectedSessionKey, !Task.isCancelled else { return }
+            boardError = OpenClawErrors.message(for: error)
         }
     }
 
@@ -423,10 +429,10 @@ final class OpenClawDashboardsModel {
             errorMessage = err.message
             return
         case .success(let params):
-            busy = true
+            writing = true
             errorMessage = nil
             banner = nil
-            defer { busy = false }
+            defer { writing = false }
             do {
                 let snap = try await client.openClawNativeRequest("board.widget.grant", params: params, timeout: .seconds(15))
                 applyBoardSnapshot(snap)
@@ -439,10 +445,10 @@ final class OpenClawDashboardsModel {
 
     func applyBoardOps(_ ops: [JSONValue], successMessage: String) async {
         guard !selectedSessionKey.isEmpty, !ops.isEmpty else { return }
-        busy = true
+        writing = true
         errorMessage = nil
         banner = nil
-        defer { busy = false }
+        defer { writing = false }
         var params: [String: JSONValue] = [
             "sessionKey": .string(selectedSessionKey),
             "ops": .array(ops),
@@ -529,9 +535,9 @@ final class OpenClawDashboardsModel {
         let name = rawName.isEmpty ? "widget-\(UUID().uuidString.prefix(6).lowercased())" : String(rawName.prefix(64))
         let html = draftWidgetHTML.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !html.isEmpty else { return }
-        busy = true
+        writing = true
         errorMessage = nil
-        defer { busy = false }
+        defer { writing = false }
 
         var params: [String: JSONValue] = [
             "sessionKey": .string(selectedSessionKey),
@@ -572,9 +578,11 @@ final class OpenClawDashboardsModel {
         }
         do {
             let res = try await client.openClawNativeRequest("progressCard.get", params: .object(params), timeout: .seconds(12))
+            guard sessionKey == selectedSessionKey else { return }
             progressCardSupported = true
             parseProgressCardResponse(res)
         } catch {
+            guard sessionKey == selectedSessionKey else { return }
             if OpenClawErrors.isUnknownMethod(error) {
                 progressCardSupported = false
                 progressCard = nil
@@ -584,9 +592,9 @@ final class OpenClawDashboardsModel {
 
     func refreshProgressCard() async {
         guard !selectedSessionKey.isEmpty else { return }
-        busy = true
+        writing = true
         errorMessage = nil
-        defer { busy = false }
+        defer { writing = false }
         var params: [String: JSONValue] = [
             "sessionKey": .string(selectedSessionKey),
             "idempotencyKey": .string(UUID().uuidString),
@@ -603,9 +611,9 @@ final class OpenClawDashboardsModel {
 
     func saveProgressCardMarkdown() async {
         guard !selectedSessionKey.isEmpty else { return }
-        busy = true
+        writing = true
         errorMessage = nil
-        defer { busy = false }
+        defer { writing = false }
         var params: [String: JSONValue] = [
             "sessionKey": .string(selectedSessionKey),
             "markdown": .string(draftProgressMarkdown),
@@ -685,33 +693,41 @@ struct OpenClawDashboardsView: View {
 
     var body: some View {
         let wide = sizeClass == .regular
-        OCPage("Dashboards", subtitle: "Tasks with saved dashboards.", actions: { countBadge }) {
-            OpenClawDashboardNotices(model: model)
-            controls(wide: wide)
+        OCPage(DeviceWord.isMac ? "Dashboards" : nil, subtitle: "Dashboards saved by tasks.", actions: { countBadge }) {
+            if let error = model.galleryError {
+                OCNotice(error, tone: .bad) {
+                    Button("Try again") { Task { await model.load() } }.ocButton()
+                }
+            }
             if model.sessions.isEmpty {
                 if model.loading {
-                    OCEmpty("Loading dashboards…")
-                } else {
+                    HQDelayedProgressView(label: "Loading dashboards…")
+                } else if model.galleryError == nil {
                     OCEmpty("No dashboards yet", message: "Dashboards created in your tasks will appear here.",
                             systemImage: "square.grid.2x2")
                 }
             } else {
+                controls(wide: wide)
                 gallery
             }
         }
         .refreshable { await model.load() }
     }
 
-    private var countBadge: some View {
-        HStack(alignment: .firstTextBaseline, spacing: dp(6)) {
-            Text(model.sessions.count.formatted())
-                .font(Font.hq(.subheadline, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(Color.hqLabel)
-            OCLabel(model.sessions.count == 1 ? "dashboard" : "dashboards")
+    @ViewBuilder private var countBadge: some View {
+        if !model.sessions.isEmpty {
+            let count = model.filteredSessions.count
+            let total = model.sessions.count
+            let summary = count == total ? total.formatted() : "\(count) of \(total)"
+            HStack(alignment: .firstTextBaseline, spacing: dp(6)) {
+                Text(summary)
+                    .font(Font.hq(.subheadline, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.hqLabel)
+                OCLabel(total == 1 ? "dashboard" : "dashboards")
+            }
+            .accessibilityElement(children: .combine)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(model.sessions.count) dashboards")
     }
 
     private var authorTitle: String { model.authorFilter == "all" ? "All authors" : model.authorFilter }
@@ -768,11 +784,13 @@ struct OpenClawDashboardsView: View {
 
     @ViewBuilder private var gallery: some View {
         let shown = model.filteredSessions
-        Text("Dashboards: \(shown.count)")
-            .font(Font.hq(.footnote))
-            .foregroundStyle(Color.hqLabel2)
         if shown.isEmpty {
-            OCEmpty("No matching dashboards", message: "Try another search or author.", systemImage: "magnifyingglass")
+            OCEmpty("No matching dashboards", systemImage: "magnifyingglass") {
+                Button("Clear filters") {
+                    model.gallerySearch = ""
+                    model.authorFilter = "all"
+                }.ocButton()
+            }
         } else {
             OCGrid(minimum: 280, spacing: 12) {
                 ForEach(shown) { session in
@@ -795,10 +813,10 @@ struct OpenClawDashboardsView: View {
                 }
             }
         }
-        if model.hasMoreSessions {
+        if model.hasMoreSessions && model.nextOffset != nil {
             HStack {
                 Spacer(minLength: 0)
-                Button("Load more") {
+                Button(model.loadingMore ? "Loading…" : "Load more") {
                     Task { await model.load(appendSessions: true) }
                 }
                 .ocButton(.ghost)
@@ -823,6 +841,11 @@ private struct OpenClawDashboardNotices: View {
     var body: some View {
         if let banner = model.banner {
             OCNotice(banner, tone: .ok)
+        }
+        if let err = model.boardError {
+            OCNotice(err, tone: .bad) {
+                Button("Try again") { Task { await model.reloadBoard() } }.ocButton()
+            }
         }
         if let err = model.errorMessage {
             OCNotice(err, tone: .bad)
@@ -1159,7 +1182,8 @@ struct OpenClawDashboardBoardView: View {
     private var tabNote: String {
         let count = model.activeTabWidgets.count
         let widgets = count == 1 ? "1 widget" : "\(count) widgets"
-        return model.canWriteBoard && !model.tabs.isEmpty ? "\(widgets) · right-click a tab to rename or delete" : widgets
+        guard model.canWriteBoard && !model.tabs.isEmpty else { return widgets }
+        return DeviceWord.isMac ? "\(widgets) · Right-click a tab to edit it" : "\(widgets) · Touch and hold a tab to edit it"
     }
 
     // MARK: Widgets
@@ -1168,12 +1192,22 @@ struct OpenClawDashboardBoardView: View {
         let shown = model.activeTabWidgets
         if model.tabs.isEmpty && model.widgets.isEmpty {
             if model.busy || model.loading {
-                OCEmpty("Loading dashboard…")
-            } else {
-                OCEmpty("This task does not have a dashboard yet.", systemImage: "square.grid.2x2")
+                HQDelayedProgressView(label: "Loading dashboard…")
+            } else if model.boardError == nil {
+                OCEmpty("No dashboard yet", systemImage: "square.grid.2x2") {
+                    if model.canWriteBoard {
+                        Button("Add tab") { model.showNewTabSheet = true }.ocButton(.primary)
+                    }
+                }
             }
         } else if shown.isEmpty {
-            OCEmpty("No widgets on this tab.")
+            OCEmpty("No widgets on this tab", systemImage: "rectangle.grid.2x2") {
+                if model.canWriteBoard {
+                    Button("Add widget") { model.showAddWidgetSheet = true }
+                        .ocButton(.primary)
+                        .disabled(model.busy)
+                }
+            }
         } else if wide {
             OpenClawDashboardSpanLayout(spans: shown.map(\.sizeW), spacing: dp(12)) {
                 ForEach(shown) { widget in
@@ -1678,6 +1712,7 @@ private struct OpenClawDashboardSheets: ViewModifier {
             .sheet(isPresented: $model.showNewTabSheet) {
                 NavigationStack {
                     Form {
+                        if let error = model.errorMessage { OCNotice(error, tone: .bad) }
                         Section("New dashboard tab") {
                             TextField("Tab title", text: $model.draftTabTitle)
                         }
@@ -1696,6 +1731,7 @@ private struct OpenClawDashboardSheets: ViewModifier {
             .sheet(item: $model.renamingTab) { tab in
                 NavigationStack {
                     Form {
+                        if let error = model.errorMessage { OCNotice(error, tone: .bad) }
                         Section("Rename tab") {
                             TextField("Tab title", text: $model.renameTabTitle)
                         }
@@ -1714,12 +1750,15 @@ private struct OpenClawDashboardSheets: ViewModifier {
             .sheet(isPresented: $model.showAddWidgetSheet) {
                 NavigationStack {
                     Form {
+                        if let error = model.errorMessage { OCNotice(error, tone: .bad) }
                         Section("HTML widget") {
                             TextField("Widget id (slug)", text: $model.draftWidgetName)
                                 .autocorrectionDisabled()
                                 .textInputAutocapitalization(.never)
                             TextField("Title", text: $model.draftWidgetTitle)
                             TextEditor(text: $model.draftWidgetHTML)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
                                 .font(Font.hqSystem(.caption, design: .monospaced))
                                 .frame(minHeight: dp(160))
                                 .accessibilityLabel("HTML")
@@ -1739,6 +1778,7 @@ private struct OpenClawDashboardSheets: ViewModifier {
             .sheet(isPresented: $model.showEditProgressSheet) {
                 NavigationStack {
                     Form {
+                        if let error = model.errorMessage { OCNotice(error, tone: .bad) }
                         Section("Progress card Markdown") {
                             TextEditor(text: $model.draftProgressMarkdown)
                                 .font(Font.hqSystem(.footnote, design: .monospaced))

@@ -666,9 +666,27 @@ struct SessionsHeaderView: View {
 
     private var iosPrimaryBar: some View {
         Group {
-            if inlineNew && !model.showsSwitch {
+            if inlineNew && model.archiveSwitch {
+                // An unread count and large text can leave only the chevron of the bot
+                // picker visible. Keep the two sides together and wrap the filters as a unit.
+                ViewThatFits(in: .horizontal) {
+                    iosPrimaryBarContent(phoneIcons: false)
+                    if model.picked == nil { iosPrimaryBarContent(phoneIcons: false, shortScope: true) }
+                    VStack(alignment: .leading, spacing: dp(4)) {
+                        SessionsPillsSwitch(model: model, phoneIcons: false)
+                            .fixedSize()
+                            .id("sessions.chip.switch")
+                        HStack(spacing: dp(8)) {
+                            if !model.bots.isEmpty { iosBotScopeDropdown(leading: true).id("sessions.scope") }
+                            Spacer(minLength: 0)
+                            if model.showsInlineNew { iosStatusPill(.new, words: true).fixedSize() }
+                        }
+                        .hqPickGlassRow()
+                    }
+                }
+            } else if inlineNew && !model.showsSwitch {
                 SessionsInlineNewLayout(spacing: dp(8), showsNew: model.showsInlineNew) {
-                    if !model.bots.isEmpty { iosBotScopeDropdown } else { Color.clear.frame(width: 0) }
+                    if !model.bots.isEmpty { iosBotScopeDropdown() } else { Color.clear.frame(width: 0) }
                     iosStatusPill(.new, words: true, caption: SessionsNewChip.reservedCaption)
                         .hidden().accessibilityHidden(true)
                     if model.showsInlineNew { iosStatusPill(.new, words: true) } else { Color.clear.frame(width: 0) }
@@ -681,23 +699,23 @@ struct SessionsHeaderView: View {
                 }
             }
         }
-        .frame(height: dp(44))
+        .frame(minHeight: dp(44))
         .padding(.horizontal, Theme.isDesktop ? DesktopRows.gutter : 16)
         .padding(.top, DesktopRows.underBar)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func iosPrimaryBarContent(phoneIcons: Bool) -> some View {
+    private func iosPrimaryBarContent(phoneIcons: Bool, shortScope: Bool = false) -> some View {
         HStack(spacing: dp(8)) {
             if model.showsSwitch {
                 SessionsPillsSwitch(model: model, phoneIcons: phoneIcons && !model.archiveSwitch)   // Active | Archived: words alone
                     .fixedSize()
                     .layoutPriority(1)
                     .id("sessions.chip.switch")
-                Spacer(minLength: dp(6))
+                Spacer(minLength: model.archiveSwitch ? 0 : dp(6))
             }
             if !model.bots.isEmpty {
-                iosBotScopeDropdown
+                iosBotScopeDropdown(short: shortScope)
                     .id("sessions.scope")
             }
             if inlineNew && model.showsInlineNew {
@@ -710,7 +728,7 @@ struct SessionsHeaderView: View {
     }
 
     /// Composable `[All Bots ⌄]` scope dropdown shared by iPhone Chats and Projects, styled identically to `SessionPill` / `MorePill`.
-    private var iosBotScopeDropdown: some View {
+    private func iosBotScopeDropdown(short: Bool = false, leading: Bool = false) -> some View {
         let _ = BotFaces.shared.version
         let pickedBot = model.picked.flatMap { id in model.bots.first { $0.id == id } }
         let title = pickedBot?.name ?? "All Bots"
@@ -723,8 +741,8 @@ struct SessionsHeaderView: View {
                 HeadImage(head: pickedBot.head, profile: pickedBot.id, size: side,
                           working: pickedBot.isWorking, phase: HeadView.phase(for: pickedBot.id))
             }
-            Text(title)
-                .font(Font.hq(Theme.isDesktop ? .footnote : .subheadline, weight: .medium))
+            Text(short && !active ? "All" : title)
+                .font(Font.hq(Theme.isDesktop || model.archiveSwitch ? .footnote : .subheadline, weight: .medium))
                 .foregroundStyle(active && !oc ? Theme.pickedPillInk : Color.hqLabel)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -751,7 +769,7 @@ struct SessionsHeaderView: View {
         .overlay {
             SessionsScopeMenuButton(model: model, title: title, botsOnly: true)
         }
-        .frame(maxWidth: model.showsSwitch ? dp(160) : nil, alignment: .trailing)
+        .frame(maxWidth: model.showsSwitch ? dp(160) : nil, alignment: leading ? .leading : .trailing)
     }
 
     /// Adaptive triage strip shared by iPhone Chats and Projects: hides zero counts and collapses completely at Inbox Zero.

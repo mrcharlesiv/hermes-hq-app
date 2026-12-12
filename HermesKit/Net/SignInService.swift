@@ -23,7 +23,11 @@ import UIKit
         }
     }
 
-    struct Prefill: Equatable, Sendable { var address: String; var username: String? }
+    struct Prefill: Equatable, Sendable {
+        var address: String
+        var username: String?
+        var engine: GatewayEngine = .hermes
+    }
 
     let store: AccountStore
     private var activeClient: (any GatewayClient)?
@@ -239,7 +243,8 @@ import UIKit
     /// persisting credentials to Keychain. Reuses any existing device keypair for the same URL (or `existingKey`)
     /// so retrying after approving device pairing keeps the same device id.
     func signInWithOpenClaw(address: String, token: String?, bootstrapToken: String? = nil, password: String?,
-                            label: String? = nil, access: CloudflareAccess? = nil, existingKey: Data? = nil) async throws -> GatewayAccount {
+                            label: String? = nil, access: CloudflareAccess? = nil, existingKey: Data? = nil,
+                            limitedAccess: Bool = false) async throws -> GatewayAccount {
         let trimmedAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedAddress.isEmpty else { throw GatewayFailure.missingFields }
         let base = try GatewayAddress.validated(GatewayAddress.normalizeOpenClawTyped(trimmedAddress))
@@ -247,23 +252,8 @@ import UIKit
         try beginSignIn()
         defer { signingIn = false }
 
-        let priorKey = existingKey ?? store.accounts.lazy
-            .compactMap { self.store.stored($0) }
-            .first { $0.isOpenClaw && URL(string: $0.url)?.absoluteString == base.absoluteString }?
-            .openclaw?.devicePrivateKey
-        let privateKey = priorKey ?? OpenClawDeviceIdentity.generatePrivateKey()
-        let trimmedToken = token?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedBootstrapToken = bootstrapToken?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedPassword = password?.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        var credentials = OpenClawCredentials(
-            token: trimmedToken?.isEmpty == false ? trimmedToken : nil,
-            bootstrapToken: trimmedBootstrapToken?.isEmpty == false ? trimmedBootstrapToken : nil,
-            password: trimmedPassword?.isEmpty == false ? trimmedPassword : nil,
-            deviceToken: nil,
-            devicePrivateKey: privateKey,
-            clientId: OpenClawDeviceIdentity.defaultClientId()
-        )
+        var credentials = openClawSignInCredentials(base: base, token: token, bootstrapToken: bootstrapToken,
+                                                    password: password, pendingKey: existingKey, limitedAccess: limitedAccess)
         do {
             let hello = try await OpenClawConnection.verifyHandshake(
                 base: base,
@@ -272,6 +262,11 @@ import UIKit
             )
             if let deviceToken = hello.deviceToken, !deviceToken.isEmpty {
                 credentials.deviceToken = deviceToken
+                let granted = hello.info.grantedScopes
+                if !granted.isEmpty {
+                    let requested = credentials.operatorScopes ?? OpenClawFrame.defaultScopes
+                    credentials.operatorScopes = requested.filter { OpenClawHandshakeInfo.operatorScopeSatisfied($0, granted: granted) }
+                }
                 // Single-use bootstrap token has been redeemed for a permanent device token.
                 credentials.bootstrapToken = nil
             }
@@ -288,6 +283,32 @@ import UIKit
         } catch {
             throw GatewayFailure.from(error)
         }
+    }
+
+    /// The form generates a provisional key for a new pairing. Returning to a saved gateway should use
+    /// its approved identity instead. A fresh code or password must never be shadowed by a saved token.
+    func openClawSignInCredentials(base: URL, token: String?, bootstrapToken: String?,
+                                   password: String?, pendingKey: Data?, limitedAccess: Bool = false) -> OpenClawCredentials {
+        func cleaned(_ value: String?) -> String? {
+            guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+            return trimmed
+        }
+        let saved = store.accounts.first { $0.isOpenClaw && $0.baseURL.absoluteString == base.absoluteString }
+            .flatMap { store.stored($0)?.openclaw }
+        var credentials = OpenClawCredentials(
+            token: cleaned(token), bootstrapToken: cleaned(bootstrapToken), password: cleaned(password),
+            devicePrivateKey: saved?.devicePrivateKey ?? pendingKey ?? OpenClawDeviceIdentity.generatePrivateKey(),
+            clientId: saved?.clientId ?? OpenClawDeviceIdentity.defaultClientId()
+        )
+        let host = base.host() ?? ""
+        let secureOrLocal = base.scheme == "https" || host.lowercased() == "localhost" || GatewayAddress.loopbackAddress(host)
+        if credentials.bootstrapToken != nil, limitedAccess || !secureOrLocal {
+            credentials.operatorScopes = OpenClawFrame.limitedScopes
+        } else if !credentials.hasSecret, secureOrLocal {
+            credentials.deviceToken = cleaned(saved?.deviceToken)
+            credentials.operatorScopes = saved?.operatorScopes
+        }
+        return credentials
     }
 
     /// The new account's client replaces the previous one (whose session stays saved).
@@ -344,7 +365,7 @@ import UIKit
 
     private func currentRestoreState() -> RestoreState {
         guard let stored = store.storedCurrent, stored.hasSession, let account = stored.gatewayAccount else {
-            return .signedOut(prefill: store.prefill().map { Prefill(address: $0.address, username: $0.username) })
+            return .signedOut(prefill: store.prefill().map { Prefill(address: $0.address, username: $0.username, engine: $0.engine) })
         }
         return .signedIn(account)
     }

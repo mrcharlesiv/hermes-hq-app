@@ -35,7 +35,7 @@ enum HQCommunity {
     }
 
     /// The card's More section. `-HQDebugDiscordCard YES` shows it again for screenshots and tests (DEBUG only).
-    static func registerMoreCard() {
+    static func registerMoreCard(isOpenClaw: @escaping @MainActor () -> Bool) {
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "HQDebugDiscordCard") { cardClosed = false }
         #endif
@@ -45,7 +45,7 @@ enum HQCommunity {
                 openInvite(from: "more card")
                 return nil
             }, card: {
-                UIHostingConfiguration { DiscordInviteCard() }.hqMargins(16).margins(.vertical, 0)
+                UIHostingConfiguration { DiscordInviteCard(compact: isOpenClaw()) }.hqMargins(16).margins(.vertical, 0)
             })]
         })
     }
@@ -53,12 +53,63 @@ enum HQCommunity {
 
 /// The card at the top of More: the Discord mark, what the server is for, a Join button, and a close button.
 struct DiscordInviteCard: View {
+    var compact = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .headline) private var markSize: CGFloat = dp(40)
 
     private var blurple: Color { Color(uiColor: HQCommunity.blurple) }
 
     var body: some View {
+        if compact { invitation } else { card }
+    }
+
+    // Keep the gateway and the first workspace tools in reach on a phone.
+    private var invitation: some View {
+        HStack(spacing: dp(8)) {
+            Button { HQCommunity.openInvite(from: "more card join") } label: {
+                HStack(spacing: dp(12)) {
+                    if !typeSize.isAccessibilitySize { mark }
+                    VStack(alignment: .leading, spacing: dp(4)) {
+                        Label("Join the HQ Discord", systemImage: "arrow.up.right")
+                            .font(Font.hq(.subheadline, weight: .semibold))
+                            .foregroundStyle(OCColor.accentText)
+                        Text("Share feedback. The link stays at the bottom of More.")
+                            .font(Font.hq(.footnote))
+                            .foregroundStyle(Color.hqLabel2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: dp(44), alignment: .leading)
+                .multilineTextAlignment(.leading)
+                .contentShape(Rectangle())
+            }
+            .ocPress()
+            .accessibilityHint("Opens the HQ server in Discord.")
+            .accessibilityIdentifier("more.discord.join")
+            close
+        }
+        .padding(.vertical, dp(12))
+    }
+
+    private var close: some View {
+        Button {
+            HQCommunity.closeCard()
+        } label: {
+            Image(systemName: "xmark")
+                .font(Font.hq(.footnote, weight: .semibold))
+                .foregroundStyle(Color.hqLabel3)
+                .frame(width: dp(28), height: dp(28))
+                .background(Circle().fill(Color.hqLabel3.opacity(0.18)))
+                .frame(minWidth: dp(44), minHeight: dp(44))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close")
+        .accessibilityHint("Hides this card. The Discord link stays at the bottom of More.")
+        .accessibilityIdentifier("more.discord.close")
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: dp(12)) {
             HStack(alignment: .top, spacing: dp(12)) {
                 if !typeSize.isAccessibilitySize { mark }
@@ -73,20 +124,7 @@ struct DiscordInviteCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
-                Button {
-                    HQCommunity.closeCard()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(Font.hq(.footnote, weight: .semibold))
-                        .foregroundStyle(Color.hqLabel3)
-                        .frame(width: dp(28), height: dp(28))
-                        .background(Circle().fill(Color.hqLabel3.opacity(0.18)))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close")
-                .accessibilityHint("Hides this card. The Discord link stays at the bottom of More.")
-                .accessibilityIdentifier("more.discord.close")
+                close
             }
             Button {
                 HQCommunity.openInvite(from: "more card join")

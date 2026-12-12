@@ -99,22 +99,27 @@ struct OpenClawGatewayHead<Actions: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: dp(12)) {
-            VStack(alignment: .leading, spacing: dp(2)) {
-                Text(title)
-                    .font(Font.hq(DeviceWord.isMac ? .title3 : .title2, weight: .semibold))
-                    .foregroundStyle(Color.hqLabel)
-                    .accessibilityAddTraits(.isHeader)
-                if let line {
-                    Text(line)
-                        .font(Font.hq(.footnote))
-                        .foregroundStyle(Color.hqLabel2)
-                        .tint(OCColor.accentText)
-                        .fixedSize(horizontal: false, vertical: true)
+        // The navigation bar and current tab already identify the page on iPhone and iPad.
+        if DeviceWord.isMac || subtitle != nil {
+            HStack(alignment: .top, spacing: dp(12)) {
+                VStack(alignment: .leading, spacing: dp(2)) {
+                    if DeviceWord.isMac {
+                        Text(title)
+                            .font(Font.hq(.title3, weight: .semibold))
+                            .foregroundStyle(Color.hqLabel)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    if let line {
+                        Text(line)
+                            .font(Font.hq(.footnote))
+                            .foregroundStyle(Color.hqLabel2)
+                            .tint(OCColor.accentText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                Spacer(minLength: 0)
+                HStack(spacing: dp(8)) { actions }
             }
-            Spacer(minLength: 0)
-            HStack(spacing: dp(8)) { actions }
         }
     }
 }

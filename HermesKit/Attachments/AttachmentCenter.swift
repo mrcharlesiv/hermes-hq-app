@@ -489,6 +489,15 @@ import UIKit
         }) else { return }
         let id = queue.remove(at: index)
         guard let item = items[id], let file = staging.url(for: item) else { return }
+        if account.isOpenClaw {
+            // Ready to send inline. Use the existing upload state so the tray, queue and
+            // media cache work offline without contacting a Hermes staging endpoint.
+            current = (id, Task { [weak self] in
+                let file = StagedFile(path: OpenClawChatAttachments.cacheKey(item), folder: "")
+                self?.uploadFinished(id, .success(file))
+            })
+            return
+        }
         let profile = profiles[id] ?? ""
         var uploading = item
         uploading.upload = .uploading(sent: 0, total: item.byteSize)

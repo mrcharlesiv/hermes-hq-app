@@ -305,13 +305,8 @@ struct OpenClawWidgetSurfaceView: View {
             }
 
             if loading && htmlDocument == nil {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Loading widget \"\(descriptor.title)\"…")
-                        .font(Font.hq(.footnote))
-                        .foregroundStyle(Color.hqLabel2)
-                }
-                .frame(maxWidth: .infinity, minHeight: 96)
+                HQDelayedProgressView(label: "Loading \(descriptor.title)…")
+                    .frame(maxWidth: .infinity, minHeight: dp(96))
             } else if let err = errorMessage, htmlDocument == nil {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Interactive widget unavailable", systemImage: "exclamationmark.triangle")
@@ -326,17 +321,15 @@ struct OpenClawWidgetSurfaceView: View {
                             .foregroundStyle(Color.hqLabel3)
                     }
                     HStack(spacing: 10) {
-                        Button("Retry") { reloadNonce += 1 }
-                            .buttonStyle(.bordered)
-                            .font(Font.hq(.caption))
-                        Button("Refresh Ticket") {
+                        Button("Try again") { reloadNonce += 1 }
+                            .ocButton()
+                        Button("Refresh ticket") {
                             Task {
                                 await onNeedsTicketRefresh()
                                 reloadNonce += 1
                             }
                         }
-                        .buttonStyle(.bordered)
-                        .font(Font.hq(.caption))
+                        .ocButton()
                     }
                 }
                 .padding(10)
@@ -997,7 +990,7 @@ struct OpenClawAuthenticatedWebSurface: View {
         VStack(spacing: 0) {
             if let err = loadError {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("Couldn't Reach Surface", systemImage: "wifi.exclamationmark")
+                    Label("Couldn’t load \(title)", systemImage: "wifi.exclamationmark")
                         .font(Font.hq(.subheadline, weight: .semibold))
                         .foregroundStyle(Color.hqOrange)
                     Text(err)
@@ -1006,17 +999,18 @@ struct OpenClawAuthenticatedWebSurface: View {
                     Text(displayURL.absoluteString)
                         .font(Font.hqSystem(.caption2, design: .monospaced))
                         .foregroundStyle(Color.hqLabel3)
-                    HStack(spacing: 12) {
-                        Button("Retry") {
+                    OCChipFlow {
+                        Button("Try again") {
+                            loading = true
                             loadError = nil
                             reloadNonce += 1
                         }
-                        .buttonStyle(.borderedProminent)
+                        .ocButton(.primary)
                         if allowExternalOpen && canOpenDisplayURL {
-                            Button("Open in Browser") {
+                            Button("Open in browser") {
                                 LinkOpener.openOutside(displayURL)
                             }
-                            .buttonStyle(.bordered)
+                            .ocButton()
                         }
                     }
                 }
@@ -1034,9 +1028,9 @@ struct OpenClawAuthenticatedWebSurface: View {
                         onError: { loadError = $0 }
                     )
                     if loading {
-                        ProgressView("Loading \(title)…")
-                            .padding(16)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        HQDelayedProgressView(label: "Loading \(title)…")
+                            .padding(dp(16))
+                            .allowsHitTesting(false)
                     }
                 }
             }

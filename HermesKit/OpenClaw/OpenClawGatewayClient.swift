@@ -38,10 +38,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
         var lists: [Bool: (id: UUID, task: Task<JSONValue, Error>)] = [:]
         var listGeneration = 0
         var seqBySession: [String: Int] = [:]
-        /// runId -> (sessionKey, emittedStart, streamedText)
-        var runs: [String: RunTracker] = [:]
-        /// sessionKey -> active runId
-        var activeRunBySession: [String: String] = [:]
+        var chat = OpenClawChatRuns()
         /// requestId -> pending OpenClaw approval (exec / plugin / system-agent)
         var pendingApprovals: [String: PendingApproval] = [:]
         /// questionId -> pending OpenClaw question bridged to HQ's native Clarify dock
@@ -71,12 +68,6 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
         var multiSelectIds: Set<String>
         var optionValueByLabel: [String: [String: String]]
         var bufferedAnswers: [String: [String]] = [:]
-    }
-
-    private struct RunTracker {
-        var sessionKey: String
-        var started: Bool = false
-        var streamedText: String = ""
     }
 
     private struct StagedAttachment {
@@ -486,8 +477,9 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
             let order = query.first(where: { $0.name == "order" })?.value ?? "latest"
             let profile = query.first(where: { $0.name == "profile" })?.value
             var params: [String: JSONValue] = ["sessionKey": .string(sessionKey)]
-            if let limit { params["limit"] = .number(Double(limit)) }
+            if let limit { params["limit"] = .number(Double(min(limit, 1000))) }
             if offset > 0 { params["offset"] = .number(Double(offset)) }
+            if sessionKey == "global", let profile, !profile.isEmpty { params["agentId"] = .string(profile) }
             let history = try await connection.request("chat.history", params: .object(params), timeout: dur)
             let page = OpenClawTranslation.historyPage(
                 sessionKey: sessionKey,
@@ -951,25 +943,20 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
             if title == RosterRules.botChatTitle {
                 key = OpenClawTranslation.canonicalSessionKey(agentId: profile, mainKey: mainKey)
             } else {
-                let short = String(UUID().uuidString.prefix(8)).lowercased()
-                key = "agent:\(profile):hq-\(short)"
-                var createParams: [String: JSONValue] = [
-                    "key": .string(key),
-                    "agentId": .string(profile),
-                    "idempotencyKey": .string(UUID().uuidString),
-                ]
-                if let title, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    createParams["displayName"] = .string(title.trimmingCharacters(in: .whitespacesAndNewlines))
+                let category = RosterText.trimmed(params["category"])
+                var defaults: JSONValue?
+                // Group defaults are write-scoped. Read them on demand, never into the shared sidebar cache.
+                if let category, openClawHandshake.supportsMethod("sessions.groups.defaults"),
+                   openClawHandshake.hasScope("operator.write") {
+                    do {
+                        let result = try await connection.request("sessions.groups.defaults", params: .object([:]), timeout: timeout)
+                        defaults = result["defaults"]?.array?.first { $0["name"]?.string == category }
+                    } catch where OpenClawErrors.isUnknownMethod(error) || OpenClawErrors.isMissingScope(error) {
+                        // The group itself is still usable on a connection that cannot read its defaults.
+                    }
                 }
-                if let cwd = RosterText.trimmed(params["cwd"]), !cwd.isEmpty {
-                    createParams["cwd"] = .string(cwd)
-                }
-                if let category = RosterText.trimmed(params["category"]), !category.isEmpty {
-                    createParams["category"] = .string(category)
-                }
-                if let model = RosterText.trimmed(params["model"]), !model.isEmpty {
-                    createParams["model"] = .string(model)
-                }
+                let createParams = Self.newSessionParams(profile: profile, params: params, groupDefaults: defaults)
+                key = createParams["key"]?.string ?? ""
                 do {
                     let res = try await connection.request("sessions.create", params: .object(createParams), timeout: timeout)
                     if let returnedKey = RosterText.trimmed(res["key"] ?? res["sessionKey"]), !returnedKey.isEmpty {
@@ -977,6 +964,8 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
                     }
                     eventHub.yield(GatewayEvent(type: "sessions.changed", sessionId: "", seq: nil, payload: .object([:])))
                 } catch let err where OpenClawErrors.isUnknownMethod(err) {
+                    // A legacy implicit chat cannot honor a requested group or isolated workspace.
+                    if category != nil { throw err }
                     if let title, !title.isEmpty {
                         _ = try? await connection.request("sessions.patch", params: .object([
                             "key": .string(key),
@@ -996,18 +985,31 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
             guard !sessionKey.isEmpty else {
                 throw RPCError(code: -32602, message: "missing session_id", data: nil)
             }
-            let (running, seq, defId) = bridge.withLock {
-                ($0.activeRunBySession[sessionKey] != nil, $0.seqBySession[sessionKey] ?? 0, $0.defaultAgentId)
+            let (active, seq, defId) = bridge.withLock {
+                ($0.chat.active[sessionKey], $0.seqBySession[sessionKey] ?? 0, $0.defaultAgentId)
+            }
+            // A turn may have ended while the socket was offline. Check the gateway
+            // before reserving Stop for it or trimming its final answer out of history.
+            var state: JSONValue = ["running": .bool(active != nil)]
+            if method == "session.activate", let active {
+                var query: [String: JSONValue] = ["sessionKey": .string(sessionKey), "limit": 1]
+                if sessionKey == "global", let profile = params["profile"]?.nonEmptyString { query["agentId"] = .string(profile) }
+                let history = try? await connection.request("chat.history", params: .object(query), timeout: min(timeout, .seconds(5)))
+                state = bridge.withLock { bridge in
+                    guard bridge.chat.active[sessionKey] == active, (bridge.seqBySession[sessionKey] ?? 0) == seq else {
+                        return ["running": .bool(bridge.chat.active[sessionKey] != nil)]
+                    }
+                    return bridge.chat.restore(history.flatMap(OpenClawTranslation.activeRun), session: sessionKey)
+                }
             }
             emitOpenRequestsSnapshot(for: sessionKey, method: method)
             let profile = params["profile"]?.string ?? OpenClawTranslation.agentId(fromSessionKey: sessionKey, fallback: defId)
-            return .object([
-                "session_id": .string(sessionKey),
-                "stored_session_id": .string(sessionKey),
-                "profile": .string(profile),
-                "running": .bool(running),
-                "seq": .number(Double(seq)),
-            ])
+            var result = state.object ?? [:]
+            result["session_id"] = .string(sessionKey)
+            result["stored_session_id"] = .string(sessionKey)
+            result["profile"] = .string(profile)
+            result["seq"] = .number(Double(seq))
+            return .object(result)
 
         case "session.title":
             guard let sessionKey = params["session_id"]?.string, let title = params["title"]?.string else {
@@ -1055,35 +1057,19 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
             guard let sessionKey = params["session_id"]?.string, !sessionKey.isEmpty else {
                 throw RPCError(code: -32602, message: "missing session_id", data: nil)
             }
-            let message = params["text"]?.string ?? params["prompt"]?.string ?? params["message"]?.string ?? ""
+            var attachments = params["attachments"]?.array ?? []
             let staged = bridge.withLock { $0.stagedAttachments.removeValue(forKey: sessionKey) ?? [] }
-
-            var sendParams: [String: JSONValue] = [
-                "sessionKey": .string(sessionKey),
-                "message": .string(message),
-                "idempotencyKey": .string(UUID().uuidString),
-            ]
-            if let profile = params["profile"]?.string, !profile.isEmpty {
-                sendParams["agentId"] = .string(profile)
+            for photo in staged {
+                var attachment: [String: JSONValue] = [
+                    "type": "image", "mimeType": .string(photo.mimeType), "content": .string(photo.base64)
+                ]
+                if let name = photo.filename { attachment["fileName"] = .string(name) }
+                attachments.append(.object(attachment))
             }
-            if !staged.isEmpty {
-                sendParams["attachments"] = .array(staged.map { att in
-                    var a: [String: JSONValue] = [
-                        "type": .string("image"),
-                        "mimeType": .string(att.mimeType),
-                        "content": .string(att.base64),
-                    ]
-                    if let name = att.filename { a["fileName"] = .string(name) }
-                    return .object(a)
-                })
-            }
-
-            let res = try await connection.request("chat.send", params: .object(sendParams), timeout: timeout)
-            if let runId = res["runId"]?.string, !runId.isEmpty {
-                bridge.withLock {
-                    $0.runs[runId] = RunTracker(sessionKey: sessionKey)
-                    $0.activeRunBySession[sessionKey] = runId
-                }
+            let send = OpenClawTranslation.chatSendParams(session: sessionKey, prompt: params, attachments: attachments)
+            let res = try await connection.request("chat.send", params: send, timeout: timeout)
+            if let runId = res["runId"]?.nonEmptyString {
+                bridge.withLock { $0.chat.acknowledge(runId, session: sessionKey) }
             }
             return .object([
                 "ok": .bool(true),
@@ -1095,9 +1081,10 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
             guard let sessionKey = params["session_id"]?.string, !sessionKey.isEmpty else {
                 throw RPCError(code: -32602, message: "missing session_id", data: nil)
             }
-            let runId = bridge.withLock { $0.activeRunBySession[sessionKey] }
+            let runId = bridge.withLock { $0.chat.active[sessionKey] }
             var abortParams: [String: JSONValue] = ["sessionKey": .string(sessionKey)]
             if let runId { abortParams["runId"] = .string(runId) }
+            if sessionKey == "global", let profile = params["profile"]?.nonEmptyString { abortParams["agentId"] = .string(profile) }
             _ = try await connection.request("chat.abort", params: .object(abortParams), timeout: timeout)
             return .object(["ok": .bool(true)])
 
@@ -1377,7 +1364,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
 
         case "session.active_list":
             let active: [JSONValue] = bridge.withLock { state in
-                state.activeRunBySession.keys.map { .object(["session_id": .string($0), "running": .bool(true)]) }
+                state.chat.active.keys.map { .object(["session_id": .string($0), "running": .bool(true)]) }
             }
             return .object(["sessions": .array(active)])
 
@@ -1385,7 +1372,9 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
             if let sessionKey = params["session_id"]?.string, !sessionKey.isEmpty {
                 emitOpenRequestsSnapshot(for: sessionKey, method: "session.events.since")
             }
-            return .object(["events": .array([]), "truncated": .bool(false)])
+            // v4 has no replay ring for HQ's locally assigned event numbers. Ask the
+            // existing reconnect path to read the authoritative transcript.
+            return .object(["events": .array([]), "truncated": .bool(true)])
 
         case "subagent.list", "subagent.roster", "delegation.status", "bot_delivery.list", "process.list", "projects.tree":
             return .object([:])
@@ -1444,6 +1433,27 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
             if !visibleAgents.isEmpty { $0.knownAgentIds = visibleAgents }
             for (k, v) in workspaces { $0.workspaceByAgent[k] = v }
         }
+    }
+
+    /// Retries of the same new chat must name the same session and operation.
+    static func newSessionParams(profile: String, params: JSONValue, groupDefaults: JSONValue?) -> [String: JSONValue] {
+        let operation = RosterText.trimmed(params["idempotency_key"]) ?? UUID().uuidString
+        let suffix = (UUID(uuidString: operation) ?? UUID()).uuidString.lowercased()
+        var result: [String: JSONValue] = [
+            "key": .string("agent:\(profile):hq-\(suffix)"),
+            "agentId": .string(profile),
+            "idempotencyKey": .string(operation),
+        ]
+        if let title = RosterText.trimmed(params["title"]) { result["displayName"] = .string(title) }
+        if let model = RosterText.trimmed(params["model"]) { result["model"] = .string(model) }
+        if let category = RosterText.trimmed(params["category"]) {
+            result["category"] = .string(category)
+            if let worktree = groupDefaults?["worktree"]?.bool { result["worktree"] = .bool(worktree) }
+        }
+        if let cwd = RosterText.trimmed(groupDefaults?["cwd"]) ?? RosterText.trimmed(params["cwd"]) {
+            result["cwd"] = .string(cwd)
+        }
+        return result
     }
 
     /// Builds `sessions.list` parameters for compatibility tier 0..4. OpenClaw 2026.10.2 `SessionsListParamsSchema`
@@ -1562,6 +1572,11 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
             ? (try? await fetchOpenClawSessions(archivedOnly: false, timeout: timeout))
             : nil
         return OpenClawTranslation.profilesList(agentsPayload: agents, sessionsPayload: sessions)
+    }
+
+    /// A cold open already read chat.history in parallel with session.resume.
+    func restoreChat(_ run: JSONValue?, session: String) -> JSONValue {
+        bridge.withLock { $0.chat.restore(run, session: session) }
     }
 
     private func nextSeq(for sessionKey: String) -> Int {
@@ -1701,112 +1716,13 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
     }
 
     private func handleChatEvent(_ payload: JSONValue) {
-        guard let sessionKey = payload["sessionKey"]?.string, !sessionKey.isEmpty else { return }
-        let runId = payload["runId"]?.string ?? sessionKey
-        let state = payload["state"]?.string ?? ""
-
-        // Ensure message.start fires once per run.
-        let shouldStart: Bool = bridge.withLock { b in
-            var tracker = b.runs[runId] ?? RunTracker(sessionKey: sessionKey)
-            b.activeRunBySession[sessionKey] = runId
-            if !tracker.started {
-                tracker.started = true
-                b.runs[runId] = tracker
-                return true
+        guard let session = payload["sessionKey"]?.nonEmptyString else { return }
+        let updates = bridge.withLock { $0.chat.receive(payload, session: session) }
+        for update in updates {
+            eventHub.yield(GatewayEvent(type: update.type, sessionId: session, seq: nextSeq(for: session), payload: update.payload))
+            if update.type == "message.complete" || update.type == "error" {
+                eventHub.yield(GatewayEvent(type: "sessions.changed", sessionId: "", seq: nil, payload: [:]))
             }
-            b.runs[runId] = tracker
-            return false
-        }
-        if shouldStart, state != "error" {
-            eventHub.yield(GatewayEvent(type: "message.start", sessionId: sessionKey, seq: nextSeq(for: sessionKey), payload: .object([:])))
-        }
-
-        switch state {
-        case "delta":
-            let deltaChunk: String = bridge.withLock { b in
-                var tracker = b.runs[runId] ?? RunTracker(sessionKey: sessionKey, started: true)
-                let replace = payload["replace"]?.bool == true
-                if let dt = payload["deltaText"]?.string, !dt.isEmpty {
-                    if replace {
-                        if dt.hasPrefix(tracker.streamedText) {
-                            let added = String(dt.dropFirst(tracker.streamedText.count))
-                            tracker.streamedText = dt
-                            b.runs[runId] = tracker
-                            return added
-                        }
-                        tracker.streamedText = dt
-                        b.runs[runId] = tracker
-                        return dt
-                    } else {
-                        tracker.streamedText += dt
-                        b.runs[runId] = tracker
-                        return dt
-                    }
-                }
-                if let msg = payload["message"] {
-                    let full = OpenClawTranslation.extractText(msg["content"] ?? msg["text"] ?? msg)
-                    if full.hasPrefix(tracker.streamedText) {
-                        let added = String(full.dropFirst(tracker.streamedText.count))
-                        tracker.streamedText = full
-                        b.runs[runId] = tracker
-                        return added
-                    }
-                }
-                b.runs[runId] = tracker
-                return ""
-            }
-            if !deltaChunk.isEmpty {
-                eventHub.yield(GatewayEvent(
-                    type: "message.delta",
-                    sessionId: sessionKey,
-                    seq: nextSeq(for: sessionKey),
-                    payload: .object(["text": .string(deltaChunk)])
-                ))
-            }
-
-        case "final":
-            let finalText = payload["message"].map { OpenClawTranslation.extractText($0["content"] ?? $0["text"] ?? $0) }
-            bridge.withLock { b in
-                b.runs.removeValue(forKey: runId)
-                if b.activeRunBySession[sessionKey] == runId { b.activeRunBySession.removeValue(forKey: sessionKey) }
-            }
-            var completePayload: [String: JSONValue] = [:]
-            if let finalText, !finalText.isEmpty { completePayload["text"] = .string(finalText) }
-            eventHub.yield(GatewayEvent(
-                type: "message.complete",
-                sessionId: sessionKey,
-                seq: nextSeq(for: sessionKey),
-                payload: .object(completePayload)
-            ))
-            eventHub.yield(GatewayEvent(type: "sessions.changed", sessionId: "", seq: nil, payload: .object([:])))
-
-        case "aborted":
-            bridge.withLock { b in
-                b.runs.removeValue(forKey: runId)
-                if b.activeRunBySession[sessionKey] == runId { b.activeRunBySession.removeValue(forKey: sessionKey) }
-            }
-            eventHub.yield(GatewayEvent(
-                type: "message.complete",
-                sessionId: sessionKey,
-                seq: nextSeq(for: sessionKey),
-                payload: .object(["interrupted": .bool(true)])
-            ))
-
-        case "error":
-            bridge.withLock { b in
-                b.runs.removeValue(forKey: runId)
-                if b.activeRunBySession[sessionKey] == runId { b.activeRunBySession.removeValue(forKey: sessionKey) }
-            }
-            let message = payload["errorMessage"]?.string ?? "OpenClaw run failed."
-            eventHub.yield(GatewayEvent(
-                type: "error",
-                sessionId: sessionKey,
-                seq: nextSeq(for: sessionKey),
-                payload: .object(["message": .string(message)])
-            ))
-
-        default:
-            break
         }
     }
 
@@ -1816,7 +1732,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
         let data = payload["data"] ?? .object([:])
         let sessionKey = data["sessionKey"]?.string
             ?? payload["sessionKey"]?.string
-            ?? bridge.withLock { $0.runs[runId]?.sessionKey }
+            ?? bridge.withLock { $0.chat.session(for: runId) }
             ?? ""
         guard !sessionKey.isEmpty else { return }
 
@@ -1839,9 +1755,12 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
                     "tool_id": .string(toolId),
                     "name": .string(toolName),
                 ]
-                if let result = data["result"] ?? data["output"] { p["result"] = result }
-                if let isErr = data["isError"]?.bool, isErr { p["is_error"] = .bool(true) }
-                if let err = data["error"]?.string { p["error"] = .string(err) }
+                if let result = OpenClawTranslation.toolResult(data) {
+                    p["result"] = result
+                    if result["success"]?.bool == false { p["error"] = result["error"] ?? true }
+                }
+                if let ms = data["durationMs"]?.double, ms.isFinite, ms >= 0 { p["duration_s"] = .number(ms / 1000) }
+                if let summary = data["summary"]?.nonEmptyString { p["summary"] = .string(summary) }
                 eventHub.yield(GatewayEvent(type: "tool.complete", sessionId: sessionKey, seq: nextSeq(for: sessionKey), payload: .object(p)))
             }
 

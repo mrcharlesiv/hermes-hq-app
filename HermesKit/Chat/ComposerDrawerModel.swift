@@ -231,13 +231,13 @@ nonisolated enum ComposerDrawerModel {
         let afterSlash = String(text.dropFirst())
         if let space = afterSlash.firstIndex(where: { $0.isWhitespace }) {
             let name = afterSlash[..<space].lowercased()
-            if chatCommands.contains(name) {
+            if catalog?.openClaw == nil, chatCommands.contains(name) {
                 let query = afterSlash[space...].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 let rows = recent().lazy.filter { query.isEmpty || $0.title.lowercased().contains(query) }.prefix(8)
                     .map { Row(id: "chat.\($0.id)", title: $0.title, detail: "", action: .openChat($0.id)) }
                 return rows.isEmpty ? nil : [Section(title: "Chats", rows: Array(rows))]
             }
-            return optionSections(text: text, remote: remote)
+            return optionSections(text: text, remote: catalog?.openClaw?.options(for: text) ?? remote)
         }
         guard let catalog else {
             if catalogLoading { return note(loadingCommands, spinner: true) }
@@ -302,9 +302,13 @@ nonisolated enum ComposerDrawerModel {
     /// Prefix matches first, then names that contain the query; within each, catalog order.
     static func rank(_ rows: [SlashCatalog.Row], query: String) -> [SlashCatalog.Row] {
         let q = query.lowercased()
-        func name(_ row: SlashCatalog.Row) -> String { String(row.command.dropFirst()).lowercased() }
-        let prefix = rows.filter { name($0).hasPrefix(q) }
-        let contains = rows.filter { !name($0).hasPrefix(q) && name($0).contains(q) }
+        var prefix: [SlashCatalog.Row] = []
+        var contains: [SlashCatalog.Row] = []
+        for row in rows {
+            let names = ([row.command] + row.aliases).map { $0.dropFirst().lowercased() }
+            if names.contains(where: { $0.hasPrefix(q) }) { prefix.append(row) }
+            else if names.contains(where: { $0.contains(q) }) { contains.append(row) }
+        }
         return prefix + contains
     }
 

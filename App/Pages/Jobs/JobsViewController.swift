@@ -368,6 +368,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
                                             subtitle: JobWords.rowSchedule(job, now: now, running: running),
                                             failed: failed, running: running, paused: section == .paused,
                                             overdue: JobWords.nextRunOverdue(job, now: now) != nil,
+                                            wrapsSchedule: services?.account?.isOpenClaw == true,
                                             edge: JobWords.rowEdge(job, now: now, running: running),
                                             owner: job.owner, head: bots[job.owner]?.head)
         }

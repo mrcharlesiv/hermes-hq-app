@@ -505,6 +505,9 @@ final class AppModel: AppServices {
             // keeps the composer draft when returning to a new session with this bot.
             let cleanFolder = folder?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             chat.pendingScope = cleanFolder.isEmpty ? "new" : "new|\(cleanFolder)"
+            if account.isOpenClaw, let group = RosterText.trimmed(extra["category"]) {
+                chat.pendingScope = "new|group|\(group.utf8.count)|\(group)|\(cleanFolder)"
+            }
         }
         if allowsThreads, chat.listsWhenStarted { wireThreads(on: chat) }
         chat.activityLink.store = activityStore       // [activity]
@@ -1367,7 +1370,8 @@ final class AppModel: AppServices {
             // The saved session was refused for good: back to sign-in with the address (and username) filled in. The
             // Keychain entry stays; a new sign-in replaces its session.
             let prefill = SignInService.Prefill(address: account.baseURL.absoluteString,
-                                                username: account.kind == .password ? account.username : nil)
+                                                username: account.kind == .password ? account.username : nil,
+                                                engine: account.engine)
             // [offline] §5.2: with the app on screen the user is told first (drafts are kept) and chooses when.
             if offlineHub.holdSessionEnd(prefill) { return }
             tearDown(shutdownClient: true)

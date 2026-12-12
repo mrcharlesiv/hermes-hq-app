@@ -252,6 +252,10 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
     /// What `query` finds, grouped; also what Open Quickly shows on the Mac (`MacOpenQuickly`).
     func results(for trimmed: String, allSessions: Bool = false) -> [MoreSearch.Group] {
         guard let context = MorePages.context else { return [] }
+        let isOpenClaw = context.account.isOpenClaw
+        func pageKeywords(_ id: String) -> [String] {
+            MorePages.keywords(for: id) + (isOpenClaw ? SettingsSearch.openClawMoreKeywords[id] ?? [] : [])
+        }
         let shown = sections().flatMap { $0.rows() }.filter { $0.card == nil }
         rows = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let tabs = MainTabController.current?.placedTabs ?? []   // [mac-sidebar] every sidebar place
@@ -266,13 +270,15 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
             let pageID = tag.hasPrefix("tab-page-") ? String(tag.dropFirst("tab-page-".count)) : nil
             if let pageID { placedPageIDs.insert(pageID) }
             let symbol = Self.tabSymbols[title] ?? pageID.flatMap { pageRows[$0]?.symbol }.map(PagesTabs.outlineSymbol)
-            let keywords = pageID.map { MorePages.keywords(for: $0) + (MoreSearch.pageKeywords[$0] ?? []) } ?? []
+            let keywords = pageID.map { pageKeywords($0) + (MoreSearch.pageKeywords[$0] ?? []) } ?? []
             // On the Mac a place is a sidebar row, not a tab (Mac polish: no iPhone words on the Mac).
             return MoreSearch.Item(id: "tab-\(index)", title: title, detail: DeviceWord.isMac ? "Sidebar" : "Tab",
                                    keywords: keywords, symbol: symbol)
         }
         // Audit 863 (08d-4): each page's own search words ("telegram" finds Messaging, "memory" Star Map).
-        pages += shown.map { MoreSearch.Item(id: $0.id, title: $0.title, keywords: MorePages.keywords(for: $0.id)) }
+        pages += shown.filter { !placedPageIDs.contains($0.id) }.map {
+            MoreSearch.Item(id: $0.id, title: $0.title, keywords: pageKeywords($0.id))
+        }
         let bots: [MoreSearch.Item]
         if let appModel = context.services as? AppModel, appModel.isAllGatewaysActive {
             // [all-gateways] Include bots across every saved gateway (pinned + gateway groups), qualified by gateway title
@@ -318,11 +324,9 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
         // Kanban Tab only shows once the board is known, as Settings' own search filters it. [kanban-tab-one] It lives on
         // Settings › Appearance › Tabs now, and is found while Artifacts has the tab too (it was hidden then, when
         // turning Kanban on is what it's for). [mac] Nor Thinking Bar where the Desktop Look hides it (Mac polish #37).
-        let isOpenClaw = context.account.isOpenClaw
         let kanbanTabShown = !isOpenClaw && TabOrderPage.kanbanChoice(context.services.account) != nil
-        let settings = SettingsSearch.index(side: isOpenClaw ? .openClaw : .current).filter {
+        let settings = SettingsRootModel.searchIndex(for: context.services, excludingMoreIDs: placedPageIDs.union(rows.keys)).filter {
             if case .action = $0.target { return false }
-            if isOpenClaw && !SettingsSearch.isAvailableOnOpenClaw($0) { return false }
             return ($0.target != .root(SettingsSearch.kanbanTabTarget) || kanbanTabShown) && SettingsRootModel.searchRowShown($0)
         }
         let facts = MoreSearch.ActionFacts(writable: !context.readOnly, kanban: !isOpenClaw && hasKanban,
@@ -449,7 +453,7 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
             guard let session = context.services.sessions.first(where: { $0.profile + "|" + $0.id == item.id }) else { return }
             MorePages.openChat(session, on: navigation)
         case .settings:
-            guard let entry = SettingsSearch.index().first(where: { $0.id == item.id }) else { return }
+            guard let entry = SettingsRootModel.searchIndex(for: context.services).first(where: { $0.id == item.id }) else { return }
             let root = openSettings(on: navigation, services: context.services) { router in
                 // A row on Settings' first page is scrolled to and marked there, as Settings' own search does.
                 if case .root(let id) = entry.target, id.hasPrefix("row:") { return }

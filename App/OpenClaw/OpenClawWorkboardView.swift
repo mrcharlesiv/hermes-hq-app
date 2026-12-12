@@ -115,6 +115,10 @@ final class OpenClawWorkboardModel {
 
     // Sessions board state
     var sessionsColumns: [SessionsColumn] = []
+    private var sessionsScope: (board: String, person: String)?
+    private var sessionsRead: UUID?
+    var sessionsReadError: String?
+    var boardReadError: String?
     var sessionsPeople: [(id: String, label: String)] = []
     var sessionsPeopleFilter: String = "__all__" // __all__ | __me__ | <profileId>
     var sessionsWarning: String?
@@ -333,7 +337,10 @@ final class OpenClawWorkboardModel {
 
     func clearFilters() {
         searchText = ""
-        sessionsPeopleFilter = "__all__"
+        if isSessionsBoardSelected {
+            sessionsPeopleFilter = "__all__"
+            return
+        }
         selectedAgentFilter = "all"
         selectedPriority = "all"
         attention.removeAll()
@@ -410,6 +417,7 @@ final class OpenClawWorkboardModel {
     func load(refreshDiagnostics: Bool = false) async {
         loading = true
         errorMessage = nil
+        boardReadError = nil
         pluginDisabled = false
         defer { loading = false }
 
@@ -431,8 +439,9 @@ final class OpenClawWorkboardModel {
         } catch {
             if OpenClawErrors.isUnknownMethod(error) || OpenClawErrors.code(for: error) == "PLUGIN_DISABLED" {
                 pluginDisabled = true
+            } else {
+                boardReadError = OpenClawErrors.message(for: error)
             }
-            errorMessage = OpenClawErrors.message(for: error)
         }
     }
 
@@ -460,9 +469,18 @@ final class OpenClawWorkboardModel {
     }
 
     func loadSessionsBoard(boardId: String) async {
+        guard selectedBoardId == boardId else { return }
+        let id = UUID()
+        sessionsRead = id
         sessionsLoading = true
+        sessionsReadError = nil
         sessionsWarning = nil
-        defer { sessionsLoading = false }
+        if sessionsScope?.board != boardId || sessionsScope?.person != sessionsPeopleFilter {
+            sessionsColumns = []
+            sessionsAgentKey = nil
+            sessionsScope = (boardId, sessionsPeopleFilter)
+        }
+        defer { if sessionsRead == id { sessionsLoading = false } }
         let involvingMe = (sessionsPeopleFilter == "__me__")
         let profileId: String? = (sessionsPeopleFilter != "__all__" && sessionsPeopleFilter != "__me__") ? sessionsPeopleFilter : nil
         let params = OpenClawWorkboardSupport.sessionsBoardReadParams(
@@ -473,13 +491,15 @@ final class OpenClawWorkboardModel {
         )
         do {
             let res = try await client.openClawNativeRequest("workboard.sessionsBoard.read", params: params, timeout: .seconds(15))
+            guard sessionsRead == id, selectedBoardId == boardId, !Task.isCancelled else { return }
             let snap = OpenClawWorkboardSupport.parseSessionsBoard(res)
             sessionsColumns = snap.columns
             sessionsPeople = snap.people
             sessionsWarning = snap.warning
             sessionsAgentKey = snap.agentSessionKey
         } catch {
-            errorMessage = OpenClawErrors.message(for: error)
+            guard sessionsRead == id, selectedBoardId == boardId, !Task.isCancelled else { return }
+            sessionsReadError = OpenClawErrors.message(for: error)
         }
     }
 
@@ -1139,6 +1159,11 @@ struct OpenClawWorkboardView: View {
             if model.pluginDisabled {
                 disabledCard
             } else {
+                if let err = model.boardReadError {
+                    OCNotice(err, tone: .bad) {
+                        Button("Try again") { Task { await model.load() } }.ocButton()
+                    }
+                }
                 if let err = model.errorMessage {
                     OCNotice(err, tone: .bad)
                 }
@@ -1287,6 +1312,7 @@ struct OpenClawWorkboardView: View {
             .foregroundStyle(model.filterCount > 0 || !OCLook.on ? OCColor.accentText : Color.hqLabel2)
             .frame(minHeight: dp(32))
             .contentShape(Rectangle())
+            .ocTapRoom(drawn: dp(32))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("openclaw.workboard.filters")
@@ -1331,7 +1357,7 @@ private struct WorkboardHead: View {
         if wide {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: dp(12)) {
-                    title
+                    if DeviceWord.isMac { title }
                     boardMenu
                     Spacer(minLength: dp(8))
                     actions(icons: false)
@@ -1347,8 +1373,13 @@ private struct WorkboardHead: View {
     private var stacked: some View {
         VStack(alignment: .leading, spacing: dp(12)) {
             HStack(spacing: dp(10)) {
-                title
-                Spacer(minLength: 0)
+                if DeviceWord.isMac {
+                    title
+                    Spacer(minLength: 0)
+                } else {
+                    OCLabel("Board")
+                    Spacer(minLength: 0)
+                }
                 boardMenu
             }
             HStack(spacing: dp(8)) {

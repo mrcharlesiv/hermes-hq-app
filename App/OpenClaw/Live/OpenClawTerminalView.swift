@@ -443,6 +443,24 @@ struct OpenClawTerminalPane: View {
     }
 }
 
+/// Keep New Tab and other toolbar actions fixed while the active session scrolls into view.
+struct OpenClawLiveTabs<Content: View>: View {
+    let selection: String?
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: dp(6)) { content }
+            }
+            .onChange(of: selection, initial: true) { _, selected in
+                if let selected { proxy.scrollTo(selected, anchor: .center) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// One tab of a strip above a live view (a shell on the Terminal tab, a page on the Browser tab): its name, a small
 /// badge, a state, and a close mark.
 struct OpenClawLiveTabChip: View {
@@ -591,9 +609,9 @@ struct OpenClawSwiftTermRepresentable: UIViewRepresentable {
     func updateUIView(_ uiView: HQTerminalView, context: Context) {
         uiView.showsKeyboard = model.needsKeyboard
         if model.needsKeyboard && !uiView.isFirstResponder {
-            uiView.becomeFirstResponder()
+            _ = uiView.becomeFirstResponder()
         } else if !model.needsKeyboard && uiView.isFirstResponder {
-            uiView.resignFirstResponder()
+            _ = uiView.resignFirstResponder()
         }
     }
 

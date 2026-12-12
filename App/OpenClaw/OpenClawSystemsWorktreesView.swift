@@ -280,7 +280,10 @@ final class OpenClawSystemsWorktreesModel {
     /// Opened as its own page (Portals today): no family tabs at the top.
     @ObservationIgnored let standalone: Bool
     var handshake: OpenClawHandshakeInfo?
-    var loading = false
+    private var loadingTabs: Set<Tab> = []
+    private var loadedTabs: Set<Tab> = []
+    var loading: Bool { loadingTabs.contains(tab) }
+    var firstLoad: Bool { !loadedTabs.contains(tab) }
     var busy = false
     var errorMessage: String?
     var noticeMessage: String?
@@ -366,6 +369,8 @@ final class OpenClawSystemsWorktreesModel {
     var projectNameDraft = ""
     var remoteSearchQuery = ""
     var remoteSearchResults: [RemoteRepoItem] = []
+    var remoteSearchCompleted: String?
+    var remoteSearching = false
 
     // Portals
     var portals: [OpenClawSystemsSupport.PortalRecord] = []
@@ -395,15 +400,26 @@ final class OpenClawSystemsWorktreesModel {
     }
 
     func loadAll() async {
-        loading = true
+        let page = tab
+        guard loadingTabs.insert(page).inserted else { return }
         errorMessage = nil
-        defer { loading = false }
+        defer {
+            loadingTabs.remove(page)
+            loadedTabs.insert(page)
+        }
         handshake = client.openClawHandshakeInfo
 
-        await loadSystemsAndBackups()
-        await loadWorkersAndCrabbox()
-        await loadWorktreesAndProjects()
-        await loadPortals()
+        // Each destination can be opened directly. A portal should not wait for machine
+        // statistics, worker configuration and every repository on the gateway.
+        switch page {
+        case .systems:
+            async let machines: Void = loadSystemsAndBackups()
+            await loadEnvironments()
+            await machines
+        case .workers: await loadWorkersAndCrabbox()
+        case .worktrees: await loadWorktreesAndProjects()
+        case .portals: await loadPortals()
+        }
     }
 
     // MARK: Systems, Backups & Storage
@@ -638,9 +654,10 @@ final class OpenClawSystemsWorktreesModel {
     // MARK: Workers & Crabbox
 
     func loadWorkersAndCrabbox() async {
-        await loadEnvironments()
-        await loadCrabboxImages()
+        async let inventory: Void = loadEnvironments()
+        async let images: Void = loadCrabboxImages()
         await loadCloudConfig()
+        _ = await (inventory, images)
     }
 
     /// `environments.list` alone: what the Pool view asks for again every 10 seconds.
@@ -908,7 +925,11 @@ final class OpenClawSystemsWorktreesModel {
 
     func loadCloudConfig() async {
         guard isAdmin else { return }
-        guard let snap = try? await OpenClawConfigPatcher.fetch(client: client, timeout: .seconds(12)) else { return }
+        guard let snap = try? await OpenClawConfigPatcher.fetch(client: client, timeout: .seconds(12)) else {
+            configLoaded = false
+            if tab == .workers { errorMessage = "Couldn’t refresh worker settings. Editing is unavailable until they load." }
+            return
+        }
         let config = snap.effectiveConfig
         let cloud = config["cloudWorkers"]
         configProfiles = (cloud?["profiles"]?.object ?? [:]).compactMap { id, value -> ConfigProfile? in
@@ -1317,15 +1338,24 @@ final class OpenClawSystemsWorktreesModel {
 
     func searchRemoteProjects() async {
         let q = remoteSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return }
-        busy = true; errorMessage = nil; defer { busy = false }
+        guard !q.isEmpty, !busy else { return }
+        busy = true
+        remoteSearching = true
+        remoteSearchCompleted = nil
+        errorMessage = nil
+        defer {
+            remoteSearching = false
+            busy = false
+        }
         do {
             let res = try await client.openClawNativeRequest("projects.searchRemote", params: .object(["query": .string(q)]), timeout: .seconds(20))
+            guard !Task.isCancelled, q == remoteSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
             if res["credential"]?.string == "missing" {
                 errorMessage = "GitHub remote search credential is not configured on this gateway."
                 remoteSearchResults = []
                 return
             }
+            remoteSearchCompleted = q
             remoteSearchResults = (res["projects"]?.array ?? []).compactMap { p in
                 guard let url = RosterText.trimmed(p["gitUrl"]) ?? RosterText.trimmed(p["cloneUrl"]) else { return nil }
                 return RemoteRepoItem(
@@ -1334,7 +1364,10 @@ final class OpenClawSystemsWorktreesModel {
                     description: RosterText.trimmed(p["description"])
                 )
             }
-        } catch { errorMessage = OpenClawErrors.message(for: error) }
+        } catch {
+            guard !Task.isCancelled, q == remoteSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+            errorMessage = OpenClawErrors.message(for: error)
+        }
     }
 
     func removeProject(_ project: ProjectItem) async {
@@ -1412,10 +1445,15 @@ struct OpenClawSystemsWorktreesView: View {
 
     var body: some View {
         page
+            .onChange(of: model.tab) { _, _ in
+                model.noticeMessage = nil
+                model.errorMessage = nil
+                Task { await model.loadAll() }
+            }
             .onOpenClawEvents(client: model.client, matching: ["portal.changed", "node.hostStats", "node.presence"]) { ev in
                 if ev.name == "portal.changed" {
-                    await model.loadPortals()
-                } else {
+                    if model.tab == .portals { await model.loadPortals() }
+                } else if model.tab == .systems {
                     await model.loadSystemsAndBackups()
                 }
             }
@@ -1444,7 +1482,15 @@ struct OCSystemsFamilyHeader: View {
             OCNotice(notice, tone: .ok).accessibilityIdentifier("openclaw.systems.notice")
         }
         if let error = model.errorMessage {
-            OCNotice(error, tone: .bad).accessibilityIdentifier("openclaw.systems.error")
+            OCNotice(error, tone: .bad) {
+                Button("Refresh") { Task { await model.loadAll() } }
+                    .ocButton()
+                    .disabled(model.busy || model.loading)
+            }
+            .accessibilityIdentifier("openclaw.systems.error")
+        }
+        if model.firstLoad {
+            HQDelayedProgressView(label: "Loading \(model.tab.title.lowercased())…")
         }
     }
 }
@@ -1472,7 +1518,7 @@ struct OCSystemsPageLead: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: dp(4)) {
-            if sizeClass == .regular || titled {
+            if (DeviceWord.isMac && sizeClass == .regular) || titled {
                 Text(title)
                     .font(Font.hq(DeviceWord.isMac ? .title3 : .title2, weight: .bold))
                     .foregroundStyle(Color.hqLabel)

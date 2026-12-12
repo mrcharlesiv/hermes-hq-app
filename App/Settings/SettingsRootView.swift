@@ -237,7 +237,14 @@ final class SettingsRootModel {
     var isOpenClaw: Bool { services.account?.isOpenClaw == true }
 
     @ObservationIgnored private var searchEntries: [SettingsSearchEntry] = []
-    @ObservationIgnored private var searchIndex = SettingsSearch.Index([])
+    @ObservationIgnored private var cachedSearchIndex = SettingsSearch.Index([])
+
+    /// More and Open Quickly also use this when resolving a result, with the current gateway.
+    static func searchIndex(for services: any AppServices, schema: [String: ConfigFieldSchema] = [:],
+                            excludingMoreIDs: Set<String> = []) -> [SettingsSearchEntry] {
+        guard services.account?.isOpenClaw == true else { return SettingsSearch.index(schema: schema) }
+        return SettingsSearch.openClawIndex(connected: (services as? AppModel)?.gateway != nil, excludingMoreIDs: excludingMoreIDs)
+    }
 
     var searchResults: [SettingsSearchEntry] {
         let terms = SettingsSearch.normalize(query).split(separator: " ").map(String.init)
@@ -245,30 +252,29 @@ final class SettingsRootModel {
         // A search never leads to a row a page doesn't show (Kanban Tab, on Tabs, only shows once the board is known).
         let openClaw = isOpenClaw
         let canUpdatePlugins = !openClaw && services.account != nil && !((services as? AppModel)?.settingsHub.capabilitiesStore?.readOnlyGateway ?? false)
-        let index = SettingsSearch.index(schema: configStore?.schema ?? [:], side: openClaw ? .openClaw : .current).filter {
-            if openClaw && !SettingsSearch.isAvailableOnOpenClaw($0) { return false }
+        let moved = movedFromMoreEntries()
+        let movedIDs = Set(moved.map { String($0.id.dropFirst("more:".count)) })
+        let index = Self.searchIndex(for: services, schema: configStore?.schema ?? [:], excludingMoreIDs: movedIDs).filter {
             return ($0.target != .root(SettingsSearch.kanbanTabTarget) || (!openClaw && kanbanTabShown)) && Self.searchRowShown($0)
                 // [Mac UI check 2026-11-13] ⌘N Project is drawn only once there is a project to pick.
                 && ($0.id != "app:new-chat-project" || (!openClaw && newChatKeyProjects.count > 1))
                 && (($0.id != "app:plugin-update-checks" && $0.id != "app:check-plugin-updates") || canUpdatePlugins)
         }
-        let status = SettingsHooks.commandCenter?() != nil ? [SettingsSearch.statusEntry] : []   // [macpass-settings2]
-        let moved = Self.movedFromMoreEntries(isOpenClaw: openClaw)
-        let openClawExtra: [SettingsSearchEntry] = (openClaw && !DeviceWord.isMac && (services as? AppModel)?.gateway != nil)
-            ? SettingsSearch.openClawPages
-            : []
-        let entries = index + status + moved + openClawExtra
+        let status = !openClaw && SettingsHooks.commandCenter?() != nil ? [SettingsSearch.statusEntry] : []
+        let entries = index + status + moved
         if entries != searchEntries {
             searchEntries = entries
-            searchIndex = SettingsSearch.Index(entries)
+            cachedSearchIndex = SettingsSearch.Index(entries)
         }
-        return searchIndex.results(terms: terms, limit: 60)
+        return cachedSearchIndex.results(terms: terms, limit: 60)
     }
 
     /// [macpass-settings2] The Mac's Bots & Tools rows that More holds on the iPhone (Bot Profiles, Messaging,
     /// Webhooks, Import Sessions) as results: "webhook" found nothing although the row is on that page.
-    private static func movedFromMoreEntries(isOpenClaw: Bool) -> [SettingsSearchEntry] {
+    private func movedFromMoreEntries() -> [SettingsSearchEntry] {
         #if targetEnvironment(macCatalyst)
+        guard let account = services.account, MainTabController.current?.pages?.account?.id == account.id,
+              !isOpenClaw || (services as? AppModel)?.gateway != nil else { return [] }
         let words: [String: [String]] = [
             "profiles": ["bots", "personas", "profiles", "agents"],
             "messaging": ["telegram", "discord", "slack", "whatsapp", "signal", "email", "sms", "platforms", "gateway", "channels", "pairing"],
@@ -276,7 +282,8 @@ final class SettingsRootModel {
             "import-sessions": ["import", "history", "claude code", "codex", "chats"],
         ]
         return SettingsRootView.movedFromMore().map { row in
-            let rowWords = (words[row.id] ?? []) + (MoreSearch.pageKeywords[row.id] ?? [])
+            var rowWords = (words[row.id] ?? []) + (MoreSearch.pageKeywords[row.id] ?? [])
+            if isOpenClaw { rowWords += SettingsSearch.openClawMoreKeywords[row.id] ?? [] }
             let context = isOpenClaw ? SettingsRootView.openClawSettingsGroupTitle(forMoreRowID: row.id) : "Bots & Channels"
             return SettingsSearchEntry(id: "more:\(row.id)", label: row.title, context: context, keywords: rowWords,
                                        target: .root("more:\(row.id)"), isPage: true)
@@ -1879,8 +1886,12 @@ struct GatewayCardView: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    private var icon: some View {
-        WornAppIcon(side: dp(48))
+    @ViewBuilder private var icon: some View {
+        if model.isOpenClaw {
+            OpenClawMark().frame(width: dp(48), height: dp(48))
+        } else {
+            WornAppIcon(side: dp(48))
+        }
     }
 
     /// How far the dot's middle sits above the status line's baseline.

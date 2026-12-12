@@ -59,6 +59,18 @@ const cases = goldenPath
       // Negative check: unknown key must be rejected by closedObject
       { validator: "validateWizardCancelParams", expectValid: false, params: { sessionId: "wiz-1", bogusKey: true } },
 
+      // HQ's command drawer, full session directory and grouped chat creation.
+      { validator: "validateCommandsListParams", expectValid: true, params: { agentId: "otto", sessionKey: "agent:otto:main", scope: "text", includeArgs: true } },
+      { validator: "validateSessionsListParams", expectValid: true, params: { limit: 100, offset: 100, archived: "all", includeGlobal: true, includeUnknown: true, includeDerivedTitles: true } },
+      { validator: "validateSessionsCreateParams", expectValid: true, params: { agentId: "otto", key: "agent:otto:hq-1", idempotencyKey: "k-1", category: "Work", cwd: "/demo", worktree: true, displayName: "Demo" } },
+      { validator: "validateSessionsPatchParams", expectValid: true, params: { key: "agent:otto:main", expectedSessionId: "demo-1", thinkingLevel: "high", fastMode: "ultrafast", verboseLevel: "full", reasoningLevel: "stream", responseUsage: "tokens" } },
+      { validator: "validateSessionsPatchParams", expectValid: true, params: { key: "agent:otto:main", thinkingLevel: null, fastMode: null, verboseLevel: null, reasoningLevel: null, responseUsage: null } },
+
+      { validator: "validateSessionsPatchManyParams", expectValid: true, params: { targets: [{ key: "agent:otto:hq-1", expectedSessionId: "demo" }], patch: { archived: true } } },
+      { validator: "validateChatSendParams", expectValid: true, params: { sessionKey: "agent:otto:main", message: "/think high", agentId: "otto", idempotencyKey: "demo-1" } },
+      { validator: "validateChatHistoryParams", expectValid: true, params: { sessionKey: "agent:otto:main", limit: 100, offset: 100 } },
+      { validator: "validateChatAbortParams", expectValid: true, params: { sessionKey: "agent:otto:main", runId: "demo-1" } },
+
       // Wave 2 — Unified Approvals & Questions
       { validator: "validateApprovalResolveParams", expectValid: true, params: { id: "apr-1", kind: "exec", decision: "allow-once" } },
       { validator: "validateApprovalResolveParams", expectValid: true, params: { id: "apr-2", kind: "system-agent", decision: "deny" } },

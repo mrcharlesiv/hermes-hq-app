@@ -140,6 +140,8 @@ nonisolated enum SettingsSearch {
         return appRows.map { row in
             var row = row
             if row.id == "app:desktop-look" { row.label = side.lookName }
+            if row.id == "app:dictation-shortcut" { row.label = "Dictation Shortcut" }
+            if row.id == "app:app-icon" { row.keywords.removeAll { $0 == "hermes" } }
             if row.id == "app:theme" { row.keywords = themeKeywords(for: side) }
             if row.id == "app:chat-background" { row.keywords.append("contour lines") }
             row.keywords = row.keywords.map { $0 == "hermes look" ? "openclaw look" : $0 == "desktop app" ? "control ui" : $0 }
@@ -470,6 +472,34 @@ nonisolated enum SettingsSearch {
               keywords: ["agent files", "soul", "memory.md", "workspace", "bootstrap", "files"],
               target: .root("openclaw:files"), isPage: true),
     ]
+
+    /// The same page can be a tab, a More row, or a Mac Settings sidebar section. Keep its
+    /// existing destination and add the native search vocabulary wherever it already appears.
+    private static func moreID(forOpenClawPage page: SettingsSearchEntry) -> String {
+        switch page.id {
+        case "openclaw:channels": "messaging"
+        case "openclaw:status": "command-center"
+        case "openclaw:files": "files"
+        default: page.id.replacingOccurrences(of: "openclaw:", with: "openclaw-")
+        }
+    }
+
+    static let openClawMoreKeywords = Dictionary(uniqueKeysWithValues: openClawPages.map { page in
+        (moreID(forOpenClawPage: page), ["OpenClaw", page.label] + page.keywords)
+    })
+
+    // The shared rows have no gateway schema. Avoid rebuilding the full config catalog on every keystroke.
+    private static let openClawSharedRows = index(side: .openClaw).filter(isAvailableOnOpenClaw)
+
+    static func openClawIndex(connected: Bool, excludingMoreIDs: Set<String> = []) -> [SettingsSearchEntry] {
+        guard connected else { return openClawSharedRows }
+        return openClawSharedRows + openClawPages.compactMap { page in
+            guard !excludingMoreIDs.contains(moreID(forOpenClawPage: page)) else { return nil }
+            var page = page
+            page.keywords.append("OpenClaw")
+            return page
+        }
+    }
 
     /// Whether a Settings search entry applies when signed into (or disconnected from) an OpenClaw gateway.
     static func isAvailableOnOpenClaw(_ entry: SettingsSearchEntry) -> Bool {

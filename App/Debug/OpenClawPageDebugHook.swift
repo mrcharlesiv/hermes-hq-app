@@ -10,7 +10,7 @@
 //                                   sheet), `agent-files` (= `files`), `chats` (the Chats tab; `chats-end` its foot, `chats-mid` scrolled
 //                                   past the Main chats, `chats-archived` its Archived side, `chats-group` its first own
 //                                   group opened: the open state is kept, so a second run closes it), `more-root` (the
-//                                   More tab at its root), `chat` / `chat:<bot>`
+//                                   More tab at its root), `settings-root` (Settings), `chat` / `chat:<bot>`
 //                                   (a bot's Main chat; otto when none is named), `side:<session key>` (a side chat,
 //                                   e.g. `side:agent:otto:hq-trip`, once the Chats list has it)
 // - `-HQDebugOpenClawTab <title>`   …and pick the tab with that name on it ("Devices", "Run history"). Any `OCTabs`
@@ -157,6 +157,11 @@ enum OpenClawPageDebugHook {
             AppLog.note("debug", "openclaw side chat \(key): not in the list")
             return
         }
+        if route == "manage-sessions" {
+            root.select(.sessions)
+            OpenClawManageSessions.present(from: root.sessionsViewController, services: app)
+            return
+        }
         if route == "session-groups" {
             let model = OpenClawGroupsManagerModel(client: client, onChanged: {})
             let sheet = UIHostingController(rootView: HQScaledRoot(OpenClawGroupsManagerSheet(model: model)))
@@ -168,6 +173,7 @@ enum OpenClawPageDebugHook {
         let page: UIViewController? = switch route {
         case "worktrees": OpenClawSystemsWorktreesScreen.make(client: client, account: account, initialTab: .worktrees)
         case "cloud-workers": OpenClawSystemsWorktreesScreen.make(client: client, account: account, initialTab: .workers)
+        case "settings-root": SettingsScreens.makeSettings(services: app)
         case "usage": MarketplaceAnywhere.context(app).flatMap { MorePages.factories["usage"]?($0) }
         case "sessions":
             OpenClawSessionWorkspaceScreen.make(client: client, account: account, sessionKey: client.openClawDefaultSessionKey,
@@ -203,9 +209,9 @@ enum OpenClawPageDebugHook {
             // A chat follows its newest row: its own debug scroll leaves that (toward older rows), as `-HQDebugScrollChat`.
             if let chat = page as? ChatViewController { chat.debugScroll(by: CGFloat(distance)); return }
             var found: [UIScrollView] = []
-            func walk(_ view: UIView) {
+            @MainActor func walk(_ view: UIView) {
                 if let scroll = view as? UIScrollView, scroll.contentSize.height > scroll.bounds.height { found.append(scroll) }
-                view.subviews.forEach(walk)
+                for subview in view.subviews { walk(subview) }
             }
             walk(page.view)
             guard let list = found.max(by: { $0.bounds.height < $1.bounds.height }) else { return }

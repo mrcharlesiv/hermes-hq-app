@@ -154,17 +154,18 @@ extension LiveChatSession {
 
     /// Show the bubble immediately. Deliver corrections in typing order, even if the first response is slow.
     func steerTyped(_ text: String) {
+        let origin = MessageOrigin.current()
         let steer = beginSteer(shown: text)
         let previous = typedSteerChain
         typedSteerChain = steerTask {
             await previous?.value
             guard await self.finishSteer(steer, text: text) == .failed else { return }
-            self.queueRefusedSteer(steer, text: text)
+            self.queueRefusedSteer(steer, text: text, origin: origin)
         }
     }
 
-    func queueRefusedSteer(_ steer: SteerHandle, text: String, memo: MemoFile? = nil) {
-        let item = QueuedMessage(id: nextQueuedId(), text: text, memo: memo)
+    func queueRefusedSteer(_ steer: SteerHandle, text: String, memo: MemoFile? = nil, origin: MessageOrigin? = nil) {
+        let item = QueuedMessage(id: nextQueuedId(), text: text, memo: memo, origin: origin)
         if stopEpoch != steer.stopEpoch {
             // Stop overtook this correction. Nothing behind the stopped turn is allowed to start on its own.
             queuedMessages.append(item)

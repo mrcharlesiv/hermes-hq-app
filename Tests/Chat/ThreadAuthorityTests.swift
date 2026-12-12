@@ -36,7 +36,8 @@ import Testing
             #expect(wire["messages"] == nil)
             #expect(wire["request_id"]?.string == "thread-demo")
             #expect(wire["source"]?.string == "gui")
-            #expect(submit["api_text"]?.string == ThreadSeed.apiText("Which color?", rows: seed))
+            #expect(submit["api_text"]?.string == MessageOrigin.apiText("Which color?", origin: .current(), authority: true,
+                                                                     apiText: ThreadSeed.apiText("Which color?", rows: seed)))
         } else {
             #expect(create["messages"] == .array(ThreadSeed.params(seed)))
             #expect(submit["api_text"] == nil)

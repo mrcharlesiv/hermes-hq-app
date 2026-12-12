@@ -12,6 +12,7 @@ import Foundation
 /// A memo send in flight (by its optimistic bubble's id).
 struct MemoSendContext {
     let memo: MemoFile
+    var origin: MessageOrigin? = nil
     /// Typed beside the memo: the next bubble in the same turn; back into the empty field on a refusal.
     let typed: String
     /// Photos or files attached alongside the voice memo (#521).
@@ -91,6 +92,10 @@ extension LiveChatSession: ChatVoiceMemos {
     }
 
     func sendMemo(_ memo: MemoFile, text: String, attachments: [DraftAttachment]) {
+        sendMemo(memo, text: text, attachments: attachments, origin: .current())
+    }
+
+    func sendMemo(_ memo: MemoFile, text: String, attachments: [DraftAttachment], origin: MessageOrigin?) {
         let toQueue = queuesNextSend
         queuesNextSend = false
         sendFailure = nil
@@ -105,19 +110,19 @@ extension LiveChatSession: ChatVoiceMemos {
         if !toQueue, !turn.busy, queuedMessages.isEmpty || isQueueParked,
            shouldRouteToBusyThread?() == true,
            deliverToBusyThread(BusyThreadPayload(text: text, attachments: attachments, memo: memo, localId: nil,
-                                                 reason: externalWorking ? .backgroundTask : nil, proactive: true)) {
+                                                 reason: externalWorking ? .backgroundTask : nil, proactive: true, origin: origin)) {
             return
         }
         let waitInLine = turn.busy || (!queuedMessages.isEmpty && !isQueueParked)
         unparkQueue()   // verify round 3: a fresh message resumes a parked queue (as `send`)
         if waitInLine {
-            queuedMessages.append(QueuedMessage(id: nextQueuedId(), text: text, attachments: attachments, memo: memo))
+            queuedMessages.append(QueuedMessage(id: nextQueuedId(), text: text, attachments: attachments, memo: memo, origin: origin))
             changes.markState()
             scheduleFlush()
             if !turn.busy { drainQueueHead() }
             return
         }
-        beginMemoSend(memo, typed: text, queued: false, attachments: attachments)
+        beginMemoSend(memo, typed: text, queued: false, attachments: attachments, origin: origin)
     }
 
     /// A memo sent now can go into the running reply: the rules typed words follow (`steersTyped`), less the ones about
@@ -138,7 +143,7 @@ extension LiveChatSession: ChatVoiceMemos {
         let steer = beginSteer(shown: MemoText.optimistic(localPath: memo.path, words: memo.words, typed: typed))
         let localId = steer.localId
         let epoch = stopEpoch
-        memoSends[localId] = MemoSendContext(memo: memo, typed: typed, epoch: epoch, accountId: account.id)
+        memoSends[localId] = MemoSendContext(memo: memo, origin: .current(), typed: typed, epoch: epoch, accountId: account.id)
         let previous = typedSteerChain
         let run = steerTask { await self.runMemoSteer(steer, previous: previous, epoch: epoch) }
         memoSends[localId]?.task = run
@@ -208,12 +213,13 @@ extension LiveChatSession: ChatVoiceMemos {
             turn.correctionIds.remove(steer.localId)
             removeMessage(steer.localId)
         }
-        queueRefusedSteer(steer, text: context.typed, memo: context.memo)
+        queueRefusedSteer(steer, text: context.typed, memo: context.memo, origin: context.origin)
     }
 
-    func beginMemoSend(_ memo: MemoFile, typed: String, queued: Bool, attachments: [DraftAttachment] = []) {
+    func beginMemoSend(_ memo: MemoFile, typed: String, queued: Bool, attachments: [DraftAttachment] = [], origin: MessageOrigin? = .current()) {
         beginSend(MemoText.optimistic(localPath: memo.path, words: memo.words, typed: typed), queued: queued, attachments: attachments,
-                  memo: MemoSendContext(memo: memo, typed: typed, attachments: attachments, epoch: stopEpoch, accountId: account.id))
+                  memo: MemoSendContext(memo: memo, origin: origin, typed: typed, attachments: attachments, epoch: stopEpoch, accountId: account.id),
+                  origin: origin)
     }
 
     /// A memo of this Stop epoch is staging: the watchdog waits for its `prompt.submit` (spec §4.2 step 0).
@@ -272,7 +278,7 @@ extension LiveChatSession: ChatVoiceMemos {
             outgoingPrompt = prompt
         }
         await submit(outgoingPrompt, localId: localId, queued: queued, holdForStop: holdForStop, epoch: epoch,
-                     attachments: context.attachments)
+                     attachments: context.attachments, origin: context.origin)
     }
 
     /// (c) `file.attach {session_id, profile, name, path}`; a stale runtime id (4001) resumes once and attaches again

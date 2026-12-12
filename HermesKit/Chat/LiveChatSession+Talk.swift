@@ -399,6 +399,7 @@ extension LiveChatSession: ChatVoiceTurns {
     /// Show the request immediately. A definite refusal can start its own request unless a Stop, a new
     /// reply or a blocking prompt has intervened. An uncertain request stays visible for Check.
     private func steerDelegated(_ text: String, voiceContext: String) {
+        let origin = MessageOrigin.current()
         let generation = liveVoiceGeneration
         // Only hide a voice steer when steering into an already-folded live-voice turn (never into a visible typed turn).
         let foldSteer = liveVoiceActive && liveVoiceTurnActive
@@ -455,7 +456,7 @@ extension LiveChatSession: ChatVoiceTurns {
                 self.unparkQueue()
                 // If the live call ended while the steer was in flight, `beginSend` checks `liveVoiceActive` and leaves
                 // the fallback send visible rather than leaking a hidden bubble post-call.
-                self.beginSend(text, queued: false, interrupted: stopped, voiceContext: voiceContext)
+                self.beginSend(text, queued: false, interrupted: stopped, voiceContext: voiceContext, origin: origin)
             }
         }
     }

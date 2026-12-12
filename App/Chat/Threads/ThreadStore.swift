@@ -209,7 +209,7 @@ final class ThreadStore {
     @discardableResult
     func start(text: String, display: String? = nil, attachments: [DraftAttachment] = [], memo: MemoFile? = nil,
                in parent: LiveChatSession, bot: Bot, anchor: ChatMessage?,
-               leavingOut localId: String? = nil, busyReason: String? = nil) -> String? {
+               leavingOut localId: String? = nil, busyReason: String? = nil, origin: MessageOrigin? = .current()) -> String? {
         guard let model else { return nil }
         let parentId = parent.readSessionId
         // §9: `localId` is the bubble of the words this thread is taking over; they are its message, not its seed.
@@ -250,9 +250,9 @@ final class ThreadStore {
             adopt(live, for: entry)
             live.listenOffScreen()
             if let memo {
-                live.sendMemo(memo, text: text, attachments: attachments)
+                live.sendMemo(memo, text: text, attachments: attachments, origin: origin)
             } else {
-                live.send(text, display: display, attachments: attachments)
+                live.send(text, display: display, attachments: attachments, origin: origin)
             }
             AppLog.note("threads", "thread started in \(AppLog.tag(parentId)) (profile \(bot.id)): \(seed.count) seed rows, anchor row \(anchor?.rowId.map(String.init) ?? "-"), attachments \(attachments.count), memo \(memo != nil), main chat \(parent.isRunning || parent.externalWorking ? "working" : "idle")")
         } else {
@@ -266,7 +266,7 @@ final class ThreadStore {
     /// Use the normal rich-send pipeline; a refused create/upload/prompt leaves the source queue untouched.
     func startQueued(_ item: QueuedMessage, in parent: LiveChatSession, bot: Bot, anchor: ChatMessage?) async -> Bool {
         guard let key = start(text: item.text, display: item.display, attachments: item.attachments, memo: item.memo,
-                              in: parent, bot: bot, anchor: anchor),
+                              in: parent, bot: bot, anchor: anchor, origin: item.origin),
               let entry = entries.first(where: { $0.key == key }), let live = entry.live else { return false }
         var refused = false
         live.onDraftReturned = { _, _ in refused = true }
@@ -473,9 +473,9 @@ final class ThreadStore {
             }
             if let live {
                 if let memo = payload.memo {
-                    live.sendMemo(memo, text: payload.text)
+                    live.sendMemo(memo, text: payload.text, attachments: payload.attachments, origin: payload.origin)
                 } else {
-                    live.send(payload.text, display: payload.display, attachments: payload.attachments)
+                    live.send(payload.text, display: payload.display, attachments: payload.attachments, origin: payload.origin)
                 }
                 busyThreads[scope]?.lastActivity = now
                 if let reason = payload.reason { busyThreads[scope]?.reason = reason }
@@ -490,7 +490,7 @@ final class ThreadStore {
         let anchor = ThreadRules.busyAnchor(in: parent.messages, leavingOut: payload.localId)
         let busyReason = Self.seedBusyReason(payload.reason, externalWorking: parent.externalWorking)
         guard let key = start(text: payload.text, display: payload.display, attachments: payload.attachments, memo: payload.memo,
-                              in: parent, bot: bot, anchor: anchor, leavingOut: payload.localId, busyReason: busyReason),
+                              in: parent, bot: bot, anchor: anchor, leavingOut: payload.localId, busyReason: busyReason, origin: payload.origin),
               let entry = entries.first(where: { $0.key == key }) else { return false }
         guard let live = entry.live else {
             entries.removeAll { $0.key == key }     // it never began: no thread line for it

@@ -134,7 +134,7 @@ final class ShareModel {
         failure = nil
         move(to: .sending(.connecting))
         let request = ShareRequest(bot: bot, message: message, shared: items.compactMap(\.sharedText),
-                                   attachments: items.compactMap(\.attachment), limit: limit)
+                                   attachments: items.compactMap(\.attachment), limit: limit, origin: .current())
         let keychain = keychain
         hold()
         sending = Task { [weak self] in

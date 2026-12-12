@@ -59,7 +59,8 @@ extension LiveChatSession {
         let old = queuedMessages[index]
         AppLog.trace("send", "queued \(AppLog.tag(id)) edited in place (\(index + 1) of \(queuedMessages.count))")
         queuedMessages[index] = QueuedMessage(id: old.id, text: text, attachments: old.attachments, memo: old.memo,
-                                              hidden: old.hidden, display: old.display)
+                                              hidden: old.hidden, display: old.display, queuedOffline: old.queuedOffline,
+                                              automation: old.automation, clientLabel: old.clientLabel, origin: .current())
         return true
     }
 

@@ -8,7 +8,8 @@ Supports:
       connect.challenge    -> validates connect req (minProtocol/maxProtocol, token, device signature presence)
       agents.list          -> demo agents (otto, wren)
       sessions.list        -> recents, cron, and messaging sessions
-      sessions.patch       -> updates session label
+      sessions.create      -> creates a grouped or individual chat
+      sessions.patch       -> updates session metadata and preferences
       sessions.delete      -> removes session
       chat.history         -> returns transcript with text, thinking, toolCall, toolResult blocks
       chat.send            -> streams agent tool events + chat delta/final (or exec.approval.requested when message contains "APPROVE_ME")
@@ -32,7 +33,7 @@ DEMO_BOOTSTRAP_TOKEN = "demo-bootstrap-456"
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 
-BUILT_IN = {"agents.list", "sessions.list", "sessions.patch", "sessions.reset", "sessions.delete", "chat.history", "chat.send",
+BUILT_IN = {"agents.list", "sessions.list", "sessions.create", "sessions.patch", "sessions.patchMany", "sessions.reset", "sessions.delete", "chat.history", "chat.send",
             "chat.abort", "exec.approval.resolve", "models.list", "cron.list", "skills.status", "config.get"}
 
 
@@ -291,7 +292,7 @@ def handle_client(conn: socket.socket, state: FixtureState):
                         "protocol": 4,
                         "server": {"version": "2026.10.2-fixture", "connId": f"conn-{uuid.uuid4().hex[:8]}"},
                         "features": {
-                            "methods": ["agents.list", "sessions.list", "chat.history", "chat.send", "chat.abort", "exec.approval.resolve"]
+                            "methods": ["agents.list", "sessions.list", "sessions.patch", "sessions.create", "chat.history", "chat.send", "chat.abort", "exec.approval.resolve"]
                                        + (state.pages.methods() if state.pages else []),
                             "events": ["chat", "agent", "exec.approval.requested", "exec.approval.resolved", "sessions.changed"],
                         },
@@ -325,23 +326,60 @@ def handle_client(conn: socket.socket, state: FixtureState):
             elif rpc_method == "sessions.list":
                 with state.lock:
                     rows = list(state.sessions.values())
-                # Archived chats come only when asked for (archived: true lists them alone), as on a gateway.
-                want_archived = params.get("archived") is True
-                rows = [r for r in rows if bool(r.get("archived")) == want_archived]
-                reply_ok({"sessions": rows})
+                if params.get("archived") != "all":
+                    rows = [r for r in rows if bool(r.get("archived")) == (params.get("archived") is True)]
+                if params.get("agentId"):
+                    agent = params["agentId"]
+                    rows = [r for r in rows if r.get("agentId") == agent or r["key"].startswith(f"agent:{agent}:")]
+                if "hasBoard" in params:
+                    boards = state.pages.DASHBOARDS if state.pages else {}
+                    rows = [row for row in rows if (row["key"] in boards) == params["hasBoard"]]
+                    if params["hasBoard"] and state.pages:
+                        rows = [state.pages.dashboard_row(row, params) for row in rows]
+                        rows.sort(key=lambda row: row["updatedAt"], reverse=True)
+                offset = params.get("offset", 0)
+                limit = params.get("limit", len(rows))
+                more = offset + limit < len(rows)
+                result = {"sessions": rows[offset:offset + limit], "total": len(rows), "hasMore": more}
+                if "hasBoard" in params:
+                    result.update({"count": len(result["sessions"]), "totalCount": len(rows), "limitApplied": limit,
+                                   "nextOffset": offset + limit if more else None})
+                reply_ok(result)
+            elif rpc_method == "sessions.create":
+                key = params.get("key") or f"agent:{params.get('agentId', 'otto')}:hq-{uuid.uuid4()}"
+                with state.lock:
+                    row = state.sessions.setdefault(key, {
+                        **{k: v for k, v in params.items() if k in ("category", "agentId", "model", "cwd", "displayName")},
+                        "key": key, "sessionId": str(uuid.uuid4()), "kind": "direct", "updatedAt": int(time.time() * 1000),
+                    })
+                reply_ok({"key": key, "sessionId": row.get("sessionId")})
+            elif rpc_method == "sessions.patchMany":
+                outcomes = []
+                with state.lock:
+                    for target in params["targets"]:
+                        key = target["key"]
+                        row = state.sessions.get(key)
+                        if not row or target.get("expectedSessionId", row.get("sessionId")) != row.get("sessionId"):
+                            outcomes.append({"key": key, "ok": False, "error": {"code": "INVALID_REQUEST", "message": "The session changed."}})
+                        else:
+                            row.update(params["patch"])
+                            outcomes.append({"key": key, "ok": True})
+                reply_ok({"outcomes": outcomes})
             elif rpc_method == "sessions.patch":
                 key = params.get("key", "")
-                label = params.get("label")
-                model = params.get("model")
-                thinking = params.get("thinkingLevel")
                 with state.lock:
-                    if key in state.sessions:
-                        if label:
-                            state.sessions[key]["label"] = label
-                        if model:
-                            state.sessions[key]["model"] = model
-                        if thinking:
-                            state.sessions[key]["thinkingLevel"] = thinking
+                    row = state.sessions.get(key)
+                    if params.get("expectedSessionId") and (not row or params["expectedSessionId"] != row.get("sessionId")):
+                        reply_err("INVALID_REQUEST", "The session changed.")
+                        continue
+                    if row:
+                        for field in ("label", "model", "thinkingLevel", "fastMode", "verboseLevel", "reasoningLevel",
+                                      "responseUsage", "category", "pinned", "archived", "snoozedUntil"):
+                            if field in params:
+                                if params[field] is None:
+                                    row.pop(field, None)
+                                else:
+                                    row[field] = params[field]
                 reply_ok({"ok": True})
             elif rpc_method == "sessions.reset":
                 key = params.get("key", "")
@@ -576,6 +614,11 @@ def add_organized_chats(state: FixtureState):
         for key in ("agent:otto:hq-trip", "agent:otto:hq-trip-fork"):
             if key in state.sessions:
                 state.sessions[key]["category"] = "Trips"
+        for index, row in enumerate(state.sessions.values()):
+            row.setdefault("sessionId", f"demo-{index}")
+            row.setdefault("model", "demo-chat")
+            row.setdefault("totalTokens", (index + 1) * 1876)
+            row.setdefault("contextTokens", 128000)
         state.organized = True
 
 

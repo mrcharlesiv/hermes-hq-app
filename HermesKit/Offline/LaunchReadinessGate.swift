@@ -46,6 +46,7 @@ nonisolated struct LaunchReadinessInput: Equatable, Sendable {
     private let finish: @MainActor (Outcome) -> Void
 
     private var deadlineTimer: (any FlightTimer)?
+    private var began: TimeInterval?
     private var activeBudget: TimeInterval?
     private(set) var finished = false
 
@@ -61,7 +62,8 @@ nonisolated struct LaunchReadinessInput: Equatable, Sendable {
 
     /// Begins watching for fresh launch readiness; may finish synchronously if already satisfied or offline.
     func start() {
-        guard !finished else { return }
+        guard !finished, began == nil else { return }
+        began = clock.now()
         let current = input()
         if let outcome = Self.immediateOutcome(for: current) {
             complete(outcome)
@@ -106,7 +108,11 @@ nonisolated struct LaunchReadinessInput: Equatable, Sendable {
     private func armTimer(budget: TimeInterval) {
         deadlineTimer?.cancel()
         activeBudget = budget
-        deadlineTimer = clock.schedule(after: budget) { [weak self] in
+        // Arrival of cached messages can only move the original deadline earlier.
+        guard let began else { return }
+        let remaining = budget - (clock.now() - began)
+        guard remaining > 0 else { return complete(.ready) }
+        deadlineTimer = clock.schedule(after: remaining) { [weak self] in
             self?.complete(.ready)
         }
     }
@@ -117,6 +123,13 @@ nonisolated struct LaunchReadinessInput: Equatable, Sendable {
         deadlineTimer?.cancel()
         deadlineTimer = nil
         finish(outcome)
+    }
+
+    /// A quick relaunch can present a populated account-scoped list while it refreshes.
+    /// Remembered chats still need deletion and identity checks before presentation.
+    nonisolated static func isRecentList(_ updated: Date?, now: Date = Date()) -> Bool {
+        guard let updated else { return false }
+        return (0...30).contains(now.timeIntervalSince(updated))
     }
 
     /// Pure decision rule for whether the gate can settle right now without waiting for its deadline.

@@ -3276,7 +3276,7 @@ final class ChatActionsCell: ChatBaseCell {
     @objc private func copyTapped() {
         UIPasteboard.general.string = copyText
         Haptics.play(.success)
-        HQToast.copied(over: self)   // [toast] the one "Copied" (the button's check stays as its own answer)
+        ChatTapCopy.acknowledge(over: self, localCheck: true)
         copyButton.hqBlurMorph { [weak self] in self?.setGlyph("checkmark") }
         copyButton.accessibilityLabel = "Copied"
         restore?.cancel()
@@ -3294,8 +3294,16 @@ enum ChatTapCopy {
     static func copy(_ text: String, from block: BlockView) {
         UIPasteboard.general.string = text
         Haptics.play(.success)
-        block.showCopied()
-        HQToast.copied(over: block)
+        acknowledge(over: block, localCheck: block.showCopied())
+    }
+
+    /// During Undo, keep feedback beside the copied content wherever it has a visible Copy button.
+    static func acknowledge(over view: UIView, localCheck: Bool) {
+        if localCheck, HQToast.recovery(in: view) != nil {
+            HQAnnounce.say("Copied")
+        } else {
+            HQToast.copied(over: view)
+        }
     }
 }
 

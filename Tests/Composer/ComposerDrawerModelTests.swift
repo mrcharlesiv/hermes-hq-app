@@ -10,6 +10,18 @@ private func utf16(_ s: String) -> Int { (s as NSString).length }
 
 @Suite("Composer drawers · triggers (§9.1, §10.1)")
 struct ComposerDrawerTriggerTests {
+    @Test func aLongMultilinePasteChecksTheCaretAndRecentsAreLazy() {
+        let start = String(repeating: "多言語 👋🏽\n", count: 5_000)
+        let text = start + "@ivy trailing"
+        #expect(M.mode(text: text, caret: start.utf16.count + 4)
+                == .at(word: "ivy", range: NSRange(location: start.utf16.count, length: 4)))
+        var calls = 0
+        func recent() -> [M.RecentChat] { calls += 1; return [] }
+        for command in ["/", "/model", "/reasoning high", "/switch "] {
+            _ = M.slashSections(text: command, catalog: nil, catalogLoading: false, isBotChat: true, remote: nil, recent: recent())
+        }
+        #expect(calls == 1)
+    }
     /// (text, caret or nil for the end, expected kind: "closed" | "slash" | "skill:<word>" | "at:<word>")
     @Test(arguments: [
         ("", nil, "closed"),

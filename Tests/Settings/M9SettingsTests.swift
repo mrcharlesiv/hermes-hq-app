@@ -334,7 +334,7 @@ private func swiftSources(_ folders: [String]) -> [(file: String, lines: [String
         #expect(AttachmentLimit.refusal(name: "big.mov", megabytes: 100)
                 == "“big.mov” is larger than 100 MB, the most \(app) can send.")
         #expect(AttachmentLimit.refusal(name: "big.mov", megabytes: 2)
-                == "“big.mov” is larger than 2 MB, the largest attachment this iPhone is set to send. You can change it in Settings › Largest Attachment.")
+                == "“big.mov” is larger than 2 MB, the largest attachment this iPhone is set to send. To change it, search Settings for “Largest Attachment”.")
         #expect(AttachmentLimit.refusal(name: "a", megabytes: 100, app: "HQ").contains("HQ"))
         #expect(AttachmentLimit.footer(app: "HQ")
                 == "The largest file HQ attaches or previews, in MB. Up to 100, which is the default. Set on this iPhone only, for every bot.")

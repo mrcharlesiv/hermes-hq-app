@@ -231,6 +231,15 @@ final class MoreViewController: UIViewController, UICollectionViewDelegate {
         })
         reload()
         searchUI = MoreSearchUI(host: self, sections: sections)   // [morepages] §18
+        #if !targetEnvironment(macCatalyst)
+        // Open the same editor as Settings › Appearance › Tabs, with Back leading directly to More.
+        let editTabs = UIBarButtonItem(title: "Edit Tabs", primaryAction: UIAction { [weak self] _ in
+            guard let self, let services = (self.tabBarController as? MainTabController)?.services ?? MorePages.context?.services else { return }
+            SettingsNavigator.openRoot("tab-order", router: SettingsRouter(services: services, navigation: self.navigationController))
+        })
+        editTabs.accessibilityIdentifier = "more.edit-tabs"
+        navigationItem.rightBarButtonItems = (navigationItem.rightBarButtonItems ?? []) + [editTabs]
+        #endif
         #if targetEnvironment(macCatalyst)
         // [mac] Stress test 2026-10-28 round 6: in the iOS look the list's bar is opaque with no hairline in any state
         // (#57), so at laptop width the gateway card slid under it and looked cut off. A hairline shows under the bar

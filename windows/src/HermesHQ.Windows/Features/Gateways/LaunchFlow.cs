@@ -99,7 +99,7 @@ public static partial class LaunchFlow
         {
             case SignIn.RestoreState.SignedIn s:
                 AppLog.Note("launch", "restore: signed in");
-                Activate(AppState.Adopt(s.Session), viaLaunch: true);
+                Activate(AppState.Adopt(s), viaLaunch: true);
                 break;
             case SignIn.RestoreState.SignedOut o:
                 AppLog.Note("launch", "restore: signed out");
@@ -364,7 +364,7 @@ public static partial class LaunchFlow
         _offline?.Render();
         switch (AppState.SignIn.Restore())
         {
-            case SignIn.RestoreState.SignedIn s: Activate(AppState.Adopt(s.Session), viaLaunch: true); break;
+            case SignIn.RestoreState.SignedIn s: Activate(AppState.Adopt(s), viaLaunch: true); break;
             case SignIn.RestoreState.SignedOut o: ShowSignIn(o.Prefill); break;
             case SignIn.RestoreState.Unavailable u: Unavailable(u.Reason); break;
         }

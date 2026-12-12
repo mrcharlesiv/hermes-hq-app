@@ -94,7 +94,7 @@ packages:
     path: Packages/WallpaperArt
   Markdown:
     url: https://github.com/swiftlang/swift-markdown
-    from: 0.6.0
+    exactVersion: 0.9.0
   # [gpt-live] Google's WebRTC as a binary framework (iOS, simulator, Mac Catalyst): the GPT-Live voice session
   # (docs/spec/3x-gpt-live.md). Pinned: one Chromium milestone per tag.
   WebRTC:
@@ -121,7 +121,7 @@ packages:
     exactVersion: 0.15.4
   SwiftNIO:
     url: https://github.com/apple/swift-nio
-    from: 2.81.0
+    exactVersion: 2.106.0
 targets:
   HermesHQNative:
     type: application

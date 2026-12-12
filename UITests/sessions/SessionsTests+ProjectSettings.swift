@@ -4,6 +4,25 @@ import XCTest
 /// Keep Chats in This Project, Pins Stay in Project, Move Quiet Chats to Done, Notifications, the model and reasoning
 /// its new chats start with, its icon and colour, and (a coding project) Show Branch on Rows.
 extension SessionsTests {
+    @MainActor func testPhoneProjectTitleSwitchesProjects() throws {
+        let app = launch(projectPages: true, extra: ["-HQDebugSessionsGroupBy", "project", "-HQDebugSessionsProject", "/home/hermes/site"])
+        let page = app.cells["sessions.projectPage"]
+        XCTAssertTrue(page.waitForExistence(timeout: 15))
+        shot(app, "ProjectTitle")
+        let title = page.buttons["sessions.projectPage.switch"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.label.contains("Website"))
+        XCTAssertEqual(page.staticTexts["sessions.projectPage.place"].label, "1 chat")
+        XCTAssertFalse(page.staticTexts["sessions.projectPage.place"].label.contains("~/"))
+        title.tap()
+        shot(app, "TitleMenu")
+        let other = app.buttons["App"].firstMatch
+        XCTAssertTrue(other.waitForExistence(timeout: 5))
+        other.tap()
+        XCTAssertTrue(waitUntil(6) { title.exists && title.label.contains("App") })
+        shot(app, "SwitchedProject")
+    }
+
     // MARK: Helpers
 
     /// Website's pill moves when reading its last unread chat changes the rail order.

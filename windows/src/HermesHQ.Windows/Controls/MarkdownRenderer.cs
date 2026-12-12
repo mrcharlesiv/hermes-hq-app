@@ -49,6 +49,39 @@ public static class MarkdownRenderer
     /// Ambient streaming flag set by `MessageView.Rebuild` while rendering an in-flight assistant turn so Mermaid
     /// fences stay as code cards until the turn settles, even when routed through `ReplyWords.Render`.
     [ThreadStatic] internal static bool StreamingContext;
+
+    // Keep completed, context-free prose blocks in the same message view. Markdig
+    // still parses the full source, so new syntax can reclassify a previous block.
+    // Links, formulas, the mutable tail and styled containers are always rebuilt.
+    internal sealed class StreamBlocks
+    {
+        private readonly Dictionary<int, (string Source, RichTextBlock Owner, XamlBlock Block)> _blocks = [];
+        private int _position;
+
+        public void Begin() => _position = 0;
+        public void End()
+        {
+            foreach (var key in _blocks.Keys.Where(i => i >= _position).ToArray()) _blocks.Remove(key);
+        }
+
+        public void Add(string source, RichTextBlock owner, Func<XamlBlock> build)
+        {
+            var position = _position++;
+            XamlBlock block;
+            if (_blocks.TryGetValue(position, out var saved) && source == saved.Source)
+            {
+                saved.Owner.Blocks.Remove(saved.Block);
+                block = saved.Block;
+            }
+            else block = build();
+            if (_chatType != null && block is Paragraph p && p.LineHeight > 0)
+                p.Margin = new Thickness(p.Margin.Left, owner.Blocks.Count == 0 ? 0 : _chatType.ParagraphGap, p.Margin.Right, 0);
+            owner.Blocks.Add(block);
+            _blocks[position] = (source, owner, block);
+        }
+    }
+
+    [ThreadStatic] internal static StreamBlocks? CurrentBlocks;
     [ThreadStatic] private static bool _streaming;
     [ThreadStatic] private static Brush? _emphasisInk;
 
@@ -153,6 +186,15 @@ public static class MarkdownRenderer
             {
                 prose = null;
                 into.Children.Add(TableGrid(table));
+                continue;
+            }
+            if (_streaming && CurrentBlocks is { } cache && block is ParagraphBlock { Inline: { } inline }
+                && block != doc[^1] && _onLink == null && extracted.Formulas.Count == 0
+                && inline.All(node => node is LiteralInline or LineBreakInline)
+                && block.Span.Start >= 0 && block.Span.End < extracted.Text.Length && block.Span.End >= block.Span.Start)
+            {
+                var source = extracted.Text[block.Span.Start..(block.Span.End + 1)];
+                cache.Add(source, Prose(), () => Blocks(block, 0).Single());
                 continue;
             }
             foreach (var b in Blocks(block, 0))

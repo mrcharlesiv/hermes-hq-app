@@ -148,15 +148,8 @@ nonisolated enum HQPalette {
             && ThemeTable.withSet(generation: traits[ThemeGenerationTrait.self]) { PortalChrome.plainCards($0.state) }
         return plain ? .clear : stroke.resolvedColor(with: traits)
     }
-    /// A picked card's ring and tick (`ThemeTokens.selectionRing`). [portal] Portal's brand ring is 2.1:1 on its dark
-    /// card, so iOS Increase Contrast puts the readable accent back here, as High Contrast does in the token.
-    static let selectionRing: UIColor = {
-        let ring = ThemedColor.make(\.selectionRing)
-        return UIColor { @Sendable traits in
-            let strong = traits.accessibilityContrast == .high || HQAccessibility.overrides.contrast
-            return (strong ? tintText : ring).resolvedColor(with: traits)
-        }
-    }()
+    /// A selected card uses the readable accent, including in Portal's dark palette.
+    static let selectionRing = tintText
     /// [portal] A row's line under its title and a section's name (`ThemeTokens.detail`, `section`): label 2
     /// everywhere but Portal.
     static let detail = ThemedColor.make(\.detail)
@@ -169,6 +162,18 @@ nonisolated enum HQPalette {
     /// A card on the grouped page: iOS's own card until a skin with its own page is picked, then the skin's card in
     /// the page's hue. Use it wherever `.secondarySystemGroupedBackground` would go.
     static let card = ThemedColor.makeGroupedCard()
+    /// The resting fill for More, Settings and standalone cards on a page. On a dark, transparent
+    /// Mac canvas the native rows use a light veil so the glass still shows through.
+    static let paneCard = UIColor { @Sendable traits in
+        #if targetEnvironment(macCatalyst)
+        if traits.userInterfaceStyle == .dark, traits[MacGlassCanvasTrait.self],
+           MacGlassShell.clearCanvas(traits),
+           !ThemeTable.withSet(generation: traits[ThemeGenerationTrait.self], { $0.state.desktopLook }) {
+            return UIColor(white: 1, alpha: 0.08)
+        }
+        #endif
+        return card.resolvedColor(with: traits)
+    }
     /// A plain (not grouped) full page, as the Browser and Screen viewers: iOS's own background until a skin with its
     /// own page is picked (or the Desktop Look), then the skin's page; it stayed black or white on a coloured skin.
     static let plainPage = UIColor { @Sendable traits in
@@ -212,6 +217,10 @@ nonisolated enum HQPalette {
         }
         return UIColor.secondarySystemGroupedBackground.resolvedColor(with: plain)
     }
+    /// Over arbitrary media, both looks need a stable backing for transfer progress and white action icons.
+    static let mediaProgressScrim = UIColor.black.withAlphaComponent(0.32)
+    static let mediaActionDisc = UIColor.black.withAlphaComponent(0.68)
+
     /// [glass-design] Secondary words standing on a sheet's glass itself (an empty state's line): the primary label
     /// while the sheet sits on glass, where label 2 measured 3.2:1 over the blurred chat; label 2 off the glass.
     static let glassInk2 = UIColor { @Sendable traits in
@@ -276,6 +285,7 @@ nonisolated enum HQPalette {
 nonisolated(unsafe) private var lookTitleKey: UInt8 = 0
 nonisolated(unsafe) private var groupedBarKey: UInt8 = 0
 nonisolated(unsafe) private var softBarKey: UInt8 = 0
+nonisolated(unsafe) private var stillBarKey: UInt8 = 0
 nonisolated(unsafe) private var pictureBandKey: UInt8 = 0
 
 enum ListBarAppearance {
@@ -482,7 +492,9 @@ enum ListBarAppearance {
         still.isUserInteractionEnabled = false
         still.scrollsToTop = false
         still.isHidden = true
-        controller.view.addSubview(still)
+        // A pinned SwiftUI page owns its view hierarchy. Keep the stationary scroll reference
+        // on the controller so the bar can track it without inserting a view into SwiftUI.
+        objc_setAssociatedObject(controller, &stillBarKey, still, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         controller.setContentScrollView(still, for: .top)
     }
 }
@@ -748,7 +760,7 @@ extension Color {
     /// [portal] `HQPalette.tintFill` and the ink on it.
     static var hqTintFill: Color { themed(\.tintFill) }
     static var hqOnTintFill: Color { themed(\.onTintFill) }
-    /// A picked card's ring and tick (`ThemeTokens.selectionRing`): `hqTintText` everywhere but Portal.
+    /// A picked card's ring and tick (`ThemeTokens.selectionRing`).
     static var hqSelectionRing: Color { Theme.touch(); return Color(uiColor: HQPalette.selectionRing) }
     static var hqTintText: Color { themed(\.tintText) }
     /// [portal] `HQPalette.detail` and `section`: `hqLabel2` everywhere but Portal.

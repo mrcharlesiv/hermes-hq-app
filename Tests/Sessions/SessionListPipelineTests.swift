@@ -609,17 +609,20 @@ import Testing
             $0.projectsByProfile = Self.projects; $0.projects = entries; $0.prefs.groupBy = .project
         }.filter { SessionListPipeline.isProject($0.id) }.map(\.id)
         #expect(cards == ["project-/home/hermes/site", "project-/home/hermes/reading", "project-home"])
-        // [three-piles] Home is last even when a chat of its own waits on the owner, until it is given a place (Reorder).
-        func homePlace(_ order: [String]) -> Int? {
-            Self.run(rows + [Self.chat("e", status: .needsInput)]) {
+        // Home stays last for Working/Ready/Quiet until manually ordered, but bubbles up when it has a Needs You chat.
+        func homePlace(_ extra: SessionSummary, order: [String] = []) -> Int? {
+            Self.run(rows + [extra]) {
                 $0.projectsByProfile = Self.projects; $0.projects = entries; $0.prefs.groupBy = .project; $0.projectOrder = order
             }.firstIndex { $0.id == "project-home" }
         }
-        #expect(homePlace([]) == 2 && homePlace([SessionProjects.homeKey, "/home/hermes/site", "/home/hermes/reading"]) == 0)
+        #expect(homePlace(Self.chat("e", status: .working)) == 2)
+        #expect(homePlace(Self.chat("e", status: .needsInput)) == 1) // beside site (both Needs You), ahead of reading (Ready)
+        #expect(homePlace(Self.chat("e", status: .needsInput), order: [SessionProjects.homeKey, "/home/hermes/site", "/home/hermes/reading"]) == 0)
         var input = SessionListInput(live: rows, now: Self.now, calendar: Self.calendar)
         input.projectsByProfile = Self.projects; input.projects = entries; input.prefs.pills = .projects
         input.archivedProjects = ["/home/hermes/site"]
         #expect(SessionListPipeline.chipCounts(input)[.working] == nil)
+        #expect(SessionListPipeline.statusCounts(input) == [.unread: 1, .idle: 1])
     }
 
     /// [three-piles] Owner 2026-11-17 (picked from pictures): a project's page is three piles. Pinned draws every
@@ -1332,7 +1335,34 @@ extension SessionListPipelineTests {
         #expect(ProjectAutoDone.title(days: nil) == "Never" && ProjectAutoDone.title(days: 7) == "After 7 Days")
     }
 
-    /// A waiting (`needsInput`) chat whose turn still reports `isRunning == true` counts under New / Needs You only,
+    /// Mirrors the Windows SessionsPipelineTests fixture. A held chat stays in the list without inflating the count.
+    @Test func triageSeparatesRequestsAndPreservesUnreadWorkAndRetainedRows() {
+        let held = Self.chat("held")
+        var asking = Self.chat("ask-running", status: .needsInput)
+        asking.unread = true
+        asking.isRunning = true
+        var working = Self.chat("unread-running", status: .working)
+        working.unread = true
+        var archived = Self.chat("archived", status: .needsInput)
+        archived.archived = true
+        archived.unread = true
+        let rows = [Self.chat("ask", status: .needsInput), asking, working, Self.chat("unread", status: .unread), held, archived]
+        let counts = SessionListPipeline.chipCounts(SessionListInput(live: rows, archived: [], now: Self.now, calendar: Self.calendar))
+        func ids(_ chip: SessionStatusChip) -> [String] {
+            Self.ids(Self.run(rows) {
+                $0.statusChip = chip
+                $0.keepNew = [SessionListPipeline.key(held)]
+            }).sorted()
+        }
+        #expect(counts[.needsYou] == 2)
+        #expect(counts[.working] == 1)
+        #expect(counts[.new] == 2)
+        #expect(ids(.needsYou) == ["ask", "ask-running"])
+        #expect(ids(.working) == ["unread-running"])
+        #expect(ids(.new) == ["held", "unread", "unread-running"])
+    }
+
+    /// A waiting (`needsInput`) chat whose turn still reports `isRunning == true` counts under Needs You only,
     /// never double-counted under Working or a project group's `working` flag.
     @Test func waitingChatWithIsRunningIsNotDoubleCountedAsWorking() {
         let entries = SessionProjects.menuEntries(Self.projects, order: ["default"])

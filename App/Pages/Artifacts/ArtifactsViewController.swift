@@ -224,9 +224,11 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             navigationItem.largeTitleDisplayMode = .never
             scopeItem.compact = !barFilterHost   // UX study #88: "All Bots ⌄" beside search pushed the title off centre
         }
-        view.backgroundColor = HQPalette.panePage
+        // Tiles is a page of cards. Keep the surrounding Artifacts list on its plain background.
+        let page = pinnedOnly ? HQPalette.paneGroupedPage : HQPalette.panePage
+        view.backgroundColor = page
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: makeLayout())
-        collectionView.backgroundColor = HQPalette.panePage
+        collectionView.backgroundColor = page
         collectionView.delegate = self
         collectionView.alwaysBounceVertical = true
         collectionView.keyboardDismissMode = .onDrag
@@ -246,7 +248,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         }
         collectionView.dragInteractionEnabled = true
         view.addSubview(collectionView)
-        if tabRoot || toolRoot { ListBarAppearance.pinTitle(in: self, softEdgeAround: collectionView) }   // owner 2026-11-01: every tab's top
+        if tabRoot || toolRoot { ListBarAppearance.pinTitle(in: self, grouped: pinnedOnly, softEdgeAround: collectionView) }
         if toolRoot { ListBarAppearance.dropLookTitle(navigationItem) }   // `pinTitle` set the tab's label
         let backdrop = PageBackdrop.install(in: self, clearing: [collectionView])   // [backdrop] Theme › App Background
         // [soft-cards] The days' headings lose their band on a card, and get it back off one.
@@ -1243,7 +1245,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             }
             var background = UIBackgroundConfiguration.clear()
             // [soft-cards] On a soft card the date is the card's first line: no band of the page colour across it.
-            background.backgroundColor = BackdropCards.on(self) ? .clear : HQPalette.page
+            background.backgroundColor = BackdropCards.on(self) ? .clear : (self.pinnedOnly ? HQPalette.groupedPage : HQPalette.page)
             // The Tiles page as cards is tiles alone, each its own card: only its count line needs a backing.
             if BackdropCards.on(self), self.tilesStandAlone,
                case .pinned? = self.dataSource.sectionIdentifier(for: path.section) {

@@ -171,22 +171,32 @@ extension LiveChatSession: ChatModelControlling {
 
 extension LiveChatSession {
     var commandsCatalogKey: CommandsCatalogCache.Key {
-        CommandsCatalogCache.Key(account: account.id, scope: runtimeSessionId.map { "session:\($0)" } ?? "profile:\(profile)")
+        let session = account.isOpenClaw ? readSessionId ?? storedSessionId ?? runtimeSessionId : runtimeSessionId
+        return CommandsCatalogCache.Key(account: account.id, scope: session.map { "session:\($0)" } ?? "profile:\(profile)")
     }
 
     /// The newest catalog this account and profile has seen (typed commands resolve against it).
     var latestCommandsCatalog: CommandsCatalog? {
-        CommandsCatalogCache.shared.cached(commandsCatalogKey) ?? CommandsCatalogCache.shared.latest(account: account.id, profile: profile)
+        let cached = CommandsCatalogCache.shared.cached(commandsCatalogKey)
+        // OpenClaw may expose different skills in two sessions with the same agent.
+        if account.isOpenClaw { return cached }
+        return cached ?? CommandsCatalogCache.shared.latest(account: account.id, profile: profile)
     }
 
     /// `commands.catalog`, from the 1 h cache unless `fresh` (Try Again). Offline, or when the read fails, this
     /// profile's newest list answers if there is one (spec 1x §7.1: offline ☰ still opens with the cached list; a
     /// resumed chat's new runtime id or an hour-old entry doesn't empty it).
     func loadCommandsCatalog(fresh: Bool = false) async throws -> CommandsCatalog {
-        if !fresh, let cached = CommandsCatalogCache.shared.fresh(commandsCatalogKey) { return cached }
+        let key = commandsCatalogKey
+        if !fresh, let cached = CommandsCatalogCache.shared.fresh(key) { return cached }
         let fallback = latestCommandsCatalog
         if connection != .ready, let fallback { return fallback }
         do {
+            if account.isOpenClaw {
+                let catalog = try await openClawCommands()
+                CommandsCatalogCache.shared.store(catalog, for: key, profile: profile)
+                return catalog
+            }
             let result = try await sessionCall("commands.catalog", timeout: .seconds(30), runtime: .optional) { _ in [:] }
             guard result.object != nil else { throw MenusError("Hermes sent its list of commands in a shape this app doesn't read.") }
             let catalog = CommandsCatalog(json: result)
@@ -195,6 +205,11 @@ extension LiveChatSession {
         } catch {
             if error is CancellationError { throw error }
             if let fallback { return fallback }
+            if account.isOpenClaw {
+                var local = CommandsCatalog()
+                local.openClaw = OpenClawCommands([])
+                return local
+            }
             throw error
         }
     }

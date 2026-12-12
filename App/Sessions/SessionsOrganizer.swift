@@ -54,6 +54,7 @@ extension AppModel: SessionsServices {}
                 ]
                 let main: [BotMenuNode] = [
                     .action("Side Chat (/btw)", "bubble.left.and.text.bubble.right") { [weak self] in self?.openOpenClawSideChat(session) },
+                    .action("Session Tools…", "wrench.and.screwdriver") { [weak self] in self?.openOpenClawSessionTools(session) },
                     .action("Compact Session", "arrow.down.right.and.arrow.up.left") { [weak self] in self?.compactOpenClawSession(session) },
                     .action("Reset Session…", "arrow.counterclockwise") { [weak self] in self?.resetOpenClawSession(session) },
                     .action(Self.exportTitle, "square.and.arrow.down") { [weak self] in self?.exportJSON(session) },
@@ -109,9 +110,10 @@ extension AppModel: SessionsServices {}
                 main.append(BotMenuNode(title: "Move to Group", image: "folder", kind: .submenu(groupItems)))
             }
             main += [
+                .action("Side Chat (/btw)", "bubble.left.and.text.bubble.right") { [weak self] in self?.openOpenClawSideChat(session) },
                 .action("Compact Session", "arrow.down.right.and.arrow.up.left") { [weak self] in self?.compactOpenClawSession(session) },
                 .action("Reset Session…", "arrow.counterclockwise") { [weak self] in self?.resetOpenClawSession(session) },
-                .action("Session Tools (Diff, PR, Branches)…", "wrench.and.screwdriver") { [weak self] in self?.openOpenClawSessionTools(session) },
+                .action("Session Tools…", "wrench.and.screwdriver") { [weak self] in self?.openOpenClawSessionTools(session) },
                 .action(Self.exportTitle, "square.and.arrow.down") { [weak self] in self?.exportJSON(session) },
                 .action("Copy Chat ID", "doc.on.doc") { [weak self] in self?.copyID(session) },
             ]
@@ -332,7 +334,7 @@ extension AppModel: SessionsServices {}
     private func openOpenClawSideChat(_ session: SessionSummary) {
         NotificationCenter.default.post(
             name: .hqOpenClawOpenSideChat,
-            object: nil,
+            object: (services as? PagesServices)?.gateway,
             userInfo: ["sessionKey": session.id, "title": SessionRowView.title(session)]
         )
     }
@@ -400,14 +402,10 @@ extension AppModel: SessionsServices {}
         }
     }
 
-    /// OpenClaw native `sessions.reset`: clears the session's conversation history while keeping its session key.
     private func openOpenClawSessionTools(_ session: SessionSummary) {
         guard let host, let pages = services as? PagesServices, let client = pages.gateway, let account = pages.account else { return }
         let page = OpenClawSessionWorkspaceScreen.make(client: client, account: account, sessionKey: session.id, title: SessionRowView.title(session))
-        let nav = UINavigationController(rootViewController: page)
-        page.navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: nil, action: nil)
-        page.navigationItem.leftBarButtonItem?.primaryAction = UIAction { [weak nav] _ in nav?.dismiss(animated: true) }
-        host.present(nav, animated: true)
+        host.present(ChatSheet.wrap(page, title: "Session Tools", detents: [.large()]), animated: true)
     }
 
     private func compactOpenClawSession(_ session: SessionSummary) {
@@ -505,6 +503,11 @@ extension AppModel: SessionsServices {}
     /// `asksProject`: a caller that is the go-to. Without it a `profile` starts its chat in no project at once (⌘N, a
     /// Home card's New Chat row); so does a picked chip with Settings › Chat › New Chat Asks for a Project off.
     func compose(profile: String? = nil, asksProject: Bool = false) {
+        if isOpenClaw {
+            if let profile { newChat(profile: profile) }
+            else { chooseBot { [weak self] profile in self?.newChat(profile: profile) } }
+            return
+        }
         if let only = store?.effectiveProjects, only.count == 1, let key = only.first, key != SessionProjects.homeKey {
             newChat(inProject: key, profile: profile)
             return

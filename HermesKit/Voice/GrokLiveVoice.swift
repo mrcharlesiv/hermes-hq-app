@@ -191,10 +191,24 @@ import Foundation
         }
     }
 
+    /// Ephemeral, cookieless, cacheless, credential-free, redirect-refusing `URLSession` for xAI realtime sockets.
+    nonisolated static func makeURLSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.urlCache = nil
+        config.urlCredentialStorage = nil
+        config.httpShouldSetCookies = false
+        config.httpCookieAcceptPolicy = .never
+        return URLSession(configuration: config, delegate: GrokLiveNoRedirectDelegate(), delegateQueue: nil)
+    }
+
     /// Opens the socket and waits for its first word (`session.created`).
     private func connect(_ session: GrokLiveSession) async throws {
+        guard GrokLiveSession.isAllowedURL(session.url) else {
+            throw LiveVoiceError.failed("Your gateway’s Grok Live answer wasn’t understood.")
+        }
         self.began = ContinuousClock.now
-        let urlSession = URLSession(configuration: .default)
+        let urlSession = Self.makeURLSession()
         let socket = urlSession.webSocketTask(with: session.url, protocols: [GrokLiveWire.subprotocol(session.clientSecret)])
         socket.maximumMessageSize = 16 << 20
         self.urlSession = urlSession
@@ -209,8 +223,14 @@ import Foundation
                 self?.openWaiter = nil
             }
         }
-        guard !finished else { throw CancellationError() }
-        guard opened else { throw LiveVoiceError.failed("Grok Live didn’t answer.") }
+        guard !finished else {
+            urlSession.invalidateAndCancel()
+            throw CancellationError()
+        }
+        guard opened else {
+            urlSession.invalidateAndCancel()
+            throw LiveVoiceError.failed("Grok Live didn’t answer.")
+        }
     }
 
     private func receive(_ socket: URLSessionWebSocketTask) {
@@ -404,6 +424,15 @@ import Foundation
         guard on != speaking else { return }
         speaking = on
         onSpeaking?(on)
+    }
+}
+
+/// Refuses all HTTP redirects on the Grok Live WebSocket handshake so the `xai-client-secret` subprotocol is never
+/// forwarded to another host or downgraded.
+private nonisolated final class GrokLiveNoRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }
 

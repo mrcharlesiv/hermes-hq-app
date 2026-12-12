@@ -313,7 +313,7 @@ public sealed partial class TerminalPage : Page
         var connection = new TerminalConnection(tab.Session, (q, ct) => dial(q, ct));
         connection.Output += data => _ui.TryEnqueue(() =>
         {
-            tab.View.Screen.Feed(data);
+            tab.View.Feed(data);
             if (data.Length > 0) NoteOutput(tab);
         });
         connection.Reset += () => _ui.TryEnqueue(() =>

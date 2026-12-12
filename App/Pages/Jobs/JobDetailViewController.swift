@@ -20,6 +20,9 @@ final class JobDetailModel {
     var runsFailed = false
     var errorOpen = false
     var promptOpen = false
+    var cloning = false
+    var cloneError: String?
+    var clonedTitle: String?
     /// The last job seen (kept to draw while the store refreshes).
     var lastJob: CronJob?
 
@@ -192,10 +195,11 @@ final class JobDetailViewController: UIHostingController<HQScaledRoot<JobDetailV
         let busy = store.isBusy(job)
         let paused = JobActions.isPaused(job)
         let edit = UIAction(title: "Edit", image: UIImage(systemName: "pencil")) { [weak self] _ in self?.model.edit() }
-        if store.readOnlyGateway { edit.attributes = .disabled }
+        if model.isOpenClawReadOnly { edit.attributes = .disabled }
         var main: [UIMenuElement] = [edit]
         if !model.isOpenClawReadOnly {
-            main.append(UIAction(title: "Clone Job", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+            main.append(UIAction(title: model.cloning ? "Cloning…" : "Clone Job", image: UIImage(systemName: "doc.on.doc"),
+                                 attributes: model.cloning ? .disabled : []) { [weak self] _ in
                 guard let model = self?.model else { return }
                 Task { await model.cloneOpenClawJob() }
             })
@@ -203,7 +207,7 @@ final class JobDetailViewController: UIHostingController<HQScaledRoot<JobDetailV
         let pause = UIAction(title: paused ? "Resume" : "Pause", image: UIImage(systemName: paused ? "play.circle" : "pause")) { [weak self] _ in
             self?.model.togglePause()
         }
-        if busy { pause.attributes = .disabled }
+        if busy || model.isOpenClawReadOnly { pause.attributes = .disabled }
         main.append(pause)
         let sheets: [UIMenuElement] = [
             UIAction(title: "Job Scratchpad…", image: UIImage(systemName: "note.text")) { [weak self] _ in self?.model.openOpenClawScratchpad() },
@@ -214,6 +218,7 @@ final class JobDetailViewController: UIHostingController<HQScaledRoot<JobDetailV
         let delete = UIAction(title: "Delete Job", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
             self?.model.delete()
         }
+        if model.isOpenClawReadOnly { delete.attributes.insert(.disabled) }
         return [UIMenu(options: .displayInline, children: main), UIMenu(options: .displayInline, children: sheets),
                 UIMenu(options: .displayInline, children: [delete])]
     }
@@ -223,7 +228,7 @@ final class JobDetailViewController: UIHostingController<HQScaledRoot<JobDetailV
         watchingRun = true
         withObservationTracking {
             if let job = model.job {
-                runItem.isEnabled = !(model.store.isBusy(job) || model.store.showsRunning(job) || JobWords.runIsOut(job))
+                runItem.isEnabled = !(model.isOpenClawReadOnly || model.store.isBusy(job) || model.store.showsRunning(job) || JobWords.runIsOut(job))
             } else {
                 runItem.isEnabled = false
             }

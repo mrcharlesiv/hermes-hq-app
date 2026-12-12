@@ -76,8 +76,21 @@ public interface IDeviceCommandRunner
 /// Real process runner for `device.exec`: pipes stdin, bounds output bytes, enforces timeout, and kills the entire process tree on cancel.
 public sealed class ProcessDeviceCommandRunner : IDeviceCommandRunner
 {
+    /// Rejects UNC paths (`\\host\share`, `//host/share`, mixed-slash forms), Windows device/extended paths (`\\?\...`, `\\.\...`),
+    /// and embedded NULs before any filesystem check (e.g. `Directory.Exists`) can trigger outbound SMB/NTLMv2 traffic.
+    public static bool IsUnsafeWorkingDirectory(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        if (path.Contains('\0')) return true;
+        var trimmed = path.TrimStart();
+        return trimmed.Length >= 2 && (trimmed[0] is '\\' or '/') && (trimmed[1] is '\\' or '/');
+    }
+
     public async Task<DeviceExecOutput> RunAsync(DeviceExecCommand command, CancellationToken ct)
     {
+        if (IsUnsafeWorkingDirectory(command.WorkingDirectory))
+            throw new ArgumentException("WorkingDirectory cannot be a UNC or Windows device path.", nameof(command));
+
         var psi = new ProcessStartInfo
         {
             FileName = command.Shell,
@@ -252,7 +265,68 @@ public sealed class DeviceBridge : IDisposable
     public const int DefaultAlwaysGrantTtlSeconds = 3600;
     public const int DefaultAskGrantTtlSeconds = 300;
 
-    private sealed record ActiveGrant(string SessionId, string Scope, DateTimeOffset ExpiresAt, string? Profile);
+    private sealed class ActiveGrant(
+        string sessionId,
+        string scope,
+        DateTimeOffset expiresAt,
+        string? profile,
+        string? approvedTool,
+        string? approvedCommand,
+        string? approvedSummary,
+        string? approvedDetail,
+        string? approvedToolCallId)
+    {
+        private int _consumed;
+
+        public string SessionId { get; } = sessionId;
+        public string Scope { get; } = scope;
+        public DateTimeOffset ExpiresAt { get; } = expiresAt;
+        public string? Profile { get; } = profile;
+        public string? ApprovedTool { get; } = NormalizeToken(approvedTool);
+        public string? ApprovedCommand { get; } = NormalizeCommand(approvedCommand);
+        public string? ApprovedSummary { get; } = NormalizeCommand(approvedSummary);
+        public string? ApprovedDetail { get; } = NormalizeCommand(approvedDetail);
+        public string? ApprovedToolCallId { get; } = NormalizeToken(approvedToolCallId);
+
+        /// Atomically claims a `"once"` grant so two concurrent `device.exec` calls can never both execute.
+        public bool TryConsumeOnce() => Interlocked.CompareExchange(ref _consumed, 1, 0) == 0;
+
+        public bool MatchesOnceApproval(string command, string? tool, string? toolCallId)
+        {
+            var normalizedTool = NormalizeToken(tool);
+            if (!string.IsNullOrEmpty(normalizedTool) && !string.IsNullOrEmpty(ApprovedTool)
+                && !string.Equals(normalizedTool, ApprovedTool, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var normalizedCallId = NormalizeToken(toolCallId);
+            if (!string.IsNullOrEmpty(normalizedCallId) && !string.IsNullOrEmpty(ApprovedToolCallId)
+                && !string.Equals(normalizedCallId, ApprovedToolCallId, StringComparison.Ordinal))
+                return false;
+
+            var normalizedCommand = NormalizeCommand(command);
+            if (string.IsNullOrEmpty(normalizedCommand)) return false;
+            if (!string.IsNullOrEmpty(ApprovedCommand))
+                return string.Equals(normalizedCommand, ApprovedCommand, StringComparison.Ordinal);
+            if (!string.IsNullOrEmpty(ApprovedSummary) && string.Equals(normalizedCommand, ApprovedSummary, StringComparison.Ordinal))
+                return true;
+            if (!string.IsNullOrEmpty(ApprovedDetail) && string.Equals(normalizedCommand, ApprovedDetail, StringComparison.Ordinal))
+                return true;
+            return false;
+        }
+
+        private static string? NormalizeToken(string? value)
+        {
+            var trimmed = value?.Trim();
+            return string.IsNullOrEmpty(trimmed) ? null : trimmed;
+        }
+
+        private static string? NormalizeCommand(string? value)
+        {
+            if (value is null) return null;
+            var normalized = value.Replace("\r\n", "\n").Trim();
+            return normalized.Length == 0 ? null : normalized;
+        }
+    }
 
     private readonly object _gate = new();
     private readonly IDeviceCommandRunner _runner;
@@ -562,7 +636,16 @@ public sealed class DeviceBridge : IDisposable
         }
 
         var grant = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
-        _grants[GrantKey(sessionId, grant)] = new ActiveGrant(sessionId, scope, _now().AddSeconds(ttl), profile);
+        _grants[GrantKey(sessionId, grant)] = new ActiveGrant(
+            sessionId,
+            scope,
+            _now().AddSeconds(ttl),
+            profile,
+            tool,
+            p.Str("command"),
+            summary,
+            p.Text("detail"),
+            p.Text("tool_call_id"));
         return (new JsonObject
         {
             ["grant"] = grant,
@@ -579,9 +662,13 @@ public sealed class DeviceBridge : IDisposable
         var grant = p.Text("grant");
         var command = p.Str("command");
         var profile = p.Text("profile");
+        var cwd = p.Text("cwd");
         if (string.IsNullOrEmpty(sessionId) || string.IsNullOrEmpty(deviceId) || string.IsNullOrEmpty(execId)
             || string.IsNullOrEmpty(grant) || command is null)
             return (null, 4000, "missing required device.exec parameters");
+        if (ProcessDeviceCommandRunner.IsUnsafeWorkingDirectory(cwd)
+            || (cwd is null && ProcessDeviceCommandRunner.IsUnsafeWorkingDirectory(EnvironmentInfo.Cwd)))
+            return (null, 4000, "working directory cannot be a UNC or Windows device path");
         if (!string.Equals(deviceId, DeviceId, StringComparison.Ordinal))
             return (null, 4003, "device_id mismatch");
         if (EffectiveMode(profile) == DeviceBridgeMode.Off)
@@ -605,6 +692,8 @@ public sealed class DeviceBridge : IDisposable
                 return (null, 4003, $"device bridge is off for {active.Profile}");
             }
         }
+        if (active.Scope == "once" && !active.MatchesOnceApproval(command, p.Text("tool"), p.Text("tool_call_id")))
+            return (null, 4003, "device grant does not match approved command or tool");
 
         var runKey = ExecKey(sessionId, execId);
         using var execCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -613,6 +702,13 @@ public sealed class DeviceBridge : IDisposable
 
         try
         {
+            if (active.Scope == "once")
+            {
+                if (!active.TryConsumeOnce())
+                    return (null, 4003, "invalid or expired device grant");
+                _grants.TryRemove(new KeyValuePair<string, ActiveGrant>(grantKey, active));
+            }
+
             var login = p.Bool("login") ?? false;
             var timeoutS = Math.Clamp((int)(p.Int("timeout_s") ?? 60), 1, 600);
             var req = new DeviceExecCommand(
@@ -623,7 +719,7 @@ public sealed class DeviceBridge : IDisposable
                 login,
                 timeoutS,
                 p.Str("stdin"),
-                p.Text("cwd") ?? EnvironmentInfo.Cwd,
+                cwd ?? EnvironmentInfo.Cwd,
                 MaxOutputBytes);
             var result = await _runner.RunAsync(req, execCts.Token).ConfigureAwait(false);
             return (new JsonObject
@@ -636,7 +732,6 @@ public sealed class DeviceBridge : IDisposable
         finally
         {
             _running.TryRemove(runKey, out _);
-            if (active.Scope == "once") _grants.TryRemove(grantKey, out _);
         }
     }
 

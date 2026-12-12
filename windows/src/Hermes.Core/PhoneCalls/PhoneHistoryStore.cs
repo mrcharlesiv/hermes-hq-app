@@ -200,10 +200,19 @@ public sealed class MemoryPhoneHistoryStore : IPhoneHistoryStore
             : c;
 }
 
+/// Optional at-rest byte protector for persisted call history (DPAPI on Windows; null/plaintext fallback on non-Windows/tests).
+public interface IPhoneHistoryProtector
+{
+    byte[] Protect(byte[] plain);
+    byte[]? Unprotect(byte[] stored);
+}
+
 /// Disk-backed per-account call history store (`PhoneHistory.swift` port):
 /// SHA-256 hashed account filename, capped at 50 calls and 300 lines per call.
-public sealed class FilePhoneHistoryStore(string rootDirectory) : IPhoneHistoryStore
+/// When a protector is provided, new saves are sealed with a magic header while legacy plaintext JSON remains readable.
+public sealed class FilePhoneHistoryStore(string rootDirectory, IPhoneHistoryProtector? protector = null) : IPhoneHistoryStore
 {
+    private static readonly byte[] SealedHeader = "HQPH1\0"u8.ToArray();
     private readonly object _gate = new();
 
     public string FilePathFor(string accountId)
@@ -220,10 +229,23 @@ public sealed class FilePhoneHistoryStore(string rootDirectory) : IPhoneHistoryS
             if (!File.Exists(path)) return [];
             try
             {
-                if (J.Parse(File.ReadAllText(path)) is not JsonArray arr) return [];
+                var raw = File.ReadAllBytes(path);
+                string text;
+                if (raw.AsSpan().StartsWith(SealedHeader))
+                {
+                    if (protector == null) return [];
+                    var plain = protector.Unprotect(raw[SealedHeader.Length..]);
+                    if (plain == null) return [];
+                    text = Encoding.UTF8.GetString(plain);
+                }
+                else
+                {
+                    text = Encoding.UTF8.GetString(raw);
+                }
+                if (J.Parse(text) is not JsonArray arr) return [];
                 return [.. arr.Select(PhoneCallRecord.FromJson).OfType<PhoneCallRecord>().Take(PhoneLimits.MaxHistoryCalls)];
             }
-            catch (IOException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException or PlatformNotSupportedException)
             {
                 return [];
             }
@@ -242,9 +264,32 @@ public sealed class FilePhoneHistoryStore(string rootDirectory) : IPhoneHistoryS
                         ? c with { Lines = [.. c.Lines.TakeLast(PhoneLimits.MaxLinesPerCall)] }
                         : c);
                 var arr = new JsonArray([.. trimmed.Select(c => (JsonNode)c.ToJson())]);
-                File.WriteAllText(FilePathFor(accountId), arr.ToJsonString());
+                var plain = Encoding.UTF8.GetBytes(arr.ToJsonString());
+                byte[] payload;
+                if (protector != null)
+                {
+                    try
+                    {
+                        var sealedBytes = protector.Protect(plain);
+                        payload = new byte[SealedHeader.Length + sealedBytes.Length];
+                        Buffer.BlockCopy(SealedHeader, 0, payload, 0, SealedHeader.Length);
+                        Buffer.BlockCopy(sealedBytes, 0, payload, SealedHeader.Length, sealedBytes.Length);
+                    }
+                    catch (PlatformNotSupportedException)
+                    {
+                        payload = plain;
+                    }
+                }
+                else
+                {
+                    payload = plain;
+                }
+                var path = FilePathFor(accountId);
+                var tmp = path + ".tmp";
+                File.WriteAllBytes(tmp, payload);
+                File.Move(tmp, path, overwrite: true);
             }
-            catch (IOException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException)
             {
                 // Best-effort local persistence; keep in-memory history intact.
             }
@@ -256,7 +301,14 @@ public sealed class FilePhoneHistoryStore(string rootDirectory) : IPhoneHistoryS
         lock (_gate)
         {
             var path = FilePathFor(accountId);
-            try { if (File.Exists(path)) File.Delete(path); } catch (IOException) { }
+            try
+            {
+                if (File.Exists(path)) File.Delete(path);
+                var tmp = path + ".tmp";
+                if (File.Exists(tmp)) File.Delete(tmp);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 }

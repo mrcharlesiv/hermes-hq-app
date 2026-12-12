@@ -600,7 +600,7 @@ import UIKit
         let current = Dictionary(input.activity.subagents.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         let before = Dictionary((previous?.subagents ?? []).map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         let changed = Set(current.keys).union(before.keys).filter { current[$0] != before[$0] }
-        let plan = HelperStatusRows.Plan(input)
+        let plan = input.streamingHelpers ?? HelperStatusRows.Plan(input)
         var oldInput = input
         oldInput.activity.subagents = previous?.subagents ?? []
         oldInput.activity.turnAnchor = previous?.turnAnchor
@@ -1083,7 +1083,7 @@ import UIKit
         var coveredHelpers: Set<String> = []
         if hasHelpers {
             let input = chat.input()
-            let plan = HelperStatusRows.Plan(input)
+            let plan = input.streamingHelpers ?? HelperStatusRows.Plan(input)
             trackedHelperAnchorRowIDs = plan.latestHelperAnchorRowIDs(messages: input.messages)
             let visible: Set<String>?
             if chat.view.window != nil {

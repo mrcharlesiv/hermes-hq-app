@@ -39,8 +39,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
     private var sections: [(JobWords.Section, [String])] = []
     private var query = ""
     private var completedOpen = false
-    /// Nothing for 400 ms, then skeleton rows (§2.4): the one delayed show (`HQDelayedShow`).
-    private lazy var skeleton = HQDelayedShow(after: 0.4, while: { [weak self] in self.map { !$0.store.hasList && $0.store.loading } ?? false },
+    private lazy var skeleton = HQDelayedShow(after: HQMotion.loadingRevealDelay, while: { [weak self] in self.map { !$0.store.hasList && $0.store.loading } ?? false },
                                               onShow: { [weak self] in self?.reload(animated: false) })
     /// UX study #206: the skeleton still up after 15 s says the gateway is slow, with Try Again.
     private let slowClock = SlowLoadClock()
@@ -369,6 +368,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
                                             subtitle: JobWords.rowSchedule(job, now: now, running: running),
                                             failed: failed, running: running, paused: section == .paused,
                                             overdue: JobWords.nextRunOverdue(job, now: now) != nil,
+                                            wrapsSchedule: services?.account?.isOpenClaw == true,
                                             edge: JobWords.rowEdge(job, now: now, running: running),
                                             owner: job.owner, head: bots[job.owner]?.head)
         }
@@ -504,17 +504,17 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
     }
 
     private func updateEmptyState(visibleCount: Int) {
-        if visibleCount > 0 || (!store.hasList && store.loading) {
+        switch PageStates.listState(hasList: store.hasList, loading: store.loading, error: store.loadError,
+                                    query: query, matches: visibleCount > 0) {
+        case .content, .pending:
             emptyConfiguration = nil
-            return
-        }
-        if !query.pgTrim.isEmpty {
-            emptyConfiguration = PageStates.searchMiss(query.pgTrim)
-        } else if !store.hasList, let reason = store.loadError {
+        case .searchMiss(let words):
+            emptyConfiguration = PageStates.searchMiss(words)
+        case .failed(let reason):
             emptyConfiguration = PageStates.error(title: "Couldn’t Load Jobs", reason: reason) { [weak self] in
                 Task { await self?.store.refresh() }
             }
-        } else if store.hasList {
+        case .empty:
             var empty = PageStates.empty(symbol: "clock.arrow.circlepath", title: "No Jobs", text: emptyText(blueprints: false))
             // [mac] Stress test 2026-10-28 round 7: the words say + makes one but the state offered nothing to click,
             // where Kanban, Prompts and Commands each have their button. On the Mac it has a New Job… push button that
@@ -529,8 +529,6 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
                 }
             }
             emptyConfiguration = empty
-        } else {
-            emptyConfiguration = nil
         }
     }
 

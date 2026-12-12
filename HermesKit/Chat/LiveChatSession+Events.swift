@@ -153,6 +153,7 @@ extension LiveChatSession {
     }
 
     private func fold(_ event: GatewayEvent) {
+        if consumeQueueEvent(event) { return }
         let p = event.payload
         let type = event.type
         if type.hasPrefix("message.") || type.hasPrefix("tool.") || type.hasPrefix("reasoning.") || type == "error" {
@@ -170,11 +171,18 @@ extension LiveChatSession {
         }
         switch type {
         case "message.start": onStart()
-        case "message.delta": onDelta(LiveChatSession.coerceText(p["text"]), reasoning: false)
+        case "message.delta":
+            let text = LiveChatSession.coerceText(p["text"])
+            if account.isOpenClaw, p["openclaw_replace"]?.bool == true {
+                replaceOpenClawReply(text)
+            } else {
+                onDelta(text, reasoning: false)
+            }
         case "reasoning.delta": onDelta(LiveChatSession.coerceText(p["text"]), reasoning: true)
         case "thinking.delta":
             // [activity] Only the core's explained waits show; spinner rewrites clear one (§8.2).
-            let wait = ProviderWait.text(p["text"]?.string)
+            let status = account.isOpenClaw ? p["openclaw_status"]?.nonEmptyString : nil
+            let wait = status ?? ProviderWait.text(p["text"]?.string)
             if (turn.providerWait ?? "") != wait { turn.providerWait = wait.isEmpty ? nil : wait; changes.markState() }
         case "reasoning.available":
             flushDeltas(); onReasoningAvailable(LiveChatSession.coerceText(p["text"]))
@@ -328,6 +336,7 @@ extension LiveChatSession {
         changes.markState()
         armWatchdog()
         if foreign { scheduleForeignPromptRead() }
+        if !queuedMessages.isEmpty { drainQueueHead() }
     }
 
     /// [foreign-prompt] Owner 2026-11-03: a voice memo sent from the iPhone never showed in the same chat open on the
@@ -346,6 +355,23 @@ extension LiveChatSession {
             AppLog.trace("history", "foreign prompt read \(self.logIds): a turn this device didn't send started, reading its prompt")
             self.startRefresh(force: true)
         }
+    }
+
+    /// A full OpenClaw correction supersedes all visible reply text, including a delta still
+    /// waiting for the next frame. Keep the steps and reasoning already shown in the same row.
+    private func replaceOpenClawReply(_ text: String) {
+        guard !turn.interrupted else { return }
+        flushDeltas()
+        guard !text.isEmpty || turn.streamId != nil else { return }
+        let sid = ensureLiveMessage()
+        updateMessage(sid) { message in
+            message.parts.removeAll(where: TranscriptMerge.isText)
+            if !text.isEmpty { message.parts.append(.text(text)) }
+            turn.openPart = text.isEmpty ? nil : (message.parts.count - 1, false)
+        }
+        turn.sawAssistantPayload = !text.isEmpty
+        turn.awaitingResponse = text.isEmpty
+        changes.markState()
     }
 
     private func onDelta(_ text: String, reasoning: Bool) {
@@ -654,7 +680,7 @@ extension LiveChatSession {
                 // The stop never reached the turn: never drop a completed reply (§5.6 step 4).
                 AppLog.note("turn", "complete on \(lids): the stop never reached the turn; reply kept, \"Couldn't stop\" shown")
                 turn.interrupted = false
-                onNotice?("Couldn't stop — Hermes finished the reply.")
+                onNotice?("Couldn't stop — \(account.engine.displayName) finished the reply.")
             } else {
                 // Extend-only, and only a real interrupted partial (04 §4.5 step 3): a stand-in's bare `complete`
                 // (or one racing the Stop) never adds a bubble the stored chat doesn't have.
@@ -741,6 +767,7 @@ extension LiveChatSession {
             updateMessage(target) { m in
                 m.isStreaming = false
                 if stopFailed { m.interrupted = false }      // the stop never landed: this is a whole reply
+                if account.isOpenClaw, status == "interrupted" { m.interrupted = true }   // stopped on a different device
                 if !isError || partial { m.parts = TranscriptMerge.mergeFinalText(m.parts, text) }
                 if isError {
                     if !partial { m.parts.removeAll(where: TranscriptMerge.isText) }
@@ -831,6 +858,9 @@ extension LiveChatSession {
     static let stoppedTurnInfoWindow: TimeInterval = 3
 
     private func onSessionInfo(_ p: JSONValue) {
+        applyServerQueue(from: p)
+        let previouslyLive = turn.turnLive
+        defer { if !previouslyLive && turn.turnLive && !queuedMessages.isEmpty { drainQueueHead() } }
         applyModelInfo(p)                       // MENUS (spec 1x §2.1 rule 2): before the running guard
         guard let running = p["running"]?.bool else { return }
         if running {

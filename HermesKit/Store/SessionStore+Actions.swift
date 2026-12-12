@@ -844,6 +844,9 @@ extension SessionStore {
     /// Every stored row, oldest first, unfolded (`getAllSessionMessages`), with the same 32 M-character cap.
     @concurrent
     nonisolated static func fetchAllRows(client: any GatewayClient, storedSessionId: String, profile: String) async throws -> [JSONValue] {
+        if client.account.isOpenClaw {
+            return try await ChatTranscript.fetchAllRows(client: client, storedSessionId: storedSessionId, profile: profile)
+        }
         var rows: [JSONValue] = []
         var offset = 0
         var characters = 0
@@ -908,17 +911,30 @@ extension SessionStore {
 
     /// `search`, and whether any profile's request failed (UX study 2026-10-19 #28: an empty result after a failure
     /// is not "No Results").
-    func searchReporting(_ query: String, profiles: [String]) async -> (hits: [SessionSearchHit], failed: Bool) {
+    func searchReporting(_ query: String, profiles: [String], partial: (([SessionSearchHit]) -> Void)? = nil) async -> (hits: [SessionSearchHit], failed: Bool) {
         let owners = Array(Set(profiles.isEmpty ? ["default"] : profiles)).sorted()
         var lists = [[SessionSearchHit]](repeating: [], count: owners.count)
         var failed = false
         let client = self.client
         await withChildTasks(of: (Int, [SessionSearchHit]?).self) { group in
-            for (index, profile) in owners.enumerated() {
-                group.addTask { (index, try? await Self.searchHits(client: client, query: query, profile: profile)) }
+            var pending = owners.enumerated().makeIterator()
+            var lastPublished: ContinuousClock.Instant?
+            for _ in 0..<min(4, owners.count) {
+                if let (index, profile) = pending.next() {
+                    group.addTask { (index, try? await Self.searchHits(client: client, query: query, profile: profile)) }
+                }
             }
             while let (index, hits) = await group.next() {
+                guard !Task.isCancelled else { group.cancelAll(); return }
                 if let hits { lists[index] = hits } else { failed = true }
+                if let (next, profile) = pending.next() {
+                    group.addTask { (next, try? await Self.searchHits(client: client, query: query, profile: profile)) }
+                }
+                if owners.count > 1, let partial, hits?.isEmpty == false,
+                   lastPublished.map({ ContinuousClock.now - $0 >= .milliseconds(100) }) ?? true {
+                    lastPublished = .now
+                    partial(SessionSearch.rank(SessionSearch.merge(lists).filter { !SessionSearch.isHidden($0) }, query: query))
+                }
             }
         }
         let ranked = SessionSearch.rank(SessionSearch.merge(lists).filter { !SessionSearch.isHidden($0) }, query: query)
@@ -931,7 +947,9 @@ extension SessionStore {
     /// Snooze (or unsnooze when `wakeDate == nil`) an OpenClaw session via `sessions.patch`.
     func setSnoozed(_ session: SessionSummary, until wakeDate: Date?) async throws {
         try refuseWhenReadOnly()
-        let before = storedRow(session)?.openClawSnoozedUntil
+        let previous = storedRow(session)
+        let before = previous?.openClawSnoozedUntil
+        let wasPinned = previous?.pinned ?? session.pinned
         let next = wakeDate?.timeIntervalSince1970
         update(session) {
             $0.openClawSnoozedUntil = next
@@ -941,7 +959,11 @@ extension SessionStore {
             let value: JSONValue = next.map { .number($0) } ?? .null
             _ = try await patch(session, ["snoozed_until": value])
         } catch {
-            update(session) { $0.openClawSnoozedUntil = before }
+            update(session) {
+                guard $0.openClawSnoozedUntil == next else { return }
+                $0.openClawSnoozedUntil = before
+                if next != nil { $0.pinned = wasPinned }
+            }
             throw error
         }
     }

@@ -430,6 +430,11 @@ final class VideoCardView: UIView {
                 let poster = try await VideoThumbnails.shared.load(path: path, name: name, context: context, prefetch: true)
                 guard let self, !Task.isCancelled, self.ref?.attachment.gatewayPath == path else { return }
                 self.applyPoster(poster)
+                if poster.fileURL == nil, (poster.meta.byteSize ?? 0) <= MediaLoader.videoPrefetchCeiling,
+                   let url = try? await MediaLoader.shared.prefetchVideo(path: path, name: name, context: context),
+                   !Task.isCancelled, self.ref?.attachment.gatewayPath == path {
+                    self.fileURL = url
+                }
             } catch is CancellationError {
             } catch let error as MediaLoadError {
                 guard let self, !Task.isCancelled, self.ref?.attachment.gatewayPath == path else { return }
@@ -555,13 +560,13 @@ final class VideoCardView: UIView {
                 self.progressToken = nil
                 self.downloadTask = nil
                 self.fileURL = url
-                let poster = await VideoThumbnails.shared.extract(from: url, path: path, context: context)
-                guard !Task.isCancelled, self.ref?.attachment.gatewayPath == path else { return }
-                self.applyPoster(poster)
-                if poster.meta.playable {
-                    self.beginInlinePlayback(url: url)
-                } else {
-                    self.expandTapped()
+                // As on a cache hit, start playback before generating a poster.
+                self.beginInlinePlayback(url: url)
+                self.posterTask = Task { [weak self] in
+                    let poster = await VideoThumbnails.shared.extract(from: url, path: path, context: context)
+                    guard let self, !Task.isCancelled, self.ref?.attachment.gatewayPath == path else { return }
+                    self.applyPoster(poster)
+                    if !poster.meta.playable { self.expandTapped() }
                 }
             } catch is CancellationError {
             } catch let error as MediaLoadError {
@@ -589,9 +594,6 @@ final class VideoCardView: UIView {
         downloadTask?.cancel()
         downloadTask = nil
         progressToken = nil
-        if let path = ref?.attachment.gatewayPath, let context {
-            MediaLoader.shared.cancelFile(path: path, context: context)
-        }
         state = fileURL != nil ? .ready : .needsTapToLoad
         updateVisuals()
     }

@@ -29,10 +29,15 @@ struct VideoPoster {
     }
 
     private let memory = NSCache<NSString, Entry>()
-    private var inflight: [String: Task<VideoPoster, Error>] = [:]
 
     private init() {
         memory.countLimit = 80
+        memory.totalCostLimit = 48 << 20
+    }
+
+    private func remember(_ poster: VideoPoster, key: String) {
+        let cost = poster.image?.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
+        memory.setObject(Entry(poster), forKey: key as NSString, cost: cost)
     }
 
     /// Formatted playback time: `0:45`, `2:08`, `1:05:12`.
@@ -77,57 +82,46 @@ struct VideoPoster {
     /// and finally prefetches the video (up to `MediaLoader.videoPrefetchCeiling`) when `prefetch` is true.
     func load(path: String, name: String, context: MediaContext, prefetch: Bool = true) async throws -> VideoPoster {
         let key = MediaStore.gatewayKey(accountId: context.accountId, profile: context.profile, path: path)
-        if let hit = cached(path: path, name: name, context: context) {
-            if hit.fileURL != nil || !prefetch { return hit }
-        }
-        if let existing = inflight[key] {
-            return try await existing.value
-        }
+        if let hit = cached(path: path, name: name, context: context) { return hit }
         let store = MediaLoader.shared.store(for: context.accountId)
-        let localFile = MediaLoader.shared.cachedFile(path: path, name: name, context: context)
-        let task = Task<VideoPoster, Error> {
-            // 1. Disk poster cache (instant, avoids re-running AVAssetImageGenerator).
-            if let disk = await Self.readDiskPoster(store: store, key: key) {
-                let poster = VideoPoster(image: disk.image, meta: disk.meta, fileURL: localFile)
-                self.memory.setObject(Entry(poster), forKey: key as NSString)
-                // If we also want the file ready for instant playback and it's not cached yet, prefetch silently.
-                if localFile == nil, prefetch, (disk.meta.byteSize ?? 0) <= MediaLoader.videoPrefetchCeiling {
-                    if let fetched = try? await MediaLoader.shared.prefetchVideo(path: path, name: name, context: context) {
-                        let updated = VideoPoster(image: disk.image, meta: disk.meta, fileURL: fetched)
-                        self.memory.setObject(Entry(updated), forKey: key as NSString)
-                        return updated
-                    }
-                }
-                return poster
-            }
-            // 2. Local file already on disk, or prefetch from gateway (up to 64 MB).
-            let fileURL: URL
-            if let localFile {
-                fileURL = localFile
-            } else if prefetch {
-                fileURL = try await MediaLoader.shared.prefetchVideo(path: path, name: name, context: context)
-            } else {
-                return VideoPoster(image: nil, meta: VideoMeta(duration: nil, pixelWidth: nil, pixelHeight: nil, byteSize: nil, playable: true), fileURL: nil)
-            }
-            let poster = await self.extractAndStore(from: fileURL, store: store, key: key)
+        let localFile = await store.lookupFile(key, name: MediaStore.fileName(name, path: path))
+        try Task.checkCancellation()
+        if let disk = await Self.readDiskPoster(store: store, key: key) {
+            try Task.checkCancellation()
+            guard MediaLoader.shared.isCurrent(store, for: context.accountId) else { throw CancellationError() }
+            let poster = VideoPoster(image: disk.image, meta: disk.meta, fileURL: localFile)
+            remember(poster, key: key)
             return poster
         }
-        inflight[key] = task
-        defer { inflight[key] = nil }
-        return try await task.value
+        try Task.checkCancellation()
+        guard MediaLoader.shared.isCurrent(store, for: context.accountId) else { throw CancellationError() }
+        let url: URL
+        if let localFile {
+            url = localFile
+        } else if prefetch {
+            // Remain a child of the cell task. The loader coalesces all waiters,
+            // and cancelling a reused cell relinquishes only its own interest.
+            url = try await MediaLoader.shared.prefetchVideo(path: path, name: name, context: context)
+        } else {
+            return VideoPoster(image: nil, meta: VideoMeta(duration: nil, pixelWidth: nil, pixelHeight: nil, byteSize: nil, playable: true), fileURL: nil)
+        }
+        try Task.checkCancellation()
+        return await extractAndStore(from: url, store: store, key: key, account: context.accountId)
     }
 
     /// Extracts and caches poster + metadata from an already-downloaded local video file.
     func extract(from url: URL, path: String, context: MediaContext) async -> VideoPoster {
         let store = MediaLoader.shared.store(for: context.accountId)
         let key = MediaStore.gatewayKey(accountId: context.accountId, profile: context.profile, path: path)
-        return await extractAndStore(from: url, store: store, key: key)
+        return await extractAndStore(from: url, store: store, key: key, account: context.accountId)
     }
 
-    private func extractAndStore(from url: URL, store: MediaStore, key: String) async -> VideoPoster {
-        let extracted = await Self.extractOffMain(from: url, store: store, key: key)
+    private func extractAndStore(from url: URL, store: MediaStore, key: String, account: String) async -> VideoPoster {
+        let extracted = await Self.inspect(url: url)
         let poster = VideoPoster(image: extracted.image, meta: extracted.meta, fileURL: url)
-        memory.setObject(Entry(poster), forKey: key as NSString)
+        guard !Task.isCancelled, MediaLoader.shared.isCurrent(store, for: account) else { return poster }
+        remember(poster, key: key)
+        Self.persist(extracted, store: store, key: key)
         return poster
     }
 
@@ -149,7 +143,7 @@ struct VideoPoster {
     }
 
     /// Reads duration, natural dimensions, playability, and a poster frame off the main thread.
-    nonisolated static func inspect(url: URL, maxPixel: CGFloat = 960) async -> (image: UIImage?, meta: VideoMeta) {
+    @concurrent static func inspect(url: URL, maxPixel: CGFloat = 960) async -> (image: UIImage?, meta: VideoMeta) {
         let byteSize = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         let asset = AVURLAsset(url: url)
         let playable = (try? await asset.load(.isPlayable)) ?? false
@@ -191,20 +185,18 @@ struct VideoPoster {
         return (posterImage, meta)
     }
 
-    private nonisolated static func extractOffMain(from url: URL, store: MediaStore, key: String) async -> (image: UIImage?, meta: VideoMeta) {
-        await Task.detached(priority: .userInitiated) {
-            let result = await inspect(url: url)
+    private nonisolated static func persist(_ result: (image: UIImage?, meta: VideoMeta), store: MediaStore, key: String) {
+        Task.detached(priority: .utility) {
             let folder = posterFolder(in: store)
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let hash = MediaStore.hash(key)
-            if let metaData = try? JSONEncoder().encode(result.meta) {
-                try? metaData.write(to: folder.appending(path: hash + ".json"), options: .atomic)
+            let jpeg = result.image?.jpegData(compressionQuality: 0.82)
+            let metadata = try? JSONEncoder().encode(result.meta)
+            store.writePoster {
+                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try? jpeg?.write(to: folder.appending(path: hash + ".jpg"), options: .atomic)
+                try? metadata?.write(to: folder.appending(path: hash + ".json"), options: .atomic)
+                store.noteWrite()
             }
-            if let jpeg = result.image?.jpegData(compressionQuality: 0.82) {
-                try? jpeg.write(to: folder.appending(path: hash + ".jpg"), options: .atomic)
-            }
-            store.noteWrite()
-            return result
-        }.value
+        }
     }
 }

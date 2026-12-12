@@ -178,10 +178,12 @@ struct CapabilitiesView: View {
             }
             if let failed = model.refreshFailed, failed == model.tab {
                 Section {
-                    HStack(spacing: dp(12)) {
-                        Text("Couldn’t refresh. Showing the last list.").font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Button("Try Again") { Task { await model.refresh() } }.hqBorderedButtonStyle()
+                    HQResponsiveRow {
+                        Text("Couldn’t refresh. Showing the last list.")
+                            .font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } trailing: {
+                        HQAsyncButton("Try Again", role: .secondary, loadingTitle: "Refreshing…") { await model.refresh() }
                     }
                     .padding(.vertical, dp(4))
                     .accessibilityIdentifier("capabilities.refresh-failed")
@@ -448,12 +450,11 @@ struct LoadErrorSection: View {
 
     var body: some View {
         Section {
-            VStack(alignment: .leading, spacing: dp(8)) {
-                Text(title).font(Font.hq(.headline)).foregroundStyle(Color.hqLabel)
-                Text(reason).font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2).fixedSize(horizontal: false, vertical: true)
-                Button("Try Again", action: retry).hqBorderedButtonStyle().padding(.top, dp(4))
-            }
-            .padding(.vertical, dp(12))
+            HQBanner(tone: .warning, title: title, message: reason, recordError: false,
+                     actionTitle: "Try Again", onAction: retry)
+                .listRowInsets(EdgeInsets(top: dp(4), leading: dp(4), bottom: dp(4), trailing: dp(4)))
+                .listRowBackground(Color.clear)
+                .hqDesktopBareRow()
         }
     }
 }

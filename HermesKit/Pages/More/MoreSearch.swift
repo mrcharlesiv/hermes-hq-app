@@ -31,6 +31,12 @@ nonisolated enum MoreSearch {
         var symbol: String? = nil
         /// [one-table] The key that runs it, as the menu bar draws it ("⇧⌘L"), shown as a keycap at the row's end.
         var keys: String? = nil
+        /// [all-gateways] Owning gateway account id when All Gateways Together is active (nil in single-gateway mode).
+        var accountId: String? = nil
+        /// [all-gateways] Raw bot profile id when `id` is scoped across gateways (`ScopedBotKey.wireKey`).
+        var profile: String? = nil
+        /// A tab uses its position to open, but still represents the same page it had in More.
+        var tabPageID: String? = nil
     }
 
     struct Group: Sendable, Equatable {
@@ -42,9 +48,9 @@ nonisolated enum MoreSearch {
     }
 
     static let limit = 6
-    static let placeholder = "Search Sessions, Pages and Actions"
+    static let placeholder = "Search Pages, Settings, Sessions and Actions"
     /// In the field itself: the full sentence does not fit an iPhone's search field beside its magnifier glyph.
-    static let fieldPlaceholder = "Sessions, Pages and Actions"
+    static let fieldPlaceholder = "Pages, Settings and Sessions"
 
     /// The web's extra words for More's pages (`S/settings-ios-list.tsx:327-331`), by More row id. [status-page] The web's
     /// Command Center words split between Status & Maintenance (its old name still finds it) and Usage.
@@ -88,42 +94,113 @@ nonisolated enum MoreSearch {
 
     static func normalize(_ text: String) -> String { SettingsSearch.normalize(text) }
 
-    /// nil = no match. 0 the title starts with the query, 1 a title word starts with it, 2 it is inside the title,
-    /// 3 only the keywords (or the detail) hold it. Every typed word must be found somewhere.
-    static func score(_ query: String, title: String, keywords: [String] = [], detail: String = "") -> Int? {
-        let wanted = normalize(query)
-        let terms = wanted.split(separator: " ").map(String.init)
-        guard !terms.isEmpty else { return nil }
-        let name = normalize(title)
-        let all = normalize(([title, detail] + keywords).joined(separator: " "))
-        guard terms.allSatisfy({ all.contains($0) }) else { return nil }
-        if name.hasPrefix(wanted) { return 0 }
-        let words = name.split(separator: " ")
-        if terms.allSatisfy({ term in words.contains { $0.hasPrefix(term) } }) { return 1 }
-        if terms.allSatisfy({ name.contains($0) }) { return 2 }
-        return 3
+    fileprivate struct Query {
+        let wanted: String
+        let terms: [String]
+        init(_ query: String) {
+            wanted = normalize(query)
+            terms = wanted.split(separator: " ").map(String.init)
+        }
     }
 
-    /// Matching rows best first; rows of one score keep the order they came in. Duplicate ids are dropped.
-    static func rank(_ items: [Item], query: String) -> [Item] {
-        var seen = Set<String>()
-        let scored = items.enumerated().compactMap { index, item -> (Int, Int, Item)? in
-            guard seen.insert(item.id).inserted,
-                  let score = score(query, title: item.title, keywords: item.keywords, detail: item.detail) else { return nil }
-            return (score, index, item)
+    private struct Entry {
+        let item: Item
+        let name: String
+        let words: [Substring]
+        let all: String
+
+        init(_ item: Item) {
+            self.item = item
+            name = normalize(item.title)
+            words = name.split(separator: " ")
+            all = normalize(([item.title, item.detail] + item.keywords).joined(separator: " "))
         }
-        return scored.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
+
+        func score(_ query: Query) -> Int? {
+            guard !query.terms.isEmpty else { return nil }
+            if name == query.wanted { return -1 }
+            if name.hasPrefix(query.wanted) { return 0 }
+            guard query.terms.allSatisfy({ all.contains($0) }) else { return nil }
+            if query.terms.allSatisfy({ term in words.contains { $0.hasPrefix(term) } }) { return 1 }
+            if query.terms.allSatisfy({ name.contains($0) }) { return 2 }
+            return 3
+        }
+    }
+
+    /// Owned by one search surface. Always compare the current permitted inputs before
+    /// reuse, including account, title, preview, visibility and source order.
+    final class Index {
+        private var source: [Kind: [Item]] = [:]
+        private var folded: [Kind: [Entry]] = [:]
+        private var settings: [SettingsSearchEntry] = []
+        private var settingsIndex = SettingsSearch.Index([])
+
+        fileprivate func settingsResults(_ entries: [SettingsSearchEntry], terms: [String], shown: Set<String>) -> [SettingsSearchEntry] {
+            if entries != settings {
+                settings = entries
+                settingsIndex = SettingsSearch.Index(entries)
+            }
+            return settingsIndex.results(terms: terms, limit: limit) { entry in
+                // Only drop a duplicate when Go To actually displays the link. A Settings-only
+                // synonym or a page below Go To's cutoff must still lead somewhere.
+                guard entry.isPage, case .root(let id) = entry.target else { return true }
+                return !shown.contains(morePageID(for: id))
+            }
+        }
+
+        fileprivate func group(_ kind: Kind, items: [Item], query: Query, cap: Int) -> Group {
+            if source[kind] != items {
+                var seen = Set<String>()
+                source[kind] = items
+                folded[kind] = items.compactMap { seen.insert($0.id).inserted ? Entry($0) : nil }
+            }
+            // Exact, prefix, word prefix, substring, then metadata. Bound each bucket independently.
+            var buckets = Array(repeating: [Item](), count: 5)
+            var total = 0
+            for entry in folded[kind] ?? [] {
+                guard let score = entry.score(query) else { continue }
+                total += 1
+                let bucket = score + 1
+                if buckets[bucket].count < cap { buckets[bucket].append(entry.item) }
+            }
+            var rows: [Item] = []
+            for bucket in buckets { rows.append(contentsOf: bucket.prefix(cap - rows.count)) }
+            return Group(kind: kind, rows: rows, total: total)
+        }
+    }
+
+    static func score(_ query: String, title: String, keywords: [String] = [], detail: String = "") -> Int? {
+        Entry(Item(id: "", title: title, detail: detail, keywords: keywords)).score(Query(query))
+    }
+
+    static func rank(_ items: [Item], query: String) -> [Item] {
+        Index().group(.commands, items: items, query: Query(query), cap: .max).rows
+    }
+
+    /// Match destinations by route, never by title. The Tasks list and the Tasks switch share a name.
+    private static func morePageID(for root: String) -> String {
+        switch root {
+        case "vault": return "passwords"
+        case SettingsSearch.statusTarget, "openclaw:status": return "command-center"
+        case "openclaw:channels": return "messaging"
+        case "openclaw:files": return "files"
+        default:
+            if root.hasPrefix("more:") { return String(root.dropFirst("more:".count)) }
+            if root.hasPrefix("openclaw:") { return "openclaw-" + root.dropFirst("openclaw:".count) }
+            return root
+        }
     }
 
     /// `pages`: the five tabs and every More row on show. `settings`: the Settings index. `allSessions`: after
     /// "Show All N". An empty query has no results (More shows as usual).
     static func results(query: String, pages: [Item], bots: [Item], sessions: [Item], settings: [SettingsSearchEntry],
-                        actions: [Item], allSessions: Bool = false) -> [Group] {
-        guard !normalize(query).isEmpty else { return [] }
+                        actions: [Item], allSessions: Bool = false, index: Index = Index()) -> [Group] {
+        let wanted = Query(query)
+        guard !wanted.terms.isEmpty else { return [] }
         var groups: [Group] = []
         func add(_ kind: Kind, _ items: [Item], cap: Int = limit) {
-            let ranked = rank(items, query: query)
-            if !ranked.isEmpty { groups.append(Group(kind: kind, rows: Array(ranked.prefix(cap)), total: ranked.count)) }
+            let group = index.group(kind, items: items, query: wanted, cap: cap)
+            if group.total > 0 { groups.append(group) }
         }
         add(.goTo, pages.map { item in
             var item = item
@@ -132,13 +209,19 @@ nonisolated enum MoreSearch {
         })
         add(.bots, bots)
         add(.sessions, sessions, cap: allSessions ? Int.max : limit)
-        let found = SettingsSearch.results(query, in: settings, limit: limit)
+        let shown = Set(groups.first { $0.kind == .goTo }?.rows.map { $0.tabPageID ?? $0.id } ?? [])
+        let found = index.settingsResults(settings, terms: wanted.terms, shown: shown)
         if !found.isEmpty {
             groups.append(Group(kind: .settings, rows: found.map {
                 Item(id: $0.id, title: $0.label, detail: $0.context.isEmpty ? "Settings" : "Settings › " + $0.context)
             }, total: found.count))
         }
         add(.actions, actions)
+        // Return opens the first visible result. Bring the best group with it, leaving the
+        // familiar Go To → Bots → Sessions → Settings → Actions order intact for partial matches.
+        if let exact = groups.firstIndex(where: { $0.rows.first.map { normalize($0.title) } == wanted.wanted }), exact > 0 {
+            groups.insert(groups.remove(at: exact), at: 0)
+        }
         return groups
     }
 

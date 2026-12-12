@@ -375,6 +375,9 @@ nonisolated enum ChatRowBuilder {
         var media: ChatMediaSnapshot = .empty
         /// [activity] Tool Call Style, After Reply › Hide, reasoning flags and timing, live subagents (ActivityRows.swift).
         var activity = ActivityRowsInput()
+        // A live screen supplies an immutable plan while only the final assistant's prose is changing.
+        var streamingHelpers: HelperStatusRows.Plan?
+        var streamingVoiceFold: Set<Int>?
         /// [groups] Set for a room: typing rows, "Not Delivered".
         var room: RoomRowsInput? = nil
         /// The chat's own bot as a sender, for the face before its name when other senders have spoken.
@@ -1046,7 +1049,7 @@ nonisolated enum ChatRowBuilder {
         var runStart = 0
         var spoke = false
         /// A real step (one the bot went off to do, drawn, folded or hidden) since the last words: the next words are a
-        /// new message, as on Telegram (kwojt 2026-11-14: a long turn's progress notes read as one long bubble).
+        /// new message, as on Telegram (a tester, 2026-11-14: a long turn's progress notes read as one long bubble).
         var workedSinceWords = false
         // [transcript] Every edit call this reply made, however its step draws (or doesn't): the files card reads
         // these once the reply has settled, regardless of Tool Call Style or After Reply › Hide (§12, n20 F10).

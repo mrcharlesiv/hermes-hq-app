@@ -252,7 +252,7 @@ import UIKit
     func contextMenu(for bot: Bot) -> UIContextMenuConfiguration {
         UIContextMenuConfiguration(identifier: bot.id as NSString, previewProvider: nil) { [weak self] _ in
             guard let self else { return nil }
-            return BotMenuNode.uiMenu(self.menuNodes(for: bot), title: bot.name).menu
+            return BotMenuNode.uiMenu(self.menuNodes(for: bot), title: self.host?.actionName(for: bot) ?? bot.name).menu
         }
     }
 
@@ -305,7 +305,7 @@ import UIKit
             done(true)
             RowMoreMenu.afterSwipe { [weak self] in
                 guard let self, let host = self.host else { return }
-                BotMoreSheet.open(self.menuNodes(for: bot), title: bot.name, from: host, row: host.cellView(for: bot.id))
+                BotMoreSheet.open(self.menuNodes(for: bot), title: host.actionName(for: bot), from: host, row: host.cellView(for: bot.id))
             }
         }
         more.image = UIImage(systemName: "ellipsis.circle.fill")
@@ -370,7 +370,7 @@ import UIKit
     static func isOrderedBlock(_ id: BotListSectionID) -> Bool {
         switch id {
         case .pinned, .user, .unassigned, .hidden: true
-        case .tiles, .results, .groups, .groupSection, .everything: false
+        case .tiles, .results, .groups, .groupSection, .everything, .gateway: false
         }
     }
 

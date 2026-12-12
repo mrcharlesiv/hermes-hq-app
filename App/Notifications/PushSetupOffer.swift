@@ -170,10 +170,7 @@ import UserNotifications
         guard PushRegistrar.available, model.account?.isOpenClaw != true else { return }
         launchCheck?.cancel()
         launchCheck = Task { @MainActor [weak model] in
-            for _ in 0..<30 {
-                if let model, model.botsLoaded, !model.bots.isEmpty { break }
-                try? await Task.sleep(for: .seconds(1))
-            }
+            await model?.waitForDiscoveryRoster()
             guard !Task.isCancelled, let model else { return }
             await self.check(model: model, fromSettings: false, from: nil)
         }
@@ -767,6 +764,8 @@ import UserNotifications
                         complete = false
                         break
                     }
+                    if let current = store.pluginLists.entry(account: account, profile: id),
+                       PushPolicy.botHasPlugin(current, minimum: minimum) { continue }
                     do {
                         let list = try await store.plugins(id)
                         if !PushPolicy.botHasPlugin(list, minimum: minimum) { lacking.insert(id) }

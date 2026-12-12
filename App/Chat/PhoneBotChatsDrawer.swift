@@ -509,7 +509,7 @@ nonisolated struct BotChatsDrawerHaptics: Equatable {
                 // OpenClaw's own Side Chat sheet, as ⋯ › Side Chat opens it.
                 let key = live.readSessionId ?? live.storedSessionId ?? live.runtimeSessionId ?? ""
                 guard !key.isEmpty else { return }
-                NotificationCenter.default.post(name: .hqOpenClawOpenSideChat, object: nil,
+                NotificationCenter.default.post(name: .hqOpenClawOpenSideChat, object: live.client,
                                                 userInfo: ["sessionKey": key, "title": live.title])
                 return
             }

@@ -44,9 +44,7 @@
             <TextBox x:Name="SearchBox" Grid.Row="1" PlaceholderText="Search" Visibility="Collapsed"
                      TextChanged="SearchBox_TextChanged" />
 
-            <!-- [WIN-SESSIONS-WORKING-CHIP] Chats | Projects, the bot or project scope, then the New and Working counts: the
-                 Mac's macRow, drawn in code (Features/Sessions/SessionsHeaderBar.cs) at the first of its four drawings that
-                 fits (Hermes.Core SessionsHeaderRow); the probe measures them and holds none. -->
+            <!-- Chats | Projects, scope, then Needs You, Working and New. The probe measures candidate layouts. -->
             <Canvas x:Name="HeaderProbe" Grid.Row="2" Opacity="0" IsHitTestVisible="False" />
             <Border x:Name="HeaderHost" Grid.Row="2" SizeChanged="HeaderHost_SizeChanged" />
 
@@ -80,7 +78,11 @@
 
             <ScrollViewer x:Name="SessionScroll" Grid.Row="5" VerticalScrollBarVisibility="Hidden"
                           HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel x:Name="SessionList" Padding="4,0,4,12" Spacing="0" />
+                <ItemsRepeater x:Name="SessionList" Margin="4,0,4,12">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate><Border /></DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
             </ScrollViewer>
             <StackPanel x:Name="ListEmpty" Grid.Row="5" VerticalAlignment="Center" Spacing="8" Visibility="Collapsed" Padding="16">
                 <TextBlock x:Name="ListEmptyTitle" HorizontalAlignment="Center" FontWeight="Medium" TextAlignment="Center" TextWrapping="Wrap" />

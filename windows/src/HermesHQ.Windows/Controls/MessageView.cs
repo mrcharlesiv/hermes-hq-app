@@ -109,6 +109,8 @@ public sealed partial class MessageView : ContentControl
         return chats.EffectiveSource(app) != null;
     }
 
+    private MarkdownRenderer.StreamBlocks? _streamBlocks;
+
     private void Rebuild()
     {
         if (Item is not { } item) { Content = null; return; }
@@ -116,6 +118,8 @@ public sealed partial class MessageView : ContentControl
         var hasBackdrop = HasChatBackground();
         var look = (state.DesktopLook, state.AppliedPlainReplies, state.AppliedBubbleCorners, ThemeService.SystemHighContrast, state.AppliedBubbleStyle, hasBackdrop);
         if (_drawnId == item.Id && _drawnRevision == item.Revision && _drawnLook == look) return;
+        if (_drawnId != item.Id || _drawnRevision < 0 || _drawnLook != look || !item.Message.IsStreaming)
+            _streamBlocks = null;
         _drawnLook = look;
         _drawnId = item.Id;
         _drawnRevision = item.Revision;
@@ -130,6 +134,9 @@ public sealed partial class MessageView : ContentControl
         }
         var root = new StackPanel { MaxWidth = 900, HorizontalAlignment = HorizontalAlignment.Stretch };
         if (item.Display.DayLabel is { } day) root.Children.Add(DayLine(day));
+        var previousBlocks = MarkdownRenderer.CurrentBlocks;
+        MarkdownRenderer.CurrentBlocks = item.Message.IsStreaming ? _streamBlocks ??= new() : null;
+        _streamBlocks?.Begin();
         var previousStreaming = MarkdownRenderer.StreamingContext;
         MarkdownRenderer.StreamingContext = item.Message.IsStreaming;
         try
@@ -149,6 +156,8 @@ public sealed partial class MessageView : ContentControl
         }
         finally
         {
+            _streamBlocks?.End();
+            MarkdownRenderer.CurrentBlocks = previousBlocks;
             MarkdownRenderer.StreamingContext = previousStreaming;
         }
         ApplyCalmSpacing(root);

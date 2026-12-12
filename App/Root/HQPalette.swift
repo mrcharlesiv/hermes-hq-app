@@ -162,6 +162,18 @@ nonisolated enum HQPalette {
     /// A card on the grouped page: iOS's own card until a skin with its own page is picked, then the skin's card in
     /// the page's hue. Use it wherever `.secondarySystemGroupedBackground` would go.
     static let card = ThemedColor.makeGroupedCard()
+    /// The resting fill for More, Settings and standalone cards on a page. On a dark, transparent
+    /// Mac canvas the native rows use a light veil so the glass still shows through.
+    static let paneCard = UIColor { @Sendable traits in
+        #if targetEnvironment(macCatalyst)
+        if traits.userInterfaceStyle == .dark, traits[MacGlassCanvasTrait.self],
+           MacGlassShell.clearCanvas(traits),
+           !ThemeTable.withSet(generation: traits[ThemeGenerationTrait.self], { $0.state.desktopLook }) {
+            return UIColor(white: 1, alpha: 0.08)
+        }
+        #endif
+        return card.resolvedColor(with: traits)
+    }
     /// A plain (not grouped) full page, as the Browser and Screen viewers: iOS's own background until a skin with its
     /// own page is picked (or the Desktop Look), then the skin's page; it stayed black or white on a coloured skin.
     static let plainPage = UIColor { @Sendable traits in

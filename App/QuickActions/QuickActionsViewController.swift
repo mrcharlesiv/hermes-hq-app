@@ -1863,8 +1863,6 @@ final class QuickTileCell: UICollectionViewCell {
             var background = UIBackgroundConfiguration.clear()
             background.cornerRadius = cardStyle.radius
             backgroundConfiguration = background
-            layer.shadowOpacity = 0
-            layer.shadowPath = nil
         } else {
             EditorialCard.styleCell(self, radius: cardStyle.radius, inSheet: cardStyle.inSheet,
                                     dimmed: cardStyle.dimmed, softOverBackdrop: true)
@@ -1876,9 +1874,6 @@ final class QuickTileCell: UICollectionViewCell {
         let r = cardStyle?.radius ?? Self.radius
         dash.frame = bounds
         dash.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), cornerRadius: r).cgPath
-        if layer.shadowOpacity > 0, bounds.width > 0, bounds.height > 0 {
-            layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: r).cgPath
-        }
     }
 
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {

@@ -47,6 +47,19 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
     /// On Mac: always nil (single split view with the collapsible Tasks sidebar beside the list).
     private let pinnedView: TodoView?
     private var isOverviewRoot: Bool { !DeviceWord.isMac && pinnedView == nil }
+    // A pushed list can switch to Goals in place. PageBackdrop saves the original color, so
+    // keep it dynamic when switching views or restoring the page after a wallpaper change.
+    private nonisolated struct GroupedPage: UITraitDefinition {
+        static let defaultValue = false
+        static let affectsColorAppearance = true
+        static let color = UIColor { @Sendable traits in
+            let page = traits[GroupedPage.self] ? HQPalette.paneGroupedPage : HQPalette.panePage
+            return page.resolvedColor(with: traits)
+        }
+    }
+    private var usesGroupedPage: Bool {
+        !DeviceWord.isMac && !searching && (isOverviewRoot || current == .goals || current == .suggested)
+    }
     private var collectionView: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
     private var rows: [String: TodoRowModel] = [:]
@@ -440,10 +453,11 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         // The bots are a filter glyph beside the magnifier and +: "All Bots" in words squeezed "Tasks" to "…". The
         // Mac's table has the room for the words.
         scopeItem.compact = true
-        view.backgroundColor = HQPalette.panePage
+        traitOverrides[GroupedPage.self] = usesGroupedPage
+        view.backgroundColor = GroupedPage.color
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: makeLayout())
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        collectionView.backgroundColor = HQPalette.panePage
+        collectionView.backgroundColor = GroupedPage.color
         collectionView.delegate = self
         collectionView.alwaysBounceVertical = true
         collectionView.keyboardDismissMode = .onDrag
@@ -452,7 +466,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         collectionView.dropDelegate = self
         collectionView.dragInteractionEnabled = true
         view.addSubview(collectionView)
-        ListBarAppearance.pinTitle(in: self, softEdgeAround: collectionView)
+        ListBarAppearance.pinTitle(in: self, grouped: usesGroupedPage, softEdgeAround: collectionView)
         let backdrop = PageBackdrop.install(in: self, clearing: [collectionView])
         backdrop.onCardsChange = { [weak self] in   // [soft-cards] titles keep a card's room
             BackdropCards.redraw(self?.dataSource)
@@ -1055,6 +1069,9 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         let listShown = store.hasList && !store.needsAddOn
         let showingOverview = isOverviewRoot && !searching
         if !showingOverview { settleView(tasks: all) }
+        if traitCollection[GroupedPage.self] != usesGroupedPage {
+            traitOverrides[GroupedPage.self] = usesGroupedPage
+        }
         // Goals have their own unfiltered list. Suggested ideas use bot scope alone. Search spans the task views.
         let showsTaskFields = searching || current != .suggested
         activeFilters = current == .goals && !searching ? [] : TaskActiveFilter.make(

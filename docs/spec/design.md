@@ -14,7 +14,8 @@ Use this page for current cross-feature decisions. [Menus and grouped rows](menu
 
 - Use the look’s title, body, secondary and footnote roles. Keep monospace for code and technical values. Use aligned digits for changing times. Use the same icon column for peers. On Mac, clamp essential style sizes after snapping and UI Scale.
 - Choose spacing by relationship from [HQScale](../../App/Theme/HQScale.swift). Start with 2–4 design points for a title and detail, 8 between close controls, 12 between icon and text, 16 for a Native phone page margin and 24 between sections. Honor look-specific gutters and the Mac idiom’s [layout tokens](../../App/Theme/MacTokens.swift). Convert design points once.
-- Give each group one backing. Keep open lists, system inset groups, editorial cards, media tiles and glass sheets distinct. Use native glass only. Follow the selected density, skin, body font, saved bubble style and corner settings. A nested block’s curve must fit inside its parent. Keep the selected composer and the user’s outgoing message color.
+- Give each group one backing. Use the More and Settings card fill for Tasks, Tiles, Favorites, Goals and project headers. Use the grouped page behind collections of cards so white cards stay visible in light mode. Keep open lists plain, media tiles full bleed, paused and completed goals muted, and the selected Soft Cards and sheet treatments intact.
+- Use native glass only. Follow the selected density, skin, body font, saved bubble style and corner settings. A nested block’s curve must fit inside its parent. Keep the selected composer and the user’s outgoing message color.
 - Use [HQBadge](../../App/Kit/UI/HQBadge.swift) for compact status. Resolve the label against the actual fill. Aim for 4.5∶1 on small text. Preserve legibility over pictures and glass. Supply text or a symbol when color conveys state. Avoid extra outlines around controls inside already framed groups.
 
 ## Interaction

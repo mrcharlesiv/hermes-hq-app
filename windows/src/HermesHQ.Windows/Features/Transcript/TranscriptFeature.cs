@@ -144,6 +144,7 @@ public static class TranscriptFeature
             });
         }
 
+        string? previousDelta = null;
         void OnEvent(Hermes.Core.Rpc.RpcEvent e)
         {
             lock (store)
@@ -151,6 +152,9 @@ public static class TranscriptFeature
                 if (store.RuntimeId == null && session.RuntimeId is { } rid) store.Bind(rid, session.StoredId, session.Profile);
                 store.Apply(e);
             }
+            var delta = e.Type is "message.delta" or "reasoning.delta" ? e.Type : null;
+            if (delta != null && delta == previousDelta) return;
+            previousDelta = delta;
             lock (times)
             {
                 var messages = session.Messages;

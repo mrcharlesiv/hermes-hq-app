@@ -337,14 +337,14 @@ extension LiveChatSession {
                 if at == 0 {
                     // Nothing older in this page: either the start, or our offset is stale. (A too-large page is re-read
                     // with a smaller limit, so compare with what was actually asked.)
-                    if !page.possiblyTruncated || page.rows.count < (page.requestedLimit ?? rows + 1) {
+                    if !page.possiblyTruncated || (!account.isOpenClaw && page.rows.count < (page.requestedLimit ?? rows + 1)) {
                         AppLog.trace("history", "older page \(lids): join row \(join) is the oldest, start reached")
                         hasOlder = false
                         dropCachedOlder()
                         return
                     }
                     AppLog.trace("history", "older page \(lids): join row \(join) first in a full page, offset stale; reading further back")
-                    offset += page.rows.count
+                    offset = account.isOpenClaw ? page.nextOffset : offset + page.rows.count
                     continue
                 }
                 AppLog.trace("history", "older page \(lids): joined on row \(join) at \(at), \(at) older rows to add")
@@ -354,7 +354,7 @@ extension LiveChatSession {
             if ids.compactMap({ $0 }).allSatisfy({ $0 > join }) {
                 // Rows were saved since we paged: the window moved newer; read further back.
                 AppLog.trace("history", "older page \(lids): all rows newer than join \(join) (rows saved since), reading further back")
-                offset += page.rows.count
+                offset = account.isOpenClaw ? page.nextOffset : offset + page.rows.count
                 continue
             }
             // No join (rows rewritten): keep only what is strictly older than what is shown.
@@ -378,11 +378,13 @@ extension LiveChatSession {
         var kept = rows
         // Same turn rule as the first page: don't split a turn when the cut keeps ≥ half (03 §4.4).
         var dropped = 0
-        if kept.count >= 4, let first = kept.firstIndex(where: { ["user", "system"].contains($0["role"]?.string ?? "") }),
+        let pageOffset = page.pagination?.offset ?? page.requestedOffset
+        let projected = account.isOpenClaw && page.nextOffset != pageOffset + page.rows.count
+        if !projected, kept.count >= 4, let first = kept.firstIndex(where: { ["user", "system"].contains($0["role"]?.string ?? "") }),
            first > 0, (kept.count - first) * 2 >= kept.count, page.possiblyTruncated {
             kept.removeFirst(first)
             dropped = first
-        } else if page.possiblyTruncated, let cut = savedTurnCut(kept) {
+        } else if !projected, page.possiblyTruncated, let cut = savedTurnCut(kept) {
             // [right-open] These rows begin inside a turn that a saved message on top already shows whole: that message
             // stays (a fold of the rows read here would put a piece of the turn in its place).
             if cut == kept.count {
@@ -426,8 +428,7 @@ extension LiveChatSession {
         }
         // Offsets: the page covers [offset, offset+count) from the newest end; its oldest kept row sits at
         // offset + count - 1 - dropped.
-        let pageOffset = page.pagination?.offset ?? page.requestedOffset
-        nextOffset = pageOffset + page.rows.count - dropped
+        nextOffset = projected ? page.nextOffset : pageOffset + page.rows.count - dropped
         oldestRowId = kept.lazy.compactMap(HistoryPage.rowId).first ?? oldestRowId
         kept.compactMap(HistoryPage.rowId).forEach { loadedRowIds.insert($0) }
         hasOlder = more
@@ -510,7 +511,7 @@ extension LiveChatSession {
                 added = Array(older.rows[..<at])
             } else if !older.rows.isEmpty, ids.compactMap({ $0 }).allSatisfy({ $0 > join }) {
                 // Rows were saved since the first read: the window moved newer; read further back.
-                p.nextOffset = (older.pagination?.offset ?? older.requestedOffset) + older.rows.count
+                p.nextOffset = client.account.isOpenClaw ? older.nextOffset : (older.pagination?.offset ?? older.requestedOffset) + older.rows.count
                 page.pagination = p
                 continue
             } else {
@@ -1120,7 +1121,7 @@ extension LiveChatSession {
                     } else if !turn.busy { turn.idleConfirmed = true }
                 }
                 if turn.busy, isLive { armWatchdog() }
-                if !turn.busy { scheduleQueueDrain(after: turn.idleConfirmed ? .zero : queueDrainFallback) }
+                if turn.busy { drainQueueHead() } else { scheduleQueueDrain(after: turn.idleConfirmed ? .zero : queueDrainFallback) }
                 scheduleFlush()
                 // A reply that finished while the link was paused left no frame. With no read of the tail here, read it
                 // now, not 1.2 s on (build 292: the screen showed it only after a reopen); forced when the turn was
@@ -1146,7 +1147,7 @@ extension LiveChatSession {
                 AppLog.trace("chat", "reconnect activate \(logIds): running=\(snapshot?["running"]?.bool == true), \(snapshot?["session_id"]?.nonEmptyString.map { $0 != rid ? "new runtime \(AppLog.tag($0))" : "same runtime" } ?? "same runtime")")
                 if let r = snapshot?["session_id"]?.nonEmptyString, r != rid { bindRuntime(snapshot!) }
                 else {
-                    if let snapshot { activityBound(snapshot, runtimeId: rid) }      // [activity] rebound: re-read
+                    if let snapshot { applyServerQueue(from: snapshot); activityBound(snapshot, runtimeId: rid) }      // [activity] rebound: re-read
                     activated = true
                 }
                 releaseActivateHeld()

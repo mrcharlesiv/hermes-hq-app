@@ -34,6 +34,45 @@ extension SessionsTests {
         headers(app).filter { $0 != "Pinned" && $0 != "New for You" }.map { $0.components(separatedBy: ",")[0] }
     }
 
+    /// A discovered folder with no chat appears only on the reorder sheet. Dragging it must
+    /// survive rebuilding the sheet from a Sessions list that doesn't include it.
+    @MainActor func test99f_ReorderProjectByHandle() throws {
+        fixture("/__fixture/mode", ["projects": "found"])
+        let app = launch(drag: true)
+        XCTAssertTrue(row(app, "s-garden").waitForExistence(timeout: 15))
+        openFilter(app)
+        tapFilter(app, "group", "group.project")
+        closeFilter(app)
+        XCTAssertTrue(waitUntil(8) { self.groupTitles(app).contains("App") })
+        XCTAssertFalse(groupTitles(app).contains("checkout"))
+
+        openFilter(app)
+        tapFilter(app, "group", "group.reorder")
+        let folder = app.descendants(matching: .any)["Reorder checkout"].firstMatch
+        let project = app.descendants(matching: .any)["Reorder App"].firstMatch
+        XCTAssertTrue(folder.waitForExistence(timeout: 6))
+        XCTAssertTrue(project.exists)
+        XCTAssertGreaterThan(folder.frame.midY, project.frame.midY)
+        let from = folder.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let to = project.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        #if os(macOS) || targetEnvironment(macCatalyst)
+        from.click(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
+        #else
+        from.press(forDuration: 1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.5)
+        #endif
+        XCTAssertTrue(app.buttons["group-order.default"].waitForExistence(timeout: 5))
+        XCTAssertLessThan(folder.frame.midY, project.frame.midY)
+        app.buttons["sheet.close"].firstMatch.tap()
+        XCTAssertTrue(folder.waitForNonExistence(timeout: 5))
+
+        openFilter(app)
+        tapFilter(app, "group", "group.reorder")
+        XCTAssertTrue(folder.waitForExistence(timeout: 6))
+        XCTAssertLessThan(folder.frame.midY, project.frame.midY)
+        app.buttons["group-order.default"].tap()
+        XCTAssertTrue(waitUntil(5) { folder.frame.midY > project.frame.midY })
+    }
+
     @MainActor func test99a_DeleteEmptyProjectFromReorder() throws {
         fixture("/__fixture/rows", ["id": "s-budget", "delete": true])
         fixture("/__fixture/mode", ["projects": "found"])

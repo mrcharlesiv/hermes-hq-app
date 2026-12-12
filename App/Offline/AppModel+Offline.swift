@@ -26,6 +26,14 @@ extension AppModel: LaunchContentSource {
     /// §3.2: what still stands between the launch screen and an app worth showing. Rows from the cache count as
     /// content while still connecting; an honest empty list or an honest error state counts too.
     var launchBlocker: LaunchBlocker? {
+        if launchNeedsSessions {
+            guard let sessionStore else { return .cover }
+            if sessionStore.holdsRows { return nil }
+            switch sessionStore.loadState {
+            case .ready, .failed: return nil
+            case .idle, .loading: return connection == .ready ? .loading : .cover
+            }
+        }
         guard let botStore else { return .cover }
         if !botStore.bots.isEmpty { return nil }
         switch botStore.loadState {

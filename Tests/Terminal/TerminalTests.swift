@@ -472,8 +472,9 @@ struct TerminalViewTests {
         #expect(TerminalSettings.tabNames(account).count == TerminalSettings.maxTabs)
     }
 
-    @Test func everyFaceLoads() {
+    @Test func everyFaceLoads() async {
         for face in TerminalSettings.Face.allCases {
+            await TerminalSettings.prepareFont(face)
             let regular = TerminalSettings.font(size: 13, face: face)
             let bold = TerminalSettings.font(size: 13, face: face, bold: true)
             if let names = face.names {

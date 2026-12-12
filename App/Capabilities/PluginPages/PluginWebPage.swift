@@ -195,9 +195,12 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
         let started = ContinuousClock.now
         loadTask = Task { [weak self] in
             do {
-                let bundle = try await client.pageRest("GET", PluginDashboardPage.assetPath(name: page.name, file: page.entry, profile: profile), query: [], body: nil, timeout: 30)
+                async let script = client.pageRest("GET", PluginDashboardPage.assetPath(name: page.name, file: page.entry, profile: profile), query: [], body: nil, timeout: 30)
+                async let hostAssets: Void = Self.prepareHostAssets()
                 var css: Data?
                 if let file = page.css { css = try? await client.pageRest("GET", PluginDashboardPage.assetPath(name: page.name, file: file, profile: profile), query: [], body: nil, timeout: 20) }
+                let bundle = try await script
+                await hostAssets
                 guard let self, !Task.isCancelled else { return }
                 AppLog.trace("plugin-pages", "\(page.name) bundle \(bundle.count) B\(css.map { ", css \($0.count) B" } ?? "") in \(AppLog.ms(since: started)) ms")
                 self.bundle = bundle
@@ -230,6 +233,7 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
         let proxy = PluginPageWeakHandler(self)
         content.addScriptMessageHandler(proxy, contentWorld: .page, name: "hq")
         content.add(proxy, name: "hqNote")
+        WebSandboxPolicy.harden(content, csp: WebSandboxPolicy.pluginPageCSP, addCSPScript: false)
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -364,6 +368,7 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
         <!doctype html>
         <html lang="en"><head>
         <meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="\(WebSandboxPolicy.pluginPageCSP)">
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
         <title>\(Self.escape(page.label))</title>
         <style id="hq-vars">\(PluginPageTheme.css(traitCollection))</style>
@@ -385,15 +390,37 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
             .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
     }
 
-    static func resource(_ name: String, _ ext: String) -> Data? {
-        Bundle.main.url(forResource: name, withExtension: ext).flatMap { try? Data(contentsOf: $0) }
-    }
+    // Only these three immutable app resources can enter this shared cache.
+    private nonisolated static let assets: [String: Data] = {
+        var assets: [String: Data] = [:]
+        for (name, ext) in [("plugin-host", "css"), ("plugin-host", "js"), ("tailwind", "js")] {
+            if let url = Bundle.main.url(forResource: name, withExtension: ext) {
+                assets[name + "." + ext] = try? Data(contentsOf: url, options: .mappedIfSafe)
+            }
+        }
+        return assets
+    }()
+
+    @concurrent private static func prepareHostAssets() async { _ = assets }
+
+    static func resource(_ name: String, _ ext: String) -> Data? { assets[name + "." + ext] }
 
     // MARK: Requests from the page
+
+    private static func isTrustedBridgeFrame(_ frameInfo: WKFrameInfo) -> Bool {
+        frameInfo.isMainFrame
+            && frameInfo.securityOrigin.protocol.lowercased() == Self.scheme
+            && frameInfo.securityOrigin.host.lowercased() == "page"
+    }
 
     /// fetchJSON/authedFetch: the plugin's own routes only, sent with the account's auth.
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+        guard Self.isTrustedBridgeFrame(message.frameInfo) else {
+            AppLog.note("plugin-pages", "\(page.name) refused bridge fetch from untrusted frame/origin")
+            replyHandler(["status": 403, "body": "{\"detail\":\"Unauthorized origin\"}"], nil)
+            return
+        }
         guard let body = message.body as? [String: Any], body["kind"] as? String == "fetch", let raw = body["path"] as? String else {
             replyHandler(["status": 400, "body": "{\"detail\":\"Bad request\"}"], nil)
             return
@@ -431,6 +458,7 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
 
     /// The host's notes: ready, never registered, a script error, a crash.
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard Self.isTrustedBridgeFrame(message.frameInfo) else { return }
         guard let body = message.body as? [String: Any], body["kind"] as? String == "state", let what = body["state"] as? String else { return }
         let detail = (body["message"] as? String).map { String($0.prefix(300)) }
         switch what {
@@ -476,9 +504,13 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
-        if url.scheme == Self.scheme { decisionHandler(.allow); return }
-        if ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? ""), action.navigationType == .linkActivated || action.targetFrame == nil {
-            UIApplication.shared.open(url)
+        if url.scheme?.lowercased() == Self.scheme, url.host?.lowercased() == "page" {
+            decisionHandler(.allow)
+            return
+        }
+        if action.navigationType == .linkActivated,
+           ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
+            LinkOpener.open(url, from: self)
         }
         decisionHandler(.cancel)
     }
@@ -492,9 +524,10 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if let url = navigationAction.request.url,
+        if navigationAction.navigationType == .linkActivated,
+           let url = navigationAction.request.url,
            ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") {
-            UIApplication.shared.open(url)
+            LinkOpener.open(url, from: self)
         }
         return nil
     }
@@ -594,6 +627,7 @@ private final class PluginPageWeakHandler: NSObject, WKScriptMessageHandlerWithR
 final class PluginPageSchemeHandler: NSObject, WKURLSchemeHandler {
     private weak var owner: PluginWebPageController?
     private var live: Set<ObjectIdentifier> = []
+    private var requests: [ObjectIdentifier: Task<Void, Never>] = [:]
 
     init(owner: PluginWebPageController) { self.owner = owner }
 
@@ -620,7 +654,8 @@ final class PluginPageSchemeHandler: NSObject, WKURLSchemeHandler {
             else { remote = nil }
             guard let remote else { fail(task, 404); return }
             let client = owner.clientForAssets
-            Task { [weak self] in
+            requests[id] = Task { [weak self] in
+                defer { self?.requests[id] = nil }
                 do {
                     let data = try await client.pageRest("GET", remote, query: [], body: nil, timeout: 30)
                     self?.serve(task, data, type: Self.type(of: path))
@@ -634,6 +669,7 @@ final class PluginPageSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {
+        requests.removeValue(forKey: ObjectIdentifier(task))?.cancel()
         live.remove(ObjectIdentifier(task))
     }
 
@@ -641,8 +677,18 @@ final class PluginPageSchemeHandler: NSObject, WKURLSchemeHandler {
         guard live.contains(ObjectIdentifier(task)), let url = task.request.url else { return }
         guard let data else { fail(task, 404); return }
         live.remove(ObjectIdentifier(task))
-        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
-                                       headerFields: ["Content-Type": type, "Content-Length": "\(data.count)", "Cache-Control": "no-store"])!
+        let response = HTTPURLResponse(
+            url: url,
+            statusCode: 200,
+            httpVersion: "HTTP/1.1",
+            headerFields: [
+                "Content-Type": type,
+                "Content-Length": "\(data.count)",
+                "Cache-Control": "no-store",
+                "Content-Security-Policy": WebSandboxPolicy.pluginPageCSP,
+                "X-Content-Type-Options": "nosniff",
+            ]
+        )!
         task.didReceive(response)
         task.didReceive(data)
         task.didFinish()

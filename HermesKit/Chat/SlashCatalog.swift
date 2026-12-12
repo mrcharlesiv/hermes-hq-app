@@ -34,6 +34,7 @@ nonisolated struct CommandsCatalog: Sendable {
     /// [v0.23.6] `/old` (lowercase hyphen spelling) → notice naming its replacement.
     var retired: [String: String] = [:]
     var warning: String?
+    var openClaw: OpenClawCommands?
 
     init(categories: [(name: String, pairs: [(String, String)])]? = nil, pairs: [(String, String)]? = nil,
          commands: [String: CommandCatalogMeta]? = nil, canon: [String: String]? = nil,
@@ -429,6 +430,7 @@ nonisolated enum SlashCatalog {
         var command: String          // "/status"
         var description: String
         var skill: Bool
+        var aliases: [String] = []
     }
 
     nonisolated struct Section: Hashable, Sendable {
@@ -462,6 +464,13 @@ nonisolated enum SlashCatalog {
     /// The catalog as the Commands sheet's sections: its own categories, then "Skills" (ranked by use, never-used
     /// bundled skills dropped). `isBotChat`: the bot's own chat (no /title).
     static func sections(_ catalog: CommandsCatalog, isBotChat: Bool = false, forDrawer: Bool = false) -> [Section] {
+        if let native = catalog.openClaw {
+            return native.sections.map { group in
+                Section(title: group.title, rows: group.rows.filter {
+                    (forDrawer || $0.command != "/help") && (!isBotChat || $0.command != "/title")
+                })
+            }.filter { !$0.rows.isEmpty }
+        }
         var seen = Set<String>()
         func row(_ command: String, _ meta: String, skill: Bool) -> Row {
             seen.insert(withSlash(command).lowercased())
@@ -535,7 +544,7 @@ nonisolated enum SlashCatalog {
         guard !words.isEmpty else { return sections }
         return sections.map { section in
             Section(title: section.title, rows: section.rows.filter { row in
-                let text = "\(row.command) \(row.description)".lowercased()
+                let text = "\(row.command) \(row.description) \(row.aliases.joined(separator: " "))".lowercased()
                 return words.allSatisfy { text.contains($0) }
             })
         }.filter { !$0.rows.isEmpty }
@@ -554,7 +563,7 @@ nonisolated enum SlashCatalog {
         func rank(_ row: Row?, _ offset: Int) -> (Int, Int, Int) {
             guard let row else { return (4, 0, offset) }
             let name = bareName(row.command)
-            if name.hasPrefix(q) { return starred[normalize(row.command)].map { (0, $0, offset) } ?? (1, 0, offset) }
+            if name.hasPrefix(q) || row.aliases.contains(where: { bareName($0).hasPrefix(q) }) { return starred[normalize(row.command)].map { (0, $0, offset) } ?? (1, 0, offset) }
             return (name.contains(q) ? 2 : 3, 0, offset)
         }
         let ordered = sections.map { section in
@@ -571,6 +580,7 @@ nonisolated enum SlashCatalog {
     /// What a pick does (`pickAction`, S:ui-chat/commands.ts:52-56): a skill or a command that takes more inserts
     /// "/cmd "; /model opens the Models sheet; anything else sends.
     static func pickAction(_ row: Row, catalog: CommandsCatalog?) -> PickAction {
+        if let native = catalog?.openClaw { return native.pick(row.command) }
         if row.skill { return .insert }
         let surface = resolve(row.command, catalog: catalog)?.surface
         if surface == .picker("model") { return .models }

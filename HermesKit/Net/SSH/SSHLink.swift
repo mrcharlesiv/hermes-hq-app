@@ -15,6 +15,7 @@ import Foundation
 import NIOCore
 import NIOPosix
 import NIOSSH
+import Synchronization
 
 nonisolated enum SSHLoop {
     /// One thread for every tunnel: the listener, the SSH connection and their channels share its loop, so the glue
@@ -287,11 +288,179 @@ nonisolated private final class SSHExec: ChannelDuplexHandler {
     }
 }
 
+// MARK: - Local hop authentication gate
+
+/// Sits at the head of every accepted local TCP connection on `SSHLink`'s loopback listener.
+///
+/// Buffers the initial HTTP/1.x request head (bounded by `maxHeaderBytes` and `headerTimeout`), verifies the per-launch
+/// `X-Hermes-Tunnel-Auth` header in constant time, strips it before forwarding, and only then triggers SSH
+/// `direct-tcpip` channel creation. Any unauthorized, malformed, oversized, or timed-out local connection receives
+/// `HTTP/1.1 403 Forbidden` and is closed immediately without touching the remote SSH connection.
+nonisolated private final class SSHTunnelAuthGate: ChannelDuplexHandler {
+    typealias InboundIn = ByteBuffer
+    typealias InboundOut = ByteBuffer
+    typealias OutboundIn = ByteBuffer
+    typealias OutboundOut = ByteBuffer
+
+    private static let maxHeaderBytes = 64 * 1024
+    private static let headerTimeout: TimeAmount = .seconds(10)
+    private static let forbiddenResponse = "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+
+    private enum State {
+        case readingHead(buffer: ByteBuffer, timeout: Scheduled<Void>?)
+        case connecting(pending: [ByteBuffer], readHeld: Bool)
+        case passthrough
+        case rejected
+    }
+
+    private let expectedToken: String
+    private let onAuthorized: (Channel, SSHTunnelAuthGate) -> Void
+    private var state: State = .readingHead(buffer: ByteBuffer(), timeout: nil)
+    private var context: ChannelHandlerContext?
+
+    init(expectedToken: String, onAuthorized: @escaping (Channel, SSHTunnelAuthGate) -> Void) {
+        self.expectedToken = expectedToken
+        self.onAuthorized = onAuthorized
+    }
+
+    func handlerAdded(context: ChannelHandlerContext) {
+        self.context = context
+    }
+
+    func handlerRemoved(context: ChannelHandlerContext) {
+        if case .readingHead(_, let timeout) = state { timeout?.cancel() }
+        self.context = nil
+    }
+
+    func channelActive(context: ChannelHandlerContext) {
+        if case .readingHead(let buffer, nil) = state {
+            let timeout = context.eventLoop.scheduleTask(in: Self.headerTimeout) { [weak self] in
+                guard let self, let ctx = self.context, case .readingHead = self.state else { return }
+                self.reject(context: ctx)
+            }
+            state = .readingHead(buffer: buffer, timeout: timeout)
+        }
+        context.fireChannelActive()
+    }
+
+    func channelRead(context: ChannelHandlerContext, data: NIOAny) {
+        switch state {
+        case .passthrough:
+            context.fireChannelRead(data)
+        case .rejected:
+            return
+        case .connecting(var pending, let readHeld):
+            pending.append(unwrapInboundIn(data))
+            state = .connecting(pending: pending, readHeld: readHeld)
+        case .readingHead(var buffer, let timeout):
+            var chunk = unwrapInboundIn(data)
+            buffer.writeBuffer(&chunk)
+            if let end = Self.findHeaderEnd(in: buffer, maxOffset: Self.maxHeaderBytes) {
+                timeout?.cancel()
+                guard end <= Self.maxHeaderBytes,
+                      let headBytes = buffer.readBytes(length: end)
+                else {
+                    reject(context: context)
+                    return
+                }
+                buffer.moveReaderIndex(forwardBy: 4)
+                guard let sanitized = SSHTunnelAuth.authenticateAndStrip(head: Data(headBytes), expectedToken: expectedToken) else {
+                    reject(context: context)
+                    return
+                }
+                var rewritten = context.channel.allocator.buffer(capacity: sanitized.count + buffer.readableBytes)
+                rewritten.writeBytes(sanitized)
+                if buffer.readableBytes > 0 { rewritten.writeBuffer(&buffer) }
+                state = .connecting(pending: [rewritten], readHeld: false)
+                onAuthorized(context.channel, self)
+            } else if buffer.readableBytes > Self.maxHeaderBytes {
+                timeout?.cancel()
+                reject(context: context)
+            } else {
+                state = .readingHead(buffer: buffer, timeout: timeout)
+            }
+        }
+    }
+
+    func channelReadComplete(context: ChannelHandlerContext) {
+        if case .passthrough = state { context.fireChannelReadComplete() }
+    }
+
+    func read(context: ChannelHandlerContext) {
+        switch state {
+        case .readingHead, .passthrough:
+            context.read()
+        case .connecting(let pending, _):
+            state = .connecting(pending: pending, readHeld: true)
+        case .rejected:
+            return
+        }
+    }
+
+    func channelInactive(context: ChannelHandlerContext) {
+        if case .readingHead(_, let timeout) = state { timeout?.cancel() }
+        state = .rejected
+        context.fireChannelInactive()
+    }
+
+    func errorCaught(context: ChannelHandlerContext, error: any Error) {
+        if case .readingHead(_, let timeout) = state { timeout?.cancel() }
+        state = .rejected
+        context.close(promise: nil)
+    }
+
+    /// Called on the event loop once the SSH `direct-tcpip` channel and `SSHGlue` are attached behind this handler.
+    func activateForwarding() {
+        guard let context, case .connecting(let pending, let readHeld) = state else { return }
+        state = .passthrough
+        for chunk in pending { context.fireChannelRead(wrapInboundOut(chunk)) }
+        context.fireChannelReadComplete()
+        if readHeld { context.channel.read() }
+    }
+
+    /// Called on the event loop if bringing up the SSH `direct-tcpip` channel fails after local auth succeeded.
+    func failForwarding() {
+        state = .rejected
+        context?.close(promise: nil)
+    }
+
+    private func reject(context: ChannelHandlerContext) {
+        state = .rejected
+        let response = context.channel.allocator.buffer(string: Self.forbiddenResponse)
+        context.writeAndFlush(wrapOutboundOut(response)).whenComplete { _ in
+            context.close(promise: nil)
+        }
+    }
+
+    private static func findHeaderEnd(in buffer: ByteBuffer, maxOffset: Int) -> Int? {
+        let view = buffer.readableBytesView
+        let limit = min(view.count, maxOffset + 4)
+        guard limit >= 4 else { return nil }
+        let start = view.startIndex
+        var offset = 0
+        while offset <= limit - 4 {
+            let i0 = view.index(start, offsetBy: offset)
+            let i1 = view.index(after: i0)
+            let i2 = view.index(after: i1)
+            let i3 = view.index(after: i2)
+            if view[i0] == 0x0D && view[i1] == 0x0A && view[i2] == 0x0D && view[i3] == 0x0A {
+                return offset
+            }
+            offset += 1
+        }
+        return nil
+    }
+}
+
 // MARK: - The link
 
 nonisolated final class SSHLink: @unchecked Sendable {
     let tunnel: SSHTunnel
+    let authToken: String
+    private let bindPort: Int
     private let loop: EventLoop
+    /// The actual OS-assigned bound loopback port while `listener` is active; `nil` whenever not owned/listening.
+    private let boundPortState = Mutex<Int?>(nil)
 
     // On `loop`.
     private var listener: Channel?
@@ -302,36 +471,58 @@ nonisolated final class SSHLink: @unchecked Sendable {
     private var lastFailure: SSHFailure?
     private var stopped = false
 
-    init(tunnel: SSHTunnel, loop: EventLoop = SSHLoop.loop) {
+    init(tunnel: SSHTunnel, bindPort: Int = 0, authToken: String = SSHTunnelAuth.makeToken(), loop: EventLoop = SSHLoop.loop) {
         self.tunnel = tunnel
+        self.bindPort = bindPort
+        self.authToken = authToken
         self.loop = loop
     }
 
+    /// The live loopback port owned by this listener (`nil` if not currently bound and active).
+    var boundPort: Int? { boundPortState.withLock { $0 } }
+
     // MARK: Listening
 
-    /// Listens on the tunnel's local port (done already: nothing). Fails with `.portBusy`.
+    /// Listens on an OS-chosen ephemeral loopback port by default (`bindPort == 0`; done already: nothing).
+    /// Fails with `.portBusy`.
     func listen() -> EventLoopFuture<Void> {
         loop.flatSubmit { [self] in
             if stopped { return loop.makeFailedFuture(SSHFailure.unreachable) }
-            if let listener, listener.isActive { return loop.makeSucceededVoidFuture() }
+            if let listener, listener.isActive, boundPort != nil { return loop.makeSucceededVoidFuture() }
             if let binding { return binding }
             let bound = ServerBootstrap(group: loop)
                 .serverChannelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
                 .childChannelOption(ChannelOptions.socket(SocketOptionLevel(IPPROTO_TCP), TCP_NODELAY), value: 1)
                 .childChannelInitializer { [weak self] inbound in
-                    self?.forward(inbound) ?? inbound.eventLoop.makeFailedFuture(SSHFailure.unreachable)
+                    guard let self else { return inbound.eventLoop.makeFailedFuture(SSHFailure.unreachable) }
+                    return self.installGate(on: inbound)
                 }
-                .bind(host: "127.0.0.1", port: tunnel.localPort)
-                .map { [self] channel in
+                .bind(host: "127.0.0.1", port: bindPort)
+                .flatMapThrowing { [self] channel in
                     binding = nil
-                    if stopped { channel.close(promise: nil); return }
+                    if stopped {
+                        boundPortState.withLock { $0 = nil }
+                        channel.close(promise: nil)
+                        throw SSHFailure.unreachable
+                    }
+                    guard let actualPort = channel.localAddress?.port, actualPort > 0 else {
+                        boundPortState.withLock { $0 = nil }
+                        channel.close(promise: nil)
+                        throw SSHFailure.portBusy
+                    }
                     listener = channel
+                    boundPortState.withLock { $0 = actualPort }
                     channel.closeFuture.whenComplete { [weak self] _ in
-                        if let self, self.listener === channel { self.listener = nil }
+                        if let self, self.listener === channel {
+                            self.listener = nil
+                            self.boundPortState.withLock { $0 = nil }
+                        }
                     }
                 }
-                .flatMapErrorThrowing { [self] _ in
+                .flatMapErrorThrowing { [self] error in
                     binding = nil
+                    boundPortState.withLock { $0 = nil }
+                    if let failure = error as? SSHFailure { throw failure }
                     throw SSHFailure.portBusy
                 }
             binding = bound
@@ -339,7 +530,7 @@ nonisolated final class SSHLink: @unchecked Sendable {
         }
     }
 
-    var isListening: EventLoopFuture<Bool> { loop.submit { [self] in listener?.isActive == true } }
+    var isListening: EventLoopFuture<Bool> { loop.submit { [self] in listener?.isActive == true && boundPort != nil } }
 
     // MARK: The SSH connection
 
@@ -441,16 +632,38 @@ nonisolated final class SSHLink: @unchecked Sendable {
 
     // MARK: Forwarding
 
-    /// An accepted local connection: one channel to Hermes's port over the SSH connection, glued to it. The accepted
-    /// connection starts reading only once this succeeds, so nothing the app sends is lost while the tunnel comes up.
-    private func forward(_ inbound: Channel) -> EventLoopFuture<Void> {
-        connected().flatMap { [self] ssh in
-            channel(on: ssh, from: inbound.remoteAddress) { child in
+    /// Installs the per-launch `X-Hermes-Tunnel-Auth` gate on an accepted local connection. The SSH `direct-tcpip`
+    /// channel is opened only after the local peer presents the exact secret token in its initial HTTP request head.
+    private func installGate(on inbound: Channel) -> EventLoopFuture<Void> {
+        let gate = SSHTunnelAuthGate(expectedToken: authToken) { [weak self] channel, gate in
+            self?.connectAndGlue(channel, gate: gate)
+        }
+        return inbound.eventLoop.makeCompletedFuture {
+            try inbound.pipeline.syncOperations.addHandler(gate)
+        }
+    }
+
+    /// An authorized local connection: one channel to Hermes's port over the SSH connection, glued behind `gate`.
+    private func connectAndGlue(_ inbound: Channel, gate: SSHTunnelAuthGate) {
+        connected().flatMap { [self] ssh -> EventLoopFuture<Channel> in
+            guard inbound.isActive else { return loop.makeFailedFuture(SSHFailure.unreachable) }
+            return channel(on: ssh, from: inbound.remoteAddress) { child in
                 let (near, far) = SSHGlue.pair()
                 try child.pipeline.syncOperations.addHandlers([SSHDataWrap(), far])
                 try inbound.pipeline.syncOperations.addHandler(near)
             }
-        }.map { _ in }
+        }.whenComplete { result in
+            switch result {
+            case .success(let child):
+                if inbound.isActive {
+                    gate.activateForwarding()
+                } else {
+                    child.close(promise: nil)
+                }
+            case .failure:
+                gate.failForwarding()
+            }
+        }
     }
 
     /// Signed in: is Hermes's port answering there? Opens a channel to it and closes it again.
@@ -530,6 +743,7 @@ nonisolated final class SSHLink: @unchecked Sendable {
     @discardableResult func stop() -> EventLoopFuture<Void> {
         loop.flatSubmit { [self] in
             stopped = true
+            boundPortState.withLock { $0 = nil }
             session?.close(promise: nil)
             session = nil
             attempt = nil

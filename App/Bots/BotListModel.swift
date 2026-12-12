@@ -15,6 +15,8 @@ nonisolated enum BotListSectionID: Hashable, Sendable {
     case groupSection(String)
     /// [bots-groupby] Group By › None: every bot and group chat in one list, no header, nothing filed by a drop.
     case everything
+    /// [all-gateways] One collapsible gateway section keyed by `GatewayAccount.id`.
+    case gateway(String)
 }
 
 /// [bots-groupby] One row of a block that holds bots and group chats together (tester 2026-11-05: "Group chats and
@@ -139,7 +141,7 @@ nonisolated enum BotList {
         case .needsInput: return (bot.needsInput?.statusText ?? "", .attention)
         case .browser: return (bot.presence?.browserLine ?? "", .tint)
         case .computer: return ("Using its computer", .tint)
-        case .working: return (bot.step.map(LiveSteps.line) ?? "Working…", .tint)   // [toolnow]
+        case .working: return (bot.step.map(LiveSteps.line) ?? "Working…", .secondary)   // [toolnow]
         case .idle: break
         }
         if let preview = bot.preview.map(withoutTableRules).map(withFileNames)?.trimmingCharacters(in: .whitespacesAndNewlines), !preview.isEmpty {
@@ -245,14 +247,17 @@ nonisolated enum BotList {
 
     /// VoiceOver: "<name>. <line>. <time>. Unread. Pinned. Muted. Hidden" (present parts only, `row-status.ts:51-53`).
     /// `mute`: the live mute, so a timed one is read with its end ("Muted until 6:30 PM", as Bot Info shows it).
-    static func accessibilityLabel(_ bot: Bot, time: String, muted: Bool = false, mute: BotMute? = nil) -> String {
+    static func accessibilityLabel(_ bot: Bot, time: String, muted: Bool = false, mute: BotMute? = nil,
+                                   gatewayTag: String? = nil) -> String {
         var second = secondLine(bot).text
         // [botslist] The preview's lead is spoken too: "Not Delivered: …", "Draft: …", "From Ivy: …" (it is on the row).
         if rowStatus(bot) == .idle, let prefix = bot.previewPrefix, !prefix.isEmpty,
            let preview = bot.preview?.trimmingCharacters(in: .whitespacesAndNewlines), !preview.isEmpty {
             second = "\(prefix) \(second)"
         }
-        var parts = [bot.name, second]
+        // The row and tile replace their children with this label. Include the full qualifier even when clipped.
+        let identity = GatewayDisambiguation.label(name: bot.name, gateway: gatewayTag, multipleGateways: gatewayTag != nil)
+        var parts = [identity, second]
         if !time.isEmpty { parts.append(time) }
         if showsUnread(bot) { parts.append("Unread") }
         if bot.pinned { parts.append("Pinned") }

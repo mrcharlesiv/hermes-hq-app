@@ -385,7 +385,7 @@ public sealed partial class ChatPage : Page
             if (CodeBanner.Visibility != Visibility.Collapsed) CodeBanner.Hide();
             return;
         }
-        var activeId = VerificationCodePrompt.ActiveMessageId(_vm.Session.Messages);
+        var activeId = _vm.Session.ActiveVerificationMessageId;
         var wantedId = activeId != null && activeId != _dismissedCodeMessageId ? activeId : null;
         if (wantedId != null)
             CodeBanner.Show(wantedId);
@@ -498,27 +498,37 @@ public sealed partial class ChatPage : Page
         Seen.Mark($"{vm.Session.Profile}\u0001{vm.Session.StoredId}", vm.Items[^1].Id, vm.Items.Count);
     }
 
-    /// Lands on the newest message. A virtualized list only knows its full height after it has measured the last
-    /// items, so this scrolls the last item into view and then to the very end, over a few layout passes.
+    private ChatViewModel? _following;
+    private bool _followAgain;
+
+    /// A single follow operation measures the virtualized tail after the next layout.
+    /// A newer request updates its destination. User scroll and navigation cancel it.
     private async void ScrollToEnd()
     {
+        if (_vm is not { Items.Count: > 0 } vm) return;
+        _stickToEnd = true;
+        if (_following == vm) { _followAgain = true; return; }
+        _following = vm;
         try
         {
-            if (_vm is not { Items.Count: > 0 } vm) return;
-            _stickToEnd = true;
-            for (var pass = 0; pass < 4; pass++)
+            bool Active() => !AppShutdown.Stopping && _vm == vm && _stickToEnd && vm.Items.Count != 0;
+            do
             {
-                if (AppShutdown.Stopping || _vm != vm || !_stickToEnd || vm.Items.Count == 0) return;
-                Messages.ScrollIntoView(vm.Items[^1], ScrollIntoViewAlignment.Leading);
-                Messages.UpdateLayout();
+                _followAgain = false;
+                var last = vm.Items[^1];
+                if (Messages.ContainerFromItem(last) == null)
+                    Messages.ScrollIntoView(last, ScrollIntoViewAlignment.Leading);
+                // Let WinUI measure and realize the requested container before reading its height.
+                await Task.Delay(16);
+                if (!Active()) return;
                 HookScroller();
-                _scroller?.ChangeView(null, _scroller.ScrollableHeight, null, disableAnimation: true);
-                await Task.Delay(40);
-                if (AppShutdown.Stopping || _vm != vm || !_stickToEnd) return;
-                if (_scroller != null && _scroller.VerticalOffset >= _scroller.ScrollableHeight - 2) break;
+                if (_scroller != null && _scroller.VerticalOffset < _scroller.ScrollableHeight - 1)
+                    _scroller.ChangeView(null, _scroller.ScrollableHeight, null, disableAnimation: true);
             }
+            while (_followAgain && Active());
         }
         catch (Exception ex) { AppLog.Error("chat", ex); }
+        finally { if (_following == vm) _following = null; }
     }
 
     private void Composer_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
@@ -531,7 +541,7 @@ public sealed partial class ChatPage : Page
             var shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
             if (shift) return; // a new line
             e.Handled = true;
-            if (_vm?.Busy != true || _context?.SendHandler != null) Send();
+            Send();
         }
         else if (e.Key == VirtualKey.Escape && _vm?.Busy == true)
         {
@@ -545,7 +555,7 @@ public sealed partial class ChatPage : Page
     private void Send_Click(object sender, RoutedEventArgs e)
     {
         var hasDraft = Composer.Text.Trim().Length > 0 || _context?.HasDraftContent.Any(has => has()) == true;
-        if (_vm?.Busy == true && (_context?.SendHandler == null || !hasDraft)) _ = _vm.Session.StopAsync();
+        if (_vm?.Busy == true && !hasDraft) _ = _vm.Session.StopAsync();
         else Send();
     }
 
@@ -597,7 +607,8 @@ public sealed partial class ChatPage : Page
         Composer.Text = "";
         LoadProblem.Visibility = Visibility.Collapsed;
         _stickToEnd = true;
-        if (_context?.SendHandlers.Any(take => take(text)) != true) _ = _vm.Session.SendAsync(text);
+        // The session also owns the queue before the composer feature has attached its handler.
+        _vm.Session.Outgoing.Send(text);
         ScrollToEnd();
     }
 
@@ -636,7 +647,7 @@ public sealed partial class ChatPage : Page
         }
         var hasDraft = Composer.Text.Trim().Length > 0 || _context?.HasDraftContent.Any(has => has()) == true;
         // [composer] While a reply runs, typed words or attachments go into it (Send); an empty box offers Stop.
-        var stop = busy && (_context?.SendHandler == null || !hasDraft);
+        var stop = busy && !hasDraft;
         SendGlyph.Glyph = stop ? "\uE71A" : "\uE74A"; // Stop : Send (an up arrow, as the Mac's)
         ToolTipService.SetToolTip(SendButton, stop ? "Stop (Esc)" : "Send (Enter)");
         // [WIN-55] ComposerView.swift: `case .stop: accessibilityLabel = "Stop"`, `case .send, .disabled: … "Send"`.

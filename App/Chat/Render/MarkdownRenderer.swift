@@ -163,13 +163,64 @@ nonisolated enum MarkdownRenderer {
     /// Text over this many characters is drawn as plain text (spec 03 §9.3).
     static let plainTextLimit = 200_000
 
+    /// Completed, preprocessed top-level paragraphs. Each pass copies their attributed text into its own
+    /// builder to preserve the full renderer's separators, spacing and inline attributes.
+    struct ProsePrefix: @unchecked Sendable {
+        var source: String
+        var prose: NSAttributedString
+    }
+
+    final class StreamPass {
+        var previous: ProsePrefix?
+        var next: ProsePrefix?
+        var reused = false
+
+        init(previous: ProsePrefix? = nil) { self.previous = previous }
+    }
+
+    private static func incremental(_ source: String, shown: String, style: ChatStyle, theme: MarkdownTheme,
+                                    filePaths: Bool, pageCards: Bool, phoneProposals: Bool,
+                                    pass: StreamPass) -> RenderedMarkdown? {
+        // A blank line is independent after paragraphs/headings. Reference definitions and complex blocks
+        // can reinterpret earlier content, so use the whole document for those.
+        guard let boundary = source.range(of: "\n\n", options: .backwards)?.upperBound,
+              !source.contains("]:"), !source.contains("```"), !source.contains("~~~"),
+              !source.contains("|"), !source.contains("<"), !source.contains("!["), !source.contains("MEDIA:"),
+              !source.contains("://phone-call") else { return nil }
+        let prefix = source[..<boundary]
+        var builder = BlockBuilder(style: style, theme: theme)
+        builder.streaming = true
+        builder.filePaths = filePaths
+        builder.pageCards = pageCards
+        builder.phoneProposals = phoneProposals && source.range(of: "://phone-call", options: .caseInsensitive) != nil
+        var remainder = prefix
+        if let saved = pass.previous {
+            guard prefix.utf8.starts(with: saved.source.utf8) else { return nil }
+            let offset = prefix.utf8.index(prefix.startIndex, offsetBy: saved.source.utf8.count)
+            remainder = prefix[offset...]
+            builder.prose = NSMutableAttributedString(attributedString: saved.prose)
+            pass.reused = true
+        }
+        if !remainder.isEmpty {
+            let completed = Document(parsing: String(remainder), options: [.disableSmartOpts, .disableSourcePosOpts])
+            guard completed.children.allSatisfy({ $0 is Paragraph || $0 is Heading }) else { return nil }
+            builder.blocks(of: completed)
+            guard builder.out.isEmpty else { return nil }
+            pass.next = ProsePrefix(source: String(prefix), prose: NSAttributedString(attributedString: builder.prose))
+        } else { pass.next = pass.previous }
+        let tail = Document(parsing: String(source[boundary...]), options: [.disableSmartOpts, .disableSourcePosOpts])
+        builder.blocks(of: tail)
+        builder.flush()
+        return RenderedMarkdown(blocks: builder.out, plainText: shown, indents: builder.indents)
+    }
+
     /// Render markdown for a bubble. Text past the size or complexity limits is drawn as plain text (spec 03 §9.3).
     /// `highlight`: colour code blocks by token (spec 06 §2.6) — only once the message has stopped streaming.
     /// `filePaths`: a path in inline code is a link that opens the file (`FileLinks`): a bot's reply in the chat.
     /// `streaming`: the reply is still arriving (an unclosed thinking tag on its own line hides what follows it).
     static func render(_ markdown: String, style: ChatStyle, theme: MarkdownTheme = .bot, highlight: Bool = false,
                        linkChips: Bool = false, filePaths: Bool = false, streaming: Bool = false,
-                       pageCards: Bool = false, phoneProposals: Bool = false) -> RenderedMarkdown {
+                       pageCards: Bool = false, phoneProposals: Bool = false, streamPass: StreamPass? = nil) -> RenderedMarkdown {
         // Copy, Share and VoiceOver start from `plainText`: the reply as written, less its hidden thinking.
         let shown = ReasoningTags.strip(markdown, streaming: streaming)
         if markdown.utf16.count > plainTextLimit {
@@ -190,6 +241,11 @@ nonisolated enum MarkdownRenderer {
             }
             return rendered.value
         case .simple:
+            if let streamPass, streaming, !highlight, !linkChips, formulas.isEmpty,
+               let result = incremental(source, shown: shown, style: style, theme: theme, filePaths: filePaths,
+                                        pageCards: pageCards, phoneProposals: phoneProposals, pass: streamPass) {
+                return result
+            }
             return parse(source, style: style, theme: theme, highlight: highlight, linkChips: linkChips,
                          filePaths: filePaths, streaming: streaming, pageCards: pageCards, phoneProposals: phoneProposals, formulas: formulas, plainText: shown)
         }

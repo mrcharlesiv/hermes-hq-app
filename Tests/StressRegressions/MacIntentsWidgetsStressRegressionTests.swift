@@ -282,6 +282,19 @@ struct MacIntentsWidgetsGuardTests {
     // MARK: H3 — Mac .xlsx overflow & ZIP-bomb streaming inflation guard
 
     #if targetEnvironment(macCatalyst)
+    @Test func spreadsheetPreviewCountsQuotedAndTruncatedRecordsExactly() throws {
+        let header = "Name,Details\r\n\r\n"
+        let sample = "\"A, B\",\"Line 1\r\nLine \"\"2\"\"\"\r\n , \r\n"
+        let late = String(repeating: ",", count: 41) + "Only after column 40"
+        let sheet = try #require(SpreadsheetFile.delimited(header + String(repeating: sample, count: 100_000) + late,
+                                                          separator: ",", name: "Test"))
+        #expect(sheet.totalRows == 100_001)
+        #expect(sheet.shownRows == SpreadsheetFile.maxCells / SpreadsheetFile.maxColumns)
+        #expect(sheet.rows.first?.count == 40)
+        #expect(sheet.rows[1][0] == "A, B" && sheet.rows[1][1] == "Line 1\nLine \"2\"")
+        #expect(SpreadsheetFile.delimited("\n,\n   ", separator: ",", name: "Blank") == nil)
+    }
+
     @Test func spreadsheetColumnHandlesLimitAndOverflowSafely() {
         #expect(SpreadsheetFile.SheetCells.column(of: "A1") == 0)
         #expect(SpreadsheetFile.SheetCells.column(of: "Z1") == 25)
@@ -630,7 +643,7 @@ extension TileWidgetStoreTests {
             #expect(ok, "cold background launch without TasksStore must complete task headlessly")
 
             let requests = state.withLock { $0.requests }
-            #expect(requests.map(\.method) == ["GET", "PATCH", "GET"])
+            #expect(requests.map(\.method) == ["GET", "PATCH"])
             #expect(requests[1].path == TasksAPI.base + "/t_cold")
             #expect(requests[1].body?["rev"] == .number(7))
             #expect(requests[1].body?["status"] == .string("done"))

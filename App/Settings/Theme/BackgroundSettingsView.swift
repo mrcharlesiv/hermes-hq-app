@@ -759,6 +759,7 @@ private struct BackdropPreview: View {
                     AppRowsPreview()
                 }
             } else {
+                let state = Theme.shared.state
                 VStack(spacing: dp(10)) {
                     // On its frosted pill, as a chat on a background draws a day (`ChatBaseCell.placeBacking`).
                     Text("Today")
@@ -767,10 +768,10 @@ private struct BackdropPreview: View {
                         .padding(.horizontal, dp(8))
                         .padding(.vertical, dp(4))
                         .background(.thinMaterial, in: .capsule)
-                    BubbleCornersPreview(radius: CGFloat(Theme.shared.state.bubbleCorners),
-                                         style: BubbleStyles.shown(Theme.shared.state.bubbleStyle),
+                    BubbleCornersPreview(radius: CGFloat(state.appliedBubbleCorners),
+                                         style: BubbleStyles.shown(state.appliedBubbleStyle),
                                          ground: image == nil || size == .zero ? nil : ChatGround(size: size),
-                                         plainReply: Theme.shared.state.plainReplies)
+                                         plainReply: state.appliedPlainReplies)
                 }
                 .padding(.horizontal, dp(16))
                 .padding(.vertical, dp(12))
@@ -786,7 +787,7 @@ private struct BackdropPreview: View {
                         .scaledToFill()
                         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                         .clipped()
-                    Color.hqPage.opacity(Double(dim) / 100)
+                    if !backdrop.drawsLines { Color.hqPage.opacity(Double(dim) / 100) }
                 }
             }
         }

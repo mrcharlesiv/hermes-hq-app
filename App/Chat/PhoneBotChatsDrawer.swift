@@ -509,7 +509,7 @@ nonisolated struct BotChatsDrawerHaptics: Equatable {
                 // OpenClaw's own Side Chat sheet, as ⋯ › Side Chat opens it.
                 let key = live.readSessionId ?? live.storedSessionId ?? live.runtimeSessionId ?? ""
                 guard !key.isEmpty else { return }
-                NotificationCenter.default.post(name: .hqOpenClawOpenSideChat, object: nil,
+                NotificationCenter.default.post(name: .hqOpenClawOpenSideChat, object: live.client,
                                                 userInfo: ["sessionKey": key, "title": live.title])
                 return
             }
@@ -599,7 +599,7 @@ nonisolated struct BotChatsDrawerHaptics: Equatable {
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
         guard gestureRecognizer === edgePan else { return false }
-        // Right-edge swipe takes precedence over transcript scroll, timestamp peek, and own-bubble swipe-to-reply,
+        // Right-edge swipe takes precedence over transcript scroll, timestamp peek, and message swipe-to-reply,
         // without touching system screen-edge or interactive pop gestures.
         guard otherGestureRecognizer is UIPanGestureRecognizer,
               !(otherGestureRecognizer is UIScreenEdgePanGestureRecognizer) else { return false }

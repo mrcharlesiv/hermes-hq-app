@@ -198,7 +198,7 @@ import UIKit
             pageBar(viewer)
             return viewer
         }
-        guard let sheets = known ?? SpreadsheetFile.read(url), sheets.indices.contains(index) else {
+        guard let sheets = known, sheets.indices.contains(index) else {
             let viewer = FileWindowController(url: url)
             viewer.navigationItem.largeTitleDisplayMode = .never
             pageBar(viewer)
@@ -367,6 +367,30 @@ final class FileSceneDelegate: UIResponder, UIWindowSceneDelegate {
     private var veil: [NSObject] = []
 
     private var veilWatch: [NSObjectProtocol] = []
+    private var parsing: Task<[SpreadsheetFile.Sheet]?, Never>?
+
+    private func viewer(for url: URL, startTime: CMTime?) -> UIViewController {
+        parsing?.cancel()
+        guard SpreadsheetFile.reads(url) else { return MacFileWindow.viewer(for: url, startTime: startTime) }
+        let placeholder = UIViewController()
+        placeholder.title = url.lastPathComponent
+        placeholder.view.backgroundColor = .systemBackground
+        let spinner = UIActivityIndicatorView(style: .large)
+        spinner.center = CGPoint(x: placeholder.view.bounds.midX, y: placeholder.view.bounds.midY)
+        spinner.autoresizingMask = [.flexibleTopMargin, .flexibleBottomMargin, .flexibleLeftMargin, .flexibleRightMargin]
+        placeholder.view.addSubview(spinner)
+        spinner.startAnimating()
+        let task = Task.detached(priority: .userInitiated) { SpreadsheetFile.read(url) }
+        parsing = task
+        Task { [weak self, weak placeholder] in
+            let sheets = await task.value
+            guard !task.isCancelled, let self, self.url == url, let placeholder,
+                  let navigation = placeholder.navigationController, navigation.topViewController === placeholder else { return }
+            self.parsing = nil
+            navigation.setViewControllers([MacFileWindow.viewer(for: url, sheets: sheets)], animated: false)
+        }
+        return placeholder
+    }
 
     private func unveil() {
         veilWatch.forEach(NotificationCenter.default.removeObserver)
@@ -399,7 +423,7 @@ final class FileSceneDelegate: UIResponder, UIWindowSceneDelegate {
             return
         }
         self.url = url
-        show(MacFileWindow.viewer(for: url, startTime: MacFileWindow.startTime(in: connectionOptions)), title: url.lastPathComponent, in: windowScene)
+        show(viewer(for: url, startTime: MacFileWindow.startTime(in: connectionOptions)), title: url.lastPathComponent, in: windowScene)
         AppLog.note("mac", "file window: shown")
     }
 
@@ -483,6 +507,7 @@ final class FileSceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
         guard let navigation = window?.rootViewController as? UINavigationController else { return }
         if let (page, key, title) = MacFileWindow.page(in: userActivity) {
+            parsing?.cancel()
             pageKey = key
             (scene as? UIWindowScene)?.title = title
             navigation.setViewControllers([page], animated: false)
@@ -500,11 +525,12 @@ final class FileSceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let old = self.url { MediaLoader.shared.purgeBigPreview(old) }
         self.url = url
         (scene as? UIWindowScene)?.title = url.lastPathComponent
-        let viewer = MacFileWindow.viewer(for: url, startTime: startTime)
+        let viewer = viewer(for: url, startTime: startTime)
         navigation.setViewControllers([viewer], animated: false)
     }
 
     func sceneDidDisconnect(_ scene: UIScene) {
+        parsing?.cancel()
         AppLog.note("mac", "file window: closed")
         // [#351] A bot's Screen or Browser hands control back and stops its stream when its window goes (the red
         // button, ⌘W or Escape), as its ✕ does.

@@ -268,7 +268,7 @@ final class MediaTileView: UIView {
             imageView.image = cached
             phase = .loaded
             // A smaller cached copy shows at once; the display size follows without a placeholder.
-            if MediaMemoryCache.shared.exact(MediaLoader.shared.key(item.attachment, context) ?? "", bucket: MediaMemoryCache.bucket(maxPixel)) != nil {
+            if MediaMemoryCache.shared.image(MediaLoader.shared.key(item.attachment, context) ?? "", bucket: MediaMemoryCache.bucket(maxPixel), fallback: false) != nil {
                 return
             }
         } else {
@@ -401,6 +401,8 @@ final class MediaTileView: UIView {
         let update: () -> Void = { [weak self, weak center] in
             guard let self, let center else { return }
             switch center.items[draftId]?.upload {
+            case .waiting? where center.directPhotosReady && center.items[draftId]?.kind == .image:
+                self.showRing(nil)
             case .uploading?, .waiting?, .preparing?:
                 self.showRing(TransferProgressCenter.shared.fraction(draftId) ?? 0)
             default:

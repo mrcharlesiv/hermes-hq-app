@@ -522,7 +522,7 @@ public sealed partial class ChatSession : IMemoChatSession
     public void MemoSteerNotTaken(string localId)
     {
         lock (_memoSends) _memoSends.Remove(localId);
-        lock (_lock) _t.SteerFailed(localId);
+        lock (_lock) { _steerTargets.Remove(localId); _t.SteerFailed(localId); }
         Changed?.Invoke();
     }
 
@@ -549,6 +549,7 @@ public sealed partial class ChatSession : IMemoChatSession
         if (MemoSendFinished(localId, MemoSendOutcome.Withdrawn) is not { } typed) return;
         lock (_lock)
         {
+            _steerTargets.Remove(localId);
             if (context?.Steer == true) _t.SteerFailed(localId);   // the running reply runs on
             else _t.Withdraw(localId);
         }

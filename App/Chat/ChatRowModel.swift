@@ -10,7 +10,8 @@ import Foundation
 /// - Messages older than `builtFrom` have no rows yet; they are built off the main thread in chunks.
 struct ChatRowModel {
     /// Every built row, newest first.
-    private(set) var allRows: [ChatRow] = []
+    private(set) var allRows: [ChatRow] = [] { didSet { rowRevision &+= 1 } }
+    private(set) var rowRevision = 0
     /// Rows at the old end of `allRows` that are not in the table.
     private(set) var hiddenOlder = 0
     /// Hidden rows, counted from the shown boundary, that the background fill has measured (a lower bound).

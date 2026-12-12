@@ -370,11 +370,7 @@ search field always showing was turned down: "behind a click".)
   iPhone (`SessionsViewController.goHome`).
 - **Rows** (`SessionRowView.macTight`, `ProjectCard.rowPad`): in the iOS look at Standard density a one-line chat row
   and a project's row are 36 pt (about 32 on the screen; they were 44 and 39). Compact and the Desktop Look keep theirs.
-- **A list's margin** (`ListGutter.side`, owner 2026-11-22: "less padding to left and right"): 14 pt on the Mac (20
-  on the iPhone and iPad), one number for Sessions (the row under the bar, the captions, every chat row, the projects
-  and a project's page), the Bots list and its groups, Jobs, Tasks and the Desktop Look's gutter
-  (`DesktopRows.gutter`), so each list has one left edge and one right edge and the lists agree with each other. A
-  selection's box stands 8 pt in, 6 clear of the words.
+- **List margins.** In the Mac idiom, `MacCanvas` aligns titles, list content and reading panes at 20 pt. Selections start at 10 pt, tool pages at 16 pt. Use the active idiom’s tokens, including the conversion for older Catalyst windows. See the [interface guide](spec/design.md).
 - **A project's row on the Projects side** (`ProjectCardHeader.quiet`, owner 2026-11-22: "very visually messy"): the
   folder without its box, on the list's edge where "Projects" starts, in a column its glyph's width (`quietColumn`);
   no caret after the name (a click anywhere opens the page), and the ⋯ in the time's place only under the pointer (a

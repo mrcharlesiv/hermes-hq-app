@@ -434,7 +434,10 @@ final class SessionStore {
     @ObservationIgnored private var prRouteMissingSince: ContinuousClock.Instant?
     /// [pr-manage] The repositories chats' branches are looked for in; nil until a gateway that takes links said
     /// (SessionStore+PRManage.swift).
-    @ObservationIgnored var prRepos: [SessionPRRepo]?
+    @ObservationIgnored var prRepos: [SessionPRRepo]? {
+        didSet { if prRepos != oldValue { projectKeyCache.removeAll() } }
+    }
+    @ObservationIgnored private var projectKeyCache: [String: [String: String]] = [:]
     @ObservationIgnored var prReposState: SessionPRReposState = .unknown
     /// Projects whose folder failed auto-linking (`not_a_repository`) when Coding Project turned on.
     @ObservationIgnored var prAutoLinkFailed: Set<String> = []
@@ -469,6 +472,12 @@ final class SessionStore {
     @ObservationIgnored private(set) var rowsById: [String: SidebarSessionRow] = [:]
     /// The newest-message reads waiting and in the air, and answers not yet drawn (SessionStore+Latest.swift).
     @ObservationIgnored var latestQueue: [SidebarSessionRow] = []
+    @ObservationIgnored var latestVisible = Set<String>()
+    @ObservationIgnored var latestPause = false
+    @ObservationIgnored var latestGeneration = 0
+    @ObservationIgnored var latestMisses: [String: LatestMiss] = [:]
+    @ObservationIgnored var latestVisibleTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var previewRows: [String: SidebarSessionRow] = [:]
     @ObservationIgnored var latestReads: Set<String> = []
     @ObservationIgnored var latestStale: Set<String> = []
     @ObservationIgnored var latestDirty = 0
@@ -502,7 +511,7 @@ final class SessionStore {
     @ObservationIgnored var keepNew: Set<String> = []
     /// Projects per profile (Move to Project ›), as last read.
     @ObservationIgnored var projectsByProfile: [String: [SessionProject]] = [:] {
-        didSet { if projectsByProfile != oldValue { projectsChanged() } }      // [sessions-m9] kept for the next launch; the list regroups
+        didSet { if projectsByProfile != oldValue { projectKeyCache.removeAll(); projectsChanged() } }      // [sessions-m9] kept for the next launch; the list regroups
     }
     @ObservationIgnored private var running: Set<String> = []
     /// [toolnow] Stored id → the running turn's newest step in a few words (LiveSteps).
@@ -530,7 +539,7 @@ final class SessionStore {
 
     @ObservationIgnored private var started = false
     @ObservationIgnored private(set) var stopped = false
-    @ObservationIgnored private var appActive = true
+    @ObservationIgnored private(set) var appActive = true
     @ObservationIgnored private var listVisible = false
     @ObservationIgnored private var changeEvents: Bool?
     @ObservationIgnored var lastFingerprint: String?
@@ -548,6 +557,9 @@ final class SessionStore {
     @ObservationIgnored var throttle: ChangeThrottle?
     @ObservationIgnored private var eventsTask: Task<Void, Never>?
     @ObservationIgnored private var readInFlight: Task<Void, Never>?
+    @ObservationIgnored private var membershipTask: Task<Void, Never>?
+    @ObservationIgnored private var membershipOwed = false
+    @ObservationIgnored private var membershipRevision = 0
     /// The read in flight may end at the probe without a full read.
     @ObservationIgnored private var readInFlightProbes = false
     @ObservationIgnored private var readToken = 0
@@ -594,7 +606,11 @@ final class SessionStore {
     }
 
     init(client: any GatewayClient, account: GatewayAccount, cacheDirectory: URL, routingProfile: String = "default",
-         timing: SessionStoreTiming = .standard, autoStart: Bool = true) {
+         timing: SessionStoreTiming = .standard, autoStart: Bool = true,
+         snapshot: LaunchStoreSnapshot? = nil, configure: ((SessionStore) -> Void)? = nil,
+         label: @escaping (String) -> String = { $0 }) {
+        let seed = snapshot.flatMap { $0.matches(account, cacheDirectory) ? $0 : nil }
+        self.modelLabel = label
         self.client = client
         self.account = account
         self.timing = timing
@@ -602,14 +618,14 @@ final class SessionStore {
         cacheURL = RosterDisk.url(cacheDirectory, RosterDisk.sessionsKind, account)
         marksURL = RosterDisk.url(cacheDirectory, RosterDisk.sessionMarksKind, account)
         stateURL = RosterDisk.url(cacheDirectory, RosterDisk.sessionStateKind, account)
-        if let state = RosterDisk.read(SessionsDeviceState.self, from: stateURL) { device = state } else { syncStartedEmpty = true }
+        if let state = (seed == nil ? RosterDisk.read(SessionsDeviceState.self, from: stateURL) : seed?.sessions) { device = state } else { syncStartedEmpty = true }
         showBackgroundRuns = device.showBackgroundRuns
         showOutsideChats = device.showOutsideChats
         view = device.view                              // [sessions-m9]
         // [sessions-m9] [own-folder-everywhere] As kept, less any group now known to be a bot's own folder.
         projectsByProfile = SessionProjects.droppingOwnFolders(device.projects, ownFolders: ownFolders)
         // [pr-instant] The marks as last known, drawn at once; each is asked for again as its row shows.
-        for (key, mark) in RosterDisk.read(SessionMarksCacheFile.self, from: marksURL)?.marks ?? [:] {
+        for (key, mark) in (seed == nil ? RosterDisk.read(SessionMarksCacheFile.self, from: marksURL) : seed?.marks)?.marks ?? [:] {
             guard let state = SessionPRStatus.State(rawValue: mark.state), state != .unknown else { continue }
             pullRequests[key] = SessionPRStatus(state: state, repo: mark.repo, branch: mark.branch, number: mark.number,
                                                 url: mark.url.flatMap(Self.validPRURL), manual: mark.manual ?? false,
@@ -617,7 +633,7 @@ final class SessionStore {
                                                 size: Self.validSize(mark.size), checks: mark.checks?.checks,
                                                 title: Self.cachedWord(mark.title, limit: PRFacts.titleLimit), base: Self.cachedWord(mark.base))
         }
-        if let cached = RosterDisk.read(SessionsCacheFile.self, from: cacheURL) {
+        if let cached = (seed == nil ? RosterDisk.read(SessionsCacheFile.self, from: cacheURL) : seed?.rows) {
             recents = account.isOpenClaw ? cached.recents.map(Self.normalizeOpenClawRow) : cached.recents
             cron = cached.cron
             messaging = cached.messaging
@@ -633,6 +649,7 @@ final class SessionStore {
             }
         }
         changeEvents = client.latestReady?["change_events"]?.bool
+        configure?(self)
         rebuild(notify: false)
         throttle = ChangeThrottle(
             gap: { [weak self] in self?.currentGap ?? .seconds(45) },
@@ -662,6 +679,7 @@ final class SessionStore {
     func stop() {
         AppLog.trace("sessions", "store stop")
         stopped = true
+        membershipTask?.cancel(); membershipTask = nil; membershipOwed = false
         prPollTask?.cancel(); prPollTask = nil
         snoozeWakeTask?.cancel(); snoozeWakeTask = nil
         prGeneration &+= 1
@@ -684,6 +702,11 @@ final class SessionStore {
         startedRows.removeAll()                         // [#440]
         lastProbeMatchAt = nil
         latestQueue = []
+        latestGeneration &+= 1
+        latestVisibleTask?.cancel(); latestVisibleTask = nil
+        latestVisible.removeAll()
+        latestReads.removeAll()
+        latestMisses.removeAll()
         latestStale.removeAll()
         resultBindings.removeAll()
     }
@@ -696,6 +719,7 @@ final class SessionStore {
 
     func appDidBecomeActive() {
         appActive = true
+        if !latestPause { refreshLatest() }
         schedulePRPoll()
         if onScreenSessionId != nil { shareOnScreenRead(); rebuild() }       // [read-sync] the chat in front is seen again
         // [reliability] Any read still out began before this return (maybe frozen mid-flight in the grace).
@@ -712,6 +736,7 @@ final class SessionStore {
 
     func appDidEnterBackground() {
         appActive = false
+        latestQueue.removeAll()
         schedulePRPoll()
         if onScreenSessionId != nil { rebuild() }       // [read-sync] nobody is looking: the gateway's flag counts again
         wentToBackground = true
@@ -723,7 +748,11 @@ final class SessionStore {
     /// The Sessions list is on screen: changes refresh within 10 s with a full read; off screen within 45 s, probe first.
     func setListVisible(_ visible: Bool) {
         if listVisible != visible { AppLog.trace("sessions", "list \(visible ? "visible" : "hidden")") }
+        let resumePreviews = visible && latestPause
         listVisible = visible
+        latestPause = !visible
+        if !visible { latestQueue.removeAll(); latestVisible.removeAll() }
+        if resumePreviews { refreshLatest() }
         schedulePRPoll()
         throttle?.pump()
         schedulePoll()
@@ -745,15 +774,21 @@ final class SessionStore {
     /// The chat on screen (its stored id; pass bot chats too), or nil when it leaves. The selection sticks after the
     /// chat leaves until another chat is focused (web parity): its stored count is absorbed into the seen watermark on
     /// every refresh and it shows no local dot.
-    func setFocusedSession(_ id: String?) {
+    func setFocusedSession(_ id: String?, onScreen: Bool = false) {
         guard let id else { return }
+        let moved = selectedSessionId != id
+        let unread = device.unread
         if prFocusedRow?.id != id { prFocusedRow = nil }
         if id != selectedSessionId { selectedLineage = nil }
         selectedSessionId = id
         schedulePRDiscovery()
         absorbSelected()
-        persistState()
-        rebuild()
+        if device.unread != unread { persistState(sync: false) }
+        if onScreen, onScreenSessionId != id {
+            setSessionOnScreen(id)
+        } else if moved || unread != device.unread {
+            rebuild()
+        }
     }
 
     /// Sessions running a turn right now (fed by the chat engine / live statuses).
@@ -923,7 +958,7 @@ final class SessionStore {
             }
         }
         if device.unread.owed?.isEmpty == true { device.unread.owed = nil }
-        if device.unread.owed != owed { persistState() }
+        if device.unread.owed != owed { persistState(sync: false) }
     }
 
     /// [tile-chats] Tile chats the gateway still lists (an older app made them in the open): each is hidden there once
@@ -949,7 +984,21 @@ final class SessionStore {
     func setSteps(_ next: [String: String]) {
         guard next != steps else { return }
         steps = next
-        rebuild()
+        // OpenClaw can synthesize helper steps. Keep its richer projection intact.
+        guard !account.isOpenClaw else { return rebuild() }
+        var changed = false
+        func update(_ values: inout [SessionSummary]) {
+            for i in values.indices where values[i].isRunning || values[i].step != nil {
+                guard let row = rowsById[values[i].id], row.profile == values[i].profile else { continue }
+                let step = row.liveId(where: { next[$0] != nil }).flatMap { next[$0] }
+                if values[i].step != step { values[i].step = step; changed = true }
+            }
+        }
+        update(&sessions)
+        update(&cronSessions)
+        update(&messagingSessions)
+        update(&archivedSessions)
+        if changed { onChange?() }
     }
 
     /// Pull to refresh: always ends in a full read. Joins a full read in flight; after a probe-first read in flight
@@ -1399,9 +1448,28 @@ final class SessionStore {
 
     /// Refresh even when the sidebar's limit-1 probe matches: an old chat's read mark may
     /// change without moving that probe. Missing capability preserves the legacy page-only path.
+    private func requestMembership() -> Task<Void, Never> {
+        if let membershipTask {
+            membershipOwed = true
+            return membershipTask
+        }
+        let task = Task { [weak self] in
+            guard let self else { return }
+            repeat {
+                self.membershipOwed = false
+                await self.refreshUnreadMembership()
+                guard !Task.isCancelled, !self.stopped else { return }
+            } while self.membershipOwed
+            self.membershipTask = nil
+        }
+        membershipTask = task
+        return task
+    }
+
     func refreshUnreadMembership() async {
         guard timing.readsUnreadMembership else { return }
         let began = ContinuousClock.now
+        let revision = membershipRevision
         do {
             if unreadCapability == nil || unreadCapabilityAt.map({ began - $0 >= .seconds(600) }) == true {
                 let data = try await client.rest("GET", PushPolicy.route + "/status", query: [], body: nil)
@@ -1420,6 +1488,9 @@ final class SessionStore {
                     URLQueryItem(name: "exclude_sources", value: Self.recentsExclude),
                     URLQueryItem(name: "offset", value: String(offset)), URLQueryItem(name: "limit", value: "200")], body: nil)
                 let decoded = try await Self.decodeUnreadPage(data)
+                // A newer sidebar may now include unread activity absent from this scan, or it may
+                // have retired a local write's fence. Its coalesced membership pass takes over.
+                guard revision == membershipRevision, !stopped, !Task.isCancelled else { return }
                 rows += decoded.rows
                 offset += decoded.rows.count
                 if !decoded.hasMore {
@@ -1428,7 +1499,6 @@ final class SessionStore {
                 }
                 guard !decoded.rows.isEmpty, offset < decoded.count, !Task.isCancelled else { throw CancellationError() }
             }
-            guard !stopped, !Task.isCancelled else { return }
             var keys = Set<String>()
             guard rows.allSatisfy({ keys.insert(Self.writeKey(id: $0.id, profile: $0.profile)).inserted }) else {
                 throw SidebarPayload.DecodeError.notASidebar
@@ -1467,7 +1537,9 @@ final class SessionStore {
     }
 
     @discardableResult
-    private func readTask(probeFirst: Bool) -> Task<Void, Never> {
+    private func readTask(probeFirst requested: Bool) -> Task<Void, Never> {
+        // OpenClaw has no lightweight sidebar probe. Both limits return the entire list.
+        let probeFirst = requested && !account.isOpenClaw
         if let running = readInFlight { return running }
         pollTask?.cancel()
         pollTask = nil
@@ -1477,8 +1549,7 @@ final class SessionStore {
             guard let self else { return }
             await self.performRead(probeFirst: probeFirst, token: token)
             guard self.readToken == token, !self.stopped, !Task.isCancelled else { return }
-            await self.refreshUnreadMembership()
-            guard self.readToken == token else { return }      // stopped (and maybe restarted) meanwhile
+            // Let a newly owed full page start while membership is still paginating.
             self.readInFlight = nil
             self.readInFlightProbes = false
             self.isRefreshing = false
@@ -1491,6 +1562,9 @@ final class SessionStore {
             // failed (gateway down: each one fails at once) chasing it again spun ~15,000 reads a second until iOS
             // killed the app (build 483, 2026-10-30). The poll or the list's next appearance tries again.
             if probeFirst { self.readOwedFullList() }
+            if self.timing.readsUnreadMembership {
+                await self.requestMembership().value
+            }
         }
         readInFlight = task
         readInFlightProbes = probeFirst
@@ -1665,7 +1739,9 @@ final class SessionStore {
     private func apply(_ payload: SidebarPayload, readStartedAt: ContinuousClock.Instant, topLimits: (Int, Int, Int)? = nil) {
         // Our own unread writes: a page whose read started after the gateway acknowledged a write is its honest
         // answer (the write is settled); an earlier page may predate the write and keeps our value instead.
+        let writesBefore = unreadWrites.count
         unreadWrites = unreadWrites.filter { _, write in write.ackAt.map { readStartedAt < $0 } ?? true }
+        let retiredWrite = unreadWrites.count != writesBefore
         // [perf] An answer that matches the rows on hand writes nothing and notifies nobody (unless the state moved).
         let prior = (recents: recents, cron: cron, messaging: messaging, device: device, loadState: loadState)
         func fenced(_ rows: [SidebarSessionRow]?) -> [SidebarSessionRow]? {
@@ -1730,21 +1806,24 @@ final class SessionStore {
         shareOnScreenRead()
         sendOwedReads()
         hideTileChats(recents + messaging)
-        let rowsMoved = recents != prior.recents || cron != prior.cron || messaging != prior.messaging || groupsMoved
+        let recentsMoved = recents != prior.recents
+        // Identical sidebar reads leave even a long, multi-page membership scan usable.
+        if recentsMoved || retiredWrite { membershipRevision &+= 1 }
+        let rowsMoved = recentsMoved || cron != prior.cron || messaging != prior.messaging || groupsMoved
         // [diagnostics] Added/removed/changed per list, keyed by (id, profile): what the read actually moved.
         func diff(_ old: [SidebarSessionRow], _ new: [SidebarSessionRow]) -> String {
-            let oldKeys = Set(old.map { Self.writeKey(id: $0.id, profile: $0.profile) })
+            if old == new { return String(new.count) + " unchanged" }
             let newKeys = Set(new.map { Self.writeKey(id: $0.id, profile: $0.profile) })
             let oldByKey = Dictionary(old.map { (Self.writeKey(id: $0.id, profile: $0.profile), $0) }, uniquingKeysWith: { first, _ in first })
-            let added = newKeys.subtracting(oldKeys).count
-            let removed = oldKeys.subtracting(newKeys).count
+            let added = newKeys.lazy.filter { oldByKey[$0] == nil }.count
+            let removed = oldByKey.keys.lazy.filter { !newKeys.contains($0) }.count
             let changed = new.filter { row in oldByKey[Self.writeKey(id: row.id, profile: row.profile)].map { $0 != row } ?? false }.count
             return "\(new.count) (+\(added)/-\(removed)/~\(changed))"
         }
         AppLog.trace("sessions", "\(topLimits == nil ? "full" : "top page") applied: recents \(diff(prior.recents, recents)), " +
                      "cron \(diff(prior.cron, cron)), messaging \(diff(prior.messaging, messaging))")
         if rowsMoved || lastCacheWriteAt.map({ ContinuousClock.now - $0 > .seconds(600) }) ?? true { writeCache() }
-        if device != prior.device { persistState() }
+        if device != prior.device { persistState(sync: false) }
         if payload.recents.failed {
             loadState = .failed(message: SessionsLoadWords.defaultReason, busy: false)
             AppLog.note("sessions", "recents scan failed: shown as a failed list")
@@ -1753,7 +1832,8 @@ final class SessionStore {
         }
         let forced = forceNextNotify
         forceNextNotify = false
-        rebuild(force: rowsMoved || loadState != prior.loadState || forced)
+        let force = rowsMoved || loadState != prior.loadState || forced
+        if force || device != prior.device { rebuild(force: force) }
         refreshOffPageShortcuts()
         schedulePRDiscovery()
         refreshLatest()
@@ -1839,8 +1919,14 @@ final class SessionStore {
     /// Resolve a chat's project key against its profile first, falling back across other profiles' projects and linked
     /// repos so a second bot working in the same repository still joins the coding project.
     func projectKeyFor(cwd: String?, profile: String) -> String {
-        SessionProjects.keyAcrossProfiles(cwd: cwd, profile: profile, projectsByProfile: projectsByProfile,
-                                          linkedRepos: linkedPRRepoPairs)
+        guard let cwd else { return SessionProjects.homeKey }
+        if let key = projectKeyCache[profile]?[cwd] { return key }
+        let key = SessionProjects.keyAcrossProfiles(cwd: cwd, profile: profile, projectsByProfile: projectsByProfile,
+                                                    linkedRepos: linkedPRRepoPairs)
+        if projectKeyCache.count >= 256 { projectKeyCache.removeAll() }
+        if (projectKeyCache[profile]?.count ?? 0) >= 512 { projectKeyCache[profile] = nil }
+        projectKeyCache[profile, default: [:]][cwd] = key
+        return key
     }
 
     /// Resolve against the owning profile's real project tree, including worktree paths and shared repos.
@@ -2412,9 +2498,9 @@ final class SessionStore {
         onChange?()
     }
 
-    func persistState() {
+    func persistState(sync: Bool = true) {
         RosterDisk.write(device, to: stateURL)
-        syncChanged?()                                  // [sync]
+        if sync { syncChanged?() }
     }
 
     /// [sync] Told after every save of the device state (the gateway copy follows the parts that travel).
@@ -2424,6 +2510,16 @@ final class SessionStore {
         var byId: [String: SidebarSessionRow] = [:]
         for row in recentPool + cron + messaging + archivedRows where byId[row.id] == nil { byId[row.id] = row }
         rowsById = byId
+        if timing.readsLatest {
+            var indexed: [String: SidebarSessionRow] = [:]
+            for list in [recents, cron, messaging, archivedRows] {
+                for row in list {
+                    let key = Self.writeKey(id: row.id, profile: row.profile)
+                    if indexed[key] == nil { indexed[key] = row }
+                }
+            }
+            previewRows = indexed
+        }
         let showRuns = device.showBackgroundRuns
         var nextWords: [String: RowWords] = [:]
         // Pinned resolves from the unfiltered rows: a pinned run stays.
@@ -2491,6 +2587,6 @@ final class SessionStore {
     }
 
     isolated deinit {
-        for task in [eventsTask, readInFlight, pollTask, latestFlushTask] { task?.cancel() }
+        for task in [eventsTask, readInFlight, membershipTask, pollTask, latestFlushTask] { task?.cancel() }
     }
 }

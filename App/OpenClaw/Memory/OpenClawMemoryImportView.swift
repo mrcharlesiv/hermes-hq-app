@@ -15,7 +15,7 @@ enum OpenClawMemoryImportScreen {
     ) -> UIViewController {
         let model = OpenClawMemoryImportModel(client: client, account: account, bots: bots, initialAgentId: initialAgentId)
         let page = MorePageController(
-            title: "Memory Import",
+            title: OpenClawPageTitle.memoryImport,
             identifier: "openclaw.memory-import.page",
             OpenClawMemoryImportView(model: model)
         )
@@ -540,9 +540,8 @@ struct OpenClawMemoryImportView: View {
 
     private var page: some View {
         OCPage {
-            OCMemoryPageHead(title: "Import Memory",
-                             intro: "Bring Codex and Claude Code memory into an agent workspace.",
-                             link: "https://docs.openclaw.ai/install/migrating") {
+            OCPageHead(subtitle: "Bring Codex and Claude Code memory into an agent workspace.",
+                       learnMore: URL(string: "https://docs.openclaw.ai/install/migrating")) {
                 if wide { refreshButton.ocButton(iconOnly: true) }
             }
             assistantSection

@@ -15,7 +15,8 @@
 //                                   e.g. `side:agent:otto:hq-trip`, once the Chats list has it)
 // - `-HQDebugOpenClawTab <title>`   …and pick the tab with that name on it ("Devices", "Run history"). Any `OCTabs`
 //                                   bar that has a tab of that name takes it, once. Several names, split by commas,
-//                                   reach tabs inside tabs ("Sources,Wiki")
+//                                   reach tabs inside tabs ("Sources,Wiki"). On Dashboards, open the newest board
+//                                   and select that tab, e.g. dashboards@Checks in openclaw-look-shots.sh.
 // - `-HQDebugOpenClawScroll <pt>`  …and scroll the page that far down once it has loaded (4 s), for the bar's
 //                                   scrolled look (its standard appearance, not the scroll-edge one at rest)
 // - `-HQDebugOpenClawSend <text>`  [openclaw-look] …and, in a chat route, send that text once it is open (a turn at
@@ -195,6 +196,30 @@ enum OpenClawPageDebugHook {
             let stack = UINavigationController(rootViewController: page)
             stack.modalPresentationStyle = .fullScreen
             root.present(stack, animated: false)
+        }
+        if !wantedTabs.isEmpty, let gallery = page as? MorePageController<OpenClawDashboardsView> {
+            await openDashboardTab(gallery.rootView.content.content.model)
+        }
+    }
+
+    private static func openDashboardTab(_ model: OpenClawDashboardsModel) async {
+        // Wait for the gallery's own read and open the same board a tap on the first card would.
+        for _ in 0..<80 {
+            if let session = model.filteredSessions.first {
+                model.openBoard(session)
+                break
+            }
+            if model.galleryError != nil { return }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard !model.selectedSessionKey.isEmpty else { return }
+        for _ in 0..<80 {
+            if let tab = wantedTab(among: model.tabs, bar: "openclaw.dashboards.tabs", title: { $0.title }) {
+                model.selectedTabId = tab.tabId
+                return
+            }
+            if model.boardError != nil || !model.tabs.isEmpty { return }
+            try? await Task.sleep(for: .milliseconds(100))
         }
     }
 

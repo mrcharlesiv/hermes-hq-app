@@ -11,9 +11,10 @@ import UIKit
 
 @MainActor
 enum OpenClawSkillWorkshopScreen {
-    static func make(client: any GatewayClient, account: GatewayAccount, bots: [Bot]) -> UIViewController {
+    static func make(client: any GatewayClient, account: GatewayAccount, bots: [Bot], agentId: String? = nil) -> UIViewController {
         let model = OpenClawSkillWorkshopModel(client: client, account: account, bots: bots)
-        let page = MorePageController(title: "Skill Workshop", identifier: "openclaw.skill-workshop.page", OpenClawSkillWorkshopView(model: model))
+        model.selectedAgentId = agentId ?? ""
+        let page = MorePageController(title: OpenClawPageTitle.skillWorkshop, identifier: "openclaw.skill-workshop.page", OpenClawSkillWorkshopView(model: model))
         page.retained = [model]
         model.openHub = { [weak page, weak model] tab in
             guard let model else { return }
@@ -709,9 +710,9 @@ struct OpenClawSkillWorkshopView: View {
 
     var body: some View {
         OCPage {
-            OCHubHead(title: "Skill workshop",
-                      subtitle: "The skills your agent uses now, suggestions waiting for review, and past decisions.",
-                      learnMore: { OpenClawAuthBrowserHolder.open(OCSkillsHub.workshopDocs) }) {
+            OCPageHead(subtitle: "The skills your agent uses now, suggestions waiting for review, and past decisions.",
+                       learnMore: URL(string: OCSkillsHub.workshopDocs),
+                       openHelp: { OpenClawAuthBrowserHolder.open(OCSkillsHub.workshopDocs) }) {
                 if wide { wideHeadActions }
             }
             OCSkillsHubTabs(current: .workshop) { model.openHub?($0) }

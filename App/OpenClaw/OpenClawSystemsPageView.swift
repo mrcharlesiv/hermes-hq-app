@@ -9,6 +9,7 @@ import UIKit
 struct OCSystemsPage: View {
     @Bindable var model: OpenClawSystemsWorktreesModel
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.ocFitsInspector) private var fitsInspector
 
     var body: some View {
         let wide = sizeClass == .regular
@@ -24,7 +25,7 @@ struct OCSystemsPage: View {
         }
         .refreshable { await model.loadAll() }
         .sheet(isPresented: Binding(
-            get: { model.showingMachineDetails && !wide },
+            get: { model.showingMachineDetails && !fitsInspector },
             set: { if !$0 { model.showingMachineDetails = false } }
         )) {
             NavigationStack {
@@ -79,7 +80,7 @@ struct OCSystemsPage: View {
                 OCSystemsMachineBody(model: model, machine: machine, wide: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if model.showingMachineDetails {
+            if model.showingMachineDetails && fitsInspector {
                 OCSystemsMachineDetails(model: model, machine: machine, titled: true)
                     .frame(width: dp(270))
             }

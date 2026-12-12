@@ -13,7 +13,7 @@ enum OpenClawAboutScreen {
         // The Updates tab runs on the Devices & Status model, opened on its Updates view.
         let control = OpenClawGatewayControlModel(client: client, account: account, initialTab: .updates)
         let page = MorePageController(
-            title: "About & Updates",
+            title: OpenClawPageTitle.about,
             identifier: "openclaw.about.page",
             OpenClawAboutView(model: model, control: control)
         )
@@ -119,21 +119,19 @@ struct OpenClawAboutView: View {
             if tab == .updates {
                 OpenClawGatewayBanners(notice: control.noticeMessage, error: control.errorMessage)
             }
-            OpenClawGatewayHead(
-                title: tab == .about ? "About" : "Updates",
-                subtitle: tab == .about ? nil : "Manage the connected Gateway's release channel and update policy.",
-                learnMore: nil
-            ) {
+            HStack(spacing: dp(12)) {
+                OCTabs(Tab.allCases, selection: $tab, identifier: "openclaw.about.tabs") { $0.rawValue }
                 if DeviceWord.isMac {
                     OpenClawGatewayRefreshButton(busy: tab == .updates && control.loading) {
                         Task { await reload() }
                     }
                 }
             }
-            OCTabs(Tab.allCases, selection: $tab, identifier: "openclaw.about.tabs") { $0.rawValue }
             switch tab {
             case .about: aboutTab
-            case .updates: OpenClawUpdatesView(model: control)
+            case .updates:
+                OCPageHead(subtitle: "Manage the connected gateway’s release channel and update policy.") { EmptyView() }
+                OpenClawUpdatesView(model: control)
             }
         }
         .refreshable { await reload() }

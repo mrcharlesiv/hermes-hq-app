@@ -15,7 +15,7 @@ import UIKit
 enum OpenClawMCPScreen {
     static func make(client: any GatewayClient, account: GatewayAccount, sessionKey: String? = nil) -> UIViewController {
         let model = OpenClawMCPModel(client: client, account: account, sessionKey: sessionKey)
-        let page = MorePageController(title: "MCP", identifier: "openclaw.mcp.page", OpenClawMCPView(model: model))
+        let page = MorePageController(title: OpenClawPageTitle.mcp, identifier: "openclaw.mcp.page", OpenClawMCPView(model: model))
         page.retained = [model]
         page.keyRefresh = { [weak model] in Task { await model?.load() } }
         page.onAppear = { [weak model] in Task { await model?.load() } }
@@ -572,8 +572,9 @@ struct OpenClawMCPView: View {
 
     var body: some View {
         OCPage {
-            OCHubHead(title: "MCP", subtitle: "Connect and manage MCP servers that provide tools to OpenClaw.",
-                      learnMore: { model.openDocs() }) {
+            OCPageHead(subtitle: "Connect and manage MCP servers that provide tools to OpenClaw.",
+                       learnMore: URL(string: OpenClawMCPModel.docsURL),
+                       openHelp: { model.openDocs() }) {
                 if DeviceWord.isMac { headActions }
             }
             if let notice = model.noticeMessage { OCNotice(notice, tone: .ok) }

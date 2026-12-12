@@ -14,7 +14,7 @@ enum OpenClawMemoryWikiScreen {
         initialAgentId: String? = nil
     ) -> UIViewController {
         let model = OpenClawMemoryWikiModel(client: client, account: account, bots: bots, initialAgentId: initialAgentId)
-        let page = MorePageController(title: "Memory & Wiki", identifier: "openclaw.memory.page", OpenClawMemoryWikiView(model: model))
+        let page = MorePageController(title: OpenClawPageTitle.memory, identifier: "openclaw.memory.page", OpenClawMemoryWikiView(model: model))
         model.host = page
         page.retained = [model]
         page.keyRefresh = { [weak model] in Task { await model?.loadStatus() } }
@@ -1135,9 +1135,8 @@ struct OpenClawMemoryWikiView: View {
 
     var body: some View {
         OCPage {
-            OCMemoryPageHead(title: "Memory",
-                             intro: "Choose how OpenClaw stores, searches, and maintains agent memory.",
-                             link: "https://docs.openclaw.ai/concepts/memory") {
+            OCPageHead(subtitle: "Choose how OpenClaw stores, searches, and maintains agent memory.",
+                       learnMore: URL(string: "https://docs.openclaw.ai/concepts/memory")) {
                 if wide, model.agentChoices.count > 1 {
                     agentMenu { OCMenuLabel(text: agentLabel, systemImage: "person.crop.circle") }
                 }

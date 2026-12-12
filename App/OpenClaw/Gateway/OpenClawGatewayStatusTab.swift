@@ -115,7 +115,7 @@ struct OpenClawGatewayStatusTab: View {
                 dot: true
             )
             Button("Probe") {
-                Task { await model.loadStatusAndVitals(probeHealth: true) }
+                Task { await model.loadAll(probeHealth: true) }
             }
             .ocButton()
             .disabled(model.loading)
@@ -134,7 +134,7 @@ struct OpenClawGatewayStatusTab: View {
         if let auth = model.handshake?.authMethod, !auth.isEmpty {
             OCRow("Auth method", value: auth, monoValue: true)
         }
-        OCRow("Active sessions", value: "\(model.activeSessions)", monoValue: true)
+        OCRow("Sessions", value: model.sessionCount.map { $0.formatted() } ?? "—", monoValue: true)
         if let chosen = model.defaultModel, !chosen.isEmpty {
             OCRow("Default model", value: chosen, monoValue: true)
         }
@@ -255,7 +255,7 @@ struct OpenClawGatewayStatusTab: View {
             if let stats = host.stats {
                 if let load = stats.load {
                     hostFigure("CPU", value: String(format: "%.1f", load), unit: "load", fraction: stats.loadFraction,
-                               detail: stats.cpuCount == 1 ? "1 core" : "\(stats.cpuCount) cores")
+                               detail: stats.cpuCount > 0 ? (stats.cpuCount == 1 ? "1 core" : "\(stats.cpuCount) cores") : nil)
                 } else if stats.cpuCount > 0 {
                     hostFigure("CPU", value: "\(stats.cpuCount)", unit: stats.cpuCount == 1 ? "core" : "cores", fraction: nil, detail: nil)
                 }
@@ -324,7 +324,7 @@ struct OpenClawGatewayStatusTab: View {
 
     @ViewBuilder
     private var usageSection: some View {
-        if !model.providerWindows.isEmpty {
+        if model.usageRefreshing || !model.providerWindows.isEmpty {
             OCSection("Provider usage windows") {
                 OCRows {
                     if model.usageRefreshing {
@@ -349,12 +349,12 @@ struct OpenClawGatewayStatusTab: View {
         }
     }
 
-    private func providerTitle(_ provider: OpenClawGatewayControlModel.ProviderWindow) -> String {
+    private func providerTitle(_ provider: OpenClawProviderQuota) -> String {
         provider.plan.map { "\(provider.displayName) · \($0)" } ?? provider.displayName
     }
 
-    private func usageWindow(_ provider: OpenClawGatewayControlModel.ProviderWindow,
-                             _ window: OpenClawGatewayControlModel.UsageWindowItem) -> some View {
+    private func usageWindow(_ provider: OpenClawProviderQuota,
+                             _ window: OpenClawProviderQuotaWindow) -> some View {
         let used = min(100, max(0, window.usedPercent))
         return VStack(alignment: .leading, spacing: dp(6)) {
             HStack(alignment: .firstTextBaseline) {
@@ -365,7 +365,7 @@ struct OpenClawGatewayStatusTab: View {
                     .foregroundStyle(window.usedPercent >= 90 ? Color.hqRed : Color.hqLabel)
             }
             OpenClawGatewayBar(fraction: used / 100, tone: used >= 90 ? .bad : (used >= 75 ? .warn : .neutral))
-            Text(window.resetAt.map { "\(window.label) · Resets \($0)" } ?? window.label)
+            Text(window.resetAt.map { "\(window.label) · Resets \($0.formatted(date: .abbreviated, time: .shortened))" } ?? window.label)
                 .font(Font.hq(.caption))
                 .foregroundStyle(Color.hqLabel2)
         }

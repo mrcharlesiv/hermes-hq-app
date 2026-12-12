@@ -130,6 +130,7 @@ struct UsagePageView: View {
             case .ready where model.openClawExtra != nil:
                 if let extra = model.openClawExtra {
                     OpenClawUsagePage(model: extra, refresh: { await model.read() })
+                        .modifier(OCPaneLayout())
                 }
             case .ready where DeviceWord.isMac && width >= UsageDashboard.wideAt && model.usage != nil:
                 if let usage = model.usage { UsageDashboard(model: model, usage: usage) }

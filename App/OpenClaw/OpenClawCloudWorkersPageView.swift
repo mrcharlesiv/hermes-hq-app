@@ -19,10 +19,9 @@ struct OCCloudWorkersPage: View {
     var body: some View {
         let wide = sizeClass == .regular
         OCPage {
-            OCSystemsPageLead(title: "Cloud workers",
-                              subtitle: "Run agent sessions on ephemeral cloud machines instead of this gateway.",
-                              learnMore: Self.docs, titled: !model.standalone)
             OCSystemsFamilyHeader(model: model)
+            OCPageHead(subtitle: "Run agent sessions on ephemeral cloud machines instead of this gateway.",
+                       learnMore: Self.docs) { EmptyView() }
             // The page's own three views: the full width, as the web's pill (OCSeg hugs its labels for a choice
             // inside a card).
             OCSeg("View", options: views, selection: $model.workersView, fills: true)

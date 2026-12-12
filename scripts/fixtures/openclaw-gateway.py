@@ -328,9 +328,23 @@ def handle_client(conn: socket.socket, state: FixtureState):
                     rows = list(state.sessions.values())
                 if params.get("archived") != "all":
                     rows = [r for r in rows if bool(r.get("archived")) == (params.get("archived") is True)]
+                if params.get("agentId"):
+                    agent = params["agentId"]
+                    rows = [r for r in rows if r.get("agentId") == agent or r["key"].startswith(f"agent:{agent}:")]
+                if "hasBoard" in params:
+                    boards = state.pages.DASHBOARDS if state.pages else {}
+                    rows = [row for row in rows if (row["key"] in boards) == params["hasBoard"]]
+                    if params["hasBoard"] and state.pages:
+                        rows = [state.pages.dashboard_row(row, params) for row in rows]
+                        rows.sort(key=lambda row: row["updatedAt"], reverse=True)
                 offset = params.get("offset", 0)
                 limit = params.get("limit", len(rows))
-                reply_ok({"sessions": rows[offset:offset + limit], "total": len(rows), "hasMore": offset + limit < len(rows)})
+                more = offset + limit < len(rows)
+                result = {"sessions": rows[offset:offset + limit], "total": len(rows), "hasMore": more}
+                if "hasBoard" in params:
+                    result.update({"count": len(result["sessions"]), "totalCount": len(rows), "limitApplied": limit,
+                                   "nextOffset": offset + limit if more else None})
+                reply_ok(result)
             elif rpc_method == "sessions.create":
                 key = params.get("key") or f"agent:{params.get('agentId', 'otto')}:hq-{uuid.uuid4()}"
                 with state.lock:

@@ -2,7 +2,7 @@ import XCTest
 
 /// Run with TEST_RUNNER_HQN_OC_URL pointed at openclaw-gateway.py --pages --organized.
 final class OpenClawSessionDirectoryTests: XCTestCase {
-    @MainActor private func launch(_ page: String) throws -> XCUIApplication {
+    @MainActor private func launch(_ page: String, extra: [String] = []) throws -> XCUIApplication {
         let env = ProcessInfo.processInfo.environment
         guard let url = env["HQN_OC_URL"], let host = URL(string: url)?.host,
               ["localhost", "127.0.0.1", "::1"].contains(host) else { throw XCTSkip("Requires the local organized fixture") }
@@ -14,7 +14,7 @@ final class OpenClawSessionDirectoryTests: XCTestCase {
             "-HQDebugResetAccounts", "YES", "-HQDebugResetTheme", "YES", "-HQDebugThemeSide", "openclaw",
             "-HQDebugDesktopLook", "YES", "-HQDebugOpenClawPage", page, "-HQDebugNoSwipePeek", "YES",
             "-dispatch.notifications.asked", "YES"
-        ]
+        ] + extra
         app.launch()
         return app
     }
@@ -49,6 +49,11 @@ final class OpenClawSessionDirectoryTests: XCTestCase {
         cost.tap()
         let daily = app.staticTexts.matching(NSPredicate(format: "label ==[c] 'Daily cost'")).firstMatch
         XCTAssertTrue(daily.waitForExistence(timeout: 5))
+        app.buttons.matching(NSPredicate(format: "label == 'Tokens'")).firstMatch.tap()
+        let tokens = app.staticTexts.matching(NSPredicate(format: "label ==[c] 'Daily token usage'")).firstMatch
+        XCTAssertTrue(tokens.waitForExistence(timeout: 5))
+        cost.tap()
+        XCTAssertTrue(daily.waitForExistence(timeout: 5))
         filters.tap()
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "openclaw.usage.start").firstMatch.waitForExistence(timeout: 5))
         filters.tap()
@@ -67,6 +72,109 @@ final class OpenClawSessionDirectoryTests: XCTestCase {
         app.tabButton(id: "tab-jobs", label: "Jobs").tap()
         XCTAssertTrue(app.navigationBars["Jobs"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["jobs.new"].firstMatch.isHittable)
+    }
+
+    @MainActor func testPinnedDashboardOpensAsTabAndReturnsFromBoard() throws {
+        let app = try launch("more-root", extra: ["-hqn.tabOrder", "(sessions, jobs, \"page.openclaw-dashboards\")"])
+        XCTAssertTrue(app.buttons["more.search"].waitForExistence(timeout: 30))
+        let tab = app.tabButton(id: "tab-page-openclaw-dashboards", label: "Dashboards")
+        XCTAssertTrue(tab.waitForExistence(timeout: 8))
+        tab.tap()
+        let heading = app.navigationBars["Dashboards"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 6))
+        let card = app.buttons["openclaw.dashboards.card.agent:otto:hq-demo1"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        card.tap()
+        let detail = app.navigationBars["Release Checklist"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 6))
+        detail.buttons.firstMatch.tap()
+        XCTAssertTrue(heading.waitForExistence(timeout: 6))
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        let titleFrame = heading.frame
+        card.swipeUp()
+        XCTAssertTrue(heading.isHittable)
+        XCTAssertEqual(heading.frame.maxY, titleFrame.maxY, accuracy: 1)
+    }
+
+    @MainActor func testPinnedSkillsKeepsItsPageThroughSiblingNavigation() throws {
+        let app = try launch("more-root", extra: ["-hqn.tabOrder", "(sessions, jobs, \"page.openclaw-skills\")"])
+        XCTAssertTrue(app.buttons["more.search"].waitForExistence(timeout: 30))
+        let tab = app.tabButton(id: "tab-page-openclaw-skills", label: "Skills")
+        XCTAssertTrue(tab.waitForExistence(timeout: 8))
+        tab.tap()
+        let heading = app.navigationBars["Skills"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 8))
+        let plugins = app.buttons["Plugins"].firstMatch
+        XCTAssertTrue(plugins.waitForExistence(timeout: 6))
+        plugins.tap()
+        XCTAssertTrue(app.navigationBars["Plugins"].waitForExistence(timeout: 8))
+        app.buttons["Skill Workshop"].firstMatch.tap()
+        let workshop = app.navigationBars["Skill Workshop"]
+        XCTAssertTrue(workshop.waitForExistence(timeout: 8))
+        workshop.buttons.firstMatch.tap()
+        XCTAssertTrue(heading.waitForExistence(timeout: 8))
+        XCTAssertTrue(tab.isSelected)
+    }
+
+    @MainActor func testDashboardSearchAndBack() throws {
+        let app = try launch("more-root")
+        let search = app.buttons["more.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 30))
+        search.tap()
+        let field = app.searchFields["more.search.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        app.typeText("widgets")
+        let result = app.cells["more.result.goTo.openclaw-dashboards"]
+        XCTAssertTrue(result.waitForExistence(timeout: 6))
+        result.tap()
+        let heading = app.navigationBars["Dashboards"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["openclaw.dashboards.card.agent:otto:hq-demo1"].waitForExistence(timeout: 8))
+        heading.buttons.firstMatch.tap()
+        XCTAssertTrue(result.waitForExistence(timeout: 6))
+        XCTAssertEqual(field.value as? String, "widgets")
+    }
+
+    @MainActor func testDashboardReportsFromMore() throws {
+        let app = try launch("more-root")
+        func containsText(_ text: String) -> NSPredicate {
+            NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)
+        }
+        let list = app.collectionViews["more.list"].firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 30))
+        let row = list.cells["more-row-openclaw-dashboards"].firstMatch
+        for _ in 0..<3 where !row.exists || !row.isHittable { list.swipeUp() }
+        XCTAssertTrue(row.isHittable)
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Dashboards"].waitForExistence(timeout: 6))
+
+        // The fixture sends the Checks widget first on the wire. The preview must use Overview.
+        let card = app.buttons["openclaw.dashboards.card.agent:otto:hq-demo1"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        XCTAssertTrue(card.label.contains("Release Checklist"))
+        XCTAssertFalse(app.buttons["openclaw.dashboards.card.agent:otto:main"].exists)
+        let metric = containsText("18 of 20")
+        let preview = XCTNSPredicateExpectation(predicate: metric, object: card)
+        XCTAssertEqual(XCTWaiter.wait(for: [preview], timeout: 6), .completed)
+        card.tap()
+        XCTAssertTrue(app.navigationBars["Release Checklist"].waitForExistence(timeout: 6))
+
+        let checks = app.buttons["openclaw.dashboards.tab.checks"].firstMatch
+        XCTAssertTrue(checks.waitForExistence(timeout: 8))
+        let count = app.descendants(matching: .any).matching(metric).firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 6))
+        XCTAssertTrue(count.isHittable)
+        checks.tap()
+        let review = app.descendants(matching: .any).matching(containsText("Sign-in flow")).firstMatch
+        XCTAssertTrue(review.waitForExistence(timeout: 6))
+        XCTAssertTrue(review.isHittable)
+        let guide = app.descendants(matching: .any).matching(containsText("Review guide")).firstMatch
+        XCTAssertTrue(guide.waitForExistence(timeout: 5))
+        XCTAssertFalse(count.exists)
+        app.buttons["openclaw.dashboards.tab.overview"].tap()
+        XCTAssertTrue(count.waitForExistence(timeout: 6))
+        XCTAssertFalse(review.exists)
     }
 
     @MainActor func testManageFromChats() throws {

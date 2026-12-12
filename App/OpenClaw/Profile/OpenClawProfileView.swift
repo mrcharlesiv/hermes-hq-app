@@ -16,7 +16,7 @@ import UIKit
 enum OpenClawProfileActivityScreen {
     static func make(client: any GatewayClient, account: GatewayAccount, bots: [Bot]) -> UIViewController {
         let model = OpenClawProfileActivityModel(client: client, account: account, bots: bots)
-        let page = MorePageController(title: "Profile", identifier: "openclaw.profile.page", OpenClawProfileActivityView(model: model))
+        let page = MorePageController(title: OpenClawPageTitle.profile, identifier: "openclaw.profile.page", OpenClawProfileActivityView(model: model))
         page.retained = [model]
         model.host = page
         if !DeviceWord.isMac {
@@ -941,11 +941,10 @@ struct OpenClawProfileActivityView: View {
 
     var body: some View {
         OCPage {
-            OpenClawLinkedPageHead(
-                title: "Profile",
+            OCPageHead(
                 subtitle: "Your display name, avatar, and identity on this gateway.",
-                link: URL(string: "https://docs.openclaw.ai/web/control-ui"),
-                identifier: "openclaw.profile.learnmore"
+                learnMore: URL(string: "https://docs.openclaw.ai/web/control-ui"),
+                helpIdentifier: "openclaw.profile.learnmore"
             ) {
                 if DeviceWord.isMac {
                     Button { Task { await model.load() } } label: { Image(systemName: "arrow.clockwise") }

@@ -13,7 +13,7 @@ import UIKit
 enum OpenClawSecretsScreen {
     static func make(client: any GatewayClient, account: GatewayAccount) -> UIViewController {
         let model = OpenClawSecretsModel(client: client, account: account)
-        let page = MorePageController(title: "Secrets & Env", identifier: "openclaw.secrets.page", OpenClawSecretsView(model: model))
+        let page = MorePageController(title: OpenClawPageTitle.secrets, identifier: "openclaw.secrets.page", OpenClawSecretsView(model: model))
         page.retained = [model]
         page.keyRefresh = { [weak model] in Task { await model?.load() } }
         page.onAppear = { [weak model] in Task { await model?.load() } }
@@ -386,7 +386,7 @@ struct OpenClawSecretsView: View {
     }
 
     private var secretsPage: some View {
-        OCPage(DeviceWord.isMac ? "Secrets" : nil, subtitle: "Protected secrets stay hidden. Agents can read environment values.") {
+        OCPage(subtitle: "Protected secrets stay hidden. Agents can read environment values.") {
             if wide { reloadButton }
         } content: {
             if let notice = model.noticeMessage { OCNotice(notice, tone: .ok) }

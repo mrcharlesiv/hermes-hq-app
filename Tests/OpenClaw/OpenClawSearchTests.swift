@@ -1,4 +1,5 @@
 import Testing
+import UIKit
 @testable import HermesHQNative
 
 @MainActor
@@ -40,6 +41,47 @@ struct OpenClawSearchTests {
         for (query, route) in [("setup code", "devices"), ("localhost", "portals"), ("runtime", "about"), ("bootstrap", "files")] {
             let hits = SettingsSearch.results("OpenClaw " + query, in: index)
             #expect(hits.map(\.target) == [.root("openclaw:" + route)])
+        }
+    }
+
+    @Test("Search, pinned pages and controller titles agree, including shared More routes")
+    func pageTitles() throws {
+        let client = FakeOpenClawNativeClient()
+        let account = client.account
+        let pages = SettingsSearch.openClawPages
+        for page in pages {
+            let id = page.id.replacingOccurrences(of: "openclaw:", with: "openclaw-")
+            if TabChoice.pageIDs.contains(id) {
+                #expect(TabOrderPage.fallback(id).title == page.label)
+            }
+        }
+        let factories: [(String, String?, () -> UIViewController)] = [
+            ("dashboards", nil, { OpenClawDashboardsScreen.make(client: client, account: account) }),
+            ("models", nil, { OpenClawModelsScreen.make(client: client, account: account) }),
+            ("status", "command-center", { OpenClawGatewayControlScreen.make(client: client, account: account) }),
+            ("devices", nil, { OpenClawGatewayControlScreen.make(client: client, account: account, initialTab: .devices) }),
+            ("channels", "messaging", { OpenClawChannelsScreen.make(client: client, account: account) }),
+            ("files", "files", { OpenClawAgentFilesScreen.make(client: client, account: account, bots: []) }),
+            ("systems", nil, { OpenClawSystemsWorktreesScreen.make(client: client, account: account) }),
+            ("meetings", nil, { OpenClawMeetingsLogbookScreen.make(client: client, account: account) }),
+        ]
+        for (name, rowID, make) in factories {
+            let entry = try #require(pages.first { $0.id == "openclaw:" + name })
+            let page = make()
+            #expect(page.title == entry.label)
+            #expect(page.navigationItem.largeTitleDisplayMode == .never)
+            if let rowID { #expect(MorePages.openClawTitle(for: rowID) == entry.label) }
+        }
+    }
+
+    @Test("Previous page names still resolve to the existing route")
+    func previousNames() {
+        for (query, route) in [("Model Providers", "models"), ("Terminal, Browser & Desktop", "live"),
+                               ("Exec Approvals & Grants", "approvals"), ("Profile, GitHub & Artifacts", "profile"),
+                               ("Meetings & Logbook", "meetings"), ("Debug & Diagnostics", "debug"),
+                               ("Status, Updates & Logs", "status"), ("Skills, Workshop & Tools", "skills")] {
+            let hits = SettingsSearch.results(query, in: SettingsSearch.openClawPages)
+            #expect(hits.first?.target == .root("openclaw:" + route))
         }
     }
 }

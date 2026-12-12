@@ -526,16 +526,23 @@ final class PagesTabs {
         pageNavs = pageNavs.filter { chosen.contains($0.key) && rows[$0.key] != nil }
         return chosen.compactMap { id in
             if let nav = pageNavs[id] { return nav }
-            guard let row = rows[id], row.card == nil, let page = row.make() else { return nil }
-            #if targetEnvironment(macCatalyst)
-            MacPlaceTitle.mark(page)   // [mac-ui-issues] its title leads the bar, as Sessions' and Jobs' do
-            #endif
-            let nav = PageChrome.navigation(page)
-            nav.tabBarItem = UITabBarItem(title: row.title, image: Self.tabImage(row), tag: Self.placeTag(id))
-            nav.tabBarItem.accessibilityIdentifier = "tab-page-\(id)"
+            guard let row = rows[id], let nav = Self.pageTab(row, openClaw: account?.isOpenClaw == true) else { return nil }
             pageNavs[id] = nav
             return nav
         }
+    }
+
+    /// Keep the row's own compact title when pushed. Only its dedicated tab gets a leading root title.
+    static func pageTab(_ row: MoreRow, openClaw: Bool) -> UINavigationController? {
+        guard row.card == nil, let page = row.make() else { return nil }
+        #if targetEnvironment(macCatalyst)
+        MacPlaceTitle.mark(page)
+        #endif
+        let nav = PageChrome.navigation(page)
+        if openClaw { OCLookBar.stylePinnedPage(page) }
+        nav.tabBarItem = UITabBarItem(title: row.title, image: tabImage(row), tag: placeTag(row.id))
+        nav.tabBarItem.accessibilityIdentifier = "tab-page-\(row.id)"
+        return nav
     }
 
     /// A More row's glyph at the bar's size: the outline symbol where there is one (the bar marks the shown tab).

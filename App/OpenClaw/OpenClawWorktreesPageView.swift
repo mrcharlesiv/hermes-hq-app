@@ -14,8 +14,6 @@ struct OCWorktreesPage: View {
     var body: some View {
         let wide = sizeClass == .regular
         OCPage {
-            OCSystemsPageLead(title: "Worktrees", subtitle: "Isolated agent task checkouts and recovery snapshots.",
-                              learnMore: Self.docs, titled: !model.standalone)
             if model.standalone {
                 // The web's two tabs: Sessions is HQ's own Sessions list. Under Systems' own tabs they would make two
                 // strips, so they show only on the page of its own.
@@ -24,6 +22,7 @@ struct OCWorktreesPage: View {
                 }), identifier: "openclaw.worktrees.tabs") { $0.rawValue }
             }
             OCSystemsFamilyHeader(model: model)
+            OCPageHead(subtitle: "Isolated agent task checkouts and recovery snapshots.", learnMore: Self.docs) { EmptyView() }
             if !model.firstLoad && !model.isAdmin {
                 OCNotice("Browsing only. Worktree changes require operator.admin access.", tone: .accent)
             }

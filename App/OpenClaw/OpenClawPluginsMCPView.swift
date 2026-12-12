@@ -14,9 +14,10 @@ import UIKit
 
 @MainActor
 enum OpenClawPluginsScreen {
-    static func make(client: any GatewayClient, account: GatewayAccount) -> UIViewController {
+    static func make(client: any GatewayClient, account: GatewayAccount, hubAgentId: String? = nil) -> UIViewController {
         let model = OpenClawPluginsModel(client: client, account: account)
-        let page = MorePageController(title: "Plugins", identifier: "openclaw.plugins.page", OpenClawPluginsView(model: model))
+        model.hubAgentId = hubAgentId
+        let page = MorePageController(title: OpenClawPageTitle.plugins, identifier: "openclaw.plugins.page", OpenClawPluginsView(model: model))
         page.retained = [model]
         model.host = page
         page.keyRefresh = { [weak model] in Task { await model?.loadInstalled() } }
@@ -479,8 +480,11 @@ final class OpenClawPluginsModel {
         authBrowser.open(url)
     }
 
+    /// Plugins are gateway-wide, but returning to a sibling page should keep its chosen agent.
+    var hubAgentId: String?
+
     func openHub(_ tab: OCSkillsHubTab) {
-        OCSkillsHub.open(tab, from: host, client: client, account: account)
+        OCSkillsHub.open(tab, from: host, client: client, account: account, agentId: hubAgentId)
     }
 
     func openMCP() {
@@ -854,7 +858,9 @@ struct OpenClawPluginsView: View {
 
     var body: some View {
         OCPage {
-            OCHubHead(title: "Plugins", subtitle: "Add tools and services to OpenClaw.", learnMore: { model.openDocs() }) {
+            OCPageHead(subtitle: "Add tools and services to OpenClaw.",
+                       learnMore: URL(string: OpenClawPluginsModel.docsURL),
+                       openHelp: { model.openDocs() }) {
                 if DeviceWord.isMac { OCPluginsHeadActions(model: model) }
             }
             OCSkillsHubTabs(current: .plugins) { model.openHub($0) }
@@ -1534,7 +1540,7 @@ struct OpenClawPluginShelfView: View {
 
     var body: some View {
         let wide = sizeClass == .regular
-        OCPage(DeviceWord.isMac ? shelf.title : nil, subtitle: "Plugins from ClawHub") {
+        OCPage(subtitle: "Plugins from ClawHub") {
             OCPluginsBanners(model: model, catalogWarning: false)
             if loading && items.isEmpty {
                 OCPluginsLoading(text: "Loading plugins…")

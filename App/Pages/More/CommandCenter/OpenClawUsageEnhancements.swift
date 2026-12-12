@@ -166,6 +166,14 @@ nonisolated struct OpenClawUsageBreakdownRow: Identifiable, Equatable, Sendable 
     var tokens: Int
     var cost: Double?
     var count: Int?
+
+    func amount(showsCost: Bool) -> Double {
+        showsCost ? (cost ?? 0) : Double(tokens)
+    }
+
+    static func ranked(_ rows: [Self], showsCost: Bool) -> [Self] {
+        rows.sorted { $0.amount(showsCost: showsCost) > $1.amount(showsCost: showsCost) }
+    }
 }
 
 nonisolated struct OpenClawUsageSessionRow: Identifiable, Equatable, Sendable {
@@ -179,6 +187,8 @@ nonisolated struct OpenClawUsageSessionRow: Identifiable, Equatable, Sendable {
     var messageCount: Int
     var errorCount: Int
     var contextWeight: Double?
+    var contextTokens: Int?
+    var computing = false
     var provider: String?
     var channel: String?
     var updatedAt: Date?
@@ -187,7 +197,7 @@ nonisolated struct OpenClawUsageSessionRow: Identifiable, Equatable, Sendable {
     var durationMs: Double?
     var toolCalls = 0
     var tools: [String] = []
-    /// The days ("yyyy-MM-dd") this session used tokens on.
+    /// Active days include messages that don't have a billable token entry.
     var days: [String] = []
 
     var lastSeen: Date? { lastActivity ?? updatedAt }
@@ -280,6 +290,9 @@ final class OpenClawUsageExtraModel {
     var p95LatencyMs: Int?
     var sessionCount = 0
     var limitReached = false
+    var awaitingUsage: Bool {
+        !sessions.isEmpty && sessions.allSatisfy(\.computing) && totalTokens == 0 && messagesTotal == 0 && totalCost == 0
+    }
 
     var messagesTotal = 0
     var messagesUser = 0
@@ -440,7 +453,19 @@ final class OpenClawUsageExtraModel {
         reload()
     }
 
-    func setUTC(_ on: Bool) { guard on != utc else { return }; utc = on; savePinnedViewIfPinned(); reload() }
+    func setUTC(_ on: Bool) {
+        guard on != utc else { return }
+        // A custom date is a calendar label. Keep the selected labels when changing the day boundary.
+        let start = isoDay(customStart), end = isoDay(customEnd)
+        utc = on
+        if selectedRange == "custom" {
+            customEnd = min(parseDay(end) ?? customEnd, Date())
+            customStart = min(parseDay(start) ?? customStart, customEnd)
+        }
+        filterDay = nil
+        savePinnedViewIfPinned()
+        reload()
+    }
     func setHistorical(_ on: Bool) { guard on != historical else { return }; historical = on; savePinnedViewIfPinned(); reload() }
     func setAgent(_ id: String) { guard id != selectedAgent else { return }; selectedAgent = id; savePinnedViewIfPinned(); reload() }
     func setCreator(_ key: String) { guard key != selectedCreator else { return }; selectedCreator = key; savePinnedViewIfPinned(); reload() }
@@ -472,8 +497,9 @@ final class OpenClawUsageExtraModel {
         } else {
             params["agentId"] = .string(selectedAgent)
         }
-        // The plain request is what every gateway takes; these are the web page's newer keys, sent only when chosen.
-        if utc { params["mode"] = .string("utc") }
+        // Omitting mode asks for UTC. Send the device's IANA zone so local days also follow DST.
+        params["mode"] = .string(utc ? "utc" : "specific")
+        if !utc { params["timeZone"] = .string(reportZone.identifier) }
         if historical { params["groupBy"] = .string("family") }
         if selectedCreator != "all" { params["creatorKey"] = .string(selectedCreator) }
         return params
@@ -500,23 +526,7 @@ final class OpenClawUsageExtraModel {
 
     private func apply(_ res: JSONValue) {
         let totals = res["totals"]
-        totalInput = totals?["input"]?.int ?? 0
-        totalOutput = totals?["output"]?.int ?? 0
-        totalCacheRead = totals?["cacheRead"]?.int ?? 0
-        totalCacheWrite = totals?["cacheWrite"]?.int ?? 0
-        totalTokens = totals?["totalTokens"]?.int ?? (totalInput + totalOutput + totalCacheRead + totalCacheWrite)
-        totalCost = totals?["totalCost"]?.double ?? 0
-
         let agg = res["aggregates"]
-        if let cs = agg?["cacheStatus"] {
-            if cs["stale"]?.bool == true || cs["paused"]?.bool == true || cs["warming"]?.bool == true {
-                cacheStatusNote = RosterText.trimmed(cs["message"]) ?? "Usage index is still updating in the background."
-            } else {
-                cacheStatusNote = nil
-            }
-        } else {
-            cacheStatusNote = nil
-        }
         avgLatencyMs = agg?["latency"]?["avgMs"]?.int
         p95LatencyMs = agg?["latency"]?["p95Ms"]?.int
 
@@ -538,24 +548,30 @@ final class OpenClawUsageExtraModel {
         byProvider = Self.parseBreakdown(agg?["byProvider"]?.array ?? [], labelKey: "provider")
         byChannel = Self.parseBreakdown(agg?["byChannel"]?.array ?? [], labelKey: "channel")
         byModel = Self.parseBreakdown(agg?["byModel"]?.array ?? [], labelKey: "model")
-        byCreator = (agg?["byCreator"]?.array ?? []).compactMap { row in
+        func creator(_ row: JSONValue) -> OpenClawUsageCreatorRow? {
             guard let key = RosterText.trimmed(row["key"]) else { return nil }
             let rowTotals = row["totals"]
-            let label = RosterText.trimmed(row["actor"]?["name"]) ?? RosterText.trimmed(row["actor"]?["label"]) ?? key
+            let actor = row["actor"]
+            let label = RosterText.trimmed(actor?["label"]) ?? RosterText.trimmed(actor?["name"])
+                ?? RosterText.trimmed(actor?["id"]) ?? (key.hasPrefix("[") ? "Unknown" : key)
             return OpenClawUsageCreatorRow(
                 key: key,
                 label: label,
-                tokens: rowTotals?["totalTokens"]?.int ?? 0,
+                tokens: Self.tokenCount(rowTotals),
                 cost: rowTotals?["totalCost"]?.double,
                 sessions: row["sessionCount"]?.int ?? 0
             )
         }
-        .sorted { $0.tokens > $1.tokens }
+        byCreator = (agg?["byCreator"]?.array ?? []).compactMap { creator($0) }.sorted { $0.tokens > $1.tokens }
         if selectedAgent == "all" {
-            let ids = byAgent.map(\.label).filter { !$0.isEmpty }
-            if !ids.isEmpty { availableAgents = ids }
+            availableAgents = byAgent.map(\.label)
         }
-        if selectedCreator == "all", !byCreator.isEmpty { availableCreators = byCreator }
+        if let options = res["creatorOptions"]?.array {
+            // The gateway computes the picker options before applying the identity filter.
+            availableCreators = options.compactMap { creator($0) }
+        } else if selectedCreator == "all" {
+            availableCreators = byCreator
+        }
 
         // Days: tokens by type come from `costDaily`; messages, tool calls and errors from `aggregates.daily`.
         var days: [String: OpenClawUsageDayRow] = [:]
@@ -573,7 +589,13 @@ final class OpenClawUsageExtraModel {
         for row in agg?["daily"]?.array ?? [] {
             guard let date = RosterText.trimmed(row["date"]), let day = parseDay(date) else { continue }
             var item = days[date] ?? OpenClawUsageDayRow(date: date, day: day)
-            if item.totalTokens == 0 { item.totalTokens = row["tokens"]?.int ?? 0 }
+            if item.input + item.output + item.cacheRead + item.cacheWrite == 0 {
+                item.input = row["input"]?.int ?? 0
+                item.output = row["output"]?.int ?? 0
+                item.cacheRead = row["cacheRead"]?.int ?? 0
+                item.cacheWrite = row["cacheWrite"]?.int ?? 0
+            }
+            if item.totalTokens == 0 { item.totalTokens = row["tokens"]?.int ?? Self.tokenCount(row) }
             if item.cost == 0 { item.cost = row["cost"]?.double ?? 0 }
             item.messages = row["messages"]?.int ?? 0
             item.toolCalls = row["toolCalls"]?.int ?? 0
@@ -581,12 +603,49 @@ final class OpenClawUsageExtraModel {
             days[date] = item
         }
         daily = days.values.sorted { $0.date < $1.date }
+        // Older replies sometimes carry just the daily figures. Keep the summary and export in sync.
+        totalInput = totals?["input"]?.int ?? daily.reduce(0) { $0 + $1.input }
+        totalOutput = totals?["output"]?.int ?? daily.reduce(0) { $0 + $1.output }
+        totalCacheRead = totals?["cacheRead"]?.int ?? daily.reduce(0) { $0 + $1.cacheRead }
+        totalCacheWrite = totals?["cacheWrite"]?.int ?? daily.reduce(0) { $0 + $1.cacheWrite }
+        let byType = totalInput + totalOutput + totalCacheRead + totalCacheWrite
+        totalTokens = totals?["totalTokens"]?.int ?? (byType > 0 ? byType : daily.reduce(0) { $0 + $1.totalTokens })
+        totalCost = totals?["totalCost"]?.double ?? daily.reduce(0) { $0 + $1.cost }
+        if let filterDay, !days.keys.contains(filterDay) { self.filterDay = nil }
+        if selectedRange != "custom" {
+            if let end = res["endDate"]?.string.flatMap({ parseDay($0) }) { customEnd = end }
+            let start = selectedRange == "all" ? daily.first?.day : res["startDate"]?.string.flatMap { parseDay($0) }
+            if let start { customStart = start }
+        }
 
-        limitReached = res["sessionsLimitReached"]?.bool ?? false
-        sessions = (res["sessions"]?.array ?? []).compactMap { row in Self.parseSession(row) }
+        let rows = res["sessions"]?.array ?? []
+        limitReached = res["sessionsLimitReached"]?.bool ?? (rows.count >= 1000)
+        sessions = rows.compactMap { row in Self.parseSession(row) }
             .sorted { ($0.cost ?? 0, $0.tokens) > ($1.cost ?? 0, $1.tokens) }
         sessionCount = agg?["sessionCount"]?.int ?? sessions.count
+        let cache = res["cacheStatus"] ?? agg?["cacheStatus"]
+        let incomplete = ["stale", "partial", "warming", "paused"].contains(cache?["status"]?.string ?? "")
+            || (cache?["pendingFiles"]?.int ?? 0) > 0 || sessions.contains(where: \.computing)
+            || ["stale", "paused", "warming"].contains { cache?[$0]?.bool == true }
+        cacheStatusNote = incomplete ? RosterText.trimmed(cache?["message"])
+            ?? "Usage is still being calculated. Refresh for the latest totals." : nil
         shownCount = 20
+    }
+
+    private static func tokenCount(_ data: JSONValue?) -> Int {
+        if let count = data?["totalTokens"]?.int { return count }
+        return ["input", "output", "cacheRead", "cacheWrite"].reduce(0) { $0 + (data?[$1]?.int ?? 0) }
+    }
+
+    /// OpenClaw reports prompt character counts. Its Usage page estimates each section separately.
+    private static func contextTokens(_ weight: JSONValue?) -> Int? {
+        guard let prompt = weight?["systemPrompt"]?["chars"]?.double else { return nil }
+        let skills = weight?["skills"]?["promptChars"]?.double ?? 0
+        let tools = (weight?["tools"]?["listChars"]?.double ?? 0) + (weight?["tools"]?["schemaChars"]?.double ?? 0)
+        let files = (weight?["injectedWorkspaceFiles"]?.array ?? []).reduce(0.0) { total, file in
+            file["injectionStatus"]?.string == "native_unverified" ? total : total + (file["injectedChars"]?.double ?? 0)
+        }
+        return Int(exactly: [prompt, skills, tools, files].reduce(0.0) { $0 + ($1 / 4).rounded() })
     }
 
     private static func parseSession(_ row: JSONValue) -> OpenClawUsageSessionRow? {
@@ -600,11 +659,13 @@ final class OpenClawUsageExtraModel {
             label: RosterText.trimmed(row["label"]) ?? OpenClawWorkspaceParser.fallbackDisplayName(forKey: key),
             agentId: RosterText.trimmed(row["agentId"]),
             model: RosterText.trimmed(row["model"]),
-            tokens: u?["totalTokens"]?.int ?? ((u?["input"]?.int ?? 0) + (u?["output"]?.int ?? 0)),
+            tokens: tokenCount(u),
             cost: u?["totalCost"]?.double,
             messageCount: u?["messageCounts"]?["total"]?.int ?? 0,
             errorCount: u?["messageCounts"]?["errors"]?.int ?? 0,
-            contextWeight: row["contextWeight"]?.double
+            contextWeight: row["contextWeight"]?.double,
+            contextTokens: contextTokens(row["contextWeight"]),
+            computing: row["computing"]?.bool == true
         )
         item.provider = RosterText.trimmed(row["modelProvider"])
         item.channel = RosterText.trimmed(row["channel"])
@@ -614,7 +675,11 @@ final class OpenClawUsageExtraModel {
         item.durationMs = u?["durationMs"]?.double
         item.toolCalls = u?["toolUsage"]?["totalCalls"]?.int ?? 0
         item.tools = (u?["toolUsage"]?["tools"]?.array ?? []).compactMap { RosterText.trimmed($0["name"]) }
-        item.days = (u?["dailyBreakdown"]?.array ?? []).compactMap { RosterText.trimmed($0["date"]) }
+        var days = Set((u?["activityDates"]?.array ?? []).compactMap { RosterText.trimmed($0) })
+        for field in ["dailyBreakdown", "dailyMessageCounts"] {
+            days.formUnion((u?[field]?.array ?? []).compactMap { RosterText.trimmed($0["date"]) })
+        }
+        item.days = days.sorted()
         return item
     }
 
@@ -648,7 +713,7 @@ final class OpenClawUsageExtraModel {
             let label = RosterText.trimmed(row[labelKey] ?? row["name"] ?? row["id"]) ?? ""
             guard !label.isEmpty else { return nil }
             let totals = row["totals"] ?? row
-            let tokens = totals["totalTokens"]?.int ?? ((totals["input"]?.int ?? 0) + (totals["output"]?.int ?? 0))
+            let tokens = tokenCount(totals)
             let cost = totals["totalCost"]?.double ?? row["cost"]?.double
             let count = row["count"]?.int ?? row["sessions"]?.int
             return OpenClawUsageBreakdownRow(id: "\(idx)-\(label)", label: label, tokens: tokens, cost: cost, count: count)
@@ -658,11 +723,13 @@ final class OpenClawUsageExtraModel {
 
     // MARK: Days
 
+    var reportZone: TimeZone { utc ? .gmt : .current }
+
     private func dayFormatter() -> DateFormatter {
         let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
         f.locale = Locale(identifier: "en_US_POSIX")
-        if utc, let zone = TimeZone(identifier: "UTC") { f.timeZone = zone }
+        f.timeZone = reportZone
+        f.dateFormat = "yyyy-MM-dd"
         return f
     }
 
@@ -683,8 +750,10 @@ final class OpenClawUsageExtraModel {
 
     /// Tokens a minute, over the time sessions were active.
     var throughput: Int? {
-        let minutes = sessions.reduce(0.0) { $0 + ($1.durationMs ?? 0) } / 60_000
-        return minutes > 0 ? Int((Double(totalTokens) / minutes).rounded()) : nil
+        let timed = sessions.filter { ($0.durationMs ?? 0) > 0 && !$0.computing }
+        let minutes = timed.reduce(0.0) { $0 + ($1.durationMs ?? 0) } / 60_000
+        let tokens = timed.reduce(0.0) { $0 + Double($1.tokens) }
+        return minutes > 0 ? Int(exactly: (tokens / minutes).rounded()) : nil
     }
 
     var peakErrorDays: [OpenClawUsageBreakdownRow] {
@@ -835,8 +904,9 @@ final class OpenClawUsageExtraModel {
         return OpenClawUsageExport(name: "openclaw-usage-sessions.csv") {
             var lines = ["key,label,agent,channel,provider,model,totalTokens,totalCost,messages,errors"]
             for s in rows {
-                lines.append(OpenClawUsageExtraModel.csv([s.key, s.label, s.agentId ?? "", s.channel ?? "", s.provider ?? "", s.model ?? "", "\(s.tokens)",
-                                       s.cost.map { String(format: "%.4f", $0) } ?? "", "\(s.messageCount)", "\(s.errorCount)"]))
+                let values = [String(s.tokens), s.cost.map { String(format: "%.4f", $0) } ?? "", String(s.messageCount), String(s.errorCount)]
+                let fields = [s.key, s.label, s.agentId ?? "", s.channel ?? "", s.provider ?? "", s.model ?? ""]
+                lines.append(OpenClawUsageExtraModel.csv(fields + (s.computing ? ["", "", "", ""] : values)))
             }
             return Data(lines.joined(separator: "\n").utf8)
         }
@@ -856,8 +926,15 @@ final class OpenClawUsageExtraModel {
                      "totalTokens": d.totalTokens, "totalCost": d.cost, "messages": d.messages, "toolCalls": d.toolCalls, "errors": d.errors]
                 },
                 "sessions": rows.map { s -> [String: Any] in
-                    ["key": s.key, "label": s.label, "agentId": s.agentId ?? "", "channel": s.channel ?? "", "model": s.model ?? "",
-                     "totalTokens": s.tokens, "totalCost": s.cost ?? 0, "messages": s.messageCount, "errors": s.errorCount]
+                    var row: [String: Any] = ["key": s.key, "label": s.label, "agentId": s.agentId ?? "",
+                                              "channel": s.channel ?? "", "model": s.model ?? ""]
+                    if s.computing { row["computing"] = true } else {
+                        row["totalTokens"] = s.tokens
+                        row["totalCost"] = s.cost
+                        row["messages"] = s.messageCount
+                        row["errors"] = s.errorCount
+                    }
+                    return row
                 },
             ]
             return (try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])) ?? Data()
@@ -912,11 +989,13 @@ private struct OpenClawUsageColumn: View {
             if let note = model.cacheStatusNote {
                 OCNotice(note, tone: .warn, systemImage: "info.circle")
             }
-            OpenClawUsageDailyCard(model: model, showSessions: showSessions)
+            if !model.awaitingUsage { OpenClawUsageDailyCard(model: model, showSessions: showSessions) }
             people
-            OpenClawUsageOverview(model: model, wide: wide)
-            OpenClawUsageTopCards(model: model)
-            OpenClawUsageActivityCard(model: model)
+            if !model.awaitingUsage {
+                OpenClawUsageOverview(model: model, wide: wide)
+                OpenClawUsageTopCards(model: model)
+                OpenClawUsageActivityCard(model: model)
+            }
             OpenClawUsageSessionsList(model: model)
                 .id("usage.sessions")
         }
@@ -984,7 +1063,7 @@ private struct OpenClawUsageRangeCard: View {
             .accessibilityLabel(model.viewPinned ? "Unpin view" : "Pin view")
             .accessibilityHint("Keeps this range and these filters for the next time you open Usage.")
             .accessibilityIdentifier("openclaw.usage.pin")
-            if model.hasCurrentReport { exportMenu }
+            if model.hasCurrentReport && !model.awaitingUsage { exportMenu }
         } content: {
             OCCard(spacing: 12) {
                 OCSeg("Range", options: ranges, selection: Binding(get: { model.selectedRange }, set: { model.pickRange($0) }), fills: true)
@@ -1006,7 +1085,7 @@ private struct OpenClawUsageRangeCard: View {
                 .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                 .accessibilityIdentifier("openclaw.usage.filters")
                 if expanded {
-                    dates
+                    dates.environment(\.timeZone, model.reportZone)
                     OCChipFlow {
                         zoneMenu
                         if !model.availableCreators.isEmpty || model.selectedCreator != "all" { creatorMenu }
@@ -1018,7 +1097,7 @@ private struct OpenClawUsageRangeCard: View {
                 } else if !selectionSummary.isEmpty {
                     OCHint(selectionSummary)
                 }
-                if model.hasCurrentReport {
+                if model.hasCurrentReport && !model.awaitingUsage {
                     let columns = typeSize.isAccessibilitySize ? 1 : 3
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: dp(8), alignment: .top), count: columns),
                               spacing: dp(8)) {
@@ -1193,8 +1272,9 @@ private struct OpenClawUsageDailyCard: View {
     /// "Nov 9 – Dec 8, 2026": the days the bars cover.
     private var span: String? {
         guard let first = model.daily.first?.day, let last = model.daily.last?.day else { return nil }
-        if Calendar.current.isDate(first, inSameDayAs: last) { return first.formatted(.dateTime.month(.abbreviated).day().year()) }
-        return "\(first.formatted(.dateTime.month(.abbreviated).day())) – \(last.formatted(.dateTime.month(.abbreviated).day().year()))"
+        let style = Date.FormatStyle(timeZone: model.reportZone).month(.abbreviated).day()
+        if first == last { return first.formatted(style.year()) }
+        return "\(first.formatted(style)) – \(last.formatted(style.year()))"
     }
 
     var body: some View {
@@ -1209,7 +1289,12 @@ private struct OpenClawUsageDailyCard: View {
             if model.daily.isEmpty {
                 OCEmpty(model.loading ? "Loading usage…" : "No usage for these dates and filters.", systemImage: "chart.bar")
             } else {
+                // Dollars and token counts have different axes. Interpolating stacked bars
+                // into a currency scale can produce invalid frames in Swift Charts.
                 chart
+                    .id(model.showsCost ? "cost" : byType ? "stacked" : "tokens")
+                    .transition(.identity) // motion-ok: identity disables motion when replacing the chart.
+                    .transaction { $0.animation = nil }
                 if let day = model.filterDay {
                     OCChipFlow {
                         Button { model.filterDay = nil; picked = nil } label: {
@@ -1262,8 +1347,12 @@ private struct OpenClawUsageDailyCard: View {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
                 AxisGridLine().foregroundStyle(OCColor.divider)
                 AxisValueLabel {
-                    if let amount = value.as(Double.self) {
-                        Text(model.showsCost ? UsageFormat.cost(amount) : UsageFormat.compact(Int(amount)))
+                    if let amount = value.as(Double.self), amount.isFinite {
+                        if model.showsCost {
+                            Text(UsageFormat.cost(amount))
+                        } else if let tokens = Int(exactly: amount.rounded()) {
+                            Text(UsageFormat.compact(tokens))
+                        }
                     }
                 }
                 .font(Font.hq(.caption2))
@@ -1277,7 +1366,7 @@ private struct OpenClawUsageDailyCard: View {
                     .foregroundStyle(Color.hqLabel2)
             }
         }
-        .environment(\.timeZone, model.utc ? .gmt : .current)
+        .environment(\.timeZone, model.reportZone)
         .chartXSelection(value: $picked)
         .frame(height: dp(180))
         .onChange(of: picked) { _, date in
@@ -1309,7 +1398,7 @@ private struct OpenClawUsageDailyCard: View {
                     ForEach(parts) { part in
                         Rectangle()
                             .fill(part.type.color)
-                            .frame(width: geo.size.width * CGFloat(part.value) / CGFloat(total))
+                            .frame(width: max(0, geo.size.width) * CGFloat(max(0, part.value)) / CGFloat(total))
                     }
                 }
             }
@@ -1430,7 +1519,7 @@ private struct OpenClawUsageBar: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(OCColor.inset)
-                Capsule().fill(color).frame(width: max(dp(2), geo.size.width * CGFloat(min(1, max(0, fraction)))))
+                Capsule().fill(color).frame(width: fraction > 0 ? max(dp(2), geo.size.width * CGFloat(min(1, fraction))) : 0)
             }
         }
         .frame(height: dp(5))
@@ -1486,8 +1575,9 @@ private struct OpenClawUsageTopCard: View {
     @State private var showsAll = false
 
     var body: some View {
-        let shown = showsAll ? rows : Array(rows.prefix(5))
-        let top = max(1, rows.map(\.tokens).max() ?? 1)
+        let ranked = OpenClawUsageBreakdownRow.ranked(rows, showsCost: showsCost)
+        let shown = showsAll ? ranked : Array(ranked.prefix(5))
+        let top = ranked.first?.amount(showsCost: showsCost) ?? 0
         OCCard(spacing: 8) {
             Text(title).font(Font.hq(.subheadline, weight: .semibold)).foregroundStyle(Color.hqLabel)
             ForEach(shown) { row in
@@ -1497,7 +1587,8 @@ private struct OpenClawUsageTopCard: View {
                         Spacer(minLength: dp(8))
                         Text(value(row)).font(Font.hq(.caption).monospacedDigit()).foregroundStyle(Color.hqLabel2)
                     }
-                    OpenClawUsageBar(fraction: Double(row.tokens) / Double(top), color: counts && title.contains("Error") ? Color.hqRed : Color.hqTint)
+                    OpenClawUsageBar(fraction: top > 0 ? row.amount(showsCost: showsCost) / top : 0,
+                                     color: counts && title.contains("Error") ? Color.hqRed : Color.hqTint)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -1510,7 +1601,7 @@ private struct OpenClawUsageTopCard: View {
 
     private func value(_ row: OpenClawUsageBreakdownRow) -> String {
         if counts { return row.tokens.formatted(.number.grouping(.automatic)) }
-        if showsCost, let cost = row.cost { return UsageFormat.cost(cost) }
+        if showsCost { return UsageFormat.cost(row.cost) }
         return UsageFormat.compact(row.tokens)
     }
 }
@@ -1554,7 +1645,7 @@ private struct OpenClawUsageActivityCard: View {
                 Text("Activity by Time").font(Font.hq(.subheadline, weight: .semibold)).foregroundStyle(Color.hqLabel)
                 weekdays(activity.weekdays)
                 hourStrip(activity.hours, color: Color.hqTint, unit: "tokens")
-                OCHint("Estimated from session spans (first/last activity). Time zone: \(model.utc ? "UTC" : "Local").")
+                OCHint("Grouped by each session’s last activity in \(model.utc ? "UTC" : "local time").")
             }
         }
     }
@@ -1724,7 +1815,8 @@ private struct OpenClawUsageSessionRowView: View {
                 OCChip(session.errorCount == 1 ? "1 error" : "\(session.errorCount) errors", tone: .bad)
             }
             VStack(alignment: .trailing, spacing: dp(2)) {
-                Text(UsageFormat.compact(session.tokens)).font(Font.hq(.footnote).monospacedDigit()).foregroundStyle(Color.hqLabel)
+                Text(session.computing ? "Calculating…" : UsageFormat.compact(session.tokens))
+                    .font(Font.hq(.footnote).monospacedDigit()).foregroundStyle(Color.hqLabel)
                 if let cost = session.cost {
                     Text(UsageFormat.cost(cost)).font(Font.hq(.caption2).monospacedDigit()).foregroundStyle(Color.hqLabel2)
                 }
@@ -1779,9 +1871,13 @@ private struct OpenClawSessionUsageDrilldownSheet: View {
         NavigationStack {
             OCPage(session.label, subtitle: subtitle.isEmpty ? nil : subtitle) {
                 OCGrid(minimum: 110, spacing: 10) {
-                    OCStat("Total tokens", value: UsageFormat.compact(session.tokens), inCard: true)
+                    OCStat("Total tokens", value: session.computing ? "Calculating…" : UsageFormat.compact(session.tokens), inCard: true)
                     OCStat("Est. cost", value: UsageFormat.cost(session.cost), inCard: true)
-                    OCStat("Context", value: session.contextWeight.map { String(format: "%.1f%%", $0 * 100) } ?? "—", inCard: true)
+                    if let context = session.contextTokens {
+                        OCStat("Est. context", value: "\(UsageFormat.compact(context)) tokens", inCard: true)
+                    } else if let weight = session.contextWeight {
+                        OCStat("Context", value: String(format: "%.1f%%", weight * 100), inCard: true)
+                    }
                 }
                 if let err = errorMessage {
                     OCNotice(err, tone: .bad)
@@ -1821,7 +1917,7 @@ private struct OpenClawSessionUsageDrilldownSheet: View {
                         Image(systemName: "square.and.arrow.up")
                     }
                     .accessibilityLabel("Share usage")
-                    .disabled(loading)
+                    .disabled(loading || session.computing)
                 }
             }
             .task { await load() }

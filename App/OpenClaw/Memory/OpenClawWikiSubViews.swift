@@ -80,39 +80,6 @@ import SwiftUI
     }
 }
 
-/// The page's head with the web's intro line and its "Learn more" link.
-struct OCMemoryPageHead<Actions: View>: View {
-    var title: String
-    var intro: String
-    var link: String
-    @ViewBuilder var actions: Actions
-
-    /// Built as a plain String first: a key made from an interpolated literal formats the link after Markdown is
-    /// read, so "Learn more" would not be a link.
-    private var markdown: String { intro + " [Learn more](" + link + ")" }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: dp(4)) {
-            if DeviceWord.isMac {
-                OCPageHead(title: title, subtitle: nil) { actions }
-                introduction
-            } else {
-                HStack(alignment: .top, spacing: dp(8)) {
-                    introduction.frame(maxWidth: .infinity, alignment: .leading)
-                    actions
-                }
-            }
-        }
-    }
-
-    private var introduction: some View {
-        Text(LocalizedStringKey(markdown))
-            .font(Font.hq(.footnote))
-            .foregroundStyle(Color.hqLabel2)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
 /// A named section whose help line sits under the name, above the card (the web's Memory pages).
 struct OCMemorySection<Trailing: View, Content: View>: View {
     var title: String

@@ -78,51 +78,7 @@ enum OpenClawGatewayText {
     }
 }
 
-// MARK: - Page head
-
-/// A page's head with the web page's "Learn more" link at the end of its one line.
-struct OpenClawGatewayHead<Actions: View>: View {
-    var title: String
-    var subtitle: String?
-    var learnMore: URL?
-    @ViewBuilder var actions: Actions
-
-    private var line: AttributedString? {
-        guard let subtitle else { return nil }
-        var text = AttributedString(subtitle)
-        if let learnMore {
-            var link = AttributedString(" Learn more")
-            link.link = learnMore
-            text.append(link)
-        }
-        return text
-    }
-
-    var body: some View {
-        // The navigation bar and current tab already identify the page on iPhone and iPad.
-        if DeviceWord.isMac || subtitle != nil {
-            HStack(alignment: .top, spacing: dp(12)) {
-                VStack(alignment: .leading, spacing: dp(2)) {
-                    if DeviceWord.isMac {
-                        Text(title)
-                            .font(Font.hq(.title3, weight: .semibold))
-                            .foregroundStyle(Color.hqLabel)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                    if let line {
-                        Text(line)
-                            .font(Font.hq(.footnote))
-                            .foregroundStyle(Color.hqLabel2)
-                            .tint(OCColor.accentText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: 0)
-                HStack(spacing: dp(8)) { actions }
-            }
-        }
-    }
-}
+// MARK: - Sections
 
 /// A named section as OpenClaw's own pages draw it: the name with its one grey line ABOVE the card (the kit's
 /// `OCSection` puts its hint under the card), a trailing mark or control at the right, then the card.

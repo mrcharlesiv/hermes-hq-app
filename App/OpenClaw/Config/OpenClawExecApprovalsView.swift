@@ -17,7 +17,7 @@ import UIKit
 enum OpenClawExecApprovalsScreen {
     static func make(client: any GatewayClient, account: GatewayAccount) -> UIViewController {
         let model = OpenClawExecApprovalsModel(client: client, account: account)
-        let page = MorePageController(title: "Approvals", identifier: "openclaw.approvals.page", OpenClawExecApprovalsView(model: model))
+        let page = MorePageController(title: OpenClawPageTitle.approvals, identifier: "openclaw.approvals.page", OpenClawExecApprovalsView(model: model))
         page.retained = [model]
         page.keyRefresh = { [weak model] in Task { await model?.load() } }
         page.onAppear = { [weak model] in Task { await model?.load() } }
@@ -766,7 +766,7 @@ struct OpenClawExecApprovalsView: View {
     }
 }
 
-/// The page's head: the web page's title and line, with its "Learn more" link, and Refresh in a wide pane.
+/// Help and the refresh button in a wide pane.
 private struct ApprovalsHead: View {
     var wide: Bool
     var loading: Bool
@@ -774,29 +774,9 @@ private struct ApprovalsHead: View {
 
     private static let docs = URL(string: "https://docs.openclaw.ai/tools/exec-approvals")
 
-    private var line: AttributedString {
-        var text = AttributedString("Review terminal, plugin, and system agent requests, newest first. ")
-        text.foregroundColor = Color.hqLabel2
-        var link = AttributedString("Learn more")
-        link.link = Self.docs
-        link.foregroundColor = OCColor.accentText
-        return text + link
-    }
-
     var body: some View {
-        HStack(alignment: .top, spacing: dp(12)) {
-            VStack(alignment: .leading, spacing: dp(4)) {
-                if DeviceWord.isMac {
-                    Text("Approvals")
-                        .font(Font.hq(.title3, weight: .semibold))
-                        .foregroundStyle(Color.hqLabel)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                Text(line)
-                    .font(Font.hq(.footnote))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
+        OCPageHead(subtitle: "Review terminal, plugin, and system agent requests, newest first.",
+                   learnMore: Self.docs) {
             if wide {
                 Button(action: refresh) {
                     Image(systemName: "arrow.clockwise")

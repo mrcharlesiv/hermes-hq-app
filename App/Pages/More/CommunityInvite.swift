@@ -14,7 +14,8 @@ enum HQCommunity {
     static let blurple = UIColor(red: 0x58 / 255, green: 0x65 / 255, blue: 0xF2 / 255, alpha: 1)
     /// The More section the card stands in: first in `PagesTabs.sectionOrder`.
     static let sectionID = "community"
-    static let dismissedKey = "hqn.more.discordInvite.closed"
+    /// Offer the invite again to people who closed the original. Keep this key across future app updates.
+    static let dismissedKey = "hqn.more.discordInvite.closed.v2"
 
     static var cardClosed: Bool {
         get { UserDefaults.standard.bool(forKey: dismissedKey) }

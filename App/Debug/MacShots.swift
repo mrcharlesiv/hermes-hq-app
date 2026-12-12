@@ -119,6 +119,20 @@ enum MacShots {
             // opened by `-HQDebugOpenBot`, a memo or Talk shot), after the wait.
             let wait = UserDefaults.standard.double(forKey: "HQDebugMacShotsWait")
             guard let tabs, wait <= 0 else {
+                // Exercise the visible control in the demo, including the ordinary draft and Tools actions.
+                if UserDefaults.standard.bool(forKey: "HQDemoLists"),
+                   let id = UserDefaults.standard.string(forKey: "HQDebugMacShotsPress"),
+                   ["mac-sidebar.tools-menu", "chat.intro.starter.0"].contains(id) {
+                    @MainActor func button(in view: UIView) -> UIButton? {
+                        guard !view.isHidden, view.alpha > 0 else { return nil }
+                        if view.accessibilityIdentifier == id { return view as? UIButton }
+                        for child in view.subviews {
+                            if let match = button(in: child) { return match }
+                        }
+                        return nil
+                    }
+                    button(in: window)?.sendActions(for: .primaryActionTriggered)
+                }
                 try? await Task.sleep(for: .seconds(max(wait, 1)))
                 // [glass-audit] `-HQDebugTourScroll <pt>`: the top sheet's (else the window's) biggest list scrolled
                 // down first, so its rows sit under the page's bar.

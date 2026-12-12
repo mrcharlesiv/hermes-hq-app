@@ -28,6 +28,9 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
         /// [start-page] The Mac's start page: the intro sits just above the message box in the middle of the pane,
         /// says nothing where the bot has no description, and its face and name open the bots' menu (`botMenu`).
         var start = false
+        /// Drafts offered on an idle, empty chat.
+        var starters: [ChatStarter] = []
+        var hasDraft = false
 
         /// The role shows only when it differs from the name; the description only when it differs from the role
         /// (`W:src/ui-bots/bot-intro.tsx`).
@@ -41,6 +44,7 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
 
     var mode: Mode? { didSet { if mode != oldValue { apply() } } }
     var onRetry: (() -> Void)?
+    var onStarter: ((ChatStarter) -> Void)?
     // [talk] The intro's two capsules.
     var onTalk: (() -> Void)?
     var onInfo: (() -> Void)?
@@ -79,6 +83,7 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
     /// the intro's name sat 12 pt under the pill and read as part of it (owner 2026-11-22).
     var topClearance: CGFloat = 0 { didSet { if topClearance != oldValue { setNeedsLayout() } } }
     private let roleLabel = UILabel()
+    private var starterList: ChatStartersView?
     private let capsules = UIStackView()
     private let talkButton = UIButton(configuration: .tinted()).hqPad()
     private let infoButton = UIButton(configuration: .tinted()).hqPad()
@@ -97,6 +102,9 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
     private let card = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
     private let head = HeadView(side: 80)
     private let titleLabel = UILabel()
+    #if targetEnvironment(macCatalyst)
+    private let startGreeting = UILabel()
+    #endif
     private let bodyLabel = UILabel()
     private let retryButton = UIButton(configuration: .hqPush()).hqPad()
 
@@ -253,6 +261,18 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
         for view in [head, titleLabel, roleLabel, bodyLabel, capsules, nameButton, nameEditor, retryButton] as [UIView] {
             stack.addArrangedSubview(view)
         }
+        #if targetEnvironment(macCatalyst)
+        startGreeting.text = "Where should we start?"
+        startGreeting.textColor = ChatPalette.label
+        startGreeting.textAlignment = .center
+        startGreeting.numberOfLines = 0
+        startGreeting.adjustsFontForContentSizeCategory = true
+        startGreeting.accessibilityIdentifier = "chat.start.greeting"
+        startGreeting.accessibilityTraits.insert(.header)
+        startGreeting.isHidden = true
+        stack.insertArrangedSubview(startGreeting, at: 1)
+        stack.setCustomSpacing(dp(8), after: startGreeting)
+        #endif
         nameEditor.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor).isActive = true
         // [start-page] Over the face and the name: a click opens the bots' menu.
         botButton.showsMenuAsPrimaryAction = true
@@ -415,6 +435,13 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
 
     private func apply() {
         unsqueeze()
+        starterList?.removeFromSuperview()
+        starterList = nil
+        titleLabel.accessibilityCustomActions = nil
+        #if targetEnvironment(macCatalyst)
+        startGreeting.isHidden = true
+        #endif
+        stack.setCustomSpacing(dp(10), after: roleLabel)
         let loading = mode == .loading
         let portal = portalStart
         stack.alignment = portal ? .leading : .center
@@ -473,15 +500,44 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
                 applyPortalStart(name: name, switches: switches)
                 break
             }
+            #if targetEnvironment(macCatalyst)
+            // Keep the picker in place while the draft is edited and its suggestions are gone.
+            if intro.start && IntroSplash.isOn && (!intro.starters.isEmpty || intro.hasDraft) {
+                startGreeting.font = HQFont.preferred(.largeTitle).pagesWeight(.semibold)
+                startGreeting.isHidden = false
+                titleLabel.font = HQFont.preferred(.callout).pagesWeight(.medium)
+            }
+            #endif
             // [talk] Who the bot is, then the two ways to start (§5.6).
             let lines = Intro.lines(name: name, role: intro.role, about: intro.about)
             roleLabel.text = lines.role
             roleLabel.isHidden = lines.role == nil
             bodyLabel.text = lines.about ?? "No messages yet. Say hello."
-            bodyLabel.isHidden = intro.start && lines.about == nil
+            bodyLabel.isHidden = lines.about == nil && (intro.start || intro.hasDraft || !intro.starters.isEmpty)
             bodyLabel.font = HQFont.preferred(lines.about == nil ? .subheadline : .footnote)
             bodyLabel.numberOfLines = lines.about == nil ? 0 : 4
             stack.setCustomSpacing(lines.role == nil ? 10 : 4, after: titleLabel)
+            if !intro.starters.isEmpty, !intro.start {
+                titleLabel.text = "Where should we start?"
+                titleLabel.font = HQFont.preferred(.title2).pagesWeight(.semibold)
+                roleLabel.text = [name, lines.role].compactMap { $0 }.joined(separator: " · ")
+                roleLabel.isHidden = false
+                stack.setCustomSpacing(dp(4), after: titleLabel)
+                stack.setCustomSpacing(dp(lines.about == nil ? 20 : 10), after: roleLabel)
+                let list = ChatStartersView(intro.starters)
+                list.onPick = { [weak self] in self?.onStarter?($0) }
+                let index = stack.arrangedSubviews.firstIndex(of: capsules) ?? stack.arrangedSubviews.count
+                stack.insertArrangedSubview(list, at: index)
+                let width = list.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -dp(40))
+                #if targetEnvironment(macCatalyst)
+                // A regular empty chat keeps its composer at the foot and its actions with the intro.
+                // Keep these rows readable across a wide pane; the launch page has its own cards.
+                width.priority = .defaultHigh
+                list.widthAnchor.constraint(lessThanOrEqualToConstant: dp(490)).isActive = true
+                #endif
+                width.isActive = true
+                starterList = list
+            }
             talkButton.isHidden = !intro.talk
             talkButton.accessibilityLabel = "Talk with \(name)"
             infoButton.isHidden = !intro.info
@@ -555,7 +611,7 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
         bubble.layer.cornerRadius = ChatMetrics.bubbleRadius   // here, not once: it follows Theme › Bubble Corners
         skeleton.frame = bounds
         skeleton.setNeedsLayout()   // its light follows the bars just placed
-        // Short of room (the keys up on a new chat, the Talk tip over the composer), the intro leaves out the face, then
+        // Short of room (the keys up on a new chat, the Talk tip over the composer), leave out the starters, the face,
         // the words about the bot, then its role, so its buttons stay above what's docked under it and take taps.
         // [motion] This pass runs inside the keyboard's animation. Measure without animating, then change only the rows
         // whose state really changes: a row leaving fades as the stack folds it away (and one coming back fades in as it
@@ -573,7 +629,11 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
             was.forEach { $0.isHidden = false }
             fit = fitting()
             if case .empty = mode {
-                for view in [head, bodyLabel, roleLabel] as [UIView] where fit.height > availableHeight && !view.isHidden {
+                var optionalRows: [UIView?] = [starterList, head, bodyLabel, roleLabel]
+                #if targetEnvironment(macCatalyst)
+                optionalRows.append(startGreeting)
+                #endif
+                for case let view? in optionalRows where !view.isHidden && (fit.height > availableHeight || (view === starterList && isNamingChat)) {
                     view.isHidden = true
                     drop.append(view)
                     fit = fitting()
@@ -595,6 +655,20 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
             view.isHidden = true
         }
         squeezed = drop
+        // VoiceOver can still reach the same editable drafts when large type leaves no room for the rows.
+        if let starterList, starterList.isHidden, !isNamingChat, case .empty(_, _, _, let intro) = mode {
+            if titleLabel.accessibilityCustomActions == nil {
+                titleLabel.accessibilityCustomActions = intro.starters.map { starter in
+                    UIAccessibilityCustomAction(name: "Insert draft for \(starter.title)") { [weak self] _ in
+                        guard let self, let onStarter = self.onStarter else { return false }
+                        onStarter(starter)
+                        return true
+                    }
+                }
+            }
+        } else {
+            titleLabel.accessibilityCustomActions = nil
+        }
         var starts = false
         if case .empty(_, _, _, let intro) = mode { starts = intro.start }
         // [start-page] On the start page the intro rests on the message box under it, not in the middle of its room.
@@ -639,10 +713,10 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        // Only Retry, the intro's two capsules, Name Chat and its inline editor take touches; the rest lets the
-        // transcript (and keyboard dismissal) work underneath.
+        // Only controls take touches. Let the transcript and keyboard dismissal work underneath.
         let hit = super.hitTest(point, with: event)
         guard let hit else { return nil }
+        if let starterList, hit is UIButton, hit.isDescendant(of: starterList) { return hit }
         return [retryButton, talkButton, infoButton, nameButton, nameEditor, botButton].contains { hit.isDescendant(of: $0) } ? hit : nil
     }
 }

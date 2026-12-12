@@ -127,11 +127,7 @@ public static class MoreSearch
         var places = pages.Where(p => p.Id != Shell.SidebarLayout.PluginPagePlaceId).ToList();
         var ids = places.Select(p => p.Id).ToHashSet();
         var byPlace = settings.ToLookup(e => SettingsSearch.SidebarPlace(e.Target) is { } id && ids.Contains(id) ? id : null);
-        Add(Kind.GoTo, places.Select(p => p with
-        {
-            Keywords = [.. p.Words, .. PageKeywords.TryGetValue(p.Id, out var extra) ? extra : [],
-                .. byPlace[p.Id].SelectMany(e => e.Keywords.Append(e.Label).Append(e.Context))],
-        }));
+        Add(Kind.GoTo, places.Select(p => WithPlaceAliases(p, byPlace[p.Id])));
         Add(Kind.Bots, bots);
         Add(Kind.Sessions, sessions, allSessions ? int.MaxValue : Limit);
         var found = SettingsSearch.Results(query, byPlace[null], Limit);
@@ -139,6 +135,13 @@ public static class MoreSearch
         Add(Kind.Actions, actions);
         return groups;
     }
+
+    /// A tool has the same aliases in All Tools and Open Quickly, including Settings shortcuts to that place.
+    internal static Item WithPlaceAliases(Item page, IEnumerable<SettingsSearchEntry> shortcuts) => page with
+    {
+        Keywords = [.. page.Words, .. PageKeywords.GetValueOrDefault(page.Id) ?? [],
+            .. shortcuts.SelectMany(e => e.Keywords.Append(e.Label).Append(e.Context))],
+    };
 
     /// A Settings result as a row: its label, "Settings › <context>" ("Settings" for a page with none), its entry id.
     public static Item SettingsItem(SettingsSearchEntry e) =>

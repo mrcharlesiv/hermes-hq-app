@@ -1,5 +1,5 @@
-// More search, the phone's command palette (docs/spec/3x-morepages.md §18): More's bar magnifier unfolds a search
-// field (`PageBarCapsule`); while something is typed the grouped rows give way to results in Go To, Bots, Sessions,
+// More search opens above the iPhone tab bar or in the navigation bar on larger screens.
+// Both use the same results in Go To, Bots, Sessions,
 // Settings and Actions (`MoreSearch`); emptying the field or Cancel brings More back. A result opens on More's own
 // stack and the query stays, so Back returns to the same results. Return opens the first result.
 
@@ -10,6 +10,11 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
     private weak var host: UIViewController?
     private let sections: () -> [MoreSection]
     private(set) var capsule: PageBarCapsule?
+    private var dock: MoreSearchDock?
+    private weak var menu: UICollectionView?
+    var dockHeight: CGFloat { dock.map { $0.bounds.height + 16 + $0.pillClearance } ?? 0 }
+    func updateTalkPill() { dock?.updateTalkPill() }
+    var dockOpen: Bool { dock?.bar.isHidden == false }
     private var list: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<String, String>!
     private var groups: [MoreSearch.Group] = []
@@ -20,10 +25,19 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
     private var queryTerms: [String] = []
     private static let showAll = "sessions/__show-all"
 
-    init(host: UIViewController, sections: @escaping () -> [MoreSection]) {
+    init(host: UIViewController, menu: UICollectionView, sections: @escaping () -> [MoreSection]) {
         self.host = host
         self.sections = sections
         super.init()
+        if MoreLauncher.phone {
+            self.menu = menu
+            let dock = MoreSearchDock()
+            self.dock = dock
+            dock.bar.delegate = self
+            dock.install(in: host.view, over: menu) { [weak self] in self?.cancelDock() }
+            build(in: host.view)
+            return
+        }
         let capsule = PageBarCapsule.search(on: host, page: "more", placeholder: MoreSearch.fieldPlaceholder, updater: self)
         capsule.searchItem?.accessibilityLabel = MoreSearch.placeholder
         capsule.searchController?.searchBar.searchTextField.accessibilityLabel = MoreSearch.placeholder
@@ -37,6 +51,16 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
 
     /// The page shows again: a typed query unfolds the field with its results.
     func restore() { capsule?.restoreIfTyped() }
+
+    func openSearch() {
+        if let dock { dock.open() } else { capsule?.openSearch() }
+    }
+
+    func refreshIfNeeded() {
+        dock?.fade.isHidden = PageBackdrop.showsPicture(on: host)
+        guard dock != nil, !query.isEmpty else { return }
+        refresh()
+    }
 
     static func emphasized(_ words: String, terms: [String], font: UIFont, weight: UIFont.Weight) -> NSAttributedString {
         let result = NSMutableAttributedString(string: words, attributes: [.font: font])
@@ -75,7 +99,7 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
         view.addSubview(list)
         NSLayoutConstraint.activate([
             list.topAnchor.constraint(equalTo: view.topAnchor), list.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            list.trailingAnchor.constraint(equalTo: view.trailingAnchor), list.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
+            list.trailingAnchor.constraint(equalTo: view.trailingAnchor), list.bottomAnchor.constraint(equalTo: dock?.topAnchor ?? view.bottomAnchor)])
         let cell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, id in
             guard let self else { return }
             if id == Self.showAll {
@@ -200,8 +224,21 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
 
     func updateSearchResults(for searchController: UISearchController) {
         capsule?.updateSearchState()
-        let text = searchController.searchBar.text ?? ""
         returnKey(searchController.searchBar)
+        updateQuery(searchController.searchBar.text ?? "")
+    }
+
+    func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) { updateQuery(searchText) }
+    func searchBarSearchButtonClicked(_ searchBar: UISearchBar) { openFirst() }
+    func cancelDock() {
+        updateQuery("")
+        dock?.close()
+    }
+    func searchBarTextDidEndEditing(_ searchBar: UISearchBar) {
+        if query.isEmpty { dock?.close() }
+    }
+
+    private func updateQuery(_ text: String) {
         if text != query { allSessions = false }
         query = text
         refresh()
@@ -226,6 +263,7 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
             groups = []
             index = MoreSearch.Index()
             list.isHidden = true
+            menu?.isHidden = false
             list.backgroundView = nil
             return
         }
@@ -240,6 +278,7 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
         snapshot.reconfigureItems(snapshot.itemIdentifiers)
         dataSource.apply(snapshot, animatingDifferences: false)
         list.isHidden = false
+        menu?.isHidden = true
         if groups.isEmpty {
             let miss = UIContentUnavailableView(configuration: PageStates.searchMiss(trimmed))
             miss.accessibilityIdentifier = "more.results.miss"
@@ -428,6 +467,7 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
         guard let host, let navigation = host.navigationController, let context = MorePages.context,
               navigation.topViewController === host, navigation.transitionCoordinator == nil else { return }
         capsule?.searchController?.searchBar.resignFirstResponder()
+        dock?.bar.searchTextField.resignFirstResponder()
         switch kind {
         case .goTo:
             if item.id.hasPrefix("tab-"), let index = Int(item.id.dropFirst(4)) {
@@ -514,5 +554,131 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
         default:
             break
         }
+    }
+}
+
+/// Search is always in thumb's reach on the phone. Keep the field and its results in More's view
+/// hierarchy so a push and Back restore the exact query without presenting a second controller.
+private final class MoreSearchDock: UIView {
+    // The list scrolls beneath both pieces of glass. Fade the row labels before they reach
+    // the search placeholder and tab names, leaving the user's picture alone on Soft Cards.
+    final class Fade: UIView {
+        private let ramp = CAGradientLayer()
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            backgroundColor = HQPalette.paneGroupedPage
+            ramp.colors = [UIColor.clear.cgColor, UIColor.black.cgColor]
+            layer.mask = ramp
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            ramp.frame = bounds
+            ramp.endPoint = CGPoint(x: 0.5, y: min(1, 46 / max(1, bounds.height)))
+        }
+    }
+
+    let fade = Fade()
+    let bar = UISearchBar()
+    private let button = UIButton(type: .system)
+    private let cancel = SheetCloseButton(.close, action: nil)
+    private var restingBottom: NSLayoutConstraint!
+    var pillClearance: CGFloat { TalkAwayPill.isShowing ? TalkAwayPill.clearance : 0 }
+
+    func updateTalkPill() { restingBottom.constant = -8 - pillClearance }
+
+    func install(in view: UIView, over menu: UICollectionView, onCancel: @escaping () -> Void) {
+        view.addSubview(fade)
+        fade.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(self)
+        let edge = UIScrollEdgeElementContainerInteraction()
+        edge.scrollView = menu
+        edge.edge = .bottom
+        addInteraction(edge)
+        translatesAutoresizingMaskIntoConstraints = false
+        let safe = view.safeAreaLayoutGuide
+        restingBottom = bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -8 - pillClearance)
+        restingBottom.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            fade.topAnchor.constraint(equalTo: topAnchor, constant: -36),
+            fade.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            fade.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            fade.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 18),
+            trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -18),
+            bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor, constant: -8),
+            restingBottom,
+            heightAnchor.constraint(greaterThanOrEqualToConstant: 48)
+        ])
+        bar.searchBarStyle = .minimal
+        bar.placeholder = MoreSearch.fieldPlaceholder
+        bar.autocapitalizationType = .none
+        bar.autocorrectionType = .no
+        bar.returnKeyType = .go
+        bar.searchTextField.accessibilityIdentifier = "more.search.field"
+        bar.searchTextField.accessibilityLabel = MoreSearch.placeholder
+        bar.isHidden = true
+        // The system Cancel button disables itself when the keyboard goes away on a drag.
+        cancel.accessibilityIdentifier = "more.search.cancel"
+        cancel.isHidden = true
+        cancel.addAction(UIAction { _ in onCancel() }, for: .primaryActionTriggered)
+        button.accessibilityIdentifier = "more.search"
+        button.accessibilityLabel = MoreSearch.placeholder
+        button.contentHorizontalAlignment = .leading
+        button.addAction(UIAction { [weak self] _ in self?.open() }, for: .primaryActionTriggered)
+        for item in [button, bar, cancel] {
+            addSubview(item)
+            item.translatesAutoresizingMaskIntoConstraints = false
+        }
+        NSLayoutConstraint.activate([
+            button.leadingAnchor.constraint(equalTo: leadingAnchor),
+            button.trailingAnchor.constraint(equalTo: trailingAnchor),
+            button.topAnchor.constraint(equalTo: topAnchor),
+            button.bottomAnchor.constraint(equalTo: bottomAnchor),
+            bar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: -8),
+            bar.trailingAnchor.constraint(equalTo: cancel.leadingAnchor),
+            bar.centerYAnchor.constraint(equalTo: centerYAnchor),
+            cancel.trailingAnchor.constraint(equalTo: trailingAnchor),
+            cancel.centerYAnchor.constraint(equalTo: centerYAnchor),
+            cancel.widthAnchor.constraint(equalToConstant: SheetCloseDisc.side),
+            cancel.heightAnchor.constraint(equalToConstant: SheetCloseDisc.side)
+        ])
+        style()
+        registerForTraitChanges([ThemeGenerationTrait.self, UITraitPreferredContentSizeCategory.self]) { (dock: MoreSearchDock, _) in
+            dock.style()
+        }
+    }
+
+    private func style() {
+        var config = UIButton.Configuration.hqGlass()
+        config.image = UIImage(systemName: "magnifyingglass")
+        config.imagePadding = 10
+        config.title = "Search HQ"
+        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var result = attributes
+            result.font = HQFont.preferred(.body)
+            return result
+        }
+        config.contentInsets = .init(top: 8, leading: 16, bottom: 8, trailing: 16)
+        config.baseForegroundColor = HQPalette.label2
+        button.configuration = config
+    }
+
+    func open() {
+        button.isHidden = true
+        bar.isHidden = false
+        cancel.isHidden = false
+        PageBarCapsule.focus(bar, tries: 10)
+    }
+
+    func close() {
+        bar.text = ""
+        bar.isHidden = true
+        cancel.isHidden = true
+        button.isHidden = false
+        bar.searchTextField.resignFirstResponder()
     }
 }

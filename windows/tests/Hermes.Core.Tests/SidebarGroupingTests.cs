@@ -1,3 +1,5 @@
+using Hermes.Core.BotPages;
+using Hermes.Core.Bots;
 using System.Text.RegularExpressions;
 using Hermes.Core.QuickActions;
 using Hermes.Core.Shell;
@@ -118,5 +120,28 @@ public class SidebarGroupingTests
         Assert.Equal(["tools:channels", "tools:setup"], groups.Select(g => g.Key));
         Assert.Equal(["messaging", "phone-calls", "import-sessions"], groups[0].PlaceIds);
         Assert.Equal(["capabilities", "connect-apps", "webhooks"], groups[1].PlaceIds);
+    }
+
+    [Fact]
+    public void MoveFromAllToolsPersistsAsOnePlaceAndUnpinRestoresTheTool()
+    {
+        var disk = new MemoryDeviceStore();
+        PlaceInfo[] all = [new("sessions", "Sessions", false), new("settings", "Settings", true),
+            new("files", "Files", true), new("tasks", "Tasks", true), new("plugin-page", "Host", true)];
+        ToolLauncher Panel(SidebarLayout layout) =>
+            new(layout.Tools(all).Select(id => new MoreSearch.Item(id, all.Single(p => p.Id == id).Title)));
+        var layout = new SidebarLayout();
+        var panel = Panel(layout);
+        Assert.Equal(["tasks", "files"], panel.Groups.SelectMany(g => g.PlaceIds));
+        panel.Filter("documents");
+        Assert.Equal("files", panel.OpenId);
+        layout.Add(panel.OpenId!, all);
+        layout.Add("files", all);
+        layout.Save(disk);
+        var loaded = SidebarLayout.Load(disk);
+        Assert.Equal(["sessions", "files"], loaded.Shown(all));
+        Assert.Equal(["tasks"], Panel(loaded).Groups.SelectMany(g => g.PlaceIds));
+        loaded.Remove("files", all);
+        Assert.Equal(["tasks", "files"], Panel(loaded).Groups.SelectMany(g => g.PlaceIds));
     }
 }

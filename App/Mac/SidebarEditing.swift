@@ -65,7 +65,7 @@ import UIKit
     }
 
     /// The More row id `choice` would have among the Tools.
-    private static func toolID(_ choice: TabChoice) -> String? {
+    static func toolID(_ choice: TabChoice) -> String? {
         switch choice {
         case .page(let page): return page
         case .main(.jobs): return "jobs"

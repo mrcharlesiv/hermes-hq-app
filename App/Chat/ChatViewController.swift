@@ -27,7 +27,11 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// [new-chat-project] The project this chat belongs to (nil outside a project). Shown in the header subtitle in
     /// place of the bot's name (which already appears in the composer's "Message <bot>").
     var sessionProject: ChatProjectBadge? {
-        didSet { if isViewLoaded, sessionProject != oldValue { updateSessionTitle() } }
+        didSet {
+            guard isViewLoaded, sessionProject != oldValue else { return }
+            updateSessionTitle()
+            refreshChatStarters()
+        }
     }
     /// Called when this chat's working directory becomes known or changes, so the host can refresh project & PR chrome.
     var onWorkingDirectoryChanged: (() -> Void)?
@@ -43,6 +47,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private var composerRest: NSLayoutConstraint?
     /// [start-page] The message box is in the middle of the pane (the chat is still empty).
     private(set) var startLifted = false
+    #if targetEnvironment(macCatalyst)
+    private var startCards: MacChatStarters?
+    #endif
     /// [start-page] True until the start page has its first row: the pane still counts as a place to begin, not a chat.
     var isUntouchedStartPage: Bool { startPage && rows.isEmpty && session.messages.isEmpty }
 
@@ -1217,6 +1224,16 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         }
         placeholder.isHidden = true
         placeholder.onRetry = { [weak self] in self?.retryOpen() }
+        if supportsChatStarters {
+            composer.onStarterAvailabilityChange = { [weak self] in self?.refreshChatStarters() }
+            placeholder.onStarter = { [weak self] starter in
+                // Recheck at tap time. A draft or a turn can arrive while the button is down.
+                guard let self, self.offersChatStarters, !self.placeholder.isHidden, !self.placeholder.isNamingChat,
+                      case .empty(_, _, _, let intro) = self.placeholder.mode, intro.starters.contains(starter) else { return }
+                Haptics.play(.selection)
+                self.composer.insertPrompt(starter.draft)
+            }
+        }
         if startPage { placeholder.botMenu = startBotMenu }   // [start-page]
         // [talk] the intro's capsules (§5.6); Talk with the composer's light tap
         placeholder.onTalk = { [weak self] in Haptics.play(.light); self?.beginTalk() }
@@ -1679,10 +1696,33 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         updatePlaceholder(animated: true)
     }
 
+    private var supportsChatStarters: Bool {
+        DeviceWord.isMac || (UIDevice.current.userInterfaceIdiom == .phone && !startPage)
+    }
+
+    private func refreshChatStarters() {
+        if supportsChatStarters, case .empty = placeholder.mode { updatePlaceholder(animated: false) }
+    }
+
+    private var offersChatStarters: Bool {
+        guard supportsChatStarters, IntroSplash.isOn,
+              !ArrivalFirstWords.leads(self), lead == nil, roomChrome == nil, titleOverride == nil,
+              case .ready = session.connection, !session.isRunning, session.messages.isEmpty, !session.hasOlder,
+              promptDock == nil, (session as? ChatPrompting)?.prompts.isEmpty != false else { return false }
+        if let queue = session as? ChatQueueing, !queue.queuedMessages.isEmpty || !queue.serverQueuedMessages.isEmpty { return false }
+        return !composer.isHidden && composer.canInsertStarter
+    }
+
     /// The empty chat's intro: Talk and Bot Info (§5.6), and Name Chat while the chat is still unnamed.
     private func emptyIntro() -> ChatPlaceholderView.Intro {
         var intro = voice.talkIntro()
         intro.name = menus?.canName ?? false
+        if supportsChatStarters {
+            intro.hasDraft = !composer.text.isEmpty || composer.attachmentCount > 0
+        }
+        if offersChatStarters {
+            intro.starters = ChatStarter.suggestions(bot: botName, role: intro.role, about: intro.about, inProject: showsProjectSubtitle)
+        }
         // [start-page] Only who it is: the box under it is the way to start, and Talk is the box's own button.
         if startPage, DeviceWord.isMac {
             intro.start = true
@@ -1730,6 +1770,19 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             setStartLift(lifted, animated: animated)
         }
         guard mode != placeholder.mode else { return }
+        #if targetEnvironment(macCatalyst)
+        if startPage {
+            startCards?.removeFromSuperview()
+            startCards = nil
+            if case .empty(_, _, _, let intro) = mode, !intro.starters.isEmpty {
+                let cards = MacChatStarters(intro.starters)
+                cards.onPick = placeholder.onStarter
+                view.insertSubview(cards, aboveSubview: composer)
+                startCards = cards
+                view.setNeedsLayout()
+            }
+        }
+        #endif
         let wasSkeleton = placeholder.mode == .loading && !placeholder.isHidden
         let fade = animated && view.window != nil && !HQMotion.reduced && UIView.areAnimationsEnabled
         if let mode {
@@ -2276,6 +2329,12 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             composer.followPosition()
             followDockSide()
         }
+        #if targetEnvironment(macCatalyst)
+        if let startCards {
+            let box = composer.frame.insetBy(dx: composer.currentSideInset - composer.boxOutset, dy: 0)
+            startCards.place(below: box, in: view.safeAreaLayoutGuide.layoutFrame)
+        }
+        #endif
         if abs(column.width - layoutWidth) > 0.5 && tableView.bounds.width > 0, let shown = presentedViewController,
            shown.isBeingPresented || shown.isBeingDismissed {
             // Owner 2026-11-01: a photo's zoom in and out lays the chat out at another width for a moment (402 → 440 →
@@ -6948,6 +7007,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             // (a double tap on End) starts nothing.
             composer.quietActions()
         }
+        refreshChatStarters()
         // The card leaving slides down past the screen's bottom edge (opaque all the way), uncovering the composer.
         let drop = old.map { max(120, view.bounds.height - $0.frame.minY + dp(16)) } ?? 0
         let changes = {

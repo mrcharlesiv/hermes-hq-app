@@ -54,7 +54,7 @@ import Testing
         let defaults = defaults()
         defaults.set(["sessions", "more", "nonsense", "page.nope", "sessions", 7, "page.files"], forKey: TabOrder.key)
         #expect(TabOrder.tabs(in: defaults) == [.main(.sessions), files])
-        #expect(TabOrder.normalized([.main(.bots), .main(.jobs), files, settings, .main(.workspace)])
+        #expect(TabOrder.normalized([.main(.bots), .main(.jobs), files, settings, .main(.workspace)], limit: TabOrder.barLimit)
                 == [.main(.bots), .main(.jobs), files, settings])
         // A launch argument (`-hqn.tabOrder "(sessions, jobs)"`) arrives as an array of strings.
         defaults.set(["sessions", "jobs"] as NSArray, forKey: TabOrder.key)
@@ -65,7 +65,7 @@ import Testing
         // Neither left: Bots comes back first. Over the limit: the last page goes, never a list.
         #expect(TabOrder.normalized([.main(.jobs), files]) == [.main(.bots), .main(.jobs), files])
         #expect(TabOrder.normalized([]) == [.main(.bots)])
-        #expect(TabOrder.normalized([.main(.jobs), files, settings, .main(.workspace), .main(.sessions)])
+        #expect(TabOrder.normalized([.main(.jobs), files, settings, .main(.workspace), .main(.sessions)], limit: TabOrder.barLimit)
                 == [.main(.jobs), files, settings, .main(.sessions)])
         let tabs: [TabChoice] = [.main(.sessions), .main(.jobs)]
         #expect(!TabOrder.canHide(.main(.sessions), from: tabs))

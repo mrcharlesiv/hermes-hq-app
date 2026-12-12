@@ -31,7 +31,7 @@ public static class Automation
     public static Task RunAsync(MainWindow window) => Task.CompletedTask;
     internal static bool FixtureAddress(string? url) => false;
     internal static Task SaveColdFixtureChatAsync(ChatPage chat) => Task.CompletedTask;
-    public static Brush ShotBackground() => (Brush)Application.Current.Resources["SolidBackgroundFillColorBaseBrush"];
+    public static Brush ShotBackground() => ThemeBrushes.Get("SolidBackgroundFillColorBaseBrush");
     public static void PaintShotGround(bool dark) { }
 #else
     public static bool Enabled => Environment.GetEnvironmentVariable("HQW_AUTOMATION") is { Length: > 0 };

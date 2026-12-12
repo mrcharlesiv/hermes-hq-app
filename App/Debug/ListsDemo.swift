@@ -109,6 +109,10 @@ enum ListsDemo {
             #endif
             return chat
         }
+        #if targetEnvironment(macCatalyst)
+        // Register the same tools before PagesTabs builds the sidebar as in a signed-in window.
+        if UserDefaults.standard.bool(forKey: "HQDemoPages") { MorePages.install() }
+        #endif
         let root = MainTabController(services: services, makeChat: makeChat)
         DesignCatalogDebugHook.presentIfAsked(over: root)
         // Screenshot controls (the simulator can't be tapped from scripts): -HQDemoTab 1, -HQDemoShowHidden YES,

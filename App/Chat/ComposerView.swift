@@ -76,6 +76,23 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
     var macAvailableHeight: (() -> CGFloat)?
     /// [attachments] The field's text changed (typed or set): the chat's draft keeps it (docs/spec/1x-attachments.md §6.6).
     var onTextChange: ((String) -> Void)?
+    /// Unlike Send, a starter needs a completely untouched draft, including whitespace and attachments.
+    var canInsertStarter: Bool {
+        isEnabled && !isRunning && viewOnlyReason == nil && textView.textStorage.length == 0
+            && textView.markedTextRange == nil && attachmentCount == 0 && !attachmentsPreparing
+            && !editingQueued && editBanner == nil && !dictating && !memoActive && memoChip == nil && recorderContent == nil
+    }
+    var onStarterAvailabilityChange: (() -> Void)? {
+        didSet { starterAvailable = canInsertStarter }
+    }
+    private var starterAvailable = false
+    private func updateStarterAvailability() {
+        guard let onStarterAvailabilityChange else { return }
+        let available = canInsertStarter
+        guard starterAvailable != available else { return }
+        starterAvailable = available
+        onStarterAvailabilityChange()
+    }
     /// [composer-drawers] The text or the caret moved: the slash / @ drawer follows (docs/spec/3x-composer.md §9, §10).
     var onDrawerInput: (() -> Void)?
 
@@ -229,6 +246,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
             oldValue?.removeFromSuperview()
             if let editBanner { addSubview(editBanner) }
             reservedBannerHeight = editBannerHeight
+            updateStarterAvailability()
             invalidateIntrinsicContentSize(); onHeightChange?(); setNeedsLayout()
         }
     }
@@ -332,7 +350,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         }
     }
     /// A take runs in this chat: the mic gives way to the recorder.
-    var memoActive = false { didSet { if memoActive != oldValue { updateMic(); setNeedsLayout() } } }
+    var memoActive = false { didSet { if memoActive != oldValue { updateMic(); updateStarterAvailability(); setNeedsLayout() } } }
     var memoPrimary: MemoPrimary = .normal { didSet { if memoPrimary != oldValue { updatePrimary(animated: true) } } }
     /// Send while the recorder shows Send, or with a draft chip (the field's words go with the memo).
     var onMemoSend: (() -> Void)?
@@ -405,6 +423,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
     var recorderContent: UIView? {
         didSet {
             guard recorderContent !== oldValue else { return }
+            updateStarterAvailability()
             if recorderContent != nil, isMacExpanded { setMacExpanded(false, animated: false) }
             defer { if heard != nil { heardChanged() } }   // [live words] the words row comes and goes with the recorder
             oldValue?.removeFromSuperview()
@@ -2292,6 +2311,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
     }
 
     private func updatePrimary(animated: Bool) {
+        updateStarterAvailability()
         let textPresent = hasText
         let next: Primary
         // VOICE: the recorder hides the primary while held and shows Send when locked or in review; a draft chip sends.

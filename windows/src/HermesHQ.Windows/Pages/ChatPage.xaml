@@ -16,6 +16,7 @@
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition x:Name="StartSpace" Height="0" />
             </Grid.RowDefinitions>
 
             <!-- Top chrome (Row 0 keeps Messages at Grid.Row="1"): Header + secondary SessionStrip under it. -->
@@ -114,7 +115,7 @@
             <StackPanel x:Name="Shelf" Grid.Row="2" Spacing="6" Padding="12,0,12,6" MaxWidth="900" />
 
             <!-- Verification code banner (directly above composer) + the message box, or a dock in its place -->
-            <Grid Grid.Row="3" Padding="12,0,12,14" MaxWidth="900">
+            <Grid x:Name="ComposerHost" Grid.Row="3" Padding="12,0,12,14" MaxWidth="900">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -168,6 +169,8 @@
                 </Border>
                 <ContentControl IsTabStop="False" x:Name="Dock" Grid.Row="1" HorizontalContentAlignment="Stretch" Visibility="Collapsed" />
             </Grid>
+            <!-- A matching star row below the existing composer only on a ready, empty chat. -->
+            <Grid x:Name="StartFooter" Grid.Row="4" Margin="12,0,12,0" Visibility="Collapsed" />
         </Grid>
 
         <!-- The inspector (Info, Steps, Files, Helpers, Chats) -->

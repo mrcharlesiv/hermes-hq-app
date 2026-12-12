@@ -231,6 +231,17 @@ public sealed partial class TilesPage : InsightsPage, IKeyRefreshing
     /// [page-cards] The account's pins, shared with a chat's page cards (their Pin as Tile / Unpin and pin badge).
     internal static TilePinStore PinsFor(HermesClient client) => Ensure(client).Pins;
 
+    // Count existing visible pins across pages, without initializing sync or reading the gateway.
+    internal static int? LoadedPinnedCount(HermesClient client)
+    {
+        if (!Accounts.TryGetValue(client.AccountId, out var account)) return null;
+        var scope = BotScope(client);
+        return account.Hidden.Visible(account.Pins.Pins).Count(pin => scope == "all" || pin.Profile == scope);
+    }
+
+    private static string BotScope(HermesClient client) =>
+        Prefs.Get("scope." + client.AccountId) is { } s && client.Bots?.Any(b => b.Name == s) == true ? s : "all";
+
     // ------------------------------------------------------------------ lifecycle
 
     protected override void Shown()
@@ -259,7 +270,7 @@ public sealed partial class TilesPage : InsightsPage, IKeyRefreshing
         _pins.Changed += OnPinsChanged;
         _hidden.Changed += OnPinsChanged;
         _bots = _client.Bots ?? [];
-        _scope = Prefs.Get("scope." + account) is { } s && (s == "all" || _bots.Any(b => b.Name == s)) ? s : "all";
+        _scope = BotScope(_client);
         BuildFilter();
         SetBody(_overlay);
         foreach (var remembered in TileChats.ChatIds(account, PendingPrefs)) TileChats.RememberSession(remembered);

@@ -24,7 +24,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>13</LangVersion>
     <Product>Hermes HQ</Product>
-    <Version>0.1.8</Version>
+    <Version>0.1.9</Version>
+    <!-- The public Windows Release workflow publishes both architectures with dotnet publish. -->
+    <HermesShipRelease Condition="'$(HermesShipRelease)' == '' and '$(GITHUB_WORKFLOW)' == 'Windows Release' and '$(Configuration)' == 'Release'">true</HermesShipRelease>
   </PropertyGroup>
   <!-- Shipping releases (-p:HermesShipRelease=true) exclude the CI automation/walk harness so production binaries do not
        ship ProofWalks, ReplyQuietReadback, KanbanWalks, or env-var automation hooks. CI proof workflows keep the default. -->

@@ -567,7 +567,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// [m9/ipad] The readable column (ReadableColumn): the pane's width up to 760 pt, centred.
     let columnGuide = UILayoutGuide()
     /// [m9/ipad] A question or approval is waiting in the dock (Escape never answers or dismisses it).
-    var questionWaiting: Bool { promptDock != nil }
+    var questionWaiting: Bool { promptDock != nil || minimizedQuestion != nil }
     private var promptQueueGap: NSLayoutConstraint?
     /// [questions] While a dock shows, the stack above it (queue card, memo notice, activity shelf) stops under the status
     /// line and the dock gives up the height (owner 2026-11-01: a long question pushed "Using its browser" up under
@@ -1278,12 +1278,13 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
         queueCard.isHidden = true
         queueCard.canSendNow = { [weak self] item in
-            guard let q = self?.session as? ChatQueueing else { return true }
-            return !q.isReplyRunning || q.canSteer(item.id)      // busy rich sends use the menu's Thread / Stop and Send
+            guard let q = self?.session as? ChatQueueing else { return false }
+            return !q.isReplyRunning || q.canSteer(item.id)
         }
+        queueCard.canDelete = { [weak self] item in (self?.session as? ChatQueueing)?.canDiscardQueued(item.id) == true }
         // A send from the card closes the model panel as the composer's Send does (the card sits above the panel).
         queueCard.onSendNow = { [weak self] id in
-            guard let q = self?.session as? ChatQueueing else { return }
+            guard let q = self?.session as? ChatQueueing, !q.serverQueueHeld else { return }
             if q.isReplyRunning {
                 // Busy: only a steerable row, once (a second tap while the first is out must not become Stop and Send).
                 guard q.canSteer(id) else { return }
@@ -2157,7 +2158,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // rows off across the whole chat either: each has the page's colour under its glass in its own shape now
         // (`ChatNoticeCard.backing`, `MemoNoticeCard.backing`), and the OpenClaw approval card has its own paper. The
         // first run's guest card (pings, starters) has no surface of its own, so it alone keeps the clearance.
-        if guestCard != nil { lift(composerNotices) }
+        if guestCard != nil || minimizedQuestion != nil { lift(composerNotices) }
         // [Mac AAA 2026-11-17] And the "/" and @ list: the words showed in its 8 pt gap above the box, and through its veil
         // the owner's green message tinted the list green.
         if let panel = drawer?.panel { lift(panel) }
@@ -3133,22 +3134,19 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         present(share, animated: true)
     }
 
-    /// The table's visual-bottom inset follows the composer (moving in the keyboard's own animation); the top one
-    /// reserves the bar and the status line.
-    /// Shows or hides the queue card for the session's queued sends (it moves the jump button and the transcript's
-    /// bottom with it, in one animation).
-    /// [m9/composer] A hardware Return in the empty field (docs/spec/3x-composer.md §1.2): idle with messages waiting,
-    /// the next one goes out; while a reply runs, Send Now on the head row. A paused queue needs Resume.
+    /// Empty Return follows the first visible row's Send Now action. Only an explicit Stop and Send can interrupt.
     private func hardwareReturnInEmptyField() {
-        // [composer] Editing a queued message: an empty Return keeps editing (it never sends the queue).
-        guard let queue = session as? ChatQueueing, queue.queueEditingId == nil, let head = queue.queuedMessages.first else { return }
-        let rule = EmptyReturn.decide(running: session.isRunning, waiting: queue.queuedMessages.count, paused: queue.isQueueParked,
-                                      canAct: !questionWaiting)
+        guard let queue = session as? ChatQueueing, queue.queueEditingId == nil else { return }
+        let server = queue.serverQueuedMessages
+        guard let head = server.first ?? queue.queuedMessages.first, !queue.isQueuedSending(head.id) else { return }
+        let rule = EmptyReturn.decide(running: queue.isReplyRunning, waiting: server.count + queue.queuedMessages.count,
+                                      paused: queue.isQueueParked || queue.serverQueueHeld, canAct: !questionWaiting)
         AppLog.note("keys", "return in the empty field: \(rule)")
         switch rule {
         case .nothing: return
-        case .sendNext: (session as? ChatQueueResuming)?.sendNextQueued()
-        case .sendNowHead: queue.sendQueuedNow(head.id)
+        case .sendNext:
+            if server.isEmpty { (session as? ChatQueueResuming)?.sendNextQueued() }
+        case .sendNowHead: queueCard.onSendNow?(head.id)
         }
     }
 
@@ -3313,11 +3311,12 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     private func updateQueueCard() {
         guard let queue = session as? ChatQueueing, isViewLoaded else { return }
-        let items = queue.queuedMessages
-        let show = !items.isEmpty
-        let sending = Set(items.lazy.map(\.id).filter { queue.isQueuedSending($0) })
-        let changed = queueCard.update(items, parked: queue.isQueueParked, running: session.isRunning, sending: sending,
-                                       editing: queue.queueEditingId)
+        let server = queue.serverQueuedMessages
+        let local = queue.queuedMessages
+        let show = !local.isEmpty || !server.isEmpty || queue.serverQueueHeld
+        let sending = Set((server + local).lazy.map(\.id).filter { queue.isQueuedSending($0) })
+        let changed = queueCard.update(local, parked: queue.isQueueParked, running: queue.isReplyRunning, sending: sending,
+                                       editing: queue.queueEditingId, server: server, serverHeld: queue.serverQueueHeld)
         guard changed || show == queueCard.isHidden else { return }
         let animate = view.window != nil && !HQMotion.reduced && UIView.areAnimationsEnabled
         if show && queueCard.isHidden { queueCard.alpha = 0; queueCard.isHidden = false }
@@ -4028,6 +4027,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     private func applyState() {
         let wasRunning = composer.isRunning && roomChrome == nil
+        // An ordinary send can wait while a prompt is open or Hermes has paused the queue. Steer cannot.
+        composer.offersSteerQueue = !(session is ChatRoomSurface) && ((session as? ChatPrompting)?.prompts.isEmpty ?? true)
+            && (session as? ChatQueueing)?.serverQueueHeld != true
         // [groups] A room's round shows the same Stop square as a bot chat (it stops the room; owner 2026-11-06).
         composer.isRunning = session.isRunning || (session as? ChatRoomSurface)?.roomRunning == true
         updateBusyThreadBanner()                                                                 // [threads] §9
@@ -6306,10 +6308,12 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         layoutComposerNotices()
     }
 
-    /// The stack above the composer comes or goes with what is in it: the three cards, and a guest ([first-run]).
+    /// A minimized question stays available above the input without taking over the message field.
+    private var minimizedQuestion: QuestionResumeView? { docks[.question] as? QuestionResumeView }
+
+    /// The stack above the composer comes or goes with its notices, first-run card and minimized question.
     private func layoutComposerNotices() {
-        let shown = problemCard.shownContent != nil || sendFailureCard.shownContent != nil || ownerWaitCard.shownContent != nil
-            || guestCard != nil
+        let shown = composerNotices.arrangedSubviews.contains { !$0.isHidden }
         let animate = view.window != nil && !HQMotion.reduced && UIView.areAnimationsEnabled
         if shown && composerNotices.isHidden { composerNotices.alpha = 0; composerNotices.isHidden = false }
         composerNoticesCollapsed.isActive = !shown
@@ -6324,8 +6328,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             }
         }
         let done: (Bool) -> Void = { _ in
-            if !shown, self.problemCard.shownContent == nil, self.sendFailureCard.shownContent == nil,
-               self.ownerWaitCard.shownContent == nil, self.guestCard == nil { self.composerNotices.isHidden = true }
+            if !shown, self.composerNoticesCollapsed.isActive { self.composerNotices.isHidden = true }
             self.updateInsets()
         }
         if animate {
@@ -6798,12 +6801,20 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private var docks: [DockOwner: UIView] = [:]
 
     func setDock(_ dock: UIView?, for owner: DockOwner, animated: Bool) {
+        let previous = minimizedQuestion
         docks[owner] = dock
-        showPromptDock(docks[.question] ?? docks[.voice], animated: animated)
+        let resume = minimizedQuestion
+        if previous !== resume {
+            previous?.removeFromSuperview()
+            if let resume { composerNotices.addArrangedSubview(resume) }
+            layoutComposerNotices()
+        }
+        // A minimized question still owns the voice pause and Escape key, while typing goes to chat.
+        showPromptDock(resume == nil ? (docks[.question] ?? docks[.voice]) : nil, animated: animated)
         if owner == .question { voice.talkQuestionDock(shown: dock != nil) }
     }
     /// [groups] The room chrome reads these to place and hide its dock.
-    var hasPromptDock: Bool { promptDock != nil }
+    var hasPromptDock: Bool { questionWaiting }
     /// Active voice capture, review, prompt dock, or modal sheet over the composer: a task/goal brief tucked for focus
     /// stays tucked when the text field resigns first responder (#512).
     var keepsComposerOpen: Bool {

@@ -153,6 +153,7 @@ extension LiveChatSession {
     }
 
     private func fold(_ event: GatewayEvent) {
+        if consumeQueueEvent(event) { return }
         let p = event.payload
         let type = event.type
         if type.hasPrefix("message.") || type.hasPrefix("tool.") || type.hasPrefix("reasoning.") || type == "error" {
@@ -328,6 +329,7 @@ extension LiveChatSession {
         changes.markState()
         armWatchdog()
         if foreign { scheduleForeignPromptRead() }
+        if !queuedMessages.isEmpty { drainQueueHead() }
     }
 
     /// [foreign-prompt] Owner 2026-11-03: a voice memo sent from the iPhone never showed in the same chat open on the
@@ -829,6 +831,9 @@ extension LiveChatSession {
     static let stoppedTurnInfoWindow: TimeInterval = 3
 
     private func onSessionInfo(_ p: JSONValue) {
+        applyServerQueue(from: p)
+        let previouslyLive = turn.turnLive
+        defer { if !previouslyLive && turn.turnLive && !queuedMessages.isEmpty { drainQueueHead() } }
         applyModelInfo(p)                       // MENUS (spec 1x §2.1 rule 2): before the running guard
         guard let running = p["running"]?.bool else { return }
         if running {

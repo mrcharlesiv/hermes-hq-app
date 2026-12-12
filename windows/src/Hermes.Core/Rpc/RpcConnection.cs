@@ -12,6 +12,7 @@ public sealed record RpcEvent(string Type, string SessionId, JsonNode? Payload, 
     /// [authority] The turn this frame belongs to (`execution_generation`, sent by a gateway-hosted Hermes's session
     /// authority; HermesKit/Contracts.swift `generation`).
     public long? Generation { get; init; }
+    public string? AdmissionId { get; init; }
 }
 
 public enum ConnectionState { Connecting, Open, Offline, SignedOut }
@@ -425,7 +426,7 @@ public sealed class RpcConnection : IAsyncDisposable
                 if (obj.Str("method") == "event" && obj.Obj("params") is { } p)
                 {
                     var ev = new RpcEvent(p.Str("type") ?? "", p.Str("session_id") ?? "", p.Get("payload"), p.Int("seq"))
-                        { Generation = AuthorityWire.Generation(p) };
+                        { Generation = AuthorityWire.Generation(p), AdmissionId = p.Text("admission_id") };
                     if (ev.Type == "gateway.ready")
                     {
                         ReadyPayload = ev.Payload;
@@ -555,7 +556,7 @@ public sealed class RpcConnection : IAsyncDisposable
                                         foreach (var evNode in w.Events)
                                         {
                                             var ev = new RpcEvent(evNode.Str("type") ?? "", evNode.Str("session_id") ?? w.SessionId, evNode.Get("payload"), evNode.Int("seq"))
-                                                { Generation = AuthorityWire.Generation(evNode) };
+                                                { Generation = AuthorityWire.Generation(evNode), AdmissionId = evNode.Text("admission_id") };
                                             if (_replayBook.Replayed(ev) is not { } accepted) continue;
                                             NoteGeneration(accepted.Generation, accepted.SessionId);
                                             Deliver(Event, accepted, nameof(Event));
@@ -803,7 +804,7 @@ public sealed class RpcConnection : IAsyncDisposable
                 foreach (var p in res.Arr("events") ?? [])
                 {
                     var ev = new RpcEvent(p.Str("type") ?? "", p.Str("session_id") ?? sessionId, p.Get("payload"), p.Int("seq"))
-                        { Generation = AuthorityWire.Generation(p) };
+                        { Generation = AuthorityWire.Generation(p), AdmissionId = p.Text("admission_id") };
                     if (_replayBook.Replayed(ev) is not { } accepted) continue;
                     NoteGeneration(accepted.Generation, accepted.SessionId);   // [authority]
                     Deliver(Event, accepted, nameof(Event));

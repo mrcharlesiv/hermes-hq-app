@@ -388,6 +388,20 @@ struct ThreadsTests {
         #expect(sessionA.shouldRouteToBusyThread == nil)
     }
 
+    @Test func manualThreadsDoNotRerouteMessagesDuringExternalWork() throws {
+        let model = AppModel()
+        let store = ThreadStore(model: model)
+        let h = try ChatHarness()
+        let chat = h.make()
+        chat.allowsManualThreads = true
+        chat.setExternalWork(.ledger, why: "test", readAfter: false)
+        #expect(chat.supportsThreads)
+        #expect(!store.shouldRouteToBusyThread(for: chat))
+        #expect(store.busyBanner(for: chat, botName: "Otto") == nil)
+        chat.disableThreads()
+        #expect(!chat.supportsThreads)
+    }
+
     @Test func sessionOptOutAndReconciliationStayIsolatedFromBotChat() throws {
         let model = AppModel()
         let store = ThreadStore(model: model)

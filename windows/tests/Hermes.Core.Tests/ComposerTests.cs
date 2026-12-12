@@ -516,6 +516,10 @@ public class DrawerTests
 }
 
 /// The queue's state machine against a stand-in chat.
+[CollectionDefinition("Busy preference", DisableParallelization = true)]
+public sealed class BusyPreferenceCollection;
+
+[Collection("Busy preference")]
 public class QueueTests
 {
     private sealed class FakeHost : IQueueHost
@@ -567,6 +571,49 @@ public class QueueTests
         var until = DateTime.UtcNow.AddSeconds(10); // generous: the Windows build machine is slower than a Mac
         while (!condition() && DateTime.UtcNow < until) await Task.Delay(10);
         Assert.True(condition());
+    }
+
+    [Theory]
+    [InlineData("queue")]
+    [InlineData("steer")]
+    public async Task SavedPreferenceAndAlternateSendAreReadForEachMessage(string choice)
+    {
+        var previous = Hermes.Core.Settings.ChatPrefs.Store;
+        try
+        {
+            var prefs = new MemoryPrefs();
+            prefs.Set(Hermes.Core.Settings.ChatPrefs.SendWhileBusyKey, choice);
+            Hermes.Core.Settings.ChatPrefs.Store = prefs;
+            var (host, queue) = Make();
+            host.Busy = true;
+            queue.Send("default");
+            queue.WithAlternateSend(() => queue.Send("alternate"));
+            queue.WithAlternateSend(() => { }); // a send held by the page must not leak into the next one
+            queue.Send("default again");
+            string[] normal = ["default", "default again"];
+            string[] alternate = ["alternate"];
+            var steer = choice == "steer" ? normal : alternate;
+            await Until(() => host.Steered.Count == steer.Length);
+            Assert.Equal(steer, host.Steered);
+            Assert.Equal(choice == "queue" ? normal : alternate, queue.Items.Select(i => i.Text));
+            Assert.Equal(0, host.Stops);
+        }
+        finally { Hermes.Core.Settings.ChatPrefs.Store = previous; }
+    }
+
+    [Fact]
+    public async Task UnconfirmedSendNowIsRemovedFromTheLocalDrainer()
+    {
+        var (host, queue) = Make();
+        host.Busy = true;
+        host.Steer = SteerOutcome.Unconfirmed;
+        queue.QueuesNextSend = true;
+        queue.Send("only once");
+        Assert.False(await queue.SteerQueued(Assert.Single(queue.Items).Id));
+        Assert.Empty(queue.Items);
+        host.Busy = false;
+        queue.DrainHead();
+        Assert.Empty(host.Sent);
     }
 
     [Fact]
@@ -622,6 +669,29 @@ public class QueueTests
         q.Send("more"); // no longer steers
         Assert.Equal(["fix it", "more"], q.Items.Select(i => i.Text));
         Assert.False(q.CanSteer(q.Items[0].Id));
+    }
+
+    [Fact]
+    public async Task ARowBeingEditedOrPausedCannotSteerOrStopTheReply()
+    {
+        var (host, q) = Make();
+        host.Busy = true;
+        q.QueuesNextSend = true;
+        q.Send("editing");
+        var row = Assert.Single(q.Items);
+        q.BeginEdit(row.Id);
+        Assert.False(q.CanSteer(row.Id));
+        Assert.False(q.CanSendNow(row));
+        q.SendNow(row.Id);
+        q.EndEdit();
+        q.Park();
+        Assert.False(q.CanSteer(row.Id));
+        Assert.False(q.CanSendNow(row));
+        q.SendNow(row.Id);
+        await q.SendNowFromCard(row.Id);
+        Assert.Equal(0, host.Stops);
+        Assert.Empty(host.Steered);
+        Assert.Equal(row, Assert.Single(q.Items));
     }
 
     [Fact]

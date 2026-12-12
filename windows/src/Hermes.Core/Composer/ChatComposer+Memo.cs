@@ -12,8 +12,7 @@ public sealed partial class ChatComposer
     /// Sends `memo` (with `typed` beside it, possibly "") as this chat's next message.
     public void SendMemo(MemoFile memo, string typed)
     {
-        var toQueue = Queue.QueuesNextSend;
-        Queue.QueuesNextSend = false;
+        var toQueue = Queue.TakeQueueChoice();
         if (!toQueue && Session.MemoSteers(typed, Queue.RedirectUnsupported))
         {
             SteerMemo(memo, typed);

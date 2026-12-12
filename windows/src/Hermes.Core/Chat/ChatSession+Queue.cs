@@ -1,0 +1,162 @@
+using System.Text.Json.Nodes;
+using Hermes.Core.Composer;
+using Hermes.Core.Model;
+using Hermes.Core.Net;
+
+namespace Hermes.Core.Chat;
+
+// A thread keeps listening when its dialog is closed. The same queue follows that session across
+// windows, so closing the dialog neither cancels the drain nor installs a second one on reopen.
+public sealed partial class ChatSession : IQueueHost
+{
+    public ComposerQueue Outgoing { get; }
+    private string? _activeAdmission;
+    private readonly Dictionary<string, (int Epoch, int Turn, string? Admission, long? Generation)> _steerTargets = [];
+    internal Func<QueuedMessage, bool, Task<SendOutcome>>? QueueSender { get; set; }
+
+    bool IQueueHost.Busy => Busy || (_client.Rpc.SessionAuthority && ExternalWorking);
+    Task<SendOutcome> IQueueHost.SendAsync(QueuedMessage message, bool queued) =>
+        _closed ? Task.FromResult(SendOutcome.NotSent)
+        : message.Payload is Voice.MemoFile memo ? SendMemoAsync(memo, message.Text, queued)
+        : message.Payload != null && QueueSender is { } sender ? sender(message, queued)
+            : SendCoreAsync(message.Text, CancellationToken.None, queued, message.Display,
+                message.Display == null && message.Payload == null && SteerRule.Steerable(message) ? message.Id : null);
+
+    // Only Stop and Send interrupts through this hook. A plain Stop must hold the queue.
+    void IQueueHost.Stop() => _ = StopAsync(holdQueue: false);
+    Task<(Composer.SteerOutcome Outcome, bool Unsupported)> IQueueHost.FinishSteerAsync(string localId, string text) =>
+        RedirectAsync(localId, text);
+    Task<bool> IQueueHost.ResumeServerQueueAsync() => ResumeQueueAsync();
+    bool IQueueHost.CanQueueOnServer
+    {
+        get { lock (_lock) return !_closed && _client.Rpc.SessionAuthority && _runtimeId != null && QueueHoldSupported && !ServerQueueHeld
+            && !_stopTerminalPending && !TurnInterrupted && WaitingForOwner == null && !_t.Preparing; }
+    }
+
+    // The gateway explicitly refused this attempt. Keep the same submission ID and one local
+    // copy at the FIFO head. Direct callers and messages with staged content keep their own policy.
+    private bool DeferBusySend(string? queueId, OwnerWaitRun run, GatewayException e, string text)
+    {
+        if (queueId == null || _closed || StoppedSince(run) || IsChatLocked(e) || IsOwnerUnconfirmed(e)
+            || _client.Rpc.State != Rpc.ConnectionState.Open) return false;
+        if (e.RpcCode != 4009 && !WaitsForOwner(e)
+            && !(_client.Rpc.SessionAuthority && (RefusalReason(e) ?? e.Message) == "queue_full")) return false;
+        lock (_lock)
+        {
+            if (!_t.Messages.Any(m => m.Id == run.LocalId && m.IsPending) || StoppedSince(run)) return false;
+            _t.Withdraw(run.LocalId);
+            if (_turnPrompt == text) { _turnPrompt = null; _turnStarted = null; }
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    private void ApplyQueueSnapshot(JsonNode snapshot)
+    {
+        ApplyQueueHeld(snapshot);
+        if (!_client.Rpc.SessionAuthority) return;
+        var pending = snapshot.Arr("pending");
+        Outgoing.ApplyServerSnapshot(pending, snapshot.Bool("queue_held"));
+        if (pending == null) return;
+        foreach (var row in pending)
+        {
+            if (row.Str("input_id") is not { } input || !input.StartsWith("hq-local-user-queued-", StringComparison.Ordinal)) continue;
+            var localId = input[3..];
+            ClearLostSend(localId);
+            lock (_lock)
+            {
+                if (!_t.Messages.Any(m => m.Id == localId && m.Error == UnconfirmedMark)) continue;
+                _t.Remove(localId);
+            }
+            Changed?.Invoke();
+        }
+    }
+
+    // Do not call SendAsync here. It starts a new local turn, replacing the current reply's
+    // anchor, duration and stop state. Only the authority can start this follow-up.
+    async Task<QueueReceipt> IQueueHost.QueueOnServerAsync(QueuedMessage message)
+    {
+        if (_runtimeId is not { } runtime || !_client.Rpc.SessionAuthority) return new(SendOutcome.NotSent);
+        try
+        {
+            var receipt = await _client.Rpc.RequestAsync("prompt.submit", new JsonObject
+            {
+                ["session_id"] = runtime, ["profile"] = Profile, ["text"] = message.Text,
+                ["queued"] = true, ["submission_id"] = AuthorityWire.SubmissionId("local-user-" + message.Id)
+            }, TimeSpan.FromSeconds(20));
+            if (receipt.Bool("voice_stopped") == true) return new(SendOutcome.Accepted);
+            var status = receipt.Text("status");
+            if (receipt.Text("admission_id") is not { } id || status is not ("queued" or "started" or "terminal"))
+                return new(SendOutcome.Unconfirmed);
+            return new(SendOutcome.Accepted, status == "queued" ? id : null);
+        }
+        catch (GatewayException e)
+        {
+            if (e.Code == "rpc" && (RefusalReason(e) ?? e.Message) == "queue_full") return new(SendOutcome.Deferred);
+            return new(MayHaveGoneOut(e) || IsOwnerUnconfirmed(e) ? SendOutcome.Unconfirmed : SendOutcome.NotSent);
+        }
+    }
+
+    private void ResumeServerStream()
+    {
+        lock (_lock)
+        {
+            TurnInterrupted = false;
+            _t.ResumeQueue();
+        }
+        StopTerminalReached();
+    }
+
+    // Queue-only completions belong to a separate admission. They must not seal the active answer.
+    private bool ConsumeAdmissionEvent(Rpc.RpcEvent e)
+    {
+        if (e.Type is not ("message.start" or "message.complete")) return false;
+        var id = e.AdmissionId ?? e.Payload.Text("admission_id");
+        var removed = id != null ? Outgoing.AdmissionLeftQueue(id) : null;
+        // The first resumed message can arrive before prompt.resume_queue returns.
+        if (e.Type == "message.start" && removed != null && (!ServerQueueHeld || Outgoing.Resuming))
+            ResumeServerStream();
+        lock (_lock)
+        {
+            if (e.Type == "message.start")
+            {
+                _activeAdmission = id;
+                if (removed != null && !TurnInterrupted && removed.InputId.StartsWith("hq-local-user-queued-", StringComparison.Ordinal)
+                    && !_t.Messages.Any(m => m.Id == removed.InputId[3..]))
+                    _t.AddGrafted(Transcript.QueuedPrefix, removed.Text, DateTimeOffset.Now);
+            }
+            else
+            {
+                var outcome = e.Payload.Str("outcome");
+                if (id != null && (outcome == "steered" ||
+                    (outcome == "cancelled" && e.Generation == null && _activeAdmission != id) ||
+                    (_activeAdmission != null && _activeAdmission != id))) return true;
+                _activeAdmission = null;
+            }
+        }
+        return false;
+    }
+
+    async Task<JsonNode?> IQueueHost.ControlQueueAsync(string id, bool steer)
+    {
+        if (!_client.Rpc.SessionAuthority || _runtimeId is not { } runtime) return null;
+        try
+        {
+            return await _client.Rpc.RequestAsync(steer ? "prompt.steer_queued" : "prompt.cancel", new JsonObject
+            {
+                ["session_id"] = runtime, ["profile"] = Profile, ["admission_id"] = id
+            }, TimeSpan.FromSeconds(15));
+        }
+        catch (GatewayException) { return null; }
+    }
+
+    void IQueueHost.MarkQueueUnconfirmed(QueuedMessage message)
+    {
+        var id = "local-user-" + message.Id;
+        lock (_lock)
+            _t.Insert(new ChatMessage(id, Role.User, [new TextPart(message.Text)], DateTimeOffset.Now,
+                Error: UnconfirmedMark), _t.Messages.Count);
+        NoteLostSend(id, memo: false);
+        Changed?.Invoke();
+    }
+}

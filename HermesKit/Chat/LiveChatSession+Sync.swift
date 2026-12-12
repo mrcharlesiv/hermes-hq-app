@@ -1120,7 +1120,7 @@ extension LiveChatSession {
                     } else if !turn.busy { turn.idleConfirmed = true }
                 }
                 if turn.busy, isLive { armWatchdog() }
-                if !turn.busy { scheduleQueueDrain(after: turn.idleConfirmed ? .zero : queueDrainFallback) }
+                if turn.busy { drainQueueHead() } else { scheduleQueueDrain(after: turn.idleConfirmed ? .zero : queueDrainFallback) }
                 scheduleFlush()
                 // A reply that finished while the link was paused left no frame. With no read of the tail here, read it
                 // now, not 1.2 s on (build 292: the screen showed it only after a reopen); forced when the turn was
@@ -1146,7 +1146,7 @@ extension LiveChatSession {
                 AppLog.trace("chat", "reconnect activate \(logIds): running=\(snapshot?["running"]?.bool == true), \(snapshot?["session_id"]?.nonEmptyString.map { $0 != rid ? "new runtime \(AppLog.tag($0))" : "same runtime" } ?? "same runtime")")
                 if let r = snapshot?["session_id"]?.nonEmptyString, r != rid { bindRuntime(snapshot!) }
                 else {
-                    if let snapshot { activityBound(snapshot, runtimeId: rid) }      // [activity] rebound: re-read
+                    if let snapshot { applyServerQueue(from: snapshot); activityBound(snapshot, runtimeId: rid) }      // [activity] rebound: re-read
                     activated = true
                 }
                 releaseActivateHeld()

@@ -541,7 +541,7 @@ public sealed partial class ChatPage : Page
             var shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
             if (shift) return; // a new line
             e.Handled = true;
-            if (_vm?.Busy != true || _context?.SendHandler != null) Send();
+            Send();
         }
         else if (e.Key == VirtualKey.Escape && _vm?.Busy == true)
         {
@@ -555,7 +555,7 @@ public sealed partial class ChatPage : Page
     private void Send_Click(object sender, RoutedEventArgs e)
     {
         var hasDraft = Composer.Text.Trim().Length > 0 || _context?.HasDraftContent.Any(has => has()) == true;
-        if (_vm?.Busy == true && (_context?.SendHandler == null || !hasDraft)) _ = _vm.Session.StopAsync();
+        if (_vm?.Busy == true && !hasDraft) _ = _vm.Session.StopAsync();
         else Send();
     }
 
@@ -607,7 +607,8 @@ public sealed partial class ChatPage : Page
         Composer.Text = "";
         LoadProblem.Visibility = Visibility.Collapsed;
         _stickToEnd = true;
-        if (_context?.SendHandlers.Any(take => take(text)) != true) _ = _vm.Session.SendAsync(text);
+        // The session also owns the queue before the composer feature has attached its handler.
+        _vm.Session.Outgoing.Send(text);
         ScrollToEnd();
     }
 
@@ -646,7 +647,7 @@ public sealed partial class ChatPage : Page
         }
         var hasDraft = Composer.Text.Trim().Length > 0 || _context?.HasDraftContent.Any(has => has()) == true;
         // [composer] While a reply runs, typed words or attachments go into it (Send); an empty box offers Stop.
-        var stop = busy && (_context?.SendHandler == null || !hasDraft);
+        var stop = busy && !hasDraft;
         SendGlyph.Glyph = stop ? "\uE71A" : "\uE74A"; // Stop : Send (an up arrow, as the Mac's)
         ToolTipService.SetToolTip(SendButton, stop ? "Stop (Esc)" : "Send (Enter)");
         // [WIN-55] ComposerView.swift: `case .stop: accessibilityLabel = "Stop"`, `case .send, .disabled: … "Send"`.

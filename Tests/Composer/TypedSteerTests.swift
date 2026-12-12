@@ -12,9 +12,10 @@ private func texts(_ m: ChatMessage) -> String {
 @MainActor @Suite("Composer · typing while a reply runs adds to it", .serialized)
 struct TypedSteerTests {
     /// A chat whose reply to "first" is streaming "Working on it"; `redirect` answers `session.redirect`.
-    private func busy(steer: @escaping @Sendable (JSONValue) async throws -> JSONValue = { _ in ["status": "rejected"] },
+    private func busy(authority: Bool = false,
+                      steer: @escaping @Sendable (JSONValue) async throws -> JSONValue = { _ in ["status": "rejected"] },
                       redirect: @escaping @Sendable (JSONValue) async throws -> JSONValue) async throws -> (ChatHarness, LiveChatSession) {
-        let h = try ChatHarness()
+        let h = try ChatHarness(ready: authority ? ["session_authority": true, "heartbeat": true] : nil)
         try h.setPage("24", "perf-page-latest-24.json")
         let s = h.make()
         s.queueDrainFallback = .milliseconds(30)
@@ -84,6 +85,143 @@ struct TypedSteerTests {
         #expect(h.client.calls("prompt.submit").last?.params["text"] == "next thing")
         #expect(h.client.calls("prompt.submit").last?.params["queued"] == true)
         #expect(s.queuedMessages.isEmpty)
+    }
+
+    @Test func anAuthorityRejectionWithoutDeliveryProofOffersCheckInsteadOfResending() async throws {
+        let (h, s) = try await busy(authority: true) { _ in ["status": "rejected"] }
+        let store = LostSends(base: BotsTest.tempDirectory())
+        s.lostSends = store
+        s.send("one correction")
+        await s.typedSteerChain?.value
+        let bubble = try #require(h.lastUser)
+        #expect(bubble.plainText == "one correction")
+        #expect(!bubble.isPending && bubble.error == LiveChatSession.unconfirmedMark)
+        #expect(store.entries(accountId: h.client.account.id, profile: h.profile, chatId: h.stored).map(\.id) == [bubble.id])
+        #expect(s.typedSteerCount == 0)
+        #expect(s.isRunning && !s.isQueueParked && s.queuedMessages.isEmpty)
+        #expect(h.client.calls("session.steer").isEmpty)
+        #expect(h.client.calls("session.redirect").count == 1)
+        await h.emit([h.event("message.complete", ["text": "Done", "status": "complete"]),
+                      h.event("session.info", ["running": false])])
+        #expect(h.client.calls("prompt.submit").count == 1)
+        #expect(h.notices.isEmpty)
+    }
+
+    @Test(arguments: [false, true]) func losingTheRedirectOrFallbackReplyKeepsOneCheckableBubble(fallback: Bool) async throws {
+        let (h, s) = try await busy(steer: { _ in throw RPCError.connectionLost("session.steer") }) { _ in
+            if fallback { return ["status": "rejected"] }
+            throw RPCError.timedOut("session.redirect", after: .seconds(20))
+        }
+        s.send("check the draft")
+        await s.typedSteerChain?.value
+        #expect(h.client.calls("session.steer").count == (fallback ? 1 : 0))
+        #expect(s.queuedMessages.isEmpty)
+        #expect(h.lastUser?.error == LiveChatSession.unconfirmedMark)
+        #expect(s.messages.filter { $0.plainText == "check the draft" }.count == 1)
+        #expect(s.isRunning)
+        await h.emit([h.event("message.complete", ["text": "Done", "status": "complete"]),
+                      h.event("session.info", ["running": false])])
+        #expect(h.client.calls("prompt.submit").count == 1)
+    }
+
+    @Test func anAuthorityStaleGenerationNeverRetriesTheCorrectionOnANewerTurn() async throws {
+        let (h, s) = try await busy(authority: true) { _ in
+            throw RPCError(code: 4001, message: "stale_generation", data: ["reason": "stale_generation"])
+        }
+        let resumes = h.client.calls("session.resume").count
+        let runtime = s.runtimeSessionId
+        s.send("new detail")
+        await s.typedSteerChain?.value
+        #expect(h.client.calls("session.resume").count == resumes)
+        #expect(s.runtimeSessionId == runtime)
+        #expect(h.client.calls("session.redirect").count == 1)
+        #expect(h.client.calls("session.steer").isEmpty)
+        #expect(s.messages.allSatisfy { $0.error != LiveChatSession.unconfirmedMark })
+    }
+
+    @Test func aCorrectionTargetsTheGenerationTheUserSawEvenWhenNoCompletionArrives() async throws {
+        let gate = Latch()
+        let (h, s) = try await busy(authority: true) { _ in
+            try await gate.wait()
+            return ["status": "redirected"]
+        }
+        let rid = try #require(s.runtimeSessionId)
+        h.client.emit(GatewayEvent(type: "message.start", sessionId: rid, seq: nil, payload: .null, generation: 7))
+        #expect(await waitUntil { s.activeExecutionGeneration == 7 })
+        s.send("one")
+        s.send("two")
+        #expect(await waitUntil { h.client.calls("session.redirect").count == 1 })
+        #expect(h.client.calls("session.redirect").first?.params["execution_generation"]?.int == 7)
+        h.client.emit(GatewayEvent(type: "message.start", sessionId: rid, seq: nil, payload: .null, generation: 8))
+        #expect(await waitUntil { s.activeExecutionGeneration == 8 })
+        gate.open()
+        await s.typedSteerChain?.value
+        #expect(h.client.calls("session.redirect").count == 1)
+        #expect(s.queuedMessages.map(\.text) == ["two"])
+    }
+
+    @Test func aLateQueueSteerDoesNotAlsoDrainWhenTheTurnEnds() async throws {
+        let gate = Latch()
+        let (h, s) = try await busy { _ in
+            try await gate.wait()
+            throw RPCError.connectionLost("session.redirect")
+        }
+        s.queuesNextSend = true
+        s.send("check once")
+        let id = try #require(s.queuedMessages.first?.id)
+        let operation = Task { await s.steerQueued(id) }
+        #expect(await waitUntil { h.client.calls("session.redirect").count == 1 })
+        await h.emit([h.event("message.complete", ["text": "Done", "status": "complete"]),
+                      h.event("session.info", ["running": false])])
+        s.drainQueueHead()
+        #expect(h.client.calls("prompt.submit").count == 1)
+        gate.open()
+        #expect(await operation.value == false)
+        #expect(s.queuedMessages.isEmpty && s.steeringIds.isEmpty)
+        #expect(h.lastUser?.error == LiveChatSession.unconfirmedMark)
+        #expect(h.client.calls("prompt.submit").count == 1)
+    }
+
+    @Test func aLocalRowCannotSteerDuringAnEditServerHoldOrStop() async throws {
+        let (h, s) = try await busy { _ in ["status": "redirected"] }
+        s.queuesNextSend = true
+        s.send("keep this")
+        let id = try #require(s.queuedMessages.first?.id)
+        #expect(s.canSteer(id))
+        #expect(s.beginQueuedEdit(id) == "keep this")
+        #expect(!s.canSteer(id))
+        #expect(await s.steerQueued(id) == false)
+        s.endQueuedEdit()
+        s.applyQueueHeld(from: ["queue_held": true])
+        #expect(!s.canSteer(id))
+        #expect(await s.steerQueued(id) == false)
+        s.applyQueueHeld(from: ["queue_held": false])
+        s.stop()
+        #expect(!s.canSteer(id))
+        #expect(await s.steerQueued(id) == false)
+        #expect(h.client.calls("session.redirect").isEmpty)
+        #expect(s.queuedMessages.map(\.id) == [id])
+    }
+
+    @Test func switchingTurnsWhileCorrectionsWaitNeverSteersTheReplacement() async throws {
+        let gate = Latch()
+        let (h, s) = try await busy { _ in
+            try await gate.wait()
+            return ["status": "redirected"]
+        }
+        s.send("first correction")
+        s.send("second correction")
+        #expect(await waitUntil { h.client.calls("session.redirect").count == 1 })
+        #expect(s.typedSteerCount == 2)
+        await h.emit([h.event("message.complete", ["text": "Done", "status": "complete"]),
+                      h.event("session.info", ["running": false]), h.event("message.start")])
+        gate.open()
+        await s.typedSteerChain?.value
+        #expect(s.typedSteerCount == 0)
+        #expect(h.client.calls("session.redirect").count == 1)
+        #expect(h.client.calls("session.steer").isEmpty)
+        #expect(s.queuedMessages.map(\.text) == ["second correction"])
+        #expect(s.isRunning)
     }
 
     @Test(arguments: [false, true]) func compressionFallbackJoinsTheReply(fromQueue: Bool) async throws {

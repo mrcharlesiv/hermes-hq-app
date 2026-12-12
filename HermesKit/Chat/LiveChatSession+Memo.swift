@@ -126,7 +126,7 @@ extension LiveChatSession: ChatVoiceMemos {
         let ownStaging = turn.userAnchorId.map { memoSends[$0]?.submitted == false } ?? false
         return turn.busy && !ownStaging && !turn.interrupted && !turn.stopTerminalPending && !turn.submitHeld
             && turn.waitingForOwner == nil && turn.preparingSendId == nil
-            && !redirectUnsupported && !SteerRule.isSlashCommand(ChatText.trimmed(typed)) && prompts.isEmpty
+            && !serverQueueHeld && !redirectUnsupported && !SteerRule.isSlashCommand(ChatText.trimmed(typed)) && prompts.isEmpty
     }
 
     /// The memo's bubble shows at once under the running reply (playing the local file, carrying any live transcript
@@ -140,7 +140,7 @@ extension LiveChatSession: ChatVoiceMemos {
         let epoch = stopEpoch
         memoSends[localId] = MemoSendContext(memo: memo, typed: typed, epoch: epoch, accountId: account.id)
         let previous = typedSteerChain
-        let run = Task { await self.runMemoSteer(steer, previous: previous, epoch: epoch) }
+        let run = steerTask { await self.runMemoSteer(steer, previous: previous, epoch: epoch) }
         memoSends[localId]?.task = run
         typedSteerChain = run
     }
@@ -160,7 +160,7 @@ extension LiveChatSession: ChatVoiceMemos {
             await previous?.value
             guard memoSends[localId] != nil else { return }   // Stop withdrew it while it staged
             AppLog.note("send", "memo steer \(AppLog.tag(localId)): staging failed: \(LiveChatSession.logError(error)); queued")
-            memoSteerNotTaken(steer, context: context, epoch: epoch)
+            memoSteerNotTaken(steer, context: context)
             return
         }
         guard memoSends[localId] != nil else { await previous?.value; return }
@@ -186,36 +186,29 @@ extension LiveChatSession: ChatVoiceMemos {
         guard memoSends[localId] != nil else { return }
         if stopEpoch != epoch {
             AppLog.note("send", "memo steer \(AppLog.tag(localId)) on \(logIds) cancelled by Stop before sending; kept in the paused queue")
-            memoSteerNotTaken(steer, context: context, epoch: epoch)
+            memoSteerNotTaken(steer, context: context)
             return
         }
         AppLog.trace("send", "memo steer \(AppLog.tag(localId)) on \(logIds): \(Self.memoLogWords(context))")
-        if await finishSteer(steer, text: prompt) != .failed {
+        switch await finishSteer(steer, text: prompt) {
+        case .redirected, .nextTurn:
             _ = memoSendFinished(localId, .acknowledged)
-            return
+        case .unconfirmed:
+            _ = memoSendFinished(localId, .unconfirmed)
+        case .failed:
+            memoSteerNotTaken(steer, context: context)
         }
-        memoSteerNotTaken(steer, context: context, epoch: epoch)
     }
 
     /// The steer went nowhere: its bubble goes and the memo waits in the queue (paused after a Stop, as typed words do).
     /// Its staging stays remembered, so the drain doesn't upload or transcribe it again.
-    private func memoSteerNotTaken(_ steer: SteerHandle, context: MemoSendContext, epoch: Int) {
+    private func memoSteerNotTaken(_ steer: SteerHandle, context: MemoSendContext) {
         memoSends.removeValue(forKey: steer.localId)
         if indexById[steer.localId] != nil {
             turn.correctionIds.remove(steer.localId)
             removeMessage(steer.localId)
         }
-        queuedMessages.append(QueuedMessage(id: nextQueuedId(), text: context.typed, memo: context.memo))
-        if stopEpoch != epoch {
-            parkQueue()
-            changes.markState()
-            scheduleFlush()
-            return
-        }
-        unparkQueue()
-        changes.markState()
-        scheduleFlush()
-        if turn.busy { onNotice?(SteerRule.failedNotice) } else { drainQueueHead() }
+        queueRefusedSteer(steer, text: context.typed, memo: context.memo)
     }
 
     func beginMemoSend(_ memo: MemoFile, typed: String, queued: Bool, attachments: [DraftAttachment] = []) {

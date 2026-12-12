@@ -378,33 +378,9 @@ final class AppModel: AppServices {
         return chat
     }
 
-    /// [threads] §9: messages a bot chat or regular session cannot take now go on in a side thread instead of waiting
-    /// or coming back, and sends made while the chat is already known to be busy route straight into the thread.
+    /// Thread creation is explicit. Busy sends, including reconnect retries, stay in the chat the user chose.
     private func wireThreads(on chat: LiveChatSession) {
-        chat.onBusyThread = { [weak self, weak chat] text, localId in
-            guard let self, let chat, let bot = self.botStore?.bot(named: chat.profile) else { return false }
-            return self.threadStore.takeBusySend(text, from: chat, bot: bot, leavingOut: localId)
-        }
-        chat.onBusyThreadSend = { [weak self, weak chat] payload in
-            guard let self, let chat, let bot = self.botStore?.bot(named: chat.profile) else { return false }
-            return self.threadStore.takeBusySend(payload, from: chat, bot: bot)
-        }
-        chat.shouldRouteToBusyThread = { [weak self, weak chat] in
-            guard let self, let chat else { return false }
-            return self.threadStore.shouldRouteToBusyThread(for: chat)
-        }
-        chat.consumeThreadContextNote = { [weak self, weak chat] in
-            guard let self, let chat else { return nil }
-            return self.threadStore.consumeReconciliationNote(for: chat)
-        }
-        chat.restoreThreadContextNote = { [weak self, weak chat] note in
-            guard let self, let chat else { return }
-            self.threadStore.restoreReconciliationNote(for: chat, note: note)
-        }
-        chat.onMainReplyLanded = { [weak self, weak chat] in
-            guard let self, let chat else { return }
-            self.threadStore.noteMainReplyLanded(for: chat)
-        }
+        chat.allowsManualThreads = true
     }
 
     func chat(for session: SessionSummary) -> ChatSessionModel {
@@ -1764,7 +1740,6 @@ final class AppModel: AppServices {
             if !working, !chat.reportsRunning, chat.observing, let id = chat.storedSessionId { self.workingLedger?.turnEnded(id) }
             self.setWorking(profile: chat.profile, storedId: chat.storedSessionId, working || chat.reportsRunning)
             if !working, !chat.reportsRunning, self.isChatInView(chat) { self.syncChatPreview(chat) }
-            if chat.supportsThreads { self.threadStore.noteMainExternalWork(for: chat, working: working) }   // [threads] §9
         }
         // A turn sent before the chat's stored id came back: it counts under the id now, so its end clears Working…
         // (TurnWorking.resolved), and its off-screen end names the id too.

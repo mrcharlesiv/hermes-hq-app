@@ -504,8 +504,8 @@ import UIKit
 
     // MARK: [question-dictate] Dictation into the card (#438)
 
-    /// A question card (or its minimized bar) stands in the composer's place: Dictate with Hermes types into the card.
-    var coversComposer: Bool { dock != nil }
+    /// Dictation follows the visible input. A minimized question leaves the message field available.
+    var coversComposer: Bool { dock?.draft.minimized == false }
     /// A take types into the card now (Read Replies Aloud waits behind it).
     var cardDictating: Bool { dictation.isActive }
     /// Dictate with Hermes (⇧⌘D on the Mac) can start for the card: one is up, not on its way, and no dictation runs.

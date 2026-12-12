@@ -20,8 +20,8 @@ extension LiveChatSession: ChatSendQueueing {}
 
 extension LiveChatSession: ChatQueueResuming {
     func resumeQueue() {
-        guard (isQueueParked && !queuedMessages.isEmpty) || serverQueueHeld else { return }
-        resumeServerQueue()
+        if serverQueueHeld { resumeServerQueue(); return }
+        guard isQueueParked, !queuedMessages.isEmpty else { return }
         unparkQueue()
         changes.markState()
         scheduleFlush()
@@ -31,8 +31,8 @@ extension LiveChatSession: ChatQueueResuming {
 
     @discardableResult
     func sendNextQueued() -> Bool {
-        guard EmptyReturn.decide(running: turn.busy, waiting: queuedMessages.count, paused: isQueueParked, canAct: true) == .sendNext,
-              isLive else { return false }
+        guard EmptyReturn.decide(running: turn.busy, waiting: queuedMessages.count, paused: isQueueParked || serverQueueHeld,
+                                 canAct: isLive && prompts.isEmpty) == .sendNext else { return false }
         drainQueueHead()
         scheduleFlush()
         return true
@@ -62,15 +62,20 @@ extension LiveChatSession {
     var isReplyRunning: Bool { turn.busy }
 
     func canSteer(_ id: String) -> Bool {
-        guard turn.busy, !redirectUnsupported, !steeringIds.contains(id),
+        if isServerQueueItem(id) { return canSteerServerQueued(id) }
+        guard turn.busy, !turn.interrupted, !turn.stopTerminalPending, !turn.submitHeld, prompts.isEmpty,
+              turn.waitingForOwner == nil, turn.preparingSendId == nil, !serverQueueHeld, !redirectUnsupported,
+              steeringIds.isEmpty, id != submittingQueueId, id != queueEditingId,
               let item = queuedMessages.first(where: { $0.id == id }) else { return false }
         return SteerRule.steerable(item)
     }
 
-    /// The row leaves the queue and the queue un-pauses on `redirected`/`queued`; a refusal keeps the row and says so.
+    /// Only a definite refusal leaves the row available for automatic delivery.
     func steerQueued(_ id: String) async -> Bool {
-        guard turn.busy, steeringIds.isEmpty, let item = queuedMessages.first(where: { $0.id == id }), SteerRule.steerable(item) else {
-            if !turn.busy { sendQueuedNow(id) }
+        if isServerQueueItem(id) { return await steerServerQueued(id) }
+        guard canSteer(id), let item = queuedMessages.first(where: { $0.id == id }) else {
+            if !turn.busy, !turn.interrupted, !turn.stopTerminalPending, !serverQueueHeld, !isQueueParked,
+               prompts.isEmpty, id != submittingQueueId, id != queueEditingId { sendQueuedNow(id) }
             return false
         }
         steeringIds.insert(id)
@@ -79,17 +84,17 @@ extension LiveChatSession {
             steeringIds.remove(id)
             changes.markState()
             scheduleFlush()
+            if !turn.busy { scheduleQueueDrain(after: .zero) }
         }
         let steer = beginSteer(shown: item.display ?? item.text)
-        switch await finishSteer(steer, text: item.text) {
-        case .redirected, .nextTurn:
+        let outcome = await finishSteer(steer, text: item.text)
+        switch outcome {
+        case .redirected, .nextTurn, .unconfirmed:
             if let index = queuedMessages.firstIndex(where: { $0.id == id }) { queuedMessages.remove(at: index) }
-            if queuedMessages.isEmpty { unparkQueue() }
-            changes.markState()
-            scheduleFlush()
-            return true
+            if queuedMessages.isEmpty, !serverQueueHeld { unparkQueue() }
+            return outcome != .unconfirmed
         case .failed:
-            onNotice?(SteerRule.failedNotice)
+            if !isQueueParked, turn.busy { onNotice?(SteerRule.failedNotice) }
             return false
         }
     }
@@ -101,14 +106,16 @@ extension LiveChatSession {
 /// "stop-and-correct": the bubble lands under what the bot already said and the bot carries on with it in mind). Photos
 /// and files, slash commands, a skill or titled request, an open approval / password / question, a Stop still
 /// unwinding, and a send still waiting on another process all keep to the queue, as on the desktop
-/// (`V/app/chat/composer/hooks/use-composer-submit.ts:280-307`). A steer the gateway turns down joins the queue, so
-/// nothing typed is lost.
+/// (`V/app/chat/composer/hooks/use-composer-submit.ts:280-307`). A confirmed refusal joins the queue.
+/// An uncertain correction stays in the transcript with a Check action.
 nonisolated enum ReplySteerOutcome: Equatable, Sendable {
     /// Part of the running reply now.
     case redirected
     /// The redirect gateway holds it for the next turn (the turn was still being built).
     case nextTurn
-    /// Not taken: `rejected` (the reply ended first), 4010 / -32601, a transport failure.
+    /// The gateway may have taken it. Leave one checkable bubble and never send a second copy.
+    case unconfirmed
+    /// Definitely not taken. The caller can safely queue or submit the message.
     case failed
 }
 
@@ -118,6 +125,9 @@ struct SteerHandle {
     let sealedStreamId: String?
     let sealedWasStreaming: Bool
     let turnStartedAt: Date?
+    let stopEpoch: Int
+    let admissionId: String?
+    let generation: Int?
 }
 
 extension LiveChatSession {
@@ -126,47 +136,43 @@ extension LiveChatSession {
         let trimmed = ChatText.trimmed(text)
         return turn.busy && !turn.interrupted && !turn.stopTerminalPending && !turn.submitHeld
             && turn.waitingForOwner == nil && turn.preparingSendId == nil
-            && !redirectUnsupported && display == nil && attachments.isEmpty
+            && !serverQueueHeld && !redirectUnsupported && display == nil && attachments.isEmpty
             && !trimmed.isEmpty && !SteerRule.isSlashCommand(trimmed) && prompts.isEmpty
     }
 
-    /// The typed message's bubble shows at once under the running reply; the steer goes out after any still in flight
-    /// (typing order). Turned down → it joins the queue: idle by then → it sends now; still busy → the notice.
+    /// Keep the chat and its queue alive across navigation, including while waiting behind another correction.
+    func steerTask(_ send: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        typedSteerCount += 1
+        return Task {
+            defer {
+                self.typedSteerCount -= 1
+                self.scheduleFlush()
+            }
+            await send()
+        }
+    }
+
+    /// Show the bubble immediately. Deliver corrections in typing order, even if the first response is slow.
     func steerTyped(_ text: String) {
         let steer = beginSteer(shown: text)
         let previous = typedSteerChain
-        let epoch = stopEpoch
-        typedSteerChain = Task { [weak self] in
+        typedSteerChain = steerTask {
             await previous?.value
-            guard let self else { return }
-            if self.stopEpoch != epoch {
-                AppLog.note("send", "steer \(AppLog.tag(steer.localId)) on \(self.logIds) cancelled by Stop before sending; kept in the paused queue")
-                self.turn.correctionIds.remove(steer.localId)
-                self.removeMessage(steer.localId)
-                self.unsealSteer(steer)
-                self.queuedMessages.append(QueuedMessage(id: self.nextQueuedId(), text: text, attachments: [], display: nil))
-                self.parkQueue()
-                self.changes.markState()
-                self.scheduleFlush()
-                return
-            }
             guard await self.finishSteer(steer, text: text) == .failed else { return }
-            // Stop came while the steer was out: Stop halts the queue, so the words wait in it, paused, and nothing
-            // queued before them goes out either (spec 3x-composer §19.6: "back as a paused queue row").
-            if self.stopEpoch != epoch {
-                AppLog.note("send", "steer \(AppLog.tag(steer.localId)) on \(self.logIds) not taken after Stop; kept in the paused queue")
-                self.queuedMessages.append(QueuedMessage(id: self.nextQueuedId(), text: text, attachments: [], display: nil))
-                self.parkQueue()
-                self.changes.markState()
-                self.scheduleFlush()
-                return
-            }
-            AppLog.note("send", "steer \(AppLog.tag(steer.localId)) on \(self.logIds) not taken; queued (\(self.turn.busy ? "after this reply" : "sends now"))")
-            self.queuedMessages.append(QueuedMessage(id: self.nextQueuedId(), text: text, attachments: [], display: nil))
-            self.unparkQueue()
-            self.changes.markState()
-            self.scheduleFlush()
-            if self.turn.busy { self.onNotice?(SteerRule.failedNotice) } else { self.drainQueueHead() }
+            self.queueRefusedSteer(steer, text: text)
+        }
+    }
+
+    func queueRefusedSteer(_ steer: SteerHandle, text: String, memo: MemoFile? = nil) {
+        let item = QueuedMessage(id: nextQueuedId(), text: text, memo: memo)
+        if stopEpoch != steer.stopEpoch {
+            // Stop overtook this correction. Nothing behind the stopped turn is allowed to start on its own.
+            queuedMessages.append(item)
+            parkQueue()
+            changes.markState()
+            scheduleFlush()
+        } else {
+            enqueueAfterFailedSteer(item)
         }
     }
 
@@ -195,92 +201,127 @@ extension LiveChatSession {
         AppLog.trace("send", "steer \(AppLog.tag(localId)) on \(logIds): bubble under \(sealed.map { "sealed live row \(AppLog.tag($0))" } ?? "the reply (no live row)")")
         changes.markState()
         scheduleFlush()
-        return SteerHandle(localId: localId, sealedStreamId: sealed, sealedWasStreaming: wasStreaming, turnStartedAt: turn.turnStartedAt)
+        return SteerHandle(localId: localId, sealedStreamId: sealed, sealedWasStreaming: wasStreaming,
+                           turnStartedAt: turn.turnStartedAt, stopEpoch: stopEpoch, admissionId: activeAdmissionId,
+                           generation: activeExecutionGeneration)
     }
 
-    /// `session.redirect {session_id, text[, profile]}` (resumes a stale runtime and retries once).
-    func finishSteer(_ steer: SteerHandle, text: String) async -> ReplySteerOutcome {
-        var failure: RPCError?
-        var attempt = 0
-        while attempt < 2 {
-            attempt += 1
-            if runtimeSessionId == nil { try? await resumeNow() }
-            guard let rid = runtimeSessionId else { break }
+    /// A delayed send (including a staged memo) must never correct the reply that replaced its target.
+    func sameSteerTurn(_ steer: SteerHandle) -> Bool {
+        stopEpoch == steer.stopEpoch && turn.turnStartedAt == steer.turnStartedAt
+            && (steer.admissionId == nil || steer.admissionId == activeAdmissionId)
+            && (steer.generation == nil || steer.generation == activeExecutionGeneration)
+    }
+
+    private func canDeliverSteer(_ steer: SteerHandle) -> Bool {
+        sameSteerTurn(steer) && turn.correctionIds.contains(steer.localId)
+            && !turn.interrupted && !turn.stopTerminalPending && !turn.submitHeld
+            && !chatGone && !serverQueueHeld && prompts.isEmpty
+    }
+
+    /// A redirect has no submission ID. Once the call might have reached the agent, the only safe
+    /// recovery is to check the transcript. A confirmed pre-send failure can still be queued.
+    private func sendSteer(_ steer: SteerHandle, text: String) async -> ReplySteerOutcome {
+        for attempt in 0..<2 {
+            guard canDeliverSteer(steer), !redirectUnsupported else { return .failed }
+            if runtimeSessionId == nil { _ = try? await resumeNow() }
+            guard let rid = runtimeSessionId, canDeliverSteer(steer) else { return .failed }
+            let authority = ModelMutation.isAuthority(client)
             var params: [String: JSONValue] = ["session_id": .string(rid), "text": .string(text)]
             if let profileParam { params["profile"] = .string(profileParam) }
+            // The network actor may already have received a newer turn than the one visible when
+            // the user sent this. Preserve the original generation through AuthorityWire.
+            if authority, let generation = steer.generation { params["execution_generation"] = .number(Double(generation)) }
+            var fallback = false
             do {
                 let result = try await client.call("session.redirect", .object(params), timeout: .seconds(20))
-                let status = result["status"]?.string ?? ""
-                AppLog.trace("send", "steer \(AppLog.tag(steer.localId)) on \(logIds): \(status.isEmpty ? "no status" : status)")
-                if status == "redirected" {
-                    updateMessage(steer.localId) { $0.isPending = false }
-                    changes.markState()
-                    scheduleFlush()
+                let status = result["status"]?.string
+                AppLog.trace("send", "steer \(AppLog.tag(steer.localId)) on \(logIds): \(status ?? "no status")")
+                if status == "redirected" || result["voice_stopped"]?.bool == true { return .redirected }
+                if status == "queued" { return .nextTurn }
+                if result["delivered"]?.bool == false { return .failed }
+                // On the session authority even "rejected" can mean the underlying agent's ACK
+                // was lost. Only delivered:false above proves that a new submission is safe.
+                if authority || result["delivered"]?.bool == true { return .unconfirmed }
+
+                // An older sidecar can reject a redirect during compression. Its steer waits for
+                // the next tool boundary without interrupting the summary.
+                guard status == "rejected", turn.busy, canDeliverSteer(steer), !steerUnsupported,
+                      runtimeSessionId == rid, !ModelMutation.isAuthority(client) else { return .failed }
+                fallback = true
+                let response = try await client.call("session.steer", .object(params), timeout: .seconds(20))
+                if response["status"]?.string == "queued" || response["status"]?.string == "redirected" {
+                    if canDeliverSteer(steer) { onNotice?(SteerRule.summarizingNotice) }
                     return .redirected
                 }
-                if status == "queued" {
-                    // The next turn's prompt, not part of this reply: the reply goes on in its own bubble, this one
-                    // moves to the newest end (the desktop's `moveOptimisticMessageToEnd`).
-                    turn.correctionIds.remove(steer.localId)
-                    unsealSteer(steer)
-                    if let index = indexById[steer.localId] {
-                        var bubble = messages[index]
-                        bubble.isPending = false
-                        removeMessage(steer.localId)
-                        appendMessage(bubble)
-                    }
-                    changes.markState()
-                    scheduleFlush()
-                    return .nextTurn
-                }
-                // Redirect can refuse between phases (including context compression) even with a live agent.
-                // Only an explicit refusal is safe to retry through steer: never retry uncertain delivery.
-                if status == "rejected", result["delivered"]?.bool != false,
-                   turn.busy, !turn.interrupted, !turn.stopTerminalPending,
-                   turn.turnStartedAt == steer.turnStartedAt, !steerUnsupported {
-                    do {
-                        let fallback = try await client.call("session.steer", .object(params), timeout: .seconds(20))
-                        let fallbackStatus = fallback["status"]?.string ?? "no status"
-                        AppLog.trace("send", "steer \(AppLog.tag(steer.localId)) on \(logIds): rejected -> steer fallback: \(fallbackStatus)")
-                        if fallbackStatus == "queued" || fallbackStatus == "redirected" {
-                            // Steer's queue joins this reply at its next step, unlike redirect's next-turn queue.
-                            updateMessage(steer.localId) { $0.isPending = false }
-                            changes.markState()
-                            scheduleFlush()
-                            onNotice?(SteerRule.summarizingNotice)
-                            return .redirected
-                        }
-                    } catch {
-                        if let error = error as? RPCError, error.code == 4010 || error.code == -32601 {
-                            steerUnsupported = true
-                        }
-                        AppLog.trace("send", "steer \(AppLog.tag(steer.localId)) on \(logIds): rejected -> steer fallback: failed")
-                    }
-                }
-                failure = nil
-                break
+                return response["delivered"]?.bool == true ? .unconfirmed : .failed
             } catch let error as RPCError {
-                failure = error
-                if error.code == 4001 { runtimeSessionId = nil; continue }
-                break
+                if error.isTimeout || error.isConnectionLost || Self.isOwnerUnconfirmed(error) { return .unconfirmed }
+                if authority, error.code == -32603 || error.code >= 5000 || error.data?["reason"]?.string == "runtime_draining" {
+                    return .unconfirmed
+                }
+                if error.code == 4010 || error.code == -32601 {
+                    if fallback { steerUnsupported = true } else { redirectUnsupported = true }
+                }
+                // Only the sidecar's stale runtime needs a rebind. Authority 4001 includes
+                // stale_generation, which must never be retried against the next execution.
+                guard error.code == 4001, !authority, !fallback, attempt == 0, canDeliverSteer(steer),
+                      runtimeSessionId == rid else { return .failed }
+                runtimeSessionId = nil
             } catch {
-                break
+                return .unconfirmed
             }
         }
-        if let failure, failure.code == 4010 || failure.code == -32601 { redirectUnsupported = true }
-        turn.correctionIds.remove(steer.localId)
-        removeMessage(steer.localId)
-        unsealSteer(steer)
+        return .failed
+    }
+
+    func finishSteer(_ steer: SteerHandle, text: String) async -> ReplySteerOutcome {
+        let outcome = await sendSteer(steer, text: text)
+        let id = steer.localId
+        // History can confirm the message while the RPC is still in flight.
+        if let index = indexById[id], messages[index].rowId != nil {
+            updateMessage(id) { $0.isPending = false }
+            scheduleFlush()
+            return .redirected
+        }
+        switch outcome {
+        case .redirected:
+            updateMessage(id) { $0.isPending = false }
+        case .nextTurn:
+            // Carry on in the original reply bubble. A late response must not move the prompt
+            // underneath a newer turn or reopen a stopped reply.
+            let move = canDeliverSteer(steer)
+            turn.correctionIds.remove(id)
+            unsealSteer(steer)
+            updateMessage(id) { $0.isPending = false }
+            if move, let index = indexById[id], index != messages.count - 1 {
+                let bubble = messages[index]
+                removeMessage(id)
+                appendMessage(bubble)
+            }
+        case .unconfirmed:
+            // The running reply still belongs to its original prompt. Keep its state and any
+            // other queued work intact while this correction offers the normal Check action.
+            updateMessage(id) { message in
+                message.isPending = false
+                message.error = Self.unconfirmedMark
+            }
+            noteLostSend(id, memo: memoSends[id] != nil)
+        case .failed:
+            turn.correctionIds.remove(id)
+            removeMessage(id)
+            unsealSteer(steer)
+        }
         changes.markState()
         scheduleFlush()
-        return .failed
+        return outcome
     }
 
     /// The steer wasn't part of this reply after all: the reply carries on in the bubble it was sealed out of, unless the
     /// turn ended or the bot already went on in a new one.
     private func unsealSteer(_ steer: SteerHandle) {
         guard let sid = steer.sealedStreamId, indexById[sid] != nil, turn.busy, turn.streamId == nil,
-              turn.turnStartedAt == steer.turnStartedAt else { return }
+              sameSteerTurn(steer) else { return }
         turn.streamId = sid
         turn.openPart = nil
         if steer.sealedWasStreaming { updateMessage(sid) { $0.isStreaming = true } }

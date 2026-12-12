@@ -428,6 +428,24 @@ struct MemoUploaderTests {
         #expect(!s.messages.contains { VoiceMemo.parse($0.plainText)?.path == memo.path }, "its bubble went; the queue card holds it")
         #expect(FileManager.default.fileExists(atPath: memo.path))
     }
+
+    @Test func aMemoSteerWithALostAnswerKeepsTheStagedBubbleWithoutResending() async throws {
+        let (client, memo) = try setUp()
+        client.onCall { method, params, attempt in
+            if method == "session.redirect" { throw RPCError.connectionLost(method) }
+            return try VoiceFakeClient.defaultCall(method, params, attempt)
+        }
+        let s = await session(client)
+        s.send("first")
+        s.sendMemo(memo, text: "a detail")
+        await s.typedSteerChain?.value
+        let bubble = try #require(s.messages.last(where: { $0.role == .user }))
+        #expect(bubble.error == LiveChatSession.unconfirmedMark && !bubble.isPending)
+        #expect(VoiceMemo.parse(bubble.plainText) != nil)
+        #expect(s.memoSends.isEmpty && s.memoDraft == nil && s.queuedMessages.isEmpty)
+        #expect(client.entries("rpc session.redirect").count == 1)
+        #expect(client.entries("rpc prompt.submit").count == 1)
+    }
 }
 
 // MARK: - Stop, leave, a new chat, another account (review round 1)

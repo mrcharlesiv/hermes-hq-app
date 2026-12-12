@@ -78,7 +78,7 @@ nonisolated struct PendingAdmission: Identifiable, Hashable, Sendable, Codable {
 }
 
 nonisolated enum PendingAdmissions {
-    /// Parse `pending_admissions` array from `session.resume` / `session.info` / queue payloads.
+    /// Parse `pending` array from `session.resume` / `session.info` / queue payloads.
     static func parse(_ json: JSONValue?) -> [PendingAdmission] {
         (json?.array ?? []).compactMap(PendingAdmission.init)
     }

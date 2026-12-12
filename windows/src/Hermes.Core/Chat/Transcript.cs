@@ -30,6 +30,7 @@ public sealed class Transcript
     // [WIN-PROBLEM-CARD-REST] The send (its bubble's local id) still uploading and attaching its photos and files
     // (93f984bb1 LiveChatSession `turn.preparingSendId`): it has no turn on the gateway yet.
     private string? _preparingId;
+    public bool Preparing => _preparingId != null;
     // Stop's reply belongs to one prompt, not the latest assistant in a later turn. Keep it in memory until the
     // session closes; even an authoritative page can lag (or never contain the interrupted partial).
     private sealed class InterruptedTurn(ChatMessage anchor, List<ChatMessage> replies, long? precedingRow)
@@ -60,7 +61,7 @@ public sealed class Transcript
         // A lost send's restored bubble is not kept here: the chat puts it back where it was said after the page
         // (ChatSession.RestoreLostSends), not at the end.
         var tail = _messages.Where(m =>
-            (m.Id.StartsWith("local-") && (Busy || m.Error != null
+            (m.Id.StartsWith("local-") && (Busy || m.Error != null || _steers.ContainsKey(m.Id)
                     || m.Id.StartsWith(LocalRowPrefix, StringComparison.Ordinal)
                     || m.Id.StartsWith(ProviderWait.NoticeIdPrefix, StringComparison.Ordinal))
                 && !m.Id.StartsWith(LostPrefix, StringComparison.Ordinal)
@@ -77,7 +78,7 @@ public sealed class Transcript
             && PluginCardKey(card) is { Length: > 0 } k && storedCardKeys.Contains(k));
         static bool IsStoredUserOrRefused(ChatMessage m) =>
             m.Role == Role.User || (m.Role == Role.System && m.ContentRefusedNotice != null);
-        if (Busy && tail.FirstOrDefault(m => m.Role == Role.User) is { } localUser
+        if (Busy && tail.FirstOrDefault(m => m.Role == Role.User && m.Error == null && !_steers.ContainsKey(m.Id)) is { } localUser
             && page.LastOrDefault(IsStoredUserOrRefused) is { } storedUser
             && (localUser.RowId is { } userRow ? storedUser.RowId == userRow
                 : storedUser.Text == localUser.Text && !_interruptedTurns.Any(t => t.Anchor.Id == storedUser.Id
@@ -86,7 +87,7 @@ public sealed class Transcript
         // [WIN-INFLIGHT-GRAFT] The gateway's running or queued prompt, grafted in before it was stored: the page's own
         // row takes its place once the page holds it (the Mac's TranscriptMerge graft by words, 03 §4.5).
         var recentUsers = page.TakeLast(8).Where(IsStoredUserOrRefused).Select(m => SentTitles.Flat(m.Text)).ToHashSet();
-        tail.RemoveAll(m => (m.Id.StartsWith(InflightPrefix, StringComparison.Ordinal) || m.Id.StartsWith(QueuedPrefix, StringComparison.Ordinal))
+        tail.RemoveAll(m => m.Error == null && (m.Id.StartsWith(InflightPrefix, StringComparison.Ordinal) || m.Id.StartsWith(QueuedPrefix, StringComparison.Ordinal))
             && recentUsers.Contains(SentTitles.Flat(m.Text)));
         _endedAway.Clear();
         foreach (var turn in _interruptedTurns)
@@ -206,9 +207,10 @@ public sealed class Transcript
     public ChatMessage AddLocalUser(string text) => AddLocalUser(text, []);
 
     /// Your bubble with its photos and files first (attachments: the tray's, from this PC's own copies).
-    public ChatMessage AddLocalUser(string text, IReadOnlyList<ChatPart> attachments)
+    public ChatMessage AddLocalUser(string text, IReadOnlyList<ChatPart> attachments, string? queueId = null)
     {
-        var m = new ChatMessage($"local-user-{++_localSeq}", Role.User, [.. attachments, new TextPart(text)], DateTimeOffset.Now,
+        var id = queueId != null ? "local-user-" + queueId : $"local-user-{++_localSeq}";
+        var m = new ChatMessage(id, Role.User, [.. attachments, new TextPart(text)], DateTimeOffset.Now,
             IsPending: true);
         _messages.Add(m);
         _stopped = false;
@@ -305,6 +307,9 @@ public sealed class Transcript
 
     /// Session resume snapshot: a turn already running server-side.
     public void AdoptRunning(bool running) { if (running) { Busy = true; _stopped = false; } }
+
+    /// A resumed queue can start a new reply without a local send to lift the Stop.
+    internal void ResumeQueue() => _stopped = false;
 
     // ------------------------------------------------------------------ [WIN-INFLIGHT-GRAFT] the gateway's snapshot
 
@@ -750,7 +755,7 @@ public sealed class Transcript
             Update(sealedId, m => m with { IsStreaming = false });
             _sealed = true;
         }
-        var m = new ChatMessage($"local-user-steer-{++_localSeq}", Role.User, [new TextPart(shown)], DateTimeOffset.Now, IsPending: true);
+        var m = new ChatMessage($"local-user-steer-{Guid.NewGuid():N}", Role.User, [new TextPart(shown)], DateTimeOffset.Now, IsPending: true);
         _messages.Add(m);
         _steers[m.Id] = (sealedId, wasStreaming);
         return m.Id;
@@ -772,6 +777,13 @@ public sealed class Transcript
         var m = _messages[i];
         _messages.RemoveAt(i);
         _messages.Add(m with { IsPending = false, Revision = m.Revision + 1 });
+    }
+
+    /// Keep the correction available for Check without settling the original reply.
+    public void SteerUnconfirmed(string id)
+    {
+        Unseal(id);
+        Update(id, m => m with { IsPending = false, Error = ChatSession.UnconfirmedMark });
     }
 
     /// Not taken: the bubble goes, and the reply carries on in the bubble it was sealed out of.

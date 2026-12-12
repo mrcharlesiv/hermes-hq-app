@@ -423,6 +423,12 @@ final class BlockView: UIView, UIScrollViewDelegate {
         layer.borderColor = ChatPalette.strokeSecondary.resolvedColor(with: traitCollection).cgColor
     }
 
+    /// A standalone block keeps its own corners. In a reply bubble the smaller inset bounds the curve.
+    private func blockRadius(mine: Bool) -> CGFloat {
+        guard !mine, !Theme.isDesktop, !HQShape.plainReplies else { return ChatMetrics.codeRadius }
+        return HQShape.concentric(outer: ChatMetrics.bubbleRadius, inset: min(ChatMetrics.bubblePadH, ChatMetrics.bubblePadV))
+    }
+
     /// `window`: the screen's visible rect in the bubble's coordinates, for a reply taller than the screen (nil: every
     /// piece draws). Owner 2026-11-17: a table showed its grid with no words in it. Its view had last drawn a long
     /// table in a reply read far down, and kept that reply's visible rect, so every cell of the new table was culled
@@ -471,9 +477,7 @@ final class BlockView: UIView, UIScrollViewDelegate {
         case .code(let lang, let code, _, _):
             isCard = true
             backgroundColor = ChatPalette.codeFill
-            layer.cornerRadius = (!Theme.isDesktop && !mine)
-                ? HQShape.concentric(outer: ChatMetrics.bubbleRadius, inset: ChatMetrics.bubblePadV, minimum: 10)
-                : ChatMetrics.codeRadius
+            layer.cornerRadius = blockRadius(mine: mine)
             layer.borderWidth = 0
             desktopOutlined = Theme.isDesktop && (!portalBlocks || strongContrast)
             bubbleOutlined = !Theme.isDesktop && !mine
@@ -489,9 +493,7 @@ final class BlockView: UIView, UIScrollViewDelegate {
         case .table(let table):
             isCard = true
             backgroundColor = ChatPalette.tableFill
-            layer.cornerRadius = (!Theme.isDesktop && !mine)
-                ? HQShape.concentric(outer: ChatMetrics.bubbleRadius, inset: ChatMetrics.bubblePadV, minimum: 10)
-                : ChatMetrics.codeRadius
+            layer.cornerRadius = blockRadius(mine: mine)
             layer.borderWidth = 0
             desktopOutlined = Theme.isDesktop && (!portalBlocks || strongContrast)
             bubbleOutlined = !Theme.isDesktop && !mine
@@ -513,9 +515,7 @@ final class BlockView: UIView, UIScrollViewDelegate {
         case .mermaid(let diagram):
             isCard = true
             backgroundColor = ChatPalette.codeFill
-            layer.cornerRadius = (!Theme.isDesktop && !mine)
-                ? HQShape.concentric(outer: ChatMetrics.bubbleRadius, inset: ChatMetrics.bubblePadV, minimum: 10)
-                : ChatMetrics.codeRadius
+            layer.cornerRadius = blockRadius(mine: mine)
             layer.borderWidth = 0
             desktopOutlined = Theme.isDesktop
             bubbleOutlined = !Theme.isDesktop && !mine
@@ -1040,13 +1040,14 @@ final class BlockView: UIView, UIScrollViewDelegate {
     }
 
     /// The code card's Copy glyph turns into a check, as when its button is pressed.
-    func showCopied() {
-        guard case .code? = block else { return }
+    func showCopied() -> Bool {
+        guard case .code? = block else { return false }
         setCopyGlyph(done: true, animated: true)
         copyResetWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.setCopyGlyph(done: false, animated: true) }
         copyResetWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+        return !copyButton.isHidden
     }
 
     /// [mac] The text pieces on screen in reading order, for selecting with the mouse.

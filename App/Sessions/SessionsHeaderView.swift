@@ -288,9 +288,9 @@ struct SessionsHeaderView: View {
                 macProjectsChipRow
             } else {
                 ViewThatFits(in: .horizontal) {
-                    macTriageRow(words: true, showScope: !model.bots.isEmpty)
-                    macTriageRow(words: false, showScope: !model.bots.isEmpty)
-                    macTriageRow(words: false, showScope: false)
+                    macTriageRow(words: true)
+                    macTriageRow(words: false)
+                    macCompactFilters
                 }
             }
         }
@@ -359,7 +359,7 @@ struct SessionsHeaderView: View {
         }
     }
 
-    private func macTriageRow(words: Bool, showScope: Bool) -> some View {
+    private func macTriageRow(words: Bool) -> some View {
         HStack(spacing: dp(6)) {
             ForEach(SessionStatusChip.liveChips, id: \.self) { chip in
                 if (model.statusChips[chip] ?? 0) > 0 || model.status == chip {
@@ -368,9 +368,53 @@ struct SessionsHeaderView: View {
             }
             macStatus(.done, words: true)
             Spacer(minLength: dp(4))
-            if showScope {
-                macBotScopeButton(compact: !words)
+            if !model.bots.isEmpty { macBotScopeButton(compact: !words) }
+        }
+    }
+
+    /// A narrow pane keeps the selected bot and the active status. Fold the other counts into a menu.
+    private var macCompactFilters: some View {
+        HStack(spacing: dp(6)) {
+            Menu {
+                Button { model.onPickStatus(nil) } label: {
+                    if model.status == nil { Label("All", systemImage: "checkmark") } else { Text("All") }
+                }
+                ForEach(model.shownStatus + [.done], id: \.self) { chip in
+                    let title = "\(Self.statusName(chip)) (\(model.statusChips[chip] ?? 0))"
+                    Button { model.onPickStatus(chip == model.status ? nil : chip) } label: {
+                        if chip == model.status { Label(title, systemImage: "checkmark") } else { Text(title) }
+                    }
+                    .accessibilityIdentifier("sessions.chip.status.\(chip.rawValue)")
+                }
+            } label: {
+                HStack(spacing: dp(4)) {
+                    if let chip = model.status { StatusChipMark(chip: chip, picked: false) }
+                    Text(model.status.map(Self.statusName) ?? "Status")
+                        .font(Font.hq(.footnote, weight: .medium))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down").font(MacGlyph.accessoryFont(weight: .semibold))
+                }
+                .foregroundStyle(Color.hqLabel)
+                .padding(.horizontal, dp(8))
+                .frame(height: SessionsMacControl.height)
+                .background(Color.hqFill3, in: RoundedRectangle(cornerRadius: SessionsMacControl.radius))
             }
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .accessibilityLabel("Status")
+            .accessibilityValue(model.status.map(Self.statusName) ?? "All")
+            .accessibilityIdentifier("sessions.mac.status")
+            Spacer(minLength: 0)
+            if !model.bots.isEmpty { macBotScopeButton(compact: true) }
+        }
+    }
+
+    private static func statusName(_ chip: SessionStatusChip) -> String {
+        switch chip {
+        case .needsYou: "Needs You"
+        case .working: "Working"
+        case .new: "New"
+        case .done: "Done"
         }
     }
 
@@ -388,7 +432,7 @@ struct SessionsHeaderView: View {
                 .font(Font.hq(.footnote, weight: .medium))
                 .foregroundStyle(Color.hqLabel)
                 .lineLimit(1)
-                .truncationMode(.tail)
+                .truncationMode(.middle)
                 .frame(maxWidth: dp(96), alignment: .leading)
             Image(systemName: "chevron.down")
                 .font(MacGlyph.accessoryFont(weight: .semibold))
@@ -402,7 +446,7 @@ struct SessionsHeaderView: View {
             shape.fill(scopeHover ? Color.hqLabel.opacity(0.18) : Color.clear)
                 .overlay { shape.strokeBorder(Color.hqStroke, lineWidth: HQShape.hairline) }
         }
-        .fixedSize()
+        .fixedSize(horizontal: !compact, vertical: true)
         .accessibilityHidden(true)
         .overlay {
             SessionsScopeMenuButton(model: model, title: pickedName ?? "All Bots", botsOnly: true) { scopeHover = $0 }
@@ -433,12 +477,7 @@ struct SessionsHeaderView: View {
         case .new: "New"
         case .done: "Done"
         }
-        let spokenWord: String = switch chip {
-        case .needsYou: "Needs You"
-        case .working: "Working"
-        case .new: "New"
-        case .done: "Done"
-        }
+        let spokenWord = Self.statusName(chip)
         let helpText: String = switch chip {
         case .needsYou: "Chats waiting for your input or approval"
         case .working: "Chats a bot is actively working in"
@@ -760,12 +799,7 @@ struct SessionsHeaderView: View {
         case .new: "New"
         case .done: "Done"
         }
-        let spokenWord: String = switch chip {
-        case .needsYou: "Needs You"
-        case .working: "Working"
-        case .new: "New"
-        case .done: "Done"
-        }
+        let spokenWord = Self.statusName(chip)
         let picked = model.status == chip
         let oc = model.ocPills
         let pillHeight = oc ? HQFont.scaled(28) : SessionPill<EmptyView>.height   // [openclaw-look] chats.html `.tp`: 28 pt
@@ -1564,10 +1598,10 @@ struct SessionsScopeMenuButton: UIViewRepresentable {
 }
 
 extension SessionsHeaderModel {
-    /// "1 needs · 2 working · 1 new"; nil when nothing is going on.
+    /// "1 needs you · 2 working · 1 new"; nil when nothing is going on.
     nonisolated static func countWords(_ counts: [SessionStatusChip: Int]) -> String? {
         var parts: [String] = []
-        if let needs = counts[.needsYou], needs > 0 { parts.append("\(needs) needs you") }
+        if let needs = counts[.needsYou], needs > 0 { parts.append(needs == 1 ? "1 needs you" : "\(needs) need you") }
         if let working = counts[.working], working > 0 { parts.append("\(working) working") }
         if let new = counts[.new], new > 0 { parts.append("\(new) new") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")

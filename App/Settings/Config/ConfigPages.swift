@@ -199,24 +199,27 @@ struct ConfigSectionView: View {
         .accessibilityIdentifier("config-section.\(section.id)")
     }
 
+    private func pageSummary(_ key: String) -> String? {
+        guard store.config != nil else { return nil }
+        if key == "model.context" { return ContextWindow.summary(store.value(ContextWindow.key)) }
+        if key == "advanced.delegation" { return DelegationRoutingState.summaryFromConfig(store.config) }
+        return nil
+    }
+
     private var pageList: some View {
-        List { Group {
+        let tile = section.id == "model" ? router.services.account.map {
+            tileModelSummary ?? TileModels.defaultValue(TileModelSettings(accountId: $0.id).defaultModel)
+        } : nil
+        return List { Group {
             SettingsBotSection(router: router)
             Section {
                 ForEach(section.pages) { page in
-                    // [context-window] Its size where it's listed, so the row reads at a glance ("Automatic", "200K").
-                    let summary: String? = {
-                        guard store.config != nil else { return nil }
-                        if page.key == "model.context" { return ContextWindow.summary(store.value(ContextWindow.key)) }
-                        if page.key == "advanced.delegation" { return DelegationRoutingState.summaryFromConfig(store.config) }
-                        return nil
-                    }()
-                    ValueRow(title: page.title, value: summary,
+                    ValueRow(title: page.title, value: pageSummary(page.key),
                              systemImage: page.symbol) { ConfigScreens.open(page: page, router: router) }
                         .accessibilityIdentifier("config-page.\(page.key)")
                 }
                 if section.id == "model", let account = router.services.account {
-                    ValueRow(title: "Tile Model", value: tileModelSummary ?? TileModels.defaultValue(TileModelSettings(accountId: account.id).defaultModel),
+                    ValueRow(title: "Tile Model", value: tile,
                              systemImage: "rectangle.3.group") {
                         router.push("Tile Model", TileModelView(router: router.copy(botSettingsOverride: nil), accountId: account.id))
                     }
@@ -227,6 +230,7 @@ struct ConfigSectionView: View {
                                  otherBots: ((router.services as? SettingsServices)?.rosterCount ?? 0) > 1))
                     .accessibilityIdentifier("config-section.\(section.id).footer")
             } }
+            .hqFormGroup(section.pages.map { ($0.title, pageSummary($0.key)) } + [("Tile Model", tile)])
             extraSections
         }.hqMacSettingsRowInsets() }
         .settingsList().hqMacSettingsRows()

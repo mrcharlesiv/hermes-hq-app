@@ -82,6 +82,31 @@ public class SessionsPipelineTests
     }
 
     [Fact]
+    public void TriageSeparatesRequestsAndPreservesUnreadWorkAndRetainedRows()
+    {
+        var held = S("held");
+        List<SessionSummary> rows =
+        [
+            S("ask", status: SessionStatus.NeedsInput),
+            S("ask-running", status: SessionStatus.NeedsInput, unread: true) with { IsRunning = true },
+            S("unread-running", status: SessionStatus.Working, unread: true),
+            S("unread", unread: true), held,
+            S("archived", status: SessionStatus.NeedsInput, unread: true, archived: true),
+        ];
+        var counts = SessionListPipeline.ChipCounts(new SessionListInput { Live = rows });
+        string[] Ids(SessionStatusChip chip) => SessionListPipeline.Groups(new SessionListInput
+        {
+            Live = rows, StatusChip = chip, Now = Now, KeepNew = new HashSet<string> { SessionListPipeline.Key(held) },
+        }).SelectMany(g => g.Sessions).Select(s => s.Id).Order().ToArray();
+        Assert.Equal(2, counts[SessionStatusChip.NeedsYou]);
+        Assert.Equal(1, counts[SessionStatusChip.Working]);
+        Assert.Equal(2, counts[SessionStatusChip.New]); // The held row is read, like the Swift count.
+        Assert.Equal(["ask", "ask-running"], Ids(SessionStatusChip.NeedsYou));
+        Assert.Equal(["unread-running"], Ids(SessionStatusChip.Working));
+        Assert.Equal(["held", "unread", "unread-running"], Ids(SessionStatusChip.New));
+    }
+
+    [Fact]
     public void FiltersAndChips()
     {
         var live = new List<SessionSummary>
@@ -89,11 +114,12 @@ public class SessionsPipelineTests
             S("a", unread: true), S("b", status: SessionStatus.Working), S("c", "inbox", status: SessionStatus.NeedsInput), S("d"),
         };
         var counts = SessionListPipeline.ChipCounts(new SessionListInput { Live = live });
-        Assert.Equal(2, counts[SessionStatusChip.New]);       // unread, waiting on you
+        Assert.Equal(1, counts[SessionStatusChip.NeedsYou]);
+        Assert.Equal(1, counts[SessionStatusChip.New]);
         Assert.Equal(1, counts[SessionStatusChip.Working]);
         Assert.Equal((1, 1, 1), SessionListPipeline.StateCounts(new SessionListInput { Live = live }));
         var chip = SessionListPipeline.Groups(new SessionListInput { Live = live, StatusChip = SessionStatusChip.New, Now = Now });
-        Assert.Equal(["a", "c"], chip.Single().Sessions.Select(s => s.Id).Order());
+        Assert.Equal(["a"], chip.Single().Sessions.Select(s => s.Id).Order());
         var bot = SessionListPipeline.Groups(new SessionListInput { Live = live, BotFilter = "inbox", Now = Now });
         Assert.Equal(["c"], bot.SelectMany(g => g.Sessions).Select(s => s.Id));
         var prefs = new SessionsViewPrefs { StatusFilter = [SessionStatus.Working] };
@@ -242,6 +268,45 @@ public class SessionStoreTests
             _ => null,
         };
         return (new SessionStore(gw, new MemoryDeviceStore()), gw);
+    }
+
+    [Fact]
+    public void AViewChoiceAlwaysGoesToThatViewAndReselectingReturnsHome()
+    {
+        var (store, _) = Make();
+        store.Prefs.GroupBy = SessionGroupBy.Bot;
+        store.StatusChip = SessionStatusChip.NeedsYou;
+        store.BotFilter = "ivy";
+        store.SelectView(SessionPills.Bots, "ivy");
+        Assert.Equal(SessionGroupBy.Bot, store.Prefs.GroupBy);
+        Assert.Null(store.StatusChip);
+        Assert.Null(store.BotFilter);
+        store.SelectView(SessionPills.Projects, "ivy");
+        store.Prefs.ProjectFilter.Add("desk");
+        store.StatusChip = SessionStatusChip.Working;
+        store.SelectView(SessionPills.Projects, "ivy");
+        Assert.Equal(SessionPills.Projects, store.Prefs.Pills);
+        Assert.Empty(store.Prefs.ProjectFilter);
+        Assert.Null(store.StatusChip);
+        store.SelectView(SessionPills.Bots, "ivy");
+        Assert.Equal(SessionGroupBy.Bot, store.Prefs.GroupBy);
+    }
+
+    [Fact]
+    public async Task SearchRespectsVisibleScopeAndQuickStatus()
+    {
+        var (store, _) = Make();
+        await store.RefreshAsync();
+        var chat = store.LiveSummaries().First(s => s.Status == SessionStatus.Idle);
+        store.KeepNew.Add(SessionListPipeline.Key(chat));
+        store.StatusChip = SessionStatusChip.New;
+        store.BotFilter = chat.Profile;
+        Assert.Contains(store.Search(chat.Title), s => s.Key == chat.Key);
+        store.BotFilter = "another-profile";
+        Assert.Empty(store.Search(chat.Title));
+        store.BotFilter = chat.Profile;
+        store.StatusChip = SessionStatusChip.NeedsYou;
+        Assert.DoesNotContain(store.Search(chat.Title), s => s.Key == chat.Key);
     }
 
     [Fact]

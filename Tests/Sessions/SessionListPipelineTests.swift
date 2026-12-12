@@ -1335,7 +1335,34 @@ extension SessionListPipelineTests {
         #expect(ProjectAutoDone.title(days: nil) == "Never" && ProjectAutoDone.title(days: 7) == "After 7 Days")
     }
 
-    /// A waiting (`needsInput`) chat whose turn still reports `isRunning == true` counts under New / Needs You only,
+    /// Mirrors the Windows SessionsPipelineTests fixture. A held chat stays in the list without inflating the count.
+    @Test func triageSeparatesRequestsAndPreservesUnreadWorkAndRetainedRows() {
+        let held = Self.chat("held")
+        var asking = Self.chat("ask-running", status: .needsInput)
+        asking.unread = true
+        asking.isRunning = true
+        var working = Self.chat("unread-running", status: .working)
+        working.unread = true
+        var archived = Self.chat("archived", status: .needsInput)
+        archived.archived = true
+        archived.unread = true
+        let rows = [Self.chat("ask", status: .needsInput), asking, working, Self.chat("unread", status: .unread), held, archived]
+        let counts = SessionListPipeline.chipCounts(SessionListInput(live: rows, archived: [], now: Self.now, calendar: Self.calendar))
+        func ids(_ chip: SessionStatusChip) -> [String] {
+            Self.ids(Self.run(rows) {
+                $0.statusChip = chip
+                $0.keepNew = [SessionListPipeline.key(held)]
+            }).sorted()
+        }
+        #expect(counts[.needsYou] == 2)
+        #expect(counts[.working] == 1)
+        #expect(counts[.new] == 2)
+        #expect(ids(.needsYou) == ["ask", "ask-running"])
+        #expect(ids(.working) == ["unread-running"])
+        #expect(ids(.new) == ["held", "unread", "unread-running"])
+    }
+
+    /// A waiting (`needsInput`) chat whose turn still reports `isRunning == true` counts under Needs You only,
     /// never double-counted under Working or a project group's `working` flag.
     @Test func waitingChatWithIsRunningIsNotDoubleCountedAsWorking() {
         let entries = SessionProjects.menuEntries(Self.projects, order: ["default"])

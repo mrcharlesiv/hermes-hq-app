@@ -850,7 +850,6 @@ struct SettingsRootView: View {
     let actions: SettingsFileActions
     /// [mac-ui-issues] The right side of two columns (`SettingsRootController.paneStack`'s first page): the list alone.
     var pane = false
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         if pane {
@@ -1013,40 +1012,14 @@ struct SettingsRootView: View {
             Section {
                 ForEach(results) { result in
                     Button { open(result.target) } label: {
-                        let stacked = typeSize.isAccessibilitySize && !result.context.isEmpty
-                        if stacked {
-                            HStack(spacing: dp(8)) {
-                                VStack(alignment: .leading, spacing: dp(2)) {
-                                    Text(result.label).foregroundStyle(Color.hqLabel)
-                                    Text(result.context).font(Font.hqDetail).foregroundStyle(Color.hqDetail)
-                                }
-                                Spacer(minLength: 8)
-                                SettingsChevron()  // [mac] Stress test 2026-10-28 #51: no › on the Mac
+                        HStack(spacing: dp(8)) {
+                            HQFormRow(value: result.context, valueColor: Color.hqDetail, valueFont: Font.hqDetail) {
+                                Text(result.label).foregroundStyle(Color.hqLabel)
                             }
-                            .contentShape(Rectangle())
-                            .hqMacRowHover()   // [Mac AAA 2026-11-16]
-                        } else {
-                            // Uniform 1-line search rows: context sits trailing in muted text instead of mixing 1- and 2-line rows.
-                            HStack(spacing: dp(8)) {
-                                Text(result.label)
-                                    .foregroundStyle(Color.hqLabel)
-                                    .lineLimit(1)
-                                    .layoutPriority(1)
-                                Spacer(minLength: 12)
-                                HStack(spacing: dp(4)) {
-                                    if !result.context.isEmpty {
-                                        Text(result.context)
-                                            .font(Font.hqDetail)
-                                            .foregroundStyle(Color.hqDetail)
-                                            .lineLimit(1)
-                                            .truncationMode(.tail)
-                                    }
-                                    SettingsChevron()  // [mac] Stress test 2026-10-28 #51: no › on the Mac
-                                }
-                            }
-                            .contentShape(Rectangle())
-                            .hqMacRowHover()   // [Mac AAA 2026-11-16]
+                            SettingsChevron().fixedSize()
                         }
+                        .contentShape(Rectangle())
+                        .hqMacRowHover()
                     }
                     .hqMacFormRowHeight()
                     .id(result.id)
@@ -1055,6 +1028,7 @@ struct SettingsRootView: View {
                     .accessibilityIdentifier("settings.result.\(result.id)")
                 }
             }
+            .hqFormGroup(results.map { ($0.label, $0.context) })
         }
     }
 
@@ -1145,11 +1119,17 @@ struct SettingsRootView: View {
         }
 
         if model.shows(.general) {
+            let notifications = model.isOpenClaw ? nil : model.notificationsSummary
+            let deviceAccess: String? = model.isOpenClaw ? nil : DeviceAccessCenter.shared.settings.rowSummary
+            let proactivity = model.configStore == nil ? nil : ProactivityRowCache.shared.value(services: model.services)
+            let sharedValues: [(String, String?)] = [
+                ("Notifications", notifications), ("Device Access", deviceAccess), (ProactivityBetaPage.title, proactivity)
+            ]
             if model.twoColumn {
                 Section {
                     if !model.isOpenClaw {
                         // UX study 2026-10-21 #119: its state, as the rows beside it show theirs.
-                        NavRow(title: "Notifications", systemImage: "bell.badge", value: model.notificationsSummary) {
+                        NavRow(title: "Notifications", systemImage: "bell.badge", value: notifications) {
                             router.push(NotificationsSettingsController(app: model.services as? AppModel))
                         }
                         .accessibilityIdentifier("settings.notifications")
@@ -1191,7 +1171,7 @@ struct SettingsRootView: View {
                     }
                     if !model.isOpenClaw {
                         // [device-access] What the bots may use from this Mac.
-                        NavRow(title: "Device Access", systemImage: "hand.raised", value: DeviceAccessCenter.shared.settings.rowSummary) {
+                        NavRow(title: "Device Access", systemImage: "hand.raised", value: deviceAccess) {
                             router.push(DeviceAccessSettingsController())
                         }
                         .accessibilityIdentifier("settings.device-access")
@@ -1200,12 +1180,13 @@ struct SettingsRootView: View {
                     // [proactivity-080] Its value is the last status seen: "On · Next 8:00 AM", "Paused", "Off" (blank before any).
                     if model.configStore != nil {
                         NavRow(title: ProactivityBetaPage.title, systemImage: ProactivityBeta.symbol,
-                               value: ProactivityRowCache.shared.value(services: model.services)) {
+                               value: proactivity) {
                             router.push(ProactivityBetaPage.make(router: router))
                         }
                         .accessibilityIdentifier("settings.proactivity-beta")
                     }
                 } header: { HQSectionLabel { Text("System & Alerts") } }
+                .hqFormGroup(sharedValues)
 
                 Section {
                     if model.configStore != nil {
@@ -1251,9 +1232,11 @@ struct SettingsRootView: View {
                     #endif
                 }
             } else {
+                let _ = Theme.touch()
+                let appearance = Theme.shared.state.skin.label
+                let sounds = SoundsHapticsPage.summary(model: model)
                 Section {
-                    let _ = Theme.touch()
-                    NavRow(title: AppearancePage.title, systemImage: "paintbrush", value: Theme.shared.state.skin.label) {
+                    NavRow(title: AppearancePage.title, systemImage: "paintbrush", value: appearance) {
                         router.push(AppearancePage.make(model: model, router: router))
                     }
                     .accessibilityIdentifier("settings.appearance-row")
@@ -1263,18 +1246,18 @@ struct SettingsRootView: View {
                     .accessibilityIdentifier("settings.chat-row")
                     if !model.isOpenClaw {
                         // UX study 2026-10-21 #119: its state, as the rows beside it show theirs.
-                        NavRow(title: "Notifications", systemImage: "bell.badge", value: model.notificationsSummary) {
+                        NavRow(title: "Notifications", systemImage: "bell.badge", value: notifications) {
                             router.push(NotificationsSettingsController(app: model.services as? AppModel))
                         }
                         .accessibilityIdentifier("settings.notifications")
                     }
-                    NavRow(title: SoundsHapticsPage.title, systemImage: "speaker.wave.2", value: SoundsHapticsPage.summary(model: model)) {
+                    NavRow(title: SoundsHapticsPage.title, systemImage: "speaker.wave.2", value: sounds) {
                         router.push(SoundsHapticsPage.make(model: model, router: router))
                     }
                     .accessibilityIdentifier("settings.sounds-row")
                     if !model.isOpenClaw {
                         // [device-access] What the bots may use from this phone.
-                        NavRow(title: "Device Access", systemImage: "hand.raised", value: DeviceAccessCenter.shared.settings.rowSummary) {
+                        NavRow(title: "Device Access", systemImage: "hand.raised", value: deviceAccess) {
                             router.push(DeviceAccessSettingsController())
                         }
                         .accessibilityIdentifier("settings.device-access")
@@ -1283,12 +1266,15 @@ struct SettingsRootView: View {
                     // [proactivity-080] Its value is the last status seen: "On · Next 8:00 AM", "Paused", "Off" (blank before any).
                     if model.configStore != nil {
                         NavRow(title: ProactivityBetaPage.title, systemImage: ProactivityBeta.symbol,
-                               value: ProactivityRowCache.shared.value(services: model.services)) {
+                               value: proactivity) {
                             router.push(ProactivityBetaPage.make(router: router))
                         }
                         .accessibilityIdentifier("settings.proactivity-beta")
                     }
                 } header: { HQSectionLabel { Text("App") } }
+                .hqFormGroup(sharedValues + [
+                    (AppearancePage.title, appearance), (SoundsHapticsPage.title, sounds)
+                ])
             }
         }
 
@@ -1979,80 +1965,67 @@ struct GatewayCardView: View {
     }
 }
 
-/// A row that pushes a page: title (with an optional symbol), an optional value, a chevron. Wrapping text gets
-/// iOS's own row padding (owner 2026-10-16: no extra 4 pt, so rows match the Settings app's).
-/// Item 16: the name wins over the value. At the largest standard size and up, a name and value that don't both fit
-/// stacked the name onto two lines ("Tool / Calls") so the value could stay on one line; the value now moves under
-/// the name instead, as iOS Settings does. (`SettingsMenuRowFace` already does this for its own menu rows.)
+/// The disclosure stays at the end of the row even when its value moves below the title.
 struct NavRow: View {
     var title: String
     var systemImage: String? = nil
     var value: String? = nil
-    /// [cap-pages] The value is a problem (Capabilities' "1 Issue"): red, as More draws it.
     var valueIsIssue = false
     var action: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button(action: action) {
-            let stacked = typeSize >= .xxxLarge && value != nil
-            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: dp(4))) : AnyLayout(HStackLayout(spacing: 0))
-            // Uniform 1-line NavRow across all themes: title keeps its single line and value truncates cleanly.
-            layout {
-                Group {
-                    if let systemImage {
-                        SettingsRowLabel(title: title, systemImage: systemImage)
-                    } else {
-                        Text(title).foregroundStyle(Color.hqLabel)
-                    }
-                }
-                .lineLimit(stacked ? nil : 1)
-                .layoutPriority(1)
-                if !stacked { Spacer(minLength: 12) }
-                HStack(spacing: dp(4)) {
-                    if let value {
-                        Text(value)
-                            .foregroundStyle(valueIsIssue ? Color.hqRed : Color.hqLabel2)
-                            .lineLimit(stacked ? nil : 1)
-                            .truncationMode(.tail)
-                            .minimumScaleFactor(ThemeTable.portalDesktop && !stacked ? 0.85 : 1)
-                            .multilineTextAlignment(stacked ? .leading : .trailing)
-                    }
-                    // [mac] Stress test 2026-10-28 #51: no chevron on the Mac, on the root's source list and every page alike.
-                    SettingsChevron()
-                }
-            }
-            .contentShape(Rectangle())
+            SettingsDisclosureFace(title: title, systemImage: systemImage, value: value,
+                                   valueColor: valueIsIssue ? Color.hqRed : nil)
         }
-        .hqMacFormRowHeight()   // [mac] Stress test 2026-10-28 round 8: the form's one row height (53 on About, 58 with a symbol)
-        .hqMacRowHover()   // [Mac AAA 2026-11-16] a row that opens a page answers the pointer
+        .hqMacFormRowHeight()
+        .hqMacRowHover()
         .accessibilityAddTraits(.isButton)
     }
 }
 
-/// A menu row as the Kanban Tab and Light or Dark rows draw it under their Menu: the title, and at the trailing edge
-/// the value with the up-down chevron. At accessibility sizes the value goes under the title, as a LabeledContent's
-/// does, instead of both being squeezed into one line and broken mid-word. [kanban-tab-one] Any label: Tabs draws the
-/// Kanban Tab row's with that page's own glyph.
-struct SettingsMenuRowFace<RowLabel: View>: View {
-    var label: RowLabel
-    var value: String
-    @Environment(\.dynamicTypeSize) private var typeSize
+struct SettingsDisclosureFace: View {
+    var title: String
+    var systemImage: String?
+    var value: String?
+    var valueColor: Color?
+    var showsChevron = true
 
     var body: some View {
-        let stacked = typeSize.isAccessibilitySize
-        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: dp(4))) : AnyLayout(HStackLayout(spacing: dp(12)))
-        layout {
-            label
-            if !stacked { Spacer(minLength: 16) }
-            HStack(spacing: dp(4)) {
-                Text(value)
-                Image(systemName: "chevron.up.chevron.down").font(Font.hq(.footnote, weight: .semibold))
-            }
-            .foregroundStyle(Color.hqLabel2)
+        HStack(spacing: dp(8)) {
+            SettingsRowLabel(title: title, systemImage: systemImage, keepsColumn: false, value: value, valueColor: valueColor)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if showsChevron { SettingsChevron().fixedSize() }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(.leading)
+        .contentShape(Rectangle())
+    }
+}
+
+/// Labels with an icon put the value in their text column. A plain label can pass it here.
+struct SettingsMenuRowFace<RowLabel: View>: View {
+    var label: RowLabel
+    var value: String?
+
+    var body: some View {
+        HStack(spacing: dp(8)) {
+            if let value {
+                HQFormRow(value: value) { label }
+            } else {
+                label.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Image(systemName: "chevron.up.chevron.down")
+                .font(Font.hq(.footnote, weight: .semibold))
+                .foregroundStyle(Color.hqLabel2)
+                .fixedSize()
+        }
         .accessibilityHidden(true)
+    }
+}
+
+extension SettingsMenuRowFace where RowLabel == SettingsRowLabel {
+    init(title: String, systemImage: String, value: String) {
+        label = SettingsRowLabel(title: title, systemImage: systemImage, value: value)
     }
 }
 
@@ -2074,6 +2047,8 @@ struct SettingsRowLabel: View {
     /// [Mac AAA 2026-11-17] Q18: a line under the title, in the style of Notifications' rows (footnote, the second
     /// label colour, 2 pt under the title, wrapping). Settings › Chat on the Mac.
     var subtitle: String? = nil
+    var value: String?
+    var valueColor: Color?
     @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 29
     @ScaledMetric(relativeTo: .body) private var desktopIconWidth: CGFloat = 20
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -2092,8 +2067,14 @@ struct SettingsRowLabel: View {
                 Text(subtitle).font(Font.hqDetail).foregroundStyle(Color.hqDetail)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        } else if let value, !value.isEmpty {
+            HQFormRow(value: value, valueColor: valueColor) {
+                Text(title).foregroundStyle(Color.hqLabel)
+            }
         } else {
             Text(title).foregroundStyle(Color.hqLabel)
+                .fixedSize(horizontal: false, vertical: true)
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
     }
 
@@ -2101,8 +2082,8 @@ struct SettingsRowLabel: View {
         let desktop = Theme.isDesktop
         let symbol = systemImage ?? (DeviceWord.isMac ? macSymbol : nil)
         let systemImage = symbol.map { Self.outline($0, dark: scheme == .dark) }
-        // At accessibility sizes the rows stack and the empty column only pushes the title's first line in.
-        if systemImage == nil && (!keepsColumn || typeSize.isAccessibilitySize) {
+        // Release the decorative column before large titles start breaking within a word.
+        if (!DeviceWord.isMac && typeSize >= .accessibility3) || (systemImage == nil && !keepsColumn) {
             titleWords
         } else {
             Label {

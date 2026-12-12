@@ -456,6 +456,25 @@ public sealed class SessionStore
         AnySpend = LiveSummaries().Any(s => s.Cost >= 0.01), HasUnread = LiveSummaries().Any(s => s.Unread),
     };
 
+    private SessionGroupBy _groupBeforeProjects = SessionGroupBy.Date;
+
+    /// Selecting the current view again resets its scope and quick filter. Leave explicit menu filters alone.
+    public void SelectView(SessionPills view, string homeBot)
+    {
+        if (Prefs.Pills != view)
+        {
+            if (view == SessionPills.Projects) _groupBeforeProjects = Prefs.GroupBy;
+            var group = view == SessionPills.Projects ? SessionGroupBy.Project : _groupBeforeProjects;
+            ApplyFilter(new(SessionFilterActionKind.Group, group), homeBot);
+            return;
+        }
+        BotFilter = null;
+        StatusChip = null;
+        if (view == SessionPills.Projects) Prefs.ProjectFilter.Clear();
+        Persist();
+        Raise();
+    }
+
     /// A Filter & Sort pick; the store keeps the choices.
     public void ApplyFilter(SessionFilterAction action, string homeBot)
     {
@@ -487,8 +506,13 @@ public sealed class SessionStore
         if (words.Length == 0) return [];
         List<SessionSummary> pool;
         lock (_gate) pool = _recents.Concat(_archived).Where(r => !SessionRules.IsBotChat(r)).Select(r => Summary(r, _archived.Contains(r))).ToList();
+        var projects = SessionFilterWords.EffectiveProjects(FilterState());
         return SessionListPipeline.Sort(pool.Where(s =>
         {
+            if (SessionListPipeline.IsHiddenTileChat(s) || (BotFilter != null && s.Profile != BotFilter)) return false;
+            if (Prefs.StatusFilter.Count > 0 && !Prefs.StatusFilter.Contains(s.Status)) return false;
+            if (projects.Count > 0 && !projects.Contains(SessionProjects.KeyOf(s.Cwd, s.Profile, ProjectsByProfile))) return false;
+            if (StatusChip is { } chip && !SessionListPipeline.Matches(chip, s, KeepNew)) return false;
             var hay = string.Join('\n', s.Title, s.Preview ?? "", SessionRules.OwnerName(s.Profile, BotNames));
             return words.All(w => hay.Contains(w, StringComparison.CurrentCultureIgnoreCase));
         }), SessionSortBy.Updated);

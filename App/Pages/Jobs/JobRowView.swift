@@ -2,7 +2,7 @@
 // Footnote line — red "Last run failed · " when the last run failed, "Running · " while a run is out, orange
 // "Overdue · " when a run is late, "Paused · " for a paused job — and the schedule in words.
 // [jobs-edge] Owner 2026-11-10 (design pick 1): when it runs next stands at the trailing edge of the title's line, where
-// a bot row has its time (`JobWords.rowEdge`), orange with how late an overdue run is and tinted with how long a running
+// a bot row has its time (`JobWords.rowEdge`), orange with how late an overdue run is and neutral with how long a running
 // one has been out. Every row is two lines; the failed row no longer wraps to a third for its next run. At the
 // accessibility sizes the edge follows the schedule on the second line instead, so the title keeps the row's width.
 // 20 pt in, 12 pt top and bottom (D-P10). [jobsminimal] No ⋯ or divider (owner, 2026-10-27, as Bots and Sessions): a
@@ -91,7 +91,7 @@ struct JobRowView: View {
         let leadWords = row.lead.rawValue
         let lead: Text
         switch row.lead {
-        case .running: lead = Text(leadWords).foregroundStyle(Color.hqTintText)
+        case .running: lead = Text(leadWords).foregroundStyle(Color.hqLabel2)
         case .failed: lead = Text(leadWords).foregroundStyle(Color.hqRed)
         case .overdue: lead = Text(leadWords).foregroundStyle(Color.hqOrange)
         case .paused: lead = Text(leadWords).foregroundStyle(Color.hqLabel2).hqWeight(.semibold, in: .footnote)
@@ -104,9 +104,8 @@ struct JobRowView: View {
 
     private func edgeColor(_ edge: JobWords.RowEdge) -> Color {
         switch edge.tone {
-        case .plain: Color.hqLabel2
+        case .plain, .running: Color.hqLabel2
         case .late: Color.hqOrange
-        case .running: Color.hqTintText
         }
     }
 
@@ -422,8 +421,10 @@ enum ScopeMenu {
     /// Tasks on iPhone keeps scope alongside its other filter submenus.
     static func filter(scope: PagesScope, bots: [Bot]) -> UIMenu {
         let choices = make(scope: scope, bots: bots, me: true) { _ in }
-        return UIMenu(title: "Bots", subtitle: title(scope: scope, bots: bots, me: true),
-                      image: UIImage(systemName: "person.2"), options: .singleSelection, children: choices.children)
+        let menu = UIMenu(title: "Bots", image: UIImage(systemName: "person.2"),
+                          options: .singleSelection, children: choices.children)
+        menu.accessibilityValue = title(scope: scope, bots: bots, me: true)
+        return menu
     }
 
     static func title(scope: PagesScope, bots: [Bot], me: Bool = false) -> String? {

@@ -44,9 +44,7 @@
             <TextBox x:Name="SearchBox" Grid.Row="1" PlaceholderText="Search" Visibility="Collapsed"
                      TextChanged="SearchBox_TextChanged" />
 
-            <!-- [WIN-SESSIONS-WORKING-CHIP] Chats | Projects, the bot or project scope, then the New and Working counts: the
-                 Mac's macRow, drawn in code (Features/Sessions/SessionsHeaderBar.cs) at the first of its four drawings that
-                 fits (Hermes.Core SessionsHeaderRow); the probe measures them and holds none. -->
+            <!-- Chats | Projects, scope, then Needs You, Working and New. The probe measures candidate layouts. -->
             <Canvas x:Name="HeaderProbe" Grid.Row="2" Opacity="0" IsHitTestVisible="False" />
             <Border x:Name="HeaderHost" Grid.Row="2" SizeChanged="HeaderHost_SizeChanged" />
 

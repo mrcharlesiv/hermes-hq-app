@@ -252,14 +252,14 @@ struct AppearanceSections: View {
         } else {
             // UX study 2026-10-21 #60: a menu Picker drops its Label's icon, so the title is the row's label and the
             // picker only its value, with the Menu over the row (#107).
-            SettingsMenuRowFace(label: SettingsRowLabel(title: "Light or Dark", systemImage: "circle.lefthalf.filled"), value: model.appearance.title)
+            SettingsMenuRowFace(title: "Light or Dark", systemImage: "circle.lefthalf.filled", value: model.appearance.title)
                 .overlay {
                     Menu {
                         Picker("Light or Dark", selection: $model.appearance) {
                             ForEach(AppearanceSetting.allCases) { Text($0.title).tag($0) }
                         }
                     } label: {
-                        Color.clear.contentShape(Rectangle())
+                        Color.clear.frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel("Light or Dark")
                     .accessibilityValue(model.appearance.title)
@@ -290,6 +290,11 @@ struct AppearanceSections: View {
             if !state.desktopLook { backgroundsRow(state) }
             thinkingBarRow
         } header: { header(.chats) }
+        .hqFormGroup([
+            ("Chat Bubbles", state.desktopLook ? "\(state.appliedDesktopCorners) pt" : BubbleStyles.shown(state.bubbleStyle).title),
+            ("Backgrounds", state.desktopLook ? nil : (BackdropWords.summary ?? "None")),
+            ("Thinking Bar", model.thinkingDrive.title)
+        ])
     }
 
     /// In the Desktop Look the page holds that look's own Corners and Text Box.
@@ -329,14 +334,14 @@ struct AppearanceSections: View {
                 .revealRow(AppearanceRows.thinkingBar, revealed)
             }
         } else {
-            SettingsMenuRowFace(label: SettingsRowLabel(title: "Thinking Bar", systemImage: "gauge.with.dots.needle.67percent"), value: model.thinkingDrive.title)
+            SettingsMenuRowFace(title: "Thinking Bar", systemImage: "gauge.with.dots.needle.67percent", value: model.thinkingDrive.title)
                 .overlay {
                     Menu {
                         Picker("Thinking Bar", selection: drive) {
                             ForEach(ThinkingDrive.allCases) { Text($0.title).tag($0) }
                         }
                     } label: {
-                        Color.clear.contentShape(Rectangle())
+                        Color.clear.frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel("Thinking Bar")
                     .accessibilityValue(model.thinkingDrive.title)

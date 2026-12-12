@@ -209,7 +209,7 @@ final class TrayTileView: UIView {
         detail.adjustsFontForContentSizeCategory = true   // [a11y] follows a live text-size change, as the name does
         detail.textColor = ChatPalette.label2
         card.addSubview(detail)
-        scrim.backgroundColor = UIColor(white: 0, alpha: 0.32)
+        scrim.backgroundColor = HQPalette.mediaProgressScrim
         scrim.isUserInteractionEnabled = false
         card.addSubview(scrim)
         card.addSubview(ring)
@@ -240,7 +240,7 @@ final class TrayTileView: UIView {
         removeButton.setImage(x, for: .normal)
         removeButton.tintColor = .white
         removeButton.addTarget(self, action: #selector(removeTapped), for: .touchUpInside)
-        removeDisc.backgroundColor = UIColor(white: 0, alpha: 0.68)
+        removeDisc.backgroundColor = HQPalette.mediaActionDisc
         removeDisc.layer.borderWidth = HQShape.line(0.5)
         removeDisc.layer.borderColor = UIColor.white.withAlphaComponent(HQAlpha.borderStrong).cgColor
         removeDisc.isUserInteractionEnabled = false

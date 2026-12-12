@@ -299,7 +299,7 @@ struct ProjectPageHeader: View {
         .padding(.bottom, carded ? Self.cardPadV - 1 : 0)
         .background { card }
         .padding(.horizontal, carded ? lead - Self.cardPad : 0)
-        .padding(.top, phone ? dp(3) : (carded ? dp(2) : dp(8)))   // [sessions-ux] the name stood 7 pt under the pills, closer than any heading under it
+        .padding(.top, phone ? dp(4) : (carded ? dp(2) : dp(8)))   // [sessions-ux] the name stood 7 pt under the pills, closer than any heading under it
         .padding(.bottom, phone || carded ? 0 : dp(6))
     }
 

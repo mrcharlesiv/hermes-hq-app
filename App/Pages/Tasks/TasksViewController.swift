@@ -23,7 +23,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
     /// `found`: a search's Goals group (any status), over its To Do and Done.
     nonisolated enum GoalGroupKey: String, Hashable { case active, someday, achieved, letGo, found }
     private nonisolated enum Item: Hashable {
-        case filters, task(String), skeleton(Int), week, viewEmpty(String)
+        case filters, task(String), skeleton(Int), slow, week, viewEmpty(String)
         /// [goals] A goal's card (its id), "+ New Goal", and the view with no goals.
         case goal(String), newGoal, goalsEmpty
         /// [goals] Step 2: the shelf (its heading and cards, one cell).
@@ -80,6 +80,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
     /// Active Priority / Tag filters from the Filter menu (nil = Any).
     private var priorityFilter: Int?
     private var tagFilter: String?
+    private var activeFilters: [TaskActiveFilter] = []
     /// The day picked on it ("2026-11-14"): the list holds that day alone. nil: every coming day.
     private var pickedDay: String?
     private var selecting = false
@@ -139,8 +140,8 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
     private var scopeObserver: UUID?
     private var minuteTimer: Timer?
     private var refreshStarted: Date?
-    /// Nothing for 400 ms, then skeleton rows (§2.4): the one delayed show (`HQDelayedShow`).
-    private lazy var skeleton = HQDelayedShow(after: 0.4, while: { [weak self] in self.map { !$0.store.hasList && $0.store.loading } ?? false },
+    private let slowClock = SlowLoadClock()
+    private lazy var skeleton = HQDelayedShow(after: HQMotion.loadingRevealDelay, while: { [weak self] in self.map { !$0.store.hasList && $0.store.loading } ?? false },
                                               onShow: { [weak self] in self?.reload(animated: false) })
     private var updateAsked = false
     private var ideas: TaskIdeasStore { TasksHub.ideas(for: store) }
@@ -244,12 +245,12 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         return item
     }
 
-    init(store: TasksStore, context: MorePages.Context, pinnedView: TodoView? = nil) {
+    init(store: TasksStore, context: MorePages.Context, pinnedView: TodoView? = nil, scope: PagesScope? = nil) {
         self.store = store
         self.context = context
         self.pinnedView = DeviceWord.isMac ? nil : pinnedView
         self.current = pinnedView ?? .today
-        scope = PagesScope(account: context.account, key: TasksHub.scopeKey(context.account))
+        self.scope = scope ?? PagesScope(account: context.account, key: TasksHub.scopeKey(context.account))
         super.init(nibName: nil, bundle: nil)
         title = isOverviewRoot ? "Tasks" : (DeviceWord.isMac ? "Tasks" : TasksNavigationLayout.title(for: current, sections: store.sections))
         Self.live.add(self)
@@ -467,7 +468,8 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         searchCapsule = PageBarCapsule.search(on: self, page: "tasks", placeholder: "Search Tasks", updater: self)
         configureDataSource()
         claimStore()
-        scopeObserver = scope.observe { [weak self] _ in self?.reload(animated: false) }
+        slowClock.onSlow = { [weak self] in self?.setNeedsReload() }
+        scopeObserver = scope.observe { [weak self] _ in self?.filtersChanged(animated: false) }
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (vc: TasksViewController, _) in vc.reload(animated: false) }
         store.prepare()
         reload(animated: false)
@@ -735,12 +737,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         let filtersCell = UICollectionView.CellRegistration<SoftCardListCell, Item> { [weak self] cell, _, _ in
             guard let self else { return }
             cell.contentConfiguration = UIHostingConfiguration {
-                TaskActiveFiltersBar(
-                    priority: self.priorityFilter,
-                    tag: self.tagFilter,
-                    clearPriority: { [weak self] in PagesHaptics.selection(); self?.priorityFilter = nil; self?.reload(animated: true) },
-                    clearTag: { [weak self] in PagesHaptics.selection(); self?.tagFilter = nil; self?.reload(animated: true) }
-                )
+                TaskActiveFiltersBar(filters: self.activeFilters) { [weak self] in self?.clearFilter($0) }
             }.hqMargins().margins(.all, 0)
             cell.backgroundConfiguration = .clear()
         }
@@ -830,6 +827,17 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             cell.backgroundConfiguration = .clear()
             cell.accessibilityIdentifier = "goals.shelf.cell"
         }
+        let slowCell = UICollectionView.CellRegistration<SoftCardListCell, Item> { [weak self] cell, _, _ in
+            cell.contentConfiguration = UIHostingConfiguration {
+                PageSlowNote(retry: { [weak self] in
+                    guard let self else { return }
+                    self.slowClock.restart()
+                    self.reload(animated: false)
+                    Task { await self.store.refresh(force: true) }
+                }, identifier: "tasks.slow")
+            }.hqMargins().margins(.all, 0)
+            cell.backgroundConfiguration = .clear()
+        }
         let skeletonCell = UICollectionView.CellRegistration<SoftCardListCell, Int> { cell, _, _ in
             cell.contentConfiguration = UIHostingConfiguration { PageSkeletonRow() }.hqMargins().margins(.all, 0)
             cell.backgroundConfiguration = .clear()
@@ -886,6 +894,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             case .ideaNote(let note): return cv.dequeueConfiguredReusableCell(using: ideaNoteCell, for: path, item: note)
             case .task(let id): return cv.dequeueConfiguredReusableCell(using: taskCell, for: path, item: id)
             case .skeleton(let n): return cv.dequeueConfiguredReusableCell(using: skeletonCell, for: path, item: n)
+            case .slow: return cv.dequeueConfiguredReusableCell(using: slowCell, for: path, item: item)
             case .week: return cv.dequeueConfiguredReusableCell(using: weekCell, for: path, item: item)
             case .viewEmpty(let text): return cv.dequeueConfiguredReusableCell(using: emptyCell, for: path, item: text)
             case .offer(let id): return cv.dequeueConfiguredReusableCell(using: offerCell, for: path, item: id)
@@ -960,7 +969,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         return TodoViews.heading(kind, now: Date(), sections: store.sections, botName: { [bots] in PagesNames.botName($0 ?? "default", bots: bots) })
     }
 
-    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private func configureHeader(_ header: UICollectionViewListCell, _ section: Section) {
         if section == .overviewSuggested {
@@ -1046,6 +1055,11 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         let listShown = store.hasList && !store.needsAddOn
         let showingOverview = isOverviewRoot && !searching
         if !showingOverview { settleView(tasks: all) }
+        // Goals have their own unfiltered list. Suggested ideas use bot scope alone. Search spans the task views.
+        let showsTaskFields = searching || current != .suggested
+        activeFilters = current == .goals && !searching ? [] : TaskActiveFilter.make(
+            scope: scoped, bots: bots, priority: showsTaskFields ? activePriority : nil, tag: showsTaskFields ? activeTag : nil)
+
         // Build Grouped Overview / Mac Sidebar models from the currently scoped tasks.
         let navTasks = isOverviewRoot ? all : TodoSections.filtered(all, scope: scoped, query: "", goals: store.goals, priority: activePriority, tag: activeTag)
         let previousSmart = overviewSmart
@@ -1122,9 +1136,13 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         }
 
         var snapshot = NSDiffableDataSourceSnapshot<Section, Item>()
-        if !store.hasList && store.loading && skeleton.isShown {
+        let showingSkeleton = !store.hasList && store.loading && skeleton.isShown
+        slowClock.update(loading: showingSkeleton)
+        if showingSkeleton {
             snapshot.appendSections([.skeleton])
-            snapshot.appendItems((0..<8).map { .skeleton($0) }, toSection: .skeleton)
+            if slowClock.slow { snapshot.appendItems([.slow], toSection: .skeleton) }
+            let count = slowClock.slow ? RosterStateCopy.slowSkeletonRows : 8
+            snapshot.appendItems((0..<count).map { .skeleton($0) }, toSection: .skeleton)
         }
         var ideasShown = false
         var goalsFound = false
@@ -1167,7 +1185,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             }
         } else if listShown {
             overviewSuggested = nil
-            if (activePriority != nil || activeTag != nil), !searching {
+            if !activeFilters.isEmpty {
                 snapshot.appendSections([.filters])
                 snapshot.appendItems([.filters], toSection: .filters)
             }
@@ -1226,6 +1244,13 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
                 snapshot.appendSections([.empty])
                 snapshot.appendItems([.viewEmpty(emptyText(scope: scoped))], toSection: .empty)
             }
+        }
+        let listState = PageStates.listState(hasList: store.hasList, loading: store.loading, error: store.error,
+                                             query: query, matches: showingOverview || !groups.isEmpty || goalsFound)
+        // Keep a scoped miss in the same scroll view as its controls, including at large type sizes.
+        if listShown, !activeFilters.isEmpty, case .searchMiss(let words) = listState {
+            snapshot.appendSections([.empty])
+            snapshot.appendItems([.viewEmpty("No results for “\(words)”. Clear a filter or try another search.")], toSection: .empty)
         }
         let previousIdeaCards = shownIdeaCards
         shownIdeaCards = ideaCards
@@ -1291,7 +1316,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         scopeItem.isEnabled = live
         moreItem.isEnabled = live
         searchCapsule?.searchItem?.isEnabled = live
-        updateEmptyState(matches: showingOverview || !groups.isEmpty || goalsFound)
+        updateEmptyState(listState)
         skeleton.update(waiting: !store.hasList && store.loading)
         if let started = refreshStarted, !store.loading {
             let wait = max(0, 0.5 - Date().timeIntervalSince(started))
@@ -1330,7 +1355,8 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
                 top.show(view)
                 return
             }
-            let child = TasksViewController(store: store, context: context, pinnedView: view)
+            // A scope changed in a pushed view must also be the scope of the next search from Overview.
+            let child = TasksViewController(store: store, context: context, pinnedView: view, scope: scope)
             navigationController?.pushViewController(child, animated: self.view.window != nil)
             return
         }
@@ -1512,7 +1538,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
 
     /// The page's own states: the add-on to update, a search with no match, a list that couldn't be read. A view with
     /// nothing in it says so in the list itself, under the views.
-    private func updateEmptyState(matches: Bool) {
+    private func updateEmptyState(_ listState: PageStates.ListState) {
         if store.needsAddOn {
             var state = PageStates.empty(symbol: "puzzlepiece.extension", title: "Update the Add-on",
                                          text: "Tasks needs \(AddOnUpdate.pushName) 0.9.32 or later on \(HostWord.phrase).")   // Mac polish #139
@@ -1530,14 +1556,17 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             state.button = button
             state.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.updateAddOn() }
             showEmpty(state)
-        } else if searching, !matches, store.hasList {
-            showEmpty(PageStates.searchMiss(query.trimmingCharacters(in: .whitespaces)))
-        } else if !store.hasList, !store.loading, let reason = store.error {
-            showEmpty(PageStates.error(title: "Couldn’t Load Tasks", reason: reason) { [weak self] in
-                Task { await self?.store.refresh(force: true) }
-            })
         } else {
-            showEmpty(nil)
+            switch listState {
+            case .searchMiss(let words) where activeFilters.isEmpty:
+                showEmpty(PageStates.searchMiss(words))
+            case .failed(let reason):
+                showEmpty(PageStates.error(title: "Couldn’t Load Tasks", reason: reason) { [weak self] in
+                    Task { await self?.store.refresh(force: true) }
+                })
+            default:
+                showEmpty(nil)
+            }
         }
         hqPlaceMacEmptyTitle()
     }
@@ -1612,6 +1641,15 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         }
     }
 
+    #if DEBUG
+    func debugSearch(_ text: String) {
+        guard let search = searchCapsule?.searchController else { return }
+        searchCapsule?.openSearch()
+        search.searchBar.text = text
+        updateSearchResults(for: search)
+    }
+    #endif
+
     func updateSearchResults(for searchController: UISearchController) {
         let text = searchController.searchBar.text ?? ""
         searchCapsule?.updateSearchState()
@@ -1621,6 +1659,24 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
     }
 
     // MARK: Actions
+
+    private func clearFilter(_ kind: TaskActiveFilter.Kind) {
+        PagesHaptics.selection()
+        switch kind {
+        case .bot: scope.set(PagesScope.all); return // The scope observer refreshes every open view.
+        case .priority: priorityFilter = nil
+        case .tag: tagFilter = nil
+        }
+        filtersChanged(animated: true)
+    }
+
+    private func filtersChanged(animated: Bool) {
+        reload(animated: animated)
+        guard viewIfLoaded?.window != nil, store.hasList, !store.needsAddOn,
+              searching || (!isOverviewRoot && current != .goals) else { return }
+        let count = current == .suggested && !searching ? ideaCards.count : rows.count + goalCards.count
+        HQAnnounce.say(TaskActiveFilter.announcement(activeFilters, count: count))
+    }
 
     private var nestsBotScope: Bool {
         UIDevice.current.userInterfaceIdiom == .phone && scopeItem.compact
@@ -1649,7 +1705,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         }
         var filters: [UIMenuElement] = []
         if nestsBotScope, bots.count >= 2 { filters.append(ScopeMenu.filter(scope: scope, bots: bots)) }
-        if store.fieldsSupported && current != .suggested && current != .goals {
+        if store.fieldsSupported && (searching || (current != .suggested && current != .goals)) {
             let priSubtitle = priorityFilter.map { TodoViews.priorityWord($0) }
             let priChoices: [(Int?, String)] = [(nil, "Any Priority"), (1, "High"), (2, "Medium"), (3, "Low")]
             let priMenu = UIMenu(title: "Priority", image: UIImage(systemName: "flag"),
@@ -1657,7 +1713,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
                 UIAction(title: title, state: priorityFilter == level ? .on : .off) { [weak self] _ in
                     PagesHaptics.selection()
                     self?.priorityFilter = level
-                    self?.reload(animated: true)
+                    self?.filtersChanged(animated: true)
                 }
             })
             priMenu.accessibilityValue = priSubtitle
@@ -1667,13 +1723,13 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
                 var tagActions = [UIAction(title: "All Tags", state: tagFilter == nil ? .on : .off) { [weak self] _ in
                     PagesHaptics.selection()
                     self?.tagFilter = nil
-                    self?.reload(animated: true)
+                    self?.filtersChanged(animated: true)
                 }]
                 tagActions += tags.map { tag in
                     UIAction(title: "#\(tag)", state: tagFilter?.caseInsensitiveCompare(tag) == .orderedSame ? .on : .off) { [weak self] _ in
                         PagesHaptics.selection()
                         self?.tagFilter = tag
-                        self?.reload(animated: true)
+                        self?.filtersChanged(animated: true)
                     }
                 }
                 let tagMenu = UIMenu(title: "Tag", image: UIImage(systemName: "tag"),

@@ -212,6 +212,10 @@ nonisolated enum HQPalette {
         }
         return UIColor.secondarySystemGroupedBackground.resolvedColor(with: plain)
     }
+    /// Over arbitrary media, both looks need a stable backing for transfer progress and white action icons.
+    static let mediaProgressScrim = UIColor.black.withAlphaComponent(0.32)
+    static let mediaActionDisc = UIColor.black.withAlphaComponent(0.68)
+
     /// [glass-design] Secondary words standing on a sheet's glass itself (an empty state's line): the primary label
     /// while the sheet sits on glass, where label 2 measured 3.2:1 over the blurred chat; label 2 off the glass.
     static let glassInk2 = UIColor { @Sendable traits in

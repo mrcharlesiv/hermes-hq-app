@@ -184,6 +184,14 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
     private var muteObserver: UUID?
     /// [all-gateways] Latest multi-gateway roster snapshot when All Gateways Together is active (nil when off).
     private var unifiedRoster: UnifiedGatewayRoster?
+
+    /// Menus and confirmations are presented outside the bot's gateway section.
+    func actionName(for bot: Bot) -> String {
+        guard let id = services.account?.id, let unifiedRoster else { return bot.name }
+        let key = ScopedBotKey(accountId: id, profile: bot.id)
+        return unifiedRoster.botsByWireKey[key.wireKey]?.actionName ?? bot.name
+    }
+
     private var appModel: AppModel? { services as? AppModel }
     private var isAllGatewaysActive: Bool { appModel?.isAllGatewaysActive ?? false }
     /// Settings stream (1x-settings §5): menus, swipes, sections, drag and drop, the + and Settings buttons.
@@ -876,7 +884,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                     actions: actions,
                     muted: muted,
                     accountId: item.accountId,
-                    gatewayTag: item.disambiguate ? item.gatewayTitle : nil
+                    gatewayTag: item.gatewayTag
                 )
             }.hqMargins()
             .margins(.all, 0)
@@ -902,7 +910,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                     press: press,
                     muted: muted,
                     accountId: item.accountId,
-                    gatewayTag: item.disambiguate ? item.gatewayTitle : nil
+                    gatewayTag: item.gatewayTag
                 )
             }.hqMargins()
             .margins(.all, 0)
@@ -2385,7 +2393,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                             self?.open(scoped.bot.id)
                         }
                     }
-                    return UIMenu(title: "\(scoped.bot.name) · \(scoped.gatewayTitle)", children: [open])
+                    return UIMenu(title: scoped.actionName, children: [open])
                 }
             }
         }

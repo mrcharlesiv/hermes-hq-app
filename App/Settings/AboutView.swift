@@ -40,14 +40,16 @@ struct AboutView: View {
     var body: some View {
         ScrollViewReader { proxy in
         List { Group {
+            let gatewayVersion = (services as? SettingsServices)?.gatewayVersion ?? "Unavailable"
             Section {
                 InfoRow("Version", value: Self.appVersion)
-                InfoRow("Hermes on Your Gateway", value: (services as? SettingsServices)?.gatewayVersion ?? "Unavailable")
+                InfoRow("Hermes on Your Gateway", value: gatewayVersion)
             } header: { HQSectionLabel {
                 Text(AppIdentity.current.displayName)
             } } footer: { HQSectionFooter {
                 Text("Your personal agent, based on Hermes Agent by Nous Research (MIT).")
             } }
+            .hqFormGroup([("Version", Self.appVersion), ("Hermes on Your Gateway", gatewayVersion)])
             Section {
                 NavRow(title: "What’s New") {
                     WhatsNewCoordinator.shared.showWhatsNew(from: router.presenter)

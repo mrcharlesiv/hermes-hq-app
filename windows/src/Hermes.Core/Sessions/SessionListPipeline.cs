@@ -88,17 +88,36 @@ public static class SessionListPipeline
     public static bool IsNew(SessionSummary s, IReadOnlySet<string>? keep = null) =>
         !s.Archived && (s.Unread || s.Status == SessionStatus.NeedsInput || keep?.Contains(Key(s)) == true);
 
-    public static bool Matches(SessionStatusChip chip, SessionSummary s, IReadOnlySet<string>? keep = null) => chip switch
+    /// The "New for You" group above includes requests. The New filter only includes unread replies and rows
+    /// held in place after reading. A chat awaiting input takes precedence even if its turn is still running.
+    public static bool Matches(SessionStatusChip chip, SessionSummary s, IReadOnlySet<string>? keep = null)
     {
-        SessionStatusChip.New => IsNew(s, keep),
-        _ => !s.Archived && (s.IsRunning || s.Status == SessionStatus.Working),
-    };
+        if (s.Archived) return false;
+        if (s.Status == SessionStatus.NeedsInput) return chip == SessionStatusChip.NeedsYou;
+        return chip switch
+        {
+            SessionStatusChip.New => s.Unread || keep?.Contains(Key(s)) == true,
+            SessionStatusChip.Working => s.IsRunning || s.Status == SessionStatus.Working,
+            _ => false,
+        };
+    }
+
+    /// Keep project completion and ranking rules separate from the ordinary chat list.
+    private static bool MatchesProject(SessionStatusChip chip, SessionSummary s, IReadOnlySet<string> keep) =>
+        SessionProjects.StateOf(s) switch
+        {
+            SessionProjectState.NeedsYou => chip == SessionStatusChip.NeedsYou,
+            SessionProjectState.Working => chip == SessionStatusChip.Working,
+            SessionProjectState.Ready => chip == SessionStatusChip.New,
+            _ => chip == SessionStatusChip.New && !s.Archived && keep.Contains(Key(s)),
+        };
 
     /// The chips' counts under the bot chip (the Filter menu's filters do not narrow them); under the project pill's
     /// project while the pills are the projects.
     public static Dictionary<SessionStatusChip, int> ChipCounts(SessionListInput input)
     {
-        var counts = new Dictionary<SessionStatusChip, int> { [SessionStatusChip.New] = 0, [SessionStatusChip.Working] = 0 };
+        var chips = Enum.GetValues<SessionStatusChip>();
+        var counts = chips.ToDictionary(chip => chip, _ => 0);
         var picked = input.Prefs.Pills == SessionPills.Projects
             ? input.Prefs.ProjectFilter.Intersect(input.Projects.Select(p => p.Key)).ToHashSet() : [];
         foreach (var s in input.Live)
@@ -106,7 +125,8 @@ public static class SessionListPipeline
             if (IsHiddenTileChat(s)) continue;
             if (input.BotFilter != null && s.Profile != input.BotFilter) continue;
             if (picked.Count > 0 && !picked.Contains(SessionProjects.KeyOf(s.Cwd, s.Profile, input.ProjectsByProfile))) continue;
-            foreach (var chip in Enum.GetValues<SessionStatusChip>()) if (Matches(chip, s)) counts[chip]++;
+            // As on Apple, recently read rows retain their place but no longer add to the unread count.
+            foreach (var chip in chips) if (Matches(chip, s)) counts[chip]++;
         }
         return counts;
     }
@@ -298,7 +318,8 @@ public static class SessionListPipeline
         // under Needs Me First and By Status; Sort › Newest keeps chronological order while honoring bucket toggles (`1f3a49712`).
         if (input.CodingProjects.Contains(key) && !byNewest)
         {
-            var matched = visible.Where(s => UnderPR(s) && UnderPipeline(s)).ToList();
+            var matched = visible.Where(s => UnderPR(s) && UnderPipeline(s)
+                && (input.StatusChip is not { } selected || MatchesProject(selected, s, input.KeepNew))).ToList();
             var byBucket = new Dictionary<CodingPipelineBucket, List<SessionSummary>>();
             foreach (var s in matched)
             {
@@ -347,9 +368,7 @@ public static class SessionListPipeline
             ? Sort(active, input.Prefs.SortBy)
             : Sort(active, input.Prefs.SortBy).Select((s, i) => (s, i)).OrderBy(x => Rank(x.s)).ThenBy(x => x.i).Select(x => x.s).ToList();
         var statusShown = input.StatusChip is { } chip
-            ? ordered.Where(s => chip == SessionStatusChip.New
-                ? SessionProjects.StateOf(s) is SessionProjectState.NeedsYou or SessionProjectState.Ready || input.KeepNew.Contains(Key(s))
-                : SessionProjects.StateOf(s) == SessionProjectState.Working).ToList()
+            ? ordered.Where(s => MatchesProject(chip, s, input.KeepNew)).ToList()
             : ordered;
         var shown = statusShown.Where(s => UnderPR(s) && UnderPipeline(s)).ToList();
         var shownDone = done.Where(s => UnderPR(s) && UnderPipeline(s)).ToList();

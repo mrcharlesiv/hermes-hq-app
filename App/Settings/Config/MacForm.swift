@@ -1202,7 +1202,7 @@ struct SettingsChevron: View {
         if DeviceWord.isMac {
             MacChevron()
         } else {
-            Image(systemName: "chevron.right")
+            Image(systemName: "chevron.forward")
                 .font(Font.hq(.footnote, weight: .semibold))
                 .foregroundStyle(Color.hqLabel3)
                 .accessibilityHidden(true)
@@ -1214,7 +1214,7 @@ struct SettingsChevron: View {
 struct MacChevron: View {
     var body: some View {
         let _ = Theme.touch()
-        Image(systemName: "chevron.right")
+        Image(systemName: "chevron.forward")
             .font(Font.hq(.caption2, weight: .semibold))
             .imageScale(.small)
             .foregroundStyle(Color.hqLabel3)

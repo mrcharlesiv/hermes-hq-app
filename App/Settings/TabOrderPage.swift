@@ -249,7 +249,9 @@ struct TabOrderPage: View {
                 self.kanban = value
             })
             let label = Label {
-                Text(Self.kanbanName).foregroundStyle(Color.hqLabel)
+                HQFormRow(value: DeviceWord.isMac ? nil : kanban.title) {
+                    Text(Self.kanbanName).foregroundStyle(Color.hqLabel)
+                }
             } icon: {
                 iconBox(Image(uiImage: kanbanGlyph).foregroundStyle(Color.hqLabel))
             }
@@ -264,14 +266,14 @@ struct TabOrderPage: View {
                                 .hqMacSettingsControl()
                         }
                     } else {
-                        SettingsMenuRowFace(label: label, value: kanban.title)
+                        SettingsMenuRowFace(label: label)
                             .overlay {
                                 Menu {
                                     Picker("Kanban Tab", selection: choice) {
                                         ForEach(KanbanTabOverride.allCases) { Text($0.title).tag($0) }
                                     }
                                 } label: {
-                                    Color.clear.contentShape(Rectangle())
+                                    Color.clear.frame(minHeight: 44).contentShape(Rectangle())
                                 }
                                 .accessibilityLabel("Kanban Tab")
                                 .accessibilityValue(kanban.title)
@@ -298,7 +300,9 @@ struct TabOrderPage: View {
             jobsBadge = value
         })
         let label = Label {
-            Text("Jobs Badge").foregroundStyle(Color.hqLabel)
+            HQFormRow(value: DeviceWord.isMac ? nil : jobsBadge.title) {
+                Text("Jobs Badge").foregroundStyle(Color.hqLabel)
+            }
         } icon: {
             iconBox(symbol("calendar.badge.clock").foregroundStyle(Color.hqLabel))
         }
@@ -312,14 +316,14 @@ struct TabOrderPage: View {
                         .hqMacSettingsControl()
                 }
             } else {
-                SettingsMenuRowFace(label: label, value: jobsBadge.title)
+                SettingsMenuRowFace(label: label)
                     .overlay {
                         Menu {
                             Picker("Jobs Badge", selection: choice) {
                                 ForEach(JobsBadgeClear.allCases) { Text($0.title).tag($0) }
                             }
                         } label: {
-                            Color.clear.contentShape(Rectangle())
+                            Color.clear.frame(minHeight: 44).contentShape(Rectangle())
                         }
                         .accessibilityLabel("Jobs Badge")
                         .accessibilityValue(jobsBadge.title)

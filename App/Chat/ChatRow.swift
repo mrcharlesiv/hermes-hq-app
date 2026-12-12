@@ -1326,6 +1326,30 @@ nonisolated enum ChatRowBuilder {
                 }
                 if ChatRunSummary.isSilent(call.name) && call.state != .failed { continue }
                 workedSinceWords = true
+                // [clarify-context] What the bot chose to say with its question: an ordinary bot bubble right above the
+                // question (the dock, its note, or the settled card), live and from history.
+                if call.name == ClarifyContext.tool, let context = ClarifyContext.text(call) {
+                    let same = m.parts[..<i].contains { if case .text(let t) = $0 { return ChatText.trimmed(t) == context } else { return false } }
+                    if !same {
+                        flushRun(endingAt: i - 1)
+                        let id = "\(m.id)|cc\(call.id.isEmpty ? String(i) : call.id)"
+                        let speaker = spoke ? nil : (m.sender?.name ?? input.speakerName)
+                        var bubble = BubbleRow(mine: false, text: context, markdown: true, partIndex: i,
+                                               joinsAbove: false, joinsBelow: false, tail: false, time: nil,
+                                               pending: false, streaming: false, speaker: speaker,
+                                               openCode: openCode(id, input.expanded))
+                        bubble.mediaContext = input.media.context
+                        bubble.pagesUpdatedBelow = PageOrder.updatedBelow(context, messageId: m.id, in: input.messages)
+                        bubble.mediaUnavailable = input.media.unavailable
+                        bubble.mediaSizes = input.media.replySizes[m.id] ?? [:]
+                        bubble.sender = m.sender
+                        rows.append(ChatRow(id: id, messageId: m.id, scope: input.scope,
+                                            fingerprint: bubbleFingerprint(context, mine: false, speaker: speaker,
+                                                                           unavailable: input.media.unavailable, sizes: bubble.mediaSizes),
+                                            kind: .bubble(bubble), gapAbove: ChatMetrics.turnGap, variant: 0))
+                        spoke = true
+                    }
+                }
                 // [questions] A clarify part: hidden while the expanded dock already shows it, the question note when
                 // minimized, and the settled Q&A once answered.
                 if PromptRows.hidesRunningClarify(call, input: input) {

@@ -926,6 +926,8 @@ private struct MacSettingsSidebarView: View {
 
     private var gatewayRow: some View {
         let on = state.selected == .gateway
+        // Let an unusually long engine version wrap after the engine name as a last resort.
+        let facts = model.factPieces.map { $0.replacingOccurrences(of: "\u{00A0}", with: " ") }
         let dotSide = (8 * MacSidebar.chrome).rounded()
         let cardShape = RoundedRectangle(cornerRadius: dp(10), style: .continuous)
         let cardFill: Color = on
@@ -935,28 +937,28 @@ private struct MacSettingsSidebarView: View {
             ? Color.hqTint.opacity(scheme == .dark ? 0.42 : 0.30)
             : (scheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.08))
         return Button { onSelect(.gateway) } label: {
-            HStack(spacing: dp(10)) {
-                Circle()
-                    .fill(model.dotColor)
-                    .frame(width: dotSide, height: dotSide)
-                    .frame(width: MacSidebar.iconColumn)
-                VStack(alignment: .leading, spacing: dp(2)) {
-                    Text(model.gatewayName.isEmpty ? "Gateway" : model.gatewayName)
-                        .font(Font(MacSidebar.font(MacSidebar.placeSize, weight: .semibold)))
-                        .foregroundStyle(on ? Color.hqTintText : Color.hqLabel)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(model.statusLine)
-                        .font(Font(MacSidebar.font(14.5)))
-                        .foregroundStyle(subtitleInk)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+            VStack(alignment: .leading, spacing: dp(2)) {
+                Text(model.gatewayName.isEmpty ? "Gateway" : model.gatewayNameForWrapping)
+                    .font(Font(MacSidebar.font(MacSidebar.placeSize, weight: .semibold)))
+                    .foregroundStyle(on ? Color.hqTintText : Color.hqLabel)
+                // Only the connection row shares its width with the dot and disclosure.
+                HStack(spacing: dp(6)) {
+                    Circle().fill(model.dotColor).frame(width: dotSide, height: dotSide)
+                    Text(model.stateWords)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(Font(MacSidebar.font(12, weight: .semibold)))
+                        .foregroundStyle(on ? Color.hqTintText.opacity(0.8) : Color.hqLabel3)
+                        .fixedSize()
                 }
-                Spacer(minLength: dp(4))
-                Image(systemName: "chevron.right")
-                    .font(Font(MacSidebar.font(12, weight: .semibold)))
-                    .foregroundStyle(on ? Color.hqTintText.opacity(0.8) : Color.hqLabel3)
+                if !facts.isEmpty {
+                    DotSeparatedText(pieces: facts)
+                }
             }
+            .font(Font(MacSidebar.font(14.5)))
+            .foregroundStyle(subtitleInk)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, MacSidebar.iconLeading)
             .padding(.vertical, dp(10))
             .background(cardFill, in: cardShape)
@@ -965,6 +967,9 @@ private struct MacSettingsSidebarView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(SettingsWords.gatewayCardLabel(name: model.gatewayName.isEmpty ? "Gateway" : model.gatewayName,
+                                                           status: model.statusLine, host: model.host))
+        .accessibilityHint(SettingsWords.gatewayCardHint)
         .accessibilityAddTraits(on ? [.isSelected] : [])
         .accessibilityIdentifier("settings.gateway-card")
         .padding(.bottom, dp(4))

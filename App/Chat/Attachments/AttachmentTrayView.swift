@@ -66,7 +66,8 @@ final class AttachmentTrayView: UIView {
     var isEmpty: Bool { order.isEmpty }
 
     /// Shows `attachments` in tray order (insertions and removals glide with the system spring).
-    func update(_ attachments: [DraftAttachment], staging: AttachmentStaging?, animated: Bool, previews: [String: UIImage] = [:]) {
+    func update(_ attachments: [DraftAttachment], staging: AttachmentStaging?, animated: Bool, previews: [String: UIImage] = [:],
+                directPhotosReady: Bool = false) {
         let ids = attachments.map(\.id)
         let removed = order.filter { !ids.contains($0) }
         for id in removed {
@@ -81,12 +82,12 @@ final class AttachmentTrayView: UIView {
         var inserted: [TrayTileView] = []
         for a in attachments {
             if let tile = tiles[a.id] {
-                tile.update(a, staging: staging, preview: previews[a.id])
+                tile.update(a, staging: staging, preview: previews[a.id], directPhotosReady: directPhotosReady)
             } else {
                 let tile = TrayTileView()
                 tile.delegate = delegate
                 tile.tileCornerRadius = tileCornerRadius
-                tile.update(a, staging: staging, preview: previews[a.id])
+                tile.update(a, staging: staging, preview: previews[a.id], directPhotosReady: directPhotosReady)
                 tiles[a.id] = tile
                 scroll.addSubview(tile)
                 inserted.append(tile)
@@ -159,6 +160,7 @@ final class TrayTileView: UIView {
     var tileCornerRadius: CGFloat = 14 { didSet { card.layer.cornerRadius = tileCornerRadius } }
 
     private(set) var attachment: DraftAttachment?
+    private var directPhoto = false
     private let card = UIView()
     private let thumb = UIImageView()
     private let iconBox = UIView()
@@ -209,7 +211,7 @@ final class TrayTileView: UIView {
         detail.adjustsFontForContentSizeCategory = true   // [a11y] follows a live text-size change, as the name does
         detail.textColor = ChatPalette.label2
         card.addSubview(detail)
-        scrim.backgroundColor = UIColor(white: 0, alpha: 0.32)
+        scrim.backgroundColor = HQPalette.mediaProgressScrim
         scrim.isUserInteractionEnabled = false
         card.addSubview(scrim)
         card.addSubview(ring)
@@ -240,7 +242,7 @@ final class TrayTileView: UIView {
         removeButton.setImage(x, for: .normal)
         removeButton.tintColor = .white
         removeButton.addTarget(self, action: #selector(removeTapped), for: .touchUpInside)
-        removeDisc.backgroundColor = UIColor(white: 0, alpha: 0.68)
+        removeDisc.backgroundColor = HQPalette.mediaActionDisc
         removeDisc.layer.borderWidth = HQShape.line(0.5)
         removeDisc.layer.borderColor = UIColor.white.withAlphaComponent(HQAlpha.borderStrong).cgColor
         removeDisc.isUserInteractionEnabled = false
@@ -290,7 +292,8 @@ final class TrayTileView: UIView {
         return MediaKinds.detail(name: a.name, bytes: a.byteSize > 0 ? a.byteSize : nil)
     }
 
-    func update(_ a: DraftAttachment, staging: AttachmentStaging?, preview: UIImage? = nil) {
+    func update(_ a: DraftAttachment, staging: AttachmentStaging?, preview: UIImage? = nil, directPhotosReady: Bool = false) {
+        directPhoto = directPhotosReady && a.kind == .image
         let firstTime = attachment?.id != a.id
         let finishedPreparing = attachment?.isPreparing == true && !a.isPreparing
         if firstTime { thumb.image = nil }
@@ -347,8 +350,8 @@ final class TrayTileView: UIView {
             else { showSpinner = thumb.image == nil }
             thumb.backgroundColor = ChatPalette.fill3
         case .waiting:
-            waiting = true
-            thumbAlpha = 0.6
+            waiting = !directPhoto
+            if waiting { thumbAlpha = 0.6 }
         case .uploading:
             showRing = true
             showScrim = a.kind == .image
@@ -393,7 +396,7 @@ final class TrayTileView: UIView {
         tapControl.accessibilityLabel = (a.kind == .image ? "Photo, " : (a.kind == .link ? "Link, " : "File, ")) + a.name
         switch a.upload {
         case .preparing: tapControl.accessibilityValue = "Preparing"
-        case .waiting: tapControl.accessibilityValue = "Waiting for connection"
+        case .waiting: tapControl.accessibilityValue = directPhoto ? nil : "Waiting for connection"
         case .uploading: tapControl.accessibilityValue = "Uploading, \(Int((TransferProgressCenter.shared.fraction(a.id) ?? 0) * 100)) percent"
         case .uploaded: tapControl.accessibilityValue = nil
         case .failed: tapControl.accessibilityValue = "Couldn’t upload"

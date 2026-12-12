@@ -44,9 +44,8 @@ struct MoreSection {
 final class PagesTabs {
     // MARK: More registry (other streams add rows without editing this file)
 
-    /// More's sections in order: Gateway + Settings at the top, then daily Workspace, Apps & Extensions, Insights,
-    /// Plugin Pages, and System (admin, secrets, profiles). Discord card heads More until closed.
-    static let sectionOrder = ["community", "account", "settings", "workspace", "apps", "insights", "plugins", "system"]
+    /// Keep everyday work above setup, extensions and diagnostics. The community invitation is dismissible.
+    static let sectionOrder = ["community", "account", "settings", "workspace", "files", "channels", "apps", "plugins", "insights", "personal", "system"]
     private static var registered: [String: MoreSection] = [:]
     private static var registryObservers: [UUID: () -> Void] = [:]
 
@@ -187,11 +186,13 @@ final class PagesTabs {
     }
 
     init(services: any AppServices, makeChat: @escaping (any ChatSessionModel) -> UIViewController, host: UITabBarController) {
+        #if DEBUG
         // Launch timing (`-HQLaunchTime`, P-NAV-6): what building the page tabs costs inside MainTabController.init.
         let started = ProcessInfo.processInfo.arguments.contains("-HQLaunchTime") ? Date() : nil
         defer {
             if let started { print(String(format: "[Launch] pagesTabs.init %.1f ms", Date().timeIntervalSince(started) * 1000)) }
         }
+        #endif
         self.host = host
         self.makeChat = makeChat
         appServices = services
@@ -227,12 +228,18 @@ final class PagesTabs {
         availability = account.isOpenClaw ? .absent : Self.decision(account)
 
         let jobsList = JobsViewController(store: jobs, scope: scope, services: pages, makeChat: makeChat)
+        let more = MoreViewController(sections: { [weak self] in self?.visibleMoreSections() ?? [] })
+        if account.isOpenClaw && !DeviceWord.isMac {
+            for root in [jobsList as UIViewController, more] {
+                OCLookBar.markTab(root.navigationItem)
+                ListBarAppearance.apply(to: root.navigationItem)
+            }
+        }
         let jobsNav = PageChrome.navigation(jobsList)
         jobsNav.tabBarItem = UITabBarItem(title: "Jobs", image: Self.jobsIcon, tag: 2)
         jobsNav.tabBarItem.accessibilityIdentifier = "tab-jobs"
         self.jobsNav = jobsNav
         watchWorking()
-        let more = MoreViewController(sections: { [weak self] in self?.visibleMoreSections() ?? [] })
         self.more = more
         let moreNav = PageChrome.navigation(more)
         moreNav.tabBarItem = UITabBarItem(title: "More", image: TabIcons.barSymbol("ellipsis.circle", outline: "ellipsis"), tag: 4)
@@ -454,10 +461,9 @@ final class PagesTabs {
     /// added no row and opened the window each time the places were made again).
     static let settingsRowID = "settings"
     /// [mac-layout] More's sections whose pages are the Mac sidebar's Tools.
-    static let toolSections: Set<String> = ["workspace", "insights"]
-    /// Mac polish #33: Status & Maintenance (moved to System on iOS) and Marketplace are sidebar Tools too, followed by
-    /// each page your bots' plugins add (More › Plugin Pages on the iPhone), only while some bot has one.
-    static let toolPages = ["command-center", "marketplace"]
+    static let toolSections: Set<String> = ["workspace", "files", "insights"]
+    /// The Marketplace and plugin pages follow the working pages in Tools.
+    static let toolPages = ["marketplace"]
     /// The page tabs that are Tools (not places from Settings › Tabs), in More's order.
     private(set) var toolIDs: [String] = []
     func isTool(_ controller: UIViewController) -> Bool {
@@ -508,13 +514,9 @@ final class PagesTabs {
         // [mac-favorites] Quick Actions next, first of the pages as it is first in the iPhone's Workspace.
         if rows[QuickTileStore.rowID] != nil, !chosen.contains(QuickTileStore.rowID) { tools.append(QuickTileStore.rowID) }
         tools += sections.filter { Self.toolSections.contains($0.id) }.flatMap { $0.rows() }
-            .filter { $0.card == nil && TabChoice.pageIDs.contains($0.id) && !chosen.contains($0.id) && !tools.contains($0.id) }.map(\.id)
+            .filter { $0.card == nil && TabChoice.pageIDs.contains($0.id) && !SettingsDirectory.isSetupPage($0.id) && !chosen.contains($0.id) && !tools.contains($0.id) }.map(\.id)
         let extraToolPages = account?.isOpenClaw == true
-            ? [
-                "openclaw-workboard", "openclaw-dreaming", "openclaw-memory", "openclaw-memory-import", "openclaw-skill-workshop", "openclaw-dashboards", "openclaw-activity",
-                "openclaw-skills", "openclaw-plugins", "openclaw-mcp", "messaging", "command-center",
-                "openclaw-models", "openclaw-labs", "openclaw-debug",
-            ]
+            ? ["openclaw-skills", "openclaw-skill-workshop", "openclaw-plugins", "openclaw-mcp", "messaging"]
             : Self.toolPages
         tools += extraToolPages.filter { rows[$0] != nil && !chosen.contains($0) && !tools.contains($0) }
         tools += sections.filter { $0.id == PluginPagesMore.section }.flatMap { $0.rows() }.map(\.id)
@@ -664,25 +666,30 @@ final class PagesTabs {
             let ws = all["workspace"]
             all["workspace"] = MoreSection(id: "workspace", header: ws?.header ?? "Workspace") { [quick] + (ws?.rows() ?? []) }
         }
-        // [more-bots] A hidden Bots tab is a page in More too, at the top of System (right above Bot Profiles). On the
+        // [more-bots] A hidden Bots tab is a page in More too, right above Bot Profiles. On the
         // Mac it stays the first of the sidebar's Tools (`pageTabs`).
-        if !shown.contains(.main(.bots)) {
-            let rest = all["system"]
+        if account?.isOpenClaw != true, !shown.contains(.main(.bots)) {
+            let rest = all["channels"]
             let bots = MoreRow(id: Self.botsRowID, title: "Bots", symbol: nil, image: TabIcons.bot,
                                tile: UIColor(red: 0x32 / 255, green: 0xAD / 255, blue: 0xE6 / 255, alpha: 1)) { [weak self] in self?.makeBots() }
-            all["system"] = MoreSection(id: "system", header: rest?.header ?? "System") { [bots] + (rest?.rows() ?? []) }
+            all["channels"] = MoreSection(id: "channels", header: rest?.header ?? "Bots & Channels") { [bots] + (rest?.rows() ?? []) }
         }
+        // An unknown section would otherwise silently land at the bottom of More.
+        assert(Set(all.keys).isSubset(of: Self.sectionOrder),
+               "Choose a place in PagesTabs.sectionOrder for \(Set(all.keys).subtracting(Self.sectionOrder))")
         return all.values.sorted { a, b in
             (Self.sectionOrder.firstIndex(of: a.id) ?? 99, a.id) < (Self.sectionOrder.firstIndex(of: b.id) ?? 99, b.id)
         }
     }
 
-    /// [customtabs] More's list: every row but those that are tabs of their own now.
+    /// OpenClaw setup lives in Settings. Keep its factories in the full registry so existing pins and
+    /// the tab editor still work. Search reads those destinations from the Settings directory.
     private func visibleMoreSections() -> [MoreSection] {
         let asTabs = Set(pageNavs.keys)
-        guard !asTabs.isEmpty else { return moreSections() }
         return moreSections().map { section in
-            MoreSection(id: section.id, header: section.header) { section.rows().filter { !asTabs.contains($0.id) } }
+            MoreSection(id: section.id, header: section.header) {
+                section.rows().filter { !asTabs.contains($0.id) && !SettingsDirectory.isSetupPage($0.id) }
+            }
         }
     }
 

@@ -44,8 +44,7 @@ nonisolated enum SpreadsheetFile {
         default:
             guard let text = decoded(data) else { return nil }
             let tab = url.pathExtension.lowercased() == "tsv"
-            let all = delimited(text, separator: tab ? "\t" : separator(of: text))
-            sheets = [shaped(name: name, rows: all, more: 0)].compactMap { $0 }
+            sheets = [delimited(text, separator: tab ? "\t" : separator(of: text), name: name)].compactMap { $0 }
         }
         return sheets.isEmpty ? nil : sheets
     }
@@ -102,35 +101,65 @@ nonisolated enum SpreadsheetFile {
     }
 
     /// The rows of a delimited text: a field in quotes may hold the separator, line breaks and doubled quotes.
-    static func delimited(_ text: String, separator: Character) -> [[String]] {
-        var rows: [[String]] = [], row: [String] = [], field = "", quoted = false
-        var characters = text.makeIterator()
-        var pending: Character?
-        while let character = pending ?? characters.next() {
+    /// Only materialize the preview. Continue the quote state machine to count nonblank
+    /// records and detect wide columns beyond it, including embedded newlines.
+    static func delimited(_ text: String, separator: Character, name: String) -> Sheet? {
+        var rows: [[String]] = [], row: [String] = [], field = ""
+        var quoted = false, hasField = false, meaningful = false
+        var column = 0, width = 0, total = 0, scanned = 0
+        let delimiter = separator.unicodeScalars.first!
+        var input = text.unicodeScalars.makeIterator()
+        var pending: Unicode.Scalar?
+        func finishField() {
+            if total <= maxRows && column < maxColumns { row.append(field) }
+            field = ""
+            hasField = false
+            column += 1
+        }
+        func finishRow() {
+            finishField()
+            if meaningful {
+                if total <= maxRows { rows.append(row) }
+                total += 1
+            }
+            row = []
+            column = 0
+            meaningful = false
+        }
+        while let c = pending ?? input.next() {
             pending = nil
+            scanned += 1
+            if scanned & 0x3fff == 0 && Task.isCancelled { return nil }
             if quoted {
-                if character == "\"" {
-                    if let next = characters.next() {
-                        if next == "\"" { field.append("\"") } else { quoted = false; pending = next }
-                    } else {
-                        quoted = false
-                    }
-                } else {
-                    field.append(character)
+                if c == "\"" {
+                    let next = input.next()
+                    if next != "\"" { quoted = false; pending = next; continue }
                 }
-            } else if character == "\"", field.isEmpty {
+            } else if c == "\"", !hasField {
                 quoted = true
-            } else if character == separator {
-                row.append(field); field = ""
-            } else if character.isNewline {
-                row.append(field); field = ""
-                rows.append(row); row = []
-            } else {
-                field.append(character)
+                continue
+            } else if c == delimiter {
+                finishField()
+                continue
+            } else if c == "\n" || c == "\r" || c.value == 11 || c.value == 12 || c.value == 0x85 || c.value == 0x2028 || c.value == 0x2029 {
+                finishRow()
+                continue
+            }
+            hasField = true
+            if total <= maxRows && column < maxColumns { field.unicodeScalars.append(c) }
+            if (!meaningful || column >= width) && !(c == " " || c == "\t" || (c.value > 127 && CharacterSet.whitespaces.contains(c))) {
+                meaningful = true
+                width = min(maxColumns, max(width, column + 1))
             }
         }
-        if !field.isEmpty || !row.isEmpty { row.append(field); rows.append(row) }
-        return rows
+        finishRow()
+        guard total > 0 else { return nil }
+        let count = 1 + min(maxRows, maxCells / width)
+        let even = rows.prefix(count).map { row in
+            let cut = row.prefix(width).map { $0.replacingOccurrences(of: "\r\n", with: "\n") }
+            return cut + Array(repeating: "", count: width - cut.count)
+        }
+        return Sheet(name: name, rows: even, totalRows: total - 1)
     }
 
     // MARK: A workbook (.xlsx)

@@ -87,6 +87,7 @@ def read(name):
 # ---------------------------------------------------------------------------------------------------------------------
 # Everywhere: approvals, questions, groups, config
 
+READS["progressCard.get"] = {"card": None}
 READS["exec.approval.list"] = []
 READS["plugin.approval.list"] = []
 READS["openclaw.approval.list"] = []
@@ -118,10 +119,10 @@ def question_get(params):
     return {"question": next((row for row in rows if row["id"] == params.get("id")), rows[0])}
 
 
-READS["sessions.groups.list"] = {"groups": [{"name": "Work", "position": 0, "cwd": HOME + "/code/hq-app", "worktree": True},
+READS["sessions.groups.list"] = {"groups": [{"name": "Work", "position": 0},
                                             {"name": "Trips", "position": 1}, {"name": "Home", "position": 2}],
                                  "sectionOrder": []}
-READS["sessions.groups.defaults"] = {"groups": ["Work", "Home"]}
+READS["sessions.groups.defaults"] = {"defaults": [{"name": "Work", "cwd": HOME + "/code/hq-app", "worktree": True}]}
 
 CONFIG = {
     "meta": {"lastTouchedVersion": VERSION},
@@ -1582,7 +1583,14 @@ def agents_workspace_list(params):
 
 
 READS["agent.identity.get"] = {"agentId": "otto", "name": "Otto", "emoji": "🦦", "avatar": None}
-READS["themes.list"] = {"themes": []}
+READS["themes.list"] = {
+    "current": {"id": "tide", "mode": "light", "scope": "profile"},
+    "themes": [
+        {"id": "claw", "name": "Claw", "source": "builtin"},
+        {"id": "tide", "name": "Tide", "source": "builtin"},
+        {"id": "user/dawn", "name": "Dawn", "source": "user"},
+    ],
+}
 READS["themes.get"] = {"theme": None}
 READS["profiles.list"] = {"profiles": []}
 READS["subagent.list"] = {"subagents": []}

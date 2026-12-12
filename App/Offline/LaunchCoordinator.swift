@@ -169,24 +169,31 @@ import UIKit
         onShown = shown
         Task { [weak self] in
             // §3.4: this phone's saved app data must open for the account before the stores are made.
+            let directory = AppModel.listsCacheDirectory
+            async let restore = LaunchStoreSnapshot.load(account: account, directory: directory)
+            async let drafts: Void = AttachmentCenter.prepareDrafts(accountId: account.id)
             let failure = await Self.storageFailure(account)
+            let (snapshot, _) = await (restore, drafts)
             guard let self, run == self.generation else { return }
             if let failure { return self.startupFailed(failure) }
             if adopting, self.model.account != nil, self.model.account?.id != account.id {
                 self.model.adoptSignedInAccount(account)
             } else {
-                self.model.activate(account)
+                self.model.activate(account, snapshot: snapshot)
                 if typed {
                     self.model.settingsHub.switcher.switched(to: account.id)
                     self.model.settingsHub.accountsChanged()
                 }
             }
             self.account = account
+            let remembered = !typed && !adopting ? self.recallLaunchChat(for: account) : nil
+            self.model.launchNeedsSessions = remembered.map { !$0.botChat } ?? (Self.openingList(account) == .sessions)
+            StartupTimings.shared.markOnce("launch.storesReady")
             // §3.2: with cached content on disk, catch up the opening chat or list behind the launch cover before
             // revealing so fresh messages and layout land on frame 0 (never stalling offline).
             if self.model.launchBlocker == nil {
                 if !typed && !adopting {
-                    return self.beginPreparing(account, run: run, remembered: self.recallLaunchChat(for: account))
+                    return self.beginPreparing(account, run: run, remembered: remembered)
                 }
                 return self.handOver(account)
             }
@@ -249,6 +256,12 @@ import UIKit
         return memory.recall(account: account.id)
     }
 
+    private static func openingList(_ account: GatewayAccount) -> HQTab? {
+        let tag = PagesTabs.savedTabTag(for: account) ?? HQTab.bots.rawValue
+        if tag == HQTab.bots.rawValue { return account.isOpenClaw ? .sessions : .bots }
+        return tag == HQTab.sessions.rawValue ? .sessions : nil
+    }
+
     private func beginPreparing(_ account: GatewayAccount, run: Int, remembered: RememberedChat?) {
         stopPreparing(discardChat: true)
         if let remembered {
@@ -261,9 +274,10 @@ import UIKit
             _ = model.prepareLaunchChat(remembered)
             AppLog.note("launch", "preparing restored chat (\(remembered.origin.rawValue)) behind launch cover")
         } else {
-            let tag = PagesTabs.savedTabTag(for: account) ?? HQTab.bots.rawValue
-            let listTab: HQTab? = tag == HQTab.bots.rawValue ? .bots : tag == HQTab.sessions.rawValue ? .sessions : nil
-            guard let listTab else { return handOver(account) }
+            guard let listTab = Self.openingList(account) else { return handOver(account) }
+            let updated = listTab == .bots ? model.botStore?.lastUpdated : model.sessionStore?.lastUpdated
+            let hasRows = listTab == .bots ? !model.bots.isEmpty : model.sessionStore?.holdsRows == true
+            if hasRows, LaunchReadinessGate.isRecentList(updated) { return handOver(account) }
             if listTab == .bots ? model.launchBotsDone : model.launchSessionsDone {
                 return handOver(account)
             }
@@ -288,6 +302,7 @@ import UIKit
     }
 
     private func readinessChanged() {
+        if model.launchNeedsSessions, stage == .waiting || stage == .offline { stateChanged(); return }
         guard stage == .preparing else { return }
         if let chat = preparingChat {
             if isRememberedChatGone(chat) {

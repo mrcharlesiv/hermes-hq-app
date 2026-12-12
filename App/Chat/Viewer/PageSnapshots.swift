@@ -301,7 +301,7 @@ import WebKit
         "\(context.accountId)|\(context.profile)|\(context.storedSessionId ?? "")|\(path)"
     }
 
-    private static func readHead(_ url: URL) -> TileNames.Head {
+    nonisolated private static func readHead(_ url: URL) -> TileNames.Head {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return TileNames.Head() }
         defer { try? handle.close() }
         let data = (try? handle.read(upToCount: 64_000)) ?? Data()
@@ -403,34 +403,12 @@ import WebKit
         let rk = Self.readKey(path, context)
         let gen = generations[context] ?? 0
 
-        if freshReadAt[rk] == gen || localOnly {
-            if let localURL = Self.cachedLocalFile(path: path, name: name, context: context) {
-                if heads[hk] == nil {
-                    let head = Self.readHead(localURL)
-                    let learnt = heads[hk]?.title != head.title
-                    heads[hk] = head
-                    if learnt { NotificationCenter.default.post(name: Self.headLearnt, object: nil) }
-                }
-                let hash = Self.contentHash(of: localURL)
-                if let hash { fileHashes[hk] = hash }
-                let contentKey = hash.map { "\($0)|\(theme)|\(shape.key)" }
-                if let contentKey, let hit = contentCache.object(forKey: contentKey as NSString) {
-                    storeCache(hit, forKey: k, in: cache)
-                    Task { @MainActor in done(.image(hit)) }
-                    return
-                }
-                waiting[k] = [done]
-                waitingMeta[k] = (themeKey: theme, cancelOnModeChange: cancelOnModeChange)
-                enqueue(SnapshotJob(key: k, contentKey: contentKey, url: localURL, dark: dark, themeKey: theme, prelude: prelude,
-                                    shape: shape, priority: priority, cancelOnModeChange: cancelOnModeChange))
-                return
-            }
-            if localOnly {
-                Task { @MainActor in done(.cancelled) }
-                return
-            }
+        let local = freshReadAt[rk] == gen || localOnly
+            ? Self.cachedLocalFile(path: path, name: name, context: context) : nil
+        if localOnly && local == nil {
+            Task { @MainActor in done(.cancelled) }
+            return
         }
-
         waiting[k] = [done]
         waitingMeta[k] = (themeKey: theme, cancelOnModeChange: cancelOnModeChange)
         // Read again each time it's drawn: the bot may have rewritten it (a kept copy if the read fails).
@@ -439,7 +417,20 @@ import WebKit
         // with them: three plain tiles still spinning half a minute in. Pages are read side by side now (one read per
         // page: the loader joins a second ask), and only drawing waits its turn.
         Task { [weak self] in
-            let readResult = await Self.read(path: path, name: name, context: context, headKey: hk, into: self)
+            let readResult: (url: URL?, fromNetwork: Bool)
+            if let local {
+                readResult = (local, false)
+                if self?.heads[hk] == nil {
+                    let head = await Task.detached(priority: .utility) { Self.readHead(local) }.value
+                    guard let self, self.waiting[k] != nil else { return }
+                    if self.heads[hk] == nil {
+                        self.heads[hk] = head
+                        if head.title != nil { NotificationCenter.default.post(name: Self.headLearnt, object: nil) }
+                    }
+                }
+            } else {
+                readResult = await Self.read(path: path, name: name, context: context, headKey: hk, into: self)
+            }
             guard let self else { return }
             guard self.waiting[k] != nil else { return }
             guard let url = readResult.url else {
@@ -501,7 +492,7 @@ import WebKit
             AppLog.swallowed("chatui", "page card download\(url != nil ? ", the kept copy drawn" : "")", error)
         }
         if let url, let snapshots {
-            let head = readHead(url)
+            let head = await Task.detached(priority: .utility) { readHead(url) }.value
             let learnt = snapshots.heads[headKey]?.title != head.title
             snapshots.heads[headKey] = head
             // [page-fold] A folded card of the page isn't pictured, so it hears of the title here.
@@ -597,8 +588,10 @@ import WebKit
             let config = WKWebViewConfiguration()
             config.websiteDataStore = .nonPersistent()
             let content = config.userContentController
+            content.addUserScript(WebSandboxPolicy.cspMetaUserScript())
             content.addUserScript(WKUserScript(source: prelude, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             content.addUserScript(WKUserScript(source: PageSnapshots.readyScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            WebSandboxPolicy.harden(content, addCSPScript: false)
             let web = WKWebView(frame: .zero, configuration: config)
             web.isOpaque = false
             web.backgroundColor = .clear
@@ -619,6 +612,7 @@ import WebKit
             web.overrideUserInterfaceStyle = dark ? .dark : .light
             let content = web.configuration.userContentController
             content.removeAllUserScripts()
+            content.addUserScript(WebSandboxPolicy.cspMetaUserScript())
             content.addUserScript(WKUserScript(source: prelude, injectionTime: .atDocumentStart, forMainFrameOnly: true))
             content.addUserScript(WKUserScript(source: PageSnapshots.readyScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
@@ -664,10 +658,13 @@ import WebKit
             let thisDraw = drawCount
             pageSignaledReady = false
             readySignal = nil
-            currentFile = url.standardizedFileURL
+            currentFile = url.resolvingSymlinksInPath().standardizedFileURL
+            await WebSandboxPolicy.installEgressRuleList(on: web.configuration.userContentController)
+            let bytes = await PageEncoding.prepare(url)
+            guard !Task.isCancelled, drawCount == thisDraw else { return nil }
             let ok = await withCheckedContinuation { continuation in
                 loaded = continuation
-                activeNavigation = web.loadPageFile(url)
+                activeNavigation = web.loadPageFile(url, utf8: bytes)
                 // [tiles] A page that never finishes loading (a picture or script from a server that never answers) is
                 // given up on, so the line of pictures behind it keeps moving.
                 Task { [weak self] in
@@ -854,12 +851,13 @@ import WebKit
             guard let url = action.request.url else { decisionHandler(.cancel); return }
             // Allow the idle blank unload when no snapshot navigation is active.
             if activeNavigation == nil, url.absoluteString == "about:blank" { decisionHandler(.allow); return }
-            // Only the exact page file itself (and its #anchors) may load on main frame; subframes require public HTTPS.
-            if url.isFileURL, let target = currentFile, url.standardizedFileURL.path == target.path {
+            // Only the exact page file itself (and its #anchors) may load; cancel all external/subframe navigations.
+            if url.isFileURL, let target = currentFile,
+               url.resolvingSymlinksInPath().standardizedFileURL.path == target.resolvingSymlinksInPath().standardizedFileURL.path {
                 decisionHandler(.allow)
                 return
             }
-            decisionHandler(action.targetFrame?.isMainFrame == false && PublicHostPolicy.publicHTTPS(url) ? .allow : .cancel)
+            decisionHandler(.cancel)
         }
     }
 }
@@ -885,18 +883,22 @@ extension WKWebView {
     /// that declares no charset as Latin-1, so a bot's "·" or "—" showed as "Â·" / "â€”" in tiles and opened pages.
     /// Every page file the app shows (tile pictures, live tiles, the opened page, an HTML preview) loads here.
     @discardableResult
-    func loadPageFile(_ file: URL) -> WKNavigation? {
-        let folder = file.deletingLastPathComponent()
-        if let data = PageEncoding.utf8Undeclared(file) {
-            // The file's own address stays its base: its pictures and scripts beside it load, and the page's link guard
-            // still sees the page itself.
+    func loadPageFile(_ file: URL, utf8: Data?) -> WKNavigation? {
+        if let data = utf8 {
+            // Keep the file's own URL as baseURL so the page's link guard recognizes #anchors on the page itself
+            // without granting directory-wide file:// read access to sibling files.
             return load(data, mimeType: "text/html", characterEncodingName: "UTF-8", baseURL: file)
         }
-        return loadFileURL(file, allowingReadAccessTo: folder)
+        return loadFileURL(file, allowingReadAccessTo: file)
     }
 }
 
 enum PageEncoding {
+    @concurrent static func prepare(_ file: URL) async -> Data? {
+        guard !Task.isCancelled else { return nil }
+        return utf8Undeclared(file)
+    }
+
     /// An HTML file's bytes when they are valid UTF-8, hold some non-ASCII and declare no encoding (no BOM, no
     /// "charset" in the first 1024 bytes, as the HTML prescan reads); nil when WebKit's own reading is right.
     nonisolated static func utf8Undeclared(_ file: URL) -> Data? {
@@ -906,10 +908,10 @@ enum PageEncoding {
     }
 
     nonisolated static func needsUTF8(_ data: Data) -> Bool {
-        guard data.contains(where: { $0 >= 0x80 }) else { return false }                  // ASCII reads the same either way
         if data.starts(with: [0xEF, 0xBB, 0xBF]) || data.starts(with: [0xFE, 0xFF]) || data.starts(with: [0xFF, 0xFE]) { return false }
         let head = String(decoding: data.prefix(1024), as: UTF8.self).lowercased()
         if head.contains("charset") || head.contains("encoding=") { return false }   // <meta charset>, http-equiv, <?xml encoding?>
+        guard data.contains(where: { $0 >= 0x80 }) else { return false }
         return String(data: data, encoding: .utf8) != nil
     }
 }

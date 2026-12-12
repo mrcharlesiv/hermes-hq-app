@@ -1,7 +1,7 @@
 // Settings search (`src/settings-ios-list.tsx` searchResults, pageEntries, DISPATCH_ROWS): one index over every page
 // the list shows, every gateway config field (from the catalog, plus whatever the gateway's schema adds), the rows the
-// app adds (Diagnostics, Sign Out, Saved Sign-In…) and the file actions. Every word typed must match; pages come first;
-// one row per label and place; at most 60.
+// app adds (Diagnostics, Sign Out, Saved Sign-In…) and the file actions. Every word must match. Show up to
+// 60 results, one row per label and location, with exact labels first.
 
 import Foundation
 
@@ -28,28 +28,64 @@ nonisolated struct SettingsSearchEntry: Sendable, Hashable, Identifiable {
 
 nonisolated enum SettingsSearch {
     static func normalize(_ text: String) -> String {
-        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+        // Most command names and file paths need only ASCII case folding and
+        // collapsed whitespace. Leave all other scripts and accents to Foundation.
+        if text.utf8.allSatisfy({ $0 < 128 }) {
+            var bytes: [UInt8] = []
+            bytes.reserveCapacity(text.utf8.count)
+            var gap = false
+            for byte in text.utf8 {
+                if byte == 32 || (9...13).contains(byte) {
+                    gap = !bytes.isEmpty
+                    continue
+                }
+                if gap { bytes.append(32); gap = false }
+                bytes.append((65...90).contains(byte) ? byte + 32 : byte)
+            }
+            return String(decoding: bytes, as: UTF8.self)
+        }
+        return text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    struct Index {
+        private let entries: [(entry: SettingsSearchEntry, label: String, text: String)]
+        init(_ source: [SettingsSearchEntry]) {
+            entries = (source.filter(\.isPage) + source.filter { !$0.isPage }).map { entry in
+                (entry, normalize(entry.label), normalize(([entry.label, entry.context] + entry.keywords).joined(separator: " ")))
+            }
+        }
+
+        func results(terms: [String], limit: Int, including: (SettingsSearchEntry) -> Bool = { _ in true }) -> [SettingsSearchEntry] {
+            guard !terms.isEmpty, limit > 0 else { return [] }
+            // Rank before the cap. A control such as Tasks can otherwise disappear behind six pages
+            // mentioning it. Within each tier retain the catalog's page-first order. Lazy passes
+            // avoid scanning the rest of the descriptions once enough matches have been found.
+            let wanted = terms.joined(separator: " ")
+            let exact = entries.lazy.filter { $0.label == wanted }
+            let prefixes = entries.lazy.filter { $0.label.hasPrefix(wanted) }
+            let others = entries.lazy.filter { entry in
+                terms.allSatisfy { entry.text.contains($0) }
+            }
+            var seen = Set<String>()
+            var seenIDs = Set<String>()
+            var out: [SettingsSearchEntry] = []
+            for (entry, label, _) in [exact, prefixes, others].joined() {
+                guard !seenIDs.contains(entry.id), including(entry) else { continue }
+                let key = normalize(entry.context) + "\u{0}" + label
+                guard seen.insert(key).inserted else { continue }
+                seenIDs.insert(entry.id)
+                out.append(entry)
+                if out.count == limit { break }
+            }
+            return out
+        }
     }
 
     static func results(_ query: String, in entries: [SettingsSearchEntry], limit: Int = 60) -> [SettingsSearchEntry] {
         let terms = normalize(query).split(separator: " ").map(String.init)
         guard !terms.isEmpty else { return [] }
-        func matches(_ entry: SettingsSearchEntry) -> Bool {
-            let haystack = normalize(([entry.label, entry.context] + entry.keywords).joined(separator: " "))
-            return terms.allSatisfy { haystack.contains($0) }
-        }
-        var seen = Set<String>()
-        var seenIDs = Set<String>()
-        var out: [SettingsSearchEntry] = []
-        for entry in entries.filter(\.isPage) + entries.filter({ !$0.isPage }) where matches(entry) {
-            let key = normalize(entry.context) + "\u{0}" + normalize(entry.label)
-            guard !seen.contains(key), seenIDs.insert(entry.id).inserted else { continue }
-            seen.insert(key)
-            out.append(entry)
-            if out.count == limit { break }
-        }
-        return out
+        return Index(entries).results(terms: terms, limit: limit)
     }
 
     /// [desktoplook] The Theme row's search words: what its page shows. [theme-pages] Chat Bubbles' and the
@@ -60,7 +96,7 @@ nonisolated enum SettingsSearch {
         + SkinCatalog.all.map { $0.label.lowercased() }
     /// [openclaw-themes] On OpenClaw's side the grid holds OpenClaw's themes, and no Hermes desktop app's rows.
     static let openClawThemeKeywords = ["theme", "skin", "colours", "colors", "openclaw themes", "accent", "accent color",
-                                        "high contrast", "rose"]
+                                        "high contrast", "rose", "gateway theme sync", "control ui", "custom theme", "import theme json"]
         + SkinCatalog.openClaw.map { $0.label.lowercased() }
     static func themeKeywords(for side: ThemeSide) -> [String] { side == .openClaw ? openClawThemeKeywords : themeKeywords }
 
@@ -114,7 +150,10 @@ nonisolated enum SettingsSearch {
         return appRows.map { row in
             var row = row
             if row.id == "app:desktop-look" { row.label = side.lookName }
+            if row.id == "app:dictation-shortcut" { row.label = "Dictation Shortcut" }
+            if row.id == "app:app-icon" { row.keywords.removeAll { $0 == "hermes" } }
             if row.id == "app:theme" { row.keywords = themeKeywords(for: side) }
+            if row.id == "app:chat-background" { row.keywords.append("contour lines") }
             row.keywords = row.keywords.map { $0 == "hermes look" ? "openclaw look" : $0 == "desktop app" ? "control ui" : $0 }
             return row
         }
@@ -135,7 +174,7 @@ nonisolated enum SettingsSearch {
         .init(id: "app:working-ring", label: workingRingLabel, context: "Appearance", keywords: ["working animation", "ring", "arc", "outline", "glow", "spinner", "busy", "running", "motion"], target: .root("row:working-ring")),
         .init(id: "app:density", label: "Density", context: "Appearance", keywords: ["compact", "dense", "smaller rows", "fit more", "ui scale", "zoom", "smaller text"], target: .root("row:density")),
         // [macpass-settings] The control's own name: "scale" found only Density and Desktop Look.
-        .init(id: "app:ui-scale", label: "UI Scale", context: "Theme", keywords: ["text size", "bigger text", "smaller text", "larger", "zoom", "make text bigger", "font", "font size", "type size"], target: .root("row:ui-scale")),
+        .init(id: "app:ui-scale", label: "UI Scale", context: "Appearance", keywords: ["text size", "bigger text", "smaller text", "larger", "zoom", "make text bigger", "font", "font size", "type size"], target: .root("row:ui-scale")),
         // [theme-pages] Rows of their own beside Theme (they were its tabs); a background opens its own page.
         .init(id: "app:chat-bubbles", label: "Chat Bubbles", context: "Appearance", keywords: ["bubble corners", "rounded corners", "message corners", "glass bubbles", "tinted bubbles", "reply bubbles", "plain replies"], target: .root("chat-bubbles")),
         // [message-colour] On Chat Bubbles; "color" as most people type it.
@@ -146,6 +185,7 @@ nonisolated enum SettingsSearch {
         // [status-page] Said "Gateway", the page these open (its title, and its row in Settings and More), not a fourth
         // name for it ("Gateway Connection"); "connection" still finds them (owner 2026-11-03: one home per page).
         .init(id: "app:gateways", label: "Gateways", context: "Gateway", keywords: ["switch gateway", "add gateway", "another gateway", "accounts", "servers", "connection"], target: .root("gateway")),
+        .init(id: "app:all-gateways", label: "Show All Gateways Together", context: "Gateway", keywords: ["all gateways", "together", "multi gateway", "combined", "fleet", "overview", "gateways"], target: .root("gateway")),
         .init(id: "app:sign-out", label: "Sign Out", context: "Gateway", keywords: ["log out", "logout", "signout", "account", "disconnect", "connection"], target: .root("gateway")),
         .init(id: "app:keychain", label: "Saved Sign-In (\(DeviceWord.system) Keychain)", context: "Gateway", keywords: ["keychain", "password", "credentials", "remember me", "login", "connection"], target: .root("gateway")),
         .init(id: "app:test-notification", label: "Send Test Notification", context: "Notifications", keywords: ["test notification", "alert", "push", "notify"], target: .root("notifications")),
@@ -176,7 +216,7 @@ nonisolated enum SettingsSearch {
         .init(id: "app:tips", label: "In-App Tips", context: "Chat", keywords: ["tips", "hints", "help"], target: .root("row:tips")),
         .init(id: "app:appearance", label: "Light or Dark", context: "Appearance", keywords: ["appearance", "dark", "light", "theme", "mode"], target: .root("row:appearance")),
         // [mac] Mac polish #131: the page is Sidebar on the Mac, and its Kanban Tab control Kanban.
-        .init(id: "app:tab-order", label: SettingsWords.tabsPageTitle(), context: "Appearance", keywords: ["tabs", "tab bar", "tab order", "reorder", "rearrange", "organize", "move tabs", "sessions first", "sidebar", "hide tabs", "hide bots", "custom tabs", "add a tab", "files tab"], target: .root("tab-order")),   // [taborder]
+        .init(id: "app:tab-order", label: SettingsWords.tabsPageTitle(), context: "Appearance", keywords: ["tabs", "tab bar", "tab order", "reorder", "rearrange", "organize", "move tabs", "sessions first", "sidebar", "hide tabs", "hide bots", "custom tabs", "add a tab", "files tab", "edit tabs", "replace tab", "swap tab", "pin tab"], target: .root("tab-order")),   // [taborder]
         // [kanban-tab-one] Owner 2026-11-03 (one home per page): the one Kanban Tab picker is on Tabs, with the other tab
         // choices (listed after Tabs, which "tabs" finds first). It chooses whether Kanban or Artifacts has the tab, so
         // "artifacts tab" finds it too.
@@ -185,7 +225,7 @@ nonisolated enum SettingsSearch {
         // [app-icons] App Icon: the Home Screen's on the iPhone and iPad, the Dock's on the Mac (`MacDockIcon`).
         .init(id: "app:app-icon", label: "App Icon", context: "Appearance", keywords: ["icon", "home screen", "dock", "alternate icon", "feather", "original", "pearl", "black and white", "hermes", "winged", "god", "shapes", "matrix", "robot", "change icon"], target: .root("app-icon")),
         .init(id: "app:haptics", label: "Haptics", context: soundsSection, keywords: ["vibration", "taptic", "taps", "buzz", "feedback"], target: .root("row:haptics")),
-        .init(id: "app:attachment-limit", label: "Largest Attachment", context: "Chat Behavior", keywords: ["megabytes", "size", "file size", "limit", "mb", "upload"], target: .root("attachment-limit")),
+        .init(id: "app:attachment-limit", label: "Largest Attachment", context: "Replies & Attachments", keywords: ["chat behavior", "megabytes", "size", "file size", "limit", "mb", "upload"], target: .root("attachment-limit")),
         .init(id: "app:file-browser", label: fileBrowserLabel, context: "Chat", keywords: ["file browser", "files", "folder", "project folder", "workspace"], target: .root("row:file-browser")),
         // [session-strip]
         .init(id: "app:session-strip", label: "Other Chats at the Top", context: "Chat", keywords: ["session strip", "sessions", "chats", "switch chats", "pills", "top bar", "move between chats", "other sessions"], target: .root("row:session-strip")),
@@ -197,8 +237,8 @@ nonisolated enum SettingsSearch {
         .init(id: "app:licenses", label: "Open-Source Licenses", context: "About", keywords: ["licence", "license", "open source"], target: .root("licenses")),
         .init(id: "app:default-folder", label: "Default Project Folder", context: sessionsPageTitle, keywords: ["folder", "directory", "project", "workspace", "cwd", "new chat"], target: .root("sessions")),
         .init(id: "app:auto-archive", label: "Auto-Archive Stale Chats", context: sessionsPageTitle, keywords: ["archive", "old chats", "retention", "inactive"], target: .root("sessions")),
-        .init(id: "app:plugin-update-checks", label: autoPluginUpdateChecksLabel, context: DeviceWord.isMac ? "Capabilities" : "Bots & Tools", keywords: ["plugin", "plugins", "updates", "automatic", "background", "manual", "slow", "check"], target: .root("row:plugin-update-checks")),
-        .init(id: "app:check-plugin-updates", label: checkPluginUpdatesLabel, context: DeviceWord.isMac ? "Capabilities" : "Bots & Tools", keywords: ["plugin", "plugins", "updates", "check", "manual"], target: .root("row:check-plugin-updates")),
+        .init(id: "app:plugin-update-checks", label: autoPluginUpdateChecksLabel, context: "Capabilities", keywords: ["plugin", "plugins", "updates", "automatic", "background", "manual", "slow", "check"], target: .root("row:plugin-update-checks")),
+        .init(id: "app:check-plugin-updates", label: checkPluginUpdatesLabel, context: "Capabilities", keywords: ["plugin", "plugins", "updates", "check", "manual"], target: .root("row:check-plugin-updates")),
     ] + shareMenuRow + VoiceSettingsCatalog.searchRows
 
     /// [macpass-settings2] The Mac's Share Menu row (General) and Window Transparency row (Appearance).
@@ -213,7 +253,11 @@ nonisolated enum SettingsSearch {
 
     /// The root's own pages.
     static let rootPages: [SettingsSearchEntry] = [
-        ("gateway", "Gateway", ["gateways", "connection", "address"]), ("notifications", "Notifications", ["alerts", "push", "notify"]),
+        ("gateway", "Gateway", ["gateways", "connection", "address"]),
+        ("appearance", "Appearance", ["look", "style", "display"]),
+        ("chat", "Chat", ["conversation", "messages", "chat settings"]),
+        ("sounds", soundsSection, ["sounds", "audio", "feedback"]),
+        ("notifications", "Notifications", ["alerts", "push", "notify"]),
         ("providers", "Providers", ["api keys", "accounts", "sign in", "openai", "anthropic", "claude", "openrouter",
                                     // [credential-pool] Multiple accounts and automatic switching on limits.
                                     "multiple accounts", "claude accounts", "credential pool", "second account", "spare account", "auto switch", "rotation",
@@ -302,13 +346,25 @@ nonisolated enum SettingsSearch {
                                 "backend", "presets", "daybreak", "speed tier", "fallback"],
     ]
 
+    /// Names shown on the Settings list and the destination's navigation bar.
+    static func sectionTitle(_ section: ConfigSection, tasks: Bool, calls: Bool) -> String {
+        switch section.id {
+        case "model": "Models"
+        case "chat": "Replies & Attachments"
+        case "workspace" where tasks: "Workspace & Tasks"
+        case "voice" where calls: "Voice & Calls"
+        default: section.title
+        }
+    }
+
     /// Config sections and pages, and every field the catalog (and the schema, when read) knows.
-    static func configEntries(schema: [String: ConfigFieldSchema] = [:]) -> [SettingsSearchEntry] {
+    static func configEntries(schema: [String: ConfigFieldSchema] = [:], tasks: Bool = true, calls: Bool = false) -> [SettingsSearchEntry] {
         var out: [SettingsSearchEntry] = []
         for section in ConfigCatalog.sections {
-            out.append(.init(id: "section:\(section.id)", label: section.title, context: "", target: .root("config:\(section.id)"), isPage: true))
+            let title = sectionTitle(section, tasks: tasks, calls: calls)
+            out.append(.init(id: "section:\(section.id)", label: title, context: "", keywords: [section.title], target: .root("config:\(section.id)"), isPage: true))
             for page in section.pages {
-                out.append(.init(id: "page:\(page.key)", label: page.title, context: section.title, keywords: pageKeywords[page.key] ?? [],
+                out.append(.init(id: "page:\(page.key)", label: page.title, context: title, keywords: pageKeywords[page.key] ?? [],
                                  target: .page(page.key), isPage: true))
             }
             for key in section.keys where !VoiceSettingsCatalog.isHidden(key) {   // [talk] row L546
@@ -325,8 +381,9 @@ nonisolated enum SettingsSearch {
     /// `side`: whose words the side's own rows carry (`appRows(for:)`). The saved side unless the caller knows the
     /// gateway: [portal] a search on an OpenClaw gateway asks for OpenClaw's, so the Theme row never brings the Hermes
     /// side's theme names ("nous", "hermes portal") to it while the saved side lags behind the account.
-    static func index(schema: [String: ConfigFieldSchema] = [:], side: ThemeSide = .current) -> [SettingsSearchEntry] {
-        rootPages + configEntries(schema: schema) + appRows(for: side).filter { (hasHaptics || $0.id != "app:haptics") && (liveActivities || ($0.id != "app:live-activities" && $0.id != "app:live-activities-group")) && (!hasHaptics || !$0.id.hasPrefix("app:new-chat-")) && (hasHaptics || $0.id != "app:shortcut-default-bot") && (hasHaptics || $0.id != "app:swipe-left") } + actions
+    static func index(schema: [String: ConfigFieldSchema] = [:], side: ThemeSide = .current,
+                      tasks: Bool = true, calls: Bool = false) -> [SettingsSearchEntry] {
+        configEntries(schema: schema, tasks: tasks, calls: calls) + rootPages + appRows(for: side).filter { (hasHaptics || $0.id != "app:haptics") && (liveActivities || ($0.id != "app:live-activities" && $0.id != "app:live-activities-group")) && (!hasHaptics || !$0.id.hasPrefix("app:new-chat-")) && (hasHaptics || $0.id != "app:shortcut-default-bot") && (hasHaptics || $0.id != "app:swipe-left") } + actions
     }
 
     /// Root targets that apply to a stock OpenClaw gateway. Allowlist so Hermes-only features
@@ -336,7 +393,7 @@ nonisolated enum SettingsSearch {
     private static let openClawAllowedRootTargets: Set<String> = [
         "gateway", "about", "diagnostics", "licenses",
         "about:whats-new", "about:detailed-log", "about:mark",
-        "appearance", "theme", "chat-bubbles", "backgrounds", "background:app", "background:chats",
+        "appearance", "chat", "sounds", "theme", "chat-bubbles", "backgrounds", "background:app", "background:chats",
         "tab-order", "app-icon", "tool-calls", "sound-picker", "attachment-limit",
         "row:desktop-look", "row:high-contrast", "row:desktop-radius",
         "row:working-ring", "row:density", "row:ui-scale", "row:appearance",
@@ -442,6 +499,34 @@ nonisolated enum SettingsSearch {
               keywords: ["agent files", "soul", "memory.md", "workspace", "bootstrap", "files"],
               target: .root("openclaw:files"), isPage: true),
     ]
+
+    /// The same page can be a tab, a More row, or a Mac Settings sidebar section. Keep its
+    /// existing destination and add the native search vocabulary wherever it already appears.
+    private static func moreID(forOpenClawPage page: SettingsSearchEntry) -> String {
+        switch page.id {
+        case "openclaw:channels": "messaging"
+        case "openclaw:status": "command-center"
+        case "openclaw:files": "files"
+        default: page.id.replacingOccurrences(of: "openclaw:", with: "openclaw-")
+        }
+    }
+
+    static let openClawMoreKeywords = Dictionary(uniqueKeysWithValues: openClawPages.map { page in
+        (moreID(forOpenClawPage: page), ["OpenClaw", page.label] + page.keywords)
+    })
+
+    // The shared rows have no gateway schema. Avoid rebuilding the full config catalog on every keystroke.
+    private static let openClawSharedRows = index(side: .openClaw).filter(isAvailableOnOpenClaw)
+
+    static func openClawIndex(connected: Bool, excludingMoreIDs: Set<String> = []) -> [SettingsSearchEntry] {
+        guard connected else { return openClawSharedRows }
+        return openClawSharedRows + openClawPages.compactMap { page in
+            guard !excludingMoreIDs.contains(moreID(forOpenClawPage: page)) else { return nil }
+            var page = page
+            page.keywords.append("OpenClaw")
+            return page
+        }
+    }
 
     /// Whether a Settings search entry applies when signed into (or disconnected from) an OpenClaw gateway.
     static func isAvailableOnOpenClaw(_ entry: SettingsSearchEntry) -> Bool {

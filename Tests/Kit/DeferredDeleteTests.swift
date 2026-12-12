@@ -18,8 +18,7 @@ import UIKit
         return view.subviews.flatMap(buttons)
     }
 
-    private func host() -> (UIViewController, UIWindow) {
-        let host = UIViewController()
+    private func host(_ host: UIViewController = UIViewController()) -> (UIViewController, UIWindow) {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.rootViewController = host
         window.makeKeyAndVisible()
@@ -93,5 +92,122 @@ import UIKit
         await first?.value
         #expect(ledger.sent == 1)
         #expect(pending.state == .done)
+    }
+
+    @Test func copyAndOtherNoticesDoNotExpireUndo() throws {
+        let (host, window) = host()
+        defer { window.isHidden = true }
+        let ledger = Ledger()
+        let pending = run(in: host, ledger)
+        let toast = try #require(pending.toast)
+        let clock = toast.clock
+        let copied = HQToast.copied(in: host)
+        #expect(copied?.isOnShow == true)
+        #expect(HQToast.recovery(in: host.view) === toast)
+        host.view.layoutIfNeeded()
+        if let copied { #expect(copied.frame.maxY <= toast.frame.minY) }
+        let notice = HQToast.show("Saved", in: host)
+        #expect(pending.state == .pending && ledger.sent == 0)
+        #expect(toast.clock == clock)
+        toast.undoFromMenu()
+        #expect(pending.state == .undone && ledger.restored == 1)
+        notice?.dismiss(animated: false)
+    }
+
+    @Test func consecutiveDeletesRestartOneClockAndUndoTogether() throws {
+        let (host, window) = host()
+        defer { window.isHidden = true }
+        let first = Ledger(), second = Ledger()
+        let one = run(in: host, first)
+        let toast = try #require(one.toast)
+        toast.setHold(.voiceOver, true)
+        let two = run(in: host, second)
+        #expect(two.toast === toast)
+        #expect(toast.clock.remaining >= DeferredDelete.seconds)
+        #expect(toast.clock.holds.contains(.voiceOver) && !toast.clock.isRunning)
+        let button = try #require(buttons(in: toast).first { $0.accessibilityIdentifier == "undo-pill.undo" })
+        #expect(button.configuration?.title == "Undo All")
+        if !DeviceWord.isMac {
+            host.view.layoutIfNeeded()
+            #expect(button.bounds.height >= 44 && button.bounds.width >= 44)
+        }
+        button.sendActions(for: .primaryActionTriggered)
+        #expect(one.state == .undone && two.state == .undone)
+        #expect(first.restored == 1 && second.restored == 1)
+        #expect(first.sent == 0 && second.sent == 0)
+    }
+
+    @Test func batchRestoresOnlyFailedRows() async throws {
+        let (host, window) = host()
+        defer { window.isHidden = true }
+        let first = Ledger(), second = Ledger()
+        let one = run(in: host, first)
+        let two = run(in: host, second, refuse: true)
+        let toast = try #require(two.toast)
+        toast.dismiss(animated: false)
+        toast.dismiss(animated: false)
+        await settle(one)
+        await settle(two)
+        #expect(first.sent == 1 && first.restored == 0 && one.state == .done)
+        #expect(second.sent == 1 && second.restored == 1 && second.failed == 1 && two.state == .failed)
+    }
+
+    @Test func windowsAndDifferentActionsKeepIndependentRecovery() throws {
+        let (firstHost, firstWindow) = host()
+        let (secondHost, secondWindow) = host()
+        defer { firstWindow.isHidden = true; secondWindow.isHidden = true }
+        let first = run(in: firstHost, Ledger())
+        let second = run(in: secondHost, Ledger())
+        #expect(first.toast !== second.toast)
+        var archived = true
+        let archive = try #require(UndoPill.show(label: "Archived", in: firstHost) { archived = false })
+        #expect(first.state == .pending && second.state == .pending)
+        #expect(HQToast.recovery(in: firstHost.view) === archive)
+        #expect(HQToast.recovery(in: secondHost.view) === second.toast)
+        archive.undoFromMenu()
+        #expect(!archived && HQToast.recovery(in: firstHost.view) === first.toast)
+        first.toast?.undoFromMenu()
+        #expect(first.state == .undone && second.state == .pending)
+        second.toast?.undoFromMenu()
+        #expect(second.state == .undone)
+    }
+
+    @Test func losingTheHostNeverCommitsADelete() {
+        let ledger = Ledger()
+        let unavailable = run(in: nil, ledger)
+        #expect(unavailable.state == .undone)
+        let (host, window) = host()
+        defer { window.isHidden = true }
+        let pending = run(in: host, ledger)
+        pending.toast?.removeFromSuperview()
+        #expect(pending.state == .undone)
+        #expect(ledger.restored == 2 && ledger.sent == 0)
+    }
+
+    @Test func leavingTheOriginatingTabKeepsHeldRecoveryInItsWindow() throws {
+        let page = UIViewController(), next = UIViewController()
+        let tabs = UITabBarController()
+        tabs.viewControllers = [page, next]
+        let (_, window) = host(tabs)
+        let previous = HQToast.awayPillShowing
+        defer { HQToast.awayPillShowing = previous; window.isHidden = true }
+        HQToast.awayPillShowing = { true }
+        let ledger = Ledger()
+        let pending = run(in: page, ledger)
+        let toast = try #require(pending.toast)
+        #expect(toast.clock.holds.contains(.away))
+        tabs.selectedViewController = next
+        let notice = HQToast.copied(in: next)
+        tabs.view.layoutIfNeeded()
+        #expect(toast.frame.maxY <= tabs.contentLayoutGuide.layoutFrame.maxY)
+        if let notice { #expect(notice.frame.maxY <= toast.frame.minY) }
+        HQToast.awayPillShowing = { false }
+        toast.awayChanged()
+        #expect(toast.isOnShow && toast.clock.isRunning)
+        #expect(HQToast.recovery(in: tabs.view) === toast)
+        #expect(pending.state == .pending && ledger.sent == 0)
+        toast.undoFromMenu()
+        #expect(ledger.restored == 1 && ledger.sent == 0)
+        notice?.dismiss(animated: false)
     }
 }

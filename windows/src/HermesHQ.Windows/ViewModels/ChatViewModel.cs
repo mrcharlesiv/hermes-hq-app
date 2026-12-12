@@ -60,6 +60,7 @@ public sealed partial class ChatViewModel : Observable, IAsyncDisposable
     public void ToggleSteps(string messageId)
     {
         if (!_revealed.Remove(messageId)) _revealed.Add(messageId);
+        _streamLayout = null;
         OnChanged();
     }
 
@@ -68,22 +69,55 @@ public sealed partial class ChatViewModel : Observable, IAsyncDisposable
     /// Sends a failed or stopped turn's prompt again (the error card's Try Again).
     public void Retry(string prompt) => _ = Session.SendAsync(prompt);
 
+    private (bool Fewer, ToolCallStyle Style, bool Hide, bool Reasoning, DateTime Day)? _streamLayout;
+
+    // A nonempty streaming assistant tail with an unchanged prefix cannot change
+    // earlier joins or timestamps. Recheck routing before taking this shortcut.
+    private bool UpdateTail(IReadOnlyList<ChatMessage> messages)
+    {
+        if (messages.Count != Items.Count || messages.Count == 0 || PresenceMode.IsEnabled
+            || !Session.Busy || Session.ExternalWorking || Session.WaitingForOwner != null
+            || _streamLayout != LayoutKey() || !Eligible(messages[^1])) return false;
+        var last = Items[^1];
+        var current = messages[^1];
+        var before = last.Message;
+        if (!Eligible(before) || before.Id != current.Id || before.Timestamp != current.Timestamp
+            || BriefParser.IsCronOutput(current)) return false;
+        for (var i = 0; i < messages.Count - 1; i++)
+            if (!ReferenceEquals(Items[i].Message, messages[i])) return false;
+        var context = last.Display.Context with { ReasoningSeconds = ReasoningSeconds?.Invoke(Session, current) };
+        last.Update(current, last.Display with { Context = context });
+        return true;
+
+        static bool Eligible(ChatMessage m) => m is { Role: Role.Assistant, IsStreaming: true, Sender: null,
+            Error: null, Interrupted: false } && m.Parts.Any(p => p is TextPart t &&
+                t.Text.Any(c => !char.IsWhiteSpace(c) && c != '\u200B'));
+    }
+
+    private (bool, ToolCallStyle, bool, bool, DateTime) LayoutKey() =>
+        (ChatDisplaySettings.FewerTimestamps, ChatDisplaySettings.Style, ChatDisplaySettings.HidesSteps,
+            ShowReasoning?.Invoke(Session) ?? true, DateTime.Today);
+
     private void Apply()
     {
         _dirty = false;
-        var projection = TranscriptFilter.Project(Session.Messages, ScopeKey, PresenceMode.IsEnabled, _revealSystemTurns);
+        var messages = Session.Messages;
+        Busy = Session.Busy;
+        Status = Session.Status;
+        if (UpdateTail(messages)) { ItemsChanged?.Invoke(); return; }
+        var projection = TranscriptFilter.Project(messages, ScopeKey, PresenceMode.IsEnabled, _revealSystemTurns);
+        _streamLayout = !PresenceMode.IsEnabled && projection.RoutedBriefs.Count == 0 && Busy
+            && !Session.ExternalWorking && Session.WaitingForOwner == null ? LayoutKey() : null;
         if (projection.RoutedBriefs.Count > 0)
             Features.Briefs.BriefsHub.Current?.Ingest(Session.Profile, Session.StoredId, projection.RoutedBriefs);
         var fresh = StabilizeDivider(projection.VisibleMessages, projection.HiddenSystemTurnCount);
-        Busy = Session.Busy;
-        Status = Session.Status;
         var displays = Displays(fresh);
-        var byId = Items.ToDictionary(i => i.Id);
+        Dictionary<string, MessageItem>? byId = null;
         for (var i = 0; i < fresh.Count; i++)
         {
             var m = fresh[i];
             if (i < Items.Count && Items[i].Id == m.Id) { Items[i].Update(m, displays[i]); continue; }
-            if (byId.TryGetValue(m.Id, out var existing))
+            if (i < Items.Count && (byId ??= Items.ToDictionary(row => row.Id)).TryGetValue(m.Id, out var existing))
             {
                 var from = Items.IndexOf(existing);
                 if (from > i) { Items.Move(from, i); existing.Update(m, displays[i]); continue; }

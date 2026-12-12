@@ -15,9 +15,9 @@ struct OCSystemsPage: View {
         let machine = model.selectedMachine
         OCPage(maxWidth: wide ? .infinity : 980) {
             OCSystemsFamilyHeader(model: model)
-            if wide {
+            if !model.firstLoad && wide {
                 wideLayout(machine)
-            } else {
+            } else if !model.firstLoad {
                 compactPicker(machine)
                 OCSystemsMachineBody(model: model, machine: machine, wide: false)
             }
@@ -160,7 +160,11 @@ private struct OCSystemsMachineColumn: View {
             ForEach(machines.filter { $0.kind == .host }) { row($0) }
             group("Workers", machines.filter { $0.kind == .worker })
             group("Paired nodes", machines.filter { $0.kind == .node })
-            if machines.isEmpty { OCHint("No machine matches.") }
+            if machines.isEmpty {
+                OCEmpty("No matching machines", systemImage: "magnifyingglass") {
+                    Button("Clear search") { model.machineQuery = "" }.ocButton()
+                }
+            }
         }
     }
 

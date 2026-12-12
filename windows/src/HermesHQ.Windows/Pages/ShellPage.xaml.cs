@@ -362,7 +362,7 @@ public sealed partial class ShellPage : Page
         var store = _hub.Bots;
         var now = DateTimeOffset.UtcNow;
         var rail = Rail;
-        var sessions = _hub.Sessions.LiveSummaries();
+        var sessions = rail ? null : _hub.Sessions.LiveSummaries().ToLookup(s => s.Profile);
         var allChoice = BotChatsChoice.Parse(store.Device.ChatsUnder.GetValueOrDefault("*")) ?? BotChatsChoice.Initial;
         // [groups] The rooms among the bots' blocks, as the Mac's sidebar and rail draw them (MacBotsRail.titledGroups):
         // filed in their user sections or Unassigned, else a Group Chats block; pinned ones with the pins.
@@ -391,7 +391,7 @@ public sealed partial class ShellPage : Page
                 items.Add(new SidebarBot(bot, store.MuteOf(bot.Id, now) != null, group.Block, group.Block == BotBlock.User ? group.SectionId : null));
                 if (rail || bot.Hidden) continue;
                 var choice = BotChatsChoice.Parse(store.Device.ChatsUnder.GetValueOrDefault(bot.Id)) ?? allChoice;
-                var (shown, more) = BotChatsUnder.Pick(sessions, bot.Id, choice);
+                var (shown, more) = BotChatsUnder.Pick(sessions![bot.Id], bot.Id, choice);
                 for (var i = 0; i < shown.Count; i++)
                     items.Add(new SidebarChat(
                         shown[i],

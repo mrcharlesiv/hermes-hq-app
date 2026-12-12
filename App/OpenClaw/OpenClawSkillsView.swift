@@ -179,6 +179,8 @@ final class OpenClawSkillsModel {
     var tab: Tab = .installed
     var installedFilter: InstalledFilter = .all
     var installedSearch = ""
+    var librarySearch = ""
+    var toolSearch = ""
 
     var skills: [SkillItem] = []
     var securityVerdictsBySlug: [String: SecurityVerdict] = [:]
@@ -201,6 +203,10 @@ final class OpenClawSkillsModel {
     var effectiveToolNotices: [String] = []
 
     var searchQuery = ""
+    var hubQuery: String { searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private(set) var displayedHubQuery: String?
+    private(set) var hubError: String?
+    @ObservationIgnored private var hubRequest = 0
     var loading = false
     var searchingHub = false
     var busyKey: String?
@@ -210,6 +216,7 @@ final class OpenClawSkillsModel {
     // Sheets
     var detailSkill: SkillItem?
     var detailSkillCardMarkdown: String?
+    var detailSkillCardError: String?
     var detailClawHub: ClawHubDetail?
     var editingLibraryDetail: LibraryDetail?
     var showCreateLibrarySheet = false
@@ -244,7 +251,7 @@ final class OpenClawSkillsModel {
             case .disabled: if s.enabled { return false }
             }
             if !q.isEmpty {
-                let hay = "\(s.name) \(s.skillKey) \(s.description) \(s.source)".lowercased()
+                let hay = "\(s.name) \(s.skillKey) \(s.description) \(s.source) \(s.sourceTitle)".lowercased()
                 if !hay.contains(q) { return false }
             }
             return true
@@ -262,20 +269,21 @@ final class OpenClawSkillsModel {
         }
     }
 
-    private var searchNeedle: String { installedSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-
     /// The library entries the page's search field leaves.
     var visibleLibraryEntries: [LibraryRow] {
-        let q = searchNeedle
+        let q = librarySearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !q.isEmpty else { return libraryEntries }
         return libraryEntries.filter { "\($0.slug) \($0.description) \($0.ownerLabel)".lowercased().contains(q) }
     }
 
     /// The tool groups the page's search field leaves (a group stays while one of its tools matches).
     var visibleToolGroups: [ToolGroup] {
-        let q = searchNeedle
+        let q = toolSearch.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !q.isEmpty else { return toolGroups }
         return toolGroups.compactMap { group in
+            if [group.id, group.label, group.source, group.pluginId ?? ""].contains(where: { $0.localizedCaseInsensitiveContains(q) }) {
+                return group
+            }
             var kept = group
             kept.tools = group.tools.filter { "\($0.label) \($0.id) \($0.description) \($0.tags.joined(separator: " "))".lowercased().contains(q) }
             return kept.tools.isEmpty ? nil : kept
@@ -292,27 +300,32 @@ final class OpenClawSkillsModel {
     // MARK: Load All
 
     func loadAll() async {
+        let agent = selectedAgentId
         loading = true
         errorMessage = nil
-        defer { loading = false }
+        defer { if selectedAgentId == agent { loading = false } }
 
         if availableAgentIds.isEmpty,
            let agents = try? await client.openClawNativeRequest("agents.list", params: .object([:]), timeout: .seconds(10)) {
             availableAgentIds = (agents["agents"]?.array ?? []).compactMap { RosterText.trimmed($0["id"]) }
         }
 
+        guard selectedAgentId == agent else { return }
         var params: [String: JSONValue] = [:]
         if !selectedAgentId.isEmpty { params["agentId"] = .string(selectedAgentId) }
 
         do {
             let status = try await client.openClawNativeRequest("skills.status", params: .object(params), timeout: .seconds(20))
+            guard selectedAgentId == agent else { return }
             parseSkills(status)
         } catch {
+            guard selectedAgentId == agent else { return }
             errorMessage = OpenClawErrors.message(for: error)
         }
 
         // Security verdicts (`skills.securityVerdicts`)
         if let verdicts = try? await client.openClawNativeRequest("skills.securityVerdicts", params: .object(params), timeout: .seconds(15)) {
+            guard selectedAgentId == agent else { return }
             var map: [String: SecurityVerdict] = [:]
             for item in verdicts["items"]?.array ?? [] {
                 guard let slug = RosterText.trimmed(item["slug"]) ?? RosterText.trimmed(item["requestedSlug"]) else { continue }
@@ -405,16 +418,20 @@ final class OpenClawSkillsModel {
         }
 
         effectiveToolNotices = []
+        let agent = selectedAgentId
+        let session = selectedEffectiveSessionKey
         if !selectedEffectiveSessionKey.isEmpty {
             var p: [String: JSONValue] = ["sessionKey": .string(selectedEffectiveSessionKey)]
             if !selectedAgentId.isEmpty { p["agentId"] = .string(selectedAgentId) }
             do {
                 let eff = try await client.openClawNativeRequest("tools.effective", params: .object(p), timeout: .seconds(20))
+                guard agent == selectedAgentId, session == selectedEffectiveSessionKey else { return }
                 effectiveToolNotices = (eff["notices"]?.array ?? []).compactMap { $0.string ?? RosterText.trimmed($0["message"]) }
                 parseTools(eff)
                 return
             } catch {
-                errorMessage = OpenClawErrors.message(for: error)
+                guard agent == selectedAgentId, session == selectedEffectiveSessionKey else { return }
+                effectiveToolNotices = ["Showing the full catalog. Session tools couldn’t load. \(OpenClawErrors.message(for: error))"]
             }
         }
 
@@ -422,6 +439,7 @@ final class OpenClawSkillsModel {
         if !selectedAgentId.isEmpty { params["agentId"] = .string(selectedAgentId) }
         do {
             let tools = try await client.openClawNativeRequest("tools.catalog", params: .object(params), timeout: .seconds(20))
+            guard agent == selectedAgentId, session == selectedEffectiveSessionKey else { return }
             toolProfiles = (tools["profiles"]?.array ?? []).compactMap { RosterText.trimmed($0["label"]) ?? RosterText.trimmed($0["id"]) }
             parseTools(tools)
         } catch let err where !OpenClawErrors.isUnknownMethod(err) {
@@ -434,16 +452,27 @@ final class OpenClawSkillsModel {
     func openSkillDetail(_ skill: SkillItem) {
         detailSkill = skill
         detailSkillCardMarkdown = nil
+        detailSkillCardError = nil
         if skill.hasSkillCard {
             Task { await loadSkillCard(for: skill) }
         }
     }
 
     func loadSkillCard(for skill: SkillItem) async {
+        detailSkillCardError = nil
         var params: [String: JSONValue] = ["skillKey": .string(skill.skillKey)]
         if !selectedAgentId.isEmpty { params["agentId"] = .string(selectedAgentId) }
-        if let res = try? await client.openClawNativeRequest("skills.skillCard", params: .object(params), timeout: .seconds(15)) {
-            detailSkillCardMarkdown = res["content"]?.string
+        do {
+            let res = try await client.openClawNativeRequest("skills.skillCard", params: .object(params), timeout: .seconds(15))
+            guard detailSkill?.skillKey == skill.skillKey else { return }
+            if let content = res["content"]?.string, !content.isEmpty {
+                detailSkillCardMarkdown = content
+            } else {
+                detailSkillCardError = "The gateway returned an empty skill card."
+            }
+        } catch {
+            guard detailSkill?.skillKey == skill.skillKey else { return }
+            detailSkillCardError = OpenClawErrors.message(for: error)
         }
     }
 
@@ -532,17 +561,24 @@ final class OpenClawSkillsModel {
     // MARK: ClawHub Discovery & Detail
 
     func searchHub() async {
+        hubRequest += 1
+        let request = hubRequest
+        let q = hubQuery
         searchingHub = true
-        errorMessage = nil
-        defer { searchingHub = false }
+        hubError = nil
+        defer { if request == hubRequest { searchingHub = false } }
         var params: [String: JSONValue] = ["limit": .number(30)]
-        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         if !q.isEmpty { params["query"] = .string(q) }
         do {
             let res = try await client.openClawNativeRequest("skills.search", params: .object(params), timeout: .seconds(20))
+            guard request == hubRequest, q == hubQuery, !Task.isCancelled else { return }
+            displayedHubQuery = q
             hubResults = OpenClawSkillsSupport.parseHubResults(res["results"]?.array ?? [])
         } catch {
-            errorMessage = OpenClawErrors.message(for: error)
+            guard request == hubRequest, q == hubQuery, !Task.isCancelled else { return }
+            displayedHubQuery = q
+            hubResults = []
+            hubError = OpenClawErrors.message(for: error)
         }
     }
 
@@ -1049,10 +1085,12 @@ struct OCHubHead<Actions: View>: View {
     var body: some View {
         HStack(alignment: .top, spacing: dp(12)) {
             VStack(alignment: .leading, spacing: dp(4)) {
-                Text(title)
-                    .font(Font.hq(DeviceWord.isMac ? .title3 : .title2, weight: .semibold))
-                    .foregroundStyle(Color.hqLabel)
-                    .accessibilityAddTraits(.isHeader)
+                if DeviceWord.isMac {
+                    Text(title)
+                        .font(Font.hq(.title3, weight: .semibold))
+                        .foregroundStyle(Color.hqLabel)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 Text(line)
                     .font(Font.hq(.footnote))
                     .foregroundStyle(Color.hqLabel2)
@@ -1145,7 +1183,7 @@ struct OpenClawSkillsView: View {
 
     var body: some View {
         OCPage {
-            OCHubHead(title: "Skills", subtitle: "Manage your agent skills",
+            OCHubHead(title: "Skills", subtitle: "Manage your agent’s skills and tools.",
                       learnMore: { model.openExternalURL(OCSkillsHub.skillsDocs) }) {
                 if wide { wideHeadActions }
             }
@@ -1154,16 +1192,20 @@ struct OpenClawSkillsView: View {
             OCSkillsNotices(model: model)
             sectionBody
         }
-        .refreshable { await model.loadAll() }
+        .refreshable {
+            if model.tab == .discover { await model.searchHub() }
+            else { await model.loadAll() }
+        }
         .onOpenClawEvents(client: model.client, matching: ["skills.changed"]) { _ in
             await model.loadAll()
         }
-        .onChange(of: model.tab) { _, newValue in
-            if newValue == .discover && model.hubResults.isEmpty {
-                Task { await model.searchHub() }
-            }
-        }
         .onChange(of: model.selectedAgentId) { _, _ in
+            model.skills = []
+            model.securityVerdictsBySlug = [:]
+            model.toolGroups = []
+            model.toolProfiles = []
+            model.effectiveToolNotices = []
+            model.selectedEffectiveSessionKey = ""
             Task { await model.loadAll() }
         }
         .toolbar {
@@ -1197,6 +1239,7 @@ struct OpenClawSkillsView: View {
                 Text(id).tag(id)
             }
         }
+        .disabled(model.busyKey != nil)
     }
 
     @ViewBuilder private var wideHeadActions: some View {
@@ -1259,17 +1302,20 @@ struct OpenClawSkillsView: View {
     }
 
     @ViewBuilder private var searchRow: some View {
-        if model.tab == .discover {
+        switch model.tab {
+        case .discover:
             HStack(spacing: dp(8)) {
                 OCSearchField("Search ClawHub skills…", text: $model.searchQuery)
                     .submitLabel(.search)
                     .onSubmit { Task { await model.searchHub() } }
-                Button("Search") { Task { await model.searchHub() } }
-                    .ocButton()
-                    .disabled(model.searchingHub)
+                Button("Search") { Task { await model.searchHub() } }.ocButton()
             }
-        } else {
+        case .installed:
             OCSearchField("Search skills", text: $model.installedSearch)
+        case .library:
+            OCSearchField("Search library", text: $model.librarySearch)
+        case .tools:
+            OCSearchField("Search tools and groups", text: $model.toolSearch)
         }
     }
 
@@ -1300,10 +1346,16 @@ struct OpenClawSkillsView: View {
     @ViewBuilder private var controls: some View {
         if wide {
             searchRow
-            HStack(spacing: dp(12)) {
-                sectionPills
-                Spacer(minLength: 0)
-                sectionSummary
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: dp(12)) {
+                    sectionPills
+                    Spacer(minLength: 0)
+                    sectionSummary
+                }
+                VStack(alignment: .leading, spacing: dp(8)) {
+                    ScrollView(.horizontal, showsIndicators: false) { sectionPills.padding(.horizontal, dp(1)) }
+                    ScrollView(.horizontal, showsIndicators: false) { sectionSummary.padding(.horizontal, dp(1)) }
+                }
             }
         } else {
             // Larger text sizes: the pills scroll rather than run off the phone's edge.
@@ -1339,8 +1391,21 @@ private struct OCSkillsInstalledSection: View {
         VStack(alignment: .leading, spacing: dp(12)) {
             if model.loading && model.skills.isEmpty {
                 OCSkillsLoading(text: "Loading skills…")
+            } else if model.skills.isEmpty {
+                if model.errorMessage != nil {
+                    Button("Try Again") { Task { await model.loadAll() } }.ocButton()
+                } else {
+                    OCEmpty("No installed skills", message: "Browse ClawHub to find skills for this agent.", systemImage: "square.grid.2x2") {
+                        Button("Browse ClawHub") { model.tab = .discover }.ocButton(.primary)
+                    }
+                }
             } else if shown.isEmpty {
-                OCEmpty("No skills match this filter.", message: "Clear the search or choose another filter.")
+                OCEmpty("No matching skills", systemImage: "magnifyingglass") {
+                    Button("Clear Filters") {
+                        model.installedSearch = ""
+                        model.installedFilter = .all
+                    }.ocButton()
+                }
             } else {
                 OCGrid(minimum: 220) {
                     ForEach(shown) { skill in
@@ -1369,6 +1434,16 @@ extension OpenClawSkillsModel.SkillItem {
     }
 
     var stateWord: String { !enabled ? "Disabled" : (eligible ? "Ready" : "Needs setup") }
+
+    var sourceTitle: String {
+        switch source {
+        case "openclaw-bundled": "Bundled with OpenClaw"
+        case "openclaw-managed": "Managed by OpenClaw"
+        case "openclaw-workspace": "Agent workspace"
+        case "openclaw-extra": "Additional skills"
+        default: source
+        }
+    }
 }
 
 private struct OCSkillsInstalledCard: View {
@@ -1386,13 +1461,13 @@ private struct OCSkillsInstalledCard: View {
                             .font(Font.hq(.subheadline, weight: .semibold))
                             .foregroundStyle(Color.hqLabel)
                             .lineLimit(1)
-                        Text(skill.source)
+                        Text(skill.sourceTitle)
                             .font(Font.hq(.caption))
                             .foregroundStyle(Color.hqLabel2)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
-                    OCDot(skill.isReady ? .ok : .neutral)
+                    OCDot(skill.isReady ? .ok : (skill.enabled ? .warn : .neutral))
                 }
                 if !skill.description.isEmpty {
                     Text(skill.description)
@@ -1456,11 +1531,20 @@ private struct OCSkillsHubSection: View {
 
     var body: some View {
         OCSection("ClawHub Registry") {
-            if model.searchingHub {
+            if model.searchingHub || model.displayedHubQuery != model.hubQuery {
                 OCSkillsLoading(text: "Searching ClawHub…")
+            } else if let error = model.hubError {
+                OCEmpty("Couldn’t search ClawHub", message: error, systemImage: "exclamationmark.circle") {
+                    Button("Try Again") { Task { await model.searchHub() } }.ocButton()
+                }
             } else if model.hubResults.isEmpty {
-                OCEmpty("Nothing to show yet", message: "Search ClawHub to discover and install skills onto your OpenClaw gateway.",
-                        systemImage: "magnifyingglass")
+                if model.hubQuery.isEmpty {
+                    OCEmpty("No featured skills", message: "Search ClawHub by name or keyword.", systemImage: "magnifyingglass")
+                } else {
+                    OCEmpty("No matching skills", systemImage: "magnifyingglass") {
+                        Button("Clear Search") { model.searchQuery = "" }.ocButton()
+                    }
+                }
             } else {
                 OCGrid(minimum: 260) {
                     ForEach(model.hubResults) { item in
@@ -1468,6 +1552,11 @@ private struct OCSkillsHubSection: View {
                     }
                 }
             }
+        }
+        .task(id: model.hubQuery) {
+            if !model.hubQuery.isEmpty { try? await Task.sleep(for: .milliseconds(350)) }
+            guard !Task.isCancelled, model.displayedHubQuery != model.hubQuery else { return }
+            await model.searchHub()
         }
     }
 }
@@ -1601,11 +1690,15 @@ private struct OCSkillsLibrarySection: View {
                     .disabled(model.busyKey != nil)
             }
             let shown = model.visibleLibraryEntries
-            if model.libraryEntries.isEmpty {
+            if model.libraryEntries.isEmpty && model.loading {
+                OCSkillsLoading(text: "Loading library…")
+            } else if model.libraryEntries.isEmpty {
                 OCEmpty("Nothing in the library", message: "No personal or team skills saved in the Skill Library yet.",
                         systemImage: "books.vertical")
             } else if shown.isEmpty {
-                OCEmpty("Nothing matches that search", message: "Clear the search or try another word.")
+                OCEmpty("No matching library skills", systemImage: "magnifyingglass") {
+                    Button("Clear Search") { model.librarySearch = "" }.ocButton()
+                }
             } else {
                 ForEach(shown) { entry in
                     OCSkillsLibraryCard(model: model, entry: entry, chosen: wide && model.editingLibraryDetail?.skillId == entry.id)
@@ -1755,10 +1848,14 @@ private struct OCSkillsToolsSection: View {
         let groups = model.visibleToolGroups
         VStack(alignment: .leading, spacing: dp(14)) {
             top
-            if model.toolGroups.isEmpty {
+            if model.toolGroups.isEmpty && model.loading {
+                OCSkillsLoading(text: "Loading tools…")
+            } else if model.toolGroups.isEmpty {
                 OCEmpty("No tools", message: "No tool catalog reported by this OpenClaw gateway.", systemImage: "wrench.and.screwdriver")
             } else if groups.isEmpty {
-                OCEmpty("Nothing matches that search", message: "Clear the search or try another word.")
+                OCEmpty("No matching tools", systemImage: "magnifyingglass") {
+                    Button("Clear Search") { model.toolSearch = "" }.ocButton()
+                }
             } else {
                 ForEach(groups) { group in
                     OCSection(group.label, count: group.tools.count) {

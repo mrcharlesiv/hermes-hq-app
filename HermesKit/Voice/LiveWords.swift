@@ -131,9 +131,9 @@ nonisolated protocol LiveWordsListening: AnyObject, Sendable {
         NotificationCenter.default.post(name: readinessChanged, object: nil)
     }
 
-    /// The keyboards' languages, as iOS lists them ("en-US", "pl-PL"): what the keyboard's Dictation hears.
+    /// Preferred device languages ("en-US", "pl-PL") for speech recognition fallback (no ActiveKeyboards API usage).
     static var keyboardLanguages: [String] {
-        UITextInputMode.activeInputModes.compactMap(\.primaryLanguage)
+        Locale.preferredLanguages
     }
 
     /// A new listening, or nil when Live Words is off or can't run here (the gateway's speech to text is used then).

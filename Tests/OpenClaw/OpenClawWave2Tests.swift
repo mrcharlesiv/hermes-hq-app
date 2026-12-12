@@ -406,6 +406,13 @@ struct OpenClawWave2Tests {
         #expect(afterConflict.1 == 4)
         #expect(afterConflict.2?.contains("revision-conflict") == true)
         #expect(afterConflict.3 == nil)
+        await MainActor.run {
+            #expect(model.recoveredDraft == "Local edit")
+            model.restoreDraft()
+            #expect(model.content == "Local edit")
+            #expect(model.revision == 4)
+            #expect(model.isDirty)
+        }
     }
 
     // MARK: - Usage & Quotas

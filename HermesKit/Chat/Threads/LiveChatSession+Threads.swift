@@ -24,10 +24,11 @@ extension LiveChatSession {
 
     /// Whether this chat can host side threads (bot chats and regular sessions; never threads themselves or hidden
     /// task/goal/tile chats).
-    var supportsThreads: Bool { !menus.isThread && onBusyThreadSend != nil }
+    var supportsThreads: Bool { !menus.isThread && (allowsManualThreads || onBusyThreadSend != nil) }
 
     /// Opts this chat out of hosting threads (called for threads themselves and hidden task/goal/tile chats).
     func disableThreads() {
+        allowsManualThreads = false
         onBusyThread = nil
         onBusyThreadSend = nil
         shouldRouteToBusyThread = nil

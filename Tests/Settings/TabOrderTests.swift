@@ -74,6 +74,43 @@ import Testing
         #expect(!TabOrder.canHide(.main(.bots), from: tabs))   // not shown
     }
 
+    @Test func fullBarReplacesInPlaceAndNeverLosesTheLastChatList() throws {
+        let tabs = try #require(TabOrder.replacing(.main(.bots), with: settings, in: TabOrder.defaultTabs))
+        #expect(tabs == [settings, .main(.sessions), .main(.jobs), .main(.workspace)])
+        #expect(TabOrder.replacing(.main(.sessions), with: files, in: tabs) == nil)
+        #expect(TabOrder.replacing(.main(.sessions), with: .main(.bots), in: tabs)
+                == [settings, .main(.bots), .main(.jobs), .main(.workspace)])
+        #expect(TabOrder.replacing(.main(.jobs), with: settings, in: tabs) == nil)
+        #expect(TabOrder.replacing(.main(.jobs), with: .main(.more), in: tabs) == nil)
+        #expect(TabOrder.replacing(.main(.jobs), with: .page("unknown"), in: tabs) == nil)
+        #expect(TabOrder.replacing(.main(.bots), with: files, in: tabs) == nil)
+        let defaults = defaults()
+        TabOrder.set(tabs, for: "one", in: defaults)
+        #expect(TabOrder.tabs(for: "one", in: defaults) == tabs)
+        #expect(TabOrder.tabs(for: "two", in: defaults) == TabOrder.defaultTabs)
+    }
+
+    @Test func openClawEditsOnlyTheTabsItCanShow() {
+        let defaults = TabOrder.displayed(TabOrder.defaultTabs, openClaw: true)
+        #expect(defaults == [.main(.sessions), .main(.jobs)])
+        let filled = defaults + [files, settings]
+        #expect(TabOrder.normalized(filled, limit: TabOrder.barLimit) == filled)
+        #expect(TabOrder.replacing(.main(.sessions), with: .page("openclaw-skills"), in: filled) == nil)
+        let legacy: [TabChoice] = [files, .main(.workspace), .main(.bots), settings]
+        #expect(TabOrder.displayed(legacy, openClaw: true) == [files, .main(.sessions), settings])
+        #expect(TabOrder.displayed(legacy, openClaw: false) == legacy)
+    }
+
+    @MainActor @Test func allRegisteredPageChoicesHaveStableTags() {
+        for id in ["shopping", "openclaw-questions", "openclaw-memory-import"] {
+            let tab = TabChoice.page(id)
+            #expect(tab.tag > TabChoice.page("openclaw-labs").tag)
+            #expect(TabChoice(tag: tab.tag) == tab)
+            #expect(TabChoice(key: tab.key) == tab)
+            #expect(TabOrderPage.fallback(id).symbol != "square.dashed")
+        }
+    }
+
     @Test func theMacSidebarHoldsEveryPlace() {
         // [mac-sidebar] Owner 2026-10-31: no cap of four in the Mac's sidebar. The iPhone's and iPad's bar keep it.
         #expect(TabOrder.barLimit == 4)

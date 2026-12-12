@@ -310,12 +310,18 @@ struct WorkboardCardsBoard: View {
     var body: some View {
         let cards = model.filteredCards
         if model.loading && model.cards.isEmpty {
-            ProgressView("Loading workboard…")
-                .font(Font.hq(.footnote))
+            HQDelayedProgressView(label: "Loading workboard…")
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, dp(32))
-        } else if cards.isEmpty && (model.countForStatus("all") > 0 || !model.activeFilters.isEmpty || model.selectedStatus != "all") {
-            OCEmpty("No cards match this view", message: "Try fewer filters or a different search.")
+        } else if model.boardReadError != nil && model.cards.isEmpty {
+            EmptyView()
+        } else if cards.isEmpty && (!model.activeFilters.isEmpty || model.selectedStatus != "all") {
+            OCEmpty("No cards match this view", systemImage: "magnifyingglass") {
+                Button("Show all cards") {
+                    model.clearFilters()
+                    model.selectedStatus = "all"
+                }.ocButton()
+            }
         } else if cards.isEmpty {
             OCEmpty("No cards yet", message: "Queue work for an agent session.", systemImage: "rectangle.stack") {
                 if model.canWrite {
@@ -635,19 +641,37 @@ struct WorkboardSessionsBoard: View {
         if let warning = model.sessionsWarning {
             OCNotice(warning, tone: .warn)
         }
+        if let error = model.sessionsReadError {
+            OCNotice(error, tone: .bad) {
+                Button("Try again") {
+                    Task { await model.loadSessionsBoard(boardId: model.selectedBoardId) }
+                }.ocButton()
+            }
+        }
         if model.sessionsLoading && model.sessionsColumns.isEmpty {
-            ProgressView("Loading sessions…")
-                .font(Font.hq(.footnote))
+            HQDelayedProgressView(label: "Loading sessions…")
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, dp(32))
+        } else if model.sessionsReadError != nil && model.sessionsColumns.isEmpty {
+            EmptyView()
         } else if model.sessionsColumns.isEmpty {
             OCEmpty("No columns on this board", message: "Add columns to sort this board's sessions.", systemImage: "rectangle.split.3x1") {
                 if model.canWrite {
                     Button("Edit columns") { model.showSessionsColumnsSheet = true }.ocButton()
                 }
             }
+        } else if !model.activeFilters.isEmpty && model.sessionsColumns.allSatisfy({ shown($0).isEmpty }) {
+            OCEmpty("No matching sessions", systemImage: "magnifyingglass") {
+                Button("Clear filters") { model.clearFilters() }.ocButton()
+            }
         } else if wide && model.layout == .columns {
-            columns
+            if model.emptyColumns == .hide && model.sessionsColumns.allSatisfy({ $0.sessions.isEmpty }) {
+                OCEmpty("All columns are empty", systemImage: "rectangle.split.3x1") {
+                    Button("Show empty columns") { model.emptyColumns = .show }.ocButton()
+                }
+            } else {
+                columns
+            }
         } else {
             groups
         }

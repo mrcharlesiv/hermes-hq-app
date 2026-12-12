@@ -15,7 +15,7 @@ extension AppModel {
     }
 
     /// The account was activated (every launch, a fresh sign-in, a gateway switch).
-    func intentsDidActivate(_ account: GatewayAccount) {
+    func intentsDidActivate(_ account: GatewayAccount, refreshCatalog: Bool = true) {
         let stored = signIn.store.stored(account)
         let url = stored?.url ?? account.baseURL.absoluteString, username = stored?.username ?? account.username ?? ""
         let wiring = IntentsWiring.shared
@@ -46,7 +46,7 @@ extension AppModel {
         if let first = JobShortcutCatalog.jobs().first, !VoiceBotCatalog.sameAccount(first.account, VoiceBotCatalog.account(url: url, username: username)) {
             JobShortcutCatalog.clear()               // [shortcuts]
         }
-        intentsListsChanged()
+        if refreshCatalog { intentsListsChanged() }
         IntentsRuntime.shared.kick()                 // a request that launched the app
     }
 

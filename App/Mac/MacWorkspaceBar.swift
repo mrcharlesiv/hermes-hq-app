@@ -9,13 +9,14 @@ final class MacWorkspaceBar: UIView {
 
     enum Destination: Hashable {
         case place(tag: Int)
-        case bot(id: String)
-        case session(profile: String, id: String)
+        case bot(id: String, accountId: String? = nil)
+        case session(profile: String, id: String, accountId: String? = nil)
     }
 
     struct TabItem: Equatable {
         var id: String
         var title: String
+        var gatewayTag: String? = nil
         var iconName: String?
         var customIcon: UIImage?
         var destination: Destination
@@ -24,6 +25,11 @@ final class MacWorkspaceBar: UIView {
         var closable: Bool = true
         var isActive: Bool = false
         var isPinned: Bool = false
+
+        var toolTipText: String {
+            guard let gatewayTag, !gatewayTag.isEmpty, !title.contains(gatewayTag) else { return title }
+            return "\(title) · \(gatewayTag)"
+        }
     }
 
     private weak var split: RootSplitController?
@@ -84,6 +90,8 @@ final class MacWorkspaceBar: UIView {
     private var closingTabId: String?
 
     private var themeToken: NSObjectProtocol?
+    private var allGatewaysToken: NSObjectProtocol?
+    private var poolToken: UUID?
 
     // Drag-to-reorder state
     private struct DragState {
@@ -195,6 +203,14 @@ final class MacWorkspaceBar: UIView {
         themeToken = NotificationCenter.default.addObserver(forName: Theme.didChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.recolor() }
         }
+        allGatewaysToken = NotificationCenter.default.addObserver(forName: AllGatewaysMode.didChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reloadForModeChange() }
+        }
+        if let appModel = tabs.services as? AppModel {
+            poolToken = appModel.gatewayPool.observe { [weak self] in
+                self?.sync()
+            }
+        }
 
         // [mac-crisp] Buttons and tabs follow the window buttons' middle once the NSWindow is found.
         NotificationCenter.default.addObserver(self, selector: #selector(chromeWindowAttached), name: MacGlassShell.didAttachWindow, object: nil)
@@ -211,6 +227,10 @@ final class MacWorkspaceBar: UIView {
         autoScrollLink?.invalidate()
         autoScrollLink = nil
         if let themeToken { NotificationCenter.default.removeObserver(themeToken) }
+        if let allGatewaysToken { NotificationCenter.default.removeObserver(allGatewaysToken) }
+        if let poolToken, let appModel = tabs?.services as? AppModel {
+            appModel.gatewayPool.stopObserving(poolToken)
+        }
     }
 
     private func pinnedStorageKey(for gatewayId: String?) -> String {
@@ -633,15 +653,42 @@ final class MacWorkspaceBar: UIView {
     }
 
     private var currentGatewayId: String? { tabs?.services.account?.id }
+    private var appModel: AppModel? { tabs?.services as? AppModel }
+    private var isUnifiedWorkspaceTabs: Bool { appModel?.isAllGatewaysActive == true }
+
+    private func gatewayTitle(for accountId: String?) -> String? {
+        guard let accountId, !accountId.isEmpty, let appModel else { return nil }
+        if let row = appModel.settingsHub.accounts.first(where: { $0.id == accountId }) {
+            return row.title
+        }
+        if let acc = appModel.signIn.store.accounts.first(where: { $0.id == accountId }) {
+            return GatewayNaming.title(url: acc.baseURL, label: acc.label)
+        }
+        return nil
+    }
+
+    /// Called when the user toggles All Gateways Together on or off.
+    private func reloadForModeChange() {
+        cancelDragIfNeeded()
+        loadedGatewayId = nil
+        closingTabId = nil
+        tabList = WorkspaceTabList()
+        sync()
+    }
 
     /// Called when the user switches gateways (`RootSplitController.tabsRebuilt()`).
     func reloadForGateway() {
         cancelDragIfNeeded()
+        closingTabId = nil
+        if isUnifiedWorkspaceTabs {
+            // [all-gateways] Keep the shared cross-gateway tab strip & back/forward history intact.
+            sync()
+            return
+        }
         history.removeAll()
         historyIndex = -1
         loadedGatewayId = nil
         seededForDemo = false
-        closingTabId = nil
         pinnedTabIds = []
         tabUseOrder = [:]
         tabList = WorkspaceTabList()
@@ -681,18 +728,26 @@ final class MacWorkspaceBar: UIView {
     private struct TabLookup {
         let sessionsById: [String: SessionSummary]
         let botsById: [String: Bot]
+        let botsByScopedKey: [ScopedBotKey: Bot]
         let hasBotTabs: Bool
     }
 
     private func buildTabLookup(tabs: MainTabController) -> TabLookup {
         let openTabs = tabList.tabs
-        guard !openTabs.isEmpty else { return TabLookup(sessionsById: [:], botsById: [:], hasBotTabs: false) }
+        guard !openTabs.isEmpty else {
+            return TabLookup(sessionsById: [:], botsById: [:], botsByScopedKey: [:], hasBotTabs: false)
+        }
         var needSessionIds: Set<String> = []
         var needBotIds: Set<String> = []
+        var needSecondaryAccountIds: Set<String> = []
         for t in openTabs {
             switch t.kind {
             case .session: needSessionIds.insert(t.id)
-            case .bot: needBotIds.insert(t.id)
+            case .bot:
+                needBotIds.insert(t.id)
+                if let accountId = t.accountId, accountId != currentGatewayId {
+                    needSecondaryAccountIds.insert(accountId)
+                }
             }
         }
         var sessionsById: [String: SessionSummary] = [:]
@@ -704,22 +759,42 @@ final class MacWorkspaceBar: UIView {
             }
         }
         var botsById: [String: Bot] = [:]
+        var botsByScopedKey: [ScopedBotKey: Bot] = [:]
         if !needBotIds.isEmpty {
             botsById.reserveCapacity(needBotIds.count)
-            for b in tabs.services.bots where needBotIds.contains(b.id) && botsById[b.id] == nil {
-                botsById[b.id] = b
-                if botsById.count == needBotIds.count { break }
+            let primaryId = currentGatewayId
+            for b in tabs.services.bots where needBotIds.contains(b.id) {
+                if botsById[b.id] == nil { botsById[b.id] = b }
+                if let primaryId {
+                    botsByScopedKey[ScopedBotKey(accountId: primaryId, profile: b.id)] = b
+                }
+            }
+            if let appModel, !needSecondaryAccountIds.isEmpty {
+                for accountId in needSecondaryAccountIds {
+                    guard let ctx = appModel.gatewayPool.context(for: accountId) else { continue }
+                    for b in ctx.bots where needBotIds.contains(b.id) {
+                        botsByScopedKey[ScopedBotKey(accountId: accountId, profile: b.id)] = b
+                    }
+                }
             }
         }
-        return TabLookup(sessionsById: sessionsById, botsById: botsById, hasBotTabs: !needBotIds.isEmpty)
+        return TabLookup(sessionsById: sessionsById, botsById: botsById, botsByScopedKey: botsByScopedKey, hasBotTabs: !needBotIds.isEmpty)
     }
 
     private func loadPersistedTabsIfNeeded() {
-        let key = WorkspaceTabList.storageKey(for: currentGatewayId)
+        let unified = isUnifiedWorkspaceTabs
+        let key = unified ? WorkspaceTabList.unifiedStorageKey : WorkspaceTabList.storageKey(for: currentGatewayId)
         guard loadedGatewayId != key else { return }
         loadedGatewayId = key
         if isDemoMode {
             tabList = WorkspaceTabList()
+        } else if unified {
+            var loaded = WorkspaceTabList.loadUnified()
+            if let appModel {
+                let validIds = Set(AllGatewaysMode.eligibleAccounts(appModel.signIn.store.accounts).map(\.id))
+                if loaded.prune(keepingAccounts: validIds) { loaded.saveUnified() }
+            }
+            tabList = loaded
         } else {
             tabList = WorkspaceTabList.load(gatewayId: currentGatewayId)
             _ = normalizeTabOrder()
@@ -732,7 +807,11 @@ final class MacWorkspaceBar: UIView {
 
     private func persistTabs() {
         guard !isDemoMode else { return }
-        tabList.save(gatewayId: currentGatewayId)
+        if isUnifiedWorkspaceTabs {
+            tabList.saveUnified()
+        } else {
+            tabList.save(gatewayId: currentGatewayId)
+        }
     }
 
     private func syncListToggle() {
@@ -774,45 +853,48 @@ final class MacWorkspaceBar: UIView {
 
     private func destination(for record: WorkspaceTabRecord) -> Destination {
         switch record.kind {
-        case .session: .session(profile: record.profile, id: record.id)
-        case .bot: .bot(id: record.id)
+        case .session: .session(profile: record.profile, id: record.id, accountId: record.accountId)
+        case .bot: .bot(id: record.id, accountId: record.accountId)
         }
     }
 
     private func tabId(for dest: Destination) -> String? {
         switch dest {
-        case .session(let profile, let id): "session:\(profile):\(id)"
-        case .bot(let id): "bot:\(id)"
+        case .session(let profile, let id, let accountId):
+            WorkspaceTabRecord(kind: .session, profile: profile, id: id, title: "", accountId: accountId).tabId
+        case .bot(let id, let accountId):
+            WorkspaceTabRecord(kind: .bot, profile: id, id: id, title: "", accountId: accountId).tabId
         case .place: nil
         }
     }
 
     private func currentDestination() -> Destination? {
         guard let split, let tabs else { return nil }
+        let scopedAccountId = isUnifiedWorkspaceTabs ? currentGatewayId : nil
         if !split.detailIsEmpty, let first = split.detail.viewControllers.first {
             if let chat = first as? ChatViewController {
                 if chat.isUntouchedStartPage { return nil }   // [start-page] no tab until it is a chat (its first message)
                 if let live = chat.session as? LiveChatSession {
-                    if live.menus.isBotChat { return .bot(id: live.profile) }
+                    if live.menus.isBotChat { return .bot(id: live.profile, accountId: scopedAccountId) }
                     if let sid = live.storedSessionId ?? live.resolvedStoredId, !sid.isEmpty {
-                        return .session(profile: live.profile, id: sid)
+                        return .session(profile: live.profile, id: sid, accountId: scopedAccountId)
                     }
-                    return .bot(id: live.profile)
+                    return .bot(id: live.profile, accountId: scopedAccountId)
                 }
                 let title = chat.session.title
                 if let s = tabs.services.sessions.first(where: { SessionRowView.title($0) == title || $0.title == title }) {
-                    return .session(profile: s.profile, id: s.id)
+                    return .session(profile: s.profile, id: s.id, accountId: scopedAccountId)
                 }
                 if let b = tabs.services.bots.first(where: { $0.name == title }) {
-                    return .bot(id: b.id)
+                    return .bot(id: b.id, accountId: scopedAccountId)
                 }
             }
             if let title = first.title, !title.isEmpty {
                 if let s = tabs.services.sessions.first(where: { SessionRowView.title($0) == title || $0.title == title }) {
-                    return .session(profile: s.profile, id: s.id)
+                    return .session(profile: s.profile, id: s.id, accountId: scopedAccountId)
                 }
                 if let b = tabs.services.bots.first(where: { $0.name == title }) {
-                    return .bot(id: b.id)
+                    return .bot(id: b.id, accountId: scopedAccountId)
                 }
             }
         }
@@ -834,14 +916,14 @@ final class MacWorkspaceBar: UIView {
             closingTabId = nil
             var candidate: WorkspaceTabRecord?
             switch dest {
-            case .session(let profile, let id):
+            case .session(let profile, let id, let accountId):
                 let summary = tabs.services.sessions.first { $0.id == id }
                 let chatTitle = (split?.detail.viewControllers.first as? ChatViewController)?.navigationItem.title
                 let title = summary.map(SessionRowView.title) ?? chatTitle ?? "Chat"
-                candidate = WorkspaceTabRecord(kind: .session, profile: profile, id: id, title: title)
-            case .bot(let id):
+                candidate = WorkspaceTabRecord(kind: .session, profile: profile, id: id, title: title, accountId: accountId)
+            case .bot(let id, let accountId):
                 if let bot = tabs.services.bots.first(where: { $0.id == id }) {
-                    candidate = WorkspaceTabRecord(kind: .bot, profile: id, id: id, title: bot.name)
+                    candidate = WorkspaceTabRecord(kind: .bot, profile: id, id: id, title: bot.name, accountId: accountId)
                 }
             case .place:
                 break
@@ -859,12 +941,18 @@ final class MacWorkspaceBar: UIView {
         let openTabs = tabList.tabs
         if !openTabs.isEmpty {
             for record in openTabs {
+                let isPrimaryRecord = record.accountId == nil || record.accountId == currentGatewayId
                 switch record.kind {
                 case .session:
-                    if let s = lookup.sessionsById[record.id],
+                    if isPrimaryRecord, let s = lookup.sessionsById[record.id],
                        tabList.updateTitle(tabId: record.tabId, title: SessionRowView.title(s)) { changed = true }
                 case .bot:
-                    if let b = lookup.botsById[record.id],
+                    let resolvedBot: Bot? = if let accountId = record.accountId {
+                        lookup.botsByScopedKey[ScopedBotKey(accountId: accountId, profile: record.id)]
+                    } else {
+                        lookup.botsById[record.id]
+                    }
+                    if let b = resolvedBot,
                        tabList.updateTitle(tabId: record.tabId, title: b.name) { changed = true }
                 }
             }
@@ -894,6 +982,8 @@ final class MacWorkspaceBar: UIView {
         let current = inSettings ? nil : currentDestination()
         let sessionsById = lookup.sessionsById
         let botsById = lookup.botsById
+        let botsByScopedKey = lookup.botsByScopedKey
+        let unified = isUnifiedWorkspaceTabs
         let botIcon: UIImage? = TabIcons.bot(pointSize: (13.5 * MacSidebar.chrome).rounded(), line: 0.08)
 
         // Ordered Global Workspace Bar: Pinned Bots on the left | crisp group divider | Open Sessions + 1 italic Preview slot.
@@ -901,12 +991,26 @@ final class MacWorkspaceBar: UIView {
         let sessions = tabList.tabs.filter { $0.kind == .session }
         let openTabs = bots + sessions
         let groupSplitAfterIndex: Int? = (!bots.isEmpty && !sessions.isEmpty) ? (bots.count - 1) : nil
-
         var displayItems: [TabItem] = []
         displayItems.reserveCapacity(openTabs.count)
 
+        // Resolve base titles first so we only append a gateway tag when two tabs from different gateways collide.
+        struct ResolvedTab {
+            let record: WorkspaceTabRecord
+            let dest: Destination
+            let baseTitle: String
+            let gatewayTitle: String?
+            let iconName: String?
+            let customIcon: UIImage?
+            let working: Bool
+            let unread: Bool
+        }
+        var resolved: [ResolvedTab] = []
+        resolved.reserveCapacity(openTabs.count)
+
         for record in openTabs {
             let dest = destination(for: record)
+            let isPrimaryRecord = record.accountId == nil || record.accountId == currentGatewayId
             var title = record.title
             var working = false
             var unread = false
@@ -914,14 +1018,19 @@ final class MacWorkspaceBar: UIView {
             var customIcon: UIImage?
             switch record.kind {
             case .session:
-                if let s = sessionsById[record.id] ?? tabs.services.sessions.first(where: { $0.id == record.id }) {
+                if isPrimaryRecord, let s = sessionsById[record.id] ?? tabs.services.sessions.first(where: { $0.id == record.id }) {
                     title = SessionRowView.title(s)
                     working = s.isRunning || s.status == .working
                     unread = s.unread
                 }
                 iconName = working ? nil : "bubble.left"
             case .bot:
-                if let b = botsById[record.id] ?? tabs.services.bots.first(where: { $0.id == record.id }) {
+                let bot: Bot? = if let accountId = record.accountId {
+                    botsByScopedKey[ScopedBotKey(accountId: accountId, profile: record.id)]
+                } else {
+                    botsById[record.id] ?? tabs.services.bots.first(where: { $0.id == record.id })
+                }
+                if let b = bot {
                     title = b.name
                     working = b.isWorking
                     unread = b.unread
@@ -929,17 +1038,49 @@ final class MacWorkspaceBar: UIView {
                 iconName = nil
                 customIcon = botIcon
             }
-            displayItems.append(TabItem(
-                id: record.tabId,
-                title: title,
+            resolved.append(ResolvedTab(
+                record: record,
+                dest: dest,
+                baseTitle: title,
+                gatewayTitle: unified ? gatewayTitle(for: record.accountId) : nil,
                 iconName: iconName,
                 customIcon: customIcon,
-                destination: dest,
-                isWorking: working,
-                isUnread: unread,
+                working: working,
+                unread: unread
+            ))
+        }
+
+        var collidingTitles: Set<String> = []
+        if unified {
+            var gatewaysByTitle: [String: Set<String>] = [:]
+            for r in resolved {
+                let key = r.baseTitle.lowercased()
+                if let accountId = r.record.accountId {
+                    gatewaysByTitle[key, default: []].insert(accountId)
+                }
+            }
+            collidingTitles = Set(gatewaysByTitle.compactMap { $0.value.count > 1 ? $0.key : nil })
+        }
+
+        for r in resolved {
+            let displayTitle: String
+            if collidingTitles.contains(r.baseTitle.lowercased()), let gw = r.gatewayTitle, !gw.isEmpty {
+                displayTitle = "\(r.baseTitle) · \(gw)"
+            } else {
+                displayTitle = r.baseTitle
+            }
+            displayItems.append(TabItem(
+                id: r.record.tabId,
+                title: displayTitle,
+                gatewayTag: r.gatewayTitle,
+                iconName: r.iconName,
+                customIcon: r.customIcon,
+                destination: r.dest,
+                isWorking: r.working,
+                isUnread: r.unread,
                 closable: true,
-                isActive: current == dest,
-                isPinned: pinnedTabIds.contains(record.tabId)
+                isActive: current == r.dest,
+                isPinned: pinnedTabIds.contains(r.record.tabId)
             ))
         }
 
@@ -1083,15 +1224,30 @@ final class MacWorkspaceBar: UIView {
     }
 
     private func activate(_ destination: Destination) {
-        guard let split, let tabs else { return }
+        guard let split else { return }
         if split.isShowingMacSettings { split.closeMacSettings(animated: false) }
+        let targetAccountId: String? = switch destination {
+        case .place: nil
+        case .bot(_, let accountId), .session(_, _, let accountId): accountId
+        }
+        if let targetAccountId, !targetAccountId.isEmpty, targetAccountId != currentGatewayId, let appModel {
+            appModel.focusGatewayForUnifiedOpen(accountId: targetAccountId, from: split) { [weak self] in
+                self?.activateFocused(destination)
+            }
+            return
+        }
+        activateFocused(destination)
+    }
+
+    private func activateFocused(_ destination: Destination) {
+        guard let split, let tabs else { return }
         switch destination {
         case .place(let tag):
             if let controller = tabs.placedTab(tagged: tag) {
                 split.switchPlace(to: controller) { tabs.pick(controller) }
                 if !split.detailIsEmpty { split.closeDetail(animated: true) }
             }
-        case .bot(let id):
+        case .bot(let id, _):
             // [tab-steady] The bot's own chat opens in the right pane beside whatever the left shows, as a chat's
             // tab does: the Bots list's open put Bots on show behind the sidebar's back (the Sessions list went, and
             // Sessions stayed marked beside the bot).
@@ -1101,9 +1257,10 @@ final class MacWorkspaceBar: UIView {
             } else {
                 tabs.botsViewController.open(id)
             }
-        case .session(let profile, let id):
+        case .session(let profile, let id, let accountId):
+            let recordId = WorkspaceTabRecord(kind: .session, profile: profile, id: id, title: "", accountId: accountId).tabId
             let session = tabs.services.sessions.first(where: { $0.id == id }) ?? {
-                let savedTitle = tabList.tabs.first(where: { $0.tabId == "session:\(profile):\(id)" })?.title ?? "Chat"
+                let savedTitle = tabList.tabs.first(where: { $0.tabId == recordId })?.title ?? "Chat"
                 return SessionSummary(id: id, profile: profile, title: savedTitle, preview: nil, lastActive: nil,
                                       source: "desktop", unread: false, isRunning: false)
             }()
@@ -1783,7 +1940,7 @@ private final class WorkspaceTabButton: UIControl {
         didSet {
             guard isDragging != oldValue else { return }
             layer.zPosition = isDragging ? 10 : 0
-            toolTip = isDragging ? nil : item.title
+            toolTip = isDragging ? nil : item.toolTipText
             recolor()
         }
     }
@@ -1803,8 +1960,8 @@ private final class WorkspaceTabButton: UIControl {
         super.init(frame: .zero)
         isAccessibilityElement = true
         accessibilityTraits = item.isActive ? [.button, .selected] : .button
-        accessibilityLabel = item.title
-        toolTip = item.title
+        accessibilityLabel = item.toolTipText
+        toolTip = item.toolTipText
         clipsToBounds = false
         MacTitleBarClick.markInteractive(self)
         MacHover.drawsOwnHover(self)
@@ -1965,10 +2122,10 @@ private final class WorkspaceTabButton: UIControl {
     func update(_ next: MacWorkspaceBar.TabItem) {
         let old = item
         item = next
-        if old.title != next.title {
+        if old.title != next.title || old.gatewayTag != next.gatewayTag {
             titleLabel.text = next.title
-            accessibilityLabel = next.title
-            if !isDragging { toolTip = next.title }
+            accessibilityLabel = next.toolTipText
+            if !isDragging { toolTip = next.toolTipText }
             closeButton.accessibilityLabel = "Close \(next.title)"
         }
         if old.isActive != next.isActive {

@@ -396,8 +396,8 @@ extension LiveChatSession: ChatVoiceTurns {
         return VoiceChatRecord.isRecord(words)
     }
 
-    /// The request's bubble shows at once under the running reply. Not taken (the reply ended first, a gateway without
-    /// redirect): it goes out as its own request, stopping the reply if one still runs, never into the queue.
+    /// Show the request immediately. A definite refusal can start its own request unless a Stop, a new
+    /// reply or a blocking prompt has intervened. An uncertain request stays visible for Check.
     private func steerDelegated(_ text: String, voiceContext: String) {
         let origin = MessageOrigin.current()
         let generation = liveVoiceGeneration
@@ -409,9 +409,8 @@ extension LiveChatSession: ChatVoiceTurns {
             liveVoiceHiddenIds.insert(steer.localId)
         }
         let previous = typedSteerChain
-        typedSteerChain = Task { [weak self] in
+        typedSteerChain = steerTask {
             await previous?.value
-            guard let self else { return }
             let outcome = await self.finishSteer(steer, text: text)
             switch outcome {
             case .redirected:
@@ -420,7 +419,7 @@ extension LiveChatSession: ChatVoiceTurns {
                 }
                 return
             case .nextTurn:
-                if self.liveVoiceActive && self.liveVoiceGeneration == generation {
+                if self.liveVoiceActive && self.liveVoiceGeneration == generation && self.stopEpoch == steer.stopEpoch {
                     // The gateway queued this steer for the next turn: keep its prompt folded and mark it so `onStart`
                     // pairs the upcoming foreign-started turn with it.
                     self.liveVoiceUserIds.insert(steer.localId)
@@ -433,10 +432,25 @@ extension LiveChatSession: ChatVoiceTurns {
                     self.scheduleFlush()
                 }
                 return
-            case .failed:
+            case .unconfirmed, .failed:
                 self.liveVoiceUserIds.remove(steer.localId)
                 self.liveVoiceHiddenIds.remove(steer.localId)
                 self.liveVoiceQueuedTurnIds.remove(steer.localId)
+                // Show the unconfirmed message even when this call normally folds voice prompts.
+                // Its original request may be running. Do not interrupt or submit it again.
+                if outcome == .unconfirmed {
+                    self.changes.update(steer.localId)
+                    self.changes.markState()
+                    self.scheduleFlush()
+                    return
+                }
+                // A Stop or a new reply can overtake the redirect. Keep the words, without
+                // interrupting the replacement turn or restarting work the user just stopped.
+                if self.stopEpoch != steer.stopEpoch || (self.turn.busy && !self.sameSteerTurn(steer))
+                    || self.serverQueueHeld || !self.prompts.isEmpty {
+                    self.queueRefusedSteer(steer, text: text)
+                    return
+                }
                 AppLog.note("send", "voice steer \(AppLog.tag(steer.localId)) on \(self.logIds) not taken; sent as its own request")
                 let stopped = self.interruptForVoice()
                 self.unparkQueue()

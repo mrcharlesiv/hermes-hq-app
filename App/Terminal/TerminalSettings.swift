@@ -76,7 +76,7 @@ import UIKit
     }
 
     static func font(size chosen: CGFloat = fontSize, face: Face = TerminalSettings.face, bold: Bool = false) -> UIFont {
-        if face == .hack { registerHack() }
+        if face == .hack { prepareHack() }
         // [mac-idiom] The chosen size is kept in design points: 16 is still Terminal.app's 12 on the Mac's screen.
         let size = chosen * MacIdiom.design
         if let names = face.names, let font = UIFont(name: bold ? names.bold : names.regular, size: size) { return font }
@@ -86,6 +86,10 @@ import UIKit
     /// The chosen face at the chosen size on a screen. SwiftTerm finds the system's and Menlo's bold and italic by trait;
     /// Hack gets its own bold by name (the app has no Hack italic: italic text stays upright).
     static func applyFont(to view: TerminalView, size: CGFloat = fontSize) {
+        if face == .hack, !hackRegistered {
+            prepareHack()
+            pendingFonts.setObject(NSNumber(value: Double(size)), forKey: view)
+        }
         let normal = font(size: size)
         guard face == .hack else { view.font = normal; return }
         let bold = font(size: size, bold: true)
@@ -93,12 +97,36 @@ import UIKit
     }
 
     private static var hackRegistered = false
+    private static var preparingHack: Task<Void, Never>?
+    private static let pendingFonts = NSMapTable<TerminalView, NSNumber>.weakToStrongObjects()
+
+    /// Callers that need exact glyphs can await the same registration as the live terminals.
+    static func prepareFont(_ face: Face) async {
+        guard face == .hack, !hackRegistered else { return }
+        prepareHack()
+        await preparingHack?.value
+    }
+
+    private static func prepareHack() {
+        guard !hackRegistered, preparingHack == nil else { return }
+        preparingHack = Task {
+            await Task.detached(priority: .userInitiated) { registerHack() }.value
+            hackRegistered = true
+            preparingHack = nil
+            if face == .hack {
+                for case let view as TerminalView in pendingFonts.keyEnumerator().allObjects {
+                    if let size = pendingFonts.object(forKey: view) {
+                        applyFont(to: view, size: CGFloat(size.doubleValue))
+                    }
+                }
+            }
+            pendingFonts.removeAllObjects()
+        }
+    }
 
     /// Hack is registered for this run the first time it is asked for, not at launch. Shipped LZMA-compressed
     /// (`.ttf.lzma`, ~1.4 MB a face instead of 2.8 MB) and unpacked once into Caches on first use.
-    private static func registerHack() {
-        guard !hackRegistered else { return }
-        hackRegistered = true
+    private nonisolated static func registerHack() {
         for name in ["HackNerdFontMono-Regular", "HackNerdFontMono-Bold"] {
             guard let url = resolvedHackFontURL(named: name) else {
                 AppLog.note("terminal", "font \(name) is missing from the app")
@@ -111,12 +139,12 @@ import UIKit
         }
     }
 
-    private static func resolvedHackFontURL(named name: String) -> URL? {
+    private nonisolated static func resolvedHackFontURL(named name: String) -> URL? {
         if let rawURL = Bundle.main.url(forResource: name, withExtension: "ttf") { return rawURL }
         guard let lzmaURL = Bundle.main.url(forResource: "\(name).ttf", withExtension: "lzma"),
               let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
         else { return nil }
-        let dir = caches.appendingPathComponent("HQFonts", isDirectory: true)
+        let dir = caches.appendingPathComponent("HQFonts/HackNFM-v1", isDirectory: true)
         let cached = dir.appendingPathComponent("\(name).ttf")
         if let size = (try? cached.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size > 1_000_000 {
             return cached

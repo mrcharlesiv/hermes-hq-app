@@ -93,12 +93,23 @@ struct OCMemoryPageHead<Actions: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: dp(4)) {
-            OCPageHead(title: title, subtitle: nil) { actions }
-            Text(LocalizedStringKey(markdown))
-                .font(Font.hq(.footnote))
-                .foregroundStyle(Color.hqLabel2)
-                .fixedSize(horizontal: false, vertical: true)
+            if DeviceWord.isMac {
+                OCPageHead(title: title, subtitle: nil) { actions }
+                introduction
+            } else {
+                HStack(alignment: .top, spacing: dp(8)) {
+                    introduction.frame(maxWidth: .infinity, alignment: .leading)
+                    actions
+                }
+            }
         }
+    }
+
+    private var introduction: some View {
+        Text(LocalizedStringKey(markdown))
+            .font(Font.hq(.footnote))
+            .foregroundStyle(Color.hqLabel2)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -663,9 +674,9 @@ struct OpenClawWikiTabSections: View {
             OCSearchField("Search the wiki", text: $model.wikiQuery)
                 .submitLabel(.search)
                 .onSubmit { Task { await model.runWikiSearch() } }
-            Button(model.busy ? "Searching…" : "Search") { Task { await model.runWikiSearch() } }
+            Button(model.searchingWiki ? "Searching…" : "Search") { Task { await model.runWikiSearch() } }
                 .ocButton(.primary)
-                .disabled(model.busy)
+                .disabled(model.busy || model.wikiQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
 
         ViewThatFits(in: .horizontal) {
@@ -681,13 +692,21 @@ struct OpenClawWikiTabSections: View {
         }
 
         OCMemorySection("Wiki search results", count: model.wikiSearchHits.isEmpty ? nil : model.wikiSearchHits.count) {
-            if model.wikiSearchHits.isEmpty {
-                OCCard {
-                    Text("Search pages, claims, and sources inside Memory Wiki.")
-                        .font(Font.hq(.subheadline))
-                        .foregroundStyle(Color.hqLabel2)
+            if model.searchingWiki && model.wikiSearchHits.isEmpty {
+                HQDelayedProgressView(label: "Searching the wiki…")
+            } else if model.wikiSearchHits.isEmpty, let query = model.lastWikiSearch {
+                OCEmpty("No wiki results for “\(query)”", message: "Try a different term or corpus.", systemImage: "magnifyingglass") {
+                    Button("Clear search") {
+                        model.wikiQuery = ""
+                        model.lastWikiSearch = nil
+                    }.ocButton()
                 }
+            } else if model.wikiSearchHits.isEmpty {
+                OCCard { OCHint("Search pages, claims and sources inside Memory Wiki.") }
             } else {
+                if let query = model.lastWikiSearch, query != model.wikiQuery.trimmingCharacters(in: .whitespacesAndNewlines) {
+                    OCHint("Showing results for “\(query)”")
+                }
                 OCRows {
                     ForEach(model.wikiSearchHits) { hit in
                         Button {
@@ -728,7 +747,7 @@ struct OpenClawWikiTabSections: View {
                     .foregroundStyle(Color.hqLabel2)
             }
             if !hit.snippet.isEmpty {
-                Text(OCMemoryText.tinted(hit.snippet, query: model.wikiQuery))
+                Text(OCMemoryText.tinted(hit.snippet, query: model.lastWikiSearch ?? model.wikiQuery))
                     .font(Font.hq(.footnote))
                     .foregroundStyle(Color.hqLabel2)
                     .multilineTextAlignment(.leading)

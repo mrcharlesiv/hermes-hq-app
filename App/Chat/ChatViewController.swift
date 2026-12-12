@@ -380,12 +380,35 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private let warmQueue = DispatchQueue(label: "hq.chat.warm", qos: .userInitiated)
     private var layoutInFlight = false
     private var fillInFlight = false
-    private var fillGeneration = 0
+    private var fillToken = UncheckedSendable(DispatchWorkItem(block: {}))
+    private var fillGeneration = 0 {
+        didSet {
+            fillToken.value.cancel()
+            fillToken = UncheckedSendable(DispatchWorkItem(block: {}))
+        }
+    }
     private var fillDoneLogged = false
     /// Messages whose rows are built synchronously when the chat opens (the rest follow in the background).
-    static let syncBuildMessages = 160
-    static let chunkMessages = 500
-    static let fillBatch = 120
+    static let syncBuildMessages = 64
+    static let chunkMessages = 120
+    static let fillBatch = 64
+    private var deferredOpeningRow = false
+
+    nonisolated static func openingMessageCount(_ messages: [ChatMessage], height: CGFloat) -> Int {
+        let count = min(messages.count, min(64, max(24, Int(height / 24) + 4)))
+        var cost = 0, included = 0
+        for message in messages.suffix(count).reversed() {
+            for part in message.parts {
+                switch part {
+                case .text(let text), .reasoning(let text): cost += text.utf8.count
+                case .tool: cost += 240
+                }
+            }
+            included += 1
+            if cost > 48_000 { break }
+        }
+        return included
+    }
     /// Above this many rows in the table, updates the reader can't see apply at most five times a second.
     static let heavyTableRows = 1_500
 
@@ -433,6 +456,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// Cached output of the 5 display-time resolve passes (`DeliveryMessages`..`TurnErrors`) for the streaming prefix.
     private var resolvedCache: (count: Int, lastId: String?, rosterCount: Int, found: Bool, messages: [ChatMessage])?
     private var pendingNewest = false
+    private var pendingActivityChange = false
     private var flushScheduled = false
     private var lastApplyTime: CFTimeInterval = 0
     private var throttledApply: Timer?
@@ -543,7 +567,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// [m9/ipad] The readable column (ReadableColumn): the pane's width up to 760 pt, centred.
     let columnGuide = UILayoutGuide()
     /// [m9/ipad] A question or approval is waiting in the dock (Escape never answers or dismisses it).
-    var questionWaiting: Bool { promptDock != nil }
+    var questionWaiting: Bool { promptDock != nil || minimizedQuestion != nil }
     private var promptQueueGap: NSLayoutConstraint?
     /// [questions] While a dock shows, the stack above it (queue card, memo notice, activity shelf) stops under the status
     /// line and the dock gives up the height (owner 2026-11-01: a long question pushed "Using its browser" up under
@@ -554,6 +578,15 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private var promptGapPending = false
     /// Message id for which the user already sent or dismissed the inline verification-code AutoFill bar.
     private var dismissedCodeMessageId: String?
+    private struct VerificationKey: Equatable {
+        let id: String
+        let revision: Int
+        let streaming: Bool
+    }
+    private var verificationKey: VerificationKey?
+    private var verifiedPromptId: String?
+    private var verificationCheck: Task<Void, Never>?
+    private var verificationGeneration = 0
 
     // MARK: Init
 
@@ -573,7 +606,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         hidesBottomBarWhenPushed = true
         navigationItem.largeTitleDisplayMode = .never
         ChatPerf.mark("chat.init.start")
-        model.rebuildAll(input(), syncMessages: Self.syncBuildMessages, oldestShown: nil)
+        model.rebuildAll(input(), syncMessages: Self.openingMessageCount(session.messages, height: screen.height), oldestShown: nil)
         ChatPerf.mark("chat.init.rowsBuilt \(model.allRows.count) of \(session.messages.count) messages")
         layoutInitialScreen(height: screen.height)
         ChatPerf.mark("chat.init.end rows=\(rows.count)/\(model.allRows.count)")
@@ -721,6 +754,22 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     var threadsHost: ChatThreadsHost? { didSet { threadsHostChanged() } }
     /// [threads] Where each thread was last drawn, by its key.
     var threadsDrawn: [String: ThreadPlacement] = [:]
+    var threadLayout: (rows: [String: [ThreadRowInput]], placements: [String: ThreadPlacement])?
+    private struct StreamStructure: Equatable {
+        var count: Int
+        var id: String
+        var row: Int?
+        var timestamp: Date?
+        var running: Bool
+        var tools: [ToolCall]
+        var active: [SubagentProgress]
+        var retained: [SubagentProgress]
+        var reports: [String: String]
+        var hidden: Set<String>
+        var hiddenRows: Set<Int>
+        var threaded: Set<String>
+    }
+    private var structure: (key: StreamStructure, helpers: HelperStatusRows.Plan, voice: Set<Int>)?
     /// [threads] Reply in Thread: the message the next send starts a thread under (its banner sits over the field).
     var threadAnchorId: String?
     /// [threads] A thread starts at the newest end: the reader goes there and stays, as after a send.
@@ -823,11 +872,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                last.sender == nil {
                 // [perf] Streaming update to the active assistant message: none of DeliveryMessages, BotDMs,
                 // CronDeliveries, TimelineNotes or TurnErrors modify a live streaming assistant bubble or earlier rows.
-                var updated = cached.messages
-                updated[updated.count - 1] = last
-                messages = updated
+                resolvedCache?.messages[messages.count - 1] = last
+                messages = resolvedCache?.messages ?? messages
                 showsDeliveries = cached.found
-                resolvedCache = (messages.count, last.id, roster.count, cached.found, updated)
             } else {
                 let resolved = DeliveryMessages.resolve(messages, roster: roster)
                 messages = resolved.messages
@@ -944,6 +991,24 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             input.answeringVoiceRecord = voiceTurns.isAnsweringVoiceRecord
         }
         addThreads(to: &input)   // [threads]
+        if input.room == nil, let last = messages.last, last.role == .assistant, last.isStreaming,
+           last.sender == nil, last.job == nil, last.error == nil, last.reactions.isEmpty {
+            let threaded = Set(input.threads.compactMap { $0.value.isEmpty ? nil : $0.key })
+            let tools = last.parts.compactMap { part -> ToolCall? in
+                if case .tool(let tool) = part { return tool }
+                return nil
+            }
+            let key = StreamStructure(count: messages.count, id: last.id, row: last.rowId, timestamp: last.timestamp,
+                running: input.isRunning, tools: tools, active: input.activity.subagents, retained: input.activity.retainedSubagents,
+                reports: input.backgroundResults, hidden: input.voiceFoldedIds, hiddenRows: input.voiceFoldedRowIds, threaded: threaded)
+            if structure?.key != key {
+                let voice = VoiceChatRecord.foldedIndices(in: messages, hiddenIds: key.hidden, hiddenRowIds: key.hiddenRows,
+                                                          excludedIds: threaded)
+                structure = (key, HelperStatusRows.Plan(input), voice)
+            }
+            input.streamingHelpers = structure?.helpers
+            input.streamingVoiceFold = structure?.voice
+        } else { structure = nil }
         return input
     }
 
@@ -959,13 +1024,23 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         var uncachedCost = 0
         let all = model.allRows
         let budget = height * 1.5
+        let started = CACurrentMediaTime()
+        deferredOpeningRow = false
         let floor = whole ? model.shownCount : 0
         while made.count < all.count
                 && (made.count < floor || total < budget || (made.count < 12 && uncachedCost < Self.initialMeasureBudget)) {
             let row = all[made.count]
             if TextLayout.cached(row, width: layoutWidth, style: style) == nil {
-                uncachedCost += Self.measureCost(row)
-                if made.count >= floor && !made.isEmpty && total >= height && uncachedCost > Self.initialMeasureBudget { break }
+                let cost = Self.measureCost(row)
+                uncachedCost += cost
+                if made.count >= floor {
+                    if cost > 64_000 {
+                        deferredOpeningRow = total < height
+                        break
+                    }
+                    if !made.isEmpty && total >= height &&
+                        (uncachedCost > Self.initialMeasureBudget || CACurrentMediaTime() - started > 0.008) { break }
+                }
             }
             let l = TextLayout.layout(row, width: layoutWidth, style: style, keep: true)
             made.append(l)
@@ -977,6 +1052,14 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // [perf] A cache hit offers nothing to the draw pool (only measuring does), so after a background trim the
         // first screen's cells would build their TextKit on main during the push: build it on the warm queue now.
         warm(rows: Array(made.indices))
+        if isViewLoaded { measureDeferredOpeningRow() }
+    }
+
+    private func measureDeferredOpeningRow() {
+        guard deferredOpeningRow else { return }
+        deferredOpeningRow = false
+        model.reveal(1)
+        requestApply(urgent: true)
     }
 
     /// Uncached text (in `measureCost` units) the opening screen measures synchronously past the visible height.
@@ -1195,12 +1278,13 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
         queueCard.isHidden = true
         queueCard.canSendNow = { [weak self] item in
-            guard let q = self?.session as? ChatQueueing else { return true }
-            return !q.isReplyRunning || q.canSteer(item.id)      // busy rich sends use the menu's Thread / Stop and Send
+            guard let q = self?.session as? ChatQueueing else { return false }
+            return !q.isReplyRunning || q.canSteer(item.id)
         }
+        queueCard.canDelete = { [weak self] item in (self?.session as? ChatQueueing)?.canDiscardQueued(item.id) == true }
         // A send from the card closes the model panel as the composer's Send does (the card sits above the panel).
         queueCard.onSendNow = { [weak self] id in
-            guard let q = self?.session as? ChatQueueing else { return }
+            guard let q = self?.session as? ChatQueueing, !q.serverQueueHeld else { return }
             if q.isReplyRunning {
                 // Busy: only a steerable row, once (a second tap while the first is out must not become Stop and Send).
                 guard q.canSteer(id) else { return }
@@ -1512,6 +1596,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         tableView.reloadData()
         if lead != nil { installLead() }   // [tasks]
         attach()
+        measureDeferredOpeningRow()
         updatePlaceholder(animated: false)
         syncKeyboardGuideConstraints()
         ChatPerf.mark("chat.viewDidLoad.end")
@@ -1521,11 +1606,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     private var openPhase: ChatOpenPhase { (session as? ChatOpenStatus)?.openPhase ?? .open }
 
-    /// Pushes a chat screen. One with rows (painted from the cache) goes at once. One with nothing to paint yet is
-    /// loaded first, so its open starts, and pushed as soon as its first rows land or its open ends, at most `limit`
-    /// later: the push never slides in blank (Telegram holds a chat's push the same way). Past the limit it slides in
-    /// with its skeleton. `done` runs once it is pushed.
-    static func push(_ screen: UIViewController, on navigation: UINavigationController, limit: TimeInterval = 0.35,
+    /// Normal taps navigate immediately with cached rows or a skeleton. Callers can opt into a bounded
+    /// wait for first rows by supplying a positive limit. The completion runs once for either path.
+    static func push(_ screen: UIViewController, on navigation: UINavigationController, limit: TimeInterval = 0,
                      done: @escaping () -> Void) {
         // [m9/ipad] Next / Previous Chat in the phone layout: the new chat takes the place of the one on show in one
         // step (the list never flashes between them).
@@ -1539,7 +1622,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 navigation.pushViewController(screen, animated: true)
             }
         }
-        guard let chat = screen as? ChatViewController, chat.rows.isEmpty, chat.openPhase == .opening else {
+        guard limit > 0, let chat = screen as? ChatViewController, chat.rows.isEmpty, chat.openPhase == .opening else {
             place(navigation, screen)
             done()
             return
@@ -1565,10 +1648,8 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// [mac-feel] The chat whose push is being held for its first rows, and its `done` (Mac only; nil elsewhere).
     private static var held: (chat: ChatViewController, done: () -> Void)?
 
-    /// [mac-feel] On the Mac the newest click wins. A chat with nothing to paint is held up to 0.35 s (`push`), and a
-    /// click on another chat in that time was dropped: the first chat opened, the one just clicked did not. The held
-    /// chat is let go instead (never shown; its `done` still runs, so the list that asked takes clicks again) and the
-    /// new one opens. Lists call this before their own "a push is waiting" check. Does nothing off the Mac.
+    /// A newer click wins if a caller requested a bounded wait for a previous chat. Release the old
+    /// completion so the original list can accept clicks again.
     static func dropHeldPush() {
         guard let (chat, done) = held else { return }
         held = nil
@@ -2077,7 +2158,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         // rows off across the whole chat either: each has the page's colour under its glass in its own shape now
         // (`ChatNoticeCard.backing`, `MemoNoticeCard.backing`), and the OpenClaw approval card has its own paper. The
         // first run's guest card (pings, starters) has no surface of its own, so it alone keeps the clearance.
-        if guestCard != nil { lift(composerNotices) }
+        if guestCard != nil || minimizedQuestion != nil { lift(composerNotices) }
         // [Mac AAA 2026-11-17] And the "/" and @ list: the words showed in its 8 pt gap above the box, and through its veil
         // the owner's green message tinted the list green.
         if let panel = drawer?.panel { lift(panel) }
@@ -2269,8 +2350,16 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         if attached { activity.setAttached(true) }     // [activity] uncovered by a pop: this chat's polls run again
         if deferredApplyWhileHidden {
             deferredApplyWhileHidden = false
-            requestApply(urgent: true)
+            if pendingReset {
+                applyState()
+                findController?.messagesChanged()
+                refreshUpdatesSheet()
+            }
+            if pendingReset || !pendingTouched.isEmpty || pendingNewest { flush(force: true) }
+            else { requestApply(urgent: true) }
         }
+        updateVerificationCodeBanner()
+        startFill()
         if isMovingToParent { fadeBottomBarWithTabBar(appearing: true) }
     }
 
@@ -2372,6 +2461,15 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         syncProactiveDeckIfConnected()
     }
 
+    private var didRecordUsableComposer = false
+
+    private func noteFirstUsableComposer() {
+        guard !didRecordUsableComposer, chatAppeared, composer.isEnabled, !composer.isHidden,
+              composer.window != nil, promptDock == nil else { return }
+        didRecordUsableComposer = true
+        StartupTimings.shared.markOnce("chat.firstUsableComposer")
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         #if DEBUG
@@ -2379,6 +2477,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         #endif
         ChatPerf.mark("chat.viewDidAppear")
         chatAppeared = true
+        noteFirstUsableComposer()
         if isUntouchedStartPage, DeviceWord.isMac { focusComposer() }   // [start-page] ready for a message as it shows
         syncProactiveDeckIfConnected()   // [proactive-deck] announce card support + sync hidden/started states
         DroppedFilesHandOff.claim(self)   // [spring-drop] files let go on this chat's row in a list
@@ -2412,6 +2511,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         if movingBetweenPanes || landedInOtherPane { return }   // [m9/ipad] the same screen is going to the other pane: nothing ends
+        (session as? LiveChatSession)?.liveAttachmentCenter?.store.flushSoon()
         voice.screenLeft()   // VOICE: a take left behind becomes a draft chip here
         // [tasks] A chat inside a sheet (a task's own chat) leaves with the sheet: its navigation is the one going down.
         if isMovingFromParent || isBeingDismissed || navigationController == nil || navigationController?.isBeingDismissed == true {
@@ -2421,6 +2521,10 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             // Covered by a pushed view or switched to another tab: stop live display links and pause activity polls
             // until `viewWillAppear` brings this chat back on screen.
             viewOnScreen = false
+            verificationCheck?.cancel()
+            verificationKey = nil
+            fillGeneration &+= 1
+            if throttledApply != nil || layoutInFlight { deferredApplyWhileHidden = true }
             (session as? LiveChatSession)?.covered = true   // [784] not being read while covered
             endLift()
             stopGlide()
@@ -2466,6 +2570,10 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private func detach() {
         guard attached else { return }
         attached = false
+        fillGeneration &+= 1
+        viewOnScreen = false
+        verificationCheck?.cancel()
+        verificationKey = nil
         session.onChange = nil
         if let deliveryObserver { DeliveryRoster.stopObserving(deliveryObserver); self.deliveryObserver = nil }   // [groups]
         if let live = session as? LiveChatSession {   // [diagnostics] read by a reopen that finds a reply missed here
@@ -3026,22 +3134,19 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         present(share, animated: true)
     }
 
-    /// The table's visual-bottom inset follows the composer (moving in the keyboard's own animation); the top one
-    /// reserves the bar and the status line.
-    /// Shows or hides the queue card for the session's queued sends (it moves the jump button and the transcript's
-    /// bottom with it, in one animation).
-    /// [m9/composer] A hardware Return in the empty field (docs/spec/3x-composer.md §1.2): idle with messages waiting,
-    /// the next one goes out; while a reply runs, Send Now on the head row. A paused queue needs Resume.
+    /// Empty Return follows the first visible row's Send Now action. Only an explicit Stop and Send can interrupt.
     private func hardwareReturnInEmptyField() {
-        // [composer] Editing a queued message: an empty Return keeps editing (it never sends the queue).
-        guard let queue = session as? ChatQueueing, queue.queueEditingId == nil, let head = queue.queuedMessages.first else { return }
-        let rule = EmptyReturn.decide(running: session.isRunning, waiting: queue.queuedMessages.count, paused: queue.isQueueParked,
-                                      canAct: !questionWaiting)
+        guard let queue = session as? ChatQueueing, queue.queueEditingId == nil else { return }
+        let server = queue.serverQueuedMessages
+        guard let head = server.first ?? queue.queuedMessages.first, !queue.isQueuedSending(head.id) else { return }
+        let rule = EmptyReturn.decide(running: queue.isReplyRunning, waiting: server.count + queue.queuedMessages.count,
+                                      paused: queue.isQueueParked || queue.serverQueueHeld, canAct: !questionWaiting)
         AppLog.note("keys", "return in the empty field: \(rule)")
         switch rule {
         case .nothing: return
-        case .sendNext: (session as? ChatQueueResuming)?.sendNextQueued()
-        case .sendNowHead: queue.sendQueuedNow(head.id)
+        case .sendNext:
+            if server.isEmpty { (session as? ChatQueueResuming)?.sendNextQueued() }
+        case .sendNowHead: queueCard.onSendNow?(head.id)
         }
     }
 
@@ -3206,11 +3311,12 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     private func updateQueueCard() {
         guard let queue = session as? ChatQueueing, isViewLoaded else { return }
-        let items = queue.queuedMessages
-        let show = !items.isEmpty
-        let sending = Set(items.lazy.map(\.id).filter { queue.isQueuedSending($0) })
-        let changed = queueCard.update(items, parked: queue.isQueueParked, running: session.isRunning, sending: sending,
-                                       editing: queue.queueEditingId)
+        let server = queue.serverQueuedMessages
+        let local = queue.queuedMessages
+        let show = !local.isEmpty || !server.isEmpty || queue.serverQueueHeld
+        let sending = Set((server + local).lazy.map(\.id).filter { queue.isQueuedSending($0) })
+        let changed = queueCard.update(local, parked: queue.isQueueParked, running: queue.isReplyRunning, sending: sending,
+                                       editing: queue.queueEditingId, server: server, serverHeld: queue.serverQueueHeld)
         guard changed || show == queueCard.isHidden else { return }
         let animate = view.window != nil && !HQMotion.reduced && UIView.areAnimationsEnabled
         if show && queueCard.isHidden { queueCard.alpha = 0; queueCard.isHidden = false }
@@ -3617,29 +3723,37 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     /// Text layouts requested ahead of display (main thread only), so a row is queued once.
-    private var warmRequested = Set<ObjectIdentifier>()
+    private struct WarmKey: Hashable, Sendable {
+        let piece: TextKitPool.Key
+        let row: TextLayoutKey?
+    }
+    private var warmRequested = Set<WarmKey>()
     private var lastWarmRange: ClosedRange<Int>?
     private var lastWarmOffset: CGFloat = 0
 
     private func warm(rows indices: [Int]) {
-        var items: [(NSAttributedString, CGFloat?)] = []
+        var items: [(WarmKey, NSAttributedString)] = []
         for i in indices where i >= 0 && i < layouts.count {
             guard case .bubble(let b) = layouts[i].content else { continue }
             for block in b.blocks {
                 for piece in block.pieces.prefix(4) {
-                    let id = ObjectIdentifier(piece.text)
-                    if warmRequested.contains(id) || TextKitPool.pooled(piece.text, width: piece.wrap ?? block.layoutWidth) != nil { continue }
-                    warmRequested.insert(id)
-                    items.append((piece.text, piece.wrap ?? block.layoutWidth))
+                    let width = piece.wrap ?? block.layoutWidth
+                    let key = WarmKey(piece: TextKitPool.Key(id: ObjectIdentifier(piece.text), width: width), row: layouts[i].key)
+                    guard TextKitPool.pooled(piece.text, width: width) == nil, warmRequested.insert(key).inserted else { continue }
+                    items.append((key, piece.text))
                 }
             }
         }
-        if warmRequested.count > 4000 { warmRequested.removeAll() }
         guard !items.isEmpty else { return }
-        let box = UncheckedSendable(items)
-        warmQueue.async {
-            for (text, width) in box.value where TextKitPool.pooled(text, width: width) == nil {
-                _ = TextKitPool.layout(text, width: width)
+        let box = UncheckedSendable(items), token = fillToken
+        warmQueue.async { [weak self] in
+            for (key, text) in box.value {
+                if token.value.isCancelled { break }
+                _ = TextKitPool.layout(text, width: key.piece.width)
+            }
+            DispatchQueue.main.async {
+                self?.warmRequested.subtract(box.value.map { $0.0 })
+                self?.lastWarmRange = nil
             }
         }
     }
@@ -3666,15 +3780,48 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     // MARK: Changes from the session
 
+    #if DEBUG
     private static let traceRows = ProcessInfo.processInfo.arguments.contains("-HQDemoTraceRows")
+    #else
+    private static let traceRows = false
+    #endif
 
     /// Notes what changed; the rows are rebuilt and applied once per delivery (a frame's `.appended`, `.updated`
     /// and `.state` arrive together), on the next turn of the main queue.
     private func handle(_ change: ChatChange) {
         if Self.traceRows { print("[Rows] change \(change)") }
+        if didAppear && !viewOnScreen && !syncApply {
+            if case .appended(let ids) = change { noteAppended(ids) }
+            if case .prependedOlder(let count) = change { awaitFromIndex += count }
+            voice.talkSessionChanged()
+            structure = nil
+            threadLayout = nil
+            messageFeaturesValid = false
+            resolvedCache = nil
+            pendingActivityChange = true
+            pendingCardRebuilds = true
+            pendingReset = true
+            deferredApplyWhileHidden = true
+            return
+        }
+        // A streaming assistant cannot change the ownership of prior helper calls or voice records.
+        // New tool fields, activity and fold metadata are also checked against the structural key in input().
+        switch change {
+        case .state: break
+        case .updated(let ids) where ids.count == 1 && ids.first == session.messages.last?.id
+            && session.messages.last?.role == .assistant && session.messages.last?.isStreaming == true
+            && structure?.key.row == session.messages.last?.rowId:
+            break
+        default:
+            structure = nil
+            threadLayout = nil
+        }
         switch change {
         case .reset, .removed:
             pendingReset = true
+            verificationCheck?.cancel()
+            verificationKey = nil
+            verifiedPromptId = nil
             messageFeaturesValid = false
             resolvedCache = nil
             if awaitingReply, let u = session.messages.lastIndex(where: { $0.role == .user }) { awaitFromIndex = u }
@@ -3715,7 +3862,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         } else if threadsHost != nil {
             pendingTouched += threadMessagesToRebuild()
         }
-        activity.sessionChanged()        // [activity] the live Steps sheet, an open step sheet
+        pendingActivityChange = true
         refreshUpdatesSheet()            // [updates] an open group's sheet
         voice.talkSessionChanged()       // [talk] Read Replies Aloud reads a reply that completes on screen
         // MENUS: Find follows the transcript, and its Search Earlier row the paging state.
@@ -3763,11 +3910,37 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         DispatchQueue.main.async { [weak self] in self?.flush() }
     }
 
-    private func flush() {
+    private func flush(force: Bool = false) {
+        guard flushScheduled || force || syncApply else { return }
         flushScheduled = false
+        if didAppear && !viewOnScreen && !syncApply {
+            pendingReset = true
+            pendingTouched.removeAll()
+            deferredApplyWhileHidden = true
+            return
+        }
+        if !force, !syncApply, session.isRunning, !pendingReset,
+           let last = session.messages.last, last.role == .assistant, last.isStreaming,
+           pendingTouched.allSatisfy({ $0 == last.id }) {
+            let cost = last.parts.reduce(0) { amount, part in
+                if case .text(let text) = part { return amount + text.utf8.count }
+                return amount
+            }
+            let interval = Self.streamApplyInterval(cost: cost, warmOrSaving: PowerState.shared.isWarmOrSaving)
+            let delay = lastApplyTime + interval - CACurrentMediaTime()
+            if delay > 0 || layoutInFlight {
+                if pendingTouched.count > 1 { pendingTouched = [last.id] }
+                if !layoutInFlight { scheduleThrottledApply(after: delay) }
+                return
+            }
+        }
         let span = MainTrail.begin(pendingReset ? "chat.flush.reset" : "chat.flush")   // [diagnostics] build 292
         defer { MainTrail.end(span) }
         let reset = pendingReset
+        if pendingActivityChange {
+            pendingActivityChange = false
+            activity.sessionChanged()
+        }
         if pendingCardRebuilds {
             pendingCardRebuilds = false
             let cardTouched = collectPendingCardRebuilds()
@@ -3788,8 +3961,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         if pendingReset {
             // Only the shown region has to be rebuilt now (the table is a few screens); the fill rebuilds the rest
             // off the main thread.
-            model.rebuildAll(input(), syncMessages: rows.isEmpty ? Self.syncBuildMessages : 8, oldestShown: rows.last?.messageId)
-            if rows.isEmpty { model.reveal(40) }
+            let initialCount = Self.openingMessageCount(session.messages, height: viewIfLoaded?.bounds.height ?? TextLayout.screenHeight)
+            model.rebuildAll(input(), syncMessages: rows.isEmpty ? initialCount : 8, oldestShown: rows.last?.messageId)
+            if rows.isEmpty { model.reveal(min(40, max(12, initialCount))) }
             fillGeneration += 1
         } else if !pendingTouched.isEmpty {
             model.rebuildNewest(input(), touching: pendingTouched)
@@ -3802,7 +3976,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         if Self.traceRows {
             print("[Rows] all=\(model.allRows.prefix(6).map(\.id)) shown=\(model.shownCount) hidden=\(model.hiddenOlder) built=\(model.builtFrom)")
         }
-        requestApply()
+        requestApply(urgent: force || !session.isRunning || syncApply)
         if reset { fillDoneLogged = false }
         startFill()
         // After every delivery (rows, or the open's end): the placeholder that fits, the empty-chat project subtitle, and a held push.
@@ -3853,6 +4027,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     private func applyState() {
         let wasRunning = composer.isRunning && roomChrome == nil
+        // An ordinary send can wait while a prompt is open or Hermes has paused the queue. Steer cannot.
+        composer.offersSteerQueue = !(session is ChatRoomSurface) && ((session as? ChatPrompting)?.prompts.isEmpty ?? true)
+            && (session as? ChatQueueing)?.serverQueueHeld != true
         // [groups] A room's round shows the same Stop square as a bot chat (it stops the room; owner 2026-11-06).
         composer.isRunning = session.isRunning || (session as? ChatRoomSurface)?.roomRunning == true
         updateBusyThreadBanner()                                                                 // [threads] §9
@@ -3889,6 +4066,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 composer.placeholder = room.replyTarget != nil ? "Reply in thread…" : "Message \(room.roomName)"
             }
         }
+        noteFirstUsableComposer()
         var statusText = session.statusText == HeaderLink.reconnecting && !reconnectShown ? nil : session.statusText   // [connect-fast]
         // [toolnow] At the Bottom: what the bot is doing shows once, under the typing dots, not in the pill as well.
         if ToolCallSettings.style == .bottom, (session as? LiveChatSession)?.statusIsWork() == true { statusText = nil }
@@ -4112,8 +4290,10 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         guard throttledApply == nil else { return }
         let timer = Timer(timeInterval: wait, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.throttledApply = nil
-                self?.requestApply(urgent: true)
+                guard let self else { return }
+                self.throttledApply = nil
+                if self.pendingReset || !self.pendingTouched.isEmpty || self.pendingNewest { self.flush(force: true) }
+                else { self.requestApply(urgent: true) }
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -4127,7 +4307,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             layouts = rows.map { TextLayout.layout($0, width: layoutWidth, style: style, keep: true) }
             return
         }
-        if !viewOnScreen && didAppear && !urgent && !syncApply {
+        if !viewOnScreen && didAppear && !syncApply {
             deferredApplyWhileHidden = true
             return
         }
@@ -4163,13 +4343,14 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 return
             }
         }
-        if missing.isEmpty || (cost < 1200 && missing.count <= 4) || syncApply {
+        if missing.isEmpty || (cost < 1200 && missing.count <= 4) || (syncApply && (!rows.isEmpty || cost <= 64_000)) {
             for row in missing { _ = TextLayout.layout(row, width: layoutWidth, style: style, keep: true) }
             apply(d, shown: target)
             return
         }
         layoutInFlight = true
-        let width = layoutWidth, style = style, box = UncheckedSendable(missing), measured = UncheckedSendable(target)
+        // Retain only the visible rows while layout runs, not the slice's full history buffer.
+        let width = layoutWidth, style = style, box = UncheckedSendable(missing), measured = UncheckedSendable(Array(target)[...])
         let generation = fillGeneration
         layoutQueue.async { [weak self] in
             let rowsToMeasure = box.value
@@ -4193,7 +4374,11 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                     let d = ChatRowDiff.make(old: self.rows, new: measured.value)
                     if !d.isEmpty { self.apply(d, shown: measured.value) }
                 }
-                self.requestApply(urgent: !self.session.isRunning)
+                if self.pendingReset || !self.pendingTouched.isEmpty || self.pendingNewest {
+                    self.scheduleFlush()
+                } else {
+                    self.requestApply(urgent: !self.session.isRunning)
+                }
                 if self.rows.isEmpty { self.updatePlaceholder(animated: true); self.pushIfWaiting() }
             }
         }
@@ -5056,14 +5241,19 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// utility job at a time. Nothing here touches the table: rows are shown by `revealIfNeeded` as the reader nears
     /// them, so the fill never lands on the main thread in big applies.
     private func startFill() {
-        guard didAppear, isViewLoaded, !fillInFlight else { return }
+        guard didAppear, isViewLoaded, viewOnScreen, !fillInFlight else { return }
+        // Keep enough measured rows for a fast scroll. Paging and Find can reveal farther on demand.
+        if model.measuredHidden >= Self.fillBatch * 2 && pendingFindRow == nil { return }
         if let batch = model.nextToMeasure(max: Self.fillBatch), let firstId = batch.first?.id {
             fillInFlight = true
             fillDoneLogged = false
             let box = UncheckedSendable(Array(batch))
-            let width = layoutWidth, style = style, generation = fillGeneration
+            let width = layoutWidth, style = style, generation = fillGeneration, token = fillToken
             fillQueue.async { [weak self] in
-                for row in box.value { _ = TextLayout.layout(row, width: width, style: style) }
+                for row in box.value {
+                    if token.value.isCancelled { break }
+                    _ = TextLayout.layout(row, width: width, style: style)
+                }
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.fillInFlight = false
@@ -5090,16 +5280,21 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         fillInFlight = true
         fillDoneLogged = false
         let snapshot = input()
-        let generation = model.generation, fill = fillGeneration
+        let generation = model.generation, fill = fillGeneration, token = fillToken
         let width = layoutWidth, style = style
         fillQueue.async { [weak self] in
-            let built = ChatRowBuilder.build(snapshot, range: range)
-            for row in built { _ = TextLayout.layout(row, width: width, style: style) }
+            let built = token.value.isCancelled ? [] : ChatRowBuilder.build(snapshot, range: range)
+            for row in built {
+                if token.value.isCancelled { break }
+                _ = TextLayout.layout(row, width: width, style: style)
+            }
             let box = UncheckedSendable(built)
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.fillInFlight = false
-                self.model.appendBuilt(box.value, range: range, generation: generation, measured: fill == self.fillGeneration)
+                if fill == self.fillGeneration {
+                    self.model.appendBuilt(box.value, range: range, generation: generation, measured: true)
+                }
                 self.revealIfNeeded()
                 self.startFill()
             }
@@ -5109,7 +5304,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// Near the oldest shown row (within 2 screens): show more rows at the old end. Measured rows show at once; with
     /// none measured yet, the reader at the very end gets rows measured off the main thread first.
     private func revealIfNeeded() {
-        guard didAppear, isViewLoaded, !revealing, !layoutInFlight, model.hiddenOlder > 0 else { return }
+        guard didAppear, isViewLoaded, viewOnScreen, !revealing, !layoutInFlight, model.hiddenOlder > 0 else { return }
         let h = max(1, tableView.bounds.height)
         let remaining = tableView.contentSize.height + topInset - (tableView.contentOffset.y + h)
         guard remaining < h * 2 else { return }
@@ -5124,6 +5319,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         model.reveal(count)
         requestApply(urgent: true)
         revealing = false
+        startFill()
     }
 
     /// Back at the newest end: hide the old rows beyond six screens again, so the table stays small while replies
@@ -5175,7 +5371,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         fillGeneration += 1
         let height = view.bounds.height > 0 ? view.bounds.height : 874
         TextLayout.screenHeight = view.window?.bounds.height ?? TextLayout.screenHeight   // [m9/ipad] the window's, not the screen's
-        model.rebuildAll(input(), syncMessages: Self.syncBuildMessages, oldestShown: place?.messageId)
+        model.rebuildAll(input(), syncMessages: Self.openingMessageCount(session.messages, height: height), oldestShown: place?.messageId)
         layoutInitialScreen(height: height, whole: place != nil)
         UIView.performWithoutAnimation { tableView.reloadData(); tableView.layoutIfNeeded() }
         let kept = place.map(restore) ?? false
@@ -5201,11 +5397,9 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private static let readingPlaceRows = 800
     private static let readingPlaceCost = 400_000
 
-    /// [mac-feel] On the Mac a width change kept nothing: the inspector opening, the sidebar folding or the window
-    /// resized sent a reader who had scrolled up back to the newest message. Nil at the newest end (the chat follows
-    /// it, as before), off the Mac, and too deep in to lay out at once.
+    /// A window attaching, rotating or resizing can change the column width after a reader has already
+    /// scrolled. Preserve the visible line on every platform within the synchronous layout budget.
     private func readingPlace() -> ReadingPlace? {
-        #if targetEnvironment(macCatalyst)
         guard !following, !isAtBottom, isViewLoaded, tableView.window != nil, tableView.bounds.height > 0, !rows.isEmpty else { return nil }
         // The table is inverted: its far end is the top of the screen.
         let line = tableView.contentOffset.y + tableView.bounds.height - topInset
@@ -5220,9 +5414,6 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         let rect = tableView.rectForRow(at: path)
         let fraction = rect.height > 0 ? min(1, max(0, (line - rect.minY) / rect.height)) : 1
         return ReadingPlace(rowId: rows[path.row].id, messageId: rows[path.row].messageId, fraction: fraction)
-        #else
-        return nil
-        #endif
     }
 
     /// Puts the same line of the same row back under the top of the room. False when the row is gone or the place
@@ -5672,7 +5863,11 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.climbStep(last: last) }
     }
 
+    #if DEBUG
     private static let traceScroll = ProcessInfo.processInfo.arguments.contains("-HQDemoTraceScroll")
+    #else
+    private static let traceScroll = false
+    #endif
 
     /// The visual position of a row on screen (its top, from the screen's top), for traces.
     private func screenTop(ofRow id: String) -> CGFloat? {
@@ -6113,10 +6308,12 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         layoutComposerNotices()
     }
 
-    /// The stack above the composer comes or goes with what is in it: the three cards, and a guest ([first-run]).
+    /// A minimized question stays available above the input without taking over the message field.
+    private var minimizedQuestion: QuestionResumeView? { docks[.question] as? QuestionResumeView }
+
+    /// The stack above the composer comes or goes with its notices, first-run card and minimized question.
     private func layoutComposerNotices() {
-        let shown = problemCard.shownContent != nil || sendFailureCard.shownContent != nil || ownerWaitCard.shownContent != nil
-            || guestCard != nil
+        let shown = composerNotices.arrangedSubviews.contains { !$0.isHidden }
         let animate = view.window != nil && !HQMotion.reduced && UIView.areAnimationsEnabled
         if shown && composerNotices.isHidden { composerNotices.alpha = 0; composerNotices.isHidden = false }
         composerNoticesCollapsed.isActive = !shown
@@ -6131,8 +6328,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             }
         }
         let done: (Bool) -> Void = { _ in
-            if !shown, self.problemCard.shownContent == nil, self.sendFailureCard.shownContent == nil,
-               self.ownerWaitCard.shownContent == nil, self.guestCard == nil { self.composerNotices.isHidden = true }
+            if !shown, self.composerNoticesCollapsed.isActive { self.composerNotices.isHidden = true }
             self.updateInsets()
         }
         if animate {
@@ -6500,8 +6696,38 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// Shows or clears the inline `.oneTimeCode` AutoFill bar above the composer when the agent's latest message asks
     /// for a verification code from email, SMS, or an authenticator app. Never displaces explicit edit/reply/thread banners.
     func updateVerificationCodeBanner() {
-        guard isViewLoaded else { return }
-        let activeId = VerificationCodePrompt.activeMessageId(in: session.messages)
+        guard isViewLoaded, viewOnScreen else { return }
+        let latest = session.messages.last { $0.role == .user || $0.role == .assistant }
+        let key = latest.flatMap { message in
+            message.role == .assistant ? VerificationKey(id: message.id, revision: message.revision,
+                                                         streaming: message.isStreaming) : nil
+        }
+        if key != verificationKey {
+            verificationGeneration &+= 1
+            verificationCheck?.cancel()
+            verificationKey = key
+            if key?.id != verifiedPromptId { verifiedPromptId = nil }
+            if let key, let latest, key.id != dismissedCodeMessageId {
+                let generation = verificationGeneration
+                verificationCheck = Task { [weak self] in
+                    if key.streaming { try? await Task.sleep(for: .milliseconds(120)) }
+                    guard !Task.isCancelled else { return }
+                    let active = await Task.detached(priority: .utility) {
+                        VerificationCodePrompt.activeMessageId(in: [latest])
+                    }.value
+                    guard !Task.isCancelled, let self, self.verificationGeneration == generation,
+                          let current = self.session.messages.last(where: { $0.role == .user || $0.role == .assistant }),
+                          current.role == .assistant, current.id == key.id, current.revision == key.revision,
+                          current.isStreaming == key.streaming else { return }
+                    self.verifiedPromptId = active
+                    self.applyVerificationBanner(active)
+                }
+            }
+        }
+        applyVerificationBanner(verifiedPromptId)
+    }
+
+    private func applyVerificationBanner(_ activeId: String?) {
         let vaultCodeOpen = promptsUI?.prompts.values.contains(where: { $0.kind == .vaultCode }) == true
         let wantedId: String? = (activeId != nil && activeId != dismissedCodeMessageId && composer.isEnabled && promptDock == nil && !vaultCodeOpen) ? activeId : nil
         composer.setOneTimeCodeHint(wantedId != nil)
@@ -6575,12 +6801,20 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private var docks: [DockOwner: UIView] = [:]
 
     func setDock(_ dock: UIView?, for owner: DockOwner, animated: Bool) {
+        let previous = minimizedQuestion
         docks[owner] = dock
-        showPromptDock(docks[.question] ?? docks[.voice], animated: animated)
+        let resume = minimizedQuestion
+        if previous !== resume {
+            previous?.removeFromSuperview()
+            if let resume { composerNotices.addArrangedSubview(resume) }
+            layoutComposerNotices()
+        }
+        // A minimized question still owns the voice pause and Escape key, while typing goes to chat.
+        showPromptDock(resume == nil ? (docks[.question] ?? docks[.voice]) : nil, animated: animated)
         if owner == .question { voice.talkQuestionDock(shown: dock != nil) }
     }
     /// [groups] The room chrome reads these to place and hide its dock.
-    var hasPromptDock: Bool { promptDock != nil }
+    var hasPromptDock: Bool { questionWaiting }
     /// Active voice capture, review, prompt dock, or modal sheet over the composer: a task/goal brief tucked for focus
     /// stays tucked when the text field resigns first responder (#512).
     var keepsComposerOpen: Bool {
@@ -6909,6 +7143,17 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     private func scrollToPendingFind() {
         guard let id = pendingFindRow, let index = rows.firstIndex(where: { $0.id == id }) else { return }
+        // Clamped bubbles shape only the visible pieces. Expand before locating an occurrence in hidden text.
+        if layouts.indices.contains(index), case .bubble(let bubble) = layouts[index].content {
+            var changed = bubble.showMoreFrame != nil && expanded.insert(id).inserted
+            for (i, block) in bubble.blocks.enumerated() where block.codeOpen == false {
+                if expanded.insert("\(id)#c\(i)").inserted { changed = true }
+            }
+            if changed {
+                rebuildMessage(rows[index].messageId)
+                return
+            }
+        }
         pendingFindRow = nil
         leadPinEnded = true   // [tasks]
         stopGlide()

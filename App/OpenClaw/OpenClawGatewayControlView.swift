@@ -15,8 +15,8 @@ enum OpenClawGatewayControlScreen {
         let page = MorePageController(title: "Devices & Status", identifier: "openclaw.status.page", OpenClawGatewayControlView(model: model))
         model.host = page
         page.retained = [model]
-        page.keyRefresh = { [weak model] in Task { await model?.loadAll() } }
-        page.onAppear = { [weak model] in Task { await model?.loadAll() } }
+        page.keyRefresh = { [weak model] in Task { await model?.refresh() } }
+        // The view's tab-scoped task owns loading and cancellation.
         return page
     }
 }
@@ -260,6 +260,8 @@ final class OpenClawGatewayControlModel {
     var providerWindows: [ProviderWindow] = []
     var latencySamplesMs: [Double] = []
     var pingMonitorActive = false
+    var pingInProgress = false
+    var pingError: String?
     var gatewayHost: GatewayHost?
     var gatewayCpuRatio: Double?
     var hostCpuUtilization: Double?
@@ -325,7 +327,8 @@ final class OpenClawGatewayControlModel {
     var logTruncatedWarning: String?
     var enabledLogLevels: Set<OpenClawLogSupport.Level> = Set(OpenClawLogSupport.Level.allCases)
     var logSearch = ""
-    var logAutoFollow = true
+    var logError: String?
+    var readingLogs = false
     var logTailPaused = false
     @ObservationIgnored private var nextLogId = 1
 
@@ -341,19 +344,34 @@ final class OpenClawGatewayControlModel {
         OpenClawGatewayVitalsSupport.computeLatencyStats(latencySamplesMs)
     }
 
+    private var loadGeneration = 0
+
+    func refresh() async {
+        if tab == .logs {
+            await pollLogsTail(reset: true)
+        } else {
+            await loadAll()
+        }
+    }
+
     func loadAll() async {
+        loadGeneration &+= 1
+        let generation = loadGeneration
         loading = true
         errorMessage = nil
-        defer { loading = false }
+        defer { if generation == loadGeneration { loading = false } }
 
         handshake = client.openClawHandshakeInfo
-        await loadStatusAndVitals(probeHealth: false)
-        await loadDevicesAndNodes()
-        if isAdmin {
-            await loadUpdates(refreshCheckout: false)
-        }
-        if tab == .logs {
-            await pollLogsTail(reset: false)
+        switch tab {
+        case .status: await loadStatusAndVitals(probeHealth: false)
+        case .devices: await loadDevicesAndNodes()
+        case .updates:
+            if isAdmin {
+                async let updates: Void = loadUpdates(refreshCheckout: false)
+                await loadVersion()
+                await updates
+            }
+        case .logs: await pollLogsTail(reset: logCursor == nil)
         }
     }
 
@@ -363,6 +381,7 @@ final class OpenClawGatewayControlModel {
         var errors: [String] = []
         do {
             let st = try await client.openClawNativeRequest("status", params: .object(["includeChannelSummary": .bool(true)]), timeout: .seconds(15))
+            guard !Task.isCancelled else { return }
             runtimeVersion = st["runtimeVersion"]?.string ?? runtimeVersion
             activeSessions = st["sessions"]?["count"]?.int ?? activeSessions
             defaultModel = st["sessions"]?["defaults"]?["model"]?.string
@@ -381,18 +400,23 @@ final class OpenClawGatewayControlModel {
             errors.append("status: \(OpenClawErrors.message(for: error))")
         }
 
+        guard !Task.isCancelled else { return }
         do {
             let h = try await client.openClawNativeRequest("health", params: .object(["probe": .bool(probeHealth)]), timeout: probeHealth ? .seconds(25) : .seconds(15))
+            guard !Task.isCancelled else { return }
             healthOk = h["ok"]?.bool ?? true
             parseVitals(from: h)
         } catch {
             errors.append("health: \(OpenClawErrors.message(for: error))")
         }
 
+        guard !Task.isCancelled else { return }
         await pollSystemInfo()
+        guard !Task.isCancelled else { return }
 
         do {
             let usage = try await client.openClawNativeRequest("usage.status", params: .object([:]), timeout: .seconds(15))
+            guard !Task.isCancelled else { return }
             usageRefreshing = usage["refreshing"]?.bool ?? false
             providerWindows = (usage["providers"]?.array ?? []).compactMap { p in
                 guard let id = p["provider"]?.string else { return nil }
@@ -417,7 +441,7 @@ final class OpenClawGatewayControlModel {
             errors.append("usage: \(OpenClawErrors.message(for: err))")
         } catch {}
 
-        if !errors.isEmpty && tab == .status {
+        if !Task.isCancelled, !errors.isEmpty && tab == .status {
             errorMessage = errors.joined(separator: " · ")
         }
     }
@@ -477,8 +501,8 @@ final class OpenClawGatewayControlModel {
             fmt.countStyle = .memory
             if let bytes = pm["rssBytes"]?.double { rssBytes = bytes }
             if let bytes = pm["heapUsedBytes"]?.double { heapBytes = bytes }
-            let rss = pm["rssBytes"]?.double.map { fmt.string(fromByteCount: Int64($0)) }
-            let heap = pm["heapUsedBytes"]?.double.map { fmt.string(fromByteCount: Int64($0)) }
+            let rss = pm["rssBytes"]?.double.flatMap { $0 >= 0 ? SafeInt.exact($0) : nil }.map { fmt.string(fromByteCount: Int64($0)) }
+            let heap = pm["heapUsedBytes"]?.double.flatMap { $0 >= 0 ? SafeInt.exact($0) : nil }.map { fmt.string(fromByteCount: Int64($0)) }
             let parts = [rss.map { "RSS \($0)" }, heap.map { "Heap \($0)" }].compactMap { $0 }
             if !parts.isEmpty { processMemorySummary = parts.joined(separator: " · ") }
         }
@@ -488,25 +512,40 @@ final class OpenClawGatewayControlModel {
     static let pingSampleLimit = 100
 
     func pingLatencyOnce() async {
+        guard !pingInProgress else { return }
+        pingInProgress = true
+        defer { pingInProgress = false }
         let start = ContinuousClock.now
         do {
             _ = try await client.openClawNativeRequest("last-heartbeat", params: .object([:]), timeout: .seconds(8))
             let elapsed = start.duration(to: .now)
             let ms = Double(elapsed.components.seconds) * 1000.0 + Double(elapsed.components.attoseconds) / 1e15
+            pingError = nil
             latencySamplesMs.append(max(0.1, ms))
             if latencySamplesMs.count > Self.pingSampleLimit {
                 latencySamplesMs.removeFirst(latencySamplesMs.count - Self.pingSampleLimit)
             }
-        } catch {}
+        } catch {
+            if !Task.isCancelled { pingError = OpenClawErrors.message(for: error) }
+        }
     }
 
     // MARK: Devices & Nodes
 
     func loadDevicesAndNodes() async {
+        async let devices: Void = loadPairing()
+        await loadNodes()
+        await devices
+        guard !Task.isCancelled else { return }
+        rebuildDeviceGroups()
+    }
+
+    private func loadPairing() async {
         let selfId = client.openClawSelfDeviceId
         if canPair {
             do {
                 let dev = try await client.openClawNativeRequest("device.pair.list", params: .object([:]), timeout: .seconds(15))
+                guard !Task.isCancelled else { return }
                 pendingDevices = (dev["pending"]?.array ?? []).compactMap { p in
                     guard let id = p["requestId"]?.string ?? p["id"]?.string else { return nil }
                     return PendingDevice(
@@ -546,10 +585,12 @@ final class OpenClawGatewayControlModel {
                     )
                 }
             } catch {
-                if tab == .devices { errorMessage = OpenClawErrors.message(for: error) }
+                if !Task.isCancelled, tab == .devices { errorMessage = OpenClawErrors.message(for: error) }
             }
 
+            guard !Task.isCancelled else { return }
             if let np = try? await client.openClawNativeRequest("node.pair.list", params: .object([:]), timeout: .seconds(15)) {
+                guard !Task.isCancelled else { return }
                 pendingNodes = (np["pending"]?.array ?? []).compactMap { p in
                     guard let id = p["requestId"]?.string else { return nil }
                     return PendingDevice(
@@ -566,8 +607,12 @@ final class OpenClawGatewayControlModel {
             }
         }
 
+    }
+
+    private func loadNodes() async {
         do {
             let nl = try await client.openClawNativeRequest("node.list", params: .object([:]), timeout: .seconds(15))
+            guard !Task.isCancelled else { return }
             nodes = (nl["nodes"]?.array ?? []).compactMap { n in
                 guard let id = n["nodeId"]?.string else { return nil }
                 var statsSummary: String?
@@ -613,10 +658,12 @@ final class OpenClawGatewayControlModel {
                 )
             }
         } catch let err where !OpenClawErrors.isUnknownMethod(err) {
-            if tab == .devices { errorMessage = OpenClawErrors.message(for: err) }
+            if !Task.isCancelled, tab == .devices { errorMessage = OpenClawErrors.message(for: err) }
         } catch {}
 
+        guard !Task.isCancelled else { return }
         if let pres = try? await client.openClawNativeRequest("system-presence", params: .object([:]), timeout: .seconds(10)) {
+            guard !Task.isCancelled else { return }
             presenceCount = pres.array?.count ?? 0
             presence = (pres.array ?? []).map { p in
                 PresenceRow(
@@ -633,7 +680,6 @@ final class OpenClawGatewayControlModel {
                 )
             }
         }
-        rebuildDeviceGroups()
     }
 
     private static func roleList(_ raw: JSONValue) -> [String] {
@@ -997,10 +1043,15 @@ final class OpenClawGatewayControlModel {
         loading = true
         defer { loading = false }
         handshake = client.openClawHandshakeInfo
-        if let st = try? await client.openClawNativeRequest("status", params: .object([:]), timeout: .seconds(10)) {
+        async let updates: Void = loadUpdates(refreshCheckout: false)
+        await loadVersion()
+        await updates
+    }
+
+    private func loadVersion() async {
+        if let st = try? await client.openClawNativeRequest("status", params: .object([:]), timeout: .seconds(10)), !Task.isCancelled {
             runtimeVersion = st["runtimeVersion"]?.string ?? runtimeVersion
         }
-        await loadUpdates(refreshCheckout: false)
     }
 
     func loadUpdates(refreshCheckout: Bool) async {
@@ -1011,6 +1062,7 @@ final class OpenClawGatewayControlModel {
                 params: .object(refreshCheckout ? ["refreshCheckout": .bool(true)] : [:]),
                 timeout: refreshCheckout ? .seconds(30) : .seconds(15)
             )
+            guard !Task.isCancelled else { return }
             updateChannel = RosterText.trimmed(up["effectiveChannel"]) ?? RosterText.trimmed(up["schedule"]?["channel"]) ?? "stable"
             updateAutoEnabled = up["schedule"]?["autoEnabled"]?.bool ?? false
 
@@ -1058,10 +1110,12 @@ final class OpenClawGatewayControlModel {
                 updateCommits = []
             }
         } catch let err where !OpenClawErrors.isUnknownMethod(err) {
-            if tab == .updates { errorMessage = OpenClawErrors.message(for: err) }
+            if !Task.isCancelled, tab == .updates { errorMessage = OpenClawErrors.message(for: err) }
         } catch {}
 
+        guard !Task.isCancelled else { return }
         if let runsRes = try? await client.openClawNativeRequest("update.runs.list", params: .object(["limit": .number(15)]), timeout: .seconds(15)) {
+            guard !Task.isCancelled else { return }
             updateRuns = (runsRes["runs"]?.array ?? []).compactMap { r in
                 guard let id = RosterText.trimmed(r["runId"]) ?? RosterText.trimmed(r["id"]) else { return nil }
                 return UpdateRunRow(
@@ -1076,9 +1130,11 @@ final class OpenClawGatewayControlModel {
             }
         }
 
+        guard !Task.isCancelled else { return }
         if let newest = updateRuns.first,
            let res = try? await client.openClawNativeRequest("update.runs.get", params: .object(["runId": .string(newest.id)]), timeout: .seconds(15)),
            let run = res["run"], run["runId"]?.string != nil || run["status"]?.string != nil {
+            guard !Task.isCancelled else { return }
             let steps: [UpdateStep] = (run["steps"]?.array ?? []).enumerated().compactMap { index, step in
                 guard let name = RosterText.trimmed(step["step"]) else { return nil }
                 return UpdateStep(id: "\(index)-\(name)", name: name, status: step["status"]?.string ?? "pending", detail: RosterText.trimmed(step["detail"]))
@@ -1216,6 +1272,9 @@ final class OpenClawGatewayControlModel {
     // MARK: Structured 2s Auto-Tailing Logs (`logs.tail`)
 
     func pollLogsTail(reset: Bool) async {
+        guard !Task.isCancelled, !readingLogs else { return }
+        readingLogs = true
+        defer { readingLogs = false }
         var params: [String: JSONValue] = [
             "limit": .number(500),
             "maxBytes": .number(250_000),
@@ -1225,6 +1284,8 @@ final class OpenClawGatewayControlModel {
         }
         do {
             let tail = try await client.openClawNativeRequest("logs.tail", params: .object(params), timeout: .seconds(15))
+            guard !Task.isCancelled else { return }
+            logError = nil
             let file = tail["file"]?.string ?? "openclaw-gateway.log"
             let rotated = reset || tail["reset"]?.bool == true || (!logFile.isEmpty && file != logFile)
             logFile = file
@@ -1254,7 +1315,7 @@ final class OpenClawGatewayControlModel {
                 }
             }
         } catch {
-            if tab == .logs { errorMessage = OpenClawErrors.message(for: error) }
+            if !Task.isCancelled { logError = OpenClawErrors.message(for: error) }
         }
     }
 
@@ -1288,7 +1349,8 @@ struct OpenClawGatewayControlView: View {
             OCTabs(Tab.allCases, selection: $model.tab, identifier: "openclaw.status.tabs") { $0.title }
             tabContent
         }
-        .refreshable { await model.loadAll() }
+        .refreshable { await model.refresh() }
+        .task(id: model.tab) { await model.loadAll() }
         .onOpenClawEvents(
             client: model.client,
             matching: [
@@ -1300,9 +1362,9 @@ struct OpenClawGatewayControlView: View {
         ) { ev in
             if ev.name.hasPrefix("device.pair.setup.") {
                 await model.pollSetupStatus()
-            } else if ev.name.hasPrefix("device.") || ev.name.hasPrefix("node.") {
+            } else if model.tab == .devices, ev.name.hasPrefix("device.") || ev.name.hasPrefix("node.") {
                 await model.loadDevicesAndNodes()
-            } else if ev.name.hasPrefix("update.") && model.isAdmin {
+            } else if model.tab == .updates, ev.name.hasPrefix("update.") && model.isAdmin {
                 await model.loadUpdates(refreshCheckout: false)
             } else if ev.name == "shutdown" {
                 model.noticeMessage = "Gateway signaled shutdown/restart."
@@ -1310,7 +1372,6 @@ struct OpenClawGatewayControlView: View {
         }
         .task(id: "\(model.tab.rawValue)|\(model.logTailPaused)") {
             if model.tab == .logs && !model.logTailPaused {
-                await model.pollLogsTail(reset: model.logCursor == nil)
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(2))
                     guard !Task.isCancelled, model.tab == .logs, !model.logTailPaused else { break }
@@ -1360,7 +1421,6 @@ struct OpenClawGatewayControlView: View {
                 subtitle: "Gateway endpoint, credentials, and handshake status.",
                 learnMore: URL(string: "https://docs.openclaw.ai/gateway/remote")
             ) {
-                pingButton
                 refreshButton
             }
         case .devices:
@@ -1385,29 +1445,7 @@ struct OpenClawGatewayControlView: View {
     }
 
     private var refreshButton: some View {
-        OpenClawGatewayRefreshButton(busy: model.loading) { Task { await model.loadAll() } }
-    }
-
-    @ViewBuilder
-    private var pingButton: some View {
-        if wide {
-            Button {
-                Task { await model.pingLatencyOnce() }
-            } label: {
-                Label("Ping once", systemImage: "waveform.path.ecg")
-            }
-            .ocButton()
-            .accessibilityIdentifier("openclaw.status.ping")
-        } else {
-            Button {
-                Task { await model.pingLatencyOnce() }
-            } label: {
-                Image(systemName: "waveform.path.ecg")
-            }
-            .ocButton(iconOnly: true)
-            .accessibilityLabel("Ping once")
-            .accessibilityIdentifier("openclaw.status.ping")
-        }
+        OpenClawGatewayRefreshButton(busy: model.tab == .logs ? model.readingLogs : model.loading) { Task { await model.refresh() } }
     }
 
     @ViewBuilder
@@ -1416,111 +1454,7 @@ struct OpenClawGatewayControlView: View {
         case .status: OpenClawGatewayStatusTab(model: model)
         case .devices: OpenClawDevicesTab(model: model)
         case .updates: OpenClawUpdatesView(model: model)
-        case .logs: logsTab
-        }
-    }
-
-    // MARK: Structured 2s Auto-Tailing Logs Tab
-
-    @ViewBuilder
-    private var logsTab: some View {
-        OCSection(model.logFile.isEmpty ? "Gateway logs" : model.logFile) {
-            OCSearchField("Filter logs (message or subsystem)", text: $model.logSearch)
-                .accessibilityIdentifier("openclaw.logs.search")
-            logLevelChips
-            logButtons
-            if let warn = model.logTruncatedWarning {
-                OCNotice(warn, tone: .warn)
-            }
-        }
-
-        let visible = model.filteredLogs
-        OCSection("Live stream", hint: "\(visible.count) of \(model.logEntries.count) buffered · 2 s tail") {
-            if visible.isEmpty {
-                OCCard { OCEmpty("No log lines match the active filters.") }
-            } else {
-                OCCard(spacing: 0) {
-                    LazyVStack(alignment: .leading, spacing: dp(8)) {
-                        ForEach(Array(visible.suffix(250).reversed())) { entry in
-                            logLine(entry)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private var logLevelChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: dp(6)) {
-                ForEach(OpenClawLogSupport.Level.allCases) { level in
-                    let on = model.enabledLogLevels.contains(level)
-                    Button {
-                        if on { model.enabledLogLevels.remove(level) } else { model.enabledLogLevels.insert(level) }
-                    } label: {
-                        OCChip(level.label, tone: on ? logLevelTone(level) : .neutral, mono: true)
-                            .opacity(on ? 1 : 0.5)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-        }
-    }
-
-    private var logButtons: some View {
-        HStack(spacing: dp(8)) {
-            Button(model.logTailPaused ? "Resume tail" : "Pause tail") {
-                model.logTailPaused.toggle()
-            }
-            .ocButton()
-
-            Button("Reload") {
-                Task { await model.pollLogsTail(reset: true) }
-            }
-            .ocButton()
-
-            ShareLink(item: model.exportFilteredLogsText()) {
-                Label("Export", systemImage: "square.and.arrow.up")
-            }
-            .ocButton()
-            .disabled(model.filteredLogs.isEmpty)
-        }
-    }
-
-    private func logLine(_ entry: OpenClawLogSupport.LogEntry) -> some View {
-        VStack(alignment: .leading, spacing: dp(2)) {
-            HStack(spacing: dp(6)) {
-                Text(entry.level.label)
-                    .font(Font.hqSystem(.caption2, design: .monospaced).weight(.bold))
-                    .foregroundStyle(logLevelTone(entry.level) == .neutral ? Color.hqLabel3 : logLevelTone(entry.level).color)
-                if let sub = entry.subsystem {
-                    Text(sub)
-                        .font(Font.hqSystem(.caption2, design: .monospaced))
-                        .foregroundStyle(OCColor.accentText)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                if let ts = entry.timestamp {
-                    Text(ts.suffix(12))
-                        .font(Font.hqSystem(.caption2, design: .monospaced))
-                        .foregroundStyle(Color.hqLabel3)
-                }
-            }
-            Text(entry.message)
-                .font(Font.hqSystem(.caption2, design: .monospaced))
-                .foregroundStyle(Color.hqLabel)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func logLevelTone(_ level: OpenClawLogSupport.Level) -> OCTone {
-        switch level {
-        case .trace, .debug: .neutral
-        case .info: .accent
-        case .warn: .warn
-        case .error, .fatal: .bad
+        case .logs: OpenClawLogStreamView(logs: model, wide: wide)
         }
     }
 }

@@ -19,8 +19,13 @@ public sealed partial class ChatSession : IAsyncDisposable
     private long _nextOffset;
     private bool _hasOlder = true;
     private bool _stopPending;
+    private bool _stopPendingHoldsQueue;
     // H17: generation counter & active LoadOlder CTS so RefreshAsync / ReplaceWithHistory cancels stale older-page loads.
     private int _historyGeneration;
+    private int _refreshVersion, _appliedVersion;
+    private readonly CancellationTokenSource _viewLifetime = new();
+    private Timer? _notifyTimer;
+    private long _nextNotification;
     private CancellationTokenSource? _olderCts;
     // M20: per-turn generation & isolated stop-terminal waiters so timed-out/concurrent stops never hang or clobber new turns.
     private int _turnGeneration;
@@ -153,12 +158,15 @@ public sealed partial class ChatSession : IAsyncDisposable
     public async Task<bool> ResumeQueueAsync(CancellationToken ct = default)
     {
         var rid = _runtimeId;
-        ServerQueueHeld = false;
+        var epoch = Volatile.Read(ref _stopEpoch);
         if (!QueueHoldSupported || string.IsNullOrEmpty(rid)) return false;
         try
         {
             await _client.Rpc.RequestAsync("prompt.resume_queue",
                 new JsonObject { ["session_id"] = rid, ["profile"] = Profile }, TimeSpan.FromSeconds(15), ct);
+            if (_runtimeId != rid || epoch != Volatile.Read(ref _stopEpoch)) return false;
+            ServerQueueHeld = false;
+            ResumeServerStream();
             return true;
         }
         catch (GatewayException e) when (e.RpcCode == -32601)
@@ -197,6 +205,9 @@ public sealed partial class ChatSession : IAsyncDisposable
         StoredId = storedId;
         Title = title;
         _openedId = storedId;
+        Outgoing = new Composer.ComposerQueue(this);
+        TurnEnded += Outgoing.TurnEnded;
+        Stopped += Outgoing.Stopped;
         client.Rpc.Event += OnEvent;
         client.Rpc.Reconnected += OnReconnected;
         ChatDisplaySettings.Changed += OnDisplaySettingsChanged;
@@ -210,6 +221,15 @@ public sealed partial class ChatSession : IAsyncDisposable
     }
 
     public IReadOnlyList<ChatMessage> Messages { get { lock (_lock) return [.. _t.Messages]; } }
+    public string? ActiveVerificationMessageId
+    {
+        get
+        {
+            ChatMessage? latest;
+            lock (_lock) latest = VerificationCodePrompt.LatestTurn(_t.Messages);
+            return VerificationCodePrompt.ActiveId(latest);
+        }
+    }
     public bool Busy { get { lock (_lock) return _t.Busy; } }
     public string? Status
     {
@@ -242,31 +262,51 @@ public sealed partial class ChatSession : IAsyncDisposable
     /// (StartedChats, the Mac's `startsNew`) has no stored rows yet: only the resume runs.
     public async Task OpenAsync(CancellationToken ct = default)
     {
-        var fresh = StartedChats.Take(Profile, StoredId);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _viewLifetime.Token);
+        ct = linked.Token;
+        var id = StoredId;
+        var fresh = StartedChats.Take(Profile, id);
         if (fresh) StartsNew = true;
-        if (_client.Cache?.Read(_client.AccountId, Profile, StoredId) is { Count: > 0 } cached)
+        var previous = Volatile.Read(ref _appliedVersion);
+        var cacheRead = Task.Run(() => _client.Cache?.Read(_client.AccountId, Profile, id), ct);
+        var bind = ResumeAsync(ct);
+        // Observe resume even when history fails before the await below.
+        _ = bind.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+        var history = fresh ? null : RefreshAsync(ct);
+        if (history == null || await Task.WhenAny(history, cacheRead) == cacheRead || !history.IsCompletedSuccessfully)
         {
-            CancelOlderHistory();
-            // [WIN-SENT-TITLES] a titled request shows its title from the first paint (the cache holds the stored prompt)
-            lock (_lock) _t.ReplaceWithHistory(SentTitles.Applied(cached));
-            RestoreLostSends();   // [WIN-LOST-SEND-RESTORE] the saved copy shows a lost send too (keepSavedCopy)
-            Changed?.Invoke();
+            if (await cacheRead.WaitAsync(ct) is { Count: > 0 } cached)
+            {
+                var applied = false;
+                lock (_lock)
+                {
+                    if (!_closed && !ct.IsCancellationRequested && StoredId == id && previous == _appliedVersion)
+                    {
+                        _t.ReplaceWithHistory(SentTitles.Applied(cached));
+                        applied = true;
+                    }
+                }
+                if (applied)
+                {
+                    RestoreLostSends();
+                    Changed?.Invoke();
+                }
+            }
         }
         if (fresh && Messages.Count == 0)
         {
             CancelOlderHistory();
-            _hasOlder = false;   // nothing stored above an empty new chat to page back to
+            _hasOlder = false;
             Changed?.Invoke();
-            try { await ResumeAsync(ct); } catch (GatewayException) { /* the first send resumes again */ }
-            OpenSettled();   // [WIN-EXTERNAL-TURN]
-            return;
         }
-        var history = RefreshAsync(ct);
-        var bind = ResumeAsync(ct);
-        try { await history; }
-        catch (GatewayException) { OpenFailed = true; throw; }   // [WIN-PROBLEM-CARD-REST] the Mac's `openError`
+        else
+        {
+            try { await (history ?? RefreshAsync(ct)); }
+            catch (GatewayException) { OpenFailed = true; throw; }
+        }
         try { await bind; } catch (GatewayException) { /* the first send resumes again */ }
-        OpenSettled();   // [WIN-EXTERNAL-TURN] another process's turn here? (`checkExternalWork("open")`)
+        ct.ThrowIfCancellationRequested();
+        OpenSettled();
     }
 
     /// Bumps the history generation and cancels any in-flight LoadOlderAsync so stale older pages cannot overwrite
@@ -293,20 +333,31 @@ public sealed partial class ChatSession : IAsyncDisposable
     /// Re-reads the newest page (REST is the transcript authority).
     public async Task RefreshAsync(CancellationToken ct = default)
     {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _viewLifetime.Token);
+        var id = StoredId;
+        var version = Interlocked.Increment(ref _refreshVersion);
         CancelOlderHistory();
-        var page = await _client.HistoryAsync(Profile, StoredId, 24, 0, ct);
-        CancelOlderHistory();
+        var page = await _client.HistoryAsync(Profile, id, 24, 0, linked.Token);
+        linked.Token.ThrowIfCancellationRequested();
         lock (_lock)
         {
+            if (_closed || id != StoredId || version < _appliedVersion) return;
+            _appliedVersion = version;
             _nextOffset = page.NextOffset;
             _hasOlder = page.PossiblyTruncated;
             _t.ReplaceWithHistory(SentTitles.Applied(page.Messages));   // [WIN-SENT-TITLES] keeps its title
         }
-        _client.Cache?.Write(_client.AccountId, Profile, StoredId, page.Messages);
+        CancelOlderHistory();
         // [WIN-LOST-SEND-MARKER/RESTORE] a marked send the page now holds did arrive and goes (`settleLostSends`); every
         // other one this screen does not show comes back where it was said (`restoreLostSends`, as applyFirstPage)
         RestoreLostSends();
         Changed?.Invoke();
+        lock (_lock)
+        {
+            if (_closed || version != _appliedVersion || id != StoredId) return;
+            if (_client.Cache is FileTranscriptCache disk) disk.ScheduleWrite(_client.AccountId, Profile, id, page.Messages);
+            else _client.Cache?.Write(_client.AccountId, Profile, id, page.Messages);
+        }
         NoteStoredRows(page);   // [WIN-EXTERNAL-TURN] rows written by another process? (`checkExternalWork("new rows")`)
     }
 
@@ -400,8 +451,8 @@ public sealed partial class ChatSession : IAsyncDisposable
                 StoredIdResolved?.Invoke(from, resolved);   // [WIN-OWN-TURN-ROWS]
             }
             // [WIN-INFLIGHT-GRAFT] running, the inflight and queued prompts, a lost send that arrived after all
+            ApplyQueueSnapshot(res);
             if (GraftInflight(res, resuming: res.Str("status") == "resuming")) _ = RefreshQuietly();
-            ApplyQueueHeld(res);
             Changed?.Invoke();
             RuntimeBound?.Invoke(_runtimeId);
             _ = MirrorReactionsSwitchAsync();
@@ -436,8 +487,10 @@ public sealed partial class ChatSession : IAsyncDisposable
     /// Sends one message. A timeout or socket loss after sending is never resent: the bubble says "Delivery unconfirmed".
     /// [composer] `queued`: a queue drain (`prompt.submit queued:true` waits behind a turn still unwinding).
     /// `display`: what the bubble shows when it isn't the text sent (a skill's invocation).
-    public async Task<SendOutcome> SendAsync(string text, CancellationToken ct = default, bool queued = false,
-        string? display = null)
+    public Task<SendOutcome> SendAsync(string text, CancellationToken ct = default, bool queued = false, string? display = null) =>
+        SendCoreAsync(text, ct, queued, display, queueId: null);
+
+    private async Task<SendOutcome> SendCoreAsync(string text, CancellationToken ct, bool queued, string? display, string? queueId)
     {
         text = text.Trim();
         if (text.Length == 0) return SendOutcome.Refused;
@@ -455,7 +508,7 @@ public sealed partial class ChatSession : IAsyncDisposable
         lock (_lock)
         {
             _turnGeneration++;
-            local = _t.AddLocalUser(display?.Trim() is { Length: > 0 } shown ? shown : text);
+            local = _t.AddLocalUser(display?.Trim() is { Length: > 0 } shown ? shown : text, [], queueId);
             _stopPending = false;
         }
         MigrateDraftScope(draftScopeBefore);
@@ -485,13 +538,15 @@ public sealed partial class ChatSession : IAsyncDisposable
                     try { res = await Submit(runtime, text, ct, queued, localId: local.Id); }
                     catch (GatewayException e) when (e.RpcCode == 4009 && !IsChatLocked(e))
                     {
-                        res = await RetryBusy(runtime, text, ct, queued, local.Id);
+                        res = await RetryBusy(runtime, text, ct, queued, local.Id, queueId == null ? null : (wait, e));
                     }
                 }
                 catch (GatewayException e) when (e.Code == "rpc")
                 {
                     submitted = false;   // refused: nothing ran
                     var (step, why) = await OwnerRefusalAsync(wait, e, photos: false);
+                    if (step is OwnerStep.NotOwner or OwnerStep.Refuse && DeferBusySend(queueId, wait, e, text))
+                        return SendOutcome.Deferred;
                     switch (step)
                     {
                         case OwnerStep.Retry:
@@ -592,13 +647,17 @@ public sealed partial class ChatSession : IAsyncDisposable
         return _client.Rpc.RequestAsync("prompt.submit", p, TimeSpan.FromSeconds(1800), ct);
     }
 
-    /// 4009: retry every 150 ms for up to 6 s, then hand the text back.
-    private async Task<JsonNode> RetryBusy(string runtime, string text, CancellationToken ct, bool queued = false, string? localId = null)
+    internal TimeSpan BusyRetryWindow { get; set; } = TimeSpan.FromSeconds(6);
+
+    /// 4009: retry every 150 ms for up to 6 s. A composer can then keep this attempt in its queue.
+    private async Task<JsonNode> RetryBusy(string runtime, string text, CancellationToken ct, bool queued = false,
+        string? localId = null, (OwnerWaitRun Run, GatewayException Refusal)? composer = null)
     {
-        var until = DateTimeOffset.UtcNow.AddSeconds(6);
+        var until = DateTimeOffset.UtcNow + BusyRetryWindow;
         while (true)
         {
             await Task.Delay(150, ct);
+            if (composer is { } attempt && (_closed || StoppedSince(attempt.Run))) throw attempt.Refusal;
             try { return await Submit(runtime, text, ct, queued, localId: localId); }
             catch (GatewayException e) when (e.RpcCode == 4009 && DateTimeOffset.UtcNow < until) { }
         }
@@ -643,7 +702,9 @@ public sealed partial class ChatSession : IAsyncDisposable
 
     /// Stop: local first, then session.interrupt (InterruptTimeout, default 40 s). If it doesn't land, interrupt again
     /// on the next message.start — unless a newer turn or newer Stop has already superseded it (M20).
-    public async Task StopAsync()
+    public Task StopAsync() => StopAsync(holdQueue: true);
+
+    private async Task StopAsync(bool holdQueue)
     {
         // [WIN-MEMO-SEND-HOST] A memo still staging comes back as the draft; nothing reached the gateway (ChatSession+Memo.cs).
         if (MemoStopWhileStaging()) return;
@@ -669,9 +730,13 @@ public sealed partial class ChatSession : IAsyncDisposable
         try
         {
             var interruptParams = new JsonObject { ["session_id"] = runtime, ["profile"] = Profile };
-            if (QueueHoldSupported) interruptParams["hold_queue"] = true;
+            if (holdQueue && QueueHoldSupported) interruptParams["hold_queue"] = true;
             await _client.Rpc.RequestAsync("session.interrupt", interruptParams, InterruptTimeout);
-            if (QueueHoldSupported) ServerQueueHeld = true;
+            if (holdQueue && QueueHoldSupported && Volatile.Read(ref _stopEpoch) == stopEpoch && _turnGeneration == turnGen)
+            {
+                ServerQueueHeld = true;
+                if (Outgoing.HasServerWork) Outgoing.ApplyServerSnapshot(null, true);
+            }
         }
         catch (GatewayException e) when (e.RpcCode is 4001 or 4007)
         {
@@ -686,7 +751,10 @@ public sealed partial class ChatSession : IAsyncDisposable
             lock (_lock)
             {
                 if (_turnGeneration == turnGen && Volatile.Read(ref _stopEpoch) == stopEpoch)
+                {
                     _stopPending = true;
+                    _stopPendingHoldsQueue = holdQueue;
+                }
             }
         }
     }
@@ -699,23 +767,22 @@ public sealed partial class ChatSession : IAsyncDisposable
             if (e.Type == "hq.replay_truncated" && e.SessionId == _runtimeId) _ = RefreshQuietly();
             return;
         }
-        string? pendingInterruptRuntime = null;
+        if (_client.Rpc.SessionAuthority && ConsumeAdmissionEvent(e)) return;
+        JsonObject? pendingInterrupt = null;
         lock (_lock)
         {
             if (_stopPending && e.Type == "message.start" && _runtimeId is { } r)
             {
                 _stopPending = false;
-                pendingInterruptRuntime = r;
+                pendingInterrupt = new JsonObject { ["session_id"] = r, ["profile"] = Profile };
+                if (_stopPendingHoldsQueue && QueueHoldSupported) pendingInterrupt["hold_queue"] = true;
             }
         }
-        if (pendingInterruptRuntime != null)
-        {
-            _ = _client.Rpc.RequestAsync("session.interrupt",
-                new JsonObject { ["session_id"] = pendingInterruptRuntime, ["profile"] = Profile }, InterruptTimeout);
-        }
+        if (pendingInterrupt != null) _ = _client.Rpc.RequestAsync("session.interrupt", pendingInterrupt, InterruptTimeout);
         if (e.Type == "session.resume_progress" && e.Payload.Str("status") == "failed") { _runtimeId = null; StopTerminalReached(); return; }
         if (e.Type == "session.info" && e.Payload is JsonObject info)
         {
+            ApplyQueueSnapshot(info);
             Cwd = info.Str("cwd") ?? Cwd;
             CacheWarmUntil = Hermes.Core.Composer.PromptCacheClock.MergeWarmUntil(CacheWarmUntil, info);
             InfoChanged?.Invoke(info);
@@ -726,6 +793,7 @@ public sealed partial class ChatSession : IAsyncDisposable
         }
         Transcript.Outcome outcome;
         lock (_lock) outcome = _t.Apply(e);
+        if (e.Type == "message.start" && _client.Rpc.SessionAuthority) Outgoing.DrainHead();
         EventApplied?.Invoke(e);
         if (outcome == Transcript.Outcome.Problem)
         {
@@ -744,7 +812,8 @@ public sealed partial class ChatSession : IAsyncDisposable
         }
         if (outcome == Transcript.Outcome.TurnEnded) MarkTurn();
         EndExternalIfOursRuns();   // [WIN-EXTERNAL-TURN] our own turn's frames say what runs from here
-        Changed?.Invoke();
+        if (e.Type is "message.delta" or "reasoning.delta") NotifyStream();
+        else Changed?.Invoke();
         if (outcome == Transcript.Outcome.TurnEnded)
         {
             TurnInterrupted = false; // the stopped turn's end arrived: later turns get their cards
@@ -772,6 +841,7 @@ public sealed partial class ChatSession : IAsyncDisposable
                             TimeSpan.FromSeconds(30));
                         // [WIN-INFLIGHT-GRAFT] another turn than ours runs now: ours is sealed and read afresh; then
                         // running, the inflight and queued prompts, a lost send that arrived after all
+                        ApplyQueueSnapshot(snapshot);
                         read |= EndOwnTurnIfAnotherRuns(snapshot);
                         read |= GraftInflight(snapshot);
                     }
@@ -901,7 +971,7 @@ public sealed partial class ChatSession : IAsyncDisposable
 
     private async Task RefreshQuietly()
     {
-        try { await RefreshAsync(); } catch (GatewayException) { }
+        try { await RefreshAsync(); } catch (GatewayException) { } catch (OperationCanceledException) when (_closed) { }
     }
 
     // ------------------------------------------------------------------ [composer] steers, local rows, session calls
@@ -911,31 +981,46 @@ public sealed partial class ChatSession : IAsyncDisposable
     public string BeginSteer(string shown)
     {
         string id;
-        lock (_lock) id = _t.BeginSteer(shown);
+        lock (_lock)
+        {
+            id = _t.BeginSteer(shown);
+            _steerTargets[id] = (Volatile.Read(ref _stopEpoch), _turnGeneration, _activeAdmission,
+                _runtimeId is { } runtime && _client.Rpc.SessionAuthority ? _client.Rpc.GenerationOf(runtime) : null);
+        }
         Changed?.Invoke();
         return id;
     }
 
-    /// `session.redirect {session_id, text[, profile]}` for a steer begun with BeginSteer (resumes a stale runtime and
-    /// retries once). Respects `_stopEpoch` / `TurnInterrupted` so a steer stopped mid-flight never fires (M20).
+    /// A steer targets the original turn even if the socket reconnects while waiting to send. Only the legacy
+    /// sidecar retries after a stale runtime. An authority refusal may instead name a stale generation.
     /// `Unsupported`: the gateway can't redirect (4010, -32601).
     public async Task<(Composer.SteerOutcome Outcome, bool Unsupported)> RedirectAsync(string localId, string text)
     {
-        var epoch = Volatile.Read(ref _stopEpoch);
+        (int Epoch, int Turn, string? Admission, long? Generation) target;
+        lock (_lock)
+            if (!_steerTargets.Remove(localId, out target)) return (Composer.SteerOutcome.Failed, false);
+        bool SameTurn()
+        {
+            lock (_lock)
+                return CanSteerNow && target.Epoch == Volatile.Read(ref _stopEpoch) && target.Turn == _turnGeneration &&
+                    (target.Admission == null || target.Admission == _activeAdmission);
+        }
         GatewayException? failure = null;
         for (var attempt = 0; attempt < 2; attempt++)
         {
-            if (TurnInterrupted || Volatile.Read(ref _stopEpoch) != epoch) break;
+            if (!SameTurn()) break;
             string runtime;
             try { runtime = await ResumeAsync(CancellationToken.None); }
             catch (GatewayException) { break; }
-            if (TurnInterrupted || Volatile.Read(ref _stopEpoch) != epoch) break;
+            if (!SameTurn()) break;
+            var authority = _client.Rpc.SessionAuthority;
             try
             {
-                var res = await _client.Rpc.RequestAsync("session.redirect",
-                    new JsonObject { ["session_id"] = runtime, ["text"] = text, ["profile"] = Profile }, TimeSpan.FromSeconds(20));
+                var request = new JsonObject { ["session_id"] = runtime, ["text"] = text, ["profile"] = Profile };
+                if (authority && target.Generation is { } generation) request["execution_generation"] = generation;
+                var res = await _client.Rpc.RequestAsync("session.redirect", request, TimeSpan.FromSeconds(20));
                 var status = res.Str("status") ?? "";
-                if (status == "redirected")
+                if (status == "redirected" || res.Bool("voice_stopped") == true)
                 {
                     lock (_lock) _t.SteerTaken(localId);
                     Changed?.Invoke();
@@ -947,13 +1032,18 @@ public sealed partial class ChatSession : IAsyncDisposable
                     Changed?.Invoke();
                     return (Composer.SteerOutcome.NextTurn, false);
                 }
+                // On an authority a live agent can report rejection *after* delivery. Only
+                // delivered:false proves that the correction may become another prompt.
+                if (res.Bool("delivered") != false && (authority || status != "rejected" || res.Bool("delivered") == true))
+                    return UnconfirmedSteer(localId);
                 failure = null;
                 break;
             }
             catch (GatewayException e)
             {
+                if (MayHaveGoneOut(e) || IsOwnerUnconfirmed(e)) return UnconfirmedSteer(localId);
                 failure = e;
-                if (e.RpcCode == 4001) { _runtimeId = null; continue; }
+                if (!authority && e.RpcCode == 4001 && attempt == 0 && _runtimeId == runtime) { _runtimeId = null; continue; }
                 break;
             }
         }
@@ -963,7 +1053,20 @@ public sealed partial class ChatSession : IAsyncDisposable
     }
 
     /// Typed words may go into the running reply now: a reply runs and no Stop is unwinding.
-    public bool CanSteerNow { get { lock (_lock) return _t.Busy && !_t.StopUnwinding; } }
+    public bool CanSteerNow
+    {
+        get { lock (_lock) return _t.Busy && !_t.StopUnwinding && !_stopTerminalPending && !TurnInterrupted
+                && !ServerQueueHeld && !_t.Preparing && _waitingForOwner == null; }
+    }
+
+    private (Composer.SteerOutcome, bool) UnconfirmedSteer(string localId)
+    {
+        var memo = MemoSendFinished(localId, MemoSendOutcome.Unconfirmed) != null;
+        lock (_lock) _t.SteerUnconfirmed(localId);
+        NoteLostSend(localId, memo);
+        Changed?.Invoke();
+        return (Composer.SteerOutcome.Unconfirmed, false);
+    }
 
     /// A local row (a slash command's output): never cached, kept across history reads.
     public string AddLocalRow(Role role, ChatPart part)
@@ -1013,9 +1116,32 @@ public sealed partial class ChatSession : IAsyncDisposable
         }
     }
 
+    // Deliver the leading token immediately and at most one trailing update per frame.
+    // The event stream itself remains lossless for the activity log.
+    private void NotifyStream()
+    {
+        lock (_lock)
+        {
+            if (_closed) return;
+            var now = Environment.TickCount64;
+            if (now < _nextNotification)
+            {
+                (_notifyTimer ??= new Timer(_ => NotifyStream())).Change((int)(_nextNotification - now), Timeout.Infinite);
+                return;
+            }
+            _notifyTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+            _nextNotification = now + 33;
+        }
+        Changed?.Invoke();
+    }
+
     public ValueTask DisposeAsync()
     {
         _closed = true;
+        TurnEnded -= Outgoing.TurnEnded;
+        Stopped -= Outgoing.Stopped;
+        _viewLifetime.Cancel();
+        lock (_lock) _notifyTimer?.Dispose();
         CancelOlderHistory();
         List<TaskCompletionSource<bool>> waiters;
         lock (_lock)
@@ -1033,9 +1159,9 @@ public sealed partial class ChatSession : IAsyncDisposable
     }
 }
 
-/// [composer] How a send came out: accepted (it runs or waits in the gateway's queue), refused (nothing was sent), or
-/// unconfirmed (it may have reached the gateway; never resent).
-public enum SendOutcome { Accepted, Refused, Unconfirmed, NotSent }
+/// A composer may defer a known busy refusal. Only unconfirmed attempts might have reached the gateway
+/// without a receipt, so they are never automatically retried.
+public enum SendOutcome { Accepted, Refused, Unconfirmed, NotSent, Deferred }
 
 /// [composer] What a session-scoped call does without a runtime id (HermesKit SessionCallRuntime).
 public enum SessionNeed

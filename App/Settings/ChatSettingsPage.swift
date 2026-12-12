@@ -144,15 +144,14 @@ struct ChatSections: View {
                     .help(ChatRowNotes.showFileChanges)
                     .revealRow(ChatSettingsRows.showFileChanges, revealed)
                 } else {
-                    SettingsMenuRowFace(label: SettingsRowLabel(title: "File Changes", systemImage: "doc.badge.ellipsis"),
-                                        value: model.fileChanges.title)
+                    SettingsMenuRowFace(title: "File Changes", systemImage: "doc.badge.ellipsis", value: model.fileChanges.title)
                     .overlay {
                         Menu {
                             Picker("File Changes", selection: fileChanges) {
                                 ForEach(FileChangesLook.allCases) { Text($0.title).tag($0) }
                             }
                         } label: {
-                            Color.clear.contentShape(Rectangle())
+                            Color.clear.frame(minHeight: 44).contentShape(Rectangle())
                         }
                         .accessibilityLabel("File Changes")
                         .accessibilityValue(model.fileChanges.title)
@@ -179,6 +178,10 @@ struct ChatSections: View {
             .accessibilityIdentifier("settings.intro-splash")
             .revealRow(ChatSettingsRows.introSplash, revealed)
         } header: { HQSectionLabel { Text("Conversation Display") } }
+        .hqFormGroup([
+            (SettingsHooks.toolCallsTitle, model.toolCallsSummary),
+            ("File Changes", model.isOpenClaw ? nil : model.fileChanges.title)
+        ])
     }
 
     // MARK: 2. Toolbar & Navigation
@@ -201,15 +204,14 @@ struct ChatSections: View {
                 .help(ChatRowNotes.composerStyle(mac: true))
                 .revealRow(ChatSettingsRows.composerStyle, revealed)
             } else {
-                SettingsMenuRowFace(label: SettingsRowLabel(title: SettingsSearch.composerStyleLabel, systemImage: "text.bubble"),
-                                    value: model.composerStyle.title)
+                SettingsMenuRowFace(title: SettingsSearch.composerStyleLabel, systemImage: "text.bubble", value: model.composerStyle.title)
                 .overlay {
                     Menu {
                         Picker(SettingsSearch.composerStyleLabel, selection: composerStyle) {
                             ForEach(ComposerStyle.allCases) { Text($0.title).tag($0) }
                         }
                     } label: {
-                        Color.clear.contentShape(Rectangle())
+                        Color.clear.frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel(SettingsSearch.composerStyleLabel)
                     .accessibilityValue(model.composerStyle.title)
@@ -255,15 +257,14 @@ struct ChatSections: View {
                 .help("Web links without an installed app of their own open in this browser. Pages and files your bots make always open in the app.")
                 .revealRow(ChatSettingsRows.openLinksIn, revealed)
             } else {
-                SettingsMenuRowFace(label: SettingsRowLabel(title: SettingsSearch.openLinksInLabel, systemImage: "safari"),
-                                    value: model.linkChoice.title(installed: model.linkBrowsers))
+                SettingsMenuRowFace(title: SettingsSearch.openLinksInLabel, systemImage: "safari", value: model.linkChoice.title(installed: model.linkBrowsers))
                 .overlay {
                     Menu {
                         Picker(SettingsSearch.openLinksInLabel, selection: linkChoice) {
                             ForEach(linkChoices, id: \.self) { Text($0.title(installed: model.linkBrowsers)).tag($0) }
                         }
                     } label: {
-                        Color.clear.contentShape(Rectangle())
+                        Color.clear.frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel(SettingsSearch.openLinksInLabel)
                     .accessibilityValue(model.linkChoice.title(installed: model.linkBrowsers))
@@ -272,6 +273,10 @@ struct ChatSections: View {
                 .revealRow(ChatSettingsRows.openLinksIn, revealed)
             }
         } header: { HQSectionLabel { Text("Toolbar & Navigation") } }
+        .hqFormGroup([
+            (SettingsSearch.composerStyleLabel, model.composerStyle.title),
+            (SettingsSearch.openLinksInLabel, model.linkChoice.title(installed: model.linkBrowsers))
+        ])
     }
 
     // MARK: 2b. Swipe Left in a Bot's Chat (iPhone and iPad)
@@ -306,15 +311,14 @@ struct ChatSections: View {
                 .help(ChatRowNotes.sendWhileBusy(mac: true))
                 .revealRow(ChatSettingsRows.sendWhileBusy, revealed)
             } else {
-                SettingsMenuRowFace(label: SettingsRowLabel(title: SettingsSearch.sendWhileBusyLabel, systemImage: "text.line.last.and.arrowtriangle.forward"),
-                                    value: model.sendWhileBusy.title)
+                SettingsMenuRowFace(title: SettingsSearch.sendWhileBusyLabel, systemImage: "text.line.last.and.arrowtriangle.forward", value: model.sendWhileBusy.title)
                 .overlay {
                     Menu {
                         Picker(SettingsSearch.sendWhileBusyLabel, selection: sendWhileBusy) {
                             ForEach(SendWhileBusy.allCases) { Text($0.title).tag($0) }
                         }
                     } label: {
-                        Color.clear.contentShape(Rectangle())
+                        Color.clear.frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel(SettingsSearch.sendWhileBusyLabel)
                     .accessibilityValue(model.sendWhileBusy.title)
@@ -409,6 +413,10 @@ struct ChatSections: View {
                 .revealRow(ChatSettingsRows.shortcutDefaultBot, revealed)
             }
         } header: { HQSectionLabel { Text("Sending & New Chats") } }
+        .hqFormGroup([
+            (SettingsSearch.sendWhileBusyLabel, model.sendWhileBusy.title),
+            ("Largest Attachment", model.configStore == nil ? "\(model.attachmentLimit) MB" : nil)
+        ])
     }
 
     private var cameraSection: some View {

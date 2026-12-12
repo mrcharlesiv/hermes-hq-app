@@ -102,7 +102,6 @@ import AVFoundation
             tokens[key] = nil
             sharing[key] = nil
             TransferProgressCenter.shared.set(key, nil)
-            MediaLoader.shared.cancelFile(path: path, context: context)
             Self.showing(row, path)?.showCancelled()
             AppLog.trace("chatui", "file \(share) cancelled (second tap)")
             return
@@ -272,10 +271,41 @@ import AVFoundation
 }
 
 extension MediaLoader {
+    /// Returns the per-file `<64-hex>` parent directory if `url` canonicalizes strictly inside
+    /// `<caches>/HQNMedia/<accountKey>/files/<64-hex>/<filename>`, or `nil` otherwise.
+    nonisolated static func purgeableBigPreviewParent(for url: URL, cachesRoot: URL? = nil) -> URL? {
+        guard url.isFileURL else { return nil }
+        let caches = cachesRoot
+            ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        let mediaRoot = caches
+            .appending(path: "HQNMedia", directoryHint: .isDirectory)
+            .standardizedFileURL
+            .resolvingSymlinksInPath()
+            .standardizedFileURL
+        let canonical = url.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL
+        let baseParts = mediaRoot.pathComponents
+        let fileParts = canonical.pathComponents
+        guard fileParts.count == baseParts.count + 4,
+              Array(fileParts.prefix(baseParts.count)) == baseParts else { return nil }
+        let accountDir = fileParts[baseParts.count]
+        let filesDir = fileParts[baseParts.count + 1]
+        let hashDir = fileParts[baseParts.count + 2]
+        let fileName = fileParts[baseParts.count + 3]
+        guard !accountDir.isEmpty, accountDir != ".", accountDir != "..",
+              filesDir == "files",
+              hashDir.count == 64,
+              hashDir.allSatisfy({ ("0"..."9").contains($0) || ("a"..."f").contains($0) }),
+              !fileName.isEmpty, fileName != ".", fileName != ".." else { return nil }
+        return canonical.deletingLastPathComponent()
+    }
+
     /// A file preview over 64 MB isn't kept once it closes (spec §8.1).
-    func purgeBigPreview(_ url: URL) {
-        let size = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-        guard size > MediaStore.keepFileLimit, url.path.contains("/HQNMedia/") else { return }
-        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+    func purgeBigPreview(_ url: URL, limit: Int64 = MediaStore.keepFileLimit, cachesRoot: URL? = nil) {
+        guard let parent = Self.purgeableBigPreviewParent(for: url, cachesRoot: cachesRoot) else { return }
+        let canonical = url.standardizedFileURL.resolvingSymlinksInPath().standardizedFileURL
+        let values = try? canonical.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+        guard values?.isRegularFile == true, Int64(values?.fileSize ?? 0) > limit else { return }
+        try? FileManager.default.removeItem(at: parent)
     }
 }

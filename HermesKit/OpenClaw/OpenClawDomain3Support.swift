@@ -444,12 +444,21 @@ nonisolated enum OpenClawDashboardsSupport {
 
     /// Resolves a widget `frameUrl` strictly against the active gateway origin (rejecting cross-origin URLs).
     static func resolveSameOriginFrameURL(frameUrl: String, gatewayBaseURL: URL) -> URL? {
-        guard let resolved = URL(string: frameUrl, relativeTo: gatewayBaseURL)?.absoluteURL else { return nil }
+        let trimmed = frameUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              !trimmed.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else { return nil }
+        guard let resolved = URL(string: trimmed, relativeTo: gatewayBaseURL)?.absoluteURL else { return nil }
+        guard resolved.user == nil, resolved.password == nil else { return nil }
+        let scheme = (resolved.scheme ?? "").lowercased()
+        guard scheme == "http" || scheme == "https" else { return nil }
         guard sameOrigin(resolved, gatewayBaseURL) else { return nil }
         return resolved
     }
 
     /// Resolves optional `sandboxOrigin` / `sandboxPort` + `sandboxUrl` into a probeable URL.
+    /// Security: `sandboxUrl` must be a safe relative path (leading `/`, not `//`, no scheme/host/userinfo);
+    /// `sandboxOrigin` must match `gatewayBaseURL` scheme and host (never downgrading `https` -> `http` or
+    /// targeting a different host); `sandboxPort` and any explicit origin port must be in `1...65535`.
     static func resolveSandboxProbeURL(
         sandboxUrl: String?,
         sandboxOrigin: String?,
@@ -457,27 +466,71 @@ nonisolated enum OpenClawDashboardsSupport {
         gatewayBaseURL: URL
     ) -> URL? {
         guard let sandboxUrl, !sandboxUrl.isEmpty else { return nil }
-        if let originStr = sandboxOrigin, let originURL = URL(string: originStr) {
-            return URL(string: sandboxUrl, relativeTo: originURL)?.absoluteURL
+        guard isSafeRelativeProbePath(sandboxUrl) else { return nil }
+
+        guard let gwScheme = gatewayBaseURL.scheme?.lowercased(),
+              gwScheme == "http" || gwScheme == "https",
+              let gwHost = gatewayBaseURL.host?.lowercased(), !gwHost.isEmpty else {
+            return nil
         }
-        if let port = sandboxPort, port > 0, var comps = URLComponents(url: gatewayBaseURL, resolvingAgainstBaseURL: false) {
+
+        if let originStr = sandboxOrigin?.trimmingCharacters(in: .whitespacesAndNewlines), !originStr.isEmpty {
+            guard let originURL = URL(string: originStr),
+                  let originComps = URLComponents(url: originURL, resolvingAgainstBaseURL: false),
+                  originComps.user == nil, originComps.password == nil,
+                  let originScheme = originComps.scheme?.lowercased(), originScheme == gwScheme,
+                  let originHost = originComps.host?.lowercased(), originHost == gwHost else {
+                return nil
+            }
+            if let port = originComps.port, !(1...65535).contains(port) {
+                return nil
+            }
+            guard let resolved = URL(string: sandboxUrl, relativeTo: originURL)?.absoluteURL,
+                  resolved.scheme?.lowercased() == gwScheme,
+                  resolved.host?.lowercased() == gwHost,
+                  resolved.user == nil, resolved.password == nil else {
+                return nil
+            }
+            return resolved
+        }
+        if let port = sandboxPort {
+            guard (1...65535).contains(port),
+                  var comps = URLComponents(url: gatewayBaseURL, resolvingAgainstBaseURL: false) else {
+                return nil
+            }
             comps.port = port
             comps.path = ""
             comps.query = nil
             comps.fragment = nil
-            if let originURL = comps.url {
-                return URL(string: sandboxUrl, relativeTo: originURL)?.absoluteURL
+            comps.user = nil
+            comps.password = nil
+            guard let originURL = comps.url,
+                  let resolved = URL(string: sandboxUrl, relativeTo: originURL)?.absoluteURL,
+                  resolved.scheme?.lowercased() == gwScheme,
+                  resolved.host?.lowercased() == gwHost,
+                  resolved.user == nil, resolved.password == nil else {
+                return nil
             }
+            return resolved
         }
         return nil
+    }
+
+    private static func isSafeRelativeProbePath(_ path: String) -> Bool {
+        guard path.hasPrefix("/"), !path.hasPrefix("//"), !path.contains("\\") else { return false }
+        guard !path.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else { return false }
+        guard let comps = URLComponents(string: path) else { return false }
+        return comps.scheme == nil && comps.host == nil && comps.user == nil && comps.password == nil && comps.port == nil
     }
 
     static func sameOrigin(_ a: URL, _ b: URL) -> Bool {
         let sa = (a.scheme ?? "").lowercased()
         let sb = (b.scheme ?? "").lowercased()
-        guard sa == sb, (a.host ?? "").lowercased() == (b.host ?? "").lowercased() else { return false }
-        let pa = a.port ?? (sa == "https" ? 443 : 80)
-        let pb = b.port ?? (sb == "https" ? 443 : 80)
+        guard !sa.isEmpty, sa == sb else { return false }
+        guard let ha = a.host?.lowercased(), !ha.isEmpty,
+              let hb = b.host?.lowercased(), ha == hb else { return false }
+        let pa = a.port ?? ((sa == "https" || sa == "wss") ? 443 : 80)
+        let pb = b.port ?? ((sb == "https" || sb == "wss") ? 443 : 80)
         return pa == pb
     }
 

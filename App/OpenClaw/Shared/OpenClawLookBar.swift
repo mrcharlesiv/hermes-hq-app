@@ -85,15 +85,14 @@ import UIKit
     /// Whether the round, page-coloured bar is drawn now: the OpenClaw Look, off the Mac.
     static var active: Bool { Theme.touch(); return Theme.isDesktop && !DeviceWord.isMac }
 
-    // MARK: The Chats tab's bar
+    // MARK: Chats, Jobs and More
 
     private static let tabKey = malloc(1)!
     /// The tag of the capsule this file put behind a tab's bar buttons.
     private static let capsuleTag = 0x0C_CA_95
 
-    /// [openclaw-look] The Chats tab on an OpenClaw gateway (chats.png): in the look its bar is the mockup's, a large
-    /// "Chats" in the bar's ink on the page colour (no band), and Filter, Search and New Chat together in one capsule
-    /// of the round buttons' surface (`OCBarDisc`'s). Marked once by the page; the look off, or the Mac, draw it as before.
+    /// All three OpenClaw roots share the Chats bar. The title sits on the page and the trailing controls
+    /// share one capsule. The native look and the Mac retain their own navigation bars.
     static func markTab(_ item: UINavigationItem) {
         objc_setAssociatedObject(item, tabKey, true, .OBJC_ASSOCIATION_RETAIN)
     }
@@ -200,7 +199,7 @@ import UIKit
         }
     }
 
-    /// The Chats tab's one capsule behind its trailing buttons (`markTab`), in the bar's own platter under them; gone
+    /// One capsule behind its trailing buttons (`markTab`), in the bar's own platter under them; gone
     /// with the look, off the tab, or while the search field stands in the buttons' place.
     private static func placeCapsule(in bar: UINavigationBar) {
         var wrappers: [UIView] = []

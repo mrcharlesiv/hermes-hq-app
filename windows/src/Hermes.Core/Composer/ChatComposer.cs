@@ -43,7 +43,7 @@ public interface IModelSwitchUi
 /// The composer's side of one open chat: the queue, the model state and its menus, the commands catalog and the slash
 /// dispatcher, the drawers' completions, and the reads behind Usage & Limits and Model Prices. The C# twin of the
 /// composer and menus parts of HermesKit's LiveChatSession (+Menus, +Drawer, SlashRunner, ModelSwitcher).
-public sealed partial class ChatComposer : IQueueHost, IDisposable
+public sealed partial class ChatComposer : IDisposable
 {
     private readonly ModelCatalogCache _models;
     private readonly CommandsCatalogCache _commands;
@@ -58,7 +58,7 @@ public sealed partial class ChatComposer : IQueueHost, IDisposable
     /// A bot's own chat ("Bot Chat"): no /title.
     public bool IsBotChat { get; }
     /// [attachments] A send carrying more than words (photos, files, links): the feature that put them there sends it.
-    public Func<QueuedMessage, bool, Task<SendOutcome>>? Sender { get; set; }
+    public Func<QueuedMessage, bool, Task<SendOutcome>>? Sender { get => Session.QueueSender; set => Session.QueueSender = value; }
     /// How long a slash command runs before its row shows "Running…".
     public TimeSpan RunningPlaceholderAfter { get; set; } = TimeSpan.FromMilliseconds(250);
 
@@ -75,11 +75,9 @@ public sealed partial class ChatComposer : IQueueHost, IDisposable
         IsBotChat = isBotChat || session.Title == "Bot Chat";
         _models = models ?? ModelCatalogCache.Shared;
         _commands = commands ?? CommandsCatalogCache.Shared;
-        Queue = new ComposerQueue(this);
-        Queue.Notice += n => Notice?.Invoke(n);
+        Queue = session.Outgoing;
+        Queue.Notice += ShowQueueNotice;
         session.InfoChanged += ApplyInfo;
-        session.TurnEnded += Queue.TurnEnded;
-        session.Stopped += Queue.Stopped;
         Queue.Taken += MemoRowTaken;   // [WIN-MEMO-SEND-HOST] ChatComposer+Memo.cs
         Client.Rpc.Event += OnEvent;
     }
@@ -87,8 +85,7 @@ public sealed partial class ChatComposer : IQueueHost, IDisposable
     public void Dispose()
     {
         Session.InfoChanged -= ApplyInfo;
-        Session.TurnEnded -= Queue.TurnEnded;
-        Session.Stopped -= Queue.Stopped;
+        Queue.Notice -= ShowQueueNotice;
         Queue.Taken -= MemoRowTaken;
         Client.Rpc.Event -= OnEvent;
     }
@@ -96,27 +93,13 @@ public sealed partial class ChatComposer : IQueueHost, IDisposable
     public bool Offline => Client.Rpc.State != ConnectionState.Open;
     public bool Running => Session.Busy;
 
-    // ------------------------------------------------------------------ IQueueHost
-
-    bool IQueueHost.Busy => Session.Busy;
-    bool IQueueHost.CanSteerNow => Session.CanSteerNow;
-
-    Task<SendOutcome> IQueueHost.SendAsync(QueuedMessage message, bool queued) =>
-        message.Payload is Voice.MemoFile memo ? Session.SendMemoAsync(memo, message.Text, queued)   // [WIN-MEMO-SEND-HOST]
-        : message.Payload != null && Sender is { } sender ? sender(message, queued)
-            : Session.SendAsync(message.Text, queued: queued, display: message.Display);
-
-    void IQueueHost.Stop() => _ = Session.StopAsync();
-    string IQueueHost.BeginSteer(string shown) => Session.BeginSteer(shown);
-    Task<(SteerOutcome Outcome, bool Unsupported)> IQueueHost.FinishSteerAsync(string localId, string text) =>
-        Session.RedirectAsync(localId, text);
-    Task IQueueHost.ResumeServerQueueAsync() => Session.ResumeQueueAsync();
+    private void ShowQueueNotice(string words) => Notice?.Invoke(words);
 
     // ------------------------------------------------------------------ sending
 
     /// The composer's Send (Enter): a slash command runs through the dispatcher; anything else steers into a running
-    /// reply, waits in the queue, or goes now. `queue`: Ctrl+Enter (it waits behind a running reply).
-    public void Send(string text, bool queue = false)
+    /// reply, waits in the queue, or goes now. An explicit choice applies only to this message.
+    public void Send(string text, bool? queue = null)
     {
         var trimmed = ComposerText.SendText(text);
         if (trimmed.Length == 0) return;
@@ -125,7 +108,7 @@ public sealed partial class ChatComposer : IQueueHost, IDisposable
             _ = RunSlashAsync(trimmed, recordInput: true);
             return;
         }
-        if (queue) Queue.QueuesNextSend = true;
+        if (queue.HasValue) Queue.QueuesNextSend = queue.Value;
         // [WIN-INFLIGHT-GRAFT] A titled request whose title came back to the main bot's field goes out as the request it
         // stands for, under its title, before the steer decision (`sendAfterOpen`): showing other words than it sends,
         // it waits in line behind a running reply rather than steering in as the bare title.

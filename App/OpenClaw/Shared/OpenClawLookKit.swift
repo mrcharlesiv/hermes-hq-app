@@ -163,8 +163,13 @@ struct OCPageHead<Actions: View>: View {
     var subtitle: String?
     @ViewBuilder var actions: Actions
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        HStack(alignment: .top, spacing: dp(12)) {
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: dp(8)))
+                             : AnyLayout(HStackLayout(alignment: .top, spacing: dp(12)))
+        layout {
             VStack(alignment: .leading, spacing: dp(4)) {
                 if let title {
                     Text(title)
@@ -179,8 +184,10 @@ struct OCPageHead<Actions: View>: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer(minLength: 0)
-            HStack(spacing: dp(8)) { actions }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if Actions.self != EmptyView.self {
+                HStack(spacing: dp(8)) { actions }
+            }
         }
     }
 }
@@ -321,14 +328,30 @@ struct OCSection<Trailing: View, Content: View>: View {
         self.content = content()
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: dp(8)) {
-            if let title {
+    // Move the actions to their own line before they squeeze the heading or hide the count.
+    @ViewBuilder private func header(_ title: String) -> some View {
+        let name = OCLabel(title, count: count)
+        if Trailing.self == EmptyView.self {
+            name
+        } else {
+            ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: dp(8)) {
-                    OCLabel(title, count: count)
+                    name
                     Spacer(minLength: 0)
                     trailing
                 }
+                VStack(alignment: .leading, spacing: dp(6)) {
+                    name
+                    OCChipFlow { trailing }
+                }
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: dp(8)) {
+            if let title {
+                header(title)
                 // Native: the name sits over the card's text (iOS's inset header); a control at its end keeps to the
                 // card's right edge.
                 .padding(.leading, dp(OCLook.on ? 2 : 16))
@@ -375,34 +398,52 @@ struct OCRow<Leading: View, Trailing: View>: View {
         self.trailing = trailing()
     }
 
+    private var name: some View {
+        Text(title)
+            .font(OCLook.rowTitle.weight(titleWeight))
+            .foregroundStyle(titleTone?.color ?? Color.hqLabel)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // A long id, path or model name stays available for inspection and copying. Measure just
+    // the name and value together. A long description can then use the whole line below them.
+    @ViewBuilder private var summary: some View {
+        if let value, !value.isEmpty {
+            let detail = Text(value)
+                .font(monoValue ? OCLook.mono : Font.hq(.subheadline))
+                .foregroundStyle(Color.hqLabel2)
+                .textSelection(.enabled)
+            ViewThatFits(in: .horizontal) {
+                if !typeSize.isAccessibilitySize {
+                    HStack(alignment: .firstTextBaseline, spacing: dp(12)) {
+                        name
+                        Spacer(minLength: 0)
+                        detail
+                    }
+                }
+                VStack(alignment: .leading, spacing: dp(4)) {
+                    name
+                    detail.fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } else {
+            name
+        }
+    }
+
     var body: some View {
-        let isAX = typeSize.isAccessibilitySize
         HStack(alignment: .center, spacing: dp(12)) {
             leading
-            VStack(alignment: .leading, spacing: dp(2)) {
-                Text(title)
-                    .font(OCLook.rowTitle.weight(titleWeight))
-                    .foregroundStyle(titleTone?.color ?? Color.hqLabel)
-                    .lineLimit(isAX ? nil : 1)
+            VStack(alignment: .leading, spacing: dp(4)) {
+                summary
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .font(OCLook.rowNote)
                         .foregroundStyle(Color.hqLabel2)
-                        .lineLimit(isAX ? nil : 2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .layoutPriority(1)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let value, !value.isEmpty {
-                Text(value)
-                    .font(monoValue ? OCLook.mono : Font.hq(.subheadline))
-                    .foregroundStyle(Color.hqLabel2)
-                    .multilineTextAlignment(.trailing)
-                    .lineLimit(isAX ? 2 : 1)
-                    .truncationMode(.tail)
-                    .textSelection(.enabled)
-            }
             trailing
             if chevron {
                 Image(systemName: "chevron.right")
@@ -584,7 +625,7 @@ struct OCTabs<Tab: Hashable>: View {
             ViewThatFits(in: .horizontal) {
                 ForEach(steps, id: \.self) { step in row(step, look: look) }
                 // Nothing fits on one line (a large text size): the tabs wrap, at the first step's size.
-                OCFlowLayout(spacing: dp(look ? steps[0].lookSpacing : 6)) {
+                OCFlowLayout(spacing: look ? 0 : dp(6)) {
                     ForEach(tabs, id: \.self) { tab in button(tab, step: steps[0], look: look) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -598,7 +639,7 @@ struct OCTabs<Tab: Hashable>: View {
     }
 
     private func row(_ step: Step, look: Bool) -> some View {
-        HStack(spacing: dp(look ? step.lookSpacing : (step == .regular ? 6 : 4))) {
+        HStack(spacing: look ? 0 : dp(step == .regular ? 6 : 4)) {
             ForEach(tabs, id: \.self) { tab in button(tab, step: step, look: look) }
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -630,13 +671,18 @@ struct OCTabs<Tab: Hashable>: View {
         .lineLimit(1)
         .fixedSize()
         if look {
+            // Include the space between labels in the hit areas. Keep the underline the width
+            // of the selected label, and leave the outer edges flush with the page.
             words
-                .foregroundStyle(chosen ? Color.hqLabel : Color.hqLabel2)
+                .foregroundStyle(chosen ? Color(uiColor: OCLookBar.ink) : Color.hqLabel2)
                 .padding(.top, dp(8))
                 .padding(.bottom, dp(10))
+                .frame(minHeight: dp(DeviceWord.isMac ? 32 : 44))
                 .overlay(alignment: .bottom) {
-                    Rectangle().fill(chosen ? OCColor.accent : Color.clear).frame(height: dp(2))
+                    Capsule().fill(chosen ? OCColor.accent : Color.clear).frame(height: dp(2))
                 }
+                .padding(.leading, tab == tabs.first ? 0 : dp(step.lookSpacing / 2))
+                .padding(.trailing, tab == tabs.last ? 0 : dp(step.lookSpacing / 2))
                 .contentShape(Rectangle())
         } else {
             words
@@ -679,19 +725,41 @@ struct OCSeg<Value: Hashable>: View {
         self.fills = fills
     }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        if OCLook.on {
-            track.fixedSize(horizontal: !fills, vertical: true)
-        } else if fills {
-            HQSegmentedPicker(label, options: options, selection: $selection)
-        } else {
-            // As wide as its labels while that fits; else the column's width (iOS's equal segments of the widest
-            // label ran past the screen and widened the whole page: Approvals' All | Exec | Plugin | System agent).
-            ViewThatFits(in: .horizontal) {
-                HQSegmentedPicker(label, options: options, selection: $selection, wholeLabels: true)
-                    .fixedSize()
-                HQSegmentedPicker(label, options: options, selection: $selection, keepsLabelsWhole: true)
+        ViewThatFits(in: .horizontal) {
+            if !typeSize.isAccessibilitySize {
+                if OCLook.on {
+                    track.fixedSize(horizontal: !fills, vertical: true)
+                } else {
+                    HQSegmentedPicker(label, options: options, selection: $selection, keepsLabelsWhole: true)
+                        .fixedSize(horizontal: !fills, vertical: true)
+                }
             }
+            // Even the shortest track can outgrow a narrow sheet. Keep the current choice
+            // and every alternative readable without widening the page.
+            Menu {
+                Picker(label, selection: $selection) {
+                    ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                        Text(option.title).tag(option.value)
+                    }
+                }
+            } label: {
+                HStack(spacing: dp(8)) {
+                    Text(options.first { $0.value == selection }?.title ?? label)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Image(systemName: "chevron.up.chevron.down").font(Font.hq(.caption))
+                }
+                .font(Font.hq(.subheadline, weight: .semibold))
+                .padding(.horizontal, dp(12))
+                .padding(.vertical, dp(6))
+                .frame(maxWidth: fills ? .infinity : nil, minHeight: dp(DeviceWord.isMac ? 28 : 44))
+                .background(OCColor.inset, in: RoundedRectangle(cornerRadius: OCLook.radius(.control)))
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel(label)
+            .accessibilityValue(options.first { $0.value == selection }?.title ?? "")
         }
     }
 
@@ -707,8 +775,11 @@ struct OCSeg<Value: Hashable>: View {
                     if HQMotion.reduced { selection = option.value }
                     else { withAnimation(.easeOut(duration: HQMotion.quick)) { selection = option.value } }
                 } label: {
-                    Text(option.title)
-                        .font(Font.hq(.footnote, weight: chosen ? .semibold : .regular))
+                    ZStack {
+                        Text(option.title).fontWeight(.semibold).hidden()
+                        Text(option.title).fontWeight(chosen ? .semibold : .regular)
+                    }
+                        .font(Font.hq(.footnote))
                         .foregroundStyle(chosen ? Color.hqLabel : Color.hqLabel2)
                         .lineLimit(1)
                         // Never cut ("Me…" for Medium): a spread track gives each label its own width first.
@@ -725,6 +796,7 @@ struct OCSeg<Value: Hashable>: View {
                             }
                         }
                         .contentShape(Rectangle())
+                        .ocTapRoom(drawn: dp(28))
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(chosen ? [.isSelected] : [])
@@ -733,7 +805,6 @@ struct OCSeg<Value: Hashable>: View {
         .padding(dp(4))
         .background(OCColor.inset, in: RoundedRectangle(cornerRadius: outer, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: outer, style: .continuous).strokeBorder(OCColor.edge, lineWidth: HQShape.hairline) }
-        .ocTapRoom(drawn: dp(DeviceWord.isMac ? 32 : 36))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
     }
@@ -750,6 +821,7 @@ struct OCStat: View {
     var tone: OCTone
     /// The tile sits inside a card (a step lighter than it) or straight on the page (a card itself).
     var inCard: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(_ label: String, value: String, note: String? = nil, tone: OCTone = .neutral, inCard: Bool = false) {
         self.label = label
@@ -766,14 +838,16 @@ struct OCStat: View {
                 .font(look ? Font.hqSystem(.caption2, design: .monospaced) : Font.hq(.caption))
                 .tracking(look ? 0.8 : 0)
                 .foregroundStyle(Color.hqLabel2)
-                .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
             Text(value)
                 .font(look ? Font.hqSystem(.title3, design: .monospaced) : Font.hq(.title3, weight: .semibold))
                 .foregroundStyle(tone == .neutral ? Color.hqLabel : tone.color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.82)
+                .fixedSize(horizontal: false, vertical: true)
             if let note, !note.isEmpty {
-                Text(note).font(Font.hq(.caption2)).foregroundStyle(Color.hqLabel2).lineLimit(2)
+                Text(note).font(Font.hq(.caption2)).foregroundStyle(Color.hqLabel2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.horizontal, dp(12))
@@ -785,8 +859,9 @@ struct OCStat: View {
     }
 }
 
-/// Tiles (or small cards) in even columns: as many as fit at `minimum` wide, never fewer than two.
+/// At accessibility sizes a single column gives the numbers and their labels room to wrap.
 struct OCGrid<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     var minimum: CGFloat
     var spacing: CGFloat
     @ViewBuilder var content: Content
@@ -798,7 +873,8 @@ struct OCGrid<Content: View>: View {
     }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: dp(minimum)), spacing: dp(spacing), alignment: .top)],
+        let size: GridItem.Size = typeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: dp(minimum))
+        LazyVGrid(columns: [GridItem(size, spacing: dp(spacing), alignment: .top)],
                   alignment: .leading, spacing: dp(spacing)) { content }
     }
 }
@@ -917,6 +993,8 @@ private struct OCButtonBody<Label: View>: View {
     var pressed: Bool
     @ViewBuilder var label: Label
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let look = OCLook.on
@@ -926,7 +1004,9 @@ private struct OCButtonBody<Label: View>: View {
         let greyed = !enabled && kind == .primary
         label
             .font(Font.hq(.subheadline, weight: .semibold))
-            .lineLimit(1)
+            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(greyed ? Color.hqLabel3 : ink(look))
             .padding(.horizontal, iconOnly ? 0 : dp(13))
             .frame(minWidth: iconOnly ? height : nil, maxWidth: fullWidth ? .infinity : nil, minHeight: height)
@@ -934,6 +1014,8 @@ private struct OCButtonBody<Label: View>: View {
             .overlay { if let edge = edge(look) { shape.stroke(edge, lineWidth: HQShape.hairline) } }
             .contentShape(shape)
             .opacity(enabled ? (pressed ? 0.6 : 1) : (greyed ? 1 : 0.4))
+            .frame(minWidth: dp(DeviceWord.isMac ? 28 : 44))
+            .contentShape(Rectangle())
             .ocTapRoom(drawn: height)
     }
 
@@ -961,7 +1043,7 @@ private struct OCButtonBody<Label: View>: View {
         guard look else { return nil }
         switch kind {
         case .primary, .ghost: return nil
-        case .secondary: return OCColor.strongEdge
+        case .secondary: return contrast == .increased ? Color.hqLabel2 : OCColor.strongEdge
         case .outline: return OCColor.accent
         case .danger: return Color.hqRed.opacity(0.4)
         }
@@ -1007,25 +1089,32 @@ struct OCSearchField: View {
                 .autocorrectionDisabled()
                 .foregroundStyle(Color.hqLabel)
             if !text.isEmpty {
-                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.hqLabel3) }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear search")
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.hqLabel2)
+                        .frame(minWidth: dp(DeviceWord.isMac ? 24 : 44), minHeight: dp(DeviceWord.isMac ? 28 : 44))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
             }
         }
         .font(Font.hq(.subheadline))
-        .padding(.horizontal, dp(12))
-        .frame(minHeight: dp(DeviceWord.isMac ? 28 : 36))
+        .padding(.leading, dp(12))
+        .padding(.trailing, text.isEmpty ? dp(12) : 0)
+        .frame(minHeight: dp(DeviceWord.isMac ? 28 : 44))
         .ocFieldBack()
     }
 }
 
 private struct OCFieldBack: ViewModifier {
+    @Environment(\.colorSchemeContrast) private var contrast
+
     func body(content: Content) -> some View {
         let look = OCLook.on
         let shape = RoundedRectangle(cornerRadius: look ? OCLook.radius(.control) : dp(10), style: .continuous)
         content
             .background(OCColor.field, in: shape)
-            .overlay { if look { shape.strokeBorder(OCColor.strongEdge, lineWidth: HQShape.hairline) } }
+            .overlay { if look { shape.strokeBorder(contrast == .increased ? Color.hqLabel2 : OCColor.strongEdge, lineWidth: HQShape.hairline) } }
     }
 }
 
@@ -1140,13 +1229,20 @@ struct OCNotice<Trailing: View>: View {
         }
     }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         let look = OCLook.on
         let shape = RoundedRectangle(cornerRadius: OCLook.radius(.control), style: .continuous)
-        HStack(alignment: .firstTextBaseline, spacing: dp(8)) {
-            Image(systemName: glyph).foregroundStyle(tone.color).accessibilityHidden(true)
-            Text(text).foregroundStyle(Color.hqLabel).fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: dp(8)))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: dp(8)))
+        layout {
+            HStack(alignment: .firstTextBaseline, spacing: dp(8)) {
+                Image(systemName: glyph).foregroundStyle(tone.color).accessibilityHidden(true)
+                Text(text).foregroundStyle(Color.hqLabel).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             trailing
         }
         .font(Font.hq(.footnote))
@@ -1154,7 +1250,7 @@ struct OCNotice<Trailing: View>: View {
         .padding(.vertical, dp(10))
         .background(tone == .neutral ? OCColor.card : tone.color.opacity(look ? 0.08 : 0.13), in: shape)
         .overlay { if look { shape.strokeBorder(tone == .neutral ? OCColor.edge : tone.color.opacity(0.32), lineWidth: HQShape.hairline) } }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 }
 

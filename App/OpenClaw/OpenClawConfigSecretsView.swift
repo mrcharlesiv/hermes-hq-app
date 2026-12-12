@@ -12,7 +12,7 @@ import UIKit
 enum OpenClawConfigScreen {
     static func make(client: any GatewayClient, account: GatewayAccount) -> UIViewController {
         let model = OpenClawConfigModel(client: client, account: account)
-        let page = MorePageController(title: "Gateway Config", identifier: "openclaw.config.page", OpenClawConfigView(model: model))
+        let page = MorePageController(title: OpenClawPageTitle.config, identifier: "openclaw.config.page", OpenClawConfigView(model: model))
         page.retained = [model]
         page.keyRefresh = { [weak model] in Task { await model?.requestReload() } }
         page.onAppear = { [weak model] in Task { await model?.load() } }
@@ -501,8 +501,7 @@ struct OpenClawConfigView: View {
     private var canSaveRaw: Bool { model.isDirty && model.canWriteRaw }
 
     var body: some View {
-        OCPage(DeviceWord.isMac ? "Gateway Config" : nil,
-               subtitle: wide && !DeviceWord.isMac ? "Browse settings or edit the JSON5 file." : nil) {
+        OCPage(subtitle: wide ? "Browse settings or edit the JSON5 file." : nil) {
             if wide && model.hasSnapshot { headActions }
         } content: {
             if model.hasSnapshot {

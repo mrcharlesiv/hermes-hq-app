@@ -14,7 +14,7 @@ enum OpenClawDreamingScreen {
         initialAgentId: String? = nil
     ) -> UIViewController {
         let model = OpenClawDreamingModel(client: client, account: account, bots: bots, initialAgentId: initialAgentId)
-        let page = MorePageController(title: "Dreaming", identifier: "openclaw.dreaming.page", OpenClawDreamingView(model: model))
+        let page = MorePageController(title: OpenClawPageTitle.dreaming, identifier: "openclaw.dreaming.page", OpenClawDreamingView(model: model))
         model.host = page
         page.retained = [model]
         page.keyRefresh = { [weak model] in Task { await model?.load() } }
@@ -626,7 +626,6 @@ struct OpenClawDreamingView: View {
 
     var body: some View {
         OCPage(
-            wide && DeviceWord.isMac ? "Dreaming" : nil,
             subtitle: wide ? "How the bots tidy their memory overnight." : nil,
             actions: { if wide { headControls } },
             content: { pageContent }

@@ -232,10 +232,8 @@ struct OpenClawJobPage: View {
         if let words = job.ocDescription?.trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty { parts.append(words) }
         parts.append(JobWords.scheduleWords(job, now: now))
         let state = JobWords.jobState(job)
-        if JobActions.isPaused(job) {
-            parts.append("Paused")
-        } else if state != "completed", state != "disabled", let next = job.nextRunAt, !next.isEmpty,
-                  JobWords.nextRunOverdue(job, now: now) == nil {
+        if !JobActions.isPaused(job), state != "completed", state != "disabled",
+           let next = job.nextRunAt, !next.isEmpty, JobWords.nextRunOverdue(job, now: now) == nil {
             parts.append("Next run \(JobWords.relativeDateTime(next, now: now))")
         }
         if let last = job.lastRunAt, !last.isEmpty { parts.append("Last run \(JobWords.relativeDateTime(last, now: now))") }

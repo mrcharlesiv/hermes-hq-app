@@ -12,7 +12,7 @@ import UIKit
 enum OpenClawChannelsScreen {
     static func make(client: any GatewayClient, account: GatewayAccount) -> UIViewController {
         let model = OpenClawChannelsModel(client: client, account: account)
-        let page = MorePageController(title: "Channels", identifier: "openclaw.channels.page", OpenClawChannelsView(model: model))
+        let page = MorePageController(title: OpenClawPageTitle.channels, identifier: "openclaw.channels.page", OpenClawChannelsView(model: model))
         page.retained = [model]
         page.keyRefresh = { [weak model] in Task { await model?.load(probe: true) } }
         // Fast initial load (`probe: false`); explicit Probe button runs full 30s probe.
@@ -1015,30 +1015,9 @@ struct OpenClawChannelsView: View {
 
     // MARK: Head and notices
 
-    private var headLine: AttributedString {
-        var line = AttributedString("Connect services and manage direct message access. ")
-        var more = AttributedString("Learn more")
-        more.link = URL(string: "https://docs.openclaw.ai/channels")
-        line.append(more)
-        return line
-    }
-
     private var head: some View {
-        HStack(alignment: .top, spacing: dp(12)) {
-            VStack(alignment: .leading, spacing: dp(4)) {
-                if DeviceWord.isMac {
-                    Text("Channels")
-                        .font(Font.hq(.title3, weight: .semibold))
-                        .foregroundStyle(Color.hqLabel)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                Text(headLine)
-                    .font(Font.hq(.footnote))
-                    .foregroundStyle(Color.hqLabel2)
-                    .tint(OCColor.accentText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
+        OCPageHead(subtitle: "Connect services and manage direct message access.",
+                   learnMore: URL(string: "https://docs.openclaw.ai/channels")) {
             if wide {
                 Button {
                     Task { await model.load(probe: false) }

@@ -12,9 +12,8 @@ struct OCPortalsPage: View {
     var body: some View {
         let wide = sizeClass == .regular
         OCPage(maxWidth: wide ? .infinity : 980) {
-            OCSystemsPageLead(title: "Portals", subtitle: "Live previews from agent-run applications.",
-                              titled: !model.standalone)
             OCSystemsFamilyHeader(model: model)
+            OCPageHead(subtitle: "Live previews from agent-run applications.") { EmptyView() }
             if model.firstLoad {
                 EmptyView()
             } else if model.portalsUnsupported {

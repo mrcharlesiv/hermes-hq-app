@@ -384,7 +384,10 @@ struct TabOrderPage: View {
 
     private func name(_ tab: TabChoice, pages: [PageChoice]) -> String {
         if isOpenClaw, tab == .main(.sessions) { return "Chats" }
-        if case .page(let id) = tab, let page = pages.first(where: { $0.id == id }) { return page.title }
+        if case .page(let id) = tab {
+            if let page = pages.first(where: { $0.id == id }) { return page.title }
+            if isOpenClaw, let title = MorePages.openClawTitle(for: id) { return title }
+        }
         return Self.title(tab)
     }
 
@@ -563,30 +566,30 @@ struct TabOrderPage: View {
                                                   "shopping": ("Shopping & Payments", "bag"),
                                                   ComposioRow.id: (ComposioRow.title, ComposioRow.outline),
                                                   QuickTileStore.rowID: (IntentsText.quickActions, "star.circle"),
-                                                  "openclaw-workboard": ("Workboard", "rectangle.split.3x1"),
-                                                  "openclaw-dashboards": ("Dashboards", "rectangle.3.group"),
-                                                  "openclaw-live": ("Terminal, Browser & Desktop", "apple.terminal"),
-                                                  "openclaw-systems": ("Systems & Worktrees", "server.rack"),
-                                                  "openclaw-custodian": ("Ask OpenClaw", "wand.and.stars"),
-                                                  "openclaw-dreaming": ("Dreaming", "moon.stars"),
-                                                  "openclaw-activity": ("Activity", "waveform.path.ecg"),
-                                                  "openclaw-memory": ("Memory & Wiki", "brain.head.profile"),
-                                                  "openclaw-memory-import": ("Memory Import", "square.and.arrow.down"),
-                                                  "openclaw-meetings": ("Meetings & Logbook", "text.bubble"),
-                                                  "openclaw-skills": ("Skills & Tools", "sparkles"),
-                                                  "openclaw-skill-workshop": ("Skill Workshop", "hammer"),
-                                                  "openclaw-plugins": ("Plugins", "puzzlepiece.extension"),
-                                                  "openclaw-mcp": ("MCP Servers", "powerplug"),
-                                                  "openclaw-models": ("Model Providers", "cpu"),
-                                                  "openclaw-search": ("Web Search", "globe"),
-                                                  "openclaw-config": ("Gateway Config", "slider.horizontal.3"),
-                                                  "openclaw-secrets": ("Secrets & Env", "key"),
-                                                  "openclaw-approvals": ("Exec Approvals", "checkmark.shield"),
-                                                  "openclaw-questions": ("Questions", "questionmark.bubble"),
-                                                  "openclaw-voice": ("Voice & Speech", "waveform"),
-                                                  "openclaw-labs": ("Labs", "flask"),
-                                                  "openclaw-profile": ("Profile & Artifacts", "person.crop.square"),
-                                                  "openclaw-debug": ("Debug & Diagnostics", "ant")]   // [quick-actions]
+                                                  "openclaw-workboard": (OpenClawPageTitle.workboard, "rectangle.split.3x1"),
+                                                  "openclaw-dashboards": (OpenClawPageTitle.dashboards, "rectangle.3.group"),
+                                                  "openclaw-live": (OpenClawPageTitle.live, "apple.terminal"),
+                                                  "openclaw-systems": (OpenClawPageTitle.systems, "server.rack"),
+                                                  "openclaw-custodian": (OpenClawPageTitle.custodian, "wand.and.stars"),
+                                                  "openclaw-dreaming": (OpenClawPageTitle.dreaming, "moon.stars"),
+                                                  "openclaw-activity": (OpenClawPageTitle.activity, "waveform.path.ecg"),
+                                                  "openclaw-memory": (OpenClawPageTitle.memory, "brain.head.profile"),
+                                                  "openclaw-memory-import": (OpenClawPageTitle.memoryImport, "square.and.arrow.down"),
+                                                  "openclaw-meetings": (OpenClawPageTitle.meetings, "text.bubble"),
+                                                  "openclaw-skills": (OpenClawPageTitle.skills, "sparkles"),
+                                                  "openclaw-skill-workshop": (OpenClawPageTitle.skillWorkshop, "hammer"),
+                                                  "openclaw-plugins": (OpenClawPageTitle.plugins, "puzzlepiece.extension"),
+                                                  "openclaw-mcp": (OpenClawPageTitle.mcp, "powerplug"),
+                                                  "openclaw-models": (OpenClawPageTitle.models, "cpu"),
+                                                  "openclaw-search": (OpenClawPageTitle.search, "globe"),
+                                                  "openclaw-config": (OpenClawPageTitle.config, "slider.horizontal.3"),
+                                                  "openclaw-secrets": (OpenClawPageTitle.secrets, "key"),
+                                                  "openclaw-approvals": (OpenClawPageTitle.approvals, "checkmark.shield"),
+                                                  "openclaw-questions": (OpenClawPageTitle.questions, "questionmark.bubble"),
+                                                  "openclaw-voice": (OpenClawPageTitle.voice, "waveform"),
+                                                  "openclaw-labs": (OpenClawPageTitle.labs, "flask"),
+                                                  "openclaw-profile": (OpenClawPageTitle.profile, "person.crop.square"),
+                                                  "openclaw-debug": (OpenClawPageTitle.debug, "ant")]   // [quick-actions]
         let (title, symbol) = known[id] ?? (id.capitalized, "square.dashed")
         return PageChoice(id: id, title: title, symbol: symbol)
     }

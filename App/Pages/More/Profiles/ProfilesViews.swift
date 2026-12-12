@@ -233,8 +233,8 @@ struct ProfileDetailView: View {
             Section {
                 link("Instructions", id: "profiles.detail.soul") { model.openSoul(row, from: state.host) }
                 if model.isOpenClaw {
-                    link("Agent Files & Workspace", id: "profiles.detail.openclaw-files") { model.openOpenClawAgentFiles(row, from: state.host) }
-                    link("Skills & Tools", id: "profiles.detail.openclaw-skills") { model.openOpenClawSkills(row, from: state.host) }
+                    link(OpenClawPageTitle.files, id: "profiles.detail.openclaw-files") { model.openOpenClawAgentFiles(row, from: state.host) }
+                    link(OpenClawPageTitle.skills, id: "profiles.detail.openclaw-skills") { model.openOpenClawSkills(row, from: state.host) }
                     link("Dreaming", id: "profiles.detail.openclaw-dreaming") { model.openOpenClawDreaming(row, from: state.host) }
                     link("Memory & Wiki", id: "profiles.detail.openclaw-memory") { model.openOpenClawMemory(row, from: state.host) }
                     link("Memory Import", id: "profiles.detail.openclaw-memory-import") { model.openOpenClawMemoryImport(row, from: state.host) }

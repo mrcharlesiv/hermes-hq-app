@@ -12,7 +12,7 @@ import UIKit
 enum OpenClawModelsScreen {
     static func make(client: any GatewayClient, account: GatewayAccount) -> UIViewController {
         let model = OpenClawModelsModel(client: client, account: account)
-        let page = MorePageController(title: "Models", identifier: "openclaw.models.page", OpenClawModelsView(model: model))
+        let page = MorePageController(title: OpenClawPageTitle.models, identifier: "openclaw.models.page", OpenClawModelsView(model: model))
         page.retained = [model]
         page.keyRefresh = { [weak model] in Task { await model?.load(refresh: true) } }
         page.onAppear = { [weak model] in Task { await model?.load(refresh: false) } }
@@ -843,56 +843,6 @@ private struct OpenClawProviderTile: View {
     }
 }
 
-/// The same help line can sit under a navigation title or an in-page heading.
-private struct OpenClawLinkedHelp: View {
-    var subtitle: String
-    var link: URL?
-    var identifier: String
-
-    private var line: AttributedString {
-        var line = AttributedString(subtitle)
-        guard let link else { return line }
-        var more = AttributedString("Learn more")
-        more.link = link
-        line.append(AttributedString(" "))
-        line.append(more)
-        return line
-    }
-
-    var body: some View {
-        Text(line)
-            .font(OCLook.rowNote)
-            .foregroundStyle(Color.hqLabel2)
-            .tint(OCColor.accentText)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityIdentifier(identifier)
-    }
-}
-
-struct OpenClawLinkedPageHead<Actions: View>: View {
-    var title: String
-    var subtitle: String
-    var link: URL?
-    var identifier: String
-    @ViewBuilder var actions: Actions
-
-    var body: some View {
-        HStack(alignment: .top, spacing: dp(12)) {
-            VStack(alignment: .leading, spacing: dp(4)) {
-                if DeviceWord.isMac {
-                    Text(title)
-                        .font(Font.hq(.title3, weight: .semibold))
-                        .foregroundStyle(Color.hqLabel)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                OpenClawLinkedHelp(subtitle: subtitle, link: link, identifier: identifier)
-            }
-            Spacer(minLength: 0)
-            HStack(spacing: dp(8)) { actions }
-        }
-    }
-}
-
 /// A pull-down's label as a field across the whole row (a phone's stacked setting): the pick at the left, the mark at
 /// the right edge.
 private struct OpenClawWideMenuLabel: View {
@@ -975,12 +925,11 @@ struct OpenClawModelsView: View {
     var body: some View {
         OCPage {
             // MorePageController owns the title, refresh and provider commands at every width.
-            OpenClawLinkedHelp(
-                subtitle: "An agent’s own settings take priority. View them in Agents → Overview.",
-                link: URL(string: "https://docs.openclaw.ai/concepts/model-providers"),
-                identifier: "openclaw.models.learnmore"
-            )
-            .frame(maxWidth: .infinity, alignment: .leading)
+            OCPageHead(
+                subtitle: "An agent’s own settings take priority. View them in \(OpenClawPageTitle.files) → Overview.",
+                learnMore: URL(string: "https://docs.openclaw.ai/concepts/model-providers"),
+                helpIdentifier: "openclaw.models.learnmore"
+            ) { EmptyView() }
             strip
             if let probe = model.setupProbe {
                 setupCard
@@ -2278,7 +2227,7 @@ private struct OpenClawModelsConnectSheet: View {
 enum OpenClawWebSearchScreen {
     static func make(client: any GatewayClient, account: GatewayAccount) -> UIViewController {
         let model = OpenClawWebSearchModel(client: client, account: account)
-        let page = MorePageController(title: "Web Search", identifier: "openclaw.websearch.page", OpenClawWebSearchView(model: model))
+        let page = MorePageController(title: OpenClawPageTitle.search, identifier: "openclaw.websearch.page", OpenClawWebSearchView(model: model))
         page.retained = [model]
         page.keyRefresh = { [weak model] in Task { await model?.load() } }
         page.onAppear = { [weak model] in Task { await model?.load() } }
@@ -2750,7 +2699,7 @@ struct OpenClawWebSearchView: View {
     private var wide: Bool { sizeClass == .regular }
 
     var body: some View {
-        OCPage(DeviceWord.isMac ? "Search" : nil, subtitle: "Search settings apply to all agents. Choose an agent and model to see which provider they use.", actions: {
+        OCPage(subtitle: "Search settings apply to all agents. Choose an agent and model to see which provider they use.", actions: {
             if DeviceWord.isMac {
                 Button {
                     Task { await model.load() }

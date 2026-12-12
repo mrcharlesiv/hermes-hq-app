@@ -128,6 +128,16 @@ enum MorePages {
         "files", "messaging", "usage", "profiles", "command-center", "import-sessions",
     ]
 
+    /// Shared route IDs can point to a different page on an OpenClaw gateway.
+    static func openClawTitle(for id: String) -> String? {
+        switch id {
+        case "messaging": OpenClawPageTitle.channels
+        case "files": OpenClawPageTitle.files
+        case "command-center": OpenClawPageTitle.status
+        default: nil
+        }
+    }
+
     /// The row for `page`, nil while it has no factory, no gateway, or its route is missing on this gateway.
     /// [mac-audit] Owner 2026-11-02 (#21): on the Mac a missing page's row stays, dimmed, with "Update Hermes" at its
     /// end, so a Mac's source list doesn't change shape between gateways and says why the page isn't there. It still
@@ -136,7 +146,7 @@ enum MorePages {
         guard let context else { return nil }
         if context.account.isOpenClaw {
             guard openClawPageIDs.contains(page.id) else { return nil }
-            let title = page.id == "messaging" ? "Channels" : page.title
+            let title = openClawTitle(for: page.id) ?? page.title
             return MoreRow(id: page.id, title: title, symbol: page.symbol, image: nil, tile: color(page.tile)) {
                 guard let ctx = MorePages.context else { return nil }
                 let controller: UIViewController?

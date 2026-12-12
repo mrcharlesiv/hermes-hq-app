@@ -11,7 +11,7 @@ import UIKit
 enum OpenClawCustodianScreen {
     static func make(client: any GatewayClient, account: GatewayAccount) -> UIViewController {
         let model = OpenClawCustodianModel(client: client, account: account)
-        let page = MorePageController(title: "Ask OpenClaw", identifier: "openclaw.custodian.page", OpenClawCustodianView(model: model))
+        let page = MorePageController(title: OpenClawPageTitle.custodian, identifier: "openclaw.custodian.page", OpenClawCustodianView(model: model))
         page.retained = [model]
         page.keyRefresh = { [weak model] in Task { await model?.refreshAll() } }
         page.onAppear = { [weak model] in Task { await model?.appear() } }
@@ -481,7 +481,7 @@ final class OpenClawCustodianModel {
         }
         if let handoffKind = RosterText.trimmed(res["handoff"]?["kind"]) {
             handoffBanner = handoffKind == "model-accounts"
-                ? "OpenClaw recommends completing model provider setup in System → Model Providers."
+                ? "Finish model provider setup in Settings → \(OpenClawPageTitle.models)."
                 : "Handoff requested: \(handoffKind)"
         } else {
             handoffBanner = nil
@@ -1339,10 +1339,8 @@ private struct CustodianChangeBlock: View {
 enum OpenClawMeetingsLogbookScreen {
     static func make(client: any GatewayClient, account: GatewayAccount) -> UIViewController {
         let model = OpenClawMeetingsLogbookModel(client: client, account: account)
-        // The bar names the tab in view ("Meetings", "Logbook"): the long joint name pushed the title off centre.
-        let page = MorePageController(title: model.tab.rawValue, identifier: "openclaw.meetings.page", OpenClawMeetingsLogbookView(model: model))
+        let page = MorePageController(title: OpenClawPageTitle.meetings, identifier: "openclaw.meetings.page", OpenClawMeetingsLogbookView(model: model))
         page.retained = [model]
-        model.onTabChange = { [weak page] tab in page?.title = tab.rawValue }
         page.keyRefresh = { [weak model] in Task { await model?.load() } }
         page.onAppear = { [weak model] in Task { await model?.load() } }
         // Meeting capture has no page of its own in HQ yet: it opens the OpenClaw Config page.
@@ -1419,11 +1417,7 @@ final class OpenClawMeetingsLogbookModel {
     /// Opens the page that holds meeting capture's settings (set by the screen, which owns the navigation).
     @ObservationIgnored var openMeetingCapture: (() -> Void)?
 
-    var tab: Tab = .meetings {
-        didSet { if tab != oldValue { onTabChange?(tab) } }
-    }
-    /// The page's bar title follows the tab.
-    @ObservationIgnored var onTabChange: ((Tab) -> Void)?
+    var tab: Tab = .meetings
 
     // Meetings (`transcripts.*`)
     var transcriptProviders: [ProviderStatus] = []
@@ -1974,7 +1968,7 @@ struct OpenClawMeetingsLogbookView: View {
     }
 
     var body: some View {
-        OCPage(wide && DeviceWord.isMac ? model.tab.rawValue : nil, subtitle: wide ? subtitle : nil, maxWidth: wide ? .infinity : 980,
+        OCPage(subtitle: wide ? subtitle : nil, maxWidth: wide ? .infinity : 980,
                actions: { headActions }, content: { pageContent })
             .refreshable { await model.load() }
             .onChange(of: model.selectedDay) { old, _ in

@@ -15,7 +15,7 @@ enum OpenClawQuestionsScreen {
     static func make(client: any GatewayClient, account: GatewayAccount) -> UIViewController {
         let model = OpenClawQuestionsModel(client: client, account: account)
         let page = MorePageController(
-            title: "Questions",
+            title: OpenClawPageTitle.questions,
             identifier: "openclaw-questions.page",
             OpenClawQuestionsView(model: model)
         )
@@ -512,8 +512,7 @@ struct OpenClawQuestionsView: View {
     private var usable: Bool { !model.methodUnsupported && !model.scopeBlocked }
 
     var body: some View {
-        OCPage(DeviceWord.isMac ? "Questions" : nil,
-               subtitle: "Answer your agents’ questions and secret requests here or in chat.",
+        OCPage(subtitle: "Answer your agents’ questions and secret requests here or in chat.",
                actions: {
                    if wide && usable {
                        QuestionsLiveChip()

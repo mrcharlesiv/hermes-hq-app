@@ -20,7 +20,7 @@ import UniformTypeIdentifiers
 enum OpenClawDebugScreen {
     static func make(client: any GatewayClient, account: GatewayAccount) -> UIViewController {
         let model = OpenClawDebugModel(client: client, account: account)
-        let page = MorePageController(title: "Debug & Logs", identifier: "openclaw.debug.page", OpenClawDebugView(model: model))
+        let page = MorePageController(title: OpenClawPageTitle.debug, identifier: "openclaw.debug.page", OpenClawDebugView(model: model))
         page.retained = [model]
         page.keyRefresh = { [weak model] in Task { await model?.refresh() } }
         // The round refresh button and the "sections" jump menu sit in the bar on iPhone and iPad; the Mac has the
@@ -511,8 +511,11 @@ struct OpenClawDebugView: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            OCPage(DeviceWord.isMac ? model.tab.rawValue : nil, maxWidth: 1280, actions: { headActions }) {
-                OCTabs(OpenClawDebugModel.Tab.allCases, selection: $model.tab, identifier: "openclaw.debug.tabs") { $0.rawValue }
+            OCPage(maxWidth: 1280) {
+                HStack(spacing: dp(12)) {
+                    OCTabs(OpenClawDebugModel.Tab.allCases, selection: $model.tab, identifier: "openclaw.debug.tabs") { $0.rawValue }
+                    headActions
+                }
                 switch model.tab {
                 case .debug:
                     notices
@@ -1427,7 +1430,7 @@ struct OpenClawLogStreamView: View {
 enum OpenClawLiveWorkspaceScreen {
     static func make(client: any GatewayClient, account: GatewayAccount) -> UIViewController {
         let model = OpenClawLiveWorkspaceModel(client: client, account: account)
-        let page = MorePageController(title: "Live Workspace", identifier: "openclaw.live-workspace.page", OpenClawLiveWorkspaceView(model: model))
+        let page = MorePageController(title: OpenClawPageTitle.live, identifier: "openclaw.live-workspace.page", OpenClawLiveWorkspaceView(model: model))
         page.retained = [model]
         page.keyRefresh = { [weak model] in Task { await model?.loadAll() } }
         page.onAppear = { [weak model] in
@@ -1903,8 +1906,7 @@ struct OpenClawLiveWorkspaceView: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: dp(12)) {
                 if wide {
-                    OCPageHead(title: DeviceWord.isMac ? "Live Workspace" : nil,
-                               subtitle: "A terminal, browser and desktop on the gateway that you and your agents share.") { EmptyView() }
+                    OCPageHead(subtitle: "A terminal, browser and desktop on the gateway that you and your agents share.") { EmptyView() }
                 }
                 OCTabs(OpenClawLiveWorkspaceModel.Tab.allCases, selection: $model.tab, identifier: "openclaw.live.tabs") { $0.rawValue }
                 if let notice = model.noticeMessage {

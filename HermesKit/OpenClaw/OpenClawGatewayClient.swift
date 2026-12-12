@@ -585,12 +585,9 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
 
         // Cron Jobs CRUD + runs + delivery targets + blueprints
         if verb == "GET", path == "/api/cron/jobs" {
-            let cron = try await connection.request("cron.list", params: .object([
-                "includeDisabled": .bool(true),
-                "limit": .number(200),
-            ]), timeout: dur)
+            let jobs = try await openClawCronJobs(timeout: dur)
             let filter = query.first(where: { $0.name == "profile" })?.value
-            return try OpenClawTranslation.cronJobsPayload(from: cron, profileFilter: filter, defaultAgentId: defaultAgent()).encoded()
+            return try OpenClawTranslation.cronJobsPayload(from: .array(jobs), profileFilter: filter, defaultAgentId: defaultAgent()).encoded()
         }
 
         if verb == "POST", path == "/api/cron/jobs" {
@@ -630,11 +627,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
                             return try mapped.encoded()
                         }
                     } catch let err where OpenClawErrors.isUnknownMethod(err) {
-                        let cron = try await connection.request("cron.list", params: .object([
-                            "includeDisabled": .bool(true),
-                            "limit": .number(200),
-                        ]), timeout: dur)
-                        let jobs = cron["jobs"]?.array ?? cron.array ?? []
+                        let jobs = try await openClawCronJobs(timeout: dur, through: jobId)
                         if let match = jobs.first(where: { ($0["id"]?.string ?? $0["jobId"]?.string) == jobId }),
                            let mapped = OpenClawTranslation.cronJobObject(from: match, defaultAgentId: defaultAgent()) {
                             return try mapped.encoded()

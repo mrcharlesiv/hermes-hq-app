@@ -108,8 +108,35 @@ enum OCTone: Equatable {
 
 // MARK: - Page
 
-/// A page: the title and its one line (actions beside them), then the page's pieces down a scrolling column.
-/// The navigation bar keeps the title too; pull to refresh goes on with `.refreshable`.
+extension EnvironmentValues {
+    @Entry var ocFitsInspector = false
+}
+
+/// An iPad detail pane can inherit the whole window's regular size class even beside a wide sidebar.
+/// Pass the available room down to the page without changing the navigation stack or sheet presentation.
+struct OCPaneLayout: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    static func columns(width: CGFloat, regular: Bool, accessibility: Bool) -> Int {
+        guard regular, !accessibility, width >= dp(680) else { return 1 }
+        // Systems has a 244 pt machine list, a 270 pt inspector and two 20 pt gutters.
+        return width >= dp(1000) ? 3 : 2
+    }
+
+    func body(content: Content) -> some View {
+        GeometryReader { pane in
+            let columns = Self.columns(width: pane.size.width, regular: sizeClass == .regular,
+                                       accessibility: typeSize.isAccessibilitySize)
+            content
+                .environment(\.horizontalSizeClass, columns == 1 ? .compact : .regular)
+                .environment(\.ocFitsInspector, columns == 3)
+        }
+    }
+}
+
+/// The bar names the page on every platform. A heading inside the scroll view names a distinct
+/// subject, such as the session in a usage report. Help and actions can stand on their own.
 struct OCPage<Actions: View, Content: View>: View {
     var title: String?
     var subtitle: String?
@@ -157,10 +184,13 @@ extension OCPage where Actions == EmptyView {
     }
 }
 
-/// The head of a page or of a sheet's column: title, one grey line, actions at the right.
+/// Shared introduction for both plain and linked help. Only a detail or a sheet needs a title here.
 struct OCPageHead<Actions: View>: View {
-    var title: String?
+    var title: String? = nil
     var subtitle: String?
+    var learnMore: URL? = nil
+    var helpIdentifier: String? = nil
+    var openHelp: (() -> Void)? = nil
     @ViewBuilder var actions: Actions
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -178,16 +208,42 @@ struct OCPageHead<Actions: View>: View {
                         .accessibilityAddTraits(.isHeader)
                 }
                 if let subtitle {
-                    Text(subtitle)
-                        .font(Font.hq(.footnote))
-                        .foregroundStyle(Color.hqLabel2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    help(subtitle)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if Actions.self != EmptyView.self {
                 HStack(spacing: dp(8)) { actions }
             }
+        }
+    }
+
+    private func line(_ subtitle: String) -> AttributedString {
+        var text = AttributedString(subtitle)
+        if let learnMore {
+            var link = AttributedString("Learn more")
+            link.link = learnMore
+            text.append(AttributedString(" "))
+            text.append(link)
+        }
+        return text
+    }
+
+    @ViewBuilder private func help(_ subtitle: String) -> some View {
+        let label = Text(line(subtitle))
+            .font(OCLook.rowNote)
+            .foregroundStyle(Color.hqLabel2)
+            .tint(OCColor.accentText)
+            .fixedSize(horizontal: false, vertical: true)
+        if let openHelp {
+            label
+                .environment(\.openURL, OpenURLAction { _ in openHelp(); return .handled })
+                .accessibilityAction(named: "Learn more", openHelp)
+                .accessibilityIdentifier("openclaw.hub.learn-more")
+        } else if let helpIdentifier {
+            label.accessibilityIdentifier(helpIdentifier)
+        } else {
+            label
         }
     }
 }

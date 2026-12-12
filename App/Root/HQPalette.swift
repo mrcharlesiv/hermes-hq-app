@@ -285,6 +285,7 @@ nonisolated enum HQPalette {
 nonisolated(unsafe) private var lookTitleKey: UInt8 = 0
 nonisolated(unsafe) private var groupedBarKey: UInt8 = 0
 nonisolated(unsafe) private var softBarKey: UInt8 = 0
+nonisolated(unsafe) private var stillBarKey: UInt8 = 0
 nonisolated(unsafe) private var pictureBandKey: UInt8 = 0
 
 enum ListBarAppearance {
@@ -491,7 +492,9 @@ enum ListBarAppearance {
         still.isUserInteractionEnabled = false
         still.scrollsToTop = false
         still.isHidden = true
-        controller.view.addSubview(still)
+        // A pinned SwiftUI page owns its view hierarchy. Keep the stationary scroll reference
+        // on the controller so the bar can track it without inserting a view into SwiftUI.
+        objc_setAssociatedObject(controller, &stillBarKey, still, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         controller.setContentScrollView(still, for: .top)
     }
 }

@@ -1075,13 +1075,15 @@ nonisolated enum OpenClawTranslation {
             ])
         }
 
-        let aid = RosterText.trimmed(j["effectiveAgentId"])
-            ?? RosterText.trimmed(j["agentId"])
-            ?? RosterText.trimmed(j["owner"]?["agentId"])
-            ?? defaultAgentId
+        let aid = cronAgentID(for: j, defaultAgentId: defaultAgentId)
         out["profile"] = .string(aid)
         out["profile_name"] = .string(aid)
         return .object(out)
+    }
+
+    static func cronAgentID(for job: JSONValue, defaultAgentId: String) -> String {
+        RosterText.trimmed(job["effectiveAgentId"]) ?? RosterText.trimmed(job["agentId"])
+            ?? RosterText.trimmed(job["owner"]?["agentId"]) ?? defaultAgentId
     }
 
     static func cronJobsPayload(from cronPayload: JSONValue, profileFilter: String? = nil,

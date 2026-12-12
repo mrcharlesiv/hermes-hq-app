@@ -15,7 +15,7 @@ import UIKit
 enum OpenClawVoiceSettingsScreen {
     static func make(client: any GatewayClient, account: GatewayAccount) -> UIViewController {
         let model = OpenClawVoiceModel(client: client, account: account)
-        let page = MorePageController(title: "Voice", identifier: "openclaw.voice.page", OpenClawVoiceSettingsView(model: model))
+        let page = MorePageController(title: OpenClawPageTitle.voice, identifier: "openclaw.voice.page", OpenClawVoiceSettingsView(model: model))
         page.retained = [model]
         model.host = page
         page.keyRefresh = { [weak model] in Task { await model?.load() } }
@@ -664,11 +664,10 @@ struct OpenClawVoiceSettingsView: View {
 
     var body: some View {
         OCPage {
-            OpenClawLinkedPageHead(
-                title: "Talk",
+            OCPageHead(
                 subtitle: "Configure realtime voice providers, models, and speaker voices.",
-                link: URL(string: "https://docs.openclaw.ai/nodes/talk"),
-                identifier: "openclaw.voice.learnmore"
+                learnMore: URL(string: "https://docs.openclaw.ai/nodes/talk"),
+                helpIdentifier: "openclaw.voice.learnmore"
             ) {
                 if DeviceWord.isMac {
                     Button { Task { await model.load() } } label: { Image(systemName: "arrow.clockwise") }
@@ -1119,7 +1118,7 @@ private struct VoiceTalkGroupPage: View {
     var group: VoiceTalkGroup
 
     var body: some View {
-        OCPage(DeviceWord.isMac ? group.title : nil, subtitle: group.wideNote) {
+        OCPage(subtitle: group.wideNote) {
             VoiceSaveMark(state: model.talkFormSave)
         } content: {
             OCRows {

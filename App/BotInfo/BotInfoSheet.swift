@@ -1140,7 +1140,7 @@ struct BotInfoModelSection: View {
         // [page-tabs] On its own tab, titled Brain: no "Brain" header over it (UX #118's rule, as Theme's grid), and the
         // models apart from what it knows and is told.
         Section {
-            link(model.isOpenClaw ? "Skills & Tools" : "Skills", id: "bot-info.skills") { model.openSkills() }
+            link("Skills", id: "bot-info.skills") { model.openSkills() }
             // UX study #190: the instructions editor, also here and not only under More › Bot Profiles.
             if model.soulAvailable { link("Instructions", id: "bot-info.soul") { model.openSoul() } }
             if model.isOpenClaw {

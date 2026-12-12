@@ -629,14 +629,6 @@ struct WorkboardSessionsBoard: View {
     var wide: Bool
     var boardWidth: CGFloat
 
-    private func shown(_ column: OpenClawWorkboardModel.SessionsColumn) -> [OpenClawWorkboardModel.SessionTile] {
-        let query = model.searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !query.isEmpty else { return column.sessions }
-        return column.sessions.filter {
-            "\($0.title) \($0.agentId) \($0.headline ?? "")".lowercased().contains(query)
-        }
-    }
-
     var body: some View {
         if let warning = model.sessionsWarning {
             OCNotice(warning, tone: .warn)
@@ -660,7 +652,7 @@ struct WorkboardSessionsBoard: View {
                     Button("Edit columns") { model.showSessionsColumnsSheet = true }.ocButton()
                 }
             }
-        } else if !model.activeFilters.isEmpty && model.sessionsColumns.allSatisfy({ shown($0).isEmpty }) {
+        } else if !model.activeFilters.isEmpty && model.sessionsColumns.allSatisfy({ model.visibleSessions(in: $0).isEmpty }) {
             OCEmpty("No matching sessions", systemImage: "magnifyingglass") {
                 Button("Clear filters") { model.clearFilters() }.ocButton()
             }
@@ -678,8 +670,8 @@ struct WorkboardSessionsBoard: View {
     }
 
     private var columns: some View {
-        let all = model.sessionsColumns.filter { model.emptyColumns != .hide || !shown($0).isEmpty }
-        let folded = model.emptyColumns == .collapse ? Set(all.filter { shown($0).isEmpty }.map(\.id)) : []
+        let all = model.sessionsColumns.filter { model.emptyColumns != .hide || !model.visibleSessions(in: $0).isEmpty }
+        let folded = model.emptyColumns == .collapse ? Set(all.filter { model.visibleSessions(in: $0).isEmpty }.map(\.id)) : []
         let width = workboardColumnWidth(pane: boardWidth, open: all.count - folded.count, folded: folded.count)
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: dp(8)) {
@@ -687,7 +679,7 @@ struct WorkboardSessionsBoard: View {
                     if folded.contains(column.id) {
                         WorkboardCollapsedColumn(title: column.label, count: 0) { model.handleDrop($0, onColumn: column.id) }
                     } else {
-                        let tiles = shown(column)
+                        let tiles = model.visibleSessions(in: column)
                         WorkboardColumn(title: column.label, count: tiles.count,
                                         emptyText: column.description.isEmpty ? "Drop work here" : column.description,
                                         onAdd: nil, onDrop: { model.handleDrop($0, onColumn: column.id) }) {
@@ -706,7 +698,7 @@ struct WorkboardSessionsBoard: View {
     private var groups: some View {
         LazyVStack(alignment: .leading, spacing: dp(8)) {
             ForEach(model.sessionsColumns) { column in
-                let tiles = shown(column)
+                let tiles = model.visibleSessions(in: column)
                 WorkboardGroupHead(title: column.label, count: tiles.count)
                 if tiles.isEmpty {
                     OCHint(column.description.isEmpty ? "No sessions in this column" : column.description)

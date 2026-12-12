@@ -6,6 +6,88 @@ import UIKit
 
 @MainActor @Suite("OpenClaw layouts and usage reports")
 struct OpenClawLookTests {
+    @Test("A split pane reserves space for titles before adding another column")
+    func paneColumns() {
+        #expect(OCPaneLayout.columns(width: dp(440), regular: true, accessibility: false) == 1)
+        #expect(OCPaneLayout.columns(width: dp(800), regular: true, accessibility: false) == 2)
+        #expect(OCPaneLayout.columns(width: dp(1100), regular: true, accessibility: false) == 3)
+        #expect(OCPaneLayout.columns(width: dp(1100), regular: true, accessibility: true) == 1)
+        #expect(OCPaneLayout.columns(width: dp(800), regular: false, accessibility: false) == 1)
+    }
+
+    @Test("A pinned OpenClaw page uses one tab header and keeps its original route")
+    func pinnedPageBar() throws {
+        let row = MoreRow(id: "openclaw-dashboards", title: "Dashboards", symbol: nil, image: nil, tile: .clear) {
+            MorePageController(title: "Dashboards", identifier: "openclaw.dashboards.page", EmptyView())
+        }
+        let nav = try #require(PagesTabs.pageTab(row, openClaw: true))
+        let root = try #require(nav.viewControllers.first)
+        let item = root.navigationItem
+        #expect(nav.tabBarItem.tag == TabChoice.page(row.id).tag)
+        #expect(nav.tabBarItem.accessibilityIdentifier == "tab-page-openclaw-dashboards")
+        #expect(root.title == row.title)
+        #if targetEnvironment(macCatalyst)
+        #expect(!OCLookBar.isTab(item))
+        #expect(item.largeTitleDisplayMode == .never)
+        #else
+        // Simulate both a SwiftUI page joining its stack and its owner marking the bar again.
+        OCLookBar.markOwner(of: root.view)
+        OCLookBar.mark(item)
+        #expect(OCLookBar.isTab(item))
+        #expect(!OCLookBar.isMarked(item))
+        #expect(!OCLookBar.isRound(item))
+        #expect(item.largeTitleDisplayMode == .inline)
+        #expect(ListBarAppearance.owns(item))
+        let reference = try #require(root.contentScrollView(for: .top))
+        #expect(!reference.isScrollEnabled)
+        #expect(reference.superview == nil)
+        #expect(item.scrollEdgeAppearance?.backgroundColor != nil)
+        OCLookBar.applyTabBar(to: item)
+        #expect(item.standardAppearance?.backgroundColor == HQPalette.page)
+        #endif
+        let pushed = try #require(row.make())
+        #expect(!OCLookBar.isTab(pushed.navigationItem))
+        #expect(OCLookBar.isMarked(pushed.navigationItem))
+        #expect(pushed.navigationItem.largeTitleDisplayMode == .never)
+    }
+
+    @Test("Switching extension pages cannot replace a pinned Skills tab")
+    func skillsHubTabHistory() throws {
+        let fake = FakeOpenClawNativeClient()
+        let row = MoreRow(id: "openclaw-skills", title: "Skills", symbol: nil, image: nil, tile: .clear) {
+            OpenClawSkillsScreen.make(client: fake, account: fake.account)
+        }
+        let nav = try #require(PagesTabs.pageTab(row, openClaw: true))
+        let original = try #require(nav.topViewController)
+        for choice in [OCSkillsHubTab.plugins, .workshop, .skills] {
+            OCSkillsHub.open(choice, from: nav.topViewController, client: fake, account: fake.account)
+            #expect(nav.viewControllers.first === original)
+            #expect(nav.topViewController?.title == choice.title)
+            #expect(nav.viewControllers.count == (choice == .skills ? 1 : 2))
+        }
+        #expect(nav.topViewController === original)
+    }
+
+    @Test("Shared More pages use the current account's bar and preserve custom title views")
+    func sharedPageBars() throws {
+        let usage = MoreRow(id: "usage", title: "Usage", symbol: nil, image: nil, tile: .clear) {
+            MorePageController(title: "Usage", identifier: "more-usage.page", EmptyView())
+        }
+        let hermes = try #require(PagesTabs.pageTab(usage, openClaw: false)?.viewControllers.first)
+        #expect(!OCLookBar.isTab(hermes.navigationItem))
+        #expect(hermes.navigationItem.largeTitleDisplayMode == .never)
+
+        let claw = try #require(PagesTabs.pageTab(usage, openClaw: true)?.viewControllers.first)
+        #expect(OCLookBar.isTab(claw.navigationItem) == !DeviceWord.isMac)
+        let custom = try #require(usage.make())
+        let titleView = UIView()
+        custom.navigationItem.titleView = titleView
+        OCLookBar.stylePinnedPage(custom)
+        #expect(!OCLookBar.isTab(custom.navigationItem))
+        #expect(custom.navigationItem.titleView === titleView)
+        #expect(custom.navigationItem.largeTitleDisplayMode == .never)
+    }
+
     @Test func dailyTotalsNeedNotContainTokenTypes() async throws {
         let client = FakeOpenClawNativeClient()
         client.on("sessions.usage") { _, _ in

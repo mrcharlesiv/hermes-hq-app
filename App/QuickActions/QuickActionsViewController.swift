@@ -498,7 +498,8 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
     }
 
     func reload() {
-        guard isViewLoaded else { return }
+        // A cached background can fire onCardsChange during viewDidLoad. loadList() draws the grid once it's ready.
+        guard isViewLoaded, let dataSource else { return }
         let stored = QuickTileStore.load()
         if stored.seeded || !stored.tiles.isEmpty { list = stored }
         syncPagesBar()

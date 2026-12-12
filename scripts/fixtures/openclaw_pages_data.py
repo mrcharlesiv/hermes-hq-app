@@ -1582,7 +1582,14 @@ def agents_workspace_list(params):
 
 
 READS["agent.identity.get"] = {"agentId": "otto", "name": "Otto", "emoji": "🦦", "avatar": None}
-READS["themes.list"] = {"themes": []}
+READS["themes.list"] = {
+    "current": {"id": "tide", "mode": "light", "scope": "profile"},
+    "themes": [
+        {"id": "claw", "name": "Claw", "source": "builtin"},
+        {"id": "tide", "name": "Tide", "source": "builtin"},
+        {"id": "user/dawn", "name": "Dawn", "source": "user"},
+    ],
+}
 READS["themes.get"] = {"theme": None}
 READS["profiles.list"] = {"profiles": []}
 READS["subagent.list"] = {"subagents": []}

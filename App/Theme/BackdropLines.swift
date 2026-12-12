@@ -1,6 +1,6 @@
 // [openclaw-chat] The OpenClaw Look's chat background (owner 2026-12-08, from the Main chat mock-up): faint contour
 // lines behind every chat on an OpenClaw gateway while the OpenClaw Look is on. On until the person turns them off
-// (Settings › Appearance › Backgrounds › Chat Background › Contour lines). The Native look and the Hermes side never
+// (Settings › Appearance › Chats › Contour lines). The Native look and the Hermes side never
 // draw them.
 //
 // - A chat background, drawn through the chats' own `BackdropView` (`Backdrop.drawsLines`, `Backdrop.picture(for:)`),

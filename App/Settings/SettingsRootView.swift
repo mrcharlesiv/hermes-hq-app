@@ -69,7 +69,6 @@ final class SettingsRootModel {
     var connection: ConnectionState = .connecting
     var rosterCount = 0
     var version: String?
-    var appearance = AppearanceSetting.current
     var completionSound = CompletionCue.isOn
     /// [kanban-tab-one] The Kanban Tab picker is there to find (it lives on Appearance › Tabs).
     var kanbanTabShown = false

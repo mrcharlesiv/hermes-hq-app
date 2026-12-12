@@ -732,8 +732,8 @@ private let allStates: [ThemeState] = SkinCatalog.all.flatMap { skin in
                         \.sidebar, \.botBubble, \.tint, \.tintText, \.onTint, \.red, \.green] {
             #expect(strong[keyPath: surface] == plain[keyPath: surface], "\(tag): surfaces and brand do not move")
         }
-        // The pending orange moves in light alone, to the desktop's waiting ink, and reads on a Settings card there.
-        #expect(dark ? strong.orange == plain.orange : strong.orange != plain.orange, "\(tag) orange")
+        // The readable waiting ink is used at rest as well as under High Contrast.
+        #expect(strong.orange == plain.orange, "\(tag) orange")
         let card = strong.groupedCard.over(strong.grouped.over(.white))
         #expect(strong.orange.over(card).contrast(with: card) >= 4.5, "\(tag): orange on a Settings card")
         // --portal-tab-ink-active (color.css:348), --portal-settings-section-ink (:197), --portal-page-description-ink (:57).
@@ -2598,10 +2598,7 @@ private let allStates: [ThemeState] = SkinCatalog.all.flatMap { skin in
                     // H4: Semantic red, orange, and green read >= 4.5:1 on page, cards, and replies.
                     for ground in [page, card, bubble, prompt] {
                         #expect(tokens.red.over(ground).contrast(with: ground) >= 4.5 - 0.01, "\(tag) red")
-                        // [portal] The desktop's light pending orange on its Settings card is 4.37:1 (#A95500 on the
-                        // measured #E9E9E9, desktop-measurements.txt:419) at rest; High Contrast darkens the orange.
-                        let floor = set.isPortalDesktop && !hc && mode == "light" && ground == card ? 4.37 : 4.5
-                        #expect(tokens.orange.over(ground).contrast(with: ground) >= floor - 0.01, "\(tag) orange")
+                        #expect(tokens.orange.over(ground).contrast(with: ground) >= 4.5 - 0.01, "\(tag) orange")
                         #expect(tokens.green.over(ground).contrast(with: ground) >= 4.5 - 0.01, "\(tag) green")
                     }
                     // H2: onTint meets 4.5:1 on non-exempt skins.

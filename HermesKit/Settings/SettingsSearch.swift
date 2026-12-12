@@ -60,7 +60,7 @@ nonisolated enum SettingsSearch {
         + SkinCatalog.all.map { $0.label.lowercased() }
     /// [openclaw-themes] On OpenClaw's side the grid holds OpenClaw's themes, and no Hermes desktop app's rows.
     static let openClawThemeKeywords = ["theme", "skin", "colours", "colors", "openclaw themes", "accent", "accent color",
-                                        "high contrast", "rose"]
+                                        "high contrast", "rose", "gateway theme sync", "control ui", "custom theme", "import theme json"]
         + SkinCatalog.openClaw.map { $0.label.lowercased() }
     static func themeKeywords(for side: ThemeSide) -> [String] { side == .openClaw ? openClawThemeKeywords : themeKeywords }
 
@@ -115,6 +115,7 @@ nonisolated enum SettingsSearch {
             var row = row
             if row.id == "app:desktop-look" { row.label = side.lookName }
             if row.id == "app:theme" { row.keywords = themeKeywords(for: side) }
+            if row.id == "app:chat-background" { row.keywords.append("contour lines") }
             row.keywords = row.keywords.map { $0 == "hermes look" ? "openclaw look" : $0 == "desktop app" ? "control ui" : $0 }
             return row
         }

@@ -259,9 +259,10 @@ nonisolated enum SettingsWords {
 nonisolated enum ChatRowNotes {
     static let showFileChanges = "The “files changed” card under a reply that edited files: Folded is one line that opens on it, Open shows it whole; with it off, ⋯ › Changes still lists them."
     static let newChatAsksProject = "Off, New Chat with a bot picked on Sessions starts in no project at once, with no sheet."
-    static func sendWhileBusy(mac: Bool = DeviceWord.isMac) -> String {
-        "What Send does while a reply runs: Steer adds your message to that reply, Queue sends it when the reply finishes."
-            + (mac ? " ⌘Return does the other one." : " Touch and hold Send for the other one.")
+    static func sendWhileBusy(mac: Bool = DeviceWord.isMac, allowAuto: Bool = true) -> String {
+        (allowAuto ? "Auto lets Hermes work in the background while you chat. " : "")
+            + "Steer adds to the current reply. Queue waits for it to finish."
+            + (mac ? " ⌘Return queues, or steers when Queue is selected." : " Touch and hold Send to choose for one message.")
     }
     static let openLinksIn = "For web links without an installed app of their own: pages and files your bots make always open in the app."
     /// ⌘N Opens (Mac only): what ⌘N and its two neighbours do, by the row's choice. `botChat`: ⌘N opens the bot's chat.

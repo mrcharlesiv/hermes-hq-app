@@ -144,6 +144,12 @@ nonisolated enum SettingsSearch {
         .init(id: "app:desktop-radius", label: "Corners", context: "Appearance", keywords: ["border radius", "corner radius", "corners", "rounded", "boxy", "square", "hermes look", "desktop look"], target: .root("row:desktop-radius")),
     ] : [])
 
+    private static func busySendKeywords(allowAuto: Bool) -> [String] {
+        ["steer", "queue", "send mode", "busy", "while running", "interrupt", "busy input mode", "command return",
+         "default send", "follow-ups", "follow up", ChatRowNotes.sendWhileBusy(allowAuto: allowAuto)]
+            + (allowAuto ? ["auto", "automatic", "background work", "delegate"] : [])
+    }
+
     /// [openclaw-themes] The rows for a side: on OpenClaw's, the look is the OpenClaw Look and Theme finds its themes.
     static func appRows(for side: ThemeSide) -> [SettingsSearchEntry] {
         guard side == .openClaw else { return appRows }
@@ -153,6 +159,7 @@ nonisolated enum SettingsSearch {
             if row.id == "app:dictation-shortcut" { row.label = "Dictation Shortcut" }
             if row.id == "app:app-icon" { row.keywords.removeAll { $0 == "hermes" } }
             if row.id == "app:theme" { row.keywords = themeKeywords(for: side) }
+            if row.id == "app:send-while-busy" { row.keywords = busySendKeywords(allowAuto: false) }
             if row.id == "app:chat-background" { row.keywords.append("contour lines") }
             row.keywords = row.keywords.map { $0 == "hermes look" ? "openclaw look" : $0 == "desktop app" ? "control ui" : $0 }
             return row
@@ -204,7 +211,7 @@ nonisolated enum SettingsSearch {
         .init(id: "app:live-activities-group", label: groupLiveActivitiesLabel, context: "Notifications", keywords: ["group", "grouped", "combine", "live activity", "live activities", "lock screen", "dynamic island", "one card", "stack"], target: .root("notifications")),
         .init(id: "app:tool-call-style", label: "Tool Call Style", context: "Chat", keywords: ["tool calls", "steps", "bubbles", "rows", "telegram", "commands"], target: .root("tool-calls")),
         .init(id: "app:tool-calls", label: "Tool Calls After Reply", context: "Chat", keywords: ["tool calls", "steps", "hide steps", "keep"], target: .root("tool-calls")),
-        .init(id: "app:send-while-busy", label: sendWhileBusyLabel, context: "Chat", keywords: ["steer", "queue", "send mode", "busy", "while running", "interrupt", "busy input mode", "command return", "default send", ChatRowNotes.sendWhileBusy()], target: .root("row:send-while-busy")),   // [send-while-busy]
+        .init(id: "app:send-while-busy", label: sendWhileBusyLabel, context: "Chat", keywords: busySendKeywords(allowAuto: true), target: .root("row:send-while-busy")),   // [send-while-busy]
         .init(id: "app:swipe-left", label: swipeLeftLabel, context: "Chat", keywords: ["swipe", "swipe left", "edge", "right edge", "gesture", "drawer", "chats", "side question", "btw", "threads", "browser", "off", "tab"], target: .root("row:swipe-left")),   // [swipe-left]
         .init(id: "app:composer-style", label: composerStyleLabel, context: "Chat", keywords: ["composer", "input", "message bar", "text box", "compact", "classic", "single row", "two row", "model selector", "plus menu", ChatRowNotes.composerStyle()], target: .root("row:composer-style")),   // [compact-composer]
         .init(id: "app:open-links-in", label: openLinksInLabel, context: "Chat", keywords: ["browser", "links", "urls", "web", "safari", "chrome", "firefox", "edge", "brave", "external browser", "default browser", "in-app browser", ChatRowNotes.openLinksIn], target: .root("row:open-links-in")),   // [links-browser]

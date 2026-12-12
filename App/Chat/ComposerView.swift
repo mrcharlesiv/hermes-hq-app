@@ -46,14 +46,15 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         let clean = SelectionQuotes.trim(comment)
         if !clean.isEmpty { text += (text.isEmpty || text.hasSuffix("\n\n") ? "" : "\n\n") + clean }
         textView.becomeFirstResponder()
-        send(queue: SendWhileBusy.queues(command: command, chosen: SendWhileBusy.chosen))
+        send(mode: SendWhileBusy.mode(command: command, chosen: SendWhileBusy.chosen))
     }
-    /// For the length of a send: whether, while a reply runs, the message waits in the queue instead of going into the
-    /// reply. A tap on Send or Return follows Settings › Chat › Send While Replying (`SendWhileBusy`); ⌘Return does
-    /// the other one (the desktop's ⌘Enter, `use-composer-submit.ts:360-367`); Send's hold menu says which.
-    var sendsToQueue: Bool { pickedQueue ?? SendWhileBusy.queues(chosen: SendWhileBusy.chosen) }
-    /// Set for the length of a ⌘Return send or one picked from Send's hold menu; nil, a tap.
-    private var pickedQueue: Bool?
+    /// Scoped to the synchronous submit callback. Holding Send or pressing ⌘Return never
+    /// changes the saved choice or the next message.
+    private var pickedSendMode: SendWhileBusy?
+    var sendMode: SendWhileBusy {
+        (pickedSendMode ?? SendWhileBusy.chosen).available(allowAuto: offersAuto)
+    }
+    var sendsToQueue: Bool { sendMode == .queue }
     var onStop: (() -> Void)?
     /// How a composer height change should be animated by the host screen.
     enum HeightChangeStyle {
@@ -124,8 +125,9 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         return needed > width ? "Message" : placeholder
     }
     var isRunning = false { didSet { if isRunning != oldValue { updatePrimary(animated: true) } } }
-    /// [groups] false in a room: a send mid-round joins the round, so Send has no Steer / Queue hold.
-    var offersSteerQueue = true
+    /// Rooms, unanswered prompts and paused queues can limit which overrides apply.
+    var offersSteerQueue = true { didSet { if offersSteerQueue != oldValue { updatePrimary(animated: false) } } }
+    var offersAuto = false { didSet { if offersAuto != oldValue { updatePrimary(animated: false) } } }
     /// Sending allowed (the field stays editable either way, so a draft can be typed while reconnecting).
     var isEnabled = true { didSet { updatePrimary(animated: false); updateMic() } }   // VOICE: the mic dims too
     var allowsDeferredSend = false { didSet { if oldValue != allowsDeferredSend { updatePrimary(animated: false) } } }
@@ -857,7 +859,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
                 self.primaryTapped()
                 return
             }
-            self.send(queue: SendWhileBusy.queues(command: command, chosen: SendWhileBusy.chosen))
+            self.send(mode: SendWhileBusy.mode(command: command, chosen: SendWhileBusy.chosen))
         }
         // [m9/composer] Return in the empty field: the chat sends a waiting queue row (docs/spec/3x-composer.md §1.2).
         // Never while dictation is active or a memo holds the circle.
@@ -898,7 +900,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         heardView.onEdited = { [weak self] words in self?.onHeardEdited?(words) }
         heardView.onHardwareReturn = { [weak self] command in
             guard let self, self.primary == .send else { return }
-            self.send(queue: SendWhileBusy.queues(command: command, chosen: SendWhileBusy.chosen))
+            self.send(mode: SendWhileBusy.mode(command: command, chosen: SendWhileBusy.chosen))
         }
         heardView.onResize = { [weak self] in
             guard let self, self.heardShown else { return }
@@ -2305,14 +2307,10 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
 
     // MARK: Primary
 
-    private var hasText: Bool {
-        guard let text = textView.text, !text.isEmpty else { return false }
-        return text.contains { !$0.isWhitespace }
-    }
-
     private func updatePrimary(animated: Bool) {
         updateStarterAvailability()
-        let textPresent = hasText
+        let first = textView.text?.first { !$0.isWhitespace }
+        let textPresent = first != nil
         let next: Primary
         // VOICE: the recorder hides the primary while held and shows Send when locked or in review; a draft chip sends.
         let busy = dictating && dictationBusy   // [talk]
@@ -2350,9 +2348,11 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
             }
         }
         defer { if case .send = memoPrimary { primaryButton.accessibilityLabel = "Send Voice Memo" } }   // VOICE
-        // A hold on Send while a reply runs picks Steer or Queue (owner 2026-10-31); typed text only, as only it steers.
-        primaryButton.offersSendOptions = isEnabled && next == .send && isRunning && offersSteerQueue && textPresent && attachmentCount == 0
+        // The first message can opt into or out of Auto. Queue is useful only during a reply.
+        let canPick = isEnabled && next == .send && offersSteerQueue && textPresent && attachmentCount == 0
             && memoPrimary == .normal && memoChip == nil && !editingQueued && !dictating
+            && (first != "/" || !SteerRule.isSlashCommand(ChatText.trimmed(text)))
+        primaryButton.sendOptions = canPick ? SendWhileBusy.options(running: isRunning, allowAuto: offersAuto) : []
         let saveCheck = editingQueued && memoSend == nil && (drawn == .send || drawn == .disabled)
         guard next != primary || primaryButton.kind != drawn || primaryButton.showsSaveCheck != saveCheck else { return }
         primary = next
@@ -2439,34 +2439,35 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         return textView.convert(box, to: nil)
     }
 
-    /// Held Send while a reply runs (owner 2026-10-31): Steer sends into the running reply, Queue waits for it to finish.
-    /// A tap does the one Settings › Chat › Send While Replying chose (Steer unless changed), ⌘Return the other.
-    private func sendOptionsMenu() -> UIMenu? {
-        guard primaryButton.offersSendOptions else { return nil }
-        let queuesOnReturn = SendWhileBusy.queues(chosen: SendWhileBusy.chosen)
+    func sendOptionsMenu() -> UIMenu? {
+        let modes = primaryButton.sendOptions
+        guard !modes.isEmpty else { return nil }
+        let chosen = SendWhileBusy.chosen.available(allowAuto: offersAuto)
+        let alternate = SendWhileBusy.mode(command: true, chosen: chosen)
         let showsShortcuts = DeviceWord.isMac || GCKeyboard.coalesced != nil
-        let steerTitle = showsShortcuts ? "Steer " + (queuesOnReturn ? "⌘↩" : "↩") : "Steer"
-        let queueTitle = showsShortcuts ? "Queue " + (queuesOnReturn ? "↩" : "⌘↩") : "Queue"
-        let steer = UIAction(title: steerTitle, subtitle: "Add to the running reply",
-                             image: UIImage(systemName: "arrow.turn.down.right")) { [weak self] _ in self?.sendFromMenu(queue: false) }
-        steer.accessibilityLabel = "Steer"
-        steer.accessibilityIdentifier = "composer.send.steer"
-        let queue = UIAction(title: queueTitle, subtitle: "Send when the reply finishes",
-                             image: UIImage(systemName: "text.line.last.and.arrowtriangle.forward")) { [weak self] _ in self?.sendFromMenu(queue: true) }
-        queue.accessibilityLabel = "Queue"
-        queue.accessibilityIdentifier = "composer.send.queue"
-        return UIMenu(children: [steer, queue])
+        let actions = modes.map { mode in
+            let shortcut = mode == chosen ? " ↩" : mode == alternate ? " ⌘↩" : ""
+            let title = mode.title + (showsShortcuts ? shortcut : "")
+            let details: (String, String)
+            switch mode {
+            case .auto: details = ("Let Hermes decide how to handle this", "sparkles")
+            case .steer: details = (isRunning ? "Add to the current reply" : "Send directly", "arrow.turn.down.right")
+            case .queue: details = ("Send when this reply finishes", "text.line.last.and.arrowtriangle.forward")
+            }
+            let action = UIAction(title: title, subtitle: details.0, image: UIImage(systemName: details.1)) { [weak self] _ in
+                guard let self, self.primary == .send else { return }
+                self.send(mode: mode)
+            }
+            action.accessibilityLabel = mode.title
+            action.accessibilityIdentifier = "composer.send." + mode.rawValue
+            return action
+        }
+        return UIMenu(children: actions)
     }
 
-    private func sendFromMenu(queue: Bool) {
-        guard primary == .send else { return }
-        send(queue: queue)
-    }
-
-    /// Sends as a tap on Send would, the message waiting in the queue (or not) while a reply runs.
-    private func send(queue: Bool) {
-        pickedQueue = queue
-        defer { pickedQueue = nil }
+    private func send(mode: SendWhileBusy) {
+        pickedSendMode = mode
+        defer { pickedSendMode = nil }
         primaryTapped()
     }
 
@@ -2570,9 +2571,10 @@ final class PrimaryButton: UIControl {
     var talkName = "Hermes"
     var menuProvider: (() -> UIMenu?)? { didSet { applyTalkExtras() } }
     var onOptions: (() -> Void)? { didSet { applyTalkExtras() } }
-    /// Send's hold menu (Steer / Queue), offered only while `offersSendOptions` (a reply runs, typed text in the field).
     var sendMenuProvider: (() -> UIMenu?)?
-    var offersSendOptions = false { didSet { if offersSendOptions != oldValue { applyTalkExtras() } } }
+    // VoiceOver actions must also change when Queue becomes available mid-draft.
+    var sendOptions: [SendWhileBusy] = [] { didSet { if sendOptions != oldValue { applyTalkExtras() } } }
+    private var offersSendOptions: Bool { !sendOptions.isEmpty }
     private var holdsMenu: Bool { (kind == .talk && menuProvider != nil) || (kind == .send && offersSendOptions && sendMenuProvider != nil) }
     private let largeContentViewer = UILargeContentViewerInteraction()
 
@@ -2592,7 +2594,7 @@ final class PrimaryButton: UIControl {
         if kind == .talk && onOptions != nil {
             accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Voice options") { [weak self] _ in self?.onOptions?(); return true }]
         } else if kind == .send && offersSendOptions, let menu = sendMenuProvider?() {
-            // VoiceOver reaches Steer and Queue as actions on Send.
+            // VoiceOver exposes the same choices as the hold menu.
             accessibilityCustomActions = menu.children.compactMap { $0 as? UIAction }.map { action in
                 UIAccessibilityCustomAction(name: action.accessibilityLabel ?? action.title) { _ in action.performWithSender(nil, target: nil); return true }
             }

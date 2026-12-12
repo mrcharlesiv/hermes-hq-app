@@ -233,6 +233,7 @@ public static class ThreadWindow
         }
 
         input.TextChanged += (_, _) => UpdateSend();
+        sendBtn.ContextRequested += (_, e) => e.Handled = SendModeMenu.Show(sendBtn, session, input.Text, Send);
         sendBtn.Click += (_, _) =>
         {
             if (session.Busy && string.IsNullOrWhiteSpace(input.Text)) _ = session.StopAsync();

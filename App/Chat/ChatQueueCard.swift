@@ -145,7 +145,7 @@ final class ChatQueueCard: UIView {
             let sendNow = !serverHeld && (!remote || running) && (canSendNow?(item) ?? !remote)
             next[item.id] = Controls(server: remote, sendNow: sendNow, delete: canDelete?(item) ?? !remote)
         }
-        let showResume = serverHeld || QueueWords.showsResume(count: local.count, paused: parked)
+        let showResume = (serverHeld && !items.isEmpty) || QueueWords.showsResume(count: local.count, paused: parked)
         let headerText = QueueWords.header(count: items.count, paused: showResume, running: running)
         guard items != self.items || header.text != headerText || resume.isHidden == showResume || running != self.running
                 || sending != self.sending || editing != self.editing || next != controls else { return false }

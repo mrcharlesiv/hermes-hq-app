@@ -71,12 +71,13 @@ struct TypedSteerTests {
         #expect(tail(s, 4) == ["user: first", "bot: Working on it", "user: shorter please", "bot: Short version."])
     }
 
-    @Test func turnedDownItJoinsTheQueueAndTheReplyGoesOnWhereItWas() async throws {
+    @Test func aRefusedCorrectionStaysInlineWhileTheReplyContinuesAndDrainsOnce() async throws {
         let (h, s) = try await busy { p in ["status": "rejected", "text": p["text"] ?? ""] }
         s.send("next thing")
+        let id = try #require(h.lastUser?.id)
         #expect(await waitUntil { s.queuedMessages.map(\.text) == ["next thing"] })
-        #expect(!s.messages.contains { texts($0) == "next thing" }, "its bubble went; the queue card holds it")
-        #expect(h.notices.contains(SteerRule.failedNotice))
+        #expect(s.inlineFollowUps.map(\.bubbleID) == [id])
+        #expect(s.queueCardMessages.isEmpty && h.notices.isEmpty)
         await h.emit([h.event("message.delta", ["text": ", almost done"])])
         #expect(tail(s, 2) == ["user: first", "bot: Working on it, almost done"], "the reply carried on in its own bubble")
         await h.emit([h.event("message.complete", ["text": "Working on it, almost done", "status": "complete"]),
@@ -84,7 +85,36 @@ struct TypedSteerTests {
         #expect(await waitUntil { h.client.calls("prompt.submit").count == 2 })
         #expect(h.client.calls("prompt.submit").last?.params["text"] == "next thing")
         #expect(h.client.calls("prompt.submit").last?.params["queued"] == true)
-        #expect(s.queuedMessages.isEmpty)
+        #expect(s.queuedMessages.isEmpty && s.inlineFollowUps.isEmpty)
+        #expect(h.lastUser?.id == id)
+    }
+
+    @Test(arguments: [false, true]) func sameGenerationSteerOnlyAfterDefiniteNonDelivery(lostAck: Bool) async throws {
+        let (h, s) = try await busy(authority: true, steer: { _ in
+            if lostAck { return ["status": "rejected"] }
+            return ["status": "queued"]
+        }) { _ in ["status": "rejected", "delivered": false] }
+        s.activeExecutionGeneration = 7
+        s.send("check my last edit")
+        await s.typedSteerChain?.value
+        #expect(h.client.calls("session.steer").count == 1)
+        #expect(h.client.calls("session.steer").first?.params["execution_generation"]?.int == 7)
+        #expect(h.client.calls("session.steer").first?.params == h.client.calls("session.redirect").first?.params)
+        #expect(h.client.calls("prompt.submit").count == 1 && s.queuedMessages.isEmpty)
+        #expect(h.lastUser?.error == (lostAck ? LiveChatSession.unconfirmedMark : nil))
+        #expect(h.notices.isEmpty)
+    }
+
+    @Test(arguments: [nil, 8] as [Int?]) func unverifiedGenerationNeverTriesASecondCorrection(generation: Int?) async throws {
+        let (h, s) = try await busy(authority: true) { _ in
+            ["status": "rejected", "delivered": false, "execution_generation": 7]
+        }
+        s.activeExecutionGeneration = generation
+        s.send("I have another thought")
+        await s.typedSteerChain?.value
+        #expect(h.client.calls("session.steer").isEmpty)
+        #expect(s.inlineFollowUps.map(\.text) == ["I have another thought"])
+        #expect(s.queueCardMessages.isEmpty)
     }
 
     @Test func anAuthorityRejectionWithoutDeliveryProofOffersCheckInsteadOfResending() async throws {
@@ -267,7 +297,8 @@ struct TypedSteerTests {
         #expect(s.queuedMessages.map(\.text) == ["later please"])
         #expect(h.client.calls("session.steer").isEmpty)
         #expect(!s.messages.contains { texts($0) == "later please" })
-        #expect(h.notices == [SteerRule.failedNotice])
+        #expect(h.notices == (fromQueue ? [SteerRule.failedNotice] : []))
+        #expect(s.queueCardMessages.count == (fromQueue ? 1 : 0))
     }
 
     @Test(arguments: [4010, -32601, 5000]) func fallbackErrorsKeepOneQueuedMessage(code: Int) async throws {
@@ -279,7 +310,7 @@ struct TypedSteerTests {
         #expect(s.steerUnsupported == (code != 5000))
         #expect(!s.redirectUnsupported)
         #expect(s.queuedMessages.map(\.text) == ["one"])
-        #expect(h.notices == [SteerRule.failedNotice])
+        #expect(h.notices.isEmpty)
         s.send("two")
         await s.typedSteerChain?.value
         #expect(s.queuedMessages.map(\.text) == ["one", "two"])
@@ -319,8 +350,12 @@ struct TypedSteerTests {
         #expect(s.redirectUnsupported)
         s.send("two")
         #expect(s.queuedMessages.map(\.text) == ["one", "two"], "queued at once, no second redirect")
+        #expect(s.inlineFollowUps.map(\.text) == ["one", "two"] && s.queueCardMessages.isEmpty)
         try? await Task.sleep(for: .milliseconds(80))
         #expect(h.client.calls("session.redirect").count == 1)
+        s.stop()
+        #expect(s.isQueueParked && s.inlineFollowUps.isEmpty)
+        #expect(s.queueCardMessages.map(\.text) == ["one", "two"])
     }
 
     @Test func twoQuickMessagesGoOutInTypingOrder() async throws {

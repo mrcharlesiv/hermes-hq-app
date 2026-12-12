@@ -60,6 +60,15 @@ public sealed partial class ChatPage : Page
         SessionStripRules.Store ??= Features.Transcript.FilePreferences.Shared;
         _composerFit = new(ComposerRow, ComposerMetrics, Composer, ComposerModel);
         Composer.GotFocus += (_, _) => App.Window?.DismissToolTips();
+        SendButton.ContextRequested += (_, e) =>
+        {
+            if (_vm?.Session is not { } session || !CanSend() || CurrentViewOnlyReason() != null
+                || _sendOverride != null || _context?.HasDraftContent.Any(has => has()) == true) return;
+            e.Handled = Features.Composer.SendModeMenu.Show(SendButton, session, Composer.Text, () =>
+            {
+                if (_vm?.Session == session) Send();
+            });
+        };
         SessionTabs.OpenAllChatsRequested += OpenInspectorChats;
         SessionTabs.NewChatRequested += StartNewChatFromStrip;
         CodeBanner.SendRequested += OnVerificationCodeSend;

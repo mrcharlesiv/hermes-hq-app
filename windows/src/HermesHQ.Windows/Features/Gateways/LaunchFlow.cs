@@ -42,6 +42,7 @@ public static partial class LaunchFlow
 
     private static string HintPath => Path.Combine(AppPaths.Root, "last-gateway.json");
     private static string SignedInBeforePath => Path.Combine(AppPaths.Root, "signed-in-before");
+    internal static bool SignedInBefore => File.Exists(SignedInBeforePath);
 
     /// The app is on screen (the shell): notices and the launch-chat memory apply.
     public static bool AppShown => _stage == Stage.App;
@@ -433,7 +434,7 @@ public static partial class LaunchFlow
         _gate?.Hide();
         if (AppState.Client == null) Unwatch();
         prefill ??= AppState.Gateways.Saved().CurrentAccount;
-        var signedInBefore = File.Exists(SignedInBeforePath);
+        var signedInBefore = SignedInBefore;
         var others = AppState.Gateways.Rows.Where(r => r.Key != prefill?.Key && r.HasSession).Select(r => (r.Key, r.Title)).ToList();
         var view = new OnboardingView(new OnboardingView.Options
         {

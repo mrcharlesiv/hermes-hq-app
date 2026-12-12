@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Hermes.Core.Chat;
 using Hermes.Core.Composer;
 using Hermes.Core.Model;
+using Hermes.Core.Settings;
 
 namespace Hermes.Core.Tests;
 
@@ -574,6 +575,78 @@ public class QueueTests
     }
 
     [Theory]
+    [InlineData(false, null, "auto")]
+    [InlineData(true, null, "steer")]
+    [InlineData(false, "steer", "steer")]
+    [InlineData(true, "steer", "steer")]
+    [InlineData(false, "queue", "queue")]
+    [InlineData(true, "queue", "queue")]
+    [InlineData(true, "auto", "auto")]
+    [InlineData(true, "unsupported", "steer")]
+    public void FreshAndExistingInstallsKeepTheirFirstDefaultAndAnySavedChoice(bool signedIn, string? saved, string expected)
+    {
+        var previous = ChatPrefs.Store;
+        try
+        {
+            var prefs = new MemoryPrefs();
+            prefs.Set(ChatPrefs.SendWhileBusyKey, saved);
+            ChatPrefs.Store = prefs;
+            ChatPrefs.InitializeSendWhileBusy(signedIn);
+            Assert.Equal(expected, ChatPrefs.SendWhileBusy);
+            Assert.Equal(saved, prefs.Get(ChatPrefs.SendWhileBusyKey));
+            ChatPrefs.InitializeSendWhileBusy(signedInBefore: true);
+            Assert.Equal(expected, ChatPrefs.SendWhileBusy);
+            foreach (string choice in new[] { "auto", "steer", "queue" })
+            {
+                ChatPrefs.SendWhileBusy = choice;
+                ChatPrefs.InitializeSendWhileBusy(signedInBefore: true);
+                Assert.Equal(choice, prefs.Get(ChatPrefs.SendWhileBusyKey));
+                Assert.Equal(choice, ChatPrefs.SendWhileBusy);
+            }
+        }
+        finally { ChatPrefs.Store = previous; }
+    }
+
+    [Fact]
+    public void MenuOffersDirectChoicesForIdleTextAndQueueWhenBusy()
+    {
+        Assert.Equal([SendMode.Auto, SendMode.Steer], ComposerQueue.SendOptions("question", busy: false));
+        Assert.Equal([SendMode.Auto, SendMode.Steer, SendMode.Queue], ComposerQueue.SendOptions("question", busy: true));
+        Assert.Empty(ComposerQueue.SendOptions(" ", busy: true));
+        Assert.Empty(ComposerQueue.SendOptions("/help", busy: true));
+        Assert.Equal(SendMode.Queue, ComposerQueue.Alternate(SendMode.Auto));
+        Assert.Equal(SendMode.Queue, ComposerQueue.Alternate(SendMode.Steer));
+        Assert.Equal(SendMode.Steer, ComposerQueue.Alternate(SendMode.Queue));
+    }
+
+    [Fact]
+    public void MenuChoiceIsForOneMessageAndRetainsItsModeWhileWaiting()
+    {
+        var previous = ChatPrefs.Store;
+        try
+        {
+            ChatPrefs.Store = new MemoryPrefs();
+            ChatPrefs.InitializeSendWhileBusy(signedInBefore: false);
+            var (host, queue) = Make();
+            host.Busy = host.Stopping = true;
+            queue.WithSendMode(SendMode.Steer, () => queue.Send("direct"));
+            queue.WithSendMode(SendMode.Queue, () => { }); // intercepted before sending
+            queue.Send("normal");
+            ChatPrefs.SendWhileBusy = "queue";
+            queue.WithSendMode(SendMode.Auto, () => queue.Send("automatic"));
+            queue.WithAlternateSend(() => queue.Send("alternate"));
+            queue.Send("last");
+            var ids = queue.Items.Select(m => "hq-local-user-" + m.Id).ToArray();
+            Assert.Equal([false, true, true, false, false], ids.Select(ComposerQueue.IsAutoSubmission));
+            Assert.Equal([true, true, true, true, false], ids.Select(ComposerQueue.IsInlineSubmission));
+            Assert.Equal(["last"], queue.CardItems.Local.Select(m => m.Text));
+            Assert.Equal("queue", ChatPrefs.SendWhileBusy);
+        }
+        finally { ChatPrefs.Store = previous; }
+    }
+
+    [Theory]
+    [InlineData("auto")]
     [InlineData("queue")]
     [InlineData("steer")]
     public async Task SavedPreferenceAndAlternateSendAreReadForEachMessage(string choice)
@@ -592,7 +665,7 @@ public class QueueTests
             queue.Send("default again");
             string[] normal = ["default", "default again"];
             string[] alternate = ["alternate"];
-            var steer = choice == "steer" ? normal : alternate;
+            var steer = choice == "queue" ? alternate : normal;
             await Until(() => host.Steered.Count == steer.Length);
             Assert.Equal(steer, host.Steered);
             Assert.Equal(choice == "queue" ? normal : alternate, queue.Items.Select(i => i.Text));
@@ -652,7 +725,7 @@ public class QueueTests
     }
 
     [Fact]
-    public async Task ASteerTurnedDownJoinsTheQueueWithANotice()
+    public async Task ASteerTurnedDownStaysInlineUntilPaused()
     {
         var (host, q) = Make();
         host.Busy = true;
@@ -661,14 +734,21 @@ public class QueueTests
         string? notice = null;
         q.Notice += n => notice = n;
         q.Send("fix it");
-        // The turned-down steer runs on its own task: the row joins the queue (Changed), then the notice is told. Wait
-        // for both, or the row can show a moment before the notice and the check below reads null.
-        await Until(() => q.Items.Count == 1 && Volatile.Read(ref notice) != null);
-        Assert.Equal(SteerRule.FailedNotice, notice);
+        await Until(() => q.InlineMessages.Count == 1);
+        Assert.Null(notice);
         Assert.True(q.RedirectUnsupported);
         q.Send("more"); // no longer steers
         Assert.Equal(["fix it", "more"], q.Items.Select(i => i.Text));
+        Assert.Equal(["fix it", "more"], q.InlineMessages.Select(i => i.Text));
+        Assert.Empty(q.CardItems.Local);
+        Assert.Equal(EmptyReturn.Nothing, q.EmptyReturnNow());
         Assert.False(q.CanSteer(q.Items[0].Id));
+        q.Park();
+        Assert.Empty(q.InlineMessages);
+        Assert.Equal(["fix it", "more"], q.CardItems.Local.Select(i => i.Text));
+        q.Resume();
+        Assert.Empty(q.CardItems.Local);
+        Assert.Equal(2, q.InlineMessages.Count);
     }
 
     [Fact]

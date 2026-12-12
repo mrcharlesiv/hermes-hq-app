@@ -48,7 +48,7 @@ struct QueueThreadTests {
         resume.sendActions(for: .primaryActionTriggered)
         #expect(resumed == 1)
         card.update([], parked: false, running: false, serverHeld: true)
-        #expect(!resume.isHidden, "a held queue can include only hidden messages")
+        #expect(resume.isHidden, "internal work alone should not show an empty queue or a Resume button")
         card.update([], parked: false, running: false)
         #expect(resume.isHidden)
     }

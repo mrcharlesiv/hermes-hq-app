@@ -122,6 +122,7 @@ nonisolated enum ReplySteerOutcome: Equatable, Sendable {
 /// What `beginSteer` set up: the pending bubble, and the live reply it sealed (put back if the steer isn't taken).
 struct SteerHandle {
     let localId: String
+    let inlineQueueId: String?
     let sealedStreamId: String?
     let sealedWasStreaming: Bool
     let turnStartedAt: Date?
@@ -131,6 +132,12 @@ struct SteerHandle {
 }
 
 extension LiveChatSession {
+    func isConversationText(_ text: String, display: String?, attachments: [DraftAttachment]) -> Bool {
+        let trimmed = ChatText.trimmed(text)
+        return !client.account.isOpenClaw && display == nil && attachments.isEmpty && !trimmed.isEmpty
+            && !SteerRule.isSlashCommand(trimmed) && !CardWire.isAnswer(text) && !VoiceChatRecord.isRecord(text)
+    }
+
     /// A message typed now goes into the running reply instead of waiting behind it.
     func steersTyped(_ text: String, display: String?, attachments: [DraftAttachment]) -> Bool {
         let trimmed = ChatText.trimmed(text)
@@ -153,8 +160,9 @@ extension LiveChatSession {
     }
 
     /// Show the bubble immediately. Deliver corrections in typing order, even if the first response is slow.
-    func steerTyped(_ text: String) {
-        let steer = beginSteer(shown: text)
+    func steerTyped(_ text: String, auto: Bool = false) {
+        let queuedId = isConversationText(text, display: nil, attachments: []) ? nextQueuedId(inline: true, auto: auto) : nil
+        let steer = beginSteer(shown: text, queuedId: queuedId)
         let previous = typedSteerChain
         typedSteerChain = steerTask {
             await previous?.value
@@ -164,7 +172,7 @@ extension LiveChatSession {
     }
 
     func queueRefusedSteer(_ steer: SteerHandle, text: String, memo: MemoFile? = nil) {
-        let item = QueuedMessage(id: nextQueuedId(), text: text, memo: memo)
+        let item = QueuedMessage(id: steer.inlineQueueId ?? nextQueuedId(), text: text, memo: memo)
         if stopEpoch != steer.stopEpoch {
             // Stop overtook this correction. Nothing behind the stopped turn is allowed to start on its own.
             queuedMessages.append(item)
@@ -179,7 +187,7 @@ extension LiveChatSession {
     /// Seals the live reply where it stands and adds the pending bubble under it, so whatever the bot says after the
     /// correction lands below it (the desktop's `appendMidTurnUserMessage`). A tool still running in the sealed bubble
     /// finishes there (`toolOwner` finds it by id).
-    func beginSteer(shown: String, voiceDelegated: Bool = false) -> SteerHandle {
+    func beginSteer(shown: String, voiceDelegated: Bool = false, queuedId: String? = nil) -> SteerHandle {
         flushDeltas()
         if !voiceDelegated && liveVoiceTurnActive {
             // A typed steer into a running live-voice turn makes the whole turn visible so the typed question and its
@@ -193,7 +201,7 @@ extension LiveChatSession {
         turn.streamId = nil
         turn.openPart = nil
         localCounter += 1
-        let localId = "local-user-\(localCounter)-\(UInt32.random(in: 0...UInt32.max))"
+        let localId = "local-user-" + (queuedId ?? "\(localCounter)-\(UInt32.random(in: 0...UInt32.max))")
         var bubble = ChatMessage(id: localId, role: .user, parts: [.text(shown)], timestamp: Date(), rowId: nil)
         bubble.isPending = true
         appendMessage(bubble)
@@ -201,7 +209,7 @@ extension LiveChatSession {
         AppLog.trace("send", "steer \(AppLog.tag(localId)) on \(logIds): bubble under \(sealed.map { "sealed live row \(AppLog.tag($0))" } ?? "the reply (no live row)")")
         changes.markState()
         scheduleFlush()
-        return SteerHandle(localId: localId, sealedStreamId: sealed, sealedWasStreaming: wasStreaming,
+        return SteerHandle(localId: localId, inlineQueueId: queuedId, sealedStreamId: sealed, sealedWasStreaming: wasStreaming,
                            turnStartedAt: turn.turnStartedAt, stopEpoch: stopEpoch, admissionId: activeAdmissionId,
                            generation: activeExecutionGeneration)
     }
@@ -227,6 +235,9 @@ extension LiveChatSession {
             if runtimeSessionId == nil { _ = try? await resumeNow() }
             guard let rid = runtimeSessionId, canDeliverSteer(steer) else { return .failed }
             let authority = ModelMutation.isAuthority(client)
+            // An earlier typed correction may have fallen back while this one waited on
+            // typedSteerChain. Don't let the second jump ahead of it into the running reply.
+            if authority, steer.inlineQueueId != nil, !inlineFollowUps.isEmpty { return .failed }
             var params: [String: JSONValue] = ["session_id": .string(rid), "text": .string(text)]
             if let profileParam { params["profile"] = .string(profileParam) }
             // The network actor may already have received a newer turn than the one visible when
@@ -239,21 +250,26 @@ extension LiveChatSession {
                 AppLog.trace("send", "steer \(AppLog.tag(steer.localId)) on \(logIds): \(status ?? "no status")")
                 if status == "redirected" || result["voice_stopped"]?.bool == true { return .redirected }
                 if status == "queued" { return .nextTurn }
-                if result["delivered"]?.bool == false { return .failed }
-                // On the session authority even "rejected" can mean the underlying agent's ACK
-                // was lost. Only delivered:false above proves that a new submission is safe.
-                if authority || result["delivered"]?.bool == true { return .unconfirmed }
-
-                // An older sidecar can reject a redirect during compression. Its steer waits for
-                // the next tool boundary without interrupting the summary.
+                if authority {
+                    // "Rejected" can also be a lost ACK. Try the non-interrupting path only
+                    // after a definite refusal, for the very same execution we targeted.
+                    guard result["delivered"]?.bool == false else { return .unconfirmed }
+                    guard steer.inlineQueueId != nil, let generation = steer.generation, generation > 0 else { return .failed }
+                    if let reported = result["execution_generation"], reported.int != generation { return .failed }
+                } else {
+                    // An older sidecar can reject a redirect during compression.
+                    if result["delivered"]?.bool == false { return .failed }
+                    if result["delivered"]?.bool == true { return .unconfirmed }
+                }
                 guard status == "rejected", turn.busy, canDeliverSteer(steer), !steerUnsupported,
-                      runtimeSessionId == rid, !ModelMutation.isAuthority(client) else { return .failed }
+                      runtimeSessionId == rid, ModelMutation.isAuthority(client) == authority else { return .failed }
                 fallback = true
                 let response = try await client.call("session.steer", .object(params), timeout: .seconds(20))
                 if response["status"]?.string == "queued" || response["status"]?.string == "redirected" {
-                    if canDeliverSteer(steer) { onNotice?(SteerRule.summarizingNotice) }
+                    if !authority, canDeliverSteer(steer) { onNotice?(SteerRule.summarizingNotice) }
                     return .redirected
                 }
+                if authority, response["delivered"]?.bool != false { return .unconfirmed }
                 return response["delivered"]?.bool == true ? .unconfirmed : .failed
             } catch let error as RPCError {
                 if error.isTimeout || error.isConnectionLost || Self.isOwnerUnconfirmed(error) { return .unconfirmed }

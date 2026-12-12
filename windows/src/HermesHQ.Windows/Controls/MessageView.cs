@@ -248,7 +248,7 @@ public sealed partial class MessageView : ContentControl
         else if (m.IsPending)
             stack.Children.Add(new TextBlock
             {
-                Text = "Sending…", FontSize = Type.Caption2.Size, HorizontalAlignment = HorizontalAlignment.Right,
+                Text = m.WaitingForReply ? "Waiting…" : "Sending…", FontSize = Type.Caption2.Size, HorizontalAlignment = HorizontalAlignment.Right,
                 Margin = new Thickness(0, 2, 2, 0), Foreground = Res<Brush>("HQLabel2Brush"),
             });
         return new ChatBubbleLane(stack, mine: true, joined: item.Display.Run.JoinedAbove);
@@ -813,7 +813,7 @@ public sealed partial class MessageView : ContentControl
             stack.Children.Add(HermesHQ.Features.Transcript.UndeliveredActions.CheckLine(item, Res<Brush>("SystemFillColorCriticalBrush")));
             return stack;
         }
-        var under = m.IsPending ? "Sending…" : words == null ? time : null;
+        var under = m.WaitingForReply ? "Waiting…" : m.IsPending ? "Sending…" : words == null ? time : null;
         if (under != null)
             stack.Children.Add(new TextBlock
             {

@@ -253,31 +253,66 @@ enum NewChatKeyBot {
     }
 }
 
-/// [send-while-busy] Tester 2026-11-08 (Discord): "How do I make the default chat send mode queue and not steer".
-/// What Send (and Return) does with typed words while a reply runs: Steer (the default) adds them to that reply, Queue
-/// sends them when it finishes. Send's hold menu offers both either way, and ⌘Return does the other one. The gateway's
-/// own `display.busy_input_mode` doesn't reach this app: it asks for the steer or the queue itself.
+/// The saved choice governs a normal send. A held Send or ⌘Return overrides just that message.
 enum SendWhileBusy: String, CaseIterable, Identifiable {
-    case steer, queue
+    case auto, steer, queue
     var id: String { rawValue }
-    var title: String { self == .steer ? "Steer" : "Queue" }
+    var title: String {
+        switch self {
+        case .auto: "Auto"
+        case .steer: "Steer"
+        case .queue: "Queue"
+        }
+    }
+    var pickerTitle: String { self == .auto ? "Auto (recommended)" : title }
+    var explanation: String {
+        switch self {
+        case .auto: "Hermes can work in the background while you keep chatting."
+        case .steer: "Add follow-ups to the current reply."
+        case .queue: "Send follow-ups when the current reply finishes."
+        }
+    }
 
     static let key = "hqn.sendWhileBusy"
+    private static let installKey = "hqn.sendWhileBusy.installDefault"
+
+    /// Capture this before onboarding marks a new user as returning. Implicit defaults stay
+    /// local so signing in on a new device cannot overwrite a choice from another device.
+    static func prepareForLaunch(returningUser: Bool, defaults: UserDefaults = .standard) {
+        guard defaults.object(forKey: installKey) == nil else { return }
+        defaults.set((returningUser ? Self.steer : .auto).rawValue, forKey: installKey)
+    }
+
+    static func chosen(in defaults: UserDefaults) -> SendWhileBusy {
+        defaults.string(forKey: key).flatMap(Self.init(rawValue:))
+            ?? defaults.string(forKey: installKey).flatMap(Self.init(rawValue:)) ?? .auto
+    }
 
     static var chosen: SendWhileBusy {
-        get { UserDefaults.standard.string(forKey: key).flatMap(SendWhileBusy.init(rawValue:)) ?? .steer }
+        get { chosen(in: .standard) }
         set {
-            guard newValue != chosen else { return }
+            guard UserDefaults.standard.string(forKey: key) != newValue.rawValue else { return }
             UserDefaults.standard.set(newValue.rawValue, forKey: key)
             AppLog.note("settings", "Send While Replying set to \(newValue.rawValue)")
         }
     }
 
-    /// Whether a send while a reply runs waits in the queue: `picked` from Send's hold menu (nil: a tap on Send or
-    /// Return); `command`, ⌘Return, the one not chosen.
+    /// Only a Hermes chat can request background work. Leave the saved choice intact on OpenClaw.
+    nonisolated func available(allowAuto: Bool) -> Self { self == .auto && !allowAuto ? .steer : self }
+
+    nonisolated static func options(running: Bool, allowAuto: Bool) -> [Self] {
+        if running { return allowAuto ? [.auto, .steer, .queue] : [.steer, .queue] }
+        return allowAuto ? [.auto, .steer] : []
+    }
+
+    nonisolated static func mode(picked: Self? = nil, command: Bool = false, chosen: Self) -> Self {
+        if let picked { return picked }
+        if command { return chosen == .queue ? .steer : .queue }
+        return chosen
+    }
+
     nonisolated static func queues(picked: SendWhileBusy? = nil, command: Bool = false, chosen: SendWhileBusy) -> Bool {
-        if let picked { return picked == .queue }
-        return command ? chosen == .steer : chosen == .queue
+        mode(picked: picked, command: command, chosen: chosen) == .queue
     }
 }
 

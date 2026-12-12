@@ -1013,7 +1013,7 @@ internal static class SettingsPanes
             // 3. Sending & New Chats
             Kit.Section("Sending & New Chats", null,
                 Kit.Picker(GSend, SettingsWords.SendWhileBusyLabel, SettingsWords.SendWhileBusyNote,
-                    [("Steer", "steer"), ("Queue", "queue")], ChatPrefs.SendWhileBusy,
+                    [("Auto (recommended)", "auto"), ("Steer", "steer"), ("Queue", "queue")], ChatPrefs.SendWhileBusy,
                     v => ChatPrefs.SendWhileBusy = v, "row:send-while-busy"),
                 Kit.Toggle(GFolder, SettingsWords.NewChatAsksProjectLabel, SettingsWords.NewChatAsksProjectNote,
                     ChatPrefs.NewChatAsksProject, on => ChatPrefs.NewChatAsksProject = on, "row:new-chat-asks-project"),

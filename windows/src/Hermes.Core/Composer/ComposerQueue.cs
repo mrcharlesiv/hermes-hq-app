@@ -2,8 +2,8 @@ using Hermes.Core.Chat;
 
 namespace Hermes.Core.Composer;
 
-/// A message waiting for the running reply to finish (spec 04 §6.2 M1: a local FIFO shown as a queue card, never as
-/// transcript rows; drained with `queued:true` after the turn ends). HermesKit/Contracts.swift QueuedMessage.
+/// A message waiting for the running reply to finish. Automatic text follow-ups stay in the conversation
+/// even when the gateway needs to wait. Deliberate queue entries and paused work use the queue card.
 /// `Display`: what the bubble shows (a skill's invocation); `Text`: what prompt.submit carries. `Hidden`: a goal
 /// continuation (no bubble). `AttachmentCount`/`AttachedLabel`: what the attachments feature put beside the words.
 public sealed record QueuedMessage(string Id, string Text, string? Display = null, bool Hidden = false,
@@ -13,7 +13,9 @@ public sealed record QueuedMessage(string Id, string Text, string? Display = nul
 /// What a steer into the running reply came to (HermesKit ReplySteerOutcome).
 public enum SteerOutcome { Redirected, NextTurn, Failed, Unconfirmed }
 
-public readonly record struct QueueReceipt(SendOutcome Outcome, string? AdmissionId = null);
+public enum SendMode { Auto, Steer, Queue }
+
+public readonly record struct QueueReceipt(SendOutcome Outcome, string? AdmissionId = null, bool Started = false);
 
 /// What the queue needs from the open chat. ChatSession implements it and tests use a fake.
 public interface IQueueHost
@@ -28,6 +30,7 @@ public interface IQueueHost
     void Stop();
     /// The pending bubble under the running reply; returns its local id.
     string BeginSteer(string shown);
+    string BeginTypedSteer(QueuedMessage row) => BeginSteer(row.Text);
     /// `session.redirect` for that bubble; `unsupported` is set when the gateway can't (4010, -32601).
     Task<(SteerOutcome Outcome, bool Unsupported)> FinishSteerAsync(string localId, string text);
     /// [v1.0.0] Releases a server-held queue (`prompt.resume_queue`) when the user clicks Resume.
@@ -35,6 +38,7 @@ public interface IQueueHost
     bool CanQueueOnServer => false;
     Task<QueueReceipt> QueueOnServerAsync(QueuedMessage message) => Task.FromResult(new QueueReceipt(SendOutcome.NotSent));
     void MarkQueueUnconfirmed(QueuedMessage message) { }
+    void InlineStarted(string admissionId, string inputId, string text) { }
     Task<System.Text.Json.Nodes.JsonNode?> ControlQueueAsync(string id, bool steer) =>
         Task.FromResult<System.Text.Json.Nodes.JsonNode?>(null);
 }
@@ -51,13 +55,17 @@ public sealed partial class ComposerQueue
     private CancellationTokenSource? _drain;
     private Task _typedSteers = Task.CompletedTask;
     private int _stopEpoch;
-    private bool? _queueChoice;
+    private SendMode? _sendChoice;
     private bool _delivering;
 
     /// After a turn's message.complete, how long the queue waits for `session.info running:false` before draining.
     public TimeSpan DrainFallback { get; set; } = TimeSpan.FromMilliseconds(1500);
 
-    public ComposerQueue(IQueueHost host) => _host = host;
+    public ComposerQueue(IQueueHost host)
+    {
+        _host = host;
+        Changed += RefreshInlineMessages;
+    }
 
     public event Action? Changed;
     /// "Couldn’t add this to the running reply…" and the like: the screen shows it under the title.
@@ -71,30 +79,65 @@ public sealed partial class ComposerQueue
     public string? EditingId { get; private set; }
     /// The gateway said it cannot redirect (4010, -32601): Send Now is not offered while busy from then on.
     public bool RedirectUnsupported { get; private set; }
-    /// A one-shot override, including Ctrl+Enter. Absent a choice, read the current setting at send time.
+    /// The setting is read for each send. An explicit Steer never inherits Auto's model guidance.
+    public static SendMode PreferredMode => Settings.ChatPrefs.SendWhileBusy switch
+    {
+        "queue" => SendMode.Queue,
+        "steer" => SendMode.Steer,
+        _ => SendMode.Auto,
+    };
+
+    public static SendMode Alternate(SendMode mode) => mode == SendMode.Queue ? SendMode.Steer : SendMode.Queue;
+
+    public static IReadOnlyList<SendMode> SendOptions(string text, bool busy)
+    {
+        if (string.IsNullOrWhiteSpace(text) || SteerRule.IsSlashCommand(text.Trim())) return [];
+        return busy ? [SendMode.Auto, SendMode.Steer, SendMode.Queue] : [SendMode.Auto, SendMode.Steer];
+    }
+
     public bool QueuesNextSend
     {
-        get => _queueChoice ?? Settings.ChatPrefs.SendWhileBusy == "queue";
-        set => _queueChoice = value;
+        get => (_sendChoice ?? PreferredMode) == SendMode.Queue;
+        set => _sendChoice = value ? SendMode.Queue : SendMode.Steer;
     }
 
-    public void WithAlternateSend(Action send)
+    public void WithAlternateSend(Action send) => WithSendMode(Alternate(PreferredMode), send);
+
+    /// The page may intercept the send (editing, a blocked tray, a command). Never leak the override.
+    public void WithSendMode(SendMode mode, Action send)
     {
-        _queueChoice = !QueuesNextSend;
+        _sendChoice = mode;
         try { send(); }
-        finally { _queueChoice = null; }
+        finally { _sendChoice = null; }
     }
 
-    internal bool TakeQueueChoice()
+    internal bool TakeQueueChoice() => TakeSendMode() == SendMode.Queue;
+
+    private SendMode TakeSendMode()
     {
-        var choice = QueuesNextSend;
-        _queueChoice = null;
+        var choice = _sendChoice ?? PreferredMode;
+        _sendChoice = null;
         return choice;
     }
 
     public bool IsSending(string id) { lock (_lock) return _steering.Contains(id) || _submitting == id; }
 
-    private static string NextId() => $"queued-{Guid.NewGuid():N}";
+    // Preserve the presentation across an authority snapshot, including on another HQ device.
+    private const string InlinePrefix = "queued-inline-";
+    private const string AutoPrefix = InlinePrefix + "auto-";
+    internal static bool IsInlineLocalId(string localId) =>
+        localId.StartsWith("local-user-" + InlinePrefix, StringComparison.Ordinal);
+    internal static bool IsInlineSubmission(string? inputId) =>
+        inputId?.StartsWith("hq-local-user-" + InlinePrefix, StringComparison.Ordinal) == true;
+    internal static bool IsAutoSubmission(string? inputId) =>
+        inputId?.StartsWith("hq-local-user-" + AutoPrefix, StringComparison.Ordinal) == true;
+    private static bool IsInline(QueuedMessage item) => item.Id.StartsWith(InlinePrefix, StringComparison.Ordinal);
+    private static string NextId(SendMode mode = SendMode.Queue) => (mode switch
+    {
+        SendMode.Auto => AutoPrefix,
+        SendMode.Steer => InlinePrefix,
+        _ => "queued-",
+    }) + Guid.NewGuid().ToString("N");
 
     // ------------------------------------------------------------------ sending
 
@@ -112,15 +155,17 @@ public sealed partial class ComposerQueue
     public void Send(string text, string? display = null, int attachments = 0, string? attachedLabel = null, object? payload = null,
         bool steer = true)
     {
-        var toQueue = TakeQueueChoice();
+        var mode = TakeSendMode();
         if (text.Trim().Length == 0 && attachments == 0 && payload == null) return;
-        if (!toQueue && steer && SteersTyped(text, display, attachments))
+        var inline = mode != SendMode.Queue && steer && display == null && attachments == 0 && payload == null
+            && !SteerRule.IsSlashCommand(text.Trim());
+        if (inline && InlineMessages.Count == 0 && SteersTyped(text, display, attachments))
         {
-            SteerTyped(text);
+            SteerTyped(text, mode);
             return;
         }
         bool waitInLine;
-        var message = new QueuedMessage(NextId(), text, display, false, attachments, attachedLabel, payload);
+        var message = new QueuedMessage(NextId(inline ? mode : SendMode.Queue), text, display, false, attachments, attachedLabel, payload);
         lock (_lock)
         {
             // A fresh message is fresh intent: a park left by an earlier Stop never holds it back.
@@ -241,9 +286,10 @@ public sealed partial class ComposerQueue
             _drain?.Cancel();
             _drain = null;
         }
+        // Install the real optimistic bubble before withdrawing the waiting projection.
+        if (!busy) _ = Deliver(next, queued: true);
         Changed?.Invoke();
         if (busy) _ = AdmitAsync(next, epoch);
-        else _ = Deliver(next, queued: true);
     }
 
     // ------------------------------------------------------------------ the card's actions
@@ -350,12 +396,15 @@ public sealed partial class ComposerQueue
         }
     }
 
-    /// Typed words steered into the running reply, one after another in typing order. Turned down, they join the
-    /// queue: idle by then → sent now; still busy → the notice; Stop meanwhile → a paused row.
-    public void SteerTyped(string text)
+    /// Typed words steered into the running reply in typing order. If the agent cannot take one,
+    /// keep it inline until it starts, unless Stop intervenes and pauses the queue.
+    public void SteerTyped(string text) => SteerTyped(text, SendMode.Steer);
+
+    private void SteerTyped(string text, SendMode mode)
     {
-        var local = _host.BeginSteer(text);
         var epoch = Volatile.Read(ref _stopEpoch);
+        var row = new QueuedMessage(NextId(mode), text);
+        var local = _host.BeginTypedSteer(row);
         lock (_lock)
         {
             var previous = _typedSteers;
@@ -365,28 +414,23 @@ public sealed partial class ComposerQueue
                 var (outcome, unsupported) = await _host.FinishSteerAsync(local, text);
                 if (unsupported) RedirectUnsupported = true;
                 if (outcome != SteerOutcome.Failed) return;
-                NotTaken(new QueuedMessage(NextId(), text), epoch);
+                NotTaken(row, epoch);
             });
         }
     }
 
-    /// A steer turned down joins the queue: idle by then → sent now; still busy → the notice; Stop meanwhile → a paused row.
+    /// A refusal can arrive after Stop. Add and park the row together so a drain can't take it in between.
     private void NotTaken(QueuedMessage row, int epoch)
     {
-        if (Volatile.Read(ref _stopEpoch) != epoch)
-        {
-            lock (_lock) _items.Add(row);
-            Park();
-            Changed?.Invoke();
-            return;
-        }
+        bool stopped;
         lock (_lock)
         {
             _items.Add(row);
-            Parked = false;
+            stopped = Parked = Volatile.Read(ref _stopEpoch) != epoch;
         }
         Changed?.Invoke();
-        if (_host.Busy) Notice?.Invoke(SteerRule.FailedNotice);
+        if (stopped) return;
+        if (_host.Busy && !IsInline(row)) Notice?.Invoke(SteerRule.FailedNotice);
         DrainHead();
     }
 
@@ -499,7 +543,7 @@ public sealed partial class ComposerQueue
         int count;
         lock (_lock)
         {
-            if (EditingId != null) return EmptyReturn.Nothing;
+            if (EditingId != null || (_items.Count > 0 && IsInline(_items[0]))) return EmptyReturn.Nothing;
             count = _items.Count;
             head = count > 0 ? _items[0] : null;
         }

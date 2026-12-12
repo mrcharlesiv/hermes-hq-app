@@ -117,6 +117,14 @@ nonisolated enum OwnerWait: Equatable, Sendable {
 /// A message waiting for the running reply to finish (04 §6.2 M1: a local FIFO shown as a queue card, never as
 /// transcript rows; drained with `queued:true` after the turn ends).
 nonisolated struct QueuedMessage: Identifiable, Hashable, Sendable, Codable {
+    // The submission ID survives both our outbox and a gateway resume. A deliberate Queue
+    // keeps the old prefix, even when the same words were sent twice.
+    static let inlinePrefix = "queued-inline-"
+    static let inlineAutoPrefix = inlinePrefix + "auto-"
+    static let offlineAutoPrefix = "queued-auto-"
+    var isInlineFollowUp: Bool { id.hasPrefix(Self.inlinePrefix) }
+    var isAuto: Bool { id.hasPrefix(Self.inlineAutoPrefix) || id.hasPrefix(Self.offlineAutoPrefix) }
+    var bubbleID: String { "local-user-" + id }
     let id: String
     let text: String
     /// [attachments] Photos and files sent with it (docs/spec/1x-attachments.md §6.4 step 1); they keep uploading.
@@ -301,6 +309,7 @@ final class LiveChatSession: ChatSessionModel {
     var serverAdmissions: [PendingAdmission] = []
     var serverQueueRevision = 0
     var activeAdmissionId: String?
+    var guidanceAdmissions = ConversationGuidance.Admissions()
     var activeExecutionGeneration: Int?
     var resumingServerQueue = false
     /// ⌘Return: the next send queues behind a running reply instead of going into it (read once by `send`).
@@ -324,8 +333,11 @@ final class LiveChatSession: ChatSessionModel {
     }
 
     /// A queued message's id: unique across runs too (a queue kept from an earlier run sits beside this chat's own).
-    func nextQueuedId() -> String {
-        "queued-" + UUID().uuidString.lowercased()
+    func nextQueuedId(inline: Bool = false, auto: Bool = false) -> String {
+        // Keep the tap's choice across a delayed redirect, a reconnect and an outbox restore.
+        let prefix = auto ? (inline ? QueuedMessage.inlineAutoPrefix : QueuedMessage.offlineAutoPrefix)
+                          : (inline ? QueuedMessage.inlinePrefix : "queued-")
+        return prefix + UUID().uuidString.lowercased()
     }
 
     /// Side data for a message (row span, lifted attachment refs, notice flag, tool details).
@@ -1324,6 +1336,8 @@ final class LiveChatSession: ChatSessionModel {
 
     func send(_ text: String) { send(text, display: nil, attachments: []) }
 
+    func send(_ text: String, mode: SendWhileBusy) { send(text, display: nil, mode: mode) }
+
     /// [tasks] Set by a task's page: what a typed send carries and shows instead (nil: as typed).
     var wrapsSend: ((String) -> (text: String, display: String)?)?
     /// [tasks] Set by a task's page: notified on every `deliver()` so the task view updates without 1 Hz polling timers.
@@ -1354,24 +1368,25 @@ final class LiveChatSession: ChatSessionModel {
 
     /// MENUS (spec 1x §8.3): `display` is what the bubble shows (a skill's invocation); `text` is what `prompt.submit`
     /// carries. [attachments] with photos and files.
-    func send(_ text: String, display: String?, attachments: [DraftAttachment] = []) {
+    /// The composer passes its resolved choice. Programmatic sends never opt into Auto implicitly.
+    func send(_ text: String, display: String?, attachments: [DraftAttachment] = [], mode: SendWhileBusy = .steer) {
         // [tasks] A task's chat: typed words go out with what the task adds (its details, the first time); the bubble
         // shows what the task says it shows.
         let note = display == nil && !steersTyped(text, display: nil, attachments: attachments)
             ? notesTypedSend?(text) : nil   // [phone-calls]
         if display == nil, let wrap = wrapsSend, let wrapped = wrap(text) {
-            send(note.map { wrapped.text + "\n\n" + $0 } ?? wrapped.text, display: wrapped.display, attachments: attachments)
+            send(note.map { wrapped.text + "\n\n" + $0 } ?? wrapped.text, display: wrapped.display, attachments: attachments, mode: mode)
             return
         }
         if let note, !ChatText.trimmed(text).isEmpty {
-            send(text + "\n\n" + note, display: ChatText.trimmed(text), attachments: attachments)
+            send(text + "\n\n" + note, display: ChatText.trimmed(text), attachments: attachments, mode: mode)
             return
         }
         // Capture each send's override before waiting for open. A burst can mix Return and ⌘Return.
-        let toQueue = queuesNextSend
+        let choice: SendWhileBusy = queuesNextSend ? .queue : mode
         queuesNextSend = false
         if defersSendUntilReady && preOpenWaiting == 0 {
-            sendAfterOpen(text, display: display, attachments: attachments, toQueue: toQueue)
+            sendAfterOpen(text, display: display, attachments: attachments, mode: choice)
             return
         }
         if opensOnFirstSend || (madeOnWriting && !openSettled && !openFinished) || preOpenWaiting > 0 {
@@ -1387,39 +1402,41 @@ final class LiveChatSession: ChatSessionModel {
                 }
                 guard let self else { return }
                 self.preOpenWaiting -= 1
-                self.sendAfterOpen(text, display: display, attachments: attachments, toQueue: toQueue)
+                self.sendAfterOpen(text, display: display, attachments: attachments, mode: choice)
             }
             return
         }
-        sendAfterOpen(text, display: display, attachments: attachments, toQueue: toQueue)
+        sendAfterOpen(text, display: display, attachments: attachments, mode: choice)
     }
 
-    private func sendAfterOpen(_ text: String, display: String?, attachments: [DraftAttachment], toQueue: Bool) {
+    private func sendAfterOpen(_ text: String, display: String?, attachments: [DraftAttachment], mode: SendWhileBusy) {
+        let toQueue = mode == .queue
         guard !ChatText.trimmed(text).isEmpty || !attachments.isEmpty else { return }
         // [presence] A titled request whose title came back to the field (a refused send, or its queue row taken out to
         // edit) and is sent again goes out as the request it stands for, in the main bot's chat only.
         if display == nil, attachments.isEmpty, profile == "default",
            let prompt = LiveChatSession.sentTitles.prompt(forTitle: text) {
-            queuesNextSend = toQueue
-            send(prompt, display: ChatText.trimmed(text), attachments: [])
+            send(prompt, display: ChatText.trimmed(text), attachments: [], mode: mode)
             return
         }
         // [transcript] §6.2, §6.3: a new send answers the card about the last one, and the chat's problem card.
         sendFailure = nil
         sessionProblem = nil
         flushDeltas()
-        // Desktop parity (owner 2026-10-28): plain text typed while a reply runs goes into that reply, and leaves a
-        // paused queue paused (only a queued message un-pauses it, as on the desktop). A queued send (⌘Return, Send ›
-        // Queue, or Settings › Chat › Send While Replying set to Queue) waits instead.
+        // Auto and Steer use the same native live delivery. A redirect belongs to the
+        // current turn. Only a new Auto prompt can opt into background-work guidance.
         let defersForLink = defersSendUntilReady
+        let conversationText = !toQueue && isConversationText(text, display: display, attachments: attachments)
+        let auto = mode == .auto && conversationText
         if !toQueue, !defersForLink, steersTyped(text, display: display, attachments: attachments) {
-            steerTyped(text)
+            steerTyped(text, auto: auto)
             return
         }
         // [threads] §9 proactive routing: when this chat is already known to be unavailable (external run or latched
         // busy thread), send directly into the thread with zero wait and no main-chat bubble teleport. [cards] A card's
         // answer stays with its card: it queues or sends here.
         if !toQueue, !defersForLink, !turn.busy, queuedMessages.isEmpty || isQueueParked, !CardWire.isAnswer(text),
+           !conversationText || (activeAdmissionId == nil && inlineFollowUps.isEmpty),
            shouldRouteToBusyThread?() == true,
            deliverToBusyThread(BusyThreadPayload(text: text, display: display, attachments: attachments, localId: nil,
                                                  reason: externalWorking ? .backgroundTask : nil, proactive: true)) {
@@ -1432,10 +1449,11 @@ final class LiveChatSession: ChatSessionModel {
         unparkQueue()
         if waitInLine {
             // Wait in the FIFO for the connection, the current reply or the messages already ahead of this one.
-            let qid = nextQueuedId()
+            let inline = conversationText && (turn.busy || !defersForLink)
+            let qid = nextQueuedId(inline: inline, auto: auto)
             AppLog.trace("send", "queued \(AppLog.tag(qid)) in \(logIds): busy=\(turn.busy), \(queuedMessages.count) ahead, attachments=\(attachments.count)")
             queuedMessages.append(QueuedMessage(id: qid, text: text, attachments: attachments, display: display,
-                                                queuedOffline: defersForLink ? true : nil))
+                                                queuedOffline: defersForLink && !inline ? true : nil))
             changes.markState()
             scheduleFlush()
             if serverQueueHeld && !defersForLink { resumeServerQueue() }
@@ -1453,9 +1471,10 @@ final class LiveChatSession: ChatSessionModel {
             wireText = ThreadContextNote.appended(to: text, note: note)
         }
         let retryItem = canQueueWhileDisconnected && attachments.isEmpty
-            ? QueuedMessage(id: nextQueuedId(), text: text, display: display) : nil
+            ? QueuedMessage(id: nextQueuedId(inline: conversationText && wireDisplay == nil, auto: auto && wireDisplay == nil), text: text, display: display) : nil
         beginSend(wireText, display: wireDisplay, queued: toQueue && externalWorking, attachments: attachments, retryItem: retryItem,
-                  carriedContextNote: carriedContextNote)
+                  carriedContextNote: carriedContextNote,
+                  auto: auto && wireDisplay == nil)
     }
 
     /// The optimistic bubble, busy at once, then `prompt.submit` (with `queued:true` for queue drains).
@@ -1463,7 +1482,7 @@ final class LiveChatSession: ChatSessionModel {
     func beginSend(_ text: String, display: String? = nil, queued: Bool, attachments: [DraftAttachment] = [],
                    memo: MemoSendContext? = nil, interrupted: Bool = false, voiceContext: String? = nil,
                    retryItem: QueuedMessage? = nil, allowBusyThread: Bool = false,
-                   carriedContextNote: String? = nil) {   // [talk] interrupted
+                   carriedContextNote: String? = nil, auto: Bool = false) {   // [talk] interrupted
         openIfWaiting()   // [tasks] a memo as a task's first message makes its chat as it stages
         sealLeftoverLiveMessage()
         localCounter += 1
@@ -1527,7 +1546,7 @@ final class LiveChatSession: ChatSessionModel {
         Task { [weak self] in
             await self?.submit(text, draft: display ?? text, localId: localId, queued: queued, holdForStop: holdForStop, epoch: epoch,
                                attachments: attachments, interrupted: interrupted, retryItem: retryItem,
-                               allowBusyThread: allowBusyThread, carriedContextNote: carriedContextNote)   // [talk] interrupted
+                               allowBusyThread: allowBusyThread, carriedContextNote: carriedContextNote, auto: auto)
         }
     }
 
@@ -1536,7 +1555,7 @@ final class LiveChatSession: ChatSessionModel {
     func submit(_ text: String, draft: String? = nil, localId: String, queued: Bool, holdForStop: Bool, epoch: Int,
                 attachments: [DraftAttachment] = [], interrupted: Bool = false,
                 retryItem: QueuedMessage? = nil, allowBusyThread: Bool = false,
-                carriedContextNote: String? = nil) async {   // [talk] interrupted
+                carriedContextNote: String? = nil, auto: Bool = false) async {   // [talk] interrupted
         let draft = draft ?? text
         // A send turned down. One that Stop overtook never went out either: its words come back as stopped, with no
         // "Couldn’t Send" card, no park and no settle (by then the chat may be running the next message's turn).
@@ -1558,6 +1577,9 @@ final class LiveChatSession: ChatSessionModel {
         }
         func threadTakes(reason: OwnerWait?) -> Bool {
             guard stopEpoch == epoch, threadable() else { return false }
+            // A busy reply can race our first send. Keep ordinary conversation in this chat
+            // when its outbox can wait. Independent CLI jobs and other owners still use threads.
+            if reason == .runningReply, keepsQueue, retryItem?.isInlineFollowUp == true { return false }
             let payload: BusyThreadPayload
             if let memoContext = memoSends[localId] {
                 payload = BusyThreadPayload(text: memoContext.typed, attachments: memoContext.attachments,
@@ -1681,10 +1703,16 @@ final class LiveChatSession: ChatSessionModel {
                 params["surface"] = "voice-live"
                 params["voice_context"] = .string(LiveVoiceWire.voiceContext(context))
             }
+            var guidance: ConversationGuidance?
             // MENUS: a rewind's send (Regenerate, Edit, Rewind to Here) truncates before its stored turn.
-            if let rewind = rewindParams(for: localId) { params.merge(rewind) { _, new in new } }
+            if let rewind = rewindParams(for: localId) {
+                params.merge(rewind) { _, new in new }
+            } else if auto, !interrupted {
+                guidance = applyAutoGuidance(to: &params, text: promptText)
+            }
             do {
                 let result = try await client.call("prompt.submit", .object(params), timeout: submitTimeout)
+                guidanceAdmissions.submitted(guidance, result)
                 AppLog.trace("send", "send \(lid) accepted on rt \(AppLog.tag(rid)): status \(result["status"]?.string ?? "-"), user row \(result["user_row_id"]?.positiveInt.map(String.init) ?? "-"), try \(attempt), queued=\(useQueued), \(AppLog.ms(since: sendStart)) ms")
                 endOwnerWait()
                 pendingThreadSeed = []
@@ -2025,7 +2053,7 @@ final class LiveChatSession: ChatSessionModel {
         if let memo = next.memo { beginMemoSend(memo, typed: next.text, queued: true, attachments: next.attachments); return }   // VOICE #521
         // [threads] §9 offline outbox: if a message queued while offline drains into an externally busy chat, route
         // directly to a thread instead of blocking behind the other run.
-        if next.queuedOffline == true, shouldRouteToBusyThread?() == true,
+        if next.queuedOffline == true, !next.isInlineFollowUp, shouldRouteToBusyThread?() == true,
            deliverToBusyThread(BusyThreadPayload(text: next.text, display: next.display, attachments: next.attachments,
                                                  localId: nil, reason: externalWorking ? .backgroundTask : nil, proactive: true)) {
             scheduleFlush()
@@ -2033,8 +2061,9 @@ final class LiveChatSession: ChatSessionModel {
             return
         }
         beginSend(next.text, display: next.display, queued: true, attachments: next.attachments,
-                  retryItem: (canQueueWhileDisconnected || ModelMutation.isAuthority(client)) && next.attachments.isEmpty ? next : nil,
-                  allowBusyThread: next.queuedOffline == true)
+                  retryItem: (next.isInlineFollowUp || canQueueWhileDisconnected || ModelMutation.isAuthority(client))
+                      && next.attachments.isEmpty ? next : nil,
+                  allowBusyThread: next.queuedOffline == true && !next.isInlineFollowUp, auto: next.isAuto)
     }
 
     /// [activity] Queues a hidden goal continuation behind the running reply (docs/spec/1x-activity.md §6.4).

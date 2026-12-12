@@ -338,9 +338,12 @@ public sealed partial class MemoSendTests : IDisposable
         public List<MemoSessionNoticeInfo> Notices { get; } = [];
 
         public Rig(VoiceTestStores stores, string stored = "20260929_120000_aabbcc02", Loopback? socket = null, VoiceFakeClient? rest = null,
-            string profile = "ivy", ITranscriptCache? cache = null, bool authority = false)
+            string profile = "ivy", ITranscriptCache? cache = null, bool authority = false,
+            Loopback.Respond? respond = null)
         {
             Socket = socket ?? new Loopback(Order, authority);
+            // HermesClient starts the socket immediately. Even the first connection can resume this chat.
+            if (respond != null) Socket.OnCall(respond);
             var account = new StoredAccount(Socket.Url, "synthetic");
             Client = new HermesClient(new GatewaySession(GatewayAddress.Validated(Socket.Url), account, new MemoryTokenStore()), cache);
             Rest = rest ?? new VoiceFakeClient(Client.AccountId);

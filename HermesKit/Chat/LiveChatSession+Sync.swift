@@ -864,6 +864,7 @@ extension LiveChatSession {
         }
         if let inflight = snap["inflight"]?.object { graftInflightTurn(inflight, running: running) }
         if let queued = snap["queued"]?["user"]?.nonEmptyString,
+           !hasQueuedPreview(queued),
            !messages.suffix(3).contains(where: { $0.role == .user && Hydration.userDisplayKey($0.plainText) == Hydration.userDisplayKey(queued) }) {
             localCounter += 1
             AppLog.trace("turn", "snapshot \(logIds): gateway's queued prompt not shown, bubble added")

@@ -295,33 +295,39 @@ struct ChatSections: View {
 
     private var sendingAndNewChatsSection: some View {
         Section {
-            let sendWhileBusy = Binding(get: { model.sendWhileBusy }, set: { (value: SendWhileBusy) in
+            let modes = SendWhileBusy.allCases.filter { !model.isOpenClaw || $0 != .auto }
+            let sendWhileBusy = Binding(get: { model.sendWhileBusy.available(allowAuto: !model.isOpenClaw) }, set: { (value: SendWhileBusy) in
                 Haptics.play(.selection)
                 model.sendWhileBusy = value
                 SendWhileBusy.chosen = value
             })
             if DeviceWord.isMac {
                 HStack(spacing: dp(12)) {
-                    SettingsRowLabel(title: SettingsSearch.sendWhileBusyLabel, systemImage: "text.line.last.and.arrowtriangle.forward")
+                    SettingsRowLabel(title: SettingsSearch.sendWhileBusyLabel, systemImage: "text.line.last.and.arrowtriangle.forward",
+                                     subtitle: sendWhileBusy.wrappedValue.explanation)
                     Spacer(minLength: 16)
-                    MacPopUp(label: SettingsSearch.sendWhileBusyLabel, selection: sendWhileBusy, options: SendWhileBusy.allCases) { $0.title }
+                    MacPopUp(label: SettingsSearch.sendWhileBusyLabel, selection: sendWhileBusy, options: modes) { $0.pickerTitle }
                         .accessibilityIdentifier("settings.send-while-busy")
                         .hqMacSettingsControl()
                 }
-                .help(ChatRowNotes.sendWhileBusy(mac: true))
+                .help(ChatRowNotes.sendWhileBusy(mac: true, allowAuto: !model.isOpenClaw))
                 .revealRow(ChatSettingsRows.sendWhileBusy, revealed)
             } else {
-                SettingsMenuRowFace(title: SettingsSearch.sendWhileBusyLabel, systemImage: "text.line.last.and.arrowtriangle.forward", value: model.sendWhileBusy.title)
+                SettingsMenuRowFace(label: SettingsRowLabel(title: SettingsSearch.sendWhileBusyLabel,
+                                                             systemImage: "text.line.last.and.arrowtriangle.forward",
+                                                             subtitle: sendWhileBusy.wrappedValue.explanation),
+                                    value: sendWhileBusy.wrappedValue.title)
                 .overlay {
                     Menu {
                         Picker(SettingsSearch.sendWhileBusyLabel, selection: sendWhileBusy) {
-                            ForEach(SendWhileBusy.allCases) { Text($0.title).tag($0) }
+                            ForEach(modes) { Text($0.pickerTitle).tag($0) }
                         }
                     } label: {
                         Color.clear.frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel(SettingsSearch.sendWhileBusyLabel)
-                    .accessibilityValue(model.sendWhileBusy.title)
+                    .accessibilityValue(sendWhileBusy.wrappedValue.title)
+                    .accessibilityHint(sendWhileBusy.wrappedValue.explanation)
                     .accessibilityIdentifier("settings.send-while-busy")
                 }
                 .revealRow(ChatSettingsRows.sendWhileBusy, revealed)
@@ -414,7 +420,7 @@ struct ChatSections: View {
             }
         } header: { HQSectionLabel { Text("Sending & New Chats") } }
         .hqFormGroup([
-            (SettingsSearch.sendWhileBusyLabel, model.sendWhileBusy.title),
+            (SettingsSearch.sendWhileBusyLabel, model.sendWhileBusy.available(allowAuto: !model.isOpenClaw).title),
             ("Largest Attachment", model.configStore == nil ? "\(model.attachmentLimit) MB" : nil)
         ])
     }

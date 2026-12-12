@@ -178,7 +178,7 @@ public static class SettingsSearch
         new("app:intro-splash", SettingsWords.IntroSplashLabel, "Chat", ["intro splash", "intro", "greeting", "empty chat", "face", "welcome"], "row:intro-splash"),
         new("app:file-browser", SettingsWords.FileBrowserLabel, "Chat", ["file browser", "files", "folder", "project folder", "workspace"], "row:file-browser"),
         new("app:session-strip", SettingsWords.SessionStripLabel, "Chat", ["session strip", "sessions", "chats", "switch chats", "pills", "top bar", "move between chats", "other sessions"], "row:session-strip"),
-        new("app:send-while-busy", SettingsWords.SendWhileBusyLabel, "Chat", ["steer", "queue", "send mode", "busy", "while running", "interrupt", SettingsWords.SendWhileBusyNote], "row:send-while-busy"),
+        new("app:send-while-busy", SettingsWords.SendWhileBusyLabel, "Chat", ["auto", "auto send", "background work", "delegate", "steer", "queue", "send mode", "busy", "while running", "interrupt", SettingsWords.SendWhileBusyNote], "row:send-while-busy"),
         new("app:new-chat-asks-project", SettingsWords.NewChatAsksProjectLabel, "Chat", ["new chat", "project", "no project", "ask", "choose project", "folder", SettingsWords.NewChatAsksProjectNote], "row:new-chat-asks-project"),
         new("app:message-reactions", "Message Reactions", "Chat", ["reactions", "tapback", "tapbacks", "emoji", "react", "like", SettingsWords.MessageReactionsNote], "row:message-reactions"),
         new("app:completion-sound", "Completion Sound", "General", ["sound", "chime", "cue", "reply finished"], "row:completion-sound"),

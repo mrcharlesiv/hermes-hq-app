@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Hermes.Core.Chat;
 using Hermes.Core.Composer;
+using Hermes.Core.Model;
 using Hermes.Core.Sessions;
 
 namespace Hermes.Core.Tests.Voice;
@@ -9,6 +10,167 @@ namespace Hermes.Core.Tests.Voice;
 public sealed partial class MemoSendTests
 {
     private static JsonObject BusyReceipt(string id) => new() { ["admission_id"] = id, ["status"] = "queued" };
+
+    private static JsonObject BusyRunning() => new()
+    {
+        ["session_id"] = VoiceFakeClient.Rid, ["queue_held"] = false, ["running"] = true,
+        ["execution_generation"] = 41
+    };
+
+    [Fact]
+    public async Task BusyQueuePreferenceKeepsEvenTheFirstPromptFreeOfGuidance()
+    {
+        var previous = Hermes.Core.Settings.ChatPrefs.Store;
+        try
+        {
+            var prefs = new MemoryPrefs();
+            prefs.Set(Hermes.Core.Settings.ChatPrefs.SendWhileBusyKey, "queue");
+            Hermes.Core.Settings.ChatPrefs.Store = prefs;
+            await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
+            {
+                "session.resume" => new JsonObject { ["session_id"] = VoiceFakeClient.Rid, ["queue_held"] = false },
+                "prompt.submit" => BusyReceipt($"a{attempt}"),
+                _ => Loopback.Default(method, p, attempt)
+            });
+            await rig.Ready();
+            rig.Composer.Send("work on this");
+            Assert.True(await Until(() => rig.Socket.Calls("prompt.submit").Count == 1));
+            rig.Composer.Send("then this");
+            Assert.True(await Until(() => rig.Chat.Outgoing.CardItems.Server.Count == 1));
+            Assert.Equal("then this", Assert.Single(rig.Chat.Outgoing.CardItems.Server).Text);
+            Assert.Equal(["work on this"], Users(rig));
+            Assert.Empty(rig.Socket.Calls("session.redirect"));
+            Assert.All(rig.Socket.Calls("prompt.submit"), call =>
+            {
+                Assert.False(call.ContainsKey("api_text"));
+                Assert.False(ComposerQueue.IsInlineSubmission(call.Str("submission_id")));
+            });
+        }
+        finally { Hermes.Core.Settings.ChatPrefs.Store = previous; }
+    }
+
+    [Fact]
+    public async Task BusyStartupSteersAtTheNextModelCallWithoutAnotherTurn()
+    {
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
+        {
+            "session.resume" => BusyRunning(),
+            "session.redirect" => new JsonObject { ["status"] = "rejected", ["delivered"] = false },
+            "session.steer" => new JsonObject { ["status"] = "queued" },
+            _ => Loopback.Default(method, p, attempt)
+        });
+        await rig.Ready();
+        rig.Composer.Send("what changed?");
+        var original = Assert.Single(rig.Chat.Messages, m => m.Role == Role.User);
+        Assert.True(await Until(() => rig.Chat.Messages.Any(m => m.Id == original.Id && !m.IsPending)));
+        var redirect = Assert.Single(rig.Socket.Calls("session.redirect"));
+        var steer = Assert.Single(rig.Socket.Calls("session.steer"));
+        Assert.Equal(41, steer.Int("execution_generation"));
+        Assert.True(JsonNode.DeepEquals(redirect, steer));
+        Assert.Equal(["what changed?"], Users(rig));
+        Assert.Null(Assert.Single(rig.Chat.Messages, m => m.Role == Role.User).Error);
+        Assert.Empty(rig.Chat.Outgoing.Items);
+        Assert.Empty(rig.Chat.Outgoing.ServerItems);
+        Assert.Empty(rig.Socket.Calls("prompt.submit"));
+        Assert.Empty(rig.Socket.Calls("session.interrupt"));
+        Assert.True(rig.Chat.Busy);
+    }
+
+    [Theory]
+    [InlineData("redirect-error")]
+    [InlineData("steer-error")]
+    [InlineData("steer-unknown")]
+    [InlineData("steer-dropped")]
+    public async Task BusyUncertainSteerStopsAtOneCheckBubble(string failure)
+    {
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
+        {
+            "session.resume" => BusyRunning(),
+            "session.redirect" when failure == "redirect-error" => throw new Refuse(5000, "uncertain"),
+            "session.redirect" => new JsonObject { ["status"] = "rejected", ["delivered"] = false },
+            "session.steer" when failure == "steer-error" => throw new Refuse(-32603, "uncertain"),
+            "session.steer" when failure == "steer-dropped" => throw new DropLink(),
+            "session.steer" => new JsonObject { ["status"] = "rejected" },
+            _ => Loopback.Default(method, p, attempt)
+        });
+        rig.Chat.LostSends = new LostSends(LostFolder());
+        await rig.Ready();
+        rig.Composer.Send("only once");
+        Assert.True(await Until(() => rig.Chat.Messages.Any(m => m.Error == ChatSession.UnconfirmedMark)));
+        Assert.Equal(["only once"], Users(rig));
+        Assert.Single(rig.Socket.Calls("session.redirect"));
+        Assert.Equal(failure == "redirect-error" ? 0 : 1, rig.Socket.Calls("session.steer").Count);
+        Assert.Empty(rig.Socket.Calls("prompt.submit"));
+        Assert.Empty(rig.Chat.Outgoing.Items);
+        Assert.Empty(rig.Chat.Outgoing.ServerItems);
+    }
+
+    [Fact]
+    public async Task BusyStopDuringRedirectParksTheCorrectionWithoutTryingAnotherDelivery()
+    {
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
+        {
+            "session.resume" => BusyRunning(),
+            "session.redirect" => new JsonObject { ["status"] = "rejected", ["delivered"] = false },
+            _ => Loopback.Default(method, p, attempt)
+        });
+        await rig.Ready();
+        rig.Socket.Delay("session.redirect", TimeSpan.FromMilliseconds(200));
+        rig.Composer.Send("check this too");
+        Assert.True(await Until(() => rig.Socket.Calls("session.redirect").Count == 1));
+        await rig.Chat.StopAsync();
+        Assert.True(await Until(() => rig.Chat.Outgoing.Parked && rig.Chat.Outgoing.CardItems.Local.Count == 1));
+        Assert.Equal("check this too", Assert.Single(rig.Chat.Outgoing.CardItems.Local).Text);
+        Assert.Empty(Users(rig));
+        Assert.Empty(rig.Socket.Calls("session.steer"));
+        Assert.Empty(rig.Socket.Calls("prompt.submit"));
+    }
+
+    [Fact]
+    public async Task BusyInlineBurstSurvivesSnapshotAndStopWithoutDuplicatingOrOvertaking()
+    {
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
+        {
+            "session.resume" => BusyRunning(),
+            "session.redirect" => new JsonObject { ["status"] = "rejected", ["delivered"] = false,
+                ["execution_generation"] = 42 },
+            "prompt.submit" => BusyReceipt($"a{attempt}"),
+            _ => Loopback.Default(method, p, attempt)
+        });
+        await rig.Ready();
+        rig.Socket.Delay("session.redirect", TimeSpan.FromMilliseconds(120));
+        rig.Socket.Delay("prompt.submit", TimeSpan.FromMilliseconds(200));
+        rig.Composer.Send("repeat");
+        rig.Composer.Send("repeat");
+        var queue = rig.Chat.Outgoing;
+        var ids = rig.Chat.Messages.Where(m => m.Role == Role.User).Select(m => m.Id).ToArray();
+        Assert.Equal(2, ids.Distinct().Count());
+        Assert.True(await Until(() => rig.Socket.Calls("prompt.submit").Count == 1 && queue.InlineMessages.Count == 2));
+        var first = Assert.Single(rig.Socket.Calls("prompt.submit"));
+        Assert.Equal("hq-" + ids[0], first.Str("submission_id"));
+        await rig.Socket.Emit("session.info", new JsonObject { ["pending"] = new JsonArray(
+            new JsonObject { ["admission_id"] = "a1", ["input_id"] = first.Str("submission_id"), ["text"] = "repeat" },
+            new JsonObject { ["admission_id"] = "internal", ["automation"] = true, ["text"] = "process completed" }) });
+        Assert.True(await Until(() => rig.Socket.Calls("prompt.submit").Count == 2 && queue.Items.Count == 0));
+        Assert.Empty(queue.CardItems.Server);
+        Assert.Empty(queue.CardItems.Local);
+        Assert.Equal(ids, rig.Chat.Messages.Where(m => m.WaitingForReply).Select(m => m.Id));
+        Assert.Equal(["repeat", "repeat"], Users(rig));
+        Assert.Single(rig.Socket.Calls("session.redirect"));
+        Assert.Empty(rig.Socket.Calls("session.steer"));
+        Assert.Equal("hq-" + ids[1], rig.Socket.Calls("prompt.submit")[1].Str("submission_id"));
+        await rig.Chat.StopAsync();
+        Assert.True(queue.CardItems.Paused);
+        Assert.Equal(["a1", "a2"], queue.CardItems.Server.Select(m => m.Id));
+        Assert.Empty(Users(rig));
+        queue.Resume();
+        Assert.True(await Until(() => queue.InlineMessages.Count == 2));
+        await rig.Socket.Emit("message.start", new JsonObject { ["admission_id"] = "a1" });
+        Assert.True(await Until(() => queue.InlineMessages.Count == 1));
+        Assert.Equal(ids, rig.Chat.Messages.Where(m => m.Role == Role.User).Select(m => m.Id));
+        Assert.Equal(ids[1], Assert.Single(rig.Chat.Messages, m => m.WaitingForReply).Id);
+        Assert.Equal(2, rig.Socket.Calls("prompt.submit").Count);
+    }
 
     [Theory]
     [InlineData(true)]
@@ -49,8 +211,7 @@ public sealed partial class MemoSendTests
     [Fact]
     public async Task BusyAuthorityAcceptsNowAndOnlyTheServerDrains()
     {
-        await using var rig = new Rig(_stores, authority: true);
-        rig.Socket.OnCall((method, p, attempt) => method switch
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
         {
             "session.resume" => new JsonObject { ["session_id"] = VoiceFakeClient.Rid, ["queue_held"] = false },
             "prompt.submit" => BusyReceipt($"a{attempt}"),
@@ -92,8 +253,7 @@ public sealed partial class MemoSendTests
     [Fact]
     public async Task BusyAuthorityRestoresPendingFromSnapshotAndAcceptsExplicitlyUndeliveredCorrection()
     {
-        await using var rig = new Rig(_stores, authority: true);
-        rig.Socket.OnCall((method, p, attempt) => method switch
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
         {
             "session.resume" => new JsonObject { ["session_id"] = VoiceFakeClient.Rid, ["running"] = true, ["queue_held"] = false,
                 ["pending"] = new JsonArray(new JsonObject { ["admission_id"] = "old", ["text"] = "existing" }) },
@@ -104,10 +264,21 @@ public sealed partial class MemoSendTests
         await rig.Ready();
         Assert.Equal("existing", Assert.Single(rig.Chat.Outgoing.ServerItems).Text);
         rig.Composer.Send("correction");
-        Assert.True(await Until(() => rig.Chat.Outgoing.ServerItems.Any(m => m.Id == "new")));
+        Assert.True(await Until(() => rig.Socket.Calls("prompt.submit").Count == 1 &&
+            rig.Chat.Outgoing.Items.Count == 0 && rig.Chat.Messages.Any(m => m.WaitingForReply)));
         Assert.True(Assert.Single(rig.Socket.Calls("prompt.submit")).Bool("queued"));
         Assert.Single(rig.Socket.Calls("session.redirect"));
+        Assert.Empty(rig.Socket.Calls("session.steer"));
         Assert.Empty(rig.Chat.Outgoing.Items);
+        Assert.Equal("existing", Assert.Single(rig.Chat.Outgoing.CardItems.Server).Text);
+        var bubble = Assert.Single(rig.Chat.Messages, m => m.Role == Role.User);
+        Assert.Equal("correction", bubble.Text);
+        Assert.True(bubble.IsPending && bubble.WaitingForReply);
+        Assert.Equal("hq-" + bubble.Id, Assert.Single(rig.Socket.Calls("prompt.submit")).Str("submission_id"));
+        await rig.Socket.Emit("message.start", new JsonObject { ["admission_id"] = "new" });
+        Assert.True(await Until(() => rig.Chat.Messages.Any(m => m.Id == bubble.Id && !m.IsPending)));
+        Assert.Equal(["correction"], Users(rig));
+        Assert.Single(rig.Socket.Calls("prompt.submit"));
     }
 
     [Theory]
@@ -136,20 +307,23 @@ public sealed partial class MemoSendTests
         Assert.Contains(reopened.Messages, m => m.Text == "maybe already delivered" && m.Error == ChatSession.UnconfirmedMark);
     }
 
-    [Fact]
-    public async Task BusyUnconfirmedQueueReceiptCanBeConfirmedByInputIdAfterReopening()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BusyUnconfirmedQueueReceiptCanBeConfirmedByInputIdAfterReopening(bool deliberate)
     {
-        await using var rig = new Rig(_stores, authority: true);
-        var store = new LostSends(LostFolder());
-        rig.Chat.LostSends = store;
-        rig.Socket.OnCall((method, p, attempt) => method switch
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
         {
             "session.resume" => new JsonObject { ["session_id"] = VoiceFakeClient.Rid, ["running"] = true, ["queue_held"] = false },
+            "session.redirect" => new JsonObject { ["status"] = "rejected", ["delivered"] = false },
             "prompt.submit" => new JsonObject { ["status"] = "unknown" },
             _ => Loopback.Default(method, p, attempt)
         });
+        var store = new LostSends(LostFolder());
+        rig.Chat.LostSends = store;
         await rig.Ready();
-        rig.Composer.Send("next", queue: true);
+        Assert.True(rig.Chat.Busy && rig.Chat.QueueHoldSupported);
+        rig.Composer.Send("next", queue: deliberate);
         Assert.True(await Until(() => store.Entries(rig.Client.AccountId, "ivy", LostStored).Count == 1));
         var input = Assert.Single(rig.Socket.Calls("prompt.submit")).Str("submission_id");
         await using var reopened = await Reopen(rig, store, LostRows());
@@ -157,18 +331,106 @@ public sealed partial class MemoSendTests
         await reopened.EnsureRuntimeAsync();
         await rig.Socket.Emit("session.info", new JsonObject { ["pending"] = new JsonArray(
             new JsonObject { ["admission_id"] = "a2", ["input_id"] = input, ["text"] = "next" }) });
-        Assert.True(await Until(() => reopened.Outgoing.ServerItems.Count == 1
+        Assert.True(await Until(() => (deliberate ? reopened.Outgoing.ServerItems.Count == 1 : reopened.Outgoing.InlineMessages.Count == 1)
             && !reopened.Messages.Any(m => m.Error == ChatSession.UnconfirmedMark)));
+        Assert.Equal(deliberate ? 1 : 0, reopened.Outgoing.CardItems.Server.Count);
+        Assert.Equal(deliberate ? 0 : 1, reopened.Messages.Count(m => m.Text == "next" && m.WaitingForReply));
         Assert.Empty(store.Entries(rig.Client.AccountId, "ivy", LostStored));
         Assert.Empty(reopened.Outgoing.Items);
         Assert.Single(rig.Socket.Calls("prompt.submit"));
     }
 
+    [Theory]
+    [InlineData("started")]
+    [InlineData("message.start")]
+    [InlineData("session.info")]
+    public async Task BusyStartAndReceiptRacesPromoteOneInlineBubble(string first)
+    {
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
+        {
+            "session.resume" => BusyRunning(),
+            "session.redirect" => new JsonObject { ["status"] = "rejected", ["delivered"] = false },
+            "session.steer" => new JsonObject { ["status"] = "rejected", ["delivered"] = false },
+            "prompt.submit" when first == "started" => new JsonObject { ["admission_id"] = "a1", ["status"] = "started" },
+            "prompt.submit" => BusyReceipt("a1"),
+            _ => Loopback.Default(method, p, attempt)
+        });
+        await rig.Ready();
+        rig.Socket.Delay("prompt.submit", TimeSpan.FromMilliseconds(200));
+        rig.Composer.Send("also check this");
+        var id = Assert.Single(rig.Chat.Messages, m => m.Role == Role.User).Id;
+        Assert.True(await Until(() => rig.Socket.Calls("prompt.submit").Count == 1));
+        Assert.Equal(id, Assert.Single(rig.Chat.Messages, m => m.WaitingForReply).Id);
+        if (first == "message.start")
+        {
+            await rig.Socket.Emit("message.start", new JsonObject { ["admission_id"] = "a1" });
+            await rig.Socket.Emit("message.delta", new JsonObject { ["text"] = "checking now" });
+        }
+        else if (first == "session.info")
+        {
+            await rig.Socket.Emit("session.info", new JsonObject { ["pending"] = new JsonArray(
+                new JsonObject { ["admission_id"] = "a1", ["status"] = "started",
+                    ["input_id"] = "hq-" + id, ["text"] = "also check this" }) });
+        }
+        Assert.True(await Until(() => !rig.Chat.Outgoing.HasServerWork && rig.Chat.Messages.Any(m => m.Id == id && !m.IsPending)));
+        Assert.Equal(["also check this"], Users(rig));
+        Assert.Empty(rig.Chat.Outgoing.CardItems.Server);
+        Assert.Empty(rig.Chat.Outgoing.CardItems.Local);
+        Assert.Single(rig.Socket.Calls("prompt.submit"));
+        if (first == "message.start")
+            Assert.Equal([Role.User, Role.Assistant], rig.Chat.Messages.Select(m => m.Role));
+    }
+
+    [Fact]
+    public async Task BusyInternalAdmissionsNeverBecomeQueueCardsControlsOrUserBubbles()
+    {
+        const string raw = "[IMPORTANT: Background process proc_1 completed normally (exit code 0).\nCommand: npm test\nOutput:\nok]";
+        static JsonObject Wake() => new() { ["admission_id"] = "wake", ["input_id"] = "hq-local-user-queued-wake",
+            ["automation"] = true, ["text"] = "plugin result", ["controls"] = new JsonArray("steer") };
+        static JsonObject Notice() => new() { ["admission_id"] = "notice", ["text"] = raw, ["controls"] = new JsonArray("steer") };
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method == "session.resume"
+            ? new JsonObject { ["session_id"] = VoiceFakeClient.Rid, ["queue_held"] = true,
+                ["pending"] = new JsonArray(Wake(), Notice()) }
+            : Loopback.Default(method, p, attempt));
+        await rig.Ready();
+        var queue = rig.Chat.Outgoing;
+        Assert.True(queue.ServerHeld && queue.HasServerWork);
+        Assert.Empty(queue.Items);
+        Assert.Empty(queue.ServerItems);
+        Assert.False(QueueWords.ShowsResume(queue.ServerItems.Count, queue.ServerHeld));
+
+        await rig.Socket.Emit("session.info", new JsonObject { ["queue_held"] = false, ["pending"] = new JsonArray(
+            new JsonObject { ["admission_id"] = "one", ["text"] = "from my phone", ["client"] = new JsonObject { ["name"] = "Phone" } },
+            Wake(), Notice(),
+            new JsonObject { ["admission_id"] = "two", ["text"] = "another message", ["controls"] = new JsonArray("steer") }) });
+        await rig.Socket.Emit("message.start", new JsonObject { ["admission_id"] = "active" });
+        Assert.True(await Until(() => !queue.ServerHeld && rig.Chat.Busy));
+        Assert.Equal(["one", "two"], queue.ServerItems.Select(m => m.Id));
+        Assert.Equal("Phone", queue.ServerItems[0].ClientLabel);
+        Assert.True(queue.CanControlServerItem("two", steer: true));
+        foreach (var id in new[] { "wake", "notice" })
+        {
+            Assert.False(queue.CanControlServerItem(id, steer: true));
+            Assert.False(queue.CanControlServerItem(id, steer: false));
+            await queue.ControlServerItemAsync(id, steer: true);
+            await queue.ControlServerItemAsync(id, steer: false);
+        }
+        Assert.Empty(rig.Socket.Calls("prompt.cancel"));
+        Assert.Empty(rig.Socket.Calls("prompt.steer_queued"));
+
+        await rig.Socket.Emit("message.complete", new JsonObject { ["admission_id"] = "active" });
+        await rig.Socket.Emit("message.start", new JsonObject { ["admission_id"] = "wake" });
+        await rig.Socket.Emit("message.delta", new JsonObject { ["text"] = "still streaming" });
+        Assert.True(await Until(() => rig.Chat.Messages.Any(m => m.Text == "still streaming" && m.IsStreaming)));
+        Assert.Empty(Users(rig));
+        Assert.Equal(["one", "two"], queue.ServerItems.Select(m => m.Id));
+        Assert.Empty(rig.Socket.Calls("prompt.submit"));
+    }
+
     [Fact]
     public async Task BusyQueueControlsUseAdmissionIdsAndDoNotFinishAnotherReply()
     {
-        await using var rig = new Rig(_stores, authority: true);
-        rig.Socket.OnCall((method, p, attempt) => method switch
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
         {
             "session.resume" => new JsonObject { ["session_id"] = VoiceFakeClient.Rid, ["queue_held"] = false },
             "prompt.cancel" => new JsonObject { ["admission_id"] = "a2", ["status"] = "terminal" },
@@ -200,8 +462,7 @@ public sealed partial class MemoSendTests
     [Fact]
     public async Task BusyRefusalKeepsOneLocalCopyAndSameSubmissionIdOnDrain()
     {
-        await using var rig = new Rig(_stores, authority: true);
-        rig.Socket.OnCall((method, p, attempt) => method switch
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
         {
             "session.resume" => new JsonObject { ["session_id"] = VoiceFakeClient.Rid,
                 ["queue_held"] = false, ["running"] = true },
@@ -230,8 +491,7 @@ public sealed partial class MemoSendTests
     [Fact]
     public async Task BusyStaleGenerationNeverRedirectsIntoTheNextReply()
     {
-        await using var rig = new Rig(_stores, authority: true);
-        rig.Socket.OnCall((method, p, attempt) => method switch
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
         {
             "session.resume" => new JsonObject { ["session_id"] = VoiceFakeClient.Rid,
                 ["queue_held"] = false, ["running"] = true, ["execution_generation"] = 41 },
@@ -241,7 +501,10 @@ public sealed partial class MemoSendTests
         });
         await rig.Ready();
         rig.Composer.Send("for the first reply");
-        Assert.True(await Until(() => rig.Chat.Outgoing.ServerItems.Any(m => m.Id == "a2")));
+        Assert.True(await Until(() => rig.Socket.Calls("prompt.submit").Count == 1 &&
+            rig.Chat.Outgoing.Items.Count == 0 && rig.Chat.Messages.Any(m => m.WaitingForReply)));
+        Assert.Empty(rig.Chat.Outgoing.CardItems.Server);
+        Assert.Empty(rig.Socket.Calls("session.steer"));
         Assert.Equal(41, Assert.Single(rig.Socket.Calls("session.redirect")).Int("execution_generation"));
         Assert.Single(rig.Socket.Calls("session.resume"));
         Assert.True(Assert.Single(rig.Socket.Calls("prompt.submit")).Bool("queued"));
@@ -250,8 +513,7 @@ public sealed partial class MemoSendTests
     [Fact]
     public async Task BusyBurstSubmitsOneAtATimeAndSnapshotCanBeatReceipt()
     {
-        await using var rig = new Rig(_stores, authority: true);
-        rig.Socket.OnCall((method, p, attempt) => method switch
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
         {
             "session.resume" => new JsonObject { ["session_id"] = VoiceFakeClient.Rid,
                 ["queue_held"] = false, ["running"] = true },
@@ -281,12 +543,8 @@ public sealed partial class MemoSendTests
     [InlineData("queue_full")]
     public async Task BusyRefusedComposerHeadRetriesWithOneSubmissionId(string reason)
     {
-        await using var rig = new Rig(_stores, authority: true);
-        rig.Chat.OwnerWaitWindow = TimeSpan.Zero;
-        rig.Chat.BusyRetryWindow = TimeSpan.Zero;
-        rig.Chat.Outgoing.DrainFallback = TimeSpan.FromMilliseconds(500);
         var refusals = reason == "busy" ? 2 : 1;
-        rig.Socket.OnCall((method, p, attempt) => method switch
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
         {
             "session.resume" => new JsonObject { ["session_id"] = VoiceFakeClient.Rid, ["queue_held"] = false },
             "prompt.submit" when attempt <= refusals => throw reason switch
@@ -298,11 +556,15 @@ public sealed partial class MemoSendTests
             "prompt.submit" => BusyReceipt("accepted"),
             _ => Loopback.Default(method, p, attempt)
         });
+        rig.Chat.OwnerWaitWindow = TimeSpan.Zero;
+        rig.Chat.BusyRetryWindow = TimeSpan.Zero;
+        rig.Chat.Outgoing.DrainFallback = TimeSpan.FromMilliseconds(500);
         await rig.Ready();
         rig.Composer.Send("keep this");
-        Assert.True(await Until(() => rig.Chat.Outgoing.Items.Count == 1));
+        Assert.True(await Until(() => rig.Chat.Outgoing.Items.Count == 1 && rig.Chat.Messages.Any(m => m.WaitingForReply)));
         Assert.Equal("keep this", Assert.Single(rig.Chat.Outgoing.Items).Text);
-        Assert.Empty(Users(rig));
+        Assert.Equal(["keep this"], Users(rig));
+        Assert.Empty(rig.Chat.Outgoing.CardItems.Local);
         Assert.Empty(rig.Drafts);
         Assert.Null(rig.Chat.SendFailure);
         Assert.True(await Until(() => rig.Socket.Calls("prompt.submit").Count == refusals + 1));
@@ -316,15 +578,14 @@ public sealed partial class MemoSendTests
     [Fact]
     public async Task BusyFullAuthorityQueueRechecksTheHeadWhileTheReplyContinues()
     {
-        await using var rig = new Rig(_stores, authority: true);
-        rig.Chat.Outgoing.DrainFallback = TimeSpan.FromMilliseconds(200);
-        rig.Socket.OnCall((method, p, attempt) => method switch
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
         {
             "session.resume" => new JsonObject { ["session_id"] = VoiceFakeClient.Rid, ["queue_held"] = false, ["running"] = true },
             "prompt.submit" when attempt == 1 => throw new Refuse(4001, "queue_full"),
             "prompt.submit" => BusyReceipt($"a{attempt}"),
             _ => Loopback.Default(method, p, attempt)
         });
+        rig.Chat.Outgoing.DrainFallback = TimeSpan.FromMilliseconds(200);
         await rig.Ready();
         rig.Composer.Send("first", queue: true);
         rig.Composer.Send("second", queue: true);
@@ -355,8 +616,7 @@ public sealed partial class MemoSendTests
     [Fact]
     public async Task BusyStopAndSendDoesNotHoldAcceptedServerWork()
     {
-        await using var rig = new Rig(_stores, authority: true);
-        rig.Socket.OnCall((method, p, attempt) => method switch
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
         {
             "session.resume" => new JsonObject { ["session_id"] = VoiceFakeClient.Rid, ["running"] = true,
                 ["queue_held"] = false, ["execution_generation"] = 3, ["pending"] = new JsonArray(
@@ -377,8 +637,7 @@ public sealed partial class MemoSendTests
     [Fact]
     public async Task BusyResumeAfterStopStreamsTheNextAdmissionWithoutANewLocalSend()
     {
-        await using var rig = new Rig(_stores, authority: true);
-        rig.Socket.OnCall((method, p, attempt) => method switch
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
         {
             "session.resume" => new JsonObject { ["session_id"] = VoiceFakeClient.Rid, ["running"] = true,
                 ["queue_held"] = false, ["execution_generation"] = 3, ["pending"] = new JsonArray(
@@ -403,8 +662,7 @@ public sealed partial class MemoSendTests
     [Fact]
     public async Task BusyStopWhileAdmittingKeepsTheTailParked()
     {
-        await using var rig = new Rig(_stores, authority: true);
-        rig.Socket.OnCall((method, p, attempt) => method switch
+        await using var rig = new Rig(_stores, authority: true, respond: (method, p, attempt) => method switch
         {
             "session.resume" => new JsonObject { ["session_id"] = VoiceFakeClient.Rid,
                 ["queue_held"] = false, ["running"] = true },

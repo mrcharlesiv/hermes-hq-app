@@ -46,6 +46,17 @@ public sealed class Transcript
     private InterruptedTurn? _lastStoppedTurn;
 
     public IReadOnlyList<ChatMessage> Messages => _messages;
+
+    internal IReadOnlyList<ChatMessage> WithWaiting(IReadOnlyList<ChatMessage> waiting)
+    {
+        var result = _messages.ToList();
+        // A local submit, Check or receipt can install the same ID before the queue updates. The
+        // next typed steer may already have an optimistic bubble while its predecessor falls back.
+        var present = result.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        var next = result.FindIndex(m => _steers.ContainsKey(m.Id) && Composer.ComposerQueue.IsInlineLocalId(m.Id));
+        result.InsertRange(next < 0 ? result.Count : next, waiting.Where(row => !present.Contains(row.Id)));
+        return result;
+    }
     public bool Busy { get; private set; }
     /// Provider-wait / tool status line ("thinking…", "terminal"). Not transcript content.
     public string? Status { get; private set; }
@@ -746,7 +757,7 @@ public sealed class Transcript
     public bool StopUnwinding => _stopped && Busy;
 
     /// Seals the live bubble where it stands and adds the pending bubble under it; what the bot says next lands below.
-    public string BeginSteer(string shown)
+    public string BeginSteer(string shown, string? queueId = null)
     {
         string? sealedId = _liveId != null && !_sealed ? _liveId : null;
         var wasStreaming = sealedId != null && _messages.Find(m => m.Id == sealedId)?.IsStreaming == true;
@@ -755,7 +766,8 @@ public sealed class Transcript
             Update(sealedId, m => m with { IsStreaming = false });
             _sealed = true;
         }
-        var m = new ChatMessage($"local-user-steer-{Guid.NewGuid():N}", Role.User, [new TextPart(shown)], DateTimeOffset.Now, IsPending: true);
+        var id = queueId == null ? $"local-user-steer-{Guid.NewGuid():N}" : "local-user-" + queueId;
+        var m = new ChatMessage(id, Role.User, [new TextPart(shown)], DateTimeOffset.Now, IsPending: true);
         _messages.Add(m);
         _steers[m.Id] = (sealedId, wasStreaming);
         return m.Id;

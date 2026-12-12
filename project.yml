@@ -132,6 +132,9 @@ targets:
           # Build-time input to scripts/licenses.py only; licenses.json is the runtime bundle resource.
           - Resources/Licenses/extra.json
       - HermesKit
+      # Also embedded by Hermes.Core. Windows CI checks out only windows/ and test fixtures.
+      - path: windows/src/Hermes.Core/Chat/ConversationGuidance.txt
+        buildPhase: resources
       - Shared
       - ShareKit            # [share] the roster the Share extension reads (docs/spec/3x-share.md)
       - ShareExtension/SharePictures.swift   # [share] only so the unit tests can exercise it

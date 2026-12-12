@@ -2,12 +2,49 @@
 // Hermes already owns. Never drain a snapshot back into prompt.submit.
 import Foundation
 
+extension ChatQueueing {
+    /// A paused message needs the card's Resume, Edit and Delete controls.
+    var showsPausedQueue: Bool { isQueueParked || serverQueueHeld }
+    var queueCardMessages: [QueuedMessage] {
+        showsPausedQueue ? queuedMessages : queuedMessages.filter { !$0.isInlineFollowUp }
+    }
+}
+
+private extension PendingAdmission {
+    var inlineFollowUp: QueuedMessage? {
+        let prefix = "hq-local-user-"
+        guard inputId.hasPrefix(prefix + QueuedMessage.inlinePrefix), isComposerMessage else { return nil }
+        return QueuedMessage(id: String(inputId.dropFirst(prefix.count)), text: text)
+    }
+}
+
 extension LiveChatSession {
-    var serverQueuedMessages: [QueuedMessage] {
+    private var waitingAdmissions: [PendingAdmission] {
         // The foreground prompt can appear in pending briefly before message.start. Its optimistic
         // bubble is already in the transcript. Never show a second copy or offer to steer it.
         let foreground = turn.busy ? turn.userAnchorId.map { "hq-" + $0 } : nil
-        return PendingAdmissions.queuedMessages(from: serverAdmissions.filter { $0.inputId != foreground })
+        return serverAdmissions.filter { $0.inputId != foreground && $0.isComposerMessage && $0.status != "terminal" }
+    }
+
+    var serverQueuedMessages: [QueuedMessage] {
+        PendingAdmissions.queuedMessages(from: waitingAdmissions.filter { showsPausedQueue || $0.inlineFollowUp == nil })
+    }
+
+    /// Keep unsent words out of history matching, turn anchors, and the persistent transcript.
+    /// The same bubble ID moves from our outbox to pending, and finally to the live turn.
+    var inlineFollowUps: [QueuedMessage] {
+        guard !showsPausedQueue else { return [] }
+        var seen: Set<String> = []
+        let waiting = waitingAdmissions.compactMap(\.inlineFollowUp) + queuedMessages.filter(\.isInlineFollowUp)
+        return waiting.filter { indexById[$0.bubbleID] == nil && seen.insert($0.id).inserted }
+    }
+
+    /// Some snapshots mirror a pending admission as an older, text-only queued.user.
+    /// Suppress only that extra preview. Outbox and receipt matching always use IDs.
+    func hasQueuedPreview(_ text: String) -> Bool {
+        let key = Hydration.userDisplayKey(text)
+        return queuedMessages.contains { Hydration.userDisplayKey($0.text) == key }
+            || serverAdmissions.contains { Hydration.userDisplayKey($0.text) == key }
     }
 
     func isServerQueueItem(_ id: String) -> Bool {
@@ -28,7 +65,11 @@ extension LiveChatSession {
         let rows = PendingAdmissions.parse(pending)
         if snapshot["running"]?.bool == true,
            let active = rows.first(where: { $0.status == "started" && !$0.steering }) {
+            if isServerQueueItem(active.id), let item = active.inlineFollowUp, !turn.busy {
+                startInlineFollowUp(item)
+            }
             activeAdmissionId = active.id
+            guidanceAdmissions.started(active.id)
             activeExecutionGeneration = active.executionGeneration ?? activeExecutionGeneration
         }
         // The notification can precede (or replace) the RPC response. The same words typed twice
@@ -58,7 +99,7 @@ extension LiveChatSession {
         if !serverQueueHeld { unparkQueue() }
         changes.markState()
         scheduleFlush()
-        if turn.busy { onNotice?(SteerRule.failedNotice) }
+        if turn.busy, !item.isInlineFollowUp { onNotice?(SteerRule.failedNotice) }
         drainQueueHead()
     }
 
@@ -91,7 +132,9 @@ extension LiveChatSession {
             guard epoch == stopEpoch, !isQueueParked, !serverQueueHeld, runtimeSessionId == rid,
                   queuedMessages.first?.id == item.id, ModelMutation.isAuthority(client) else { return }
             do {
+                let guidance = item.isAuto ? applyAutoGuidance(to: &params, text: item.text) : nil
                 let result = try await client.call("prompt.submit", .object(params), timeout: .seconds(20))
+                guidanceAdmissions.submitted(guidance, result)
                 advance = true
                 // A newer snapshot may already have shown this admission starting or completing.
                 guard queuedMessages.contains(where: { $0.id == item.id }) else { return }
@@ -101,7 +144,11 @@ extension LiveChatSession {
                     return
                 }
                 queuedMessages.removeAll { $0.id == item.id }
-                if status == "queued", !isServerQueueItem(id), !queueTransitionsDuringSubmit.contains(id), runtimeSessionId == rid {
+                if item.isInlineFollowUp, activeAdmissionId == id, runtimeSessionId == rid, turn.userAnchorId == nil {
+                    // A start can beat the admission receipt. It is now safe to match them by ID.
+                    startInlineFollowUp(item)
+                } else if (status == "queued" || (status == "started" && item.isInlineFollowUp)),
+                          !isServerQueueItem(id), !queueTransitionsDuringSubmit.contains(id), runtimeSessionId == rid {
                     serverAdmissions.append(PendingAdmission(admissionId: id, sequence: result["sequence"]?.int ?? 0,
                                                              inputId: input, text: item.text))
                 } else if status == "terminal" {
@@ -131,6 +178,21 @@ extension LiveChatSession {
         noteLostSend(id, memo: false)
     }
 
+    /// A gateway-drained follow-up is now an actual user turn. Anchor it before the first
+    /// assistant delta, even when message.start arrived ahead of the submission receipt.
+    private func startInlineFollowUp(_ item: QueuedMessage) {
+        guard !turn.interrupted, indexById[item.bubbleID] == nil else { return }
+        let bubble = ChatMessage(id: item.bubbleID, role: .user, parts: [.text(item.text)], timestamp: Date(), rowId: nil)
+        if let stream = turn.streamId.flatMap({ indexById[$0] }) {
+            insertMessage(bubble, at: stream)
+        } else {
+            appendMessage(bubble)
+        }
+        turn.userAnchorId = item.bubbleID
+        turn.anchorPromptKey = Hydration.userDisplayKey(item.text)
+        turn.busy = true
+    }
+
     /// Some completions describe a queue action only. They must not seal another message's stream.
     func consumeQueueEvent(_ event: GatewayEvent) -> Bool {
         guard ModelMutation.isAuthority(client) else { return false }
@@ -141,11 +203,15 @@ extension LiveChatSession {
         switch event.type {
         case "message.start":
             activeAdmissionId = id
+            if let id { guidanceAdmissions.started(id) }
             activeExecutionGeneration = event.generation ?? event.payload["execution_generation"]?.int
             if let id, isServerQueueItem(id) {
                 if turn.interrupted && !turn.submitHeld {
                     stopTerminalReached()
                     turn.interrupted = false
+                }
+                if !turn.busy, let item = serverAdmissions.first(where: { $0.id == id })?.inlineFollowUp {
+                    startInlineFollowUp(item)
                 }
                 serverAdmissions.removeAll { $0.id == id }
                 changes.markState()
@@ -168,13 +234,13 @@ extension LiveChatSession {
     func canSteerServerQueued(_ id: String) -> Bool {
         turn.busy && turn.turnLive && prompts.isEmpty && !turn.interrupted && !turn.stopTerminalPending
             && !serverQueueHeld && !isQueueParked && !steeringIds.contains(id)
-            && serverAdmissions.contains { $0.id == id && $0.canSteer && $0.isQueued && !$0.automation && !$0.steering }
+            && serverAdmissions.contains { $0.id == id && $0.canSteer && $0.isQueued && $0.isComposerMessage && !$0.steering }
     }
 
     func canDiscardQueued(_ id: String) -> Bool {
         guard !steeringIds.contains(id) else { return false }
         if let row = serverAdmissions.first(where: { $0.id == id }) {
-            return row.isQueued && !row.steering && !row.automation && row.inputId.hasPrefix("hq-local-user-")
+            return row.isQueued && !row.steering && row.isComposerMessage && row.inputId.hasPrefix("hq-local-user-")
         }
         return queuedMessages.contains { $0.id == id }
     }

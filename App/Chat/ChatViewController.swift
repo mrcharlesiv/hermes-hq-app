@@ -923,6 +923,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                                          botName: botName, expanded: expanded,
                                          now: Date(), scope: scope, modelName: details?.modelName,
                                          prompts: promptsUI?.rowsInput)   // [questions]
+        input.inlineFollowUps = (session as? LiveChatSession)?.inlineFollowUps ?? []
         input.media = (session as? ChatAttachmentSending)?.mediaSnapshot ?? .empty             // [attachments]
         input.openClaw = (session as? LiveChatSession)?.client.account.isOpenClaw == true      // [openclaw-chat] work line counts
         #if DEBUG
@@ -3197,14 +3198,15 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private func hardwareReturnInEmptyField() {
         guard let queue = session as? ChatQueueing, queue.queueEditingId == nil else { return }
         let server = queue.serverQueuedMessages
-        guard let head = server.first ?? queue.queuedMessages.first, !queue.isQueuedSending(head.id) else { return }
-        let rule = EmptyReturn.decide(running: queue.isReplyRunning, waiting: server.count + queue.queuedMessages.count,
+        let local = queue.queueCardMessages
+        guard let head = server.first ?? local.first, !queue.isQueuedSending(head.id) else { return }
+        let rule = EmptyReturn.decide(running: queue.isReplyRunning, waiting: server.count + local.count,
                                       paused: queue.isQueueParked || queue.serverQueueHeld, canAct: !questionWaiting)
         AppLog.note("keys", "return in the empty field: \(rule)")
         switch rule {
         case .nothing: return
         case .sendNext:
-            if server.isEmpty { (session as? ChatQueueResuming)?.sendNextQueued() }
+            if server.isEmpty, queue.queuedMessages.first?.id == head.id { (session as? ChatQueueResuming)?.sendNextQueued() }
         case .sendNowHead: queueCard.onSendNow?(head.id)
         }
     }
@@ -3371,8 +3373,8 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private func updateQueueCard() {
         guard let queue = session as? ChatQueueing, isViewLoaded else { return }
         let server = queue.serverQueuedMessages
-        let local = queue.queuedMessages
-        let show = !local.isEmpty || !server.isEmpty || queue.serverQueueHeld
+        let local = queue.queueCardMessages
+        let show = !local.isEmpty || !server.isEmpty
         let sending = Set((server + local).lazy.map(\.id).filter { queue.isQueuedSending($0) })
         let changed = queueCard.update(local, parked: queue.isQueueParked, running: queue.isReplyRunning, sending: sending,
                                        editing: queue.queueEditingId, server: server, serverHeld: queue.serverQueueHeld)
@@ -4087,6 +4089,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     private func applyState() {
         let wasRunning = composer.isRunning && roomChrome == nil
         // An ordinary send can wait while a prompt is open or Hermes has paused the queue. Steer cannot.
+        composer.offersAuto = session is LiveChatSession && !isOpenClawChat
         composer.offersSteerQueue = !(session is ChatRoomSurface) && ((session as? ChatPrompting)?.prompts.isEmpty ?? true)
             && (session as? ChatQueueing)?.serverQueueHeld != true
         // [groups] A room's round shows the same Stop square as a bot chat (it stops the room; owner 2026-11-06).
@@ -6077,16 +6080,21 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         following = true
         let source = composer.liftSource.map { view.convert($0, from: nil) }
         let before = session.messages.last?.id
-        // [send-while-busy] While a reply runs this one waits in the queue instead of going into the reply: ⌘Return,
-        // Send › Queue, or a tap with Settings › Chat › Send While Replying set to Queue.
-        if composer.sendsToQueue { (session as? ChatSendQueueing)?.queuesNextSend = true }
+        // Pass the exact one-off choice through opening/reconnect. Attachment and non-Hermes
+        // senders keep their existing queue flag.
         if let attachments, attachments.hasAttachments, let sender = session as? ChatAttachmentSending {
+            if composer.sendsToQueue { (session as? ChatSendQueueing)?.queuesNextSend = true }
             let taken = attachments.takeForSend()                                                  // [attachments]
             AppLog.trace("composer", "send tapped \(logTag): \(taken.count) attachment(s) (\(Self.attachmentKindsSummary(taken)))")
             sender.send(text, attachments: taken)
         } else {
             AppLog.trace("composer", "send tapped \(logTag): no attachments")
-            session.send(text)
+            if let live = session as? LiveChatSession {
+                live.send(text, mode: composer.sendMode)
+            } else {
+                if composer.sendsToQueue { (session as? ChatSendQueueing)?.queuesNextSend = true }
+                session.send(text)
+            }
         }
         guard let sent = session.messages.last, sent.id != before, sent.role == .user else { return }
         // The bubble lifts out of the draft (spec 06 §5.2), from a reader already at the end (a send from higher up
@@ -6465,8 +6473,12 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// Rebuilds one message's rows in place (an expansion changed), however deep in history it is.
     func rebuildMessage(_ messageId: String) {
         let messages = session.messages
-        guard let index = messages.lastIndex(where: { $0.id == messageId }) else { return }
-        model.rebuildMessages(input(), index...index)
+        if messageId == ChatRowBuilder.inlineTailMessageId {
+            model.rebuildNewest(input(), fromMessage: max(0, messages.count - 1))
+        } else {
+            guard let index = messages.lastIndex(where: { $0.id == messageId }) else { return }
+            model.rebuildMessages(input(), index...index)
+        }
         requestApply(urgent: true)
     }
 

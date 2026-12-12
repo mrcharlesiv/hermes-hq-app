@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Hermes.Core.Chat;
+using Hermes.Core.Model;
 using Hermes.Core.Net;
 
 namespace Hermes.Core.Composer;
@@ -11,7 +12,7 @@ public sealed partial class ComposerQueue
     private string? _submitting;
     private string? _refusedWhileBusy;
     private readonly List<PendingAdmission> _server = [];
-    private readonly HashSet<string> _transitioned = [];
+    private readonly Dictionary<string, bool> _transitioned = [];
     private readonly HashSet<string> _controls = [];
     private bool _serverHeld;
     private bool _resuming;
@@ -24,10 +25,54 @@ public sealed partial class ComposerQueue
         get
         {
             lock (_lock)
-                return [.. _server.Select(r => new QueuedMessage(r.AdmissionId, r.Text, Automation: r.Automation,
+                return [.. _server.Where(r => r.ShowInQueue && (Parked || _serverHeld || !IsInlineSubmission(r.InputId)))
+                    .Select(r => new QueuedMessage(r.AdmissionId, r.Text, Automation: r.Automation,
                     ClientLabel: r.Client?.DisplayLabel, AttachedLabel: r.Steering || _controls.Contains(r.AdmissionId)
                         ? "Sending…" : null))];
         }
+    }
+
+    public (IReadOnlyList<QueuedMessage> Server, IReadOnlyList<QueuedMessage> Local, bool Paused) CardItems
+    {
+        get
+        {
+            lock (_lock)
+            {
+                var paused = Parked || _serverHeld;
+                return (ServerItems, [.. _items.Where(row => paused || !IsInline(row))], paused);
+            }
+        }
+    }
+
+    // Waiting rows are a projection, never part of the running reply, history or retry store.
+    // Publish an immutable snapshot so reading a transcript never takes the queue lock inside the chat lock.
+    private volatile ChatMessage[] _inlineMessages = [];
+    internal IReadOnlyList<ChatMessage> InlineMessages => _inlineMessages;
+    internal event Action? InlineChanged;
+
+    private void RefreshInlineMessages()
+    {
+        lock (_lock)
+        {
+            var next = new List<ChatMessage>();
+            void Add(string localId, string text)
+            {
+                if (next.Any(m => m.Id == localId)) return;
+                next.Add(_inlineMessages.FirstOrDefault(m => m.Id == localId && m.Text == text)
+                    ?? new ChatMessage(localId, Role.User, [new TextPart(text)], DateTimeOffset.Now, IsPending: true)
+                        { WaitingForReply = true });
+            }
+            if (!Parked && !_serverHeld)
+            {
+                foreach (var row in _server)
+                    if (row.ShowInQueue && IsInlineSubmission(row.InputId)) Add(row.InputId[3..], row.Text);
+                foreach (var row in _items)
+                    if (IsInline(row)) Add("local-user-" + row.Id, row.Text);
+            }
+            if (next.SequenceEqual(_inlineMessages)) return;
+            _inlineMessages = [.. next];
+        }
+        InlineChanged?.Invoke();
     }
 
     private static string InputId(QueuedMessage row) => AuthorityWire.SubmissionId("local-user-" + row.Id);
@@ -35,31 +80,37 @@ public sealed partial class ComposerQueue
     internal void ApplyServerSnapshot(JsonArray? pending, bool? held)
     {
         if (pending == null && held == null) return;
+        List<PendingAdmission> started = [];
         lock (_lock)
         {
             if (held.HasValue) _serverHeld = held.Value;
             if (pending != null)
             {
                 var rows = PendingAdmissions.Parse(pending);
+                started = [.. rows.Where(row => row.Status == "started" && !row.Steering && row.IsComposerMessage
+                    && IsInlineSubmission(row.InputId) && _inlineMessages.Any(m => m.Id == row.InputId[3..]))];
                 var inputs = rows.Select(row => row.InputId).ToHashSet(StringComparer.Ordinal);
                 _items.RemoveAll(item => inputs.Contains(InputId(item)));
                 _server.Clear();
                 _server.AddRange(rows.Where(r => !r.IsHidden && (r.IsQueued || r.Steering)));
             }
         }
+        foreach (var row in started) _host.InlineStarted(row.AdmissionId, row.InputId, row.Text);
         Changed?.Invoke();
     }
 
-    internal PendingAdmission? AdmissionLeftQueue(string id)
+    internal PendingAdmission? AdmissionLeftQueue(string id, bool started)
     {
         PendingAdmission? row;
         lock (_lock)
         {
-            if (_submitting != null) _transitioned.Add(id);
+            if (_submitting != null) _transitioned[id] = started;
             row = _server.Find(r => r.AdmissionId == id);
             if (row == null) return null;
             _server.Remove(row);
         }
+        if (started && row.IsComposerMessage && IsInlineSubmission(row.InputId))
+            _host.InlineStarted(id, row.InputId, row.Text);
         Changed?.Invoke();
         return row;
     }
@@ -70,6 +121,7 @@ public sealed partial class ComposerQueue
             ? await _host.QueueOnServerAsync(row) : new QueueReceipt(SendOutcome.NotSent);
         var unconfirmed = false;
         var deferred = false;
+        var started = false;
         lock (_lock)
         {
             _submitting = null;
@@ -82,13 +134,21 @@ public sealed partial class ComposerQueue
                 {
                     _items.RemoveAt(0);
                     unconfirmed = receipt.Outcome == SendOutcome.Unconfirmed;
-                    if (receipt.AdmissionId is { } id && !_transitioned.Contains(id) && !_server.Any(m => m.AdmissionId == id))
-                        _server.Add(new PendingAdmission(id, 0, "queued", null, 0, null, InputId(row), row.Text, [], false, null, false, null));
+                    if (receipt.AdmissionId is { } id && !_server.Any(m => m.AdmissionId == id))
+                    {
+                        if (!_transitioned.TryGetValue(id, out started))
+                        {
+                            started = receipt.Started;
+                            if (!started) _server.Add(new PendingAdmission(id, 0, "queued", null, 0, null, InputId(row), row.Text, [], false, null, false, null));
+                        }
+                    }
                 }
             }
             _transitioned.Clear();
         }
         if (unconfirmed) _host.MarkQueueUnconfirmed(row);
+        if (started && IsInline(row) && receipt.AdmissionId is { } admission)
+            _host.InlineStarted(admission, InputId(row), row.Text);
         Changed?.Invoke();
         if (deferred) ScheduleDrain(DrainFallback);
         else DrainHead();
@@ -98,7 +158,8 @@ public sealed partial class ComposerQueue
     {
         lock (_lock)
             return !_controls.Contains(id) && _server.Find(r => r.AdmissionId == id) is
-                { IsQueued: true, Automation: false, Steering: false } row &&
+                { IsQueued: true, IsComposerMessage: true, Steering: false } row &&
+                (Parked || _serverHeld || !IsInlineSubmission(row.InputId)) &&
                 (steer ? row.CanSteer && _host.CanSteerNow && !_serverHeld && !Parked && EditingId == null
                     : row.InputId.StartsWith("hq-local-user-queued-", StringComparison.Ordinal));
     }

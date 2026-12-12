@@ -23,6 +23,7 @@ public static class SettingsFeature
         SettingsWindows.Open = SettingsWindow.Open;
         AppState.ClientChanged += CloseSettingsWhenSignedOut;
         ChatPrefs.Store = FilePreferences.Shared;
+        ChatPrefs.InitializeSendWhileBusy(Gateways.LaunchFlow.SignedInBefore);
         Hermes.Core.Chat.ChatIntro.Store = FilePreferences.Shared;   // [WIN-CHAT-INTRO] Greeting on Empty Chats
         DefaultProjectFolder.Store = FilePreferences.Shared;
         ProactivityRowCache.Store = FilePreferences.Shared;   // [proactivity-080] Settings › General's Proactivity row value

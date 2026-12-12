@@ -227,6 +227,19 @@ nonisolated enum Hydration {
         guard var record = row.object else { return [row] }
         let text = record["content"]?.string ?? Hydration.text(from: record["content"])
         let kind = record["display_kind"]?.string
+        // A latched session.steer can be stored in its model-facing envelope. Trust the
+        // gateway's row kind so quoting this protocol in ordinary chat stays lossless.
+        if kind == "steer", record["role"]?.string == "user" {
+            let end = "\n[/OUT-OF-BAND USER MESSAGE]"
+            for key in ["content", "display_content"] {
+                guard let raw = record[key]?.string, raw.hasPrefix("[OUT-OF-BAND USER MESSAGE"),
+                      raw.hasSuffix(end), let newline = raw.firstIndex(of: "\n"),
+                      raw[..<newline].hasSuffix("]") else { continue }
+                let body = raw[raw.index(after: newline)...].dropLast(end.count)
+                if !body.isEmpty { record[key] = .string(String(body)) }
+            }
+            return [.object(record)]
+        }
         if record["role"]?.string == "user" || record["role"]?.string == "system",
            TimelineNotes.isTaskSnapshot(Hydration.text(from: record["display_content"] ?? record["content"])) {
             // Classify before legacy internal_notification wording can replace it with "Background update".

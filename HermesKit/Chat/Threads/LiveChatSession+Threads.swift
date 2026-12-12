@@ -59,7 +59,10 @@ extension LiveChatSession {
         if !isQueueParked, !queuedMessages.isEmpty {
             var remaining: [QueuedMessage] = []
             for item in queuedMessages {
+                // A different payload (for example, a photo) may need a thread even though
+                // the running reply can still take a typed follow-up in this chat.
                 let canDrain = !item.hidden && !VoiceChatRecord.isRecord(item.text)
+                    && !(reason == .runningReply && item.isInlineFollowUp)
                 if canDrain, deliverToBusyThread(BusyThreadPayload(text: item.text, display: item.display,
                                                                    attachments: item.attachments, memo: item.memo,
                                                                    localId: nil, reason: reason, proactive: true)) {

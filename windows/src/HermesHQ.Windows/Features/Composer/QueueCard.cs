@@ -57,16 +57,15 @@ internal sealed class QueueCard
     /// Redraws from the queue (UI thread).
     public void Update()
     {
-        var remote = _queue.ServerItems;
-        var items = remote.Concat(_queue.Items).ToList();
-        var paused = _queue.Parked || _queue.ServerHeld;
+        var (remote, local, paused) = _queue.CardItems;
+        var items = remote.Concat(local).ToList();
         var running = _running();
         View.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _rows.Children.Clear();
+        _resume.Visibility = QueueWords.ShowsResume(items.Count, paused) ? Visibility.Visible : Visibility.Collapsed;
         if (items.Count == 0) { _expanded = false; return; }
         _header.Text = QueueWords.Header(items.Count, paused, running);
         AutomationProperties.SetName(_header, QueueWords.SpokenHeader(items.Count, paused, running));
-        _resume.Visibility = QueueWords.ShowsResume(items.Count, paused) ? Visibility.Visible : Visibility.Collapsed;
-        _rows.Children.Clear();
         if (items.Count <= ShownRows) _expanded = false;
         var visible = _expanded ? items.Count : Math.Min(ShownRows, items.Count);
         for (var i = 0; i < visible; i++)

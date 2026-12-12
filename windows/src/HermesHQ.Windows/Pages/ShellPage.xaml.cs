@@ -38,6 +38,7 @@ public sealed partial class ShellPage : Page
     internal BotActions? Actions => _actions;
     private readonly FileDeviceStore _disk = new(ListsHub.DevicePath);
     private SidebarLayout _layout;
+    private AllToolsPanel? _allTools;
     private string? _openKey;
     private IDisposable? _notice;
     private SidebarItem? _dragged;
@@ -293,6 +294,7 @@ public sealed partial class ShellPage : Page
     {
         if (_detached) return;
         _detached = true;
+        _allTools?.Dismiss();
         if (Current == this) Current = null;
         _notice?.Dispose();
         _notice = null;
@@ -410,12 +412,9 @@ public sealed partial class ShellPage : Page
         // A Tool turned on in Settings › Appearance › Sidebar moves up to the places (TabOrderPage: "Turn one on to move it up
         // to the places above"): there it is a place like the rest, dragged and moved with them, no longer a Tool.
         foreach (var id in _layout.Shown(infos)) items.Add(new SidebarPlace(Places.Get(id), false));
-        var tools = _layout.Tools(infos);
-        if (rail)
-        {
-            if (tools.Count > 0) items.Add(new SidebarAction("Tools", "", ShowToolsMenu));
-        }
-        else
+        var tools = AvailableTools(infos);
+        if (tools.Count > 0) items.Add(new SidebarAction("All Tools", "\uE80A", ShowAllTools));
+        if (!rail)
         {
             foreach (var group in SidebarToolGroups.Partition(tools))
             {
@@ -482,6 +481,7 @@ public sealed partial class ShellPage : Page
         DispatcherQueue.TryEnqueue(() =>
         {
             if (_detached || AppShutdown.Stopping) return;
+            _allTools?.Dismiss();
             _layout = SidebarLayout.Load(_disk);
             Rebuild();
         });
@@ -513,7 +513,14 @@ public sealed partial class ShellPage : Page
     {
         var c = SidebarRowView.Make(item, rail, _layout.RailNamed);
         c.CanDrag = item is SidebarBot || (item is SidebarPlace p && !rail && !p.IsTool);
-        if (item is not SidebarDivider and not SidebarAction && (item is not SidebarRoom || ShellExtensions.RoomMenu != null))
+        if (item is SidebarAction { Title: "All Tools" })
+        {
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(c, "shell.all-tools");
+            var menu = new MenuFlyout();
+            menu.Opening += (_, _) => FillToolsMenu(menu);
+            c.ContextFlyout = menu;
+        }
+        else if (item is not SidebarDivider and not SidebarAction && (item is not SidebarRoom || ShellExtensions.RoomMenu != null))
         {
             var menu = new MenuFlyout();
             menu.Opening += (_, _) => FillMenu(menu, item);
@@ -862,10 +869,40 @@ public sealed partial class ShellPage : Page
         menu.ShowAt((FrameworkElement)sender);
     }
 
-    private void ShowToolsMenu()
+    private List<string> AvailableTools(List<PlaceInfo> infos) =>
+        _layout.Tools(infos).Where(id => Places.Get(id).Page != typeof(PlaceholderPage)).ToList();
+
+    private async void ShowAllTools()
     {
-        var menu = new MenuFlyout();
-        var groups = SidebarToolGroups.Partition(_layout.Tools(PlaceInfos()));
+        if (_allTools != null || _detached || AppShutdown.Stopping || XamlRoot == null ||
+            _client is not { } client || _hub is not { } hub || client != AppState.Client) return;
+        var tools = AvailableTools(PlaceInfos());
+        if (tools.Count == 0) return;
+        var panel = new AllToolsPanel(tools.Select(Places.Get), ToolDetails.Snapshot(client, hub));
+        _allTools = panel;
+        try
+        {
+            var choice = await panel.ShowAsync(XamlRoot);
+            if (_detached || AppShutdown.Stopping || client != AppState.Client || client != _client || hub != _hub) return;
+            Mark(_selectedKey);
+            if (choice == null) return;
+            var infos = PlaceInfos();
+            if (!AvailableTools(infos).Contains(choice.Id)) return;
+            if (choice.Pin)
+            {
+                _layout.Add(choice.Id, infos);
+                SaveLayout();
+            }
+            else Navigator.Open(choice.Id);
+        }
+        finally { _allTools = null; }
+    }
+
+    // Keep the simple grouped menu on right-click, including on the folded rail.
+    private void FillToolsMenu(MenuFlyout menu)
+    {
+        menu.Items.Clear();
+        var groups = SidebarToolGroups.Partition(AvailableTools(PlaceInfos()));
         for (var i = 0; i < groups.Count; i++)
         {
             if (i > 0) menu.Items.Add(new MenuFlyoutSeparator());
@@ -875,8 +912,6 @@ public sealed partial class ShellPage : Page
                 menu.Items.Add(Item(place.Title, place.Glyph, () => Navigator.Open(place.Id)));
             }
         }
-        if (_sidebarRows.FirstOrDefault(r => r.Tag is SidebarAction { Title: "Tools" }) is { } anchor)
-            menu.ShowAt(anchor);
     }
 
     private void SaveLayout()

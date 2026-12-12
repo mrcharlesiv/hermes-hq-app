@@ -110,7 +110,8 @@ public class WindowShutdownTests
                 "media · read aloud", "media · memo player", "media · completion cue player", "windows · settings window",
                 "windows · screen window", "windows · browser window", "windows · preview tab window", "windows · phone call window",
                 "windows · image viewer window", "windows · chat photo viewer", "windows · file and page windows",
-                "webviews · main window's web views", "notifications · toast registration", "drain · let the UI thread settle"];
+                "webviews · main window's web views", "notifications · toast registration", "drain · app temp files",
+                "drain · let the UI thread settle"];
             Assert.Equal(owners.Select((owner, i) => $"shutdown {i + 1}/{owners.Length} {owner}: begin"), steps);
             var lateSession = new ReturnedSession();
             Assert.Throws<WindowShutdown.WalkEnded>(() => lifetime.RequireOpen(lateSession));

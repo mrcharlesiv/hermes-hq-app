@@ -33,6 +33,27 @@ public sealed partial class ChatPage : Page
 
     private readonly Features.Composer.DirectComposerFit _composerFit;
 
+    internal event Action? StartChanged;
+    internal Grid StartFooterHost => StartFooter;
+    internal bool StartInProject => _projectBadge != null;
+    internal bool CanStart(ChatContext opening) =>
+        Owns(opening) && !AppShutdown.Stopping && CurrentViewOnlyReason() == null &&
+        _editBanner == null && _sendOverride == null && !SessionStripRules.IsTaskChatTitle(ChatTitle) &&
+        Composer.IsEnabled && !Composer.IsReadOnly;
+
+    // Keep focus, selection, keyboard accelerators and feature attachments on the same composer.
+    internal void FitStartComposer(bool ready, bool center)
+    {
+        // Constrain the width independently of available height. Wrapping a long draft changes
+        // the free height and must not cause an endless cycle between two composer widths.
+        var width = ready ? ChatStart.MaxWidth + 24 : 900;
+        if (ComposerHost.MaxWidth != width) ComposerHost.MaxWidth = width;
+        if (center == (StartFooter.Visibility == Visibility.Visible)) return;
+        StartSpace.Height = center ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        StartFooter.MaxWidth = ChatStart.MaxWidth;
+        StartFooter.Visibility = center ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     public ChatPage()
     {
         InitializeComponent();
@@ -122,6 +143,7 @@ public sealed partial class ChatPage : Page
                 var docked = Dock.Content != null;
                 Dock.Visibility = docked ? Visibility.Visible : Visibility.Collapsed;
                 ComposerBox.Visibility = docked ? Visibility.Collapsed : Visibility.Visible;
+                StartChanged?.Invoke();
                 UpdateVerificationCodeBanner();
             });
             opening.Closed += () => Dock.UnregisterPropertyChangedCallback(ContentControl.ContentProperty, dockChange);
@@ -328,6 +350,7 @@ public sealed partial class ChatPage : Page
             return;
         }
         _projectBadge = next;
+        StartChanged?.Invoke();
 
         if (next == null)
         {
@@ -626,6 +649,7 @@ public sealed partial class ChatPage : Page
         var viewOnly = CurrentViewOnlyReason();
         Composer.IsReadOnly = viewOnly != null;
         Composer.IsEnabled = viewOnly == null;
+        StartChanged?.Invoke();
         if (viewOnly != null)
         {
             _wasViewOnly = true;

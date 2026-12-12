@@ -164,7 +164,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
                 refresh?.endRefreshing()
             }
         }, for: .valueChanged)
-        collectionView.refreshControl = refresh
+        collectionView.hqInstallRefresh(refresh)
 
         view.addSubview(collectionView)
         installPagesBar()

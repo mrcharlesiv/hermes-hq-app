@@ -654,7 +654,7 @@ extension MoreViewController: KeySearchable {}
             state.composerExpanded = chat.composer.isMacExpanded
             #endif
         }
-        state.searching = activeSearch(root) != nil
+        state.searching = activeSearch(root) != nil || activeMoreDock(root) != nil
         return state
     }
 
@@ -662,7 +662,7 @@ extension MoreViewController: KeySearchable {}
     static func escapeFacts(_ root: MainTabController) -> EscapeRule.Facts {
         var facts = EscapeRule.Facts()
         facts.presented = presented(root) != nil
-        facts.searching = activeSearch(root) != nil
+        facts.searching = activeSearch(root) != nil || activeMoreDock(root) != nil
         facts.chatDraft = root.chatOnShow.map { EscapeRule.isDraft($0.composer.text) } ?? false
         facts.depth = inPlaceBack(root) != nil ? 2 : max(backStack(root)?.viewControllers.count ?? 1, botChatBack(root) != nil ? 2 : 1)
         return facts
@@ -779,6 +779,11 @@ extension MoreViewController: KeySearchable {}
         if root.split?.listFolded == true { return nil }
         #endif
         return listOnShow(root)
+    }
+
+    static func activeMoreDock(_ root: MainTabController) -> MoreSearchUI? {
+        guard let search = (listOnShow(root) as? MoreViewController)?.quickSearch, search.dockOpen else { return nil }
+        return search
     }
 
     static func activeSearch(_ root: MainTabController) -> UISearchController? {
@@ -2121,7 +2126,8 @@ extension AppDelegate {
             // The recorder's own delete: it asks first when the take is long enough to matter.
             MemoController.shared.input(.delete)
         case .cancelSearch:
-            KeyCommands.cancelSearch(KeyCommands.activeSearch(root))
+            if let dock = KeyCommands.activeMoreDock(root) { dock.cancelDock() }
+            else { KeyCommands.cancelSearch(KeyCommands.activeSearch(root)) }
         case .stop:
             guard let chat = root.chatOnShow else { return }
             // A second press while the first Stop is still on its way to the gateway does not interrupt again.

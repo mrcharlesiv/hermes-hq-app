@@ -207,6 +207,11 @@ public static class BriefsHub
 
     public static BriefsStore? Current => For(AppState.Client);
 
+    internal static int? LoadedUnreadCount(HermesClient client)
+    {
+        lock (Gate) return _client == client ? _store?.TotalUnreadCount : null;
+    }
+
     public static BriefsStore? For(HermesClient? client)
     {
         if (client == null) return null;

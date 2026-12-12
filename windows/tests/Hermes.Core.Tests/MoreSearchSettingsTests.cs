@@ -125,6 +125,10 @@ public class MoreSearchSettingsTests
         var group = Assert.Single(groups);
         Assert.Equal(MoreSearch.Kind.GoTo, group.Kind);
         Assert.Equal(new OpenQuickly.OpenPlace(id), OpenQuickly.Route(group.Kind, Assert.Single(group.Rows)));
+        var tools = new ToolLauncher([new(id, label)]);
+        tools.Filter(query);
+        Assert.Equal(id, Assert.Single(Assert.Single(tools.Groups).PlaceIds));
+        Assert.Equal(id, tools.OpenId);
     }
 
     [Fact]

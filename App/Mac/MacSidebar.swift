@@ -1102,8 +1102,44 @@ final class MacSidebar: UIView {
     }
 
     /// [mac-layout] Owner 2026-11-03 (the layout study): More's working pages (Workspace, Insights) as the sidebar's Tools.
-    /// Open: under a "Tools" heading that folds, as the bots' groups do. Folded: one button whose menu lists them.
+    /// The heading and collapsed rail open the same panel. Right-click still offers the short menu.
     private weak var foldedTools: Row?
+
+    private func showTools() {
+        guard let tabs, let pages = tabs.pages, let host = window?.rootViewController else { return }
+        let tools = rows.filter(\.isTool)
+        let tags = Set(tools.map { $0.item.tag })
+        let ids = pages.toolIDs.filter { tags.contains(PagesTabs.placeTag($0)) }
+        let movable = MainTabController.current === tabs
+            ? SidebarEditing.addable().filter(\.fromTools).compactMap { SidebarEditing.toolID($0.choice) } : []
+        let items = MacTool.tools(ids: ids, sections: pages.moreSections(), details: MoreTileDetails.snapshot(pages: pages),
+                                  movable: Set(movable), current: tools.first(where: \.isMarked)?.item.tag,
+                                  openClaw: pages.account?.isOpenClaw == true)
+        MacToolsPanel.present(tools: items, from: host) { [weak self, weak pages] action in
+            // The gateway, its available tools and the user's Places can change while filtering.
+            guard let self, let pages, let tabs = self.tabs, tabs.pages === pages,
+                  tabs.services.account?.id == pages.account?.id else { return }
+            switch action {
+            case .close: break
+            case .open(let id):
+                guard pages.toolIDs.contains(id) else { return }
+                self.rows.first { $0.isTool && $0.item.tag == PagesTabs.placeTag(id) }?.sendActions(for: .touchUpInside)
+            case .move(let id):
+                guard MainTabController.current === tabs, pages.toolIDs.contains(id),
+                      let choice = SidebarEditing.choice(forMoreRow: id) else { return }
+                SidebarEditing.add(choice)
+            }
+        }
+    }
+
+    private func toolsButton() -> UIButton {
+        let button = UIButton(type: .custom).hqPad()
+        button.accessibilityIdentifier = "mac-sidebar.tools-menu"
+        button.accessibilityLabel = "All Tools"
+        button.toolTip = "All Tools"
+        button.addAction(UIAction { [weak self] _ in self?.showTools() }, for: .primaryActionTriggered)
+        return button
+    }
 
     private func addTools(_ toolRows: [Row], folded: Bool, into stack: UIStackView) {
         foldedTools = nil
@@ -1120,11 +1156,7 @@ final class MacSidebar: UIView {
             // themselves under the pointer.
             row.isAccessibilityElement = false
             row.toolTip = nil
-            let button = UIButton(type: .custom).hqPad()
-            button.accessibilityIdentifier = "mac-sidebar.tools-menu"
-            button.accessibilityLabel = "All Tools"
-            button.toolTip = "All Tools"
-            button.showsMenuAsPrimaryAction = true
+            let button = toolsButton()
             MacHover.drawsOwnHover(button)   // [Mac AAA 2026-11-16] the row under it draws the hover (as every rail row)
             button.menu = UIMenu(title: "Tools", children: [UIDeferredMenuElement.uncached { done in
                 done(toolRows.map { tool in
@@ -1162,7 +1194,11 @@ final class MacSidebar: UIView {
         let heading = MacSidebarHeading(title: toolsTitle, key: "tools", below: even) { [weak self] in self?.foldTools() }
         toolsHeading = heading
         moreToolsButton = nil
-        stack.addArrangedSubview(heading)
+        let grid = toolsButton()
+        grid.setImage(UIImage(systemName: "square.grid.2x2", withConfiguration: MacGlyph.close(weight: .medium)), for: .normal)
+        grid.tintColor = HQPalette.label2
+        grid.widthAnchor.constraint(equalToConstant: dp(38)).isActive = true
+        stack.addArrangedSubview(UIStackView(arrangedSubviews: [heading, grid]))
         let expanded = Self.toolsExpanded
         let overflowCount = max(0, toolRows.count - Self.pinnedToolsCount)
         for (idx, row) in toolRows.enumerated() {

@@ -94,12 +94,15 @@ final class QuickThinkingOverlay: UIView {
     private var initialStop = 0
     private var heldSwipes: [(recognizer: UIGestureRecognizer, wasEnabled: Bool)] = []
     private var keyboardObserver: NSObjectProtocol?
+    private weak var messageField: UITextView?
+    private var messageFieldTap: UITapGestureRecognizer?
 
     /// Presents the quick thinking overlay inside `host` directly under `composer`.
     @discardableResult
     static func present(
         in host: UIView,
         under composer: UIView,
+        messageField: UITextView? = nil,
         state: ModelPanelState,
         modelId: String,
         pinned: Bool,
@@ -107,6 +110,7 @@ final class QuickThinkingOverlay: UIView {
         actions: Actions
     ) -> QuickThinkingOverlay {
         let overlay = QuickThinkingOverlay(state: state, modelId: modelId, floor: floor, actions: actions)
+        overlay.messageField = messageField
         overlay.frame = host.bounds
         overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         if composer.superview === host {
@@ -215,6 +219,7 @@ final class QuickThinkingOverlay: UIView {
         if newSuperview == nil {
             driveTask?.cancel()
             holdSwipeBack(false)
+            removeMessageFieldTap()
         }
     }
 
@@ -353,6 +358,14 @@ final class QuickThinkingOverlay: UIView {
             springOpen(upSpeed: upSpeed)
         }
         isPinned = true
+        if let messageField {
+            let tap = UITapGestureRecognizer(target: self, action: #selector(tappedOutside))
+            tap.cancelsTouchesInView = false
+            tap.delaysTouchesEnded = false
+            tap.delegate = self
+            messageField.addGestureRecognizer(tap)
+            messageFieldTap = tap
+        }
         card.isUserInteractionEnabled = true
         accessibilityViewIsModal = true
         HQMotion.spring(duration: 0.36, damping: 0.72) { [self] in
@@ -372,6 +385,7 @@ final class QuickThinkingOverlay: UIView {
     private func close(downwardVelocity: CGFloat?, then: (() -> Void)? = nil) {
         guard !closing else { return }
         closing = true
+        removeMessageFieldTap()
         driveTask?.cancel()
         card.isUserInteractionEnabled = false
         thinking.endExternalScrub(commit: false)
@@ -606,6 +620,12 @@ final class QuickThinkingOverlay: UIView {
         close()
     }
 
+    private func removeMessageFieldTap() {
+        guard let messageFieldTap else { return }
+        messageFieldTap.view?.removeGestureRecognizer(messageFieldTap)
+        self.messageFieldTap = nil
+    }
+
     @objc private func moreTapped() {
         guard let openFullPanel = actions.openFullPanel else { return }
         Haptics.play(.selection)
@@ -684,4 +704,9 @@ final class QuickThinkingOverlay: UIView {
     }
 }
 
-extension QuickThinkingOverlay: UIGestureRecognizerDelegate {}
+extension QuickThinkingOverlay: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        gestureRecognizer === messageFieldTap
+    }
+}

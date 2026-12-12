@@ -816,6 +816,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         let overlay = QuickThinkingOverlay.present(
             in: screen.view,
             under: screen.composer,
+            messageField: screen.composer.textView,
             state: state,
             modelId: modelId,
             pinned: pinned,

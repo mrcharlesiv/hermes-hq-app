@@ -279,6 +279,45 @@ extension ComposerUITests {
         XCTAssertTrue(IPad.waitUntil(timeout: 5) { !card.exists }, "pulling the pinned card down dismisses it")
     }
 
+    @MainActor func testTappingMessageBoxDismissesQuickThinkingAndKeepsEditing() throws {
+        let (account, app) = try start(arguments: ["-HQDebugModelPanelSample", "YES", "-HQDebugComposerStyle", "compact"])
+        let field = IPad.field(app)
+        field.typeText("Draft")
+        let center = field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        center.press(forDuration: 0.05, thenDragTo: center.withOffset(CGVector(dx: 0, dy: -80)),
+                     withVelocity: .fast, thenHoldForDuration: 0)
+        let card = app.descendants(matching: .any)["quick.thinking"]
+        XCTAssertTrue(card.waitForExistence(timeout: 6))
+        let reasoningBeforeTap = reasoningSent(account)
+
+        center.tap()
+        XCTAssertTrue(IPad.waitUntil(timeout: 5) { !card.exists }, "one tap in the focused field dismisses Quick Thinking")
+        XCTAssertEqual(field.value as? String, "Draft")
+        app.typeText(" message")
+        XCTAssertEqual(field.value as? String, "Draft message")
+        XCTAssertEqual(reasoningSent(account), reasoningBeforeTap)
+    }
+
+    @MainActor func testTappingMessageBoxDismissesQuickThinkingAndOpensKeyboard() throws {
+        let account = try FixtureAccount.load()
+        let app = IPad.launch(account, arguments: ["-HQDebugModelPanelSample", "YES", "-HQDebugComposerStyle", "compact"])
+        IPad.openBot(app)
+        let field = IPad.field(app)
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertFalse(keyboard.exists)
+        let center = field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        center.press(forDuration: 0.05, thenDragTo: center.withOffset(CGVector(dx: 0, dy: -80)),
+                     withVelocity: .fast, thenHoldForDuration: 0)
+        let card = app.descendants(matching: .any)["quick.thinking"]
+        XCTAssertTrue(card.waitForExistence(timeout: 6))
+        XCTAssertFalse(keyboard.exists, "opening Quick Thinking leaves the keyboard hidden")
+
+        center.tap()
+        XCTAssertTrue(IPad.waitUntil(timeout: 5) { !card.exists })
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the same tap brings up the keyboard")
+    }
+
     @MainActor func testQuickThinkingSwipeSettingPersistsAndTakesEffect() throws {
         let arguments = ["-HQDebugModelPanelSample", "YES", "-HQDebugComposerStyle", "classic"]
         let (_, app) = try start(arguments: arguments)

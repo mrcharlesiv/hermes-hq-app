@@ -218,6 +218,20 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         self.inMore = inMore
         super.init(nibName: nil, bundle: nil)
         title = "Bots"
+        if !inMore {
+            services.onBotsChange = { [weak self] in
+                self?.onDataChange?()
+                self?.setNeedsReload()
+                self?.openPendingIfReady()      // [botslist] a pick that waited for the roster
+                for copy in Self.moreCopies.allObjects { copy.openPendingIfReady() }   // [more-bots]
+            }
+            groups?.onGroupsChange = { [weak self] in
+                self?.setNeedsReload()   // [groups] a room changed
+                #if targetEnvironment(macCatalyst)
+                self?.onRoomsChange?()   // [bots-rail] the folded rail's rooms too
+                #endif
+            }
+        }
         // Inline: the large title sits on the bar row beside its buttons (owner: the separate title row put the list too low).
         // [more-bots] A page pushed on More has the bar's own title beside Back, as Jobs there.
         navigationItem.largeTitleDisplayMode = inMore ? .never : .inline
@@ -305,19 +319,6 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         configureDataSource()
         if inMore {
             Self.moreCopies.add(self)   // [more-bots] the tab's list hears the roster and the rooms, and tells this one
-        } else {
-            services.onBotsChange = { [weak self] in
-                self?.onDataChange?()
-                self?.setNeedsReload()
-                self?.openPendingIfReady()      // [botslist] a pick that waited for the roster
-                for copy in Self.moreCopies.allObjects { copy.openPendingIfReady() }   // [more-bots]
-            }
-            groups?.onGroupsChange = { [weak self] in
-                self?.setNeedsReload()   // [groups] a room changed
-                #if targetEnvironment(macCatalyst)
-                self?.onRoomsChange?()   // [bots-rail] the folded rail's rooms too
-                #endif
-            }
         }
         // A mute set or ended (here, in Bot Info, or by its time running out): the rows' bells.
         muteObserver = BotMuteCenter.shared.observe { [weak self] in self?.setNeedsReload(animated: false) }
@@ -1800,8 +1801,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                       markRead: { [weak self] in self?.markRead(bot.id) })
     }
 
-    /// Opens the bot's chat: the chat model is built from cache synchronously, then pushed — at once when it has rows
-    /// to show, else as soon as its first rows land (at most 0.35 s), so the push never slides in blank.
+    /// Push immediately. In-memory rows paint at once while disk and gateway reads run in parallel.
     func open(_ id: String) {
         // [botslist] The pick may come while this list has never been on screen (a launch that lands on Sessions or in a
         // chat; Bot Info › Bot Chat from there): its own rows are then stale or empty, so the bot is looked up in the

@@ -33,7 +33,8 @@ public sealed partial class SessionsPage : Page, IKeyRefreshing
     private CodingStore? _codingStore;
     private string? _openId;
     private string _query = "";
-    private List<string> _lastSectionSignatures = [];
+    private sealed record VirtualRow(Row Model, string Signature, bool First, bool Last);
+    private readonly System.Collections.ObjectModel.ObservableCollection<VirtualRow> _rows = [];
     private string? _lastModeSignature;
     private string? _lastHeaderSignature;
 
@@ -47,6 +48,17 @@ public sealed partial class SessionsPage : Page, IKeyRefreshing
     {
         InitializeComponent();
         HermesHQ.Shell.PageBar.Title(BarTitle, "sessions");   // [WIN-49] the Mac's page-title token
+        SessionList.ItemsSource = _rows;
+        SessionList.ElementPrepared += (_, args) =>
+        {
+            if (args.Element is Border holder && Store is { } store) PrepareRow(holder, _rows[args.Index], store);
+        };
+        SessionList.ElementClearing += (_, args) =>
+        {
+            if (args.Element is not Border holder) return;
+            HermesHQ.Services.UiTree.DeactivateProgressRings(holder);
+            holder.Child = null;
+        };
         ChatPlaceholder.Children.Add(DetailPlaceholder.Make("No Chat Open", "Choose a chat from the list."));
     }
 
@@ -58,8 +70,7 @@ public sealed partial class SessionsPage : Page, IKeyRefreshing
         if (_hub == null) return;
         _lastModeSignature = null;
         _lastHeaderSignature = null;
-        _lastSectionSignatures = [];
-        SessionList.Children.Clear();
+        _rows.Clear();
         _actions = new SessionActions(_hub, () => XamlRoot, PillHost);
         _codingStore = CodingFeature.GetStore();
         _codingStore.Changed += OnCodingChanged;
@@ -157,8 +168,8 @@ public sealed partial class SessionsPage : Page, IKeyRefreshing
     {
         if (Store is not { } store || _hub == null) return;
         var prefs = store.Prefs;
-        var filter = store.FilterState();
         var input = store.Input();
+        var filter = store.FilterState(input);
 
         FilterGlyph.Foreground = ThemeBrushes.Get(SessionFilterWords.FilterCount(filter) > 0 ? "AccentTextFillColorPrimaryBrush" : "TextFillColorPrimaryBrush");
         ToolTipService.SetToolTip(FilterButton, SessionFilterWords.ButtonLabel(filter));
@@ -168,7 +179,7 @@ public sealed partial class SessionsPage : Page, IKeyRefreshing
         List<SessionGroup> groups;
         if (_query.Length > 0)
         {
-            var hits = store.Search(_query);
+            var hits = store.Search(_query, input, filter);
             groups = hits.Count == 0 ? [] : [new SessionGroup { Id = SessionListPipeline.FlatId, Sessions = hits }];
         }
         else groups = SessionListPipeline.Groups(input);
@@ -208,53 +219,33 @@ public sealed partial class SessionsPage : Page, IKeyRefreshing
         }
 
         if (_openId != null && !hasOpenRow && store.Loaded && _query.Length == 0
-            && !store.LiveSummaries().Any(s => s.Profile + "/" + s.Id == _openId && (!s.Archived || store.Prefs.ShowArchived)))
+            && !input.Live.Any(s => s.Profile + "/" + s.Id == _openId && (!s.Archived || store.Prefs.ShowArchived)))
         {
             CloseEmbeddedChat();
         }
 
         var mode = SessionModeSignature(store);
-        var nextSigs = sections.Select(sec => string.Join("\n", sec.Select(r => SessionRowSignature(r, store)))).ToList();
-        var modeChanged = mode != _lastModeSignature;
-        if (!modeChanged && nextSigs.Count == _lastSectionSignatures.Count && nextSigs.SequenceEqual(_lastSectionSignatures))
-        {
-            ListLoading.IsActive = !store.Loaded;
-            Empty(store, filter, SessionList.Children.Count == 0);
-            return;
-        }
-
-        if (modeChanged || SessionList.Children.Count == 0)
-        {
-            HermesHQ.Services.UiTree.DeactivateProgressRings(SessionList);
-            SessionList.Children.Clear();
-            foreach (var sec in sections) SessionList.Children.Add(MakeSectionCard(sec, store));
-        }
-        else
-        {
-            var common = Math.Min(SessionList.Children.Count, sections.Count);
-            for (var i = 0; i < common; i++)
-            {
-                if (_lastSectionSignatures[i] != nextSigs[i])
-                {
-                    HermesHQ.Services.UiTree.DeactivateProgressRings(SessionList.Children[i]);
-                    SessionList.Children[i] = MakeSectionCard(sections[i], store);
-                }
-            }
-            while (SessionList.Children.Count > sections.Count)
-            {
-                var last = SessionList.Children.Count - 1;
-                HermesHQ.Services.UiTree.DeactivateProgressRings(SessionList.Children[last]);
-                SessionList.Children.RemoveAt(last);
-            }
-            for (var i = SessionList.Children.Count; i < sections.Count; i++)
-                SessionList.Children.Add(MakeSectionCard(sections[i], store));
-        }
-
+        if (_lastModeSignature != mode) _rows.Clear();
         _lastModeSignature = mode;
-        _lastSectionSignatures = nextSigs;
-
+        var position = 0;
+        foreach (var section in sections)
+        {
+            for (var index = 0; index < section.Count; index++, position++)
+            {
+                var model = section[index];
+                var sig = SessionRowSignature(model, store);
+                var first = index == 0;
+                var last = index == section.Count - 1;
+                if (position < _rows.Count && _rows[position] is { } old && old.Signature == sig &&
+                    old.First == first && old.Last == last) continue;
+                var row = new VirtualRow(model, sig, first, last);
+                if (position == _rows.Count) _rows.Add(row);
+                else _rows[position] = row;
+            }
+        }
+        while (_rows.Count > position) _rows.RemoveAt(_rows.Count - 1);
         ListLoading.IsActive = !store.Loaded;
-        Empty(store, filter, SessionList.Children.Count == 0);
+        Empty(store, filter, _rows.Count == 0);
     }
 
     private static string ScopeWords(SessionStore store)
@@ -399,21 +390,16 @@ public sealed partial class SessionsPage : Page, IKeyRefreshing
 
     private static Brush Res(string key) => ThemeBrushes.Get(key);
 
-    private Border MakeSectionCard(List<Row> sectionRows, SessionStore store)
+    private void PrepareRow(Border holder, VirtualRow row, SessionStore store)
     {
-        var stack = new StackPanel { Spacing = 0 };
-        foreach (var row in sectionRows) stack.Children.Add(MakeRowButton(row, store));
         var r = ThemeService.State.ShapeRadius(Hermes.Core.Settings.ShapeRole.Card, 12);
-        return new Border
-        {
-            Child = stack,
-            Background = Res("HQListSoftCardBrush"),
-            BorderBrush = Res("HQListSoftCardStrokeBrush"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(r),
-            Padding = new Thickness(6, 2, 6, 6),
-            Margin = new Thickness(0, 4, 0, 8),
-        };
+        holder.Background = Res("HQListSoftCardBrush");
+        holder.BorderBrush = Res("HQListSoftCardStrokeBrush");
+        holder.BorderThickness = new Thickness(1, row.First ? 1 : 0, 1, row.Last ? 1 : 0);
+        holder.CornerRadius = new CornerRadius(row.First ? r : 0, row.First ? r : 0, row.Last ? r : 0, row.Last ? r : 0);
+        holder.Padding = new Thickness(6, row.First ? 2 : 0, 6, row.Last ? 6 : 0);
+        holder.Margin = new Thickness(0, row.First ? 4 : 0, 0, row.Last ? 8 : 0);
+        holder.Child = MakeRowButton(row.Model, store);
     }
 
     private Button MakeRowButton(Row row, SessionStore store)

@@ -25,6 +25,21 @@ struct ThreadsTests {
     }
 
     /// The main chat: a question answered, then a request the bot is (or was) working on.
+    @Test func indexedPlacementMatchesLinearRulesWithRepeatedIDsAndOverlappingPages() {
+        let messages = [you("duplicate", "First", 10, row: 3), bot("same", "Another", 20, row: 8),
+                        you("duplicate", "Last", 30, row: 5), bot("new", "Later", 40, row: 8)]
+        var trials = [thread("by-id", at: 100, anchorId: "duplicate"),
+                      thread("by-time", at: 21), thread("missing", at: 20, anchorId: "absent", anchorRow: 1)]
+        for row in 0...12 { trials.append(thread("row-\(row)", at: Double(row), anchorRow: row)) }
+        for page in [Array(messages.suffix(2)), messages] {
+            let actual = ThreadRules.byAnchor(trials, in: page)
+            for trial in trials {
+                let placed = actual.first { $0.value.contains { $0.id == trial.id } }?.key
+                #expect(placed == ThreadRules.anchorIndex(of: trial, in: page))
+            }
+        }
+    }
+
     private var main: [ChatMessage] {
         [you("u1", "Shortlist three CRMs", 0, row: 10), bot("a1", "HubSpot, Pipedrive and Close.", 30, row: 11),
          you("u2", "Build the comparison sheet", 60, row: 14)]

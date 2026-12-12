@@ -161,6 +161,14 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
     func rest(_ method: String, _ path: String, query: [URLQueryItem] = [], json body: Data? = nil, roster: ShareRoster?,
               timeout: TimeInterval = 30) async throws -> ShareRESTAnswer {
         defer { finish() }
+        return try await restInAction(method, path, query: query, json: body, roster: roster, timeout: timeout)
+    }
+
+    /// Sequential requests for one action. Its owner must call finish on all exits.
+    /// Revalidate account ownership and network policy before each request.
+    @concurrent
+    func restInAction(_ method: String, _ path: String, query: [URLQueryItem] = [], json body: Data? = nil,
+                      roster: ShareRoster?, timeout: TimeInterval = 30) async throws -> ShareRESTAnswer {
         do {
             return try await restRun(method, path, query: query, body: body, roster: roster, timeout: timeout)
         } catch let failure as ShareFailure {
@@ -176,14 +184,20 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
                          timeout: TimeInterval) async throws -> ShareRESTAnswer {
         let account = try Self.account(keychain: keychain, roster: roster)
         try live()
-        self.account = account
-        persisted = account.cookies
-        nous = account.nous
         guard ShareReach.reachable(url: account.url, interfaces: interfaces) else { throw ShareFailure.tailscaleOff }
         try verifyTransport(account.url)
-        if nous == nil { install(account.cookies) }
-        if nous?.needsRenewal() == true { try await renewNous() }
-        try await verifySession()
+        if let active = self.account, made != nil {
+            guard active.key == account.key, active.url == account.url, active.username == account.username else {
+                throw ShareFailure.otherAccount
+            }
+        } else {
+            self.account = account
+            persisted = account.cookies
+            nous = account.nous
+            if nous == nil { install(account.cookies) }
+            if nous?.needsRenewal() == true { try await renewNous() }
+            try await verifySession()
+        }
         try live()
         var parts = URLComponents()
         parts.queryItems = query.isEmpty ? nil : query
@@ -265,30 +279,34 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
     /// returns is open; when it throws, the socket (if it got that far) is closed.
     private func prepare(_ request: ShareRequest, profile: String) async throws -> (socket: any ShareRPC, runtime: String, refs: [String],
                                                                                    photos: [[String: Any]]) {
-        var staged: [(item: ShareAttachment, path: String, folder: String)] = []
-        if !request.attachments.isEmpty {
-            try live()
-            let root = try await json("/api/files?" + ShareRules.query(["profile": profile]))
-            guard let directory = root["path"] as? String, !directory.isEmpty else {
-                throw ShareFailure.refused("Your gateway has no folder for uploads.")
-            }
-            for (index, item) in request.attachments.enumerated() {
-                try live()
-                progress(.uploading(index + 1, request.attachments.count))
-                let folder = directory + "/" + ShareIdentity.stagingFolder + "/" + UUID().uuidString
-                let path = try await upload(item, to: folder + "/" + item.name, profile: profile, limit: request.limit)
-                staged.append((item, path, folder))
-                uploaded.append(folder)
-            }
-        }
-
+        // The socket's ready frame is the source of truth for image.attach_bytes.
+        // Get it before requesting an uploads folder. An image-only share on a
+        // session authority needs no remote filesystem access at all.
         try live()
-        progress(.sending)
         let ticket = try await ticket()
         try live()
         let socket = try await connect(session, try websocketURL(ticket: ticket))
         do {
             try live()
+            let uploads = request.attachments.enumerated().filter { !socket.sessionAuthority || $0.element.kind != .image }
+            var staged: [Int: (path: String, folder: String)] = [:]
+            if !uploads.isEmpty {
+                let root = try await json("/api/files?" + ShareRules.query(["profile": profile]))
+                guard let directory = root["path"] as? String, !directory.isEmpty else {
+                    throw ShareFailure.refused("Your gateway has no folder for uploads.")
+                }
+                for (number, pair) in uploads.enumerated() {
+                    try live()
+                    progress(.uploading(number + 1, uploads.count))
+                    let item = pair.element
+                    let folder = directory + "/" + ShareIdentity.stagingFolder + "/" + UUID().uuidString
+                    let path = try await upload(item, to: folder + "/" + item.name, profile: profile, limit: request.limit)
+                    staged[pair.offset] = (path, folder)
+                    uploaded.append(folder)
+                }
+            }
+            try live()
+            progress(.sending)
             // [speed] Not awaited: its answer is ignored (older gateways refuse it), and waiting cost a round trip, or
             // 10 s against a gateway that never answers. Written first, so the gateway still reads it before the resume.
             socket.notify("client.capabilities", ["server_requests": true])
@@ -300,23 +318,25 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
             }
             var refs: [String] = []
             var photos: [[String: Any]] = []
-            for (item, path, folder) in staged {
+            for (index, item) in request.attachments.enumerated() {
                 try live()
                 let unaccepted = "Your gateway didn’t accept “\(item.name)”."
                 if item.kind == .image, socket.sessionAuthority {
                     // [authority] No path `image.attach` there (it answers "session not found"): the bytes go up, and the
                     // staged copy rides on prompt.submit (`attachments: [{path, mime}]`), as Hermes Desktop sends them.
                     guard let data = try? Data(contentsOf: item.file), !data.isEmpty else { throw ShareFailure.refused(unaccepted) }
+                    guard ShareRules.fits(bytes: data.count, limit: request.limit) else { throw ShareFailure.tooLarge(item.name) }
+                    try live()
                     let result = try await socket.call("image.attach_bytes", ["session_id": runtime, "content_base64": data.base64EncodedString(),
                                                                               "filename": item.name, "profile": profile], timeout: 60)
                     guard result["attached"] as? Bool == true, let stored = result["path"] as? String, !stored.isEmpty else {
                         throw ShareFailure.refused(Self.said(result["message"]) ?? unaccepted)
                     }
                     photos.append(["path": stored, "mime": (result["mime"] as? String) ?? ShareRules.imageMime(name: item.name)])
-                    // The upload was not needed after all: the gateway keeps its own copy of the bytes.
-                    try live()
-                    if await remove(folder, profile: profile) == .removed { uploaded.removeAll { $0 == folder } }
-                } else if item.kind == .image {
+                    continue
+                }
+                guard let (path, folder) = staged[index] else { throw ShareFailure.refused(unaccepted) }
+                if item.kind == .image {
                     let result = try await socket.call("image.attach", ["session_id": runtime, "path": path, "profile": profile], timeout: 60)
                     guard result["attached"] as? Bool == true else { throw ShareFailure.refused(Self.said(result["message"]) ?? unaccepted) }
                 } else {

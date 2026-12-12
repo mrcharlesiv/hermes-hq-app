@@ -330,6 +330,7 @@ final class LiveChatSession: ChatSessionModel {
     let client: any GatewayClient
     let account: GatewayAccount
     let cache: TranscriptCache
+    var cachePaintTask: Task<Void, Never>?
     private let resolveSessionId: (() async throws -> String)?
     /// A chat this screen starts (`session.create` as it opens). The gateway writes its row only with the first prompt,
     /// so there is no history to read: an empty open is the bot's intro at once, never a skeleton that ends in
@@ -679,6 +680,7 @@ final class LiveChatSession: ChatSessionModel {
         for task in [openTask, eventTask, connectionTask, interruptTask, watchdogTask, refreshTask, changedPassTask, turnEndTask,
                      reconnectTask, olderTask, queueDrainTask, firstPageTask, shortTitleTask, automaticTitleSave, typedSteerChain,
                      statusRecheck, foreignReadTask, externalWorkTask, steerLookTask, foreignPromptTask, preOpenSends] { task?.cancel() }
+        cachePaintTask?.cancel()
         ticker?.invalidate()
         stopTerminalWaiters.forEach { $0.resume() }
         releaseStashedQueue()
@@ -692,11 +694,26 @@ final class LiveChatSession: ChatSessionModel {
     /// saved before the chat's last activity was held back for up to 300 ms, a blank screen meanwhile; now it shows,
     /// and what is new joins under it when the first page lands (`landFirstPage`).
     private func paintFromCache() {
-        guard let stored = storedSessionId,
-              let entry = cache.loadEntry(account: account.id, profile: profile, storedId: stored) else { return }
-        let behind = lastActive.map { entry.savedAt.addingTimeInterval(1) < $0 } ?? false
-        AppLog.trace("chat", "cache paint for \(AppLog.tag(stored)): \(entry.messages.count) cached rows\(behind ? ", saved before the chat's last activity" : "")")
-        applyCachedPaint(entry)
+        guard let stored = storedSessionId, messages.isEmpty else { return }
+        let accountID = account.id, profile = self.profile, cache = self.cache
+        cachePaintTask?.cancel()
+        if let entry = cache.loadEntry(account: accountID, profile: profile, storedId: stored, memoryOnly: true) {
+            applyCachedPaint(entry)
+            return
+        }
+        cachePaintTask = Task { [weak self] in
+            let saved = await Task.detached(priority: .userInitiated) {
+                cache.loadEntry(account: accountID, profile: profile, storedId: stored)
+            }.value
+            guard !Task.isCancelled, let self, let saved, self.storedSessionId == stored,
+                  self.profile == profile, self.account.id == accountID, self.messages.isEmpty,
+                  !self.chatGone, self.lastSyncAt == nil else { return }
+            self.applyCachedPaint(saved)
+            // A controller may already have built its empty rows and still be waiting to attach.
+            // Keep a reset for start() so its first frame includes the entire disk snapshot.
+            if !self.started && !self.messages.isEmpty { self.changes.markReset() }
+            self.cachePaintTask = nil
+        }
     }
 
     func applyCachedPaint(_ entry: TranscriptEntry) {
@@ -1070,9 +1087,7 @@ final class LiveChatSession: ChatSessionModel {
             promptLink?.storedIdResolved(id, profile: profile, profileParam: profileParam)   // [questions] its row waits too
             onStoredIdResolved?(id)
             if let key = cacheKey { cache.setVisible(key) }
-            if messages.isEmpty, let entry = cache.loadEntry(account: account.id, profile: profile, storedId: id) {
-                applyCachedPaint(entry)
-            }
+            if messages.isEmpty { paintFromCache() }
             return id
         } catch {
             if storedIdFlight == flight { storedIdFlight = nil }
@@ -2610,7 +2625,8 @@ final class LiveChatSession: ChatSessionModel {
         var out: [ChatMessage] = []
         var seen = Set<String>()
         var meta: [String: MessageMeta] = [:]
-        for m in messages where !m.isPending && !m.isStreaming {
+        for m in messages.reversed() where !m.isPending && !m.isStreaming {
+            guard out.count < cache.limits.messagesPerEntry else { break }
             var c = m
             if let canonical = canonicalOf[m.id] {
                 c.id = canonical
@@ -2623,6 +2639,7 @@ final class LiveChatSession: ChatSessionModel {
             if let mm = metaById[m.id] { meta[c.id] = mm }
         }
         guard !out.isEmpty else { return }
+        out.reverse()
         AppLog.trace("chat", "cache saved \(AppLog.tag(stored)): \(out.count) of \(messages.count) rows")
         cache.save(out, meta: meta, account: account.id, profile: profile, storedId: stored)
         for alternate in Set([resolvedStoredId, pageSessionId].compactMap { $0 }) where alternate != stored {

@@ -317,7 +317,12 @@ nonisolated enum OpenClawTranslation {
         } else {
             out["title"] = .string(OpenClawWorkspaceParser.fallbackDisplayName(forKey: key))
         }
-        if let preview = sessionPreview(row) { out["preview"] = .string(preview) }
+        if let preview = sessionPreview(row) {
+            out["preview"] = .string(preview)
+            // Only a structured, eligible last message establishes both authorship and text.
+            if let last = row["lastMessage"], let latest = SessionLatestRules.latestMessage([last]),
+               latest.text == preview { out["oc_preview_role"] = .string(latest.role) }
+        }
         if let started = unixSeconds(row["createdAt"] ?? row["startedAt"]) {
             out["started_at"] = .number(started)
         }

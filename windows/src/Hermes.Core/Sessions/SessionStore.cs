@@ -246,13 +246,41 @@ public sealed class SessionStore
     public async Task LoadProjectsAsync(bool force, int? perProjectLimit, IReadOnlyList<string>? pinnedIds, CancellationToken ct = default)
     {
         if (ProjectsUnsupported && !force) return;
-        var profiles = RowsListed().Select(r => r.Profile).Concat(BotOrder).Distinct().ToList();
-        var changed = false;
-        foreach (var profile in profiles)
+        var profiles = RowsListed().Select(r => r.Profile).Concat(BotOrder).Distinct()
+            .OrderByDescending(profile => profile == Selected?.Profile).ToList();
+        foreach (var batch in profiles.Chunk(3))
         {
             ct.ThrowIfCancellationRequested();
-            if (!force && _projectsReadAt.TryGetValue(profile, out var at) && DateTimeOffset.UtcNow - at < TimeSpan.FromMinutes(1)) continue;
-            _projectsReadAt[profile] = DateTimeOffset.UtcNow;
+            var due = new List<string>();
+            lock (_gate)
+            {
+                foreach (var profile in batch)
+                {
+                    if (!force && _projectsReadAt.TryGetValue(profile, out var at) && DateTimeOffset.UtcNow - at < TimeSpan.FromMinutes(1)) continue;
+                    _projectsReadAt[profile] = DateTimeOffset.UtcNow;
+                    due.Add(profile);
+                }
+            }
+            var answers = await Task.WhenAll(due.Select(ReadTree));
+            ct.ThrowIfCancellationRequested();
+            var changed = false;
+            lock (_gate)
+            {
+                foreach (var (profile, tree, unsupported) in answers)
+                {
+                    if (unsupported) ProjectsUnsupported = true;
+                    if (tree == null) continue;
+                    ProjectsByProfile[profile] = SessionProject.DecodeTree(tree);
+                    changed = true;
+                }
+            }
+            if (changed) Raise();
+            if (answers.Any(a => a.Unsupported)) break;
+        }
+
+        async Task<(string Profile, JsonNode? Tree, bool Unsupported)> ReadTree(string profile)
+        {
+            ct.ThrowIfCancellationRequested();
             try
             {
                 var p = new JsonObject { ["preview_limit"] = 3, ["profile"] = profile };
@@ -262,15 +290,10 @@ public sealed class SessionStore
                     if (pinnedIds is { Count: > 0 }) p["pinned_ids"] = new JsonArray([.. pinnedIds.Select(id => (JsonNode)JsonValue.Create(id)!)]);
                 }
                 var tree = await _gw.CallAsync("projects.tree", p, TimeSpan.FromSeconds(20), ct);
-                ct.ThrowIfCancellationRequested();
-                lock (_gate) ProjectsByProfile[profile] = SessionProject.DecodeTree(tree);
-                changed = true;
+                return (profile, tree, false);
             }
-            catch (GatewayException e) when (e.RpcCode == -32601) { ct.ThrowIfCancellationRequested(); ProjectsUnsupported = true; break; }
-            catch (GatewayException) { }
+            catch (GatewayException e) { return (profile, null, e.RpcCode == -32601); }
         }
-        ct.ThrowIfCancellationRequested();
-        if (changed) Raise();
     }
 
     /// [v1.0.0] Cursor-paged lanes/sessions for one project (`projects.project_sessions`).
@@ -449,12 +472,16 @@ public sealed class SessionStore
 
     public List<SessionGroup> Groups() => SessionListPipeline.Groups(Input());
 
-    public SessionFilterState FilterState() => new()
+    public SessionFilterState FilterState(SessionListInput? input = null)
     {
-        Prefs = Prefs, ShowBackgroundRuns = Device.ShowBackgroundRuns, BotFilter = BotFilter, Projects = ProjectEntries(),
-        BotCount = Math.Max(BotOrder.Count, LiveSummaries().Select(s => s.Profile).Distinct().Count()),
-        AnySpend = LiveSummaries().Any(s => s.Cost >= 0.01), HasUnread = LiveSummaries().Any(s => s.Unread),
-    };
+        var live = input?.Live ?? LiveSummaries();
+        return new()
+        {
+            Prefs = Prefs, ShowBackgroundRuns = Device.ShowBackgroundRuns, BotFilter = BotFilter, Projects = input?.Projects ?? ProjectEntries(),
+            BotCount = Math.Max(BotOrder.Count, live.Select(s => s.Profile).Distinct().Count()),
+            AnySpend = live.Any(s => s.Cost >= 0.01), HasUnread = live.Any(s => s.Unread),
+        };
+    }
 
     private SessionGroupBy _groupBeforeProjects = SessionGroupBy.Date;
 
@@ -500,13 +527,23 @@ public sealed class SessionStore
     public void Changed_() => Raise();
 
     /// Search over the listed (and archived) chats: title, preview, owner; every word. Background runs too.
-    public List<SessionSummary> Search(string query)
+    public List<SessionSummary> Search(string query, SessionListInput? input = null, SessionFilterState? filter = null)
     {
         var words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (words.Length == 0) return [];
-        List<SessionSummary> pool;
-        lock (_gate) pool = _recents.Concat(_archived).Where(r => !SessionRules.IsBotChat(r)).Select(r => Summary(r, _archived.Contains(r))).ToList();
-        var projects = SessionFilterWords.EffectiveProjects(FilterState());
+        input ??= Input();
+        var projects = SessionFilterWords.EffectiveProjects(filter ?? FilterState(input));
+        // Search includes background runs and outgoing rows hidden by the list.
+        var pool = new List<SessionSummary>(input.Live.Count + input.Archived.Count);
+        pool.AddRange(input.Live);
+        pool.AddRange(input.Archived);
+        lock (_gate)
+        {
+            foreach (var r in _recents)
+                if ((!Listable(r) || r.Archived == true) && !SessionRules.IsBotChat(r)) pool.Add(Summary(r));
+            foreach (var r in _archived)
+                if (!Listable(r) && !SessionRules.IsBotChat(r)) pool.Add(Summary(r, true));
+        }
         return SessionListPipeline.Sort(pool.Where(s =>
         {
             if (SessionListPipeline.IsHiddenTileChat(s) || (BotFilter != null && s.Profile != BotFilter)) return false;

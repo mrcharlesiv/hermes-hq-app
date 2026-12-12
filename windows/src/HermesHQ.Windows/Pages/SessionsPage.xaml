@@ -78,7 +78,11 @@
 
             <ScrollViewer x:Name="SessionScroll" Grid.Row="5" VerticalScrollBarVisibility="Hidden"
                           HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel x:Name="SessionList" Padding="4,0,4,12" Spacing="0" />
+                <ItemsRepeater x:Name="SessionList" Margin="4,0,4,12">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate><Border /></DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
             </ScrollViewer>
             <StackPanel x:Name="ListEmpty" Grid.Row="5" VerticalAlignment="Center" Spacing="8" Visibility="Collapsed" Padding="16">
                 <TextBlock x:Name="ListEmptyTitle" HorizontalAlignment="Center" FontWeight="Medium" TextAlignment="Center" TextWrapping="Wrap" />

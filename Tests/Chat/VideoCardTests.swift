@@ -128,7 +128,8 @@ struct VideoCardTests {
         let reply = "Rendered:\n`/Users/me/out/demo.mp4`"
         let b = BubbleRow(mine: false, text: reply, markdown: true, partIndex: 0, joinsAbove: false, joinsBelow: false,
                           tail: true, time: nil, pending: false, streaming: false)
-        let row = ChatRow(id: "m1|b0", messageId: "m1", scope: "s", fingerprint: 1, kind: .bubble(b), gapAbove: 6, variant: 0)
+        let row = ChatRow(id: "m1|b0", messageId: "m1", scope: "video-card-tests",
+                          fingerprint: reply.hashValue, kind: .bubble(b), gapAbove: 6, variant: 0)
         let layout = TextLayout.layout(row, width: 500, style: style)
         guard case .bubble(let bubble) = layout.content else { Issue.record("not bubble"); return }
         let videoBlock = bubble.blocks.first { if case .videoCard = $0.block { return true } else { return false } }

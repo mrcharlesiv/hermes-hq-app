@@ -287,6 +287,10 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
         self.services = services
         self.makeChat = makeChat
         super.init(nibName: nil, bundle: nil)
+        services.onSessionsChange = { [weak self] in
+            self?.onDataChange?()
+            self?.setNeedsReload()
+        }
         title = services.account?.isOpenClaw == true ? "Chats" : "Sessions"
         // Inline: the large title sits on the bar row beside its buttons (owner: the separate title row put the list too low).
         navigationItem.largeTitleDisplayMode = .inline
@@ -381,10 +385,6 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
         refresh.addAction(UIAction { [weak self] _ in self?.pulledToRefresh() }, for: .valueChanged)
         collectionView.hqInstallRefresh(refresh)
         configureDataSource()
-        services.onSessionsChange = { [weak self] in
-            self?.onDataChange?()
-            self?.setNeedsReload()
-        }
         // Midnight (and clock or zone changes): row times and groups move on. Posted on main; a block observer anyway.
         timeObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.significantTimeChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -2500,6 +2500,15 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
     /// (profile twins, fix161 D18/D22), so the id alone would drop the second row.
     static func key(_ session: SessionSummary) -> String { session.profile + "\u{1F}" + session.id }
 
+    func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+        guard let store, !searching else { return }
+        let keys = (collectionView.indexPathsForVisibleItems + [indexPath]).compactMap { path -> String? in
+            guard let key = dataSource.itemIdentifier(for: path), let row = sessionsByID[key] else { return nil }
+            return SessionStore.writeKey(id: row.id, profile: row.profile)
+        }
+        store.prioritizeLatest(Set(keys))
+    }
+
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         guard let id = dataSource.itemIdentifier(for: indexPath) else { return }
         if id == Self.otherAppsKey {
@@ -2681,7 +2690,11 @@ extension SessionsViewController {
             searchTask = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(300))
                 guard !Task.isCancelled else { return }
-                let result = await store.searchReporting(text, profiles: profiles)
+                let result = await store.searchReporting(text, profiles: profiles) { [weak self] hits in
+                    guard !Task.isCancelled, let self, self.query == text else { return }
+                    self.searchHits = hits
+                    self.reload(animated: false)
+                }
                 guard !Task.isCancelled, let self, self.query == text else { return }
                 self.searchHits = result.hits
                 self.searchFailed = result.failed

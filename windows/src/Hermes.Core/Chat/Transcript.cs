@@ -13,7 +13,14 @@ namespace Hermes.Core.Chat;
 /// calls it from one place. Every change replaces the touched message with a new value (bumped Revision).
 public sealed class Transcript
 {
-    private readonly List<ChatMessage> _messages = [];
+    // All readers and structural mutations pass through this boundary. Consecutive deltas
+    // need only append to the live part, never copy a growing immutable string per token.
+    private readonly List<ChatMessage> _rows = [];
+    private List<ChatMessage> _messages { get { FlushDeltas(); return _rows; } }
+    private System.Text.StringBuilder? _pending;
+    private string? _pendingId;
+    private bool _reasoning;
+    private int _revisions;
     private string? _liveId;          // the bubble deltas go into
     private bool _sealed;             // message.interim sealed it; the next delta opens a new bubble
     private bool _stopped;            // after Stop: drop stream frames until the next send
@@ -620,14 +627,31 @@ public sealed class Transcript
         if (chunk.Length == 0) return;
         Busy = true;
         Status = null;
-        Update(Live(), m =>
+        var id = Live();
+        if (_pendingId != id || _reasoning != reasoning) FlushDeltas();
+        _pendingId = id;
+        _reasoning = reasoning;
+        (_pending ??= new()).Append(chunk);
+        _revisions++;
+    }
+
+    private void FlushDeltas()
+    {
+        if (_pending == null) return;
+        var i = _rows.FindLastIndex(m => m.Id == _pendingId);
+        if (i >= 0)
         {
+            var m = _rows[i];
             var parts = m.Parts.ToList();
-            if (parts.Count > 0 && reasoning && parts[^1] is ReasoningPart r) parts[^1] = new ReasoningPart(r.Text + chunk);
-            else if (parts.Count > 0 && !reasoning && parts[^1] is TextPart t) parts[^1] = new TextPart(t.Text + chunk);
-            else parts.Add(reasoning ? new ReasoningPart(chunk) : new TextPart(chunk));
-            return m with { Parts = parts };
-        });
+            var chunk = _pending.ToString();
+            if (parts.Count > 0 && _reasoning && parts[^1] is ReasoningPart r) parts[^1] = new ReasoningPart(r.Text + chunk);
+            else if (parts.Count > 0 && !_reasoning && parts[^1] is TextPart t) parts[^1] = new TextPart(t.Text + chunk);
+            else parts.Add(_reasoning ? new ReasoningPart(chunk) : new TextPart(chunk));
+            _rows[i] = m with { Parts = parts, Revision = m.Revision + _revisions };
+        }
+        _pending = null;
+        _pendingId = null;
+        _revisions = 0;
     }
 
     private static JsonNode? ToolArgsNode(JsonNode? p) => p.Get("args") ?? p.Get("arguments") ?? p.Get("input");

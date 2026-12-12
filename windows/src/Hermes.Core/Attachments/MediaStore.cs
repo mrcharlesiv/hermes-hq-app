@@ -17,10 +17,13 @@ public sealed class MediaStore(GatewaySession session, string root)
 {
     public const long FileCeiling = 512L << 20;
     public const long MaxTotalBytes = 256L << 20;
+    internal long CacheBudget { get; init; } = MaxTotalBytes;
 
     private sealed class Flight(CancellationTokenSource cts, Lazy<Task<string>> work)
     {
         public CancellationTokenSource Cts { get; } = cts;
+        public int Waiters;
+        public bool Abandoned;
         public Lazy<Task<string>> Work { get; } = work;
     }
 
@@ -164,48 +167,83 @@ public sealed class MediaStore(GatewaySession session, string root)
 
     private async Task<string> Join(string key, CancellationToken callerCt, Func<CancellationToken, Task<string>> make)
     {
+        callerCt.ThrowIfCancellationRequested();
         var purgeGen = Volatile.Read(ref _purgeGeneration);
-        var flight = _flights.GetOrAdd(key, _ =>
+        while (true)
         {
-            var flightCts = new CancellationTokenSource();
-            Flight? self = null;
-            self = new Flight(flightCts, new Lazy<Task<string>>(async () =>
+            var flight = _flights.GetOrAdd(key, _ =>
             {
-                try
+                var flightCts = new CancellationTokenSource();
+                Flight? self = null;
+                self = new Flight(flightCts, new Lazy<Task<string>>(async () =>
                 {
-                    var result = await make(flightCts.Token);
-                    if (flightCts.IsCancellationRequested || Volatile.Read(ref _purgeGeneration) != purgeGen)
+                    try
                     {
-                        TryDeleteFile(result);
-                        throw new OperationCanceledException(flightCts.Token);
+                        await _slots.WaitAsync(flightCts.Token).ConfigureAwait(false);
+                        string result;
+                        try { result = await make(flightCts.Token).ConfigureAwait(false); }
+                        finally { _slots.Release(); }
+                        if (Volatile.Read(ref _purgeGeneration) != purgeGen)
+                        {
+                            TryDeleteFile(result);
+                            throw new OperationCanceledException(flightCts.Token);
+                        }
+                        Track(result);
+                        return result;
                     }
-                    return result;
-                }
-                finally
+                    finally
+                    {
+                        _flights.TryRemove(new KeyValuePair<string, Flight>(key, self!));
+                        flightCts.Dispose();
+                    }
+                }));
+                return self;
+            });
+            bool abandoned;
+            lock (flight)
+            {
+                abandoned = flight.Abandoned;
+                if (!abandoned) flight.Waiters++;
+            }
+            var work = flight.Work.Value;
+            if (abandoned)
+            {
+                // Let the old writer close its partial file before a new request opens it.
+                try { await work.WaitAsync(callerCt).ConfigureAwait(false); }
+                catch (Exception) when (!callerCt.IsCancellationRequested) { }
+                callerCt.ThrowIfCancellationRequested();
+                if (purgeGen != Volatile.Read(ref _purgeGeneration)) throw new OperationCanceledException();
+                continue;
+            }
+            try { return await work.WaitAsync(callerCt).ConfigureAwait(false); }
+            finally
+            {
+                bool cancel;
+                lock (flight)
                 {
-                    _flights.TryRemove(new KeyValuePair<string, Flight>(key, self!));
-                    flightCts.Dispose();
+                    cancel = --flight.Waiters == 0 && !work.IsCompleted;
+                    if (cancel) flight.Abandoned = true;
                 }
-            }));
-            return self;
-        });
-        return await flight.Work.Value.WaitAsync(callerCt);
+                if (cancel)
+                {
+                    _ = work.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                    try { flight.Cts.Cancel(); } catch (ObjectDisposedException) { }
+                }
+            }
+        }
     }
 
     private async Task<string> DownloadAsync(string path, string profile, string? sessionId, string target, long ceiling,
         Action<long, long>? progress, CancellationToken ct)
     {
-        await _slots.WaitAsync(ct);
         try
         {
             await session.DownloadToFileAsync("/api/fs/download", DownloadQuery(path, profile, sessionId), target, ceiling, progress, ct);
             ct.ThrowIfCancellationRequested();
-            Trim();
             return target;
         }
         catch (GatewayException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
         catch (GatewayException e) { throw Map(e); }
-        finally { _slots.Release(); }
     }
 
     public static MediaLoadException Map(GatewayException e) => new(e.Code switch
@@ -229,7 +267,7 @@ public sealed class MediaStore(GatewaySession session, string root)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(localFile, target, overwrite: true);
-            Trim();
+            Track(target);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
@@ -245,6 +283,7 @@ public sealed class MediaStore(GatewaySession session, string root)
                 try { kv.Value.Cts.Cancel(); } catch (ObjectDisposedException) { }
             }
         }
+        lock (_indexGate) _files = null;
         try { Directory.Delete(root, recursive: true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
@@ -255,28 +294,65 @@ public sealed class MediaStore(GatewaySession session, string root)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    private static void Touch(string file)
-    {
-        try { File.SetLastAccessTimeUtc(file, DateTime.UtcNow); File.SetLastWriteTimeUtc(file, DateTime.UtcNow); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-    }
-
-    /// Least recently used first, until the store is under 256 MiB.
-    private void Trim()
+    private void Touch(string file)
     {
         try
         {
-            if (!Directory.Exists(root)) return;
-            var files = new DirectoryInfo(root).EnumerateFiles("*", SearchOption.AllDirectories)
-                .Where(f => !f.Name.EndsWith(".partial")).OrderByDescending(f => f.LastWriteTimeUtc).ToList();
-            long total = 0;
-            foreach (var f in files)
-            {
-                total += f.Length;
-                if (total > MaxTotalBytes) f.Delete();
-            }
+            var now = DateTime.UtcNow;
+            File.SetLastWriteTimeUtc(file, now);
+            lock (_indexGate) if (_files != null && _files.TryGetValue(file, out var entry)) _files[file] = (entry.Bytes, now);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    // Oversized previews live for an hour after last use, outside the reusable cache
+    // budget. Keep the path valid through handoff. Account purge covers both classes.
+    private readonly object _indexGate = new();
+    private Dictionary<string, (long Bytes, DateTime Used)>? _files;
+    private long _bytes;
+    private DateTime _nextScan;
+
+    private void Track(string path)
+    {
+        lock (_indexGate)
+        {
+            try
+            {
+                var now = DateTime.UtcNow;
+                if (_files == null || now >= _nextScan)
+                {
+                    _files = new(StringComparer.OrdinalIgnoreCase);
+                    _bytes = 0;
+                    foreach (var file in new DirectoryInfo(root).EnumerateFiles("*", SearchOption.AllDirectories))
+                    {
+                        if (file.Name.EndsWith(".partial")) continue;
+                        if (file.Length > CacheBudget && file.FullName != path && now - file.LastWriteTimeUtc > TimeSpan.FromHours(1))
+                        {
+                            TryDeleteFile(file.FullName);
+                            continue;
+                        }
+                        _files[file.FullName] = (file.Length, file.LastWriteTimeUtc);
+                        if (file.Length <= CacheBudget) _bytes += file.Length;
+                    }
+                    _nextScan = now.AddMinutes(10);
+                }
+                var info = new FileInfo(path);
+                if (_files.TryGetValue(info.FullName, out var old) && old.Bytes <= CacheBudget) _bytes -= old.Bytes;
+                _files[info.FullName] = (info.Length, now);
+                if (info.Length <= CacheBudget) _bytes += info.Length;
+                if (_bytes <= CacheBudget) return;
+                foreach (var (file, entry) in _files.OrderBy(pair => pair.Value.Used))
+                {
+                    if (entry.Bytes > CacheBudget || file == info.FullName) continue;
+                    TryDeleteFile(file);
+                    if (File.Exists(file)) continue;
+                    _files.Remove(file);
+                    _bytes -= entry.Bytes;
+                    if (_bytes <= CacheBudget) break;
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _files = null; }
+        }
     }
 
     // ------------------------------------------------------------------ remote https pictures (spec §8.4)
@@ -297,7 +373,7 @@ public sealed class MediaStore(GatewaySession session, string root)
     {
         var key = "r|" + url.AbsoluteUri;
         var target = OriginalPath(key, url.AbsolutePath);
-        if (File.Exists(target)) return target;
+        if (File.Exists(target)) { Touch(target); return target; }
         return await Join(key, ct, async flightCt =>
         {
             var client = _remoteClientForTests ?? Public;

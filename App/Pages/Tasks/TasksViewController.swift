@@ -1397,8 +1397,13 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
 
     /// Builds the three cleanly separated groups for both the iPhone Grouped Overview and the Mac Sidebar:
     /// Smart Views (Today, Upcoming, Inbox, Goals), My Lists, and Agents (Suggested + Bots' own tasks).
+    private var navigationCounts: TodoViews.NavigationCounts?
+
     private func buildNavigationModels(_ scopedTasks: [TodoTask], allTasks: [TodoTask], now: Date) {
-        func count(_ view: TodoView) -> Int { TodoViews.openCount(scopedTasks, view: view, sections: store.sections, now: now) }
+        if navigationCounts?.matches(scopedTasks, sections: store.sections, now: now) != true {
+            navigationCounts = TodoViews.NavigationCounts(tasks: scopedTasks, sections: store.sections, now: now)
+        }
+        func count(_ view: TodoView) -> Int { navigationCounts?[view] ?? 0 }
         var smart: [TasksSmartTileModel] = [
             TasksSmartTileModel(view: .today, title: "Today", symbol: "sun.max", count: count(.today)),
             TasksSmartTileModel(view: .upcoming, title: "Upcoming", symbol: "calendar", count: count(.upcoming)),

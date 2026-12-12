@@ -686,18 +686,25 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         }
     }
 
+    private var pageLoad: Task<Void, Never>?
+
     private func load() {
         // The first load waits for the theme (`handTheme`); a tile still being read loads when it lands (`readTile`).
         guard handedThemeKey != nil, let file, let webView else { return }
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "HQDebugPageSkeleton") { return }   // the wait, held for a picture
         #endif
-        guard painted else { webView.loadPageFile(file); return }
-        // [tiles] Drawn again in place: where it was scrolled is put back once it has drawn (`didFinish`).
-        webView.evaluateJavaScript("[scrollX, scrollY]") { [weak self, weak webView] value, _ in
-            guard let self, let webView, let file = self.file else { return }
-            if let at = value as? [Double], at.contains(where: { $0 > 0 }) { self.keptScroll = at }
-            webView.loadPageFile(file)
+        pageLoad?.cancel()
+        let restoreScroll = painted
+        pageLoad = Task { [weak self, weak webView] in
+            let bytes = await PageEncoding.prepare(file)
+            guard !Task.isCancelled, let self, let webView, self.webView === webView, self.file == file else { return }
+            if restoreScroll {
+                let position = try? await webView.evaluateJavaScript("[scrollX, scrollY]")
+                guard !Task.isCancelled, self.webView === webView, self.file == file else { return }
+                if let at = position as? [Double], at.contains(where: { $0 > 0 }) { self.keptScroll = at }
+            }
+            webView.loadPageFile(file, utf8: bytes)
         }
     }
 

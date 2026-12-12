@@ -85,6 +85,8 @@ extension LiveChatSession {
         defer { inFlightAttachments[localId] = nil }
         var staged: [String: StagedFile] = [:]
         for a in attachments {
+            if a.kind == .image, ModelMutation.isAuthority(client),
+               case .waiting? = center.items[a.id]?.upload { continue }
             let uploaded = await center.awaitUploaded(a.id, retryFailed: true)
             // Stop first: an interrupted wait is a withdrawn send, never a refusal.
             if stopEpoch != epoch { center.sendEnded(ids); return .stopped }
@@ -118,7 +120,6 @@ extension LiveChatSession {
                     center.sendEnded(ids)
                     return .stopped
                 }
-                guard let file = staged[a.id] else { continue }
                 if a.kind == .link {                  // nothing to attach: its `@url:` line is the first line of the prompt (L390)
                     if let ref = a.refText { sent.fileRefs.append(ref) }
                     continue
@@ -133,6 +134,10 @@ extension LiveChatSession {
                         center.sendEnded(ids)
                         return .refused("This attachment is no longer on this phone.")
                     }
+                    guard stopEpoch == epoch, !Task.isCancelled, liveAttachmentCenter === center else {
+                        center.sendEnded(ids)
+                        return .stopped
+                    }
                     switch await AttachmentSender.attachImageBytes(client: client, session: rid, data: data, name: a.name, profile: profileParam) {
                     case .success(let done):
                         sent.submitAttachments.append(AttachmentSender.submitAttachment(path: done.attached.storedPath, mime: done.mime))
@@ -140,10 +145,34 @@ extension LiveChatSession {
                     case .failure(let failure):
                         result = .failure(failure)
                     }
-                } else if a.kind == .image {
-                    result = await AttachmentSender.attachImage(client: client, session: rid, path: file.path, name: a.name, profile: profileParam)
                 } else {
-                    result = await AttachmentSender.attachFile(client: client, session: rid, path: file.path, name: a.name, profile: profileParam)
+                    // A resume may have switched an authority connection back to classic.
+                    // Demand a real path then, never silently drop that attachment.
+                    if staged[a.id] == nil {
+                        let upload = await center.awaitUploaded(a.id, retryFailed: true)
+                        if stopEpoch != epoch || Task.isCancelled {
+                            await detachPhotos(sent)
+                            center.sendEnded(ids)
+                            return .stopped
+                        }
+                        switch upload {
+                        case .success(let file): staged[a.id] = file
+                        case .failure(let failure):
+                            await detachPhotos(sent)
+                            center.sendEnded(ids)
+                            return .refused(failure.reason)
+                        }
+                    }
+                    guard let file = staged[a.id] else {
+                        await detachPhotos(sent)
+                        center.sendEnded(ids)
+                        return .refused("This attachment is no longer on this phone.")
+                    }
+                    if a.kind == .image {
+                        result = await AttachmentSender.attachImage(client: client, session: rid, path: file.path, name: a.name, profile: profileParam)
+                    } else {
+                        result = await AttachmentSender.attachFile(client: client, session: rid, path: file.path, name: a.name, profile: profileParam)
+                    }
                 }
                 switch result {
                 case .success(let done):
@@ -153,11 +182,11 @@ extension LiveChatSession {
                         let stored = done.storedPath
                         sent.photos.append((a.id, stored))
                         sent.storedPaths[a.id] = stored
-                        if stored != file.path { setUploadedPath(localId, draftId: a.id, path: stored) }
+                        if stored != staged[a.id]?.path { setUploadedPath(localId, draftId: a.id, path: stored) }
                     } else {
                         if let ref = done.refText { sent.fileRefs.append(ref) }
                         sent.storedPaths[a.id] = done.refText.flatMap(AttachmentSender.refPath) ?? done.storedPath
-                        if AttachmentStager.stagedCopyReleased(uploaded: done.uploaded, storedPath: done.storedPath, folder: file.folder) {
+                        if let file = staged[a.id], AttachmentStager.stagedCopyReleased(uploaded: done.uploaded, storedPath: done.storedPath, folder: file.folder) {
                             sent.releasedFolders.append(file.folder)
                         }
                     }

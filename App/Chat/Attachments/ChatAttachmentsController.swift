@@ -294,7 +294,7 @@ private extension AttachmentPrepareError {
         tray.leadingInset = composer.fieldLeading > 0 ? composer.fieldLeading : 26
         tray.update(attachments, staging: center.staging,
                     animated: animated && screen?.view.window != nil && !composer.attachmentHandoffInProgress,
-                    previews: capturePreviews)
+                    previews: capturePreviews, directPhotosReady: center.directPhotosReady)
         capturePreviews = capturePreviews.filter { id, _ in attachments.contains { $0.id == id && $0.isPreparing } }
         composer.setAttachmentState(count: attachments.count, preparing: attachments.contains { $0.isPreparing })
         composer.topAccessoryHeight = attachments.isEmpty ? 0 : AttachmentTrayView.height

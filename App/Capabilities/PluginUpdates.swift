@@ -141,6 +141,22 @@ import UIKit
 
     private(set) var saved = Saved()
     @ObservationIgnored private var account = ""
+    @ObservationIgnored private var sweeps: [String: Int] = [:]
+    @ObservationIgnored private var pendingSaves: [String: Saved] = [:]
+
+    func beginSweep(_ account: String) { sweeps[account, default: 0] += 1 }
+
+    func endSweep(_ account: String) {
+        if let depth = sweeps[account], depth > 1 { sweeps[account] = depth - 1; return }
+        sweeps[account] = nil
+        if let value = pendingSaves.removeValue(forKey: account) { write(value, account) }
+    }
+
+    func flushPending() {
+        let pending = pendingSaves
+        pendingSaves.removeAll()
+        for (account, value) in pending { write(value, account) }
+    }
     @ObservationIgnored var defaults: UserDefaults = .standard
     @ObservationIgnored var now: () -> Date = Date.init
 
@@ -166,10 +182,16 @@ import UIKit
     }
 
     private func load(_ account: String) -> Saved {
-        defaults.data(forKey: key(account)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } ?? Saved()
+        if let pending = pendingSaves[account] { return pending }
+        return defaults.data(forKey: key(account)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } ?? Saved()
     }
 
     private func store(_ value: Saved, _ account: String) {
+        if sweeps[account] != nil { pendingSaves[account] = value; return }
+        write(value, account)
+    }
+
+    private func write(_ value: Saved, _ account: String) {
         if let data = try? JSONEncoder().encode(value) { defaults.set(data, forKey: key(account)) }
     }
 
@@ -228,6 +250,7 @@ import UIKit
 
     /// Signing out of an account forgets its reminder.
     func signOut(account: String) {
+        pendingSaves[account] = nil
         defaults.removeObject(forKey: key(account))
         if account == self.account { show(Saved()) }
     }
@@ -255,6 +278,10 @@ import UIKit
 
     private func show(_ value: Saved) {
         guard value != saved else { return }
+        if saved.items == value.items, saved.computer == value.computer, saved.confirmedCurrent == value.confirmedCurrent {
+            saved = value
+            return
+        }
         let before = names
         saved = value
         // The tab's count, More's Settings row and the Mac's gear follow the add-on reminder's notice.
@@ -528,13 +555,12 @@ nonisolated enum PluginUpdateWords {
     /// read in the last six hours are asked, one at a time, unless automatic checks are off for this gateway.
     func afterLaunch(model: AppModel) {
         cancelLaunchCheck()
+        guard let initialAccount = model.account?.id, !model.readOnlyGateway,
+              PluginUpdateReminder.isAutomatic(account: initialAccount) else { return }
         launchCheck = Task { @MainActor [weak model] in
-            for _ in 0..<30 {
-                if let model, model.botsLoaded, !model.bots.isEmpty { break }
-                try? await Task.sleep(for: .seconds(1))
-            }
+            await model?.waitForDiscoveryRoster()
             try? await Task.sleep(for: .seconds(20))
-            guard !Task.isCancelled, let model, model.botsLoaded, let account = model.account?.id,
+            guard !Task.isCancelled, let model, model.botsLoaded, let account = model.account?.id, account == initialAccount,
                   let store = model.settingsHub.capabilitiesStore else { return }
             let profiles = model.bots.map(\.id)
             await Self.checkStale(account: account, profiles: profiles, store: store,
@@ -561,10 +587,14 @@ nonisolated enum PluginUpdateWords {
         let stale = profiles.filter { !reminder.isFresh($0) }
         guard !stale.isEmpty else { return 0 }
         AppLog.trace("plugins", "update check: reading \(stale.count) of \(profiles.count) bots' plugin lists")
+        reminder.beginSweep(account)
+        defer { reminder.endSweep(account) }
         var checked = 0
         for profile in stale {
             guard !Task.isCancelled, isConnected(),
                   PluginUpdateReminder.isAutomatic(account: account, defaults: defaults) else { return checked }
+            if reminder.isFresh(profile) { continue }
+            if store.pluginListTimedOutRecently() { return checked }
             checked += 1
             do {
                 _ = try await store.plugins(profile)   // the store reports each list to the reminder

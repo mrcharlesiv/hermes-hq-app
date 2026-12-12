@@ -3,6 +3,7 @@
 // written off the main thread on one serial queue, all removed on sign-out.
 
 import Foundation
+import Synchronization
 
 nonisolated enum PagesCache {
     /// One serial queue for every page cache write (and `flush()` for tests and backgrounding).
@@ -53,8 +54,21 @@ nonisolated enum PagesCache {
         }
     }
 
-    static func write<T: Encodable & Sendable>(_ value: T, to url: URL) {
+    private static let newest = Mutex<[URL: UUID]>([:])
+
+    /// Only the newest pending complete snapshot of a given file needs encoding.
+    /// Keep ordering with purge and flush by taking the decision on the same serial queue.
+    static func write<T: Encodable & Sendable>(_ value: T, to url: URL, coalescing: Bool = false) {
+        let token = coalescing ? UUID() : nil
+        if let token { newest.withLock { $0[url] = token } }
         writer.async {
+            if let token {
+                guard newest.withLock({ pending in
+                    guard pending[url] == token else { return false }
+                    pending[url] = nil
+                    return true
+                }) else { return }
+            }
             guard let data = try? JSONEncoder().encode(value) else { return }
             ensureProtectedDirectory(url.deletingLastPathComponent())
             try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

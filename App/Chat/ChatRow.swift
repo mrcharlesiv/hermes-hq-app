@@ -375,6 +375,9 @@ nonisolated enum ChatRowBuilder {
         var media: ChatMediaSnapshot = .empty
         /// [activity] Tool Call Style, After Reply › Hide, reasoning flags and timing, live subagents (ActivityRows.swift).
         var activity = ActivityRowsInput()
+        // A live screen supplies an immutable plan while only the final assistant's prose is changing.
+        var streamingHelpers: HelperStatusRows.Plan?
+        var streamingVoiceFold: Set<Int>?
         /// [groups] Set for a room: typing rows, "Not Delivered".
         var room: RoomRowsInput? = nil
         /// The chat's own bot as a sender, for the face before its name when other senders have spoken.

@@ -28,7 +28,11 @@ public static partial class AppState
     public static StoredAccount? Account => Client is { } c ? Gateways.Saved().Find(c.AccountId) ?? c.Session.Account : null;
 
     /// Makes `session` the gateway in use. The old client (another gateway, or the same one signed in again) ends.
-    public static HermesClient Adopt(GatewaySession session)
+    public static HermesClient Adopt(GatewaySession session) => Adopt(session, null);
+
+    public static HermesClient Adopt(SignIn.RestoreState.SignedIn restored) => Adopt(restored.Session, restored);
+
+    private static HermesClient Adopt(GatewaySession session, SignIn.RestoreState.SignedIn? restored)
     {
         var old = Client;
         // [WIN-MEMO-APP-STORES] The account's memo stores open before its client (AppModel.activate, line 417); another
@@ -40,6 +44,7 @@ public static partial class AppState
         Client = new HermesClient(session, Cache) { LostSends = LostSends, SentTitles = SentTitles.Shared };
         Features.Composer.ComposerServices.Activated(Client);
         Gateways.CurrentKey = session.Account.Key;
+        Gateways.AccountsChanged(restored);
         var title = Gateways.CurrentTitle;
         HostWord.GatewayName = title.Length > 0 && title != GatewayNaming.Unnamed ? title : null;
         Client.BotsChanged += ParkRoster;
@@ -50,10 +55,10 @@ public static partial class AppState
         Client.Rpc.Dropped += why => AppLog.Note("rpc", $"link dropped: {why}");
         if (old != null)
         {
+            Hermes.Core.Attachments.AttachmentCenter.Existing(old.AccountId)?.FlushDrafts();
             old.BotsChanged -= ParkRoster;
             _ = old.DisposeAsync().AsTask();
         }
-        Gateways.AccountsChanged();
         AppLog.Note("account", $"using a gateway ({(session.IsNous ? "nous" : "password")})");
         ClientChanged?.Invoke(Client);
         return Client;
@@ -68,6 +73,7 @@ public static partial class AppState
         Features.Browser.BrowserFeature.CloseForQuit();
         Features.PhoneCalls.PhoneCallsFeature.CloseForQuit();
         await Features.Composer.ComposerServices.FlushForQuitAsync();
+        await Task.Run(Cache.Flush);
         if (Client is not { } c) return;
         c.BotsChanged -= ParkRoster;
         await c.DisposeAsync();

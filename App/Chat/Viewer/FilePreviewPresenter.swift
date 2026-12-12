@@ -102,7 +102,6 @@ import AVFoundation
             tokens[key] = nil
             sharing[key] = nil
             TransferProgressCenter.shared.set(key, nil)
-            MediaLoader.shared.cancelFile(path: path, context: context)
             Self.showing(row, path)?.showCancelled()
             AppLog.trace("chatui", "file \(share) cancelled (second tap)")
             return

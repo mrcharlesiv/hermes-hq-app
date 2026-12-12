@@ -32,8 +32,14 @@ nonisolated enum ChatFind {
                       excludedIds: Set<String> = [], mediaMessageIds: Set<String> = []) -> [ChatFindUnit] {
         let folded = VoiceChatRecord.foldedIndices(in: messages, hiddenIds: foldedIds,
                                                    hiddenRowIds: foldedRowIds, excludedIds: excludedIds)
+        return units(messages, indices: messages.indices, folded: folded, mediaMessageIds: mediaMessageIds)
+    }
+
+    private static func units(_ messages: [ChatMessage], indices: Range<Int>, folded: Set<Int>,
+                              mediaMessageIds: Set<String>) -> [ChatFindUnit] {
         var out: [ChatFindUnit] = []
-        for (index, m) in messages.enumerated() {
+        for index in indices {
+            let m = messages[index]
             let isFolded = folded.contains(index)
             let hasMedia = mediaMessageIds.contains(m.id)
             switch m.role {
@@ -66,6 +72,78 @@ nonisolated enum ChatFind {
             }
         }
         return out
+    }
+
+    struct Snapshot: Sendable {
+        let messages: [ChatMessage]
+        var foldedIds: Set<String> = []
+        var foldedRowIds: Set<Int> = []
+        var excludedIds: Set<String> = []
+        var mediaMessageIds: Set<String> = []
+    }
+
+    struct Result: Sendable {
+        var matches: [ChatFindMatch] = []
+        var counts: [String: Int] = [:]
+    }
+
+    /// Owned by one Find bar. Keep the exact displayed strings so Unicode matching always uses their indices.
+    actor Index {
+        private struct Entry {
+            var message: ChatMessage
+            var folded: Bool
+            var media: Bool
+            var units: [ChatFindUnit]
+            var query: String?
+            var hits: [ChatFindMatch] = []
+        }
+        private var entries: [Entry] = []
+
+        func search(_ raw: String, replacing snapshot: Snapshot?) -> Result? {
+            let query = ChatFind.normalized(raw)
+            if let snapshot {
+                let messages = snapshot.messages
+                let folded = VoiceChatRecord.foldedIndices(in: messages, hiddenIds: snapshot.foldedIds,
+                                                           hiddenRowIds: snapshot.foldedRowIds, excludedIds: snapshot.excludedIds)
+                var next: [Entry] = []
+                next.reserveCapacity(messages.count)
+                var unchangedPrefix = true
+                for (i, m) in messages.enumerated() {
+                    guard !Task.isCancelled else { return nil }
+                    let hidden = folded.contains(i), media = snapshot.mediaMessageIds.contains(m.id)
+                    if entries.indices.contains(i), entries[i].message == m, entries[i].folded == hidden,
+                       entries[i].media == media, unchangedPrefix || m.role != .user {
+                        next.append(entries[i])
+                    } else {
+                        // Adjacent card answers depend on earlier messages. Recheck them after any prefix change.
+                        unchangedPrefix = false
+                        let units = ChatFind.units(messages, indices: i..<(i + 1), folded: folded,
+                                                   mediaMessageIds: snapshot.mediaMessageIds)
+                        next.append(Entry(message: m, folded: hidden, media: media, units: units))
+                    }
+                }
+                entries = next
+            }
+            var result = Result()
+            guard !query.isEmpty else { return result }
+            for i in entries.indices {
+                guard !Task.isCancelled else { return nil }
+                if entries[i].query != query {
+                    var hits: [ChatFindMatch] = []
+                    for unit in entries[i].units {
+                        let count = ChatFind.ranges(of: query, in: unit.text).count
+                        for k in 0..<count {
+                            hits.append(ChatFindMatch(rowId: unit.rowId, messageId: unit.messageId, occurrence: k))
+                        }
+                    }
+                    entries[i].hits = hits
+                    entries[i].query = query
+                }
+                result.matches.append(contentsOf: entries[i].hits)
+                for hit in entries[i].hits { result.counts[hit.rowId, default: 0] += 1 }
+            }
+            return result
+        }
     }
 
     /// [cards] Your answer to the card right above it, which `ChatRow` leaves out (the card shows it settled): no bubble,

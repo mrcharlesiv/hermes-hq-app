@@ -45,46 +45,38 @@ nonisolated enum ComposerDrawerModel {
     /// The drawer's trigger for `text` with the caret at `caret` (UTF-16 offset). Groups' rooms never call this.
     /// The @ trigger wins when the word under the caret starts with "@" (a ref typed into a command's argument).
     static func mode(text: String, caret: Int) -> Mode {
-        let units = Array(text.utf16)
-        let caret = max(0, min(caret, units.count))
-        let before = Array(units[..<caret])
-        if let at = atTrigger(before) { return at }
-        if caret == units.count, wholeFieldSlash(before) { return .slash(text: text) }
-        if let skill = inlineSkill(before) { return skill }
+        let units = text.utf16
+        let end = units.index(units.startIndex, offsetBy: max(0, caret), limitedBy: units.endIndex) ?? units.endIndex
+        var start = end
+        // Only the word at the caret can trigger a completion. Keep UTF-16 offsets even at a split surrogate.
+        while start > units.startIndex {
+            let previous = units.index(before: start)
+            if isSpace(units[previous]) { break }
+            start = previous
+        }
+        let word = units[start..<end]
+        if word.first == 64, !word.dropFirst().contains(64) {
+            return .at(word: String(decoding: word.dropFirst(), as: UTF16.self), range: NSRange(start..<end, in: text))
+        }
+        if end == units.endIndex, wholeFieldSlash(units) { return .slash(text: text) }
+        if start > units.startIndex, word.first == 47 {
+            let name = word.dropFirst()
+            if (name.first.map(isLetter) ?? true), name.allSatisfy({ isWord($0) || $0 == 45 }) {
+                return .skill(word: String(decoding: word, as: UTF16.self), range: NSRange(start..<end, in: text))
+            }
+        }
         return .closed
     }
 
-    /// `^(\/)((?:[a-zA-Z][\w-]*(?:\s+\S*)*)?)$`: "/" alone, or "/name" then anything after white space.
-    static func wholeFieldSlash(_ units: [UInt16]) -> Bool {
-        guard units.first == 47 else { return false }
-        if units.count == 1 { return true }
-        guard isLetter(units[1]) else { return false }
-        var i = 2
-        while i < units.count, isWord(units[i]) || units[i] == 45 { i += 1 }
-        return i == units.count || isSpace(units[i])
-    }
-
-    /// `[\s](\/)([a-zA-Z][\w-]*)?$`: a "/word" after white space, at the caret.
-    private static func inlineSkill(_ units: [UInt16]) -> Mode? {
-        var start = units.count
-        while start > 0, isWord(units[start - 1]) || units[start - 1] == 45 { start -= 1 }
-        guard start > 0, units[start - 1] == 47 else { return nil }
-        let slash = start - 1
-        guard slash > 0, isSpace(units[slash - 1]) else { return nil }
-        if start < units.count, !isLetter(units[start]) { return nil }
-        let word = String(utf16CodeUnits: Array(units[slash...]), count: units.count - slash)
-        return .skill(word: word, range: NSRange(location: slash, length: units.count - slash))
-    }
-
-    /// `(?:^|[\s])(@)([^\s@]*)$`: an "@word" at the start or after white space (never inside an e-mail address).
-    private static func atTrigger(_ units: [UInt16]) -> Mode? {
-        var start = units.count
-        while start > 0, !isSpace(units[start - 1]), units[start - 1] != 64 { start -= 1 }
-        guard start > 0, units[start - 1] == 64 else { return nil }
-        let at = start - 1
-        guard at == 0 || isSpace(units[at - 1]) else { return nil }
-        let word = String(utf16CodeUnits: Array(units[start...]), count: units.count - start)
-        return .at(word: word, range: NSRange(location: at, length: units.count - at))
+    static func wholeFieldSlash<Units: Collection>(_ units: Units) -> Bool where Units.Element == UInt16 {
+        var iterator = units.makeIterator()
+        guard iterator.next() == 47 else { return false }
+        guard let first = iterator.next() else { return true }
+        guard isLetter(first) else { return false }
+        while let unit = iterator.next() {
+            if !isWord(unit) && unit != 45 { return isSpace(unit) }
+        }
+        return true
     }
 
     // MARK: - Rows
@@ -234,14 +226,14 @@ nonisolated enum ComposerDrawerModel {
     /// words start lead (§9.7).
     /// `starredOnce`: a bare "/" lists a starred command under Favorites only, not again in its own section (the Mac).
     static func slashSections(text: String, catalog: CommandsCatalog?, catalogLoading: Bool, catalogFailed: Bool = false,
-                              isBotChat: Bool, remote: Answer?, recent: [RecentChat], favorites: [String] = [],
+                              isBotChat: Bool, remote: Answer?, recent: @autoclosure () -> [RecentChat], favorites: [String] = [],
                               starredOnce: Bool = false) -> [Section]? {
         let afterSlash = String(text.dropFirst())
         if let space = afterSlash.firstIndex(where: { $0.isWhitespace }) {
             let name = afterSlash[..<space].lowercased()
             if chatCommands.contains(name) {
                 let query = afterSlash[space...].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                let rows = recent.filter { query.isEmpty || $0.title.lowercased().contains(query) }.prefix(8)
+                let rows = recent().lazy.filter { query.isEmpty || $0.title.lowercased().contains(query) }.prefix(8)
                     .map { Row(id: "chat.\($0.id)", title: $0.title, detail: "", action: .openChat($0.id)) }
                 return rows.isEmpty ? nil : [Section(title: "Chats", rows: Array(rows))]
             }

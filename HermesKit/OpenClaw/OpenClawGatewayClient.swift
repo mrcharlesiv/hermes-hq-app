@@ -34,7 +34,9 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
         var mainKey: String = "main"
         var knownAgentIds: [String] = []
         /// Highest compatible `sessions.list` parameter tier supported by this gateway (0 = rich, 1 = standard+previews, 2 = compact, 3 = minimal).
-        var sessionsListTier: Int = 0
+        var sessionsListTier: [Bool: Int] = [:]
+        var lists: [Bool: (id: UUID, task: Task<JSONValue, Error>)] = [:]
+        var listGeneration = 0
         var seqBySession: [String: Int] = [:]
         /// runId -> (sessionKey, emittedStart, streamedText)
         var runs: [String: RunTracker] = [:]
@@ -130,6 +132,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
                     "replay_epoch": .string(hello.connId.isEmpty ? UUID().uuidString : hello.connId),
                     "heartbeat": .bool(true),
                 ])
+                box.value?.resetListFlights()
                 readyLock.set(syntheticReady)
                 events.yield(GatewayEvent(type: "gateway.ready", sessionId: "", seq: nil, payload: syntheticReady))
                 Task { await box.value?.hydratePendingApprovalsAndQuestions() }
@@ -227,6 +230,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
             return false
         }
         guard !already else { return }
+        resetListFlights()
         eventHub.finish()
         openClawEventHub.finish()
         terminalDataHub.finish()
@@ -1483,18 +1487,65 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
         return .object(p)
     }
 
+    private func resetListFlights() {
+        let tasks = bridge.withLock { state in
+            let previous = state.lists.values.map(\.task)
+            state.lists.removeAll()
+            state.sessionsListTier.removeAll()
+            state.listGeneration &+= 1
+            return previous
+        }
+        for task in tasks { task.cancel() }
+    }
+
+    static func shouldRetryList(_ error: RPCError) -> Bool {
+        guard !error.isTimeout, !error.isConnectionLost else { return false }
+        if error.code == -32602 { return true }
+        let reason = error.message.lowercased()
+        return reason.contains("invalid params") || reason.contains("invalid parameters")
+            || reason.contains("unexpected property") || reason.contains("additional properties")
+            || reason.contains("unknown parameter") || error.data?["reason"]?.string == "invalid_params"
+    }
+
     private func fetchOpenClawSessions(archivedOnly: Bool, timeout: Duration) async throws -> JSONValue {
-        let startTier = bridge.withLock { $0.sessionsListTier }
+        try Task.checkCancellation()
+        let flight = bridge.withLock { state -> (id: UUID, task: Task<JSONValue, Error>) in
+            if let existing = state.lists[archivedOnly] { return existing }
+            let id = UUID()
+            let generation = state.listGeneration
+            let startTier = state.sessionsListTier[archivedOnly] ?? 0
+            let task = Task {
+                try await readList(archivedOnly: archivedOnly, timeout: timeout,
+                                   startTier: startTier, generation: generation)
+            }
+            state.lists[archivedOnly] = (id, task)
+            return (id, task)
+        }
+        defer {
+            bridge.withLock { state in
+                if state.lists[archivedOnly]?.id == flight.id { state.lists[archivedOnly] = nil }
+            }
+        }
+        let result = try await flight.task.value
+        try Task.checkCancellation()
+        return result
+    }
+
+    private func readList(archivedOnly: Bool, timeout: Duration, startTier: Int, generation: Int) async throws -> JSONValue {
         var lastError: Error?
         for tier in startTier...4 {
+            try Task.checkCancellation()
             do {
                 let params = Self.sessionsListParams(tier: tier, archivedOnly: archivedOnly)
                 let res = try await connection.request("sessions.list", params: params, timeout: timeout)
-                if tier != startTier, !archivedOnly {
-                    bridge.withLock { $0.sessionsListTier = max($0.sessionsListTier, tier) }
-                }
+                try Task.checkCancellation()
+                guard bridge.withLock({ state in
+                    guard state.listGeneration == generation else { return false }
+                    state.sessionsListTier[archivedOnly] = tier
+                    return true
+                }) else { throw CancellationError() }
                 return res
-            } catch let error as RPCError where !error.isTimeout && !error.isConnectionLost && tier < 4 {
+            } catch let error as RPCError where Self.shouldRetryList(error) && tier < 4 {
                 lastError = error
                 continue
             } catch {

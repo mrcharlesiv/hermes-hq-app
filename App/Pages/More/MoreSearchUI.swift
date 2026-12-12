@@ -15,6 +15,7 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
     private var groups: [MoreSearch.Group] = []
     private var rows: [String: MoreRow] = [:]          // the More rows on show, by id
     private var allSessions = false
+    private var index = MoreSearch.Index()
     private var query = ""
     private var queryTerms: [String] = []
     private static let showAll = "sessions/__show-all"
@@ -223,6 +224,7 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, MorePages.context != nil else {
             groups = []
+            index = MoreSearch.Index()
             list.isHidden = true
             list.backgroundView = nil
             return
@@ -330,7 +332,7 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
                                            version: (context.services as? SettingsServices)?.gatewayVersion,
                                            openClaw: isOpenClaw)
         return MoreSearch.results(query: trimmed, pages: pages, bots: bots, sessions: sessions, settings: settings,
-                                  actions: MoreSearch.actions(facts), allSessions: allSessions)
+                                  actions: MoreSearch.actions(facts), allSessions: allSessions, index: index)
     }
 
     /// [mac] Stress test 2026-10-28 #61: what Open Quickly offers before anything is typed, the latest chats first.

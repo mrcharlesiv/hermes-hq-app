@@ -80,6 +80,18 @@ private final class SpokenChat: ChatSessionModel, ChatVoiceTurns {
         #expect(chat.followingForTests, "the reply and its tool rows follow")
     }
 
+    @Test func relayoutPreservesTheReadersLine() throws {
+        let (chat, window) = try open(SpokenChat())
+        defer { window.isHidden = true; window.rootViewController = nil }
+        settle(chat) { chat.view.window != nil && chat.tableViewForTests.window != nil }
+        chat.debugScroll(by: 800)
+        let distance = chat.distanceFromBottomForTests
+        #expect(distance > 100)
+        chat.debugRelayout()
+        #expect(!chat.isAtBottomForTests && !chat.followingForTests)
+        #expect(abs(chat.distanceFromBottomForTests - distance) <= 2)
+    }
+
     @Test func outsideAConversationANewRowKeepsTheReadersPlace() throws {
         let session = SpokenChat()
         let (chat, window) = try open(session)

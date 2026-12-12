@@ -195,6 +195,8 @@ final class ZoomImagePage: UIViewController, UIScrollViewDelegate {
     /// The press-and-hold menu for this page's image (nil until it shows).
     var imageMenu: ((ArtifactRecord) -> UIMenu?)?
     private var menuInteraction: ViewerImageMenu?
+    private var read: Task<Void, Never>?
+    isolated deinit { read?.cancel() }
 
     init(record: ArtifactRecord, index: Int, previews: ArtifactPreviews) {
         self.record = record
@@ -253,13 +255,14 @@ final class ZoomImagePage: UIViewController, UIScrollViewDelegate {
         menuInteraction = menu
         if case .image(let thumb) = previews.state(record) { show(thumb) }
         spinner.startAnimating()
-        Task { [weak self] in
-            guard let self else { return }
+        read = Task { [weak self, previews, record] in
             do {
-                let image = try await self.previews.fullImage(self.record)
+                let image = try await previews.fullImage(record)
+                guard let self, !Task.isCancelled else { return }
                 self.spinner.stopAnimating()
                 self.show(image)
             } catch {
+                guard let self, !Task.isCancelled else { return }
                 self.spinner.stopAnimating()
                 if self.imageView.image == nil {
                     self.failure.text = ArtifactFiles.failureText(error, image: true)

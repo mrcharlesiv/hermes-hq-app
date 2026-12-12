@@ -29,44 +29,41 @@ public static class AppTempFiles
 
     /// Best-effort purge of app-owned temp folders and log zips under `tempRoot` (default `Path.GetTempPath()`).
     /// Returns the number of entries removed. Never follows directory reparse points/symlinks.
-    public static int Purge(string? tempRoot = null)
+    public static int Purge(string? tempRoot = null, DateTime? beforeUtc = null)
     {
         var root = string.IsNullOrWhiteSpace(tempRoot) ? Path.GetTempPath() : tempRoot;
-        if (!Directory.Exists(root)) return 0;
-
         var removed = 0;
-        foreach (var pattern in DirectoryPatterns)
+        try
         {
-            IEnumerable<string> dirs;
-            try { dirs = Directory.EnumerateDirectories(root, pattern); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
-            foreach (var dir in dirs)
-                if (TryDeleteDirectory(dir)) removed++;
-        }
-
-        foreach (var name in ExactDirectories)
-        {
-            var dir = Path.Combine(root, name);
-            if (Directory.Exists(dir) && TryDeleteDirectory(dir)) removed++;
-        }
-
-        foreach (var pattern in FilePatterns)
-        {
-            IEnumerable<string> files;
-            try { files = Directory.EnumerateFiles(root, pattern); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
-            foreach (var file in files)
+            foreach (var entry in new DirectoryInfo(root).EnumerateFileSystemInfos())
             {
                 try
                 {
-                    File.Delete(file);
-                    removed++;
+                    if (beforeUtc.HasValue && entry.LastWriteTimeUtc >= beforeUtc.Value) continue;
+                    if (entry is DirectoryInfo dir)
+                    {
+                        if (ExactDirectories.Contains(dir.Name) && beforeUtc.HasValue)
+                        {
+                            // Stable containers may already have been reused by this session.
+                            // Only remove old, top-level files, never a whole live directory.
+                            if (!dir.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                                foreach (var file in dir.EnumerateFiles())
+                                    if (file.LastWriteTimeUtc < beforeUtc.Value) { file.Delete(); removed++; }
+                            continue;
+                        }
+                        if ((ExactDirectories.Contains(dir.Name) || Matches(dir.Name, DirectoryPatterns))
+                            && TryDeleteDirectory(dir.FullName)) removed++;
+                    }
+                    else if (Matches(entry.Name, FilePatterns)) { entry.Delete(); removed++; }
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
         }
-
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return removed;
+
+        static bool Matches(string name, IReadOnlyList<string> patterns) =>
+            patterns.Any(pattern => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(pattern, name));
     }
 
     private static bool TryDeleteDirectory(string path)

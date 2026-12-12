@@ -28,28 +28,54 @@ nonisolated struct SettingsSearchEntry: Sendable, Hashable, Identifiable {
 
 nonisolated enum SettingsSearch {
     static func normalize(_ text: String) -> String {
-        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+        // Most command names and file paths need only ASCII case folding and
+        // collapsed whitespace. Leave all other scripts and accents to Foundation.
+        if text.utf8.allSatisfy({ $0 < 128 }) {
+            var bytes: [UInt8] = []
+            bytes.reserveCapacity(text.utf8.count)
+            var gap = false
+            for byte in text.utf8 {
+                if byte == 32 || (9...13).contains(byte) {
+                    gap = !bytes.isEmpty
+                    continue
+                }
+                if gap { bytes.append(32); gap = false }
+                bytes.append((65...90).contains(byte) ? byte + 32 : byte)
+            }
+            return String(decoding: bytes, as: UTF8.self)
+        }
+        return text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    struct Index {
+        private let entries: [(entry: SettingsSearchEntry, text: String)]
+        init(_ source: [SettingsSearchEntry]) {
+            entries = (source.filter(\.isPage) + source.filter { !$0.isPage }).map { entry in
+                (entry, normalize(([entry.label, entry.context] + entry.keywords).joined(separator: " ")))
+            }
+        }
+
+        func results(terms: [String], limit: Int) -> [SettingsSearchEntry] {
+            guard !terms.isEmpty else { return [] }
+            var seen = Set<String>()
+            var seenIDs = Set<String>()
+            var out: [SettingsSearchEntry] = []
+            for (entry, text) in entries where terms.allSatisfy({ text.contains($0) }) {
+                let key = normalize(entry.context) + "\u{0}" + normalize(entry.label)
+                guard !seen.contains(key), seenIDs.insert(entry.id).inserted else { continue }
+                seen.insert(key)
+                out.append(entry)
+                if out.count == limit { break }
+            }
+            return out
+        }
     }
 
     static func results(_ query: String, in entries: [SettingsSearchEntry], limit: Int = 60) -> [SettingsSearchEntry] {
         let terms = normalize(query).split(separator: " ").map(String.init)
         guard !terms.isEmpty else { return [] }
-        func matches(_ entry: SettingsSearchEntry) -> Bool {
-            let haystack = normalize(([entry.label, entry.context] + entry.keywords).joined(separator: " "))
-            return terms.allSatisfy { haystack.contains($0) }
-        }
-        var seen = Set<String>()
-        var seenIDs = Set<String>()
-        var out: [SettingsSearchEntry] = []
-        for entry in entries.filter(\.isPage) + entries.filter({ !$0.isPage }) where matches(entry) {
-            let key = normalize(entry.context) + "\u{0}" + normalize(entry.label)
-            guard !seen.contains(key), seenIDs.insert(entry.id).inserted else { continue }
-            seen.insert(key)
-            out.append(entry)
-            if out.count == limit { break }
-        }
-        return out
+        return Index(entries).results(terms: terms, limit: limit)
     }
 
     /// [desktoplook] The Theme row's search words: what its page shows. [theme-pages] Chat Bubbles' and the

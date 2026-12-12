@@ -232,7 +232,7 @@ public sealed class RpcConnection : IAsyncDisposable
     private async Task SendFrameAsync(JsonNode frame, CancellationToken ct, string method = "frame")
     {
         var ws = _ws ?? throw GatewayException.NotConnected();
-        var bytes = Encoding.UTF8.GetBytes(frame.ToJsonString());
+        var bytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(frame);
         await _sendGate.WaitAsync(ct);
         try { await ws.SendAsync(bytes, WebSocketMessageType.Text, true, ct); }
         catch (Exception e) when (e is WebSocketException or ObjectDisposedException or InvalidOperationException)
@@ -408,17 +408,18 @@ public sealed class RpcConnection : IAsyncDisposable
             while (ws.State == WebSocketState.Open)
             {
                 frame.SetLength(0);
+                if (frame.Capacity > 1024 * 1024) frame.Capacity = 0;
                 WebSocketReceiveResult r;
                 do
                 {
                     r = await ws.ReceiveAsync(buffer, socketLife.Token);
                     if (r.MessageType == WebSocketMessageType.Close) return;
+                    if (frame.Length + r.Count > 64L * 1024 * 1024) throw new GatewayException("offline", "Frame too large.");
                     frame.Write(buffer, 0, r.Count);
-                    if (frame.Length > 64L * 1024 * 1024) throw new GatewayException("offline", "Frame too large.");
                 } while (!r.EndOfMessage);
                 _lastInbound = DateTimeOffset.UtcNow;
                 if (r.MessageType != WebSocketMessageType.Text) continue;
-                var node = J.Parse(Encoding.UTF8.GetString(frame.GetBuffer(), 0, (int)frame.Length));
+                var node = J.ParseUtf8(frame.GetBuffer().AsSpan(0, (int)frame.Length));
                 if (node is not JsonObject obj) continue;
 
                 if (obj.Str("method") == "event" && obj.Obj("params") is { } p)

@@ -236,7 +236,12 @@ final class SettingsRootModel {
     /// Whether the active gateway (connected or disconnected) is an OpenClaw gateway.
     var isOpenClaw: Bool { services.account?.isOpenClaw == true }
 
+    @ObservationIgnored private var searchEntries: [SettingsSearchEntry] = []
+    @ObservationIgnored private var searchIndex = SettingsSearch.Index([])
+
     var searchResults: [SettingsSearchEntry] {
+        let terms = SettingsSearch.normalize(query).split(separator: " ").map(String.init)
+        guard !terms.isEmpty else { return [] }
         // A search never leads to a row a page doesn't show (Kanban Tab, on Tabs, only shows once the board is known).
         let openClaw = isOpenClaw
         let canUpdatePlugins = !openClaw && services.account != nil && !((services as? AppModel)?.settingsHub.capabilitiesStore?.readOnlyGateway ?? false)
@@ -252,7 +257,12 @@ final class SettingsRootModel {
         let openClawExtra: [SettingsSearchEntry] = (openClaw && !DeviceWord.isMac && (services as? AppModel)?.gateway != nil)
             ? SettingsSearch.openClawPages
             : []
-        return SettingsSearch.results(query, in: index + status + moved + openClawExtra)
+        let entries = index + status + moved + openClawExtra
+        if entries != searchEntries {
+            searchEntries = entries
+            searchIndex = SettingsSearch.Index(entries)
+        }
+        return searchIndex.results(terms: terms, limit: 60)
     }
 
     /// [macpass-settings2] The Mac's Bots & Tools rows that More holds on the iPhone (Bot Profiles, Messaging,

@@ -195,9 +195,12 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
         let started = ContinuousClock.now
         loadTask = Task { [weak self] in
             do {
-                let bundle = try await client.pageRest("GET", PluginDashboardPage.assetPath(name: page.name, file: page.entry, profile: profile), query: [], body: nil, timeout: 30)
+                async let script = client.pageRest("GET", PluginDashboardPage.assetPath(name: page.name, file: page.entry, profile: profile), query: [], body: nil, timeout: 30)
+                async let hostAssets: Void = Self.prepareHostAssets()
                 var css: Data?
                 if let file = page.css { css = try? await client.pageRest("GET", PluginDashboardPage.assetPath(name: page.name, file: file, profile: profile), query: [], body: nil, timeout: 20) }
+                let bundle = try await script
+                await hostAssets
                 guard let self, !Task.isCancelled else { return }
                 AppLog.trace("plugin-pages", "\(page.name) bundle \(bundle.count) B\(css.map { ", css \($0.count) B" } ?? "") in \(AppLog.ms(since: started)) ms")
                 self.bundle = bundle
@@ -387,9 +390,20 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
             .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
     }
 
-    static func resource(_ name: String, _ ext: String) -> Data? {
-        Bundle.main.url(forResource: name, withExtension: ext).flatMap { try? Data(contentsOf: $0) }
-    }
+    // Only these three immutable app resources can enter this shared cache.
+    private nonisolated static let assets: [String: Data] = {
+        var assets: [String: Data] = [:]
+        for (name, ext) in [("plugin-host", "css"), ("plugin-host", "js"), ("tailwind", "js")] {
+            if let url = Bundle.main.url(forResource: name, withExtension: ext) {
+                assets[name + "." + ext] = try? Data(contentsOf: url, options: .mappedIfSafe)
+            }
+        }
+        return assets
+    }()
+
+    @concurrent private static func prepareHostAssets() async { _ = assets }
+
+    static func resource(_ name: String, _ ext: String) -> Data? { assets[name + "." + ext] }
 
     // MARK: Requests from the page
 
@@ -613,6 +627,7 @@ private final class PluginPageWeakHandler: NSObject, WKScriptMessageHandlerWithR
 final class PluginPageSchemeHandler: NSObject, WKURLSchemeHandler {
     private weak var owner: PluginWebPageController?
     private var live: Set<ObjectIdentifier> = []
+    private var requests: [ObjectIdentifier: Task<Void, Never>] = [:]
 
     init(owner: PluginWebPageController) { self.owner = owner }
 
@@ -639,7 +654,8 @@ final class PluginPageSchemeHandler: NSObject, WKURLSchemeHandler {
             else { remote = nil }
             guard let remote else { fail(task, 404); return }
             let client = owner.clientForAssets
-            Task { [weak self] in
+            requests[id] = Task { [weak self] in
+                defer { self?.requests[id] = nil }
                 do {
                     let data = try await client.pageRest("GET", remote, query: [], body: nil, timeout: 30)
                     self?.serve(task, data, type: Self.type(of: path))
@@ -653,6 +669,7 @@ final class PluginPageSchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {
+        requests.removeValue(forKey: ObjectIdentifier(task))?.cancel()
         live.remove(ObjectIdentifier(task))
     }
 

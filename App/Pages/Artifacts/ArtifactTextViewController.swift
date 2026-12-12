@@ -330,8 +330,12 @@ final class ArtifactTextViewController: UIViewController, UITextViewDelegate {
             web.accessibilityIdentifier = "artifact.page"
             view.insertSubview(web, belowSubview: spinner)
             placePreview()
-            web.loadPageFile(url)
             previewWeb = web
+            Task { [weak self, weak web] in
+                let bytes = await PageEncoding.prepare(url)
+                guard let web, self?.previewWeb === web else { return }
+                web.loadPageFile(url, utf8: bytes)
+            }
         }
         previewWeb?.isHidden = !shown
         textView.isHidden = shown

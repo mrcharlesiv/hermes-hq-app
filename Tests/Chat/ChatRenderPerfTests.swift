@@ -24,6 +24,44 @@ import UIKit
         #expect(cache.count == 0)
     }
 
+    @Test func costsEvictOldestFirstAndReleasedKeysCanWarmAgain() {
+        let cache = ChatCache<Int, String>(limit: 1_000, costLimit: 9)
+        cache.set(1, "one", cost: 4)
+        cache.set(2, "two", cost: 4)
+        #expect(cache.value(1) == "one")
+        cache.set(3, "three", cost: 4)
+        #expect(cache.value(2) == nil)
+        #expect(cache.value(1) == "one")
+        cache.set(3, "smaller", cost: 1)
+        cache.set(2, "new", cost: 4)
+        #expect(cache.count == 3)
+        cache.set(9, "too large", cost: 20)
+        #expect(cache.value(9) == nil)
+        cache.trim(to: 1)
+        #expect(cache.value(2) == "new")
+    }
+
+    @Test func reusedSlotsPreserveOrderAcrossBulkTrimsAndOverwrites() {
+        let cache = ChatCache<Int, Int>(limit: 512)
+        for i in 0..<2_048 { cache.set(i, i) }
+        #expect(cache.count == 512)
+        #expect(cache.value(1_535) == nil)
+        #expect(cache.value(1_536) == 1_536)
+        cache.remove(1_900)
+        cache.set(1_900, -1)
+        cache.set(2_047, -2)
+        cache.trim(to: 3)
+        #expect(cache.count == 3)
+        #expect(cache.value(1_536) == 1_536)
+        #expect(cache.value(1_900) == -1)
+        #expect(cache.value(2_047) == -2)
+        cache.removeAll()
+        for i in 0..<512 { cache.set(i, i) }
+        #expect(cache.count == 512)
+        #expect(cache.value(1_900) == nil)
+        #expect(cache.value(0) == 0)
+    }
+
     @Test func concurrentUseDoesNotCrash() {
         let cache = ChatCache<Int, NSString>(limit: 200)
         DispatchQueue.concurrentPerform(iterations: 8) { worker in
@@ -52,6 +90,106 @@ import UIKit
     private func pieces(_ layout: RowLayout) -> [(NSAttributedString, CGFloat?)] {
         guard case .bubble(let b) = layout.content else { return [] }
         return b.blocks.flatMap { block in block.pieces.map { ($0.text, block.layoutWidth) } }
+    }
+
+    @Test func streamingParagraphsPreserveAttributesAndFallBackForStructuralEdits() throws {
+        let stable = "# Overview\n\nA **bold** word and [a link](https://example.com).\n\n"
+        let seed = MarkdownRenderer.StreamPass()
+        _ = MarkdownRenderer.render(stable + "First", style: style, streaming: true, streamPass: seed)
+        let cached = try #require(seed.next)
+        let additions = ["First sentence", "First sentence\n\nNext *paragraph*", "Grüße 👋🏿", "Next\nline"]
+        for suffix in additions {
+            let text = stable + suffix
+            let pass = MarkdownRenderer.StreamPass(previous: cached)
+            let increment = MarkdownRenderer.render(text, style: style, streaming: true, streamPass: pass)
+            let full = MarkdownRenderer.render(text, style: style, streaming: true)
+            #expect(pass.reused)
+            #expect(increment.plainText == full.plainText)
+            #expect(increment.blocks.count == full.blocks.count)
+            guard case .text(let x)? = increment.blocks.first, case .text(let y)? = full.blocks.first else {
+                Issue.record("Expected a prose block")
+                continue
+            }
+            #expect(x.isEqual(to: y))
+        }
+        for text in ["Edited\n\nCurrent", stable + "[a]: https://example.com", stable + "```\nswift\n```",
+                     stable + "| a | b |\n| - | - |", stable + "<think>hidden</think>"] {
+            let pass = MarkdownRenderer.StreamPass(previous: cached)
+            let result = MarkdownRenderer.render(text, style: style, streaming: true, streamPass: pass)
+            let full = MarkdownRenderer.render(text, style: style, streaming: true)
+            #expect(result.plainText == full.plainText)
+            #expect(result.blocks.count == full.blocks.count)
+            if !text.contains("<think>") { #expect(!pass.reused) }
+        }
+    }
+
+    @Test func giantColdRowWaitsForBackgroundLayoutAndRetainsTheWholeCopy() async throws {
+        // Repeated runs can share the process-wide layout cache. Give each cold input its own fingerprint.
+        let text = UUID().uuidString + " " + String(repeating: "word ", count: 15_000)
+        let spy = session([text])
+        let chat = ChatViewController(session: spy)
+        func hasBubble() -> Bool {
+            chat.debugLayouts.contains { if case .bubble = $0.content { return true }; return false }
+        }
+        #expect(!hasBubble())
+        chat.loadViewIfNeeded()
+        #expect(await waitUntil(timeout: .seconds(5)) { hasBubble() })
+        let bubble = chat.debugLayouts.compactMap { layout -> BubbleLayout? in
+            if case .bubble(let block) = layout.content { return block }
+            return nil
+        }.first
+        #expect(bubble?.copyText.trimmingCharacters(in: .whitespacesAndNewlines) == text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    @Test func clampedTextBoundsTextKitWithoutChangingTheInitialPieces() {
+        let text = NSAttributedString(string: String(repeating: "words in a long reply\n", count: 1_500), attributes: [.font: style.body])
+        for width in [CGFloat(240), CGFloat(420)] {
+            let clipped = TextLayout.pieces(text, width: width, keep: false, visibleLimit: 120)
+            let full = TextLayout.pieces(text, width: width, keep: false)
+            #expect(clipped.pieces.count < full.pieces.count)
+            #expect(clipped.pieces.first?.frame == full.pieces.first?.frame)
+            #expect(clipped.pieces.first?.text.string == full.pieces.first?.text.string)
+        }
+    }
+
+    @Test func incrementalSearchMatchesTheFullIndexAfterEditsAndPrepends() async {
+        let worker = ChatFind.Index()
+        var messages = session((0..<500).map { "Row \($0) cafe\u{301} 👋🏿" }).messages
+        for i in 0..<8 {
+            messages[messages.count - 1].parts = [.text("Café \(i)"), .reasoning("hidden"), .text("cafe")]
+            if i == 3 { messages.insert(ChatMessage(id: "old", role: .user, parts: [.text("café")], timestamp: now, rowId: 0), at: 0) }
+            let actual = await worker.search("cafe", replacing: .init(messages: messages))
+            #expect(actual?.matches == ChatFind.matches("cafe", in: messages))
+        }
+        let folded: Set<String> = [messages[2].id]
+        let changed = await worker.search("cafe", replacing: .init(messages: messages, foldedIds: folded))
+        #expect(changed?.matches == ChatFind.matches("cafe", in: messages, foldedIds: folded))
+        let empty = await worker.search("absent", replacing: nil)
+        #expect(empty?.matches.isEmpty == true)
+    }
+
+    @Test func settledCodePromptCannotOutliveAnEditOrUserResponse() async throws {
+        let spy = session(["Please send the verification"])
+        let chat = ChatViewController(session: spy)
+        chat.loadViewIfNeeded()
+        spy.messages[0].isStreaming = true
+        spy.messages[0].parts += [.text("code sent to your email.")]
+        spy.messages[0].revision += 1
+        spy.onChange?(.updated(ids: [spy.messages[0].id]))
+        spy.messages[0].isStreaming = false
+        spy.onChange?(.updated(ids: [spy.messages[0].id]))
+        #expect(await waitUntil { chat.composer.editBanner is VerificationCodeBanner })
+        spy.messages[0].parts = [.text("Please send the verification code. Login complete.")]
+        spy.messages[0].revision += 1
+        spy.onChange?(.updated(ids: [spy.messages[0].id]))
+        #expect(await waitUntil { chat.composer.editBanner == nil })
+        spy.messages[0].parts = [.text("Please enter the OTP from your phone")]
+        spy.messages[0].revision += 1
+        chat.updateVerificationCodeBanner()
+        spy.messages.append(ChatMessage(id: "answer", role: .user, parts: [.text("done")], timestamp: now, rowId: nil))
+        chat.updateVerificationCodeBanner()
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(chat.composer.editBanner == nil)
     }
 
     // MARK: Streaming versions (finding 8)
@@ -226,5 +364,37 @@ import UIKit
             text = liveText(chat)
         }
         #expect(text.contains("END-TWO"), "then the follow-up catches up with the newest")
+    }
+}
+
+
+@Suite struct DeferredDraftWriteTests {
+    @Test func manyDraftsCoalesceAndSendRemovesTheNewestDraft() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = DraftStore(accountId: "example", base: root)
+        let leave = String(repeating: "長い文書", count: 4_096)
+        for i in 0..<60 {
+            store.change("session-\(i)") {
+                StoredDraft(text: "saved \(i)", attachments: [], updatedAt: Double(i), profile: "ivy")
+            }
+        }
+        for i in 0..<1_000 {
+            store.change("active") {
+                StoredDraft(text: leave + "\(i)", attachments: [], updatedAt: 100, profile: "wren")
+            }
+        }
+        store.flush()
+        let saved = store.load(exists: { _ in true })
+        #expect(saved.count == DraftStore.maxChats)
+        #expect(saved["active"]?.text == leave + "999")
+        #expect(saved["session-0"] == nil)
+        store.change("active") { nil }
+        store.flushSoon()
+        store.flush()
+        #expect(store.load(exists: { _ in true })["active"] == nil)
+        store.remove()
+        store.flush()
+        #expect(!FileManager.default.fileExists(atPath: store.file.path))
     }
 }

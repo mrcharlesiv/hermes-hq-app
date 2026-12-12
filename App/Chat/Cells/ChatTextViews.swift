@@ -32,6 +32,7 @@ final class TextDrawView: UIView {
             // keep the layout and the drawing.
             if text.length == current.length && text.isEqual(to: current) { return }
         }
+        findInk = nil
         self.text = text
         self.width = width
         selection = nil
@@ -43,6 +44,7 @@ final class TextDrawView: UIView {
     func set(layout: TextKitLayout?) {
         if layout === textKit { return }
         selection = nil
+        findInk = nil
         textKit = layout
         text = layout?.text
         width = nil
@@ -118,6 +120,8 @@ final class BlockView: UIView, UIScrollViewDelegate {
     private let grid = TableGridView()
     private var pieceViews: [Int: TextDrawView] = [:]
     private var spareViews: [TextDrawView] = []
+    private var orderedPieces = true
+    private var lastVisible: (indices: Range<Int>, x: CGFloat, width: CGFloat)?
     private var pieces: [TextPiece] = []
     private var hasLinks = false
     private var copyGlyphDone = false
@@ -734,6 +738,10 @@ final class BlockView: UIView, UIScrollViewDelegate {
         hasLinks = new.contains(where: \.hasLink)
         layoutWidth = width
         if !same {
+            lastVisible = nil
+            orderedPieces = zip(new, new.dropFirst()).allSatisfy {
+                $0.frame.minY <= $1.frame.minY && $0.frame.maxY <= $1.frame.maxY
+            }
             findMarks = [:]
             selectionMarks = [:]   // [mac] the cell's selection draws again on the new pieces (`ChatTextSelector.refresh`)
             cachedDrawnPieces = nil
@@ -781,7 +789,10 @@ final class BlockView: UIView, UIScrollViewDelegate {
            let paragraph = first.text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle,
            paragraph.maximumLineHeight > 0 {
             let readableHeight = placed.textFrame.height - fade / 2
-            let hidden = Int(ceil(max(0, bottom - readableHeight) / paragraph.maximumLineHeight))
+            var hidden = Int(ceil(max(0, bottom - readableHeight) / paragraph.maximumLineHeight))
+            if case .code(_, _, _, let lines) = placed.block, !ChatRenderOptions.codeBlocksWrap {
+                hidden = max(hidden, lines - Int(max(0, readableHeight - first.frame.minY) / paragraph.maximumLineHeight))
+            }
             if hidden > 0 { remaining = "\(hidden) more \(hidden == 1 ? "line" : "lines")" }
         }
         var config = toggleButton.configuration ?? .plain()
@@ -875,7 +886,33 @@ final class BlockView: UIView, UIScrollViewDelegate {
             let inContent = convert(windowRect, to: content).insetBy(dx: 0, dy: -dp(600))
             region = region.intersection(inContent)
         }
-        for (i, piece) in pieces.enumerated() {
+        // Stacked pieces have monotone starts and ends. A table with uneven cells uses the general path.
+        var candidates = pieces.indices
+        if orderedPieces && pieces.count > 1 {
+            func boundary(_ test: (CGRect) -> Bool) -> Int {
+                var low = 0, high = pieces.count
+                while low < high {
+                    let mid = (low + high) / 2
+                    if test(pieces[mid].frame) { high = mid } else { low = mid + 1 }
+                }
+                return low
+            }
+            if region.isEmpty { candidates = 0..<0 }
+            else {
+                let first = boundary { $0.maxY > region.minY }
+                let end = boundary { $0.minY >= region.maxY }
+                candidates = first..<max(first, end)
+            }
+            if let last = lastVisible, last.indices == candidates, last.x == region.minX, last.width == region.width { return }
+            lastVisible = (candidates, region.minX, region.width)
+        }
+        for (i, view) in pieceViews where !candidates.contains(i) {
+            park(view)
+            pieceViews[i] = nil
+            cachedDrawnPieces = nil
+        }
+        for i in candidates {
+            let piece = pieces[i]
             let wanted = pieces.count == 1 || piece.frame.intersects(region)
             if wanted, pieceViews[i] == nil {
                 let view = spareViews.popLast() ?? TextDrawView()
@@ -902,7 +939,9 @@ final class BlockView: UIView, UIScrollViewDelegate {
         view.selection = nil
         view.isHidden = true
         view.layer.contents = nil
-        spareViews.append(view)
+        view.set(nil, width: nil)
+        if spareViews.count < 4 { spareViews.append(view) }
+        else { view.removeFromSuperview() }
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -1026,6 +1065,17 @@ final class BlockView: UIView, UIScrollViewDelegate {
 
     func prepareForReuse() {
         videoCard?.reset()
+        if pieces.count > 1 {
+            for view in pieceViews.values { park(view) }
+            pieceViews.removeAll()
+            cachedDrawnPieces = nil
+            lastVisible = nil
+            pieces.removeAll()
+            block = nil
+            copyText = ""
+            findMarks.removeAll()
+            selectionMarks.removeAll()
+        }
     }
 
     /// What one tap here copies: the inline code under the point, or a whole code card (Telegram copies a code block

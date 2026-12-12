@@ -124,8 +124,9 @@ nonisolated final class LiveGatewayClient: GatewayClient, GatewayTransfers, Gate
         let read = method == "GET" || method == "HEAD"
         // [load-cache] A write may change the config: what SharedConfigReads kept goes before it is sent and once it
         // is answered (a read that started meanwhile isn't kept either).
-        if !read { configReads.invalidate() }
-        defer { if !read { configReads.invalidate() } }
+        let mayChangeConfig = !read && !(method == "POST" && path == LogUploader.route)
+        if mayChangeConfig { configReads.invalidate() }
+        defer { if mayChangeConfig { configReads.invalidate() } }
         if read, !outage.admit() {
             AppLog.trace("net", "read \(AppLog.path(url)) held: gateway known down (\(outage.heldFailure.code))")
             throw outage.heldFailure

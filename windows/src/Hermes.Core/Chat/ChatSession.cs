@@ -21,6 +21,10 @@ public sealed partial class ChatSession : IAsyncDisposable
     private bool _stopPending;
     // H17: generation counter & active LoadOlder CTS so RefreshAsync / ReplaceWithHistory cancels stale older-page loads.
     private int _historyGeneration;
+    private int _refreshVersion, _appliedVersion;
+    private readonly CancellationTokenSource _viewLifetime = new();
+    private Timer? _notifyTimer;
+    private long _nextNotification;
     private CancellationTokenSource? _olderCts;
     // M20: per-turn generation & isolated stop-terminal waiters so timed-out/concurrent stops never hang or clobber new turns.
     private int _turnGeneration;
@@ -210,6 +214,15 @@ public sealed partial class ChatSession : IAsyncDisposable
     }
 
     public IReadOnlyList<ChatMessage> Messages { get { lock (_lock) return [.. _t.Messages]; } }
+    public string? ActiveVerificationMessageId
+    {
+        get
+        {
+            ChatMessage? latest;
+            lock (_lock) latest = VerificationCodePrompt.LatestTurn(_t.Messages);
+            return VerificationCodePrompt.ActiveId(latest);
+        }
+    }
     public bool Busy { get { lock (_lock) return _t.Busy; } }
     public string? Status
     {
@@ -242,31 +255,51 @@ public sealed partial class ChatSession : IAsyncDisposable
     /// (StartedChats, the Mac's `startsNew`) has no stored rows yet: only the resume runs.
     public async Task OpenAsync(CancellationToken ct = default)
     {
-        var fresh = StartedChats.Take(Profile, StoredId);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _viewLifetime.Token);
+        ct = linked.Token;
+        var id = StoredId;
+        var fresh = StartedChats.Take(Profile, id);
         if (fresh) StartsNew = true;
-        if (_client.Cache?.Read(_client.AccountId, Profile, StoredId) is { Count: > 0 } cached)
+        var previous = Volatile.Read(ref _appliedVersion);
+        var cacheRead = Task.Run(() => _client.Cache?.Read(_client.AccountId, Profile, id), ct);
+        var bind = ResumeAsync(ct);
+        // Observe resume even when history fails before the await below.
+        _ = bind.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+        var history = fresh ? null : RefreshAsync(ct);
+        if (history == null || await Task.WhenAny(history, cacheRead) == cacheRead || !history.IsCompletedSuccessfully)
         {
-            CancelOlderHistory();
-            // [WIN-SENT-TITLES] a titled request shows its title from the first paint (the cache holds the stored prompt)
-            lock (_lock) _t.ReplaceWithHistory(SentTitles.Applied(cached));
-            RestoreLostSends();   // [WIN-LOST-SEND-RESTORE] the saved copy shows a lost send too (keepSavedCopy)
-            Changed?.Invoke();
+            if (await cacheRead.WaitAsync(ct) is { Count: > 0 } cached)
+            {
+                var applied = false;
+                lock (_lock)
+                {
+                    if (!_closed && !ct.IsCancellationRequested && StoredId == id && previous == _appliedVersion)
+                    {
+                        _t.ReplaceWithHistory(SentTitles.Applied(cached));
+                        applied = true;
+                    }
+                }
+                if (applied)
+                {
+                    RestoreLostSends();
+                    Changed?.Invoke();
+                }
+            }
         }
         if (fresh && Messages.Count == 0)
         {
             CancelOlderHistory();
-            _hasOlder = false;   // nothing stored above an empty new chat to page back to
+            _hasOlder = false;
             Changed?.Invoke();
-            try { await ResumeAsync(ct); } catch (GatewayException) { /* the first send resumes again */ }
-            OpenSettled();   // [WIN-EXTERNAL-TURN]
-            return;
         }
-        var history = RefreshAsync(ct);
-        var bind = ResumeAsync(ct);
-        try { await history; }
-        catch (GatewayException) { OpenFailed = true; throw; }   // [WIN-PROBLEM-CARD-REST] the Mac's `openError`
+        else
+        {
+            try { await (history ?? RefreshAsync(ct)); }
+            catch (GatewayException) { OpenFailed = true; throw; }
+        }
         try { await bind; } catch (GatewayException) { /* the first send resumes again */ }
-        OpenSettled();   // [WIN-EXTERNAL-TURN] another process's turn here? (`checkExternalWork("open")`)
+        ct.ThrowIfCancellationRequested();
+        OpenSettled();
     }
 
     /// Bumps the history generation and cancels any in-flight LoadOlderAsync so stale older pages cannot overwrite
@@ -293,20 +326,31 @@ public sealed partial class ChatSession : IAsyncDisposable
     /// Re-reads the newest page (REST is the transcript authority).
     public async Task RefreshAsync(CancellationToken ct = default)
     {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _viewLifetime.Token);
+        var id = StoredId;
+        var version = Interlocked.Increment(ref _refreshVersion);
         CancelOlderHistory();
-        var page = await _client.HistoryAsync(Profile, StoredId, 24, 0, ct);
-        CancelOlderHistory();
+        var page = await _client.HistoryAsync(Profile, id, 24, 0, linked.Token);
+        linked.Token.ThrowIfCancellationRequested();
         lock (_lock)
         {
+            if (_closed || id != StoredId || version < _appliedVersion) return;
+            _appliedVersion = version;
             _nextOffset = page.NextOffset;
             _hasOlder = page.PossiblyTruncated;
             _t.ReplaceWithHistory(SentTitles.Applied(page.Messages));   // [WIN-SENT-TITLES] keeps its title
         }
-        _client.Cache?.Write(_client.AccountId, Profile, StoredId, page.Messages);
+        CancelOlderHistory();
         // [WIN-LOST-SEND-MARKER/RESTORE] a marked send the page now holds did arrive and goes (`settleLostSends`); every
         // other one this screen does not show comes back where it was said (`restoreLostSends`, as applyFirstPage)
         RestoreLostSends();
         Changed?.Invoke();
+        lock (_lock)
+        {
+            if (_closed || version != _appliedVersion || id != StoredId) return;
+            if (_client.Cache is FileTranscriptCache disk) disk.ScheduleWrite(_client.AccountId, Profile, id, page.Messages);
+            else _client.Cache?.Write(_client.AccountId, Profile, id, page.Messages);
+        }
         NoteStoredRows(page);   // [WIN-EXTERNAL-TURN] rows written by another process? (`checkExternalWork("new rows")`)
     }
 
@@ -744,7 +788,8 @@ public sealed partial class ChatSession : IAsyncDisposable
         }
         if (outcome == Transcript.Outcome.TurnEnded) MarkTurn();
         EndExternalIfOursRuns();   // [WIN-EXTERNAL-TURN] our own turn's frames say what runs from here
-        Changed?.Invoke();
+        if (e.Type is "message.delta" or "reasoning.delta") NotifyStream();
+        else Changed?.Invoke();
         if (outcome == Transcript.Outcome.TurnEnded)
         {
             TurnInterrupted = false; // the stopped turn's end arrived: later turns get their cards
@@ -901,7 +946,7 @@ public sealed partial class ChatSession : IAsyncDisposable
 
     private async Task RefreshQuietly()
     {
-        try { await RefreshAsync(); } catch (GatewayException) { }
+        try { await RefreshAsync(); } catch (GatewayException) { } catch (OperationCanceledException) when (_closed) { }
     }
 
     // ------------------------------------------------------------------ [composer] steers, local rows, session calls
@@ -1013,9 +1058,30 @@ public sealed partial class ChatSession : IAsyncDisposable
         }
     }
 
+    // Deliver the leading token immediately and at most one trailing update per frame.
+    // The event stream itself remains lossless for the activity log.
+    private void NotifyStream()
+    {
+        lock (_lock)
+        {
+            if (_closed) return;
+            var now = Environment.TickCount64;
+            if (now < _nextNotification)
+            {
+                (_notifyTimer ??= new Timer(_ => NotifyStream())).Change((int)(_nextNotification - now), Timeout.Infinite);
+                return;
+            }
+            _notifyTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+            _nextNotification = now + 33;
+        }
+        Changed?.Invoke();
+    }
+
     public ValueTask DisposeAsync()
     {
         _closed = true;
+        _viewLifetime.Cancel();
+        lock (_lock) _notifyTimer?.Dispose();
         CancelOlderHistory();
         List<TaskCompletionSource<bool>> waiters;
         lock (_lock)

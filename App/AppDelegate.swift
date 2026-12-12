@@ -329,6 +329,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, LaunchHost {
         launchedFromExternalSource = connectionOptions.notificationResponse != nil
             || !connectionOptions.urlContexts.isEmpty || connectionOptions.shortcutItem != nil
             || IntentsLaunch.claims(connectionOptions)
+        StartupTimings.shared.markOnce(launchedFromExternalSource ? "launch.external" : "launch.automatic")
         MainTabController.launchRestorePending = !launchedFromExternalSource   // [intents] a shortcut, a quick action or a donated conversation
         restore()
         // [notifications] A hermes:// link that launched the app (a tapped alert arrives through NotificationHub).
@@ -618,6 +619,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, LaunchHost {
                 model?.makeChatScreen(chat) ?? ChatViewController(session: chat)
             }
             builtRoot = tabs
+            CATransaction.setCompletionBlock { [weak model] in
+                StartupTimings.shared.markOnce("launch.rootPresented")
+                Task { @MainActor in
+                    guard let model, model.account?.id == account.id else { return }
+                    model.releaseIntentCatalog()
+                }
+            }
             // [m9/ipad] iPad: the two-pane root around the tabs (App/Root/RootSplitController.swift); iPhone: the tabs.
             setRoot(AppRoot.make(tabs, window: window), animated: !(window?.rootViewController is LaunchViewController))
         }

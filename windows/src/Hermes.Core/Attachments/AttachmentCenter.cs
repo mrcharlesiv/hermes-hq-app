@@ -181,7 +181,12 @@ public sealed class AttachmentCenter : IDisposable
             d.Profile = profile;
             d.UpdatedAt = Now();
         }
-        Save();
+        lock (_saveGate)
+        {
+            if (_shutDown) return;
+            _pendingSave = true;
+            (_draftTimer ??= new Timer(_ => FlushDrafts())).Change(250, Timeout.Infinite);
+        }
     }
 
     private Draft DraftFor(string scope)
@@ -515,7 +520,11 @@ public sealed class AttachmentCenter : IDisposable
         {
             if (_shutDown || _current != null || !_connectionReady) return;
             _queue.RemoveAll(i => !_items.ContainsKey(i));
-            var index = _queue.FindIndex(i => _items[i].Upload is UploadState.Waiting);
+            // Authority sends image bytes directly. A caller explicitly awaiting a staged file
+            // (including a reconnect that lost authority) can still promote it on demand.
+            var authority = AttachmentSender.IsAuthority(Client.Rpc);
+            var index = _queue.FindIndex(i => _items[i].Upload is UploadState.Waiting
+                && (!authority || _items[i].Kind != DraftKind.Image || _waiters.ContainsKey(i)));
             if (index < 0) return;
             var id = _queue[index];
             _queue.RemoveAt(index);
@@ -792,7 +801,26 @@ public sealed class AttachmentCenter : IDisposable
 
     private string DraftsFile => Path.Combine(_root, "drafts.json");
 
+    private readonly object _saveGate = new();
+    private Timer? _draftTimer;
+    private bool _pendingSave;
+
+    public void FlushDrafts()
+    {
+        lock (_saveGate) if (_pendingSave) Save();
+    }
+
     private void Save()
+    {
+        lock (_saveGate)
+        {
+            _pendingSave = false;
+            _draftTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+            SaveSnapshot();
+        }
+    }
+
+    private void SaveSnapshot()
     {
         JsonObject chats;
         lock (_gate)
@@ -875,6 +903,17 @@ public sealed class AttachmentCenter : IDisposable
     }
 
     public void Dispose()
+    {
+        lock (_saveGate)
+        {
+            FlushDrafts();
+            _draftTimer?.Dispose();
+            _draftTimer = null;
+            Shutdown();
+        }
+    }
+
+    private void Shutdown()
     {
         lock (_gate)
         {

@@ -1703,6 +1703,14 @@ final class TerminalTextController: UIViewController {
         textView.isSelectable = true
         textView.text = text
         textView.font = TerminalSettings.font()
+        if TerminalSettings.face == .hack {
+            Task { [weak self] in
+                await TerminalSettings.prepareFont(.hack)
+                guard let self, TerminalSettings.face == .hack else { return }
+                let resolved = TerminalSettings.font()
+                if textView.font != resolved { textView.font = resolved }
+            }
+        }
         textView.backgroundColor = .clear
         textView.textContainerInset = UIEdgeInsets(top: dp(12), left: dp(12), bottom: dp(24), right: dp(12))
         textView.accessibilityIdentifier = "terminal.text"

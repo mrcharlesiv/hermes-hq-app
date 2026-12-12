@@ -507,8 +507,10 @@ public sealed partial class GatewaySession : IDisposable, IAsyncDisposable
         AdoptLatestInProcess();
         using var req = new HttpRequestMessage(method, Address.Endpoint(path, query));
         // HermesKit sets Content-Type on every request, GET included; Accept only on auth and probe calls.
-        req.Content = new StringContent(body?.ToJsonString() ?? (method == HttpMethod.Get ? "" : "{}"),
-            Encoding.UTF8, "application/json");
+        req.Content = new ByteArrayContent(body == null
+            ? (method == HttpMethod.Get ? [] : "{}"u8.ToArray())
+            : System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(body));
+        req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
         if (method == HttpMethod.Get && body == null) req.Content.Headers.ContentLength = 0;
         if (IsControlPath(path)) req.Headers.Accept.ParseAdd("application/json");
         if (Account.Nous is { } n) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", n.AccessToken);

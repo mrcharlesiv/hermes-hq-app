@@ -92,42 +92,91 @@ nonisolated enum MoreSearch {
 
     static func normalize(_ text: String) -> String { SettingsSearch.normalize(text) }
 
-    /// nil = no match. 0 the title starts with the query, 1 a title word starts with it, 2 it is inside the title,
-    /// 3 only the keywords (or the detail) hold it. Every typed word must be found somewhere.
-    static func score(_ query: String, title: String, keywords: [String] = [], detail: String = "") -> Int? {
-        let wanted = normalize(query)
-        let terms = wanted.split(separator: " ").map(String.init)
-        guard !terms.isEmpty else { return nil }
-        let name = normalize(title)
-        let all = normalize(([title, detail] + keywords).joined(separator: " "))
-        guard terms.allSatisfy({ all.contains($0) }) else { return nil }
-        if name.hasPrefix(wanted) { return 0 }
-        let words = name.split(separator: " ")
-        if terms.allSatisfy({ term in words.contains { $0.hasPrefix(term) } }) { return 1 }
-        if terms.allSatisfy({ name.contains($0) }) { return 2 }
-        return 3
+    fileprivate struct Query {
+        let wanted: String
+        let terms: [String]
+        init(_ query: String) {
+            wanted = normalize(query)
+            terms = wanted.split(separator: " ").map(String.init)
+        }
     }
 
-    /// Matching rows best first; rows of one score keep the order they came in. Duplicate ids are dropped.
-    static func rank(_ items: [Item], query: String) -> [Item] {
-        var seen = Set<String>()
-        let scored = items.enumerated().compactMap { index, item -> (Int, Int, Item)? in
-            guard seen.insert(item.id).inserted,
-                  let score = score(query, title: item.title, keywords: item.keywords, detail: item.detail) else { return nil }
-            return (score, index, item)
+    private struct Entry {
+        let item: Item
+        let name: String
+        let words: [Substring]
+        let all: String
+
+        init(_ item: Item) {
+            self.item = item
+            name = normalize(item.title)
+            words = name.split(separator: " ")
+            all = normalize(([item.title, item.detail] + item.keywords).joined(separator: " "))
         }
-        return scored.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
+
+        func score(_ query: Query) -> Int? {
+            guard !query.terms.isEmpty else { return nil }
+            if name.hasPrefix(query.wanted) { return 0 }
+            guard query.terms.allSatisfy({ all.contains($0) }) else { return nil }
+            if query.terms.allSatisfy({ term in words.contains { $0.hasPrefix(term) } }) { return 1 }
+            if query.terms.allSatisfy({ name.contains($0) }) { return 2 }
+            return 3
+        }
+    }
+
+    /// Owned by one search surface. Always compare the current permitted inputs before
+    /// reuse, including account, title, preview, visibility and source order.
+    final class Index {
+        private var source: [Kind: [Item]] = [:]
+        private var folded: [Kind: [Entry]] = [:]
+        private var settings: [SettingsSearchEntry] = []
+        private var settingsIndex = SettingsSearch.Index([])
+
+        fileprivate func settingsResults(_ entries: [SettingsSearchEntry], terms: [String]) -> [SettingsSearchEntry] {
+            if entries != settings {
+                settings = entries
+                settingsIndex = SettingsSearch.Index(entries)
+            }
+            return settingsIndex.results(terms: terms, limit: limit)
+        }
+
+        fileprivate func group(_ kind: Kind, items: [Item], query: Query, cap: Int) -> Group {
+            if source[kind] != items {
+                var seen = Set<String>()
+                source[kind] = items
+                folded[kind] = items.compactMap { seen.insert($0.id).inserted ? Entry($0) : nil }
+            }
+            var buckets = Array(repeating: [Item](), count: 4)
+            var total = 0
+            for entry in folded[kind] ?? [] {
+                guard let score = entry.score(query) else { continue }
+                total += 1
+                if buckets[score].count < cap { buckets[score].append(entry.item) }
+            }
+            var rows: [Item] = []
+            for bucket in buckets { rows.append(contentsOf: bucket.prefix(cap - rows.count)) }
+            return Group(kind: kind, rows: rows, total: total)
+        }
+    }
+
+    static func score(_ query: String, title: String, keywords: [String] = [], detail: String = "") -> Int? {
+        Entry(Item(id: "", title: title, detail: detail, keywords: keywords)).score(Query(query))
+    }
+
+    static func rank(_ items: [Item], query: String) -> [Item] {
+        Index().group(.commands, items: items, query: Query(query), cap: .max).rows
     }
 
     /// `pages`: the five tabs and every More row on show. `settings`: the Settings index. `allSessions`: after
     /// "Show All N". An empty query has no results (More shows as usual).
     static func results(query: String, pages: [Item], bots: [Item], sessions: [Item], settings: [SettingsSearchEntry],
-                        actions: [Item], allSessions: Bool = false) -> [Group] {
-        guard !normalize(query).isEmpty else { return [] }
+                        actions: [Item], allSessions: Bool = false, index: Index = Index()) -> [Group] {
+        let wanted = Query(query)
+        guard !wanted.terms.isEmpty else { return [] }
         var groups: [Group] = []
         func add(_ kind: Kind, _ items: [Item], cap: Int = limit) {
-            let ranked = rank(items, query: query)
-            if !ranked.isEmpty { groups.append(Group(kind: kind, rows: Array(ranked.prefix(cap)), total: ranked.count)) }
+            let group = index.group(kind, items: items, query: wanted, cap: cap)
+            if group.total > 0 { groups.append(group) }
         }
         add(.goTo, pages.map { item in
             var item = item
@@ -136,7 +185,7 @@ nonisolated enum MoreSearch {
         })
         add(.bots, bots)
         add(.sessions, sessions, cap: allSessions ? Int.max : limit)
-        let found = SettingsSearch.results(query, in: settings, limit: limit)
+        let found = index.settingsResults(settings, terms: wanted.terms)
         if !found.isEmpty {
             groups.append(Group(kind: .settings, rows: found.map {
                 Item(id: $0.id, title: $0.label, detail: $0.context.isEmpty ? "Settings" : "Settings › " + $0.context)

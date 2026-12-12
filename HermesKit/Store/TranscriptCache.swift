@@ -49,6 +49,7 @@ nonisolated final class TranscriptCache: Sendable {
         var generation = 0
         var visible: Set<Key> = []
         var purgeGeneration = 0
+        var invalidation = 0
         /// [load-cache] Chats deleted this run (`account` + "\n" + stored id): a later save of one is dropped, so the
         /// chat deleted from its own screen doesn't write its tail back as it closes.
         var deleted: Set<String> = []
@@ -106,11 +107,14 @@ nonisolated final class TranscriptCache: Sendable {
         loadEntry(account: account, profile: profile, storedId: storedId)?.messages
     }
 
-    func loadEntry(account: String, profile: String, storedId: String, allowPartial: Bool = false) -> TranscriptEntry? {
+    func loadEntry(account: String, profile: String, storedId: String, allowPartial: Bool = false,
+                   memoryOnly: Bool = false) -> TranscriptEntry? {
         let key = Self.key(account: account, profile: profile, storedId: storedId)
         let rel = relativePath(key)
         let now = Date().timeIntervalSince1970
+        var before = 0
         if let hit = state.withLock({ s -> TranscriptEntry? in
+            before = s.invalidation
             if let pending = s.pending[key] {
                 touchMemory(&s, key, pending.entry)
                 if s.index[rel] != nil { s.index[rel]?.used = now; s.indexDirty = true }
@@ -123,6 +127,7 @@ nonisolated final class TranscriptCache: Sendable {
         }) {
             return (hit.partial && !allowPartial) ? nil : hit
         }
+        guard !memoryOnly else { return nil }
         let url = fileURL(rel)
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
         guard let entry = try? TranscriptEntry.decode(data) else {
@@ -140,11 +145,15 @@ nonisolated final class TranscriptCache: Sendable {
             }
             return nil
         }
-        state.withLock { s in
-            touchMemory(&s, key, entry)
+        return state.withLock { s -> TranscriptEntry? in
+            guard before == s.invalidation, !s.purged.contains(account),
+                  !s.deleted.contains(Self.deletedKey(account, storedId)) else { return nil }
+            // An interactive read or a network save can win while the disk copy decodes.
+            let newest = s.pending[key]?.entry ?? s.memory[key] ?? entry
+            touchMemory(&s, key, newest)
             if s.index[rel] != nil { s.index[rel]?.used = now; s.indexDirty = true }
+            return (newest.partial && !allowPartial) ? nil : newest
         }
-        return (entry.partial && !allowPartial) ? nil : entry
     }
 
     /// When the chat's tail was saved (staleness, spec 03 §4.1: `savedAt + 1 s < last_active`).
@@ -195,8 +204,14 @@ nonisolated final class TranscriptCache: Sendable {
     func save(_ messages: [ChatMessage], meta: [String: MessageMeta], account: String, profile: String, storedId: String,
               savedAt: Date = Date()) {
         let key = Self.key(account: account, profile: profile, storedId: storedId)
-        let settled = messages.filter { !$0.isPending && !$0.isStreaming }
-        let tail = Array(settled.suffix(limits.messagesPerEntry)).map { m -> ChatMessage in var c = m; c.revision = 0; return c }
+        var tail: [ChatMessage] = []
+        for message in messages.reversed() where !message.isPending && !message.isStreaming {
+            guard tail.count < limits.messagesPerEntry else { break }
+            var copy = message
+            copy.revision = 0
+            tail.append(copy)
+        }
+        tail.reverse()
         let newestAssistant = tail.last { $0.role == .assistant }?.id
         var tailMeta: [String: MessageMeta] = [:]
         for m in tail {
@@ -208,6 +223,12 @@ nonisolated final class TranscriptCache: Sendable {
             tailMeta[m.id] = mm
         }
         let entry = TranscriptEntry(messages: tail, meta: tailMeta, savedAt: savedAt)
+        // A settle and its immediately following synchronization commonly describe exactly the same tail.
+        // Compare outside the lock and keep the pending write's order/deadline.
+        if let previous = state.withLock({ $0.pending[key] }),
+           abs(previous.entry.savedAt.timeIntervalSince(savedAt)) < 0.1,
+           previous.entry.messages == tail, previous.entry.meta == tailMeta,
+           state.withLock({ $0.pending[key]?.generation == previous.generation }) { return }
         guard let generation = state.withLock({ s -> Int? in
             guard !s.deleted.contains(Self.deletedKey(account, storedId)), !s.purged.contains(account) else { return nil }
             s.generation += 1
@@ -463,6 +484,7 @@ nonisolated final class TranscriptCache: Sendable {
         let key = Self.key(account: account, profile: profile, storedId: storedId)
         let rel = relativePath(key)
         state.withLock { s in
+            s.invalidation &+= 1
             s.pending[key] = nil; s.memory[key] = nil; s.memoryOrder.removeAll { $0 == key }; s.index[rel] = nil
         }
         io.async { [self] in
@@ -481,6 +503,7 @@ nonisolated final class TranscriptCache: Sendable {
         let file = Self.safeComponent(storedId) + ".hqt"
         let matches: @Sendable (String) -> Bool = { rel in rel.hasPrefix(Self.accountKey(account) + "/") && rel.hasSuffix("/" + file) }
         state.withLock { s in
+            s.invalidation &+= 1
             s.deleted.insert(Self.deletedKey(account, storedId))
             for key in s.memory.keys where key.account == account && key.storedId == storedId { s.memory[key] = nil }
             for key in s.pending.keys where key.account == account && key.storedId == storedId { s.pending[key] = nil }
@@ -508,6 +531,7 @@ nonisolated final class TranscriptCache: Sendable {
             .appending(path: Self.safeComponent(p), directoryHint: .isDirectory)
         let prefix = "\(Self.accountKey(account))/\(Self.safeComponent(p))/"
         state.withLock { s in
+            s.invalidation &+= 1
             s.pending = s.pending.filter { !($0.key.account == account && $0.key.profile == p) }
             s.memory = s.memory.filter { !($0.key.account == account && $0.key.profile == p) }
             s.memoryOrder.removeAll { $0.account == account && $0.profile == p }
@@ -586,6 +610,7 @@ nonisolated final class TranscriptCache: Sendable {
     func purge(account: String) {
         let prefix = Self.accountKey(account) + "/"
         state.withLock { s in
+            s.invalidation &+= 1
             s.purgeGeneration += 1
             s.purged.insert(account)
             s.pending = s.pending.filter { $0.key.account != account }
@@ -612,6 +637,7 @@ nonisolated final class TranscriptCache: Sendable {
     /// Clear everything (connection re-home).
     func purgeAll() {
         state.withLock { s in
+            s.invalidation &+= 1
             s.purgeGeneration += 1
             s.pending = [:]; s.memory = [:]; s.memoryOrder = []; s.index = [:]; s.indexLoaded = false; s.indexDirty = false; s.rootExcludedFromBackup = false
         }

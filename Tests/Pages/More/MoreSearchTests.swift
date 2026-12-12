@@ -4,6 +4,33 @@ import UIKit
 @testable import HermesHQNative
 
 struct MoreSearchTests {
+    @Test func foldingMatchesFoundationForEveryASCIIByteAndMixedScripts() {
+        let ascii = (0...127).map { "  A \(Unicode.Scalar($0)!) b\(Unicode.Scalar($0)!)\t " }
+        for text in ascii + ["\r\n \t", "Café İSTANBUL", "e\u{301} Straße", "👩🏽‍💻\u{a0}中文"] {
+            let expected = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+                .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            #expect(MoreSearch.normalize(text) == expected)
+        }
+    }
+
+    @Test func changingVisibilityAndMetadataInvalidatesTheWarmIndex() {
+        let index = MoreSearch.Index()
+        var sessions = (0..<5000).map { MoreSearch.Item(id: String($0), title: "Café notes \($0)") }
+        func search(_ phrase: String, all: Bool = false) -> [MoreSearch.Group] {
+            MoreSearch.results(query: phrase, pages: [], bots: [], sessions: sessions, settings: [],
+                               actions: [], allSessions: all, index: index)
+        }
+        #expect(search("cafe").first?.total == 5000)
+        #expect(search("NOTES").first?.rows.map(\.id) == ["0", "1", "2", "3", "4", "5"])
+        sessions.removeFirst()
+        sessions[10].title = "Notes"
+        sessions.append(sessions[10])
+        #expect(search("notes").first?.rows.first?.id == "11")
+        #expect(search("notes", all: true).first?.rows.count == 4999)
+        sessions = []
+        #expect(search("cafe").isEmpty)
+    }
+
     typealias Item = MoreSearch.Item
     static let pages = [Item(id: "tab-bots", title: "Bots"), Item(id: "tab-sessions", title: "Sessions"), Item(id: "tab-jobs", title: "Jobs"),
                         Item(id: "settings", title: "Settings"), Item(id: "files", title: "Files"), Item(id: "review", title: "Review"),

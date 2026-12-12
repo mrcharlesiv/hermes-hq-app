@@ -132,6 +132,8 @@ nonisolated enum SlashCatalog {
                   argumentMode: "options"),
         SlashSpec(name: "/profile", description: "Switch the active Hermes profile", surface: .action("profile")),
         SlashSpec(name: "/skin", description: "Switch desktop theme or cycle to the next one", surface: .action("skin"), argumentMode: "options"),
+        SlashSpec(name: "/undo", description: "Take back saved user turns and edit the prompt", surface: .action("undo"), argumentMode: "text"),
+        SlashSpec(name: "/retry", description: "Retry the last saved user turn", surface: .action("retry")),
         SlashSpec(name: "/title", description: "Rename the current session", surface: .action("title"), argumentMode: "text"),
         SlashSpec(name: "/help", description: "Show desktop slash commands", aliases: ["/commands"], surface: .action("help")),
         SlashSpec(name: "/browser", description: "Manage browser CDP connection [connect|disconnect|status] (local gateway only)",

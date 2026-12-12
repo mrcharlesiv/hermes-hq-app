@@ -275,6 +275,7 @@ final class LiveChatSession: ChatSessionModel {
     var promptLink: PromptChatLink?
     // MENUS (spec 1x): model state, slash hooks, rename/share hooks (LiveChatSession+Menus.swift).
     var menus = ChatMenusState()
+    var authorityRewinding = false
     /// [sessions-m9] Where a send that may never have arrived is kept for its Sessions row (LostSends.swift); the app
     /// gives every chat the account's one store. Nil: nothing is kept.
     var lostSends: LostSends?
@@ -1355,6 +1356,13 @@ final class LiveChatSession: ChatSessionModel {
     /// MENUS (spec 1x §8.3): `display` is what the bubble shows (a skill's invocation); `text` is what `prompt.submit`
     /// carries. [attachments] with photos and files.
     func send(_ text: String, display: String?, attachments: [DraftAttachment] = []) {
+        if authorityRewinding {
+            Task { [self] in
+                while authorityRewinding { try? await Task.sleep(for: .milliseconds(50)) }
+                send(text, display: display, attachments: attachments)
+            }
+            return
+        }
         // [tasks] A task's chat: typed words go out with what the task adds (its details, the first time); the bubble
         // shows what the task says it shows.
         let note = display == nil && !steersTyped(text, display: nil, attachments: attachments)

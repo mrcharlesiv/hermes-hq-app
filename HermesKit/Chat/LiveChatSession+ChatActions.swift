@@ -248,6 +248,20 @@ extension LiveChatSession: ChatSessionMoreActions {
     /// A running reply is stopped first (`interruptFirst`); the send waits out the stop as any send does.
     private func rewindSubmit(at index: Int, text: String, onFailed: @escaping (String) -> Void) -> Bool {
         guard let row = messages[index].rowId else { return false }
+        if BranchMutation.isAuthority(client) {
+            guard !turn.busy, !authorityRewinding else {
+                onFailed("Wait for this reply or rewind to finish first.")
+                return false
+            }
+            // The async adapter verifies the durable target and commits the cut before ordinary send.
+            authorityRewinding = true
+            Task { [self] in
+                authorityRewinding = false
+                do { try await authorityRewind(.submit(row, text)) }
+                catch { onFailed(MenusError.text(error)) }
+            }
+            return true
+        }
         flushDeltas()
         if turn.busy { stop() }
         let snapshot = messages

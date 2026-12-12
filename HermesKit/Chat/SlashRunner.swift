@@ -161,6 +161,10 @@ extension LiveChatSession: ChatSlashRunning {
             appendSlashRow(command: shown, output: retiredNotice)
             return
         }
+        if BranchMutation.isAuthority(client), name == "undo" || name == "retry" {
+            await slashAuthorityRewind(name: name, arg: arg, shown: shown)
+            return
+        }
         if SlashCatalog.nativeUnsupported.contains(name) {
             appendSlashRow(command: shown, output: "/\(name) isn't available in \(AppIdentity.current.displayName) yet.")
             return

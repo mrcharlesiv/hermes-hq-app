@@ -657,26 +657,14 @@ extension MacOpenQuickly {
         case .settings:
             // K4: a setting opens in-window Settings (⌘,), as Settings' own search opens it: a row on its
             // page is scrolled to and marked, any other setting's page opens in the detail pane.
-            guard let entry = SettingsRootModel.searchIndex(for: root.services).first(where: { $0.id == item.id }) else { return false }
+            guard let context = MorePages.context, context.account.id == root.services.account?.id,
+                  let entry = MoreSearchUI.settingsEntries(for: context).first(where: { $0.id == item.id }) else { return false }
             return MacSettingsWindow.open { router in
                 if let controller = MacSettingsWindow.controller {
                     controller.open(target: entry.target)
                     return
                 }
-                let target: SettingsSearchEntry.Target
-                if entry.target == .root("attachment-limit") {
-                    target = .root("row:attachment-limit")
-                } else if entry.target == .root("sound-picker") {
-                    let soundOn = MacSettingsWindow.root?.model.completionSound ?? false
-                    target = .root(soundOn ? "row:sound" : "row:completion-sound")
-                } else {
-                    target = entry.target
-                }
-                if case .root(let id) = target, id.hasPrefix("row:") {
-                    MacSettingsWindow.root?.reveal(id)
-                } else {
-                    SettingsNavigator.open(target, router: router, actions: SettingsFileActions(router: router))
-                }
+                MacSettingsWindow.root?.open(target: entry.target)
             }
         case .actions:
             return runAction(root, item.id, pick: pick)
@@ -698,6 +686,8 @@ extension MacOpenQuickly {
             return (nil, nil)
         case "passwords":
             return (.passwords, nil)
+        case "shopping":
+            return (.shopping, nil)
         case "capabilities":
             return (.capabilities, nil)
         case "connectors", ComposioRow.id:

@@ -38,7 +38,8 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
     override func setViewControllers(_ viewControllers: [UIViewController]?, animated: Bool) {
         // [taborder] Every set goes in the owner's order for this gateway (Settings › Tabs), whoever builds the list.
         builtTabs = viewControllers ?? []
-        let shown = TabOrder.arranged(builtTabs, tabs: TabOrder.tabs(for: services.account?.id)) { $0.tabBarItem.tag }
+        let order = TabOrder.displayed(TabOrder.tabs(for: services.account?.id), openClaw: services.account?.isOpenClaw == true)
+        let shown = TabOrder.arranged(builtTabs, tabs: order) { $0.tabBarItem.tag }
         lendHiddenLists(shown: shown)
         #if targetEnvironment(macCatalyst)
         // [mac-layout] The sidebar's Tools (More's working pages) aren't in Settings › Tabs: they follow the places,

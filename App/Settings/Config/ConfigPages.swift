@@ -10,12 +10,7 @@ import UIKit
 enum ConfigScreens {
     /// Display title for a config section on the Settings root and its own page bar.
     @MainActor static func displayTitle(for section: ConfigSection, services: (any AppServices)? = nil) -> String {
-        switch section.id {
-        case "model": "Models"
-        case "workspace": MorePages.context != nil ? "Workspace & Tasks" : section.title
-        case "voice": (services as? AppModel)?.client != nil ? "Voice & Calls" : section.title
-        default: section.title
-        }
+        SettingsSearch.sectionTitle(section, tasks: MorePages.context != nil, calls: (services as? AppModel)?.client != nil)
     }
 
     /// A section's page list (or its only page).

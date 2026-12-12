@@ -55,7 +55,7 @@ enum HQCommunity {
 struct DiscordInviteCard: View {
     var compact = false
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .headline) private var markSize: CGFloat = dp(40)
+    @ScaledMetric(relativeTo: .headline) private var markSize: CGFloat = dp(30)
 
     private var blurple: Color { Color(uiColor: HQCommunity.blurple) }
 
@@ -97,10 +97,10 @@ struct DiscordInviteCard: View {
         } label: {
             Image(systemName: "xmark")
                 .font(Font.hq(.footnote, weight: .semibold))
-                .foregroundStyle(Color.hqLabel3)
+                .foregroundStyle(Color.hqLabel2)
                 .frame(width: dp(28), height: dp(28))
                 .background(Circle().fill(Color.hqLabel3.opacity(0.18)))
-                .frame(minWidth: dp(44), minHeight: dp(44))
+                .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -110,38 +110,39 @@ struct DiscordInviteCard: View {
     }
 
     private var card: some View {
-        VStack(alignment: .leading, spacing: dp(12)) {
-            HStack(alignment: .top, spacing: dp(12)) {
-                if !typeSize.isAccessibilitySize { mark }
-                VStack(alignment: .leading, spacing: dp(4)) {
-                    Text("Join the HQ Discord")
-                        .font(Font.hq(.headline))
-                        .foregroundStyle(Color.hqLabel)
-                    Text("Chat with other people using HQ, share feedback and hear about new builds first. Close this and the link stays at the bottom of More.")
-                        .font(Font.hq(.subheadline))
-                        .foregroundStyle(Color.hqLabel2)
-                        .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: dp(8)) {
+                Button {
+                    HQCommunity.openInvite(from: "more card join")
+                } label: {
+                    HStack(spacing: dp(10)) {
+                        if !typeSize.isAccessibilitySize { mark }
+                        Text("Join the HQ Discord")
+                            .font(Font.hq(.headline))
+                            .foregroundStyle(Color.hqLabel)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Image(systemName: "arrow.up.right")
+                            .font(Font.hq(.subheadline, weight: .semibold))
+                            .foregroundStyle(Color.hqLabel2)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens the HQ server in Discord.")
+                .accessibilityIdentifier("more.discord.join")
+
+                Spacer(minLength: 0)
                 close
             }
-            Button {
-                HQCommunity.openInvite(from: "more card join")
-            } label: {
-                Text("Join the Discord")
-                    .font(Font.hq(.subheadline, weight: .semibold))
-                    .frame(maxWidth: .infinity)
-            }
-            .hqBorderedButtonStyle(prominent: true)
-            .buttonBorderShape(.capsule)
-            .tint(blurple)
-            .accessibilityHint("Opens the HQ server in Discord.")
-            .accessibilityIdentifier("more.discord.join")
+            Text("Share feedback and get updates. The link stays at the bottom of More.")
+                .font(Font.hq(.subheadline))
+                .foregroundStyle(Color.hqLabel2)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        // No identifier here: on a stack SwiftUI hands it to every child, over the buttons' own (the cell has
-        // `more-row-discord-invite`).
-        .padding(.vertical, dp(14))
+        .padding(.top, dp(6))
+        .padding(.bottom, dp(12))
     }
 
     private var mark: some View {

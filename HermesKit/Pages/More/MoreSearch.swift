@@ -35,6 +35,8 @@ nonisolated enum MoreSearch {
         var accountId: String? = nil
         /// [all-gateways] Raw bot profile id when `id` is scoped across gateways (`ScopedBotKey.wireKey`).
         var profile: String? = nil
+        /// A tab uses its position to open, but still represents the same page it had in More.
+        var tabPageID: String? = nil
     }
 
     struct Group: Sendable, Equatable {
@@ -46,9 +48,9 @@ nonisolated enum MoreSearch {
     }
 
     static let limit = 6
-    static let placeholder = "Search Sessions, Pages and Actions"
+    static let placeholder = "Search Pages, Settings, Sessions and Actions"
     /// In the field itself: the full sentence does not fit an iPhone's search field beside its magnifier glyph.
-    static let fieldPlaceholder = "Sessions, Pages and Actions"
+    static let fieldPlaceholder = "Pages, Settings and Sessions"
 
     /// The web's extra words for More's pages (`S/settings-ios-list.tsx:327-331`), by More row id. [status-page] The web's
     /// Command Center words split between Status & Maintenance (its old name still finds it) and Usage.
@@ -116,6 +118,7 @@ nonisolated enum MoreSearch {
 
         func score(_ query: Query) -> Int? {
             guard !query.terms.isEmpty else { return nil }
+            if name == query.wanted { return -1 }
             if name.hasPrefix(query.wanted) { return 0 }
             guard query.terms.allSatisfy({ all.contains($0) }) else { return nil }
             if query.terms.allSatisfy({ term in words.contains { $0.hasPrefix(term) } }) { return 1 }
@@ -132,12 +135,17 @@ nonisolated enum MoreSearch {
         private var settings: [SettingsSearchEntry] = []
         private var settingsIndex = SettingsSearch.Index([])
 
-        fileprivate func settingsResults(_ entries: [SettingsSearchEntry], terms: [String]) -> [SettingsSearchEntry] {
+        fileprivate func settingsResults(_ entries: [SettingsSearchEntry], terms: [String], shown: Set<String>) -> [SettingsSearchEntry] {
             if entries != settings {
                 settings = entries
                 settingsIndex = SettingsSearch.Index(entries)
             }
-            return settingsIndex.results(terms: terms, limit: limit)
+            return settingsIndex.results(terms: terms, limit: limit) { entry in
+                // Only drop a duplicate when Go To actually displays the link. A Settings-only
+                // synonym or a page below Go To's cutoff must still lead somewhere.
+                guard entry.isPage, case .root(let id) = entry.target else { return true }
+                return !shown.contains(morePageID(for: id))
+            }
         }
 
         fileprivate func group(_ kind: Kind, items: [Item], query: Query, cap: Int) -> Group {
@@ -146,12 +154,14 @@ nonisolated enum MoreSearch {
                 source[kind] = items
                 folded[kind] = items.compactMap { seen.insert($0.id).inserted ? Entry($0) : nil }
             }
-            var buckets = Array(repeating: [Item](), count: 4)
+            // Exact, prefix, word prefix, substring, then metadata. Bound each bucket independently.
+            var buckets = Array(repeating: [Item](), count: 5)
             var total = 0
             for entry in folded[kind] ?? [] {
                 guard let score = entry.score(query) else { continue }
                 total += 1
-                if buckets[score].count < cap { buckets[score].append(entry.item) }
+                let bucket = score + 1
+                if buckets[bucket].count < cap { buckets[bucket].append(entry.item) }
             }
             var rows: [Item] = []
             for bucket in buckets { rows.append(contentsOf: bucket.prefix(cap - rows.count)) }
@@ -165,6 +175,20 @@ nonisolated enum MoreSearch {
 
     static func rank(_ items: [Item], query: String) -> [Item] {
         Index().group(.commands, items: items, query: Query(query), cap: .max).rows
+    }
+
+    /// Match destinations by route, never by title. The Tasks list and the Tasks switch share a name.
+    private static func morePageID(for root: String) -> String {
+        switch root {
+        case "vault": return "passwords"
+        case SettingsSearch.statusTarget, "openclaw:status": return "command-center"
+        case "openclaw:channels": return "messaging"
+        case "openclaw:files": return "files"
+        default:
+            if root.hasPrefix("more:") { return String(root.dropFirst("more:".count)) }
+            if root.hasPrefix("openclaw:") { return "openclaw-" + root.dropFirst("openclaw:".count) }
+            return root
+        }
     }
 
     /// `pages`: the five tabs and every More row on show. `settings`: the Settings index. `allSessions`: after
@@ -185,13 +209,19 @@ nonisolated enum MoreSearch {
         })
         add(.bots, bots)
         add(.sessions, sessions, cap: allSessions ? Int.max : limit)
-        let found = index.settingsResults(settings, terms: wanted.terms)
+        let shown = Set(groups.first { $0.kind == .goTo }?.rows.map { $0.tabPageID ?? $0.id } ?? [])
+        let found = index.settingsResults(settings, terms: wanted.terms, shown: shown)
         if !found.isEmpty {
             groups.append(Group(kind: .settings, rows: found.map {
                 Item(id: $0.id, title: $0.label, detail: $0.context.isEmpty ? "Settings" : "Settings › " + $0.context)
             }, total: found.count))
         }
         add(.actions, actions)
+        // Return opens the first visible result. Bring the best group with it, leaving the
+        // familiar Go To → Bots → Sessions → Settings → Actions order intact for partial matches.
+        if let exact = groups.firstIndex(where: { $0.rows.first.map { normalize($0.title) } == wanted.wanted }), exact > 0 {
+            groups.insert(groups.remove(at: exact), at: 0)
+        }
         return groups
     }
 

@@ -46,21 +46,8 @@ enum SettingsNavigator {
     /// [Mac UI check 2026-11-13] The category column's section a root page belongs to (the rows that open it are in
     /// that section of `SettingsRootView`); nil for a page with no one section (the gateway card heads the column).
     static func category(of id: String) -> SettingsCategory? {
-        if id.hasPrefix("openclaw:") { return openClawCategory(of: id) }
-        if id.hasPrefix("more:") { return .tools }
-        if id.hasPrefix("config:") || id.hasPrefix("background:") { return id.hasPrefix("config:") ? .gateway : .appearance }
-        switch id {
-        case "theme", "chat-bubbles", "backgrounds", "tab-order", SettingsSearch.kanbanTabTarget, "app-icon": return .appearance
-        case "notifications", "device-access", "sound-picker", "proactivity-beta": return .general
-        case let id where ProactivitySubpage.from(rootID: id) != nil: return .general   // [proactivity-080]
-        case "tool-calls": return .chat
-        case "attachment-limit": return .gateway
-        case "vault", "shopping", "providers", "keys", "billing": return .accounts
-        case "sessions", "auxiliary-models", "browser-use-cloud", "phone-calls", "tile-model", "backup-reset": return .gateway
-        case "capabilities", "skills", "connectors", "tools", "plugins", ComposioRow.id: return .tools
-        case "about", "diagnostics", "licenses", "about:whats-new", "about:perf-log", "about:detailed-log", "about:mark": return .about
-        default: return nil
-        }
+        guard let owner = SettingsDestination.section(forRootID: id), owner != .gateway else { return nil }
+        return owner.legacyCategory
     }
 
     static func openRoot(_ id: String, router: SettingsRouter) {

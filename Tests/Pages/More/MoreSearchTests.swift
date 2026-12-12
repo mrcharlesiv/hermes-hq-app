@@ -110,6 +110,54 @@ struct MoreSearchTests {
         #expect(find("web").first { $0.kind == .goTo }?.showAll == nil)
     }
 
+    @Test func exactNamesLeadBeforeEachCutoffAndAcrossGroups() {
+        let pages = (0..<8).map { Item(id: "p\($0)", title: "Chat \($0)") }
+        let settings = (0..<8).map {
+            SettingsSearchEntry(id: "s\($0)", label: "Preferences \($0)", context: "Chat", target: .root("s\($0)"), isPage: true)
+        } + [
+            SettingsSearchEntry(id: "prefix", label: "Chat Bubbles", context: "Appearance", target: .root("chat-bubbles")),
+            SettingsSearchEntry(id: "exact", label: "Chat", context: "App", target: .root("chat")),
+        ]
+        let hits = MoreSearch.results(query: " ChÁt  ", pages: pages, bots: [], sessions: [], settings: settings, actions: [])
+        #expect(hits.map(\.kind) == [.settings, .goTo])
+        #expect(hits.first?.rows.map(\.id) == ["exact", "prefix", "s0", "s1", "s2", "s3"])
+        #expect(MoreSearch.first(hits)?.item.id == "exact")
+        let withTab = MoreSearch.results(query: "chat", pages: pages + [Item(id: "tab-1", title: "Chat")],
+                                         bots: [], sessions: [], settings: settings, actions: [])
+        #expect(MoreSearch.first(withTab)?.item.id == "tab-1")
+        #expect(withTab.first?.total == 9)
+        #expect(MoreSearch.first(find("new chat"))?.item.id == "new-chat")
+    }
+
+    @Test func oneRoutePerPageEvenAsATabKeepingOtherMatchesAndControls() {
+        let pages = [Item(id: "tab-1", title: "Passwords", tabPageID: "passwords"),
+                     Item(id: "tasks", title: "Tasks"), Item(id: "connectors", title: "Connectors")]
+        let settings = [
+            SettingsSearchEntry(id: "vault", label: "Passwords", context: "Accounts", keywords: ["logins"], target: .root("vault"), isPage: true),
+            SettingsSearchEntry(id: "connectors", label: "Connectors", context: "Capabilities", target: .root("connectors"), isPage: true),
+            SettingsSearchEntry(id: "tasks", label: "Tasks", context: "Workspace", target: .root("row:tasks")),
+        ]
+        let index = MoreSearch.Index()
+        func hits(_ query: String) -> [MoreSearch.Group] {
+            MoreSearch.results(query: query, pages: pages, bots: [], sessions: [], settings: settings, actions: [], index: index)
+        }
+        #expect(hits("passwords").map(\.kind) == [.goTo])
+        #expect(hits("logins").map(\.kind) == [.settings])
+        #expect(hits("connectors").map(\.kind) == [.goTo])
+        #expect(hits("tasks").map(\.kind) == [.goTo, .settings])
+        #expect(hits("passwords").map(\.kind) == [.goTo])
+    }
+
+    @Test func aPageOutsideTheGoToCutoffCanStillBeFoundInSettings() {
+        let pages = (0..<MoreSearch.limit).map { Item(id: "p\($0)", title: "Status \($0)") }
+            + [Item(id: "command-center", title: "Status & Maintenance")]
+        func hits(_ query: String) -> [MoreSearch.Group] {
+            MoreSearch.results(query: query, pages: pages, bots: [], sessions: [], settings: [SettingsSearch.statusEntry], actions: [])
+        }
+        #expect(hits("status").last?.rows.first?.id == SettingsSearch.statusEntry.id)
+        #expect(hits("status & maintenance").map(\.kind) == [.goTo])
+    }
+
     @Test func theWebsKeywordsFindPages() {
         #expect(find("git").first?.rows.map(\.id) == ["review"])
         #expect(find("codex").first?.rows.map(\.id) == ["import-sessions"])

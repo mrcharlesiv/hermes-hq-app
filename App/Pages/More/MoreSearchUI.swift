@@ -273,7 +273,7 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
             let keywords = pageID.map { pageKeywords($0) + (MoreSearch.pageKeywords[$0] ?? []) } ?? []
             // On the Mac a place is a sidebar row, not a tab (Mac polish: no iPhone words on the Mac).
             return MoreSearch.Item(id: "tab-\(index)", title: title, detail: DeviceWord.isMac ? "Sidebar" : "Tab",
-                                   keywords: keywords, symbol: symbol)
+                                   keywords: keywords, symbol: symbol, tabPageID: pageID)
         }
         // Audit 863 (08d-4): each page's own search words ("telegram" finds Messaging, "memory" Star Map).
         pages += shown.filter { !placedPageIDs.contains($0.id) }.map {
@@ -321,22 +321,24 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
                             detail: Self.sessionDetail(session, context: context), keywords: [session.preview ?? ""])
         }
         let hasKanban = Self.kanbanTab() != nil
-        // Kanban Tab only shows once the board is known, as Settings' own search filters it. [kanban-tab-one] It lives on
-        // Settings › Appearance › Tabs now, and is found while Artifacts has the tab too (it was hidden then, when
-        // turning Kanban on is what it's for). [mac] Nor Thinking Bar where the Desktop Look hides it (Mac polish #37).
-        let kanbanTabShown = !isOpenClaw && TabOrderPage.kanbanChoice(context.services.account) != nil
-        let settings = SettingsRootModel.searchIndex(for: context.services, excludingMoreIDs: placedPageIDs.union(rows.keys)).filter {
-            if case .action = $0.target { return false }
-            return ($0.target != .root(SettingsSearch.kanbanTabTarget) || kanbanTabShown) && SettingsRootModel.searchRowShown($0)
-        }
         let facts = MoreSearch.ActionFacts(writable: !context.readOnly, kanban: !isOpenClaw && hasKanban,
                                            // [macpass r4 tools] On the Mac Status & Maintenance is a sidebar Tool, not a
                                            // More row: Restart Gateway and Update Hermes went missing from Open Quickly.
                                            commandCenter: rows["command-center"] != nil || placedPageIDs.contains("command-center"),
                                            version: (context.services as? SettingsServices)?.gatewayVersion,
                                            openClaw: isOpenClaw)
-        return MoreSearch.results(query: trimmed, pages: pages, bots: bots, sessions: sessions, settings: settings,
+        return MoreSearch.results(query: trimmed, pages: pages, bots: bots, sessions: sessions, settings: Self.settingsEntries(for: context),
                                   actions: MoreSearch.actions(facts), allSessions: allSessions, index: index)
+    }
+
+    /// Resolve again on selection in case a feature or gateway changed while the results were up.
+    /// File actions are only offered within Settings itself.
+    static func settingsEntries(for context: MorePages.Context) -> [SettingsSearchEntry] {
+        let kanban = !context.account.isOpenClaw && TabOrderPage.kanbanChoice(context.services.account) != nil
+        return SettingsRootModel.searchEntries(services: context.services, kanbanTabShown: kanban).filter {
+            if case .action = $0.target { return false }
+            return true
+        }
     }
 
     /// [mac] Stress test 2026-10-28 #61: what Open Quickly offers before anything is typed, the latest chats first.
@@ -453,13 +455,8 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
             guard let session = context.services.sessions.first(where: { $0.profile + "|" + $0.id == item.id }) else { return }
             MorePages.openChat(session, on: navigation)
         case .settings:
-            guard let entry = SettingsRootModel.searchIndex(for: context.services).first(where: { $0.id == item.id }) else { return }
-            let root = openSettings(on: navigation, services: context.services) { router in
-                // A row on Settings' first page is scrolled to and marked there, as Settings' own search does.
-                if case .root(let id) = entry.target, id.hasPrefix("row:") { return }
-                SettingsNavigator.open(entry.target, router: router, actions: SettingsFileActions(router: router))
-            }
-            if case .root(let id) = entry.target, id.hasPrefix("row:") { root.reveal(id) }
+            guard let entry = Self.settingsEntries(for: context).first(where: { $0.id == item.id }) else { return }
+            openSettings(on: navigation, services: context.services, target: entry.target)
         case .actions:
             run(item.id, context: context, navigation: navigation)
         case .commands:
@@ -473,19 +470,16 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
     }
 
     /// Settings' root goes on More's stack first, so Back from the setting reads "Settings" as it does from More.
-    @discardableResult
-    private func openSettings(on navigation: UINavigationController, services: any AppServices,
-                              then: (SettingsRouter) -> Void) -> SettingsRootController {
+    private func openSettings(on navigation: UINavigationController, services: any AppServices, target: SettingsSearchEntry.Target) {
         let root = SettingsRootController(services: services)
         root.router.navigation = navigation
         let before = navigation.viewControllers.count
         navigation.setViewControllers(navigation.viewControllers + [root], animated: false)
-        then(root.router)
+        root.open(target: target)
         if navigation.viewControllers.count == before + 1 {
             // The setting lives on Settings' own first page: nothing more to push.
             root.loadViewIfNeeded()
         }
-        return root
     }
 
     private func run(_ action: String, context: MorePages.Context, navigation: UINavigationController) {
@@ -506,9 +500,17 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UISearchBarDelegate
             kanban.page.navigationController?.popToRootViewController(animated: false)
             DispatchQueue.main.async { kanban.page.newTask() }
         case "restart-gateway", "update-hermes":
-            if let page = rows["command-center"]?.make() { navigation.pushViewController(page, animated: true) }
+            // A promoted Status & Maintenance page lives on its own stack and has no More row.
+            if let root = MainTabController.current, let tab = root.placedTabs.first(where: {
+                $0.tabBarItem.accessibilityIdentifier == "tab-page-command-center"
+            }) {
+                root.show(tab)
+                (tab as? UINavigationController)?.popToRootViewController(animated: false)
+            } else if let page = rows["command-center"]?.make() {
+                navigation.pushViewController(page, animated: true)
+            }
         case "perf-logs":
-            openSettings(on: navigation, services: context.services) { router in SettingsNavigator.openRoot("about", router: router) }
+            openSettings(on: navigation, services: context.services, target: .root("about:perf-log"))
         default:
             break
         }

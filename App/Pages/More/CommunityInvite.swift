@@ -1,7 +1,5 @@
-// Owner 2026-11-23: the Hermes HQ Discord server, findable from the app. A card heads More once, until it's closed (it
-// says where the link stays), and a Discord pill sits beside Website and GitHub at the foot of More for good
-// (`MoreLinksFooter`). The card is a More row drawn by its owner, so it isn't a page in More search, Settings › Tabs,
-// Quick Actions or Open Quickly (they all skip `card` rows).
+// The Discord invite heads More. Dismissing it temporarily hides the card, while the footer link stays available.
+// More search, Settings › Tabs, Quick Actions and Open Quickly skip card rows.
 
 import SwiftUI
 import UIKit
@@ -14,12 +12,28 @@ enum HQCommunity {
     static let blurple = UIColor(red: 0x58 / 255, green: 0x65 / 255, blue: 0xF2 / 255, alpha: 1)
     /// The More section the card stands in: first in `PagesTabs.sectionOrder`.
     static let sectionID = "community"
-    /// Offer the invite again to people who closed the original. Keep this key across future app updates.
-    static let dismissedKey = "hqn.more.discordInvite.closed.v2"
+    private static let launchesUntilReminder = 20
+    private static let dismissedKey = "hqn.more.discordInvite.closed.v2"
+    private static let launchesKey = "hqn.more.discordInvite.launchesSinceDismissal"
 
-    static var cardClosed: Bool {
-        get { UserDefaults.standard.bool(forKey: dismissedKey) }
-        set { UserDefaults.standard.set(newValue, forKey: dismissedKey) }
+    static func cardClosed(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: dismissedKey)
+    }
+
+    static func setCardClosed(_ closed: Bool, in defaults: UserDefaults = .standard) {
+        defaults.set(closed, forKey: dismissedKey)
+        defaults.removeObject(forKey: launchesKey)
+    }
+
+    static func recordLaunch(in defaults: UserDefaults = .standard) {
+        guard cardClosed(in: defaults) else { return }
+        // Existing v2 dismissals start at zero, just like a new dismissal.
+        let launches = defaults.integer(forKey: launchesKey)
+        if launches >= launchesUntilReminder - 1 {
+            setCardClosed(false, in: defaults)
+        } else {
+            defaults.set(launches + 1, forKey: launchesKey)
+        }
     }
 
     /// Opened by the system, not the in-app browser, so the Discord app takes it when it's installed (it claims
@@ -31,17 +45,19 @@ enum HQCommunity {
 
     static func closeCard() {
         AppLog.note("screen", "discord invite: card closed")
-        cardClosed = true
+        setCardClosed(true)
         PagesTabs.moreRowsChanged()
     }
 
     /// The card's More section. `-HQDebugDiscordCard YES` shows it again for screenshots and tests (DEBUG only).
     static func registerMoreCard(isOpenClaw: @escaping @MainActor () -> Bool) {
         #if DEBUG
-        if UserDefaults.standard.bool(forKey: "HQDebugDiscordCard") { cardClosed = false }
+        if UserDefaults.standard.bool(forKey: "HQDebugDiscordCard") { setCardClosed(false) }
         #endif
+        // M2Wiring installs once per process. The rows closure runs on every refresh of More.
+        recordLaunch()
         PagesTabs.registerMoreSection(MoreSection(id: sectionID, header: nil) {
-            guard !cardClosed else { return [] }
+            guard !cardClosed() else { return [] }
             return [MoreRow(id: "discord-invite", title: "Join the HQ Discord", symbol: nil, image: nil, tile: .clear, make: {
                 openInvite(from: "more card")
                 return nil

@@ -36,5 +36,21 @@ final class DiscordInviteUITests: MorePagesCase {
         tab("More")
         XCTAssertTrue(app.cells["more-row-gateway"].waitForExistence(timeout: 10) || app.cells["more-row-settings"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.cells["more-row-discord-invite"].exists, "the card stays closed after a relaunch")
+
+        // Skip ahead to launch 19. Reopening More in the same run must not count as launch 20.
+        relaunch(["-hqn.more.discordInvite.launchesSinceDismissal", "18"])
+        tab("More")
+        XCTAssertTrue(app.cells["more-row-settings"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.cells["more-row-discord-invite"].exists)
+        tab("Bots")
+        tab("More")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(app.cells["more-row-settings"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.cells["more-row-discord-invite"].exists)
+
+        relaunch()
+        tab("More")
+        XCTAssertTrue(app.buttons["more.discord.join"].waitForExistence(timeout: 5), "the invite returns on launch 20")
     }
 }

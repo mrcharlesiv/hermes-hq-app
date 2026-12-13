@@ -172,6 +172,44 @@ import UIKit
         #expect(second.state == .undone)
     }
 
+    @Test func dismissingTheDrawerKeepsItsRecoveryOnTheSameWindowAndClock() throws {
+        let (page, window) = host()
+        defer { window.isHidden = true }
+        let drawer = UIViewController()
+        page.view.addSubview(drawer.view)
+        let ledger = Ledger()
+        let pending = run(in: drawer, ledger)
+        let toast = try #require(pending.toast)
+        toast.setHold(.voiceOver, true)
+        let clock = toast.clock
+        var archived = true
+        let archive = try #require(UndoPill.show(label: "Archived", in: drawer) { archived = false })
+        HQToast.moveRecovery(from: drawer, to: page)
+        drawer.view.removeFromSuperview()
+        page.view.layoutIfNeeded()
+        #expect(toast.superview === page.view && archive.superview === page.view)
+        #expect(archive.frame.maxY <= toast.frame.minY)
+        #expect(toast.clock == clock)
+        #expect(pending.state == .pending && ledger.sent == 0)
+        archive.undoFromMenu()
+        toast.undoFromMenu()
+        #expect(!archived && pending.state == .undone)
+        #expect(ledger.restored == 1 && ledger.sent == 0)
+    }
+
+    @Test func recoveryCannotBeMovedToADifferentWindow() throws {
+        let (page, window) = host()
+        let (other, another) = host()
+        defer { window.isHidden = true; another.isHidden = true }
+        let ledger = Ledger()
+        let pending = run(in: page, ledger)
+        let toast = try #require(pending.toast)
+        HQToast.moveRecovery(from: page, to: other)
+        #expect(toast.superview === page.view)
+        toast.removeFromSuperview()
+        #expect(pending.state == .undone && ledger.sent == 0)
+    }
+
     @Test func losingTheHostNeverCommitsADelete() {
         let ledger = Ledger()
         let unavailable = run(in: nil, ledger)

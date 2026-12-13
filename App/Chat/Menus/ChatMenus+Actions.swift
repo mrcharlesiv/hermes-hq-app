@@ -89,14 +89,14 @@ extension ChatMenus {
         switch id {
         case .pin:
             let next = !state.pinned
-            write(failed: next ? String(localized: "Couldn’t Pin Chat") : String(localized: "Couldn’t Unpin Chat"), retry: { [weak self] in self?.performListAction(.pin) }) {
+            write(failed: next ? "Couldn’t Pin Chat" : "Couldn’t Unpin Chat", retry: { [weak self] in self?.performListAction(.pin) }) {
                 [weak self] in
                 guard let self, let host = self.host else { try await actions.setPinned(next); return }
                 try await host.setPinned(next, chat: self.session)
             }
         case .unread:
             let next = !state.unread
-            write(failed: next ? String(localized: "Couldn’t Mark as Unread") : String(localized: "Couldn’t Mark as Read"), retry: { [weak self] in self?.performListAction(.unread) }) {
+            write(failed: next ? "Couldn’t Mark as Unread" : "Couldn’t Mark as Read", retry: { [weak self] in self?.performListAction(.unread) }) {
                 [weak self] in
                 guard let self, let host = self.host else { try await actions.setUnread(next); return }
                 try await host.setUnread(next, chat: self.session)
@@ -162,7 +162,7 @@ extension ChatMenus {
         guard !actionInFlight, let screen else { return }
         actionInFlight = true
         let began = ContinuousClock.now
-        screen.showNotice(String(localized: "Preparing export…"), duration: nil, spinner: true)
+        screen.showNotice("Preparing export…", duration: nil, spinner: true)
         Task { [weak self] in
             do {
                 let (data, name) = try await actions.exportJSON()
@@ -194,7 +194,7 @@ extension ChatMenus {
                 self.screen?.hideNotice()
                 Haptics.play(.error)
                 AppLog.note("chatui", "export chat \(AppLog.tag(self.logScope)) failed (\(AppLog.ms(since: began)) ms)")
-                self.failure(title: String(localized: "Couldn’t Export Chat"), reason: MenusError.text(error)) { [weak self] in self?.performListAction(.export) }
+                self.failure(title: "Couldn’t Export Chat", reason: MenusError.text(error)) { [weak self] in self?.performListAction(.export) }
             }
         }
     }
@@ -205,7 +205,7 @@ extension ChatMenus {
         guard !actionInFlight else { return }
         actionInFlight = true
         let began = ContinuousClock.now
-        screen?.showNotice(archived ? String(localized: "Archiving…") : String(localized: "Unarchiving…"), duration: nil, spinner: true)
+        screen?.showNotice(archived ? "Archiving…" : "Unarchiving…", duration: nil, spinner: true)
         Task { [weak self] in
             do {
                 try await actions.setArchived(archived)
@@ -221,14 +221,14 @@ extension ChatMenus {
                     let title = chat.title.trimmingCharacters(in: .whitespacesAndNewlines)
                     host?.chatArchived(chat)
                     self.leave()
-                    UndoPill.show(label: String(localized: "Archived “\(title.isEmpty ? String(localized: "Untitled Chat") : title)”"), wayBack: SessionActionText.archivedWayBack,
+                    UndoPill.show(label: "Archived “\(title.isEmpty ? "Untitled Chat" : title)”", wayBack: SessionActionText.archivedWayBack,
                                   showsWayBack: true, in: list) { [weak list, weak host] in
                         Task { [weak list, weak host] in
                             do {
                                 try await actions.setArchived(false)
                                 host?.chatUnarchived(chat)
                             } catch {
-                                FailureAlert.present(title: String(localized: "Couldn’t Unarchive Chat"), reason: MenusError.text(error), from: list)
+                                FailureAlert.present(title: "Couldn’t Unarchive Chat", reason: MenusError.text(error), from: list)
                             }
                         }
                     }
@@ -239,7 +239,7 @@ extension ChatMenus {
                 self.screen?.hideNotice()
                 Haptics.play(.error)
                 AppLog.note("chatui", "\(archived ? "archive" : "unarchive") chat \(AppLog.tag(self.logScope)) failed (\(AppLog.ms(since: began)) ms)")
-                self.failure(title: archived ? String(localized: "Couldn’t Archive Chat") : String(localized: "Couldn’t Unarchive Chat"), reason: SessionActionText.plain(MenusError.text(error), owner: self.menuState().owner)) { [weak self] in
+                self.failure(title: archived ? "Couldn’t Archive Chat" : "Couldn’t Unarchive Chat", reason: SessionActionText.plain(MenusError.text(error), owner: self.menuState().owner)) { [weak self] in
                     self?.archive(actions, archived: archived)
                 }
             }
@@ -271,7 +271,7 @@ extension ChatMenus {
             AppLog.trace("chatui", "delete chat \(AppLog.tag(scope)) succeeded (\(AppLog.ms(since: began)) ms)")
             host?.chatDeleted(chat)
         }, failed: { [weak list] error in
-            FailureAlert.present(title: String(localized: "Couldn’t Delete Chat"), reason: SessionActionText.plain(MenusError.text(error), owner: owner),
+            FailureAlert.present(title: "Couldn’t Delete Chat", reason: SessionActionText.plain(MenusError.text(error), owner: owner),
                                  from: list)
         })
     }
@@ -292,14 +292,20 @@ extension ChatMenus {
     // MARK: Branch
 
     /// A new chat from the whole chat (nil) or from the start through a reply; it opens in this one's place.
-    func branch(fromMessage messageId: String?) {
+    func branch(fromMessage messageId: String?, title: String? = nil) {
         guard let actions = session as? ChatSessionMoreActions, !actionInFlight, let screen else { return }
         actionInFlight = true
         let began = ContinuousClock.now
-        screen.showNotice(String(localized: "Branching…"), duration: nil, spinner: true)
+        screen.showNotice("Branching…", duration: nil, spinner: true)
         Task { [weak self] in
             do {
-                let result = try await actions.branch(fromMessage: messageId)
+                let result: ChatBranchResult
+                if let title, let live = actions as? LiveChatSession, BranchMutation.isAuthority(live.client) {
+                    guard let parent = live.runtimeSessionId ?? live.actionsStoredId else { throw MenusError.loading }
+                    result = try await BranchMutation.send(live.client, sessionId: parent, profile: live.profileParam, title: title)
+                } else {
+                    result = try await actions.branch(fromMessage: messageId)
+                }
                 guard let self else { return }
                 self.actionInFlight = false
                 self.screen?.hideNotice()
@@ -312,7 +318,7 @@ extension ChatMenus {
                 self.screen?.hideNotice()
                 Haptics.play(.error)
                 AppLog.note("chatui", "branch chat \(AppLog.tag(self.logScope)) failed (\(AppLog.ms(since: began)) ms)")
-                self.failure(title: String(localized: "Couldn’t Branch Chat"), reason: MenusError.text(error)) { [weak self] in self?.branch(fromMessage: messageId) }
+                self.failure(title: String(localized: "Couldn’t Branch Chat"), reason: MenusError.text(error)) { [weak self] in self?.branch(fromMessage: messageId, title: title) }
             }
         }
     }
@@ -340,27 +346,27 @@ extension ChatMenus {
     /// The latest reply's Regenerate (its hold menu and its action row): the prompt runs again in its place.
     func regenerateLatest() {
         guard let actions = session as? ChatSessionMoreActions else { return }
-        guard !session.isRunning else { screen?.showNotice(String(localized: "Wait for the reply to finish.")); return }
-        guard !offline else { screen?.showNotice(String(localized: "Offline")); return }
+        guard !session.isRunning else { screen?.showNotice("Wait for the reply to finish."); return }
+        guard !offline else { screen?.showNotice("Offline"); return }
         screen?.scrollToBottom(animated: true)
         let done = actions.regenerate { [weak self] reason in
             Haptics.play(.error)
-            self?.failure(title: String(localized: "Couldn’t Regenerate"), reason: reason, retry: { [weak self] in self?.regenerateLatest() })
+            self?.failure(title: "Couldn’t Regenerate", reason: reason, retry: { [weak self] in self?.regenerateLatest() })
         }
-        if !done { screen?.showNotice(String(localized: "This reply can’t be regenerated.")) }
+        if !done { screen?.showNotice("This reply can’t be regenerated.") }
     }
 
     /// The action row's Regenerate: a confirm first, as Rewind to Here has (the glyph sits a thumb away from Copy and Read
     /// Aloud, and the reply it replaces can't be brought back). The hold menu's Regenerate stays one step.
     func confirmRegenerate() {
         guard let screen, session is ChatSessionMoreActions else { return }
-        guard !session.isRunning else { screen.showNotice(String(localized: "Wait for the reply to finish.")); return }
-        guard !offline else { screen.showNotice(String(localized: "Offline")); return }
-        let alert = UIAlertController(title: String(localized: "Replace This Reply?"),
-                                      message: String(localized: "The prompt runs again, and a new reply takes this one’s place."),
+        guard !session.isRunning else { screen.showNotice("Wait for the reply to finish."); return }
+        guard !offline else { screen.showNotice("Offline"); return }
+        let alert = UIAlertController(title: "Replace This Reply?",
+                                      message: "The prompt runs again, and a new reply takes this one’s place.",
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
-        alert.addAction(UIAlertAction(title: String(localized: "Regenerate"), style: .default) { [weak self] _ in self?.regenerateLatest() })
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Regenerate", style: .default) { [weak self] _ in self?.regenerateLatest() })
         MenusSheet.top(screen)?.present(alert, animated: true)
     }
 
@@ -392,18 +398,18 @@ extension ChatMenus {
     /// Rewind to Here: a confirm first (S:ui-chat/message-actions.ts `REWIND`).
     private func confirmRewind(_ messageId: String) {
         guard let screen else { return }
-        let alert = UIAlertController(title: String(localized: "Rewind to Here?"),
-                                      message: String(localized: "Everything after this message is removed from the chat, and it runs again from here."),
+        let alert = UIAlertController(title: "Rewind to Here?",
+                                      message: "Everything after this message is removed from the chat, and it runs again from here.",
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
-        alert.addAction(UIAlertAction(title: String(localized: "Rewind and Rerun"), style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Rewind and Rerun", style: .destructive) { [weak self] _ in
             guard let self, let actions = self.session as? ChatSessionMoreActions else { return }
             self.screen?.scrollToBottom(animated: true)
             let done = actions.rewind(to: messageId) { [weak self] reason in
                 Haptics.play(.error)
-                self?.failure(title: String(localized: "Couldn’t Rewind"), reason: reason, retry: nil)
+                self?.failure(title: "Couldn’t Rewind", reason: reason, retry: nil)
             }
-            if !done { self.screen?.showNotice(String(localized: "This message can’t be rewound to.")) }
+            if !done { self.screen?.showNotice("This message can’t be rewound to.") }
         })
         MenusSheet.top(screen)?.present(alert, animated: true)
     }
@@ -446,14 +452,14 @@ extension ChatMenus {
                 self.sendEdit(messageId, text: text, draft: draft, on: screen)
                 return true
             }
-            let alert = UIAlertController(title: String(localized: "Send Edit?"),
-                                          message: String(localized: "Everything after this message is removed from the chat, and it runs again from your edit."),
+            let alert = UIAlertController(title: "Send Edit?",
+                                          message: "Everything after this message is removed from the chat, and it runs again from your edit.",
                                           preferredStyle: .alert)
             // Cancel keeps editing: the words go back into the field and the banner stays.
-            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak screen] _ in
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak screen] _ in
                 if let screen, screen.composer.text.isEmpty { screen.composer.text = text }
             })
-            alert.addAction(UIAlertAction(title: String(localized: "Send and Rerun"), style: .destructive) { [weak self, weak screen] _ in
+            alert.addAction(UIAlertAction(title: "Send and Rerun", style: .destructive) { [weak self, weak screen] _ in
                 guard let self, let screen else { return }
                 self.sendEdit(messageId, text: text, draft: draft, on: screen)
             })
@@ -480,11 +486,11 @@ extension ChatMenus {
             Haptics.play(.error)
             // An edit that didn't go out comes back into the field as typed (S:touch-user-bubble.tsx B-08).
             if let screen, screen.composer.text.isEmpty { screen.composer.text = text }
-            self?.failure(title: String(localized: "Couldn’t Edit Message"), reason: reason, retry: nil)
+            self?.failure(title: "Couldn’t Edit Message", reason: reason, retry: nil)
         }
         if !done {
             screen.composer.text = text
-            screen.showNotice(String(localized: "This message can’t be edited anymore."))
+            screen.showNotice("This message can’t be edited anymore.")
         }
     }
 
@@ -498,7 +504,7 @@ extension ChatMenus {
               let quote = Self.replyQuote(message: message) else { return }
         if screen.sendOverride != nil { (screen.composer.editBanner as? ComposerEditBanner)?.onCancel?() }
         let bot = ((session as? ChatSessionDetails)?.botName ?? session.title).trimmingCharacters(in: .whitespaces)
-        let sender = message.role == .user ? String(localized: "You") : (bot.isEmpty ? "Hermes" : bot)
+        let sender = message.role == .user ? "You" : (bot.isEmpty ? "Hermes" : bot)
         let banner = ComposerInlineReplyView.replying(to: sender, excerpt: quote.excerpt)
         banner.onCancel = { [weak screen] in
             screen?.replyQuote = nil
@@ -575,14 +581,14 @@ final class ComposerEditBanner: UIView, ComposerFieldWatching {
     private let veil = UIView()
 
     convenience init(removesLater: Bool = false) {
-        self.init(title: String(localized: "Editing Message"), symbol: "pencil", note: removesLater ? String(localized: "Later messages will be removed") : nil,
-                  cancelLabel: String(localized: "Cancel Editing"), identifier: "composer.editing")
+        self.init(title: "Editing Message", symbol: "pencil", note: removesLater ? "Later messages will be removed" : nil,
+                  cancelLabel: "Cancel Editing", identifier: "composer.editing")
     }
 
     /// [composer] Edit on a queued message (spec 3x-composer §15.5): "Editing Queued Message", Cancel and Save (off
     /// while the field is blank).
     static func editingQueued() -> ComposerEditBanner {
-        ComposerEditBanner(title: String(localized: "Editing Queued Message"), symbol: "pencil", note: nil, cancelLabel: String(localized: "Cancel"),
+        ComposerEditBanner(title: "Editing Queued Message", symbol: "pencil", note: nil, cancelLabel: "Cancel",
                            identifier: editingQueuedIdentifier, saves: true)
     }
 
@@ -595,8 +601,8 @@ final class ComposerEditBanner: UIView, ComposerFieldWatching {
 
     /// [threads] Reply in Thread's banner: "Reply in Thread" over one line of the message the thread will hang under.
     static func threading(excerpt: String) -> ComposerEditBanner {
-        ComposerEditBanner(title: String(localized: "Reply in Thread"), symbol: "bubble.left.and.bubble.right", note: excerpt, noteLines: 1,
-                           cancelLabel: String(localized: "Cancel Thread"), identifier: "composer.threading")
+        ComposerEditBanner(title: "Reply in Thread", symbol: "bubble.left.and.bubble.right", note: excerpt, noteLines: 1,
+                           cancelLabel: "Cancel Thread", identifier: "composer.threading")
     }
 
     /// [threads] §9: calm proactive-routing banner shown while the main chat is busy and sends go straight into a thread.
@@ -605,7 +611,7 @@ final class ComposerEditBanner: UIView, ComposerFieldWatching {
 
     static func busyThread(_ content: ThreadBusyBanner) -> ComposerEditBanner {
         let banner = ComposerEditBanner(title: content.title, symbol: "bubble.left.and.bubble.right", note: content.note,
-                                        noteLines: 1, cancelLabel: String(localized: "Use Main"), identifier: busyThreadIdentifier,
+                                        noteLines: 1, cancelLabel: "Use Main", identifier: busyThreadIdentifier,
                                         cancelInWords: true)
         banner.busyBannerContent = content
         return banner
@@ -613,8 +619,8 @@ final class ComposerEditBanner: UIView, ComposerFieldWatching {
 
     /// Swipe to Reply's banner: "Replying to <bot>" over one line of the message.
     static func replying(to sender: String, excerpt: String) -> ComposerEditBanner {
-        ComposerEditBanner(title: String(localized: "Replying to \(sender)"), symbol: "arrowshape.turn.up.left", note: excerpt, noteLines: 1,
-                           cancelLabel: String(localized: "Cancel Reply"), identifier: "composer.replying")
+        ComposerEditBanner(title: "Replying to \(sender)", symbol: "arrowshape.turn.up.left", note: excerpt, noteLines: 1,
+                           cancelLabel: "Cancel Reply", identifier: "composer.replying")
     }
 
     /// [asks] `cancelInWords`: Cancel in words without Save (an ask card's "Something else…": the send circle sends).
@@ -689,7 +695,7 @@ final class ComposerEditBanner: UIView, ComposerFieldWatching {
         var buttons: [UIView] = [cancel]
         if saves {
             var saveConfig = UIButton.Configuration.plain()
-            saveConfig.title = String(localized: "Save")
+            saveConfig.title = "Save"
             saveConfig.titleLineBreakMode = .byClipping
             saveConfig.baseForegroundColor = ChatPalette.tintText
             saveConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
@@ -792,7 +798,7 @@ private final class ExportSaver: NSObject, UIDocumentPickerDelegate {
     }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        if let saved = urls.first { screen?.showNotice(String(localized: "Exported “\(saved.lastPathComponent)”")) }
+        if let saved = urls.first { screen?.showNotice("Exported “\(saved.lastPathComponent)”") }
         finish()
     }
 

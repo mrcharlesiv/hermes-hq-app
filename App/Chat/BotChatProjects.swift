@@ -24,8 +24,8 @@ nonisolated struct BotChatProject: Equatable {
 
     /// Do not inherit the bot, search, or status filters from the Sessions tab. As on a project
     /// page, chats kept in the project are available only after the user chooses that project.
-    @MainActor static func list(for profile: String, store: SessionStore, sessions: [SessionSummary],
-                                hidden: Set<String>, order: [String]) -> [Self] {
+    @MainActor static func list(for profile: String?, store: SessionStore, sessions: [SessionSummary],
+                                hidden: Set<String>, order: [String], showArchived: Bool = false) -> [Self] {
         guard !store.account.isOpenClaw, !store.projectsByProfile.isEmpty else { return [] }
         func normalized(_ id: String) -> String { id.isEmpty ? "default" : id }
         var members: [String: Set<String>] = [:]
@@ -52,10 +52,10 @@ nonisolated struct BotChatProject: Equatable {
             if let choice = store.projectBotChoice(entry.key), choice != ProjectDefaultBot.ask {
                 members[entry.key, default: []].insert(normalized(choice))
             }
-            return members[entry.key]?.contains(normalized(profile)) == true
+            return profile.map { members[entry.key]?.contains(normalized($0)) == true } ?? true
         }
         let pills = SessionProjects.pillEntries(entries, newest: newest, order: store.device.projectOrder,
-                                                 favorites: store.favoriteProjects, states: states, archived: store.archivedProjects)
+                                                 favorites: store.favoriteProjects, states: states, archived: store.archivedProjects, showArchived: showArchived)
         return SessionManualOrder.ordered(pills, id: { $0.key }, by: store.device.projectPillOrder).map { pill in
             let chats = (byProject[pill.key] ?? []).sorted { SessionListPipeline.recency($0) > SessionListPipeline.recency($1) }
             return Self(entry: pill.entry, chats: chats, botCount: members[pill.key]?.count ?? 0)

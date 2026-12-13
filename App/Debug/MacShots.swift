@@ -2122,9 +2122,13 @@ enum MacShots {
         let keep = UserDefaults.standard.bool(forKey: "HQDebugSidebarKeep")
         let launchCheck = UserDefaults.standard.bool(forKey: "HQDebugSidebarLaunch")
         let stored = launchCheck ? nil : UserDefaults.standard.object(forKey: orderKey)
+        let separatorKey = accountId.map(SidebarLayout.key(for:)) ?? SidebarLayout.key
+        let storedSeparators = launchCheck ? nil : UserDefaults.standard.object(forKey: separatorKey)
         defer {
-            if keep {
-            } else if let stored { UserDefaults.standard.set(stored, forKey: orderKey) } else { UserDefaults.standard.removeObject(forKey: orderKey) }
+            if !keep {
+                UserDefaults.standard.set(stored, forKey: orderKey)
+                UserDefaults.standard.set(storedSeparators, forKey: separatorKey)
+            }
         }
         log += "stored before: \(UserDefaults.standard.object(forKey: orderKey).map { "\($0)" } ?? "nothing (default)")\n"
         if let keys = UserDefaults.standard.string(forKey: "HQDebugSidebarTabs") {
@@ -2213,7 +2217,7 @@ enum MacShots {
             try? await Task.sleep(for: .seconds(1))
             log += state("added \(place.title)")
             shoot(window, to: folder.appending(path: "\(name)-3-added.png"))
-            SidebarEditing.move(place.choice, by: -1)
+            SidebarEditing.move(.place(place.choice), by: -1)
             try? await Task.sleep(for: .seconds(0.6))
             log += state("moved \(place.title) up")
             if let row = tabs.placedTabs.firstIndex(where: { TabChoice(tag: $0.tabBarItem.tag) == place.choice }) {
@@ -2221,20 +2225,20 @@ enum MacShots {
                 try? await Task.sleep(for: .seconds(0.8))
                 log += state("clicked \(place.title)")
             }
-            SidebarEditing.remove(place.choice)
+            SidebarEditing.remove(.place(place.choice))
             try? await Task.sleep(for: .seconds(0.8))
             log += state("removed \(place.title) while on show")
         }
         // A drop as a drag ends it: Files above the first row, then below the last (More stays last); the line a drag
         // over the third gap draws.
         // (Files is a Tool now and no longer drags: Jobs, a place, stands in. Mac UI check 2026-11-13.)
-        SidebarEditing.move(.main(.jobs), before: .main(.sessions))
+        SidebarEditing.move(.place(.main(.jobs)), before: .place(.main(.sessions)))
         try? await Task.sleep(for: .seconds(0.6))
         log += state("dropped Jobs above Sessions")
-        SidebarEditing.move(.main(.jobs), before: nil)
+        SidebarEditing.move(.place(.main(.jobs)), before: nil)
         try? await Task.sleep(for: .seconds(0.6))
         log += state("dropped Jobs at the end")
-        log += "can move: Jobs up \(SidebarEditing.canMove(.main(.jobs), by: -1)) down \(SidebarEditing.canMove(.main(.jobs), by: 1)); Sessions up \(SidebarEditing.canMove(.main(.sessions), by: -1))\n"
+        log += "can move: Jobs up \(SidebarEditing.canMove(.place(.main(.jobs)), by: -1)) down \(SidebarEditing.canMove(.place(.main(.jobs)), by: 1)); Sessions up \(SidebarEditing.canMove(.place(.main(.sessions)), by: -1))\n"
         bar.debugDropLine(2)
         try? await Task.sleep(for: .seconds(0.3))
         shoot(window, to: folder.appending(path: "\(name)-3-dropline.png"))

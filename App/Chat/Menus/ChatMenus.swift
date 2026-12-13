@@ -94,9 +94,15 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                                            bareName: bare == name ? nil : bare)
                 }
                 screen.composer.modelChip.onTap = { [weak menus] in menus?.presentModelPanel() }
+                if !DeviceWord.isMac {
+                    screen.composer.onThinkingPull = { [weak menus] pan in menus?.handleThinkingPull(pan) }
+                    screen.composer.onQuickThinkingAction = { [weak menus] in menus?.presentQuickThinking(pinned: true) }
+                }
             }
             live.menus.transcriptUserLine = ChatTranscriptText.userLine
             live.slashHooks = ChatSlashHooks(
+                branch: { [weak menus] title in menus?.branch(fromMessage: nil, title: title) },
+                openSessions: { UIApplication.shared.sendAction(KeyCommands.searchSessions, to: nil, from: nil, for: nil) },
                 prefill: { [weak screen] text in
                     guard let screen else { return }
                     screen.composer.text = text
@@ -109,6 +115,10 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                 newChat: { [weak screen, weak menus] draft in
                     guard let screen, let menus, let host = menus.host else { return false }
                     return host.openNewChat(like: menus.session, draft: draft, replacing: screen)
+                },
+                shareExport: { [weak screen] file in
+                    guard let screen else { return false }
+                    return TranscriptExportSheet.present(file, from: screen, sourceItem: screen.moreBarItem)
                 })
         }
         return menus
@@ -455,16 +465,18 @@ final class ChatMenus: NSObject, ModelSwitchUI {
     /// [compact-composer] Sets this chat's thinking effort directly from the + sheet's Thinking slider.
     func setEffort(_ level: String) async {
         guard let switcher, let screen else { return }
+        await quickThinkingSaves?.saves.task?.value
+        let saved = await switcher.setReasoning(level)
         #if DEBUG
-        Self.debugSampleEffort = level
+        if saved { Self.debugSampleEffort = level }
         #endif
-        _ = await switcher.setReasoning(level)
         screen.composer.refreshModelChip()
         screen.refreshModelChrome()
     }
 
     /// [compact-composer] Pushes the full Model controls sheet inside the + sheet's navigation container on iPhone.
     func pushModelSheet(in navigation: ComposerContextNavigation) {
+        quickThinking?.close()
         guard modelPanel == nil, let screen, let switcher, context != nil else { return }
         if let context, !context.offline, context.cache.fresh(context.key) == nil {
             Task { _ = try? await context.load() }
@@ -487,6 +499,8 @@ final class ChatMenus: NSObject, ModelSwitchUI {
     // MARK: Model panel (owner 2026-10-31)
 
     private weak var modelPanel: ModelPanelView?
+    private weak var quickThinking: QuickThinkingOverlay?
+    private var quickThinkingSaves: (key: String, saves: QuickThinkingSaves)?
 
     /// What the panel shows now: the ⋯ › Model input with this chat's context window, the price and what is left.
     private func modelPanelState() -> ModelPanelState? {
@@ -535,6 +549,10 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         // 2026-11-08 ask for the card centred on the Mac. The card below stays the iPhone's and iPad's.
         if DeviceWord.isMac { presentMacModelPicker(query: nil); return }
         #endif
+        if let quickThinking {
+            quickThinking.close { [weak self] in self?.presentModelPanel() }
+            return
+        }
         guard modelPanel == nil, let screen, let switcher, context != nil else { return }
         // [ghost-stars] The catalog is read as the panel opens (when the one in memory isn't fresh), so Switch Model's
         // Favorites are the bot's own by the time the menu is opened, not the last read's.
@@ -592,13 +610,8 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                 screen?.composer.refreshModelChip()
                 screen?.refreshModelChrome()
             },
-            setEffort: { [weak screen] level in
-                #if DEBUG
-                Self.debugSampleEffort = level
-                #endif
-                _ = await switcher.setReasoning(level)
-                screen?.composer.refreshModelChip()
-                screen?.refreshModelChrome()
+            setEffort: { [weak self] level in
+                await self?.setEffort(level)
             },
             setFast: { [weak screen] on in
                 _ = await switcher.setFast(on)
@@ -775,15 +788,85 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         #if targetEnvironment(macCatalyst)
         if macPicker?.presentingViewController != nil { return true }
         #endif
-        return modelPanel != nil
+        return modelPanel != nil || quickThinking != nil
     }
 
-    /// Closes the model panel if it is open (a send: the chat moves on, the settings already took).
+    /// Closes the model panel (or quick thinking overlay) if open (a send: the chat moves on, the settings already took).
     func closeModelPanel() {
         modelPanel?.close()
+        quickThinking?.close()
         #if targetEnvironment(macCatalyst)
         macPicker?.close()
         #endif
+    }
+
+    // MARK: Quick thinking slider ([quick-thinking])
+
+    /// Drives the compact thinking slider from `ComposerView`'s upward pan gesture (iOS/iPad).
+    func handleThinkingPull(_ pan: UIPanGestureRecognizer) {
+        if let quickThinking {
+            quickThinking.updateExternalPan(pan)
+            return
+        }
+        guard pan.state == .began, let screen else { return }
+        presentQuickThinking(pinned: false)
+        guard let quickThinking else { return }
+        quickThinking.updateExternalPan(pan, origin: screen.composer.thinkingPullOrigin(in: quickThinking))
+    }
+
+    /// Presents the compact floating thinking slider above the composer without dismissing the keyboard.
+    func presentQuickThinking(pinned: Bool) {
+        guard !DeviceWord.isMac, !modelPanelOpen, let screen, let switcher,
+              screen.presentedViewController == nil, screen.drawer?.isOpen != true,
+              let state = modelPanelState() else { return }
+        let model = switcher.context.current()
+        let saves: QuickThinkingSaves
+        if let pending = quickThinkingSaves, pending.key == model.key {
+            saves = pending.saves
+        } else {
+            saves = QuickThinkingSaves()
+            quickThinkingSaves = (model.key, saves)
+        }
+        let floor: () -> CGFloat = { [weak screen] in
+            guard let screen else { return 0 }
+            let composer = screen.composer
+            let tray = composer.topAccessoryHeight > 0 ? composer.topAccessory?.frame.minY : nil
+            let restsOn = min(composer.fieldFrame.minY, composer.editBanner?.frame.minY ?? .infinity, tray ?? .infinity)
+            return composer.frame.minY + restsOn - dp(12)
+        }
+        let actions = QuickThinkingOverlay.Actions(
+            saves: saves,
+            setEffort: { [weak screen, weak self] level in
+                guard switcher.context.current().key == model.key else { return false }
+                let saved = await switcher.setReasoning(level)
+                #if DEBUG
+                if saved { Self.debugSampleEffort = level }
+                #endif
+                screen?.composer.refreshModelChip()
+                screen?.refreshModelChrome()
+                self?.modelPanel?.refresh()
+                return saved
+            },
+            openFullPanel: { [weak self] in
+                self?.presentModelPanel()
+            },
+            closed: { [weak self] in
+                self?.quickThinking = nil
+            }
+        )
+        AppLog.trace("chatui", "quick thinking opened \(AppLog.tag(logScope)) pinned=\(pinned)")
+        let overlay = QuickThinkingOverlay.present(
+            in: screen.view,
+            under: screen.composer,
+            messageField: screen.composer.textView,
+            state: state,
+            modelId: model.id,
+            pinned: pinned,
+            floor: floor,
+            actions: actions
+        )
+        quickThinking = overlay
+        screen.tuckJumpButton(under: overlay)
     }
 
     #if DEBUG

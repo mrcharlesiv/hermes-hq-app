@@ -35,6 +35,8 @@ nonisolated struct CommandsCatalog: Sendable {
     var retired: [String: String] = [:]
     var warning: String?
     var openClaw: OpenClawCommands?
+    /// Negotiated by this connection, never inferred from optional catalog fields.
+    var sessionAuthority = false
 
     init(categories: [(name: String, pairs: [(String, String)])]? = nil, pairs: [(String, String)]? = nil,
          commands: [String: CommandCatalogMeta]? = nil, canon: [String: String]? = nil,
@@ -153,7 +155,7 @@ nonisolated enum SlashCatalog {
                   argumentMode: "options"),
         SlashSpec(name: "/hatch", description: String(localized: "Generate a new pet (opens the pet generator)"), aliases: ["/generate-pet"],
                   surface: .action("hatch")),
-        SlashSpec(name: "/save", description: String(localized: "Save the current transcript to JSON"), surface: .rpc("session.save")),
+        SlashSpec(name: "/save", description: String(localized: "Export transcript: [md|html|json] [filename] [redact]"), surface: .action("save")),
         SlashSpec(name: "/status", description: String(localized: "Show current session status"), surface: .rpc("session.status")),
     ] }
 
@@ -222,6 +224,38 @@ nonisolated enum SlashCatalog {
         return commands[c] ?? commands[n]
     }
 
+    /// Local/dedicated routes do not need permission from the generic executor.
+    static func authorityRefusal(_ command: String, catalog: CommandsCatalog?) -> String? {
+        guard catalog?.sessionAuthority == true else { return nil }
+        let name = canonical(command, catalog: catalog)
+        if AuthorityConvenienceSlash.executor.contains(name), catalogMeta(name, catalog: catalog)?.slashExec != true {
+            return String(localized: "\(name) isn’t allowed by this gateway’s command catalog.")
+        }
+        if ["/logs", "/mouse", "/density", "/details"].contains(name) {
+            return String(localized: "\(name) is only available in the terminal interface.")
+        }
+        // Text supplied to these dedicated actions is not an executor subcommand.
+        if ["/steer", "/s", "/title", "/save", "/compress", "/queue"].contains(name) { return nil }
+        let arg = SlashCommand.parse(command).arg
+        if !arg.isEmpty, let reason = AuthorityConvenienceSlash.refusal(name, arg: arg) { return reason }
+        let meta = catalogMeta(name, catalog: catalog)
+        if let allowed = meta?.desktopSubcommands, !arg.isEmpty,
+           !allowed.contains(arg.split(whereSeparator: { $0.isWhitespace }).first.map(String.init)?.lowercased() ?? "") {
+            return String(localized: "\(name) only supports \(allowed.isEmpty ? String(localized: "no subcommands") : allowed.joined(separator: ", ")) here.")
+        }
+        // These read commands advertise CLI-only write forms without a narrower catalog slice.
+        if ["/usage", "/suggestions", "/suggest"].contains(name), !arg.isEmpty {
+            return String(localized: "Use \(name) without arguments here. Its subcommands aren’t available on this gateway.")
+        }
+        if let surface = resolve(name, catalog: catalog)?.surface {
+            switch surface {
+            case .action, .picker, .rpc: return nil
+            default: break
+            }
+        }
+        return meta?.slashExec == false ? String(localized: "\(name) isn’t available in this app on this gateway. Use the relevant app control or terminal instead.") : nil
+    }
+
     private static let unavailableReasons: Set<String> = ["advanced", "composer-voice", "messaging", "settings", "terminal"]
     private static let argumentModes: Set<String> = ["options", "text", "mixed"]
 
@@ -235,7 +269,8 @@ nonisolated enum SlashCatalog {
 
     /// A command's surface: the local table wins, else the catalog's metadata; nil = an extension (skill, quick, plugin).
     static func resolve(_ command: String, catalog: CommandsCatalog?) -> SlashSpec? {
-        specByName[canonical(command, catalog: catalog)] ?? specFromCatalog(command, catalog: catalog)
+        AuthorityConvenienceSlash.surface(command, catalog: catalog)
+            ?? specByName[canonical(command, catalog: catalog)] ?? specFromCatalog(command, catalog: catalog)
     }
 
     static func isAlias(_ command: String, catalog: CommandsCatalog?) -> Bool {
@@ -261,6 +296,7 @@ nonisolated enum SlashCatalog {
     /// Offered in the list (`isDesktopSlashSuggestion`): not retired, not an alias, not unavailable, not hidden — or an extension.
     static func isSuggestion(_ command: String, catalog: CommandsCatalog?) -> Bool {
         let n = normalize(command)
+        if authorityRefusal(command, catalog: catalog) != nil { return false }
         if retiredNotice(n, catalog: catalog) != nil { return false }
         if isAlias(n, catalog: catalog) { return false }
         if let spec = resolve(n, catalog: catalog) {
@@ -459,7 +495,8 @@ nonisolated enum SlashCatalog {
         if forDrawer, drawerPickers.contains(name), catalog.commands?[withSlash(name)] != nil || resolve(withSlash(name), catalog: catalog) != nil {
             return true
         }
-        return isSuggestion(command, catalog: catalog) && !phoneHidden.contains(name) && !nativeUnsupported.contains(name)
+        let supported = AuthorityConvenienceSlash.surface(command, catalog: catalog) != nil
+        return isSuggestion(command, catalog: catalog) && !phoneHidden.contains(name) && (supported || !nativeUnsupported.contains(name))
     }
 
     /// The catalog as the Commands sheet's sections: its own categories, then "Skills" (ranked by use, never-used

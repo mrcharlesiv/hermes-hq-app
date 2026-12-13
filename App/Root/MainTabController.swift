@@ -38,6 +38,10 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
     override func setViewControllers(_ viewControllers: [UIViewController]?, animated: Bool) {
         // [taborder] Every set goes in the owner's order for this gateway (Settings › Tabs), whoever builds the list.
         builtTabs = viewControllers ?? []
+        #if targetEnvironment(macCatalyst)
+        SidebarLayout.migrateIfNeeded(for: services.account?.id, in: .standard,
+                                      botsHaveRow: services.account?.isOpenClaw == true || !MacSidebar.botsInSidebar)
+        #endif
         let order = TabOrder.displayed(TabOrder.tabs(for: services.account?.id), openClaw: services.account?.isOpenClaw == true)
         let shown = TabOrder.arranged(builtTabs, tabs: order) { $0.tabBarItem.tag }
         lendHiddenLists(shown: shown)
@@ -45,12 +49,9 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         // [mac-layout] The sidebar's Tools (More's working pages) aren't in Settings › Tabs: they follow the places,
         // before More.
         let tools = builtTabs.filter { tool in pages?.isTool(tool) == true && !shown.contains { $0 === tool } }
-        // [sidebar-divider] Owner 2026-11-22 ("a little divider line … to separate them from the main icons"): the
-        // pages added to the sidebar follow the main places, under a line (`MacSidebar.rebuild`), whatever order
-        // Settings › Tabs saved; ⌘1…⌘9 and Open Quickly follow this order too.
-        let added = shown.filter { SidebarEditing.isAddedPage($0.tabBarItem.tag) }
-        var placing = shown.filter { !SidebarEditing.isAddedPage($0.tabBarItem.tag) }
-        placing.insert(contentsOf: added, at: placing.firstIndex { $0.tabBarItem.tag == HQTab.more.rawValue } ?? placing.count)
+        // [sidebar-one-list] The places keep Settings › Tabs' order, main places and added pages mixed as saved (no
+        // longer the main places first and the pages under a line); ⌘1…⌘9 and Open Quickly follow this order too.
+        var placing = shown
         placing.insert(contentsOf: tools, at: placing.firstIndex { $0.tabBarItem.tag == HQTab.more.rawValue } ?? placing.count)
         placed = viewControllers == nil ? [] : placing
         super.setViewControllers(viewControllers == nil ? nil : slots(keeping: [selectedViewController]), animated: animated)
@@ -81,7 +82,10 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         #if DEBUG
         // [customtabs] `-HQDebugResetTabs YES`: UI tests start from the default tabs (not the argument's own key, which
         // would hold the tabs for the whole run).
-        if UserDefaults.standard.bool(forKey: "HQDebugResetTabs") { TabOrder.resetAll() }
+        if UserDefaults.standard.bool(forKey: "HQDebugResetTabs") {
+            TabOrder.resetAll()
+            SidebarLayout.resetAll()
+        }
         #endif
         installTabs(fresh: false)
         restoreLaunchChat()          // [restore] the last chat, over the list it was opened from
@@ -251,6 +255,7 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         pages = PagesTabs(services: services, makeChat: makeChat, host: self)
         pages?.skipRestore()
         setViewControllers(lists + (pages?.tabs ?? []), animated: false)
+        updateBadges()   // The focused gateway can have a different set of pinned tabs.
         if let selectedTag, let match = placedTab(tagged: selectedTag) {
             show(match)
         } else if let botsTab = controller(for: .bots) ?? controller(for: .sessions) {
@@ -436,6 +441,7 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         let lists = builtTabs.filter { $0.tabBarItem.tag == HQTab.bots.rawValue || $0.tabBarItem.tag == HQTab.sessions.rawValue }
         pages?.tabsChanged()
         setViewControllers(lists + (pages?.tabs ?? []), animated: false)
+        updateBadges()   // Transfer attention to or from Bots immediately when Sessions is toggled.
         if let shown, let index = viewControllers?.firstIndex(of: shown) { selectedIndex = index; return }
         #if targetEnvironment(macCatalyst)
         // [mac] Mac polish (after #29): the Mac sidebar has no More row, so a place removed while on show (Remove from
@@ -697,23 +703,33 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         }
     }
 
-    /// Tab badges count unread bots and unread listed sessions (never messages: `message_count` includes tool rows;
-    /// hidden background runs excluded, spec 02 §9.3).
+    /// Count conversations, never messages. On mobile Hermes, when Sessions is hidden, Bots carries
+    /// both lists' unread and waiting conversations. Orange indicates an answer is needed.
     func updateBadges() {
-        var bots = BotList.unreadCount(services.bots)
-        var sessions = SessionList.unreadCount(services.sessions)
-        var needsYou = SessionList.needsYouCount(services.sessions)
+        let sessionsItem = controller(for: .sessions)?.tabBarItem
+        let combined = sessionsItem == nil ? BotsViewController.drawerApp(services) : nil
+        var bots: Int
+        var sessions: Int
+        var needsYou: Int
+        if let app = combined {
+            (bots, sessions, needsYou) = BotList.drawerBadge(bots: app.bots, chats: BotsViewController.drawerChats(app))
+        } else {
+            bots = BotList.unreadCount(services.bots)
+            sessions = SessionList.unreadCount(services.sessions)
+            needsYou = SessionList.needsYouCount(services.sessions)
+        }
         #if DEBUG
         // `-HQDebugTabBadges "<bots>,<sessions>"`: fixed counts for screenshots of the badges in the bars.
         if let forced = UserDefaults.standard.string(forKey: "HQDebugTabBadges")?.split(separator: ",").compactMap({ Int($0) }), forced.count == 2 {
             (bots, sessions, needsYou) = (forced[0], forced[1], 0)
         }
         #endif
-        let botsBadge = BadgeMath.backTitle(bots)
-        if let botsItem = controller(for: .bots)?.tabBarItem, botsItem.badgeValue != botsBadge {
-            botsItem.badgeValue = botsBadge
+        if let botsItem = controller(for: .bots)?.tabBarItem {
+            let badge = BadgeMath.backTitle(combined == nil ? bots : bots + sessions)
+            let color: UIColor? = combined != nil && needsYou > 0 ? HQPalette.orange : nil
+            if botsItem.badgeValue != badge { botsItem.badgeValue = badge }
+            if botsItem.badgeColor != color { botsItem.badgeColor = color }
         }
-        let sessionsItem = controller(for: .sessions)?.tabBarItem
         let nextSessionsBadge = needsYou > 0 ? BadgeMath.backTitle(needsYou) : BadgeMath.backTitle(sessions)
         let nextSessionsColor: UIColor? = needsYou > 0 ? HQPalette.orange : nil
         if let sessionsItem {

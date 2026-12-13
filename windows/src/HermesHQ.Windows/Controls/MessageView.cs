@@ -1503,6 +1503,18 @@ public sealed partial class MessageView : ContentControl
             menu.Items.Add(new MenuFlyoutSeparator());
             menu.Items.Add(react);
         }
+        if (owner != null && !m.IsStreaming && !m.IsPending && !m.WaitingForReply && m.Error == null)
+        {
+            var tidyItem = new MenuFlyoutItem
+            {
+                Text = "Tidy From Here",
+                Icon = new FontIcon { Glyph = "\uE7B8" },
+            };
+            AutomationId(tidyItem, "message-menu.tidy");
+            var scope = owner.ScopeKey;
+            tidyItem.Click += (_, _) => owner.TidyFromHere(scope, m);
+            menu.Items.Add(tidyItem);
+        }
         return menu;
     }
 

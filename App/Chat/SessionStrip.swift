@@ -346,7 +346,7 @@ extension SessionStripRules {
         var working: [SessionSummary] = []
         for chat in chats {
             if chat.isRunning || chat.status == .working { working.append(chat); continue }
-            let index = chat.unread ? 0 : chat.pinned ? 1 : (chat.lastActive ?? .distantPast) >= today ? 2 : 3
+            let index = chat.unread ? 0 : (chat.pinned || chat.projectPinned) ? 1 : (chat.lastActive ?? .distantPast) >= today ? 2 : 3
             held[index].append(chat)
         }
         held[0] = working + held[0]
@@ -478,7 +478,7 @@ extension SessionStripRules {
 
     /// That chat opens in this one's place: a quick fade, the bar and the strip staying where they are.
     static func open(_ entry: SessionStripEntry, from screen: ChatViewController, app: AppModel, chatProfile: String? = nil) {
-        guard !entry.current, let navigation = screen.navigationController else { return }
+        guard !entry.current, screen.navigationController != nil else { return }
         let profile = screen.session.profile.isEmpty ? "default" : screen.session.profile
         let model: any ChatSessionModel
         if entry.isBotChat {
@@ -490,8 +490,14 @@ extension SessionStripRules {
             }) else { return }
             model = app.chat(for: summary)
         }
+        open(model, from: screen, app: app, isBotChat: entry.isBotChat)
+    }
+
+    /// Search and archive can supply a chat outside the current recents page.
+    static func open(_ model: any ChatSessionModel, from screen: ChatViewController, app: AppModel, isBotChat: Bool) {
+        guard let navigation = screen.navigationController, navigation.topViewController === screen else { return }
         // Keep the canonical chat (and its composer draft) underneath on iPhone and iPad.
-        if !DeviceWord.isMac, !entry.isBotChat, (screen.session as? LiveChatSession)?.isBotChat == true {
+        if !DeviceWord.isMac, (screen.session as? LiveChatSession)?.isBotChat == true {
             guard navigation.topViewController === screen else { return }
             let next = app.makeChatScreen(model)
             next.hidesBottomBarWhenPushed = true
@@ -503,7 +509,7 @@ extension SessionStripRules {
         let next = app.makeChatScreen(model)
         next.hidesBottomBarWhenPushed = true
         next.navigationItem.largeTitleDisplayMode = .never
-        if !entry.isBotChat { carryBack(from: screen, to: next, app: app) }
+        if !isBotChat { carryBack(from: screen, to: next, app: app) }
         var stack = navigation.viewControllers
         if let index = stack.firstIndex(where: { $0 === screen }) { stack.remove(at: index) }
         stack.append(next)
@@ -517,7 +523,7 @@ extension SessionStripRules {
         navigation.setViewControllers(stack, animated: false)
         // In two panes the lists' marks and the Mac's inspector follow the chat now beside them.
         AppModel.markPane(navigation)
-        AppLog.note("chat", "strip: opened \(entry.isBotChat ? "the bot's chat" : "chat \(AppLog.tag(entry.id))")")
+        AppLog.note("chat", "strip: opened \(isBotChat ? "the bot's chat" : "chat \(AppLog.tag((model as? LiveChatSession)?.storedSessionId ?? ""))")")
     }
 
     /// [bot-chat-back] The Mac: a chat opened from a bot's own chat (or from a chat that was) gets a Back to that bot's

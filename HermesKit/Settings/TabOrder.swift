@@ -218,11 +218,14 @@ nonisolated enum TabOrder {
     static func displayed(_ tabs: [TabChoice], openClaw: Bool) -> [TabChoice] {
         guard openClaw else { return tabs }
         let hasChats = tabs.contains(.main(.sessions))
-        return tabs.compactMap { tab in
-            if tab == .main(.workspace) { return nil }
-            if tab == .main(.bots) { return hasChats ? nil : .main(.sessions) }
-            return tab
-        }
+        return tabs.compactMap { openClawChoice($0, hasChats: hasChats) }
+    }
+
+    /// The sidebar editor applies the same mapping to places while leaving separators in order.
+    static func openClawChoice(_ tab: TabChoice, hasChats: Bool) -> TabChoice? {
+        if tab == .main(.workspace) { return nil }
+        if tab == .main(.bots) { return hasChats ? nil : .main(.sessions) }
+        return tab
     }
 
     /// Swap in place, keeping the remaining tabs in order and at least one list for opening chats.

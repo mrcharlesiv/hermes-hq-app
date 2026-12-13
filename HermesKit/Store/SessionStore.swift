@@ -1094,8 +1094,9 @@ final class SessionStore {
     /// other device learns of the read. The row is rewritten optimistically, a list page read before the gateway
     /// acknowledged the write cannot bring the dot back, and a failure restores the last confirmed value if this write
     /// still owns the row. Read-only gateway: no write, the dot clears locally.
-    func markOpened(_ session: SessionSummary) {
-        guard let row = listedRow(id: session.id, profile: session.profile) else { return }
+    func markOpened(_ session: SessionSummary, resolved: SidebarSessionRow? = nil) {
+        guard let row = listedRow(id: session.id, profile: session.profile) ?? resolved,
+              account.isOpenClaw || (row.profile == session.profile && row.id == session.id) else { return }
         selectedSessionId = row.id
         selectedLineage = Self.durableId(row)
         let serverUnread = row.unread == true
@@ -1131,13 +1132,14 @@ final class SessionStore {
     }
 
     /// `through` ([read-sync]): the activity a read covers (server seconds), when it is newer than the row's own.
-    func writeUnread(_ unread: Bool, row: SidebarSessionRow, through: Double? = nil) {
+    func writeUnread(_ unread: Bool, row: SidebarSessionRow, through: Double? = nil, settled: (() -> Void)? = nil) {
         let ticket = beginUnreadWrite(unread, row: row, through: through)
         writeCache()
         let client = self.client
         Task { [weak self] in
             let error = await Self.sendUnread(ticket, client: client)
             self?.settleUnreadWrite(ticket, error: error)
+            settled?()
         }
     }
 
@@ -1360,7 +1362,10 @@ final class SessionStore {
     }
 
     func listedRow(id: String, profile: String) -> SidebarSessionRow? {
-        (recentPool + cron + messaging).first { $0.id == id && $0.profile == profile } ?? rowsById[id]
+        if let row = (recentPool + cron + messaging).first(where: { $0.id == id && $0.profile == profile }) { return row }
+        // A full-text match outside recents may share its ID with another bot's listed chat.
+        if let row = rowsById[id], account.isOpenClaw || row.profile == profile { return row }
+        return archivedRows.first { $0.id == id && $0.profile == profile }
     }
 
     /// [sessions-m9] Either unread source says this listed chat is unread (the row's own rule, §5.6 `anyUnread`).

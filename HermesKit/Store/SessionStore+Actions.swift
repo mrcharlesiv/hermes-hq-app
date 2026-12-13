@@ -250,30 +250,32 @@ extension SessionStore {
     /// Mark as Read / Mark as Unread from the row (`toggleRead`): unread sets the device marker and the server flag
     /// (`PATCH {"unread":true}`); read clears both, as opening the chat would, without selecting it.
     /// [read-sync] Read is written whenever the gateway's watermark doesn't yet cover the chat (`sharesRead`).
-    func setUnread(_ session: SessionSummary, _ unread: Bool) {
-        guard let row = listedRow(id: session.id, profile: session.profile) else { return }
+    func setUnread(_ session: SessionSummary, _ unread: Bool, resolved: SidebarSessionRow? = nil, settled: (() -> Void)? = nil) {
+        // A scoped search may have resolved an older chat outside the loaded lists.
+        guard let row = listedRow(id: session.id, profile: session.profile) ?? resolved,
+              account.isOpenClaw || (row.profile == session.profile && row.id == session.id) else { return }
+        let sends = unread ? !readOnlyGateway : sharesRead(row)
         if unread {
             var bucket = device.unread.markers[row.profile] ?? []
             if !bucket.contains(row.id) { bucket.append(row.id) }
             device.unread.markers[row.profile] = bucket
-            persistState()
-            if !readOnlyGateway { writeUnread(true, row: row) }
         } else {
             device.unread.opened(row, clearServerLocally: row.unread == true && readOnlyGateway)
-            persistState()
-            if sharesRead(row) { writeUnread(false, row: row) }
         }
+        persistState()
+        if sends { writeUnread(unread, row: row, settled: settled) }
         rebuild()
+        if !sends { settled?() }
     }
 
     // MARK: - Archive
 
     /// Archive (or Unarchive on an archived row): the row leaves its list now; the write follows. A failure
     /// puts it back and throws. Unarchive puts the row back in the recents at once.
-    func setArchived(_ session: SessionSummary, _ archived: Bool) async throws {
+    func setArchived(_ session: SessionSummary, _ archived: Bool, resolved: SidebarSessionRow? = nil) async throws {
         try refuseWhenReadOnly()
         let key = Self.key(session)
-        let row = storedRow(session)
+        let row = storedRow(session) ?? resolved.flatMap { Self.writeKey(id: $0.id, profile: $0.profile) == key ? $0 : nil }
         let tag = AppLog.tag(session.id)
         let started = ContinuousClock.now
         AppLog.trace("sessions", "\(archived ? "archive" : "unarchive") \(tag): started")
@@ -429,8 +431,8 @@ extension SessionStore {
     // MARK: - Colour (device-local)
 
     /// More › Color: the swatch (nil = No Color), kept under the chat's durable id.
-    func setColor(_ session: SessionSummary, _ color: Int?) {
-        let row = storedRow(session)
+    func setColor(_ session: SessionSummary, _ color: Int?, resolved: SidebarSessionRow? = nil) {
+        let row = storedRow(session) ?? resolved
         let key = row.map(Self.durableId) ?? session.id
         if let color, SessionColors.names.indices.contains(color) { device.colors[key] = color } else { device.colors[key] = nil }
         persistState()
@@ -576,14 +578,14 @@ extension SessionStore {
     /// Where the menu may move a chat: every project but the one that holds it now.
     func moveTargets(for session: SessionSummary) -> [SessionProject]? {
         guard let projects = projectsByProfile[session.profile] else { return nil }
-        let current = SessionProject.owner(of: storedRow(session)?.cwd, in: projects)
+        let current = SessionProject.owner(of: storedRow(session)?.cwd ?? session.cwd, in: projects)
         return projects.filter { $0.id != current }
     }
 
     /// The project that holds a chat now: nil for Home, or before its bot's projects are read.
     func project(of session: SessionSummary) -> SessionProject? {
         guard let projects = projectsByProfile[session.profile],
-              let id = SessionProject.owner(of: storedRow(session)?.cwd, in: projects) else { return nil }
+              let id = SessionProject.owner(of: storedRow(session)?.cwd ?? session.cwd, in: projects) else { return nil }
         return projects.first { $0.id == id }
     }
 
@@ -929,6 +931,8 @@ extension SessionStore {
     nonisolated struct SearchBatch: Sendable {
         var hits: [SessionSearchHit] = []
         var details: [String: SessionSummary] = [:]
+        /// The exact row for actions on a match outside the loaded sidebar pages.
+        var raw: [String: SidebarSessionRow] = [:]
         var failed = false
     }
 
@@ -985,7 +989,9 @@ extension SessionStore {
                     if var row = fetched {
                         if !SessionRules.isBotChat(row), row.id == hit.sessionId {
                             row.profile = hit.profile
-                            batch.details[Self.writeKey(id: row.id, profile: row.profile)] = shortcutSummary(row)
+                            let key = Self.writeKey(id: row.id, profile: row.profile)
+                            batch.details[key] = shortcutSummary(row)
+                            batch.raw[key] = row
                         }
                     } else { batch.failed = true }
                     dirty = true

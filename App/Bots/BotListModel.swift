@@ -287,4 +287,19 @@ nonisolated enum BotList {
 
     /// Bots counted on the Bots tab's badge: unread (and not working) and not hidden (`S/bot-unread-runtime.ts:147-161`).
     static func unreadCount(_ bots: [Bot]) -> Int { bots.filter { showsUnread($0) && !$0.hidden }.count }
+
+    /// Each unread or waiting conversation contributes once, even if it meets both conditions.
+    /// The other chats have already been filtered to exclude the bots' own chats.
+    static func drawerBadge(bots: [Bot], chats: [SessionSummary]) -> (bots: Int, chats: Int, waiting: Int) {
+        var counts = (bots: 0, chats: 0, waiting: 0)
+        for bot in bots where !bot.hidden {
+            if bot.needsInput != nil || showsUnread(bot) { counts.bots += 1 }
+            if bot.needsInput != nil { counts.waiting += 1 }
+        }
+        for chat in chats {
+            if chat.status == .needsInput || chat.unread { counts.chats += 1 }
+            if chat.status == .needsInput { counts.waiting += 1 }
+        }
+        return counts
+    }
 }

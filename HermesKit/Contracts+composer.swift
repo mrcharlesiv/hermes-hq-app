@@ -297,6 +297,10 @@ extension LiveChatSession {
 
     func finishSteer(_ steer: SteerHandle, text: String) async -> ReplySteerOutcome {
         let outcome = await sendSteer(steer, text: text)
+        return applySteerOutcome(outcome, to: steer)
+    }
+
+    func applySteerOutcome(_ outcome: ReplySteerOutcome, to steer: SteerHandle) -> ReplySteerOutcome {
         let id = steer.localId
         // History can confirm the message while the RPC is still in flight.
         if let index = indexById[id], messages[index].rowId != nil {

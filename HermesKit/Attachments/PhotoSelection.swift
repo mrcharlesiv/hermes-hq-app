@@ -30,7 +30,10 @@ nonisolated struct PhotoSelection: Equatable {
         for identifier in orderedIdentifiers where !identifiers.contains(identifier) { toggle(identifier) }
     }
 
-    var buttonTitle: String {
-        identifiers.count == 1 ? String(localized: "Attach 1 photo") : String(localized: "Attach \(identifiers.count) photos")
+    var buttonTitle: String { buttonTitle(videoCount: 0) }
+
+    func buttonTitle(videoCount: Int) -> String {
+        guard identifiers.count == 1 else { return String(localized: "Attach \(identifiers.count) items") }
+        return videoCount == 1 ? String(localized: "Attach 1 video") : String(localized: "Attach 1 photo")
     }
 }

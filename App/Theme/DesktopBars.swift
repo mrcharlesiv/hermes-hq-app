@@ -163,12 +163,8 @@ enum DesktopBars {
     /// [paper-solid] Bar items drawn plain in the iOS look: the Mac's, and Paper's (`Theme.solidChrome`).
     static var plainItems: Bool { macPlain || Theme.solidChrome }
 
-    /// [mac] Stress test 2026-10-28 #66: the magnifier moved from tab to tab (x 599 on Bots, Sessions and Jobs, 655 on
-    /// Artifacts and More) because each page put its own items outside it. On the Mac a page's magnifier
-    /// (`PageBarCapsule.searchItem`, "<page>.search") is the trailing-most item, so it sits in the same place on every
-    /// tab, as a Mac toolbar's search does; the page's other items keep their order inside it. Put right after the
-    /// bar's layout, so it is never set while the bar lays out.
-    /// [mac] Stress test 2026-10-28 #55: a sheet's parked Done (`SheetClose`) stays outside the magnifier.
+    /// Keep Search at the trailing edge after layout. A sheet's Done and the Sessions pencil
+    /// take precedence so New Chat stays in the same place when opening or leaving a project.
     static func searchToEdge(_ item: UINavigationItem) {
         let items = item.rightBarButtonItems ?? []
         guard let index = items.firstIndex(where: { $0.accessibilityIdentifier?.hasSuffix(".search") == true }),
@@ -184,8 +180,9 @@ enum DesktopBars {
     }
 
     private static func searchEdge(_ items: [UIBarButtonItem], _ item: UINavigationItem) -> Int {
-        guard let close = SheetClose.parked(on: item), items.first === close else { return 0 }
-        return 1
+        guard let first = items.first else { return 0 }
+        if first === SheetClose.parked(on: item) { return 1 }
+        return first.accessibilityIdentifier == "sessions.compose" && !first.isHidden ? 1 : 0
     }
 
     private static let glyphKey = malloc(1)!

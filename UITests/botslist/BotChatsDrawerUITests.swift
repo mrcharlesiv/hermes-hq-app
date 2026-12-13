@@ -8,6 +8,8 @@ final class BotChatsDrawerUITests: XCTestCase {
             throw XCTSkip("Run against the everyday Sessions fixture with HQN_DRAWER_DEMO=1.")
         }
         continueAfterFailure = false
+        let fixture = try FixtureAccount.load(path: XCTUnwrap(env["HQN_CHATS_CRED"]))
+        try fixture.control("/__fixture/reset", [:])
     }
 
     @MainActor private func shot(_ app: XCUIApplication, _ name: String) {
@@ -97,12 +99,12 @@ final class BotChatsDrawerUITests: XCTestCase {
         XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "Tapping the header close button closes the drawer")
     }
 
-    @MainActor private func launch(swipeLeft: String?, openChat: Bool = true, bot: String? = nil) -> XCUIApplication {
+    @MainActor private func launch(swipeLeft: String?, openChat: Bool = true, bot: String? = nil, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         // A launch argument outranks the saved setting, so the Settings leg passes none (its pick must stick).
         app.launchArguments = ["-HQDebugResetAccounts", "YES", "-HQDebugNoPushOffer", "YES",
                                "-HQDebugAppearance", env["HQN_SHOTS_DARK"] == "1" ? "dark" : "light"]
-            + (swipeLeft.map { ["-hqn.chatSwipeLeft", $0] } ?? [])
+            + (swipeLeft.map { ["-hqn.chatSwipeLeft", $0] } ?? []) + extra
         if let path = env["HQN_CHATS_CRED"], let data = FileManager.default.contents(atPath: path),
            let cred = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             app.launchEnvironment["HQN_SIGNIN_URL"] = cred["url"] as? String
@@ -187,6 +189,130 @@ final class BotChatsDrawerUITests: XCTestCase {
         XCTAssertEqual(calls.last?["profile"] as? String, "herald")
         XCTAssertEqual(calls.last?["cwd"] as? String, "/home/hermes/site")
         shot(app, "15-new-project-chat")
+    }
+
+    @MainActor func testFindAcrossBotsAndOpenArchivedChat() throws {
+        let app = launch(swipeLeft: "chats", bot: "herald")
+        let handle = app.buttons["bot-chats-drawer.grabber"]
+        XCTAssertTrue(handle.waitForExistence(timeout: 6))
+        handle.tap()
+        let scope = app.buttons["bot-chats-drawer.scope"]
+        let other = app.cells["bot-chats-drawer.chat.e-08"]
+        XCTAssertTrue(scope.waitForExistence(timeout: 8))
+        XCTAssertEqual(scope.label, "Herald")
+        XCTAssertFalse(other.exists)
+        let unread = app.buttons["bot-chats-drawer.filter.unread"]
+        XCTAssertTrue(unread.waitForExistence(timeout: 4))
+        unread.tap()
+        XCTAssertTrue(app.cells["bot-chats-drawer.chat.e-03"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.cells["bot-chats-drawer.chat.e-12"].exists)
+        shot(app, "drawer-unread")
+        unread.tap()
+        scope.tap()
+        let all = app.buttons["bot-chats-drawer.all-bots"]
+        XCTAssertTrue(all.waitForExistence(timeout: 5))
+        shot(app, "drawer-choose")
+        all.tap()
+        XCTAssertEqual(scope.label, "All Bots")
+        XCTAssertTrue(app.cells["bot-chats-drawer.chat.e-01"].waitForExistence(timeout: 8))
+        shot(app, "drawer-all")
+        app.buttons["bot-chats-drawer.search"].tap()
+        let field = app.descendants(matching: .any)["bot-chats-drawer.query"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("pricing")
+        XCTAssertTrue(other.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.cells["bot-chats-drawer.chat.e-03"].exists)
+        shot(app, "drawer-search")
+        app.buttons["bot-chats-drawer.cancel-search"].tap()
+        app.buttons["bot-chats-drawer.more"].tap()
+        let archived = app.buttons["bot-chats-drawer.menu.archived"]
+        XCTAssertTrue(archived.waitForExistence(timeout: 5))
+        shot(app, "drawer-options")
+        archived.tap()
+        let old = app.cells["bot-chats-drawer.chat.a-00"]
+        XCTAssertTrue(old.waitForExistence(timeout: 10))
+        shot(app, "drawer-archive")
+        old.tap()
+        XCTAssertTrue(scope.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(app.tables["chat.table"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Old campaign brief")).firstMatch.waitForExistence(timeout: 8))
+    }
+
+    @MainActor func testManageChatAndProjectInsideDrawer() throws {
+        let app = launch(swipeLeft: "chats", bot: "herald")
+        let handle = app.buttons["bot-chats-drawer.grabber"]
+        XCTAssertTrue(handle.waitForExistence(timeout: 6))
+        handle.tap()
+        let row = app.cells["bot-chats-drawer.chat.e-12"]
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.press(forDuration: 0.8)
+        let pin = app.buttons["Pin"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Rename…"].exists)
+        shot(app, "drawer-hold")
+        pin.tap()
+        XCTAssertTrue(app.staticTexts["Pinned"].waitForExistence(timeout: 8))
+        row.press(forDuration: 0.8)
+        let unpin = app.buttons["Unpin"]
+        XCTAssertTrue(unpin.waitForExistence(timeout: 5))
+        unpin.tap()
+        XCTAssertTrue(app.staticTexts["Pinned"].waitForNonExistence(timeout: 8))
+        let project = app.cells["bot-chats-drawer.project./home/hermes/site"]
+        project.tap()
+        let scope = app.buttons["bot-chats-drawer.scope"]
+        XCTAssertEqual(scope.label, "Website")
+        scope.tap()
+        let settings = app.buttons["Project Settings…"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        shot(app, "drawer-project-menu")
+        settings.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["sessions.projectSettings"].waitForExistence(timeout: 6))
+        shot(app, "drawer-project-settings")
+    }
+
+    @MainActor func testActivityAcrossBots() throws {
+        let fixture = try FixtureAccount.load(path: XCTUnwrap(env["HQN_CHATS_CRED"]))
+        try fixture.control("/__fixture/mode", ["working": ["e-19"], "live": ["e-19": "working", "e-12": "waiting", "e-04": "waiting"]])
+        defer { _ = try? fixture.control("/__fixture/mode", ["working": [String](), "live": [String: String]()]) }
+        let app = launch(swipeLeft: "chats", bot: "herald")
+        let handle = app.buttons["bot-chats-drawer.grabber"]
+        XCTAssertTrue(handle.waitForExistence(timeout: 6))
+        handle.tap()
+        let across = app.cells["bot-chats-drawer.global-needs"]
+        XCTAssertTrue(across.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["bot-chats-drawer.filter.needsYou"].label, "Needs You, 1")
+        XCTAssertEqual(app.buttons["bot-chats-drawer.filter.working"].label, "Working, 1")
+        shot(app, "drawer-activity")
+        across.tap()
+        XCTAssertTrue(app.cells["bot-chats-drawer.chat.e-04"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.cells["bot-chats-drawer.chat.e-12"].exists)
+        XCTAssertFalse(app.cells["bot-chats-drawer.chat.e-19"].exists)
+        shot(app, "drawer-needs")
+        app.buttons["bot-chats-drawer.back"].tap()
+        XCTAssertTrue(app.cells["bot-chats-drawer.chat.e-19"].waitForExistence(timeout: 6))
+        shot(app, "drawer-everyone")
+    }
+
+    @MainActor func testUndoAfterClosingAllChats() throws {
+        let app = launch(swipeLeft: "off", openChat: false, extra: ["-HQDebugUndoSeconds", "30"])
+        let chats = app.buttons["bots.all-chats"]
+        XCTAssertTrue(chats.waitForExistence(timeout: 8))
+        chats.tap()
+        let row = app.cells["bot-chats-drawer.chat.e-00"]
+        XCTAssertTrue(row.waitForExistence(timeout: 8))
+        row.press(forDuration: 0.8)
+        let archive = app.buttons["Archive"]
+        XCTAssertTrue(archive.waitForExistence(timeout: 5))
+        archive.tap()
+        let undo = app.buttons["undo-pill.undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.waitForNonExistence(timeout: 4))
+        app.buttons["bot-chats-drawer.close"].tap()
+        XCTAssertTrue(chats.waitForExistence(timeout: 3))
+        XCTAssertTrue(undo.isHittable)
+        undo.tap()
+        chats.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 8), "Undo outside the drawer brings the same chat back")
     }
 
     @MainActor func testDrawerWithoutProjects() throws {

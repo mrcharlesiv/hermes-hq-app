@@ -273,6 +273,33 @@ final class HQToast: UIView {
             pill.isAccessibilityElement = true
             pill.accessibilityLabel = pill.label.accessibilityLabel
         }
+        position(pill, in: host, view: view, messageBar: messageBar, lift: lift, above: existing)
+        active.append(Reference(toast: pill))
+        pill.origin = origin
+        pill.begin()
+        // [mac] Stress test 2026-10-28 #34: Edit › Undo (⌘Z) is the pill's Undo while it shows. [keys] 2026-11-14: through
+        // the app's own Undo (`AppDelegate.undo`, `menuUndo`), which names it ("Undo Archive"); the window's undo manager
+        // it used went unasked whenever nothing in the window had the keyboard, and the item stayed dimmed.
+        return pill
+    }
+
+    /// A full-screen drawer can leave while its Undo is still counting down. Move just its active
+    /// recovery actions to the uncovered page, preserving each clock, including accessibility pauses.
+    static func moveRecovery(from source: UIViewController, to destination: UIViewController) {
+        guard let old = source.viewIfLoaded, let window = old.window, destination.viewIfLoaded?.window === window,
+              let (host, view, paneBar) = target(in: destination), view !== old, view.window === window, !view.isHidden else { return }
+        let bar = paneBar ?? chatOnShow(origin: destination, host: host)?.composer
+        let pills = local(to: view)
+        for pill in pills where pill.undoable && pill.superview === old {
+            pill.movingWithinWindow = true
+            position(pill, in: host, view: view, messageBar: bar, lift: 0, above: pills.filter { $0 !== pill })
+            pill.movingWithinWindow = false
+            pill.origin = destination
+        }
+    }
+
+    private static func position(_ pill: HQToast, in host: UIViewController, view: UIView, messageBar: UIView?,
+                                 lift: CGFloat, above existing: [HQToast]) {
         pill.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(pill)
         for recovery in existing where !recovery.button.isHidden && recovery.superview === view {
@@ -319,13 +346,6 @@ final class HQToast: UIView {
             pill.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -dp(16)),
         ])
         pill.wrapLines(within: view.bounds.width - dp(32))
-        active.append(Reference(toast: pill))
-        pill.origin = origin
-        pill.begin()
-        // [mac] Stress test 2026-10-28 #34: Edit › Undo (⌘Z) is the pill's Undo while it shows. [keys] 2026-11-14: through
-        // the app's own Undo (`AppDelegate.undo`, `menuUndo`), which names it ("Undo Archive"); the window's undo manager
-        // it used went unasked whenever nothing in the window had the keyboard, and the item stayed dimmed.
-        return pill
     }
 
     /// Deferred actions must check the same surface that will actually host their Undo.
@@ -552,10 +572,12 @@ final class HQToast: UIView {
         resumeClock()
     }
 
+    private var movingWithinWindow = false
+
     /// Losing the presenting surface cannot serve as permission to commit a destructive change.
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil, !finished, let chatDeletes {
+        if window == nil, !movingWithinWindow, !finished, let chatDeletes {
             onExpire = nil
             finish()
             isHidden = true

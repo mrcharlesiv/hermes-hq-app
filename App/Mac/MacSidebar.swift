@@ -590,14 +590,14 @@ final class MacSidebar: UIView {
         footOutline(addButton)
         addButton.accessibilityIdentifier = "mac-sidebar.add"
         addButton.accessibilityLabel = "New Bot or Add to Sidebar"
-        addButton.toolTip = String(localized: "New Bot or Add to Sidebar")
+        addButton.toolTip = "New Bot or Add to Sidebar"
         addButton.showsMenuAsPrimaryAction = true
         addButton.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
             var groups: [UIMenuElement] = []
             if let compose = self?.tabs?.botsViewController.organizer?.composeMenu(), !compose.isEmpty {
                 groups.append(UIMenu(options: .displayInline, children: compose))
             }
-            groups.append(UIMenu(title: String(localized: "Add to Sidebar"), options: .displayInline, children: SidebarEditing.addMenuItems()))
+            groups.append(UIMenu(title: "Add to Sidebar", options: .displayInline, children: SidebarEditing.addMenuItems()))
             done(groups)
         }])
         addSubview(addButton)
@@ -605,8 +605,8 @@ final class MacSidebar: UIView {
         settingsButton.isPointerInteractionEnabled = true
         footOutline(settingsButton)
         settingsButton.accessibilityIdentifier = "mac-sidebar.settings"
-        settingsButton.accessibilityLabel = String(localized: "Settings")
-        settingsButton.toolTip = KeyCommands.tooltip(String(localized: "Settings"), for: KeyCommands.settings)
+        settingsButton.accessibilityLabel = "Settings"
+        settingsButton.toolTip = KeyCommands.tooltip("Settings", for: KeyCommands.settings)
         settingsButton.addAction(UIAction { _ in MacSettingsWindow.toggle() }, for: .touchUpInside)
         addSubview(settingsButton)
         gatewayDot.translatesAutoresizingMaskIntoConstraints = false
@@ -636,7 +636,7 @@ final class MacSidebar: UIView {
         gatewayButton.showsMenuAsPrimaryAction = true
         gatewayButton.accessibilityIdentifier = "mac-sidebar.gateway-switcher"
         gatewayButton.accessibilityHint = "Shows your gateways."
-        gatewayButton.menu = UIMenu(title: String(localized: "Gateways"), children: [UIDeferredMenuElement.uncached { [weak self] done in
+        gatewayButton.menu = UIMenu(title: "Gateways", children: [UIDeferredMenuElement.uncached { [weak self] done in
             done(self?.tabs?.botsViewController.gatewaySwitcher?.menu([]).children ?? [])
         }])
         gatewayButton.isHidden = true
@@ -654,7 +654,7 @@ final class MacSidebar: UIView {
         railGatewayButton.showsMenuAsPrimaryAction = true
         railGatewayButton.accessibilityIdentifier = "mac-sidebar.rail-gateway"
         railGatewayButton.addInteraction(railGatewayTip)
-        railGatewayButton.menu = UIMenu(title: String(localized: "Gateways"), children: [UIDeferredMenuElement.uncached { [weak self] done in
+        railGatewayButton.menu = UIMenu(title: "Gateways", children: [UIDeferredMenuElement.uncached { [weak self] done in
             done(self?.tabs?.botsViewController.gatewaySwitcher?.menu([]).children ?? [])
         }])
         PointerEffects.outline(railGatewayButton) { [weak railGatewayButton] in
@@ -881,9 +881,9 @@ final class MacSidebar: UIView {
     }
 
     /// The tabs changed (Kanban or Artifacts, a gateway switch): the rows are made again.
-    /// [macpass-sidebar] A Tool row is a Tools page that is not one of the places: Move to Places adds it to Settings ›
+    /// [macpass-sidebar] A Tool row is a Tools page that is not one of the places: Move to Sidebar adds it to Settings ›
     /// Tabs, and the tab controller then puts it among them (`MainTabController.setViewControllers`), but asked only
-    /// `PagesTabs.isTool` the sidebar still drew it in Tools, now first under the heading, with Move to Places again.
+    /// `PagesTabs.isTool` the sidebar still drew it in Tools, now first under the heading, with Move to Sidebar again.
     func isTool(_ controller: UIViewController) -> Bool {
         guard tabs?.pages?.isTool(controller) == true else { return false }
         return TabChoice(tag: controller.tabBarItem.tag).map { !TabOrder.tabs(for: tabs?.services.account?.id).contains($0) } ?? true
@@ -975,7 +975,7 @@ final class MacSidebar: UIView {
                     }
                 )
                 if let tip = row.toolTip, !tip.isEmpty {
-                    row.toolTip = String(localized: "\(tip) — Double-click for new window")
+                    row.toolTip = "\(tip) — Double-click for new window"
                 }
             } else {
                 row.addAction(UIAction { _ in activate() }, for: .touchUpInside)
@@ -1046,49 +1046,44 @@ final class MacSidebar: UIView {
             footEdgeHeight.constant = folded ? 9 + foot.spacing : 10
         }
         scroll.contentInset.bottom = showsBots && !folded ? 1 : 6
-        // [slim-rail] In the slim Places rail (folded, Bots out of sidebar), keep Chats (Sessions) and Bots pinned
-        // together at the very top, separated by a crisp hairline from workspace places (Tasks, Jobs, Kanban, Files…).
+        // [sidebar-one-list] The places are one list in Settings › Tabs' order: no line between the main places and the
+        // pages added later (the 2026-11-22 divider read as a second list, "Places", with rules of its own).
+        // [sidebar-separators] With the separators the user put between them.
+        var unplaced = placeRows
+        // The folded rail keeps upstream's Chats/Bots pair and its chrome hairline. This is not the retired
+        // main-place/page divider: the open sidebar and its editable separators still follow the saved order.
         if folded && !showsBots {
-            let sessionsIdx = placeRows.firstIndex { $0.item.tag == HQTab.sessions.rawValue }
-            let botsIdx = placeRows.firstIndex { $0.item.tag == HQTab.bots.rawValue }
             var messaging: [Row] = []
-            if let s = sessionsIdx { messaging.append(placeRows[s]) }
-            if let b = botsIdx { messaging.append(placeRows[b]) }
-            if !messaging.isEmpty {
-                let messagingSet = Set(messaging.map(ObjectIdentifier.init))
-                placeRows = messaging + placeRows.filter { !messagingSet.contains(ObjectIdentifier($0)) }
+            for tag in [HQTab.sessions.rawValue, HQTab.bots.rawValue] {
+                if let index = unplaced.firstIndex(where: { $0.item.tag == tag }) {
+                    messaging.append(unplaced.remove(at: index))
+                }
             }
-        }
-        // [sidebar-divider] Owner 2026-11-22: "a little divider line … to separate them from the main icons". The pages
-        // added to the sidebar come after the main places (`MainTabController.setViewControllers`), under a faint line,
-        // the one between the bots' groups, open or folded. No line while only main places (or only pages) show.
-        var sawMain = false, lined = false, messagingLined = false
-        for (idx, row) in placeRows.enumerated() {
-            let isMessaging = row.item.tag == HQTab.sessions.rawValue || row.item.tag == HQTab.bots.rawValue
-            if folded && !showsBots && !isMessaging && idx > 0 && !messagingLined {
+            for row in messaging { addPlaceRow(row, folded: folded, into: nav) }
+            if !messaging.isEmpty && !unplaced.isEmpty {
                 let line = MacRailLine(wide: false)
                 line.accessibilityIdentifier = "mac-sidebar.messaging-line"
                 nav.addArrangedSubview(line)
-                messagingLined = true
-            }
-            let added = SidebarEditing.isAddedPage(row.item.tag)
-            if added, sawMain, !lined {
-                let line = MacRailLine(wide: !folded)
-                line.accessibilityIdentifier = "mac-sidebar.added-pages-line"
-                nav.addArrangedSubview(line)
-                lined = true
-            }
-            if !added { sawMain = true }
-            if !folded, row.item.tag == HQTab.sessions.rawValue {
-                row.setDisclosure(open: !sessionsProjectsFolded) { [weak self] in
-                    self?.toggleSessionsProjectsFold()
-                }
-            }
-            nav.addArrangedSubview(row)
-            if !folded, row.item.tag == HQTab.sessions.rawValue {
-                nav.addArrangedSubview(sessionsProjectsStack)
             }
         }
+        separators = []
+        for entry in SidebarLayout.entries(for: tabs.services.account?.id, openClaw: tabs.services.account?.isOpenClaw == true) {
+            if entry.isSeparator {
+                let separator = SeparatorRow(entry: entry, folded: folded)
+                separator.addInteraction(UIContextMenuInteraction(delegate: self))
+                if !folded {
+                    let drag = UIDragInteraction(delegate: self)
+                    drag.isEnabled = true
+                    separator.addInteraction(drag)
+                }
+                separators.append(separator)
+                nav.addArrangedSubview(separator)
+                continue
+            }
+            guard let index = unplaced.firstIndex(where: { TabChoice(tag: $0.item.tag) == entry.place }) else { continue }
+            addPlaceRow(unplaced.remove(at: index), folded: folded, into: nav)
+        }
+        for row in unplaced { addPlaceRow(row, folded: folded, into: nav) }   // a row Settings › Tabs doesn't order
         addTools(toolRows, folded: folded, into: nav)
         if showsBots { botsChangedNow() }
         sessionsProjectsChanged(force: true)
@@ -1110,6 +1105,45 @@ final class MacSidebar: UIView {
         recolor()
         window?.windowScene?.sizeRestrictions?.minimumSize = MacWindow.minimumSize
         superview?.setNeedsLayout()   // the width follows UI Scale (RootSplitController places it)
+    }
+
+    private func addPlaceRow(_ row: Row, folded: Bool, into nav: UIStackView) {
+        if !folded, row.item.tag == HQTab.sessions.rawValue {
+            row.setDisclosure(open: !sessionsProjectsFolded) { [weak self] in
+                self?.toggleSessionsProjectsFold()
+            }
+        }
+        nav.addArrangedSubview(row)
+        if !folded, row.item.tag == HQTab.sessions.rawValue {
+            nav.addArrangedSubview(sessionsProjectsStack)
+        }
+    }
+
+    /// [sidebar-separators] The separators drawn now, top to bottom.
+    private var separators: [SeparatorRow] = []
+
+    /// [sidebar-separators] A separator the user put among the places: the faint line between the bots' groups, in a
+    /// row tall enough to take a right click or a drag.
+    final class SeparatorRow: UIView {
+        let entry: SidebarEntry
+        let line: MacRailLine
+        init(entry: SidebarEntry, folded: Bool) {
+            self.entry = entry
+            line = MacRailLine(wide: !folded)
+            super.init(frame: .zero)
+            line.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(line)
+            NSLayoutConstraint.activate([
+                line.centerYAnchor.constraint(equalTo: centerYAnchor),
+                line.leadingAnchor.constraint(equalTo: leadingAnchor),
+                line.trailingAnchor.constraint(equalTo: trailingAnchor),
+                heightAnchor.constraint(equalToConstant: dp(9)),   // the old divider's room (MacRailLine)
+            ])
+            isAccessibilityElement = true
+            accessibilityLabel = SidebarLayout.separatorTitle
+            accessibilityIdentifier = "mac-sidebar.separator"
+        }
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
     }
 
     /// [mac-layout] Owner 2026-11-03 (the layout study): More's working pages (Workspace, Insights) as the sidebar's Tools.
@@ -1146,8 +1180,8 @@ final class MacSidebar: UIView {
     private func toolsButton() -> UIButton {
         let button = UIButton(type: .custom).hqPad()
         button.accessibilityIdentifier = "mac-sidebar.tools-menu"
-        button.accessibilityLabel = String(localized: "All Tools")
-        button.toolTip = String(localized: "All Tools")
+        button.accessibilityLabel = "All Tools"
+        button.toolTip = "All Tools"
         button.addAction(UIAction { [weak self] _ in self?.showTools() }, for: .primaryActionTriggered)
         return button
     }
@@ -1157,7 +1191,7 @@ final class MacSidebar: UIView {
         guard !toolRows.isEmpty else { return }
         if folded {
             // A row of its own (marked while a tool is on show), with a menu button over it that lists the tools.
-            let item = UITabBarItem(title: String(localized: "All Tools"), image: UIImage(systemName: "square.grid.2x2"), tag: -1)
+            let item = UITabBarItem(title: "All Tools", image: UIImage(systemName: "square.grid.2x2"), tag: -1)
             // Named as the places above it are, in the rail that shows names.
             let named = Self.railNamed
             let row = Row(item: item, shortcut: nil, folded: true, named: named)
@@ -1169,7 +1203,7 @@ final class MacSidebar: UIView {
             row.toolTip = nil
             let button = toolsButton()
             MacHover.drawsOwnHover(button)   // [Mac AAA 2026-11-16] the row under it draws the hover (as every rail row)
-            button.menu = UIMenu(title: String(localized: "Tools"), children: [UIDeferredMenuElement.uncached { done in
+            button.menu = UIMenu(title: "Tools", children: [UIDeferredMenuElement.uncached { done in
                 done(toolRows.map { tool in
                     UIAction(title: tool.item.title ?? "", image: SidebarEditing.menuImage(tool.item),
                              state: tool.isMarked ? .on : .off) { [weak tool] _ in tool?.sendActions(for: .touchUpInside) }
@@ -1195,9 +1229,9 @@ final class MacSidebar: UIView {
         if let appModel = tabs?.services as? AppModel, appModel.isAllGatewaysActive,
            let activeTitle = tabs?.botsViewController.gatewaySwitcher?.gateways.accounts.first(where: \.isCurrent)?.title,
            !activeTitle.isEmpty {
-            toolsTitle = String(localized: "Tools · \(activeTitle)")
+            toolsTitle = "Tools · \(activeTitle)"
         } else {
-            toolsTitle = String(localized: "Tools")
+            toolsTitle = "Tools"
         }
         let lift = ((MacBotsRail.sidebarRowHeight - Self.openRowHeight) / 2).rounded(.down)
         let even = max(0, Self.half(MacBotsRail.sidebarRowHeight - Self.openRowHeight) - lift)
@@ -1227,8 +1261,8 @@ final class MacSidebar: UIView {
 
     private func makeMoreToolsButton(overflowCount: Int, expanded: Bool) -> UIButton {
         var config = UIButton.Configuration.plain()
-        config.title = expanded ? String(localized: "Show Less") : "\(overflowCount) more"
-        config.attributedTitle = AttributedString(expanded ? String(localized: "Show Less") : "\(overflowCount) more",
+        config.title = expanded ? "Show Less" : "\(overflowCount) more"
+        config.attributedTitle = AttributedString(expanded ? "Show Less" : "\(overflowCount) more",
                                                   attributes: AttributeContainer([.font: Self.font(Self.sized(13.5, Self.scheme.heading), weight: .medium)]))
         config.image = UIImage(systemName: expanded ? "chevron.up" : "chevron.down",
                                withConfiguration: MacGlyph.close(weight: .semibold))
@@ -1282,7 +1316,7 @@ final class MacSidebar: UIView {
             more.isHidden = hide
             let overflowCount = max(0, tools.count - Self.pinnedToolsCount)
             var config = more.configuration ?? .plain()
-            let label = expanded ? String(localized: "Show Less") : "\(overflowCount) more"
+            let label = expanded ? "Show Less" : "\(overflowCount) more"
             config.attributedTitle = AttributedString(label,
                                                       attributes: AttributeContainer([.font: Self.font(Self.sized(13.5, Self.scheme.heading), weight: .medium)]))
             config.image = UIImage(systemName: expanded ? "chevron.up" : "chevron.down",
@@ -1901,7 +1935,7 @@ final class MacSidebar: UIView {
             railGatewayDot.layer.cornerRadius = square ? 1.5 : dp(4)
             railGatewayTip.defaultToolTip = tip
             railGatewayButton.toolTip = tip
-            railGatewayButton.accessibilityLabel = String(localized: "Gateway \(title), \(AccountView.status(state))")
+            railGatewayButton.accessibilityLabel = "Gateway \(title), \(AccountView.status(state))"
             railGatewayButton.showsMenuAsPrimaryAction = switcher
             railGatewayButton.isEnabled = switching == nil
             return
@@ -1919,7 +1953,7 @@ final class MacSidebar: UIView {
         gatewayDot.layer.borderWidth = ring ? HQShape.line(1.5) : 0
         gatewayDot.layer.cornerRadius = square ? 1.5 : 3.5
         gatewayTip.defaultToolTip = tip
-        gatewayName.accessibilityLabel = String(localized: "Gateway \(title), \(AccountView.status(state))")
+        gatewayName.accessibilityLabel = "Gateway \(title), \(AccountView.status(state))"
         gatewayName.alpha = switching == nil ? 1 : 0.6
         gatewayArrows.isHidden = !switcher
         gatewayNews.isHidden = !news
@@ -1932,7 +1966,7 @@ final class MacSidebar: UIView {
         gatewayNews.backgroundColor = HQPalette.tint
         gatewayButton.isEnabled = switching == nil
         gatewayButton.toolTip = gatewayTip.defaultToolTip
-        gatewayButton.accessibilityLabel = String(localized: "Gateway \(title), \(AccountView.status(state))") + (news ? ", news on another gateway" : "")
+        gatewayButton.accessibilityLabel = "Gateway \(title), \(AccountView.status(state))" + (news ? ", news on another gateway" : "")
     }
 
     private func gatewaysChanged() {
@@ -1985,7 +2019,7 @@ final class MacSidebar: UIView {
         let nav = showsBots ? foot : stack
         return nav.arrangedSubviews.filter { !$0.isHidden }.map { view in
             if let row = view as? Row { return row.title ?? "?" }
-            if view is MacRailLine { return "|" }
+            if view is MacRailLine || view is SeparatorRow { return "|" }
             if view is MacSidebarHeading { return "Tools▾" }
             return ""
         }.filter { !$0.isEmpty }.joined(separator: " ")
@@ -2215,8 +2249,8 @@ final class MacSidebar: UIView {
         toggle.setImage(UIImage(systemName: "sidebar.left"), for: .normal)
         // [mac-polish-1209] Symbol sizes on whole points (15 × 0.77 was 11.55 pt: soft strokes).
         toggle.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: Self.glyphPoints((folded ? 19 : 15) * Self.chrome), weight: .regular), forImageIn: .normal)
-        toggle.accessibilityLabel = folded ? String(localized: "Show Sidebar") : String(localized: "Hide Sidebar")
-        toggle.toolTip = KeyCommands.tooltip(folded ? String(localized: "Show Sidebar") : String(localized: "Hide Sidebar"), for: KeyCommands.toggleSidebar)
+        toggle.accessibilityLabel = folded ? "Show Sidebar" : "Hide Sidebar"
+        toggle.toolTip = KeyCommands.tooltip(folded ? "Show Sidebar" : "Hide Sidebar", for: KeyCommands.toggleSidebar)
         NSLayoutConstraint.deactivate(toggleSize + [toggleLeading, toggleCentre])
         toggleSize = [toggle.widthAnchor.constraint(equalToConstant: size), toggle.heightAnchor.constraint(equalToConstant: size)]
         NSLayoutConstraint.activate(toggleSize + [folded ? toggleCentre : toggleLeading])
@@ -2282,7 +2316,7 @@ final class MacSidebar: UIView {
         }
         settingsDot.isHidden = !shown
         settingsButton.accessibilityValue = shown ? spoken : nil
-        let settingsTip = KeyCommands.tooltip(String(localized: "Settings"), for: KeyCommands.settings)
+        let settingsTip = KeyCommands.tooltip("Settings", for: KeyCommands.settings)
         settingsButton.toolTip = shown ? (spoken.map { "\(settingsTip): \($0)" } ?? settingsTip) : settingsTip
     }
     private let settingsDot = UIView()
@@ -2587,7 +2621,8 @@ final class MacSidebar: UIView {
         heads.values.forEach { $0.recolor() }   // [bots-rail]
         chatRows.values.forEach { $0.recolor() }   // [chats-under]
         railAdd?.recolor()
-        (stack.arrangedSubviews + botsStack.arrangedSubviews + foot.arrangedSubviews + footEdge.subviews).compactMap { $0 as? MacRailLine }.forEach { $0.recolor() }
+        (stack.arrangedSubviews + botsStack.arrangedSubviews + foot.arrangedSubviews + footEdge.subviews)
+            .compactMap { $0 as? MacRailLine ?? ($0 as? SeparatorRow)?.line }.forEach { $0.recolor() }
         footEdge.subviews.forEach { $0.isHidden = !Theme.isDesktop }   // [sidebar-foot-line]
         botsStack.arrangedSubviews.compactMap { $0 as? MacSidebarHeading }.forEach { $0.recolor() }
         botsStack.arrangedSubviews.compactMap { $0 as? MacSidebarEmptyHint }.forEach { $0.recolor() }
@@ -2655,7 +2690,7 @@ final class MacSidebar: UIView {
         if !force, sessionsProjectRows.count == expectedKinds.count,
            zip(sessionsProjectRows, expectedKinds).allSatisfy({ $0.kind == $1 }) {
             syncProjectShortcuts()
-            sessionsProjectRows[0].update(title: String(localized: "All Chats"), look: ProjectLook(), total: totalChats, needs: 0, busy: 0, ready: 0)
+            sessionsProjectRows[0].update(title: "All Chats", look: ProjectLook(), total: totalChats, needs: 0, busy: 0, ready: 0)
             for (idx, pill) in pills.enumerated() {
                 let c = countsByProject[pill.key] ?? (0, 0, 0, 0)
                 sessionsProjectRows[idx + 1].update(title: pill.label, pathSuffix: pill.pathSuffix, look: store.projectLook(pill.key),
@@ -2667,7 +2702,7 @@ final class MacSidebar: UIView {
         sessionsProjectsStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         sessionsProjectRows = []
 
-        let allRow = MacSidebarProjectRow(kind: .allChats, title: String(localized: "All Chats"), projectKey: nil, look: ProjectLook(),
+        let allRow = MacSidebarProjectRow(kind: .allChats, title: "All Chats", projectKey: nil, look: ProjectLook(),
                                           total: totalChats, needs: 0, busy: 0, ready: 0)
         allRow.addAction(UIAction { [weak self] _ in self?.openSidebarProject(nil) }, for: .touchUpInside)
         sessionsProjectsStack.addArrangedSubview(allRow)
@@ -2683,7 +2718,7 @@ final class MacSidebar: UIView {
             sessionsProjectRows.append(row)
         }
 
-        let newRow = MacSidebarProjectRow(kind: .newProject, title: String(localized: "New Project"), projectKey: nil, look: ProjectLook(),
+        let newRow = MacSidebarProjectRow(kind: .newProject, title: "New Project", projectKey: nil, look: ProjectLook(),
                                           total: 0, needs: 0, busy: 0, ready: 0)
         newRow.addAction(UIAction { [weak self] _ in
             guard let self, let tabs = self.tabs else { return }
@@ -2761,7 +2796,7 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
                     return tabs?.botsViewController.organizer?.contextMenu(for: scoped.bot)
                 }
                 return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-                    let open = UIAction(title: String(localized: "Open Chat"), image: UIImage(systemName: "bubble.left")) { [weak self] _ in
+                    let open = UIAction(title: "Open Chat", image: UIImage(systemName: "bubble.left")) { [weak self] _ in
                         self?.openScopedBotChat(scoped)
                     }
                     return UIMenu(title: "\(scoped.bot.name) · \(scoped.gatewayTitle)", children: [open])
@@ -2782,12 +2817,16 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
                     }
                 }
                 return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-                    let open = UIAction(title: String(localized: "Open Group Chat"), image: UIImage(systemName: "bubble.left.and.bubble.right")) { [weak self] _ in
+                    let open = UIAction(title: "Open Group Chat", image: UIImage(systemName: "bubble.left.and.bubble.right")) { [weak self] _ in
                         self?.openScopedRoom(scoped)
                     }
                     return UIMenu(title: "\(scoped.room.name) · \(scoped.gatewayTitle)", children: [open])
                 }
             }
+        }
+        if let separator = interaction.view as? SeparatorRow {   // [sidebar-separators]
+            let entry = separator.entry
+            return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in SidebarEditing.separatorMenu(entry) }
         }
         let hit = row(at: interaction.view.map { $0.convert(location, to: self) } ?? location)
         // [mac-layout] A tool's menu: make it one of the places (it leaves Tools for Settings › Tabs' list).
@@ -2795,11 +2834,11 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
             return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
                 var items: [UIMenuElement] = []
                 if choice == .page("tasks") {
-                    items.append(UIAction(title: String(localized: "Open in New Window"), image: UIImage(systemName: "macwindow.badge.plus")) { _ in
+                    items.append(UIAction(title: "Open in New Window", image: UIImage(systemName: "macwindow.badge.plus")) { _ in
                         MacTasksWindow.open()
                     })
                 }
-                items.append(UIAction(title: String(localized: "Move to Places"), image: UIImage(systemName: "arrow.up.to.line")) { _ in
+                items.append(UIAction(title: String(localized: "Move to Sidebar"), image: UIImage(systemName: "arrow.up.to.line")) { _ in
                     SidebarEditing.add(choice)
                 })
                 return UIMenu(children: items)
@@ -2813,7 +2852,7 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self, weak bots] _ in
             if let hit { return SidebarEditing.rowMenu(for: hit.choice) }
             var lead: [UIMenuElement] = []
-            if let gateways { lead.append(UIMenu(title: String(localized: "Gateways"), image: UIImage(systemName: "network"), children: gateways.menu([]).children)) }
+            if let gateways { lead.append(UIMenu(title: "Gateways", image: UIImage(systemName: "network"), children: gateways.menu([]).children)) }
             if let bots, case let arrange = bots.arrangeMenus(changed: { self?.botsChanged() }), !arrange.isEmpty {
                 // [chats-under] And Chats Under Bots, from the same Filter menu.
                 lead.append(UIMenu(options: .displayInline, children: arrange + [bots.chatsUnderMenu()]))
@@ -2836,9 +2875,14 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
             item.localObject = MacBotsRail.DragBox(key: head.item.key)
             return [item]
         }
+        if let separator = interaction.view as? SeparatorRow {   // [sidebar-separators]
+            let item = UIDragItem(itemProvider: NSItemProvider())
+            item.localObject = SidebarEditing.DragBox(entry: separator.entry, sourceAccountID: tabs?.services.account?.id)
+            return [item]
+        }
         guard let row = interaction.view as? Row, let tag = row.controller?.tabBarItem.tag, let choice = TabChoice(tag: tag) else { return [] }
         let item = UIDragItem(itemProvider: NSItemProvider())
-        item.localObject = SidebarEditing.DragBox(choice: choice)
+        item.localObject = SidebarEditing.DragBox(entry: .place(choice), sourceAccountID: tabs?.services.account?.id)
         return [item]
     }
 
@@ -2903,25 +2947,31 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
             return
         }
         if showsBots, interaction.view !== foot { return }
-        guard let box = session.localDragSession?.items.first?.localObject as? SidebarEditing.DragBox, let gap = dropGap(session) else { return }
-        let placed = dropRows.compactMap { $0.controller.flatMap { TabChoice(tag: $0.tabBarItem.tag) } }
-        SidebarEditing.move(box.choice, before: gap < placed.count ? placed[gap] : nil)
+        guard let box = session.localDragSession?.items.first?.localObject as? SidebarEditing.DragBox,
+              box.sourceAccountID == tabs?.services.account?.id,
+              box.sourceAccountID == MainTabController.current?.services.account?.id,
+              let gap = dropGap(session) else { return }
+        let placed = dropRows
+        SidebarEditing.move(box.entry, before: gap < placed.count ? placed[gap].entry : nil)
     }
 
-    /// The place rows a dragged place can land between: the ones on show that Settings › Tabs orders. Bots' row is
-    /// built but never shown here and the Tools keep their own order, so neither counts (with Bots first in the list,
-    /// its missing superview cancelled every drop).
-    private var dropRows: [Row] {
-        let order = TabOrder.tabs(for: tabs?.services.account?.id)
-        return rows.filter { row in
-            guard row.superview != nil, !row.isTool, let choice = row.controller.flatMap({ TabChoice(tag: $0.tabBarItem.tag) }) else { return false }
-            return order.contains(choice)
+    /// The rows a dragged place or separator can land between, top to bottom: the places on show that Settings › Tabs
+    /// orders, and the separators. Bots' row is built but never shown here and the Tools keep their own order, so
+    /// neither counts (with Bots first in the list, its missing superview cancelled every drop).
+    private var dropRows: [(view: UIView, entry: SidebarEntry)] {
+        let order = TabOrder.displayed(TabOrder.tabs(for: tabs?.services.account?.id), openClaw: tabs?.services.account?.isOpenClaw == true)
+        let places: [(view: UIView, entry: SidebarEntry)] = rows.compactMap { row in
+            guard row.superview != nil, !row.isTool, let choice = row.controller.flatMap({ TabChoice(tag: $0.tabBarItem.tag) }),
+                  order.contains(choice) else { return nil }
+            return (row, .place(choice))
         }
+        let lines: [(view: UIView, entry: SidebarEntry)] = separators.filter { $0.superview != nil }.map { ($0, $0.entry) }
+        return (places + lines).sorted { $0.view.frame.minY < $1.view.frame.minY }
     }
 
     /// The gap between Settings › Tabs places (More stays last) nearest the pointer: 0 above the first, n below the last.
     private func dropGap(_ session: UIDropSession) -> Int? {
-        let placed = dropRows
+        let placed = dropRows.map(\.view)
         guard !placed.isEmpty else { return nil }
         guard let host = placed[0].superview else { return nil }
         let y = session.location(in: host).y   // the foot's stack, or the scrolling one
@@ -2929,7 +2979,7 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
     }
 
     private func showDropLine(at gap: Int) {
-        let placed = dropRows
+        let placed = dropRows.map(\.view)
         guard !placed.isEmpty else { return }
         guard let host = placed[0].superview as? UIStackView else { return }
         let y = gap < placed.count ? placed[gap].frame.minY - host.spacing / 2 : placed[placed.count - 1].frame.maxY + host.spacing / 2
@@ -3364,7 +3414,7 @@ private final class Row: UIControl {
         let button: UIButton = disclosureButton ?? {
             let b = UIButton(type: .system)
             b.translatesAutoresizingMaskIntoConstraints = false
-            b.accessibilityLabel = String(localized: "Toggle Projects")
+            b.accessibilityLabel = "Toggle Projects"
             b.accessibilityIdentifier = "mac-sidebar.sessions.disclosure"
             b.addAction(UIAction { [weak self] _ in self?.disclosureAction?() }, for: .touchUpInside)
             addSubview(b)
@@ -3632,7 +3682,7 @@ private final class MacSidebarProjectRow: UIControl {
         let signal: String? = if isMarked || kind == .allChats { nil }
         else if needs > 0 { needs == 1 ? "Needs you" : "\(needs) need you" }
         else if ready > 0 { "\(ready) new" }
-        else if busy > 0 && hovered { String(localized: "Working") }
+        else if busy > 0 && hovered { "Working" }
         else { nil }
         badgeLabel.text = signal
         badgeLabel.isHidden = signal == nil

@@ -144550,6 +144550,376 @@
           }
         }
       }
+    },
+    "Opens the chat list": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开聊天列表"
+          }
+        }
+      }
+    },
+    "View Chats": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看聊天"
+          }
+        }
+      }
+    },
+    "Move to Sidebar": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移到侧边栏"
+          }
+        }
+      }
+    },
+    "Input needed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要你的回复"
+          }
+        }
+      }
+    },
+    "Input needed, %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要你的回复，%@"
+          }
+        }
+      }
+    },
+    "Clear Filter": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除筛选"
+          }
+        }
+      }
+    },
+    "Choose a bot or all bots": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择一个智能体或全部智能体"
+          }
+        }
+      }
+    },
+    "Project actions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目操作"
+          }
+        }
+      }
+    },
+    "Archived Projects": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已归档项目"
+          }
+        }
+      }
+    },
+    "Matching Chats": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匹配的聊天"
+          }
+        }
+      }
+    },
+    "Mark All Chats with %@ as Read": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将与 %@ 的所有聊天标为已读"
+          }
+        }
+      }
+    },
+    "Find it in Archived.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可在“已归档”中找到它。"
+          }
+        }
+      }
+    },
+    "Find it in Done in this project.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可在本项目的“已完成”中找到它。"
+          }
+        }
+      }
+    },
+    "Remove Separator": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除分隔线"
+          }
+        }
+      }
+    },
+    "Separator": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分隔线"
+          }
+        }
+      }
+    },
+    "Click %@ at the top right to start a chat.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击右上角的 %@ 开始聊天。"
+          }
+        }
+      }
+    },
+    "Click New Chat at the top right to start a chat.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击右上角的「新建聊天」开始聊天。"
+          }
+        }
+      }
+    },
+    "Add Separator": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加分隔线"
+          }
+        }
+      }
+    },
+    "Turn on a page to move it up from Tools or Settings. You can also %@ a row under Tools and choose Move to Sidebar. Click + to add a separator, then drag it between places.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开启某个页面，即可将其从「工具」或「设置」移到上方。你也可以%@「工具」下的某一行，选择「移到侧栏」。点击 + 可添加分隔线，再将其拖到各位置之间。"
+          }
+        }
+      }
+    },
+    "Attach %lld items": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加 %lld 项"
+          }
+        }
+      }
+    },
+    "Attach 1 video": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加 1 个视频"
+          }
+        }
+      }
+    },
+    "Export transcript: [md|html|json] [filename] [redact]": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出对话记录：[md|html|json] [文件名] [脱敏]"
+          }
+        }
+      }
+    },
+    "Quick Swipe to Thinking": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快速上滑调思考"
+          }
+        }
+      }
+    },
+    "%@ isn’t allowed by this gateway’s command catalog.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 不在此网关的命令目录中。"
+          }
+        }
+      }
+    },
+    "%@ only supports %@ here.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 在此仅支持 %@。"
+          }
+        }
+      }
+    },
+    "no subcommands": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无子命令"
+          }
+        }
+      }
+    },
+    "Use %@ without arguments here. Its subcommands aren’t available on this gateway.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此使用 %@ 时不要带参数。其子命令在此网关不可用。"
+          }
+        }
+      }
+    },
+    "%@ isn’t available in this app on this gateway. Use the relevant app control or terminal instead.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 在此网关的本应用中不可用。请改用应用内相应功能或终端。"
+          }
+        }
+      }
+    },
+    "This chat changed while compressing. Try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩期间此聊天已变化，请重试。"
+          }
+        }
+      }
+    },
+    "Couldn’t compress: these options aren’t supported by your gateway. Use /compress here [N] instead.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法压缩：你的网关不支持这些选项。请改用 /compress here [N]。"
+          }
+        }
+      }
+    },
+    "/%@ isn’t available through the command executor on this gateway.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "/%@ 在此网关无法通过命令执行器运行。"
+          }
+        }
+      }
+    },
+    "Couldn’t export: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法导出：%@"
+          }
+        }
+      }
+    },
+    "The gateway returned no saved file.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关未返回已保存的文件。"
+          }
+        }
+      }
+    },
+    "Couldn’t save: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存：%@"
+          }
+        }
+      }
+    },
+    "Couldn’t open the share sheet. Reopen this chat and try /save again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开分享面板。请重新打开此聊天再试 /save。"
+          }
+        }
+      }
+    },
+    "Transcript ready to share: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对话记录可分享：%@"
+          }
+        }
+      }
+    },
+    "This chat is still loading.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此聊天仍在加载。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

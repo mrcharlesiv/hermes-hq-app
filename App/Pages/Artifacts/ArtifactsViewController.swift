@@ -3053,9 +3053,8 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         tilesCaughtUp = Date()
         let cutoff = Date().addingTimeInterval(-Self.tileStale)
         let pictures = pinPictures.redraw(visiblePins(), drawnBefore: cutoff)
-        _ = liveTiles?.catchUp(olderThan: Self.tileStale)
+        _ = liveTiles?.catchUp(olderThan: Self.tileStale, appearing: reloadAlways)
         watchTiles(true)
-        if reloadAlways { liveTiles?.watch(true) }
         if reloadAlways || pictures { reload(animated: false) }
     }
 

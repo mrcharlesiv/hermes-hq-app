@@ -434,8 +434,9 @@ extension SessionStore {
     /// becomes Manual (as the desktop: dragging is how Manual is picked). `drawn`: every chat on the list in its order,
     /// where a drag under another sort starts Manual from (so nothing but the dragged chat moves; the order a Manual
     /// before it left is replaced).
-    func reorderChats(_ keys: [String], drawn: [String] = []) {
-        let base = view.sortBy == .manual ? device.chatOrder : drawn
+    func reorderChats(_ keys: [String], drawn: [String] = [], changeSort: Bool = true) {
+        // Reordering from a drawer retains the Sessions tab's own sort and any unrelated saved rows.
+        let base = !changeSort || view.sortBy == .manual ? device.chatOrder : drawn
         var order = SessionManualOrder.merged(base, with: keys)
         if order.count > Self.chatOrderLimit {
             let run = Set(keys)
@@ -444,7 +445,7 @@ extension SessionStore {
         }
         device.chatOrder = order
         AppLog.trace("sessions", "manual order: \(keys.count) chats in a group rearranged (\(order.count) kept)")
-        if view.sortBy != .manual {
+        if changeSort && view.sortBy != .manual {
             setView { $0.sortBy = .manual }        // persists and redraws
         } else {
             persistState()
@@ -704,9 +705,11 @@ extension SessionStore {
     /// A read-only gateway gets no write: the dots clear on this device.
     /// [read-sync] A chat only this device called unread is written too (the other device may show the same dot); a
     /// chat neither calls unread is not, so a long list costs no writes.
+    /// A drawer opened for one bot must never clear the other bots' unread marks.
     @discardableResult
-    func markAllRead(only failed: [SessionWriteFailure]? = nil) async -> [SessionWriteFailure] {
+    func markAllRead(profile: String? = nil, only failed: [SessionWriteFailure]? = nil) async -> [SessionWriteFailure] {
         var targets = listedRows
+        if let profile { targets.removeAll { $0.profile != profile } }
         if let failed {
             let keys = Set(failed.map { Self.writeKey(id: $0.id, profile: $0.profile) })
             targets = targets.filter { keys.contains(Self.writeKey(id: $0.id, profile: $0.profile)) }

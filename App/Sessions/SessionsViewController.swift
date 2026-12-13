@@ -849,14 +849,14 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
             let favorite = store.favoriteProjects.contains(key)
             let online = store.client.connectionState == .ready && !store.client.isShutDown
             let menu = ProjectPageHeader.BotMenu(
-                bots: choices, usual: usual, active: active, activeName: active.map { self.projectBotName($0) } ?? String(localized: "Ask"),
+                bots: choices, usual: usual,
                 canStart: self.canStartProjectChat(key, hasBots: !choices.isEmpty),
                 onPick: { [weak self] choice in
                     Haptics.play(.selection)
                     self?.store?.setProjectBotChoice(key, choice)
                     self?.reload(animated: false)
                 },
-                onStart: { [weak self] profile in self?.startProjectChat(key, profile: profile) })
+                onChooseBot: { [weak self] in self?.chooseBotForProjectChat(key) })
             let prCounts = self.projectPRCounts(key)
             let pipelineCounts = self.projectPipelineCounts(key)
             let codingHealth = self.projectCodingHealth(key)
@@ -2170,7 +2170,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
             lastProjectPage = page
             NotificationCenter.default.post(name: DetailPlaceholderViewController.listStateChanged, object: self)
         }
-        if DeviceWord.isMac { syncMacRightBarItems(onPage: isProjectPage) }
+        if DeviceWord.isMac { syncMacRightBarItems() }
         syncProjectPageNavigationChrome()
         if headerModel.onPage != isProjectPage { headerModel.onPage = isProjectPage; view.setNeedsLayout() }
         // [sessions-m9] A section gains or loses its header: the layout is read again.
@@ -3747,19 +3747,17 @@ extension SessionsViewController {
         if headerModel.strip != strip { headerModel.strip = strip; headerChanged = true }
         // [sessions-ux] Compose says where its chat starts while one project is picked (it is that page's New Chat).
         let composeKey = pickedProjects.count == 1 ? pickedProjects.first : nil
-        if !DeviceWord.isMac {
-            if !state.openClaw, let key = composeKey {
-                let hasBots = organizer?.projectBotChoices(key: key).isEmpty == false
-                barCapsule?.composeItem?.isEnabled = canStartProjectChat(key, hasBots: hasBots)
-            } else {
-                barCapsule?.composeItem?.isEnabled = true
-            }
+        if !state.openClaw, let key = composeKey {
+            let hasBots = organizer?.projectBotChoices(key: key).isEmpty == false
+            barCapsule?.composeItem?.isEnabled = canStartProjectChat(key, hasBots: hasBots)
+        } else {
+            barCapsule?.composeItem?.isEnabled = true
         }
         let composeIn = composeKey.flatMap { key in state.projects.first { $0.key == key && key != SessionProjects.homeKey }?.label }
         // [project-default-bot] And with which bot, when the project has a default one (no bot's pill picked).
         let composeBot = composeIn == nil || state.botFilter != nil ? nil
             : composeKey.flatMap { organizer?.projectDefaultBot(key: $0) }.flatMap { id in bots.first { $0.id == id }?.name }
-        if DeviceWord.isMac { syncMacRightBarItems(onPage: isProjectPage) }
+        if DeviceWord.isMac { syncMacRightBarItems() }
         if headerModel.onPage != isProjectPage { headerModel.onPage = isProjectPage; headerChanged = true }
         if DeviceWord.isMac {
             // Option 1A: always show the dedicated 1-row triage bar below the Sessions title bar off a Project Page.
@@ -3855,10 +3853,9 @@ extension SessionsViewController {
         }
     }
 
-    /// On Mac the project header owns New Chat and the bot picker.
-    private func syncMacRightBarItems(onPage: Bool) {
+    /// Keep New Chat at the trailing edge of the Mac list, including inside a project.
+    private func syncMacRightBarItems() {
         guard DeviceWord.isMac, let barCapsule else { return }
-        barCapsule.composeItem?.isHidden = onPage
         let base: [UIBarButtonItem] = [barCapsule.composeItem, barCapsule.searchItem, barCapsule.filterItem].compactMap { $0 }
         let baseIDs = Set(base.map(ObjectIdentifier.init))
         let extras = (navigationItem.rightBarButtonItems ?? []).filter { !baseIDs.contains(ObjectIdentifier($0)) }

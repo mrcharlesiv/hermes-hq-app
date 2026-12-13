@@ -36,6 +36,10 @@ extension MacShots {
             list.openProjectFromSidebar(key)
             await wait(1.5)
             guard list.projectPageKey == key else { return }
+            // UIKit lists the rightmost toolbar item first. Check the Mac route as well as the phone tour.
+            let trailing = list.navigationItem.rightBarButtonItems?.first { !$0.isHidden }
+            assert(trailing?.accessibilityIdentifier == "sessions.compose" && trailing?.isEnabled == true,
+                   "An available project must keep New Chat at the top right")
             snap("folder")
             if let chat = UserDefaults.standard.string(forKey: "HQDebugMacShotsChat"),
                let row = list.paneOrder.first(where: { $0.hasSuffix("\u{1F}" + chat) }) {

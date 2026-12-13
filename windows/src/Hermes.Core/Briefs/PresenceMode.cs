@@ -54,7 +54,13 @@ public static class TranscriptFilter
         string scope,
         bool presenceMode,
         bool revealSystemTurns,
-        IEnumerable<string>? whitelist = null)
+        IEnumerable<string>? whitelist = null,
+        string? tidyBeforeMessageId = null,
+        string? tidyCutoffLabel = null,
+        bool revealArchived = false,
+        IReadOnlySet<string>? expandedFoldRuns = null,
+        long? tidyRowId = null,
+        DateTimeOffset? tidyCutoffUtc = null)
     {
         var visible = new List<ChatMessage>(rawMessages.Count);
         var routedBriefs = new List<(ChatMessage, ParsedBrief)>();
@@ -62,54 +68,125 @@ public static class TranscriptFilter
         var firstHiddenInsertIndex = -1;
         var lastTriggerWasNonHuman = false;
 
-        foreach (var m in rawMessages)
+        // Resolve against the real transcript so toggling Presence Mode cannot change the
+        // target. Always route cron deliveries, including those behind the archive divider.
+        var cutIdx = ResolveTidyCutoffIndex(rawMessages, tidyBeforeMessageId, tidyRowId, tidyCutoffUtc);
+        var archivedCount = 0;
+        var archiveInsertIndex = 0;
+        for (var i = 0; i < rawMessages.Count; i++)
         {
-            // 1. Check cron output marker first.
+            var m = rawMessages[i];
+            bool isNonHuman;
             if (BriefParser.TryParse(m.Text) is { } parsed)
             {
                 lastTriggerWasNonHuman = true;
                 if (!BriefWhitelist.IsWhitelisted(parsed.JobName, whitelist))
                 {
                     routedBriefs.Add((m, parsed));
-                    continue; // Never appears in main chat.
+                    continue;
                 }
-
-                // Whitelisted cron job (e.g. "Proactivity"): stays in main chat normally;
-                // collapsed under Presence Mode ON unless expanded.
-                if (presenceMode)
-                {
-                    hiddenCount++;
-                    if (firstHiddenInsertIndex < 0) firstHiddenInsertIndex = visible.Count;
-                    if (revealSystemTurns) visible.Add(m);
-                }
-                else
-                {
-                    visible.Add(m);
-                }
-                continue;
+                isNonHuman = true;
+            }
+            else
+            {
+                isNonHuman = ClassifyNonHuman(m, ref lastTriggerWasNonHuman);
             }
 
-            // 2. Classify non-cron messages into human vs non-human (system / agent-session turns).
-            var isNonHuman = ClassifyNonHuman(m, ref lastTriggerWasNonHuman);
-            if (!isNonHuman || !presenceMode)
+            if (i <= cutIdx)
+            {
+                archivedCount++;
+                if (!revealArchived) continue;
+            }
+            if (presenceMode && isNonHuman)
+            {
+                hiddenCount++;
+                if (firstHiddenInsertIndex < 0) firstHiddenInsertIndex = visible.Count;
+                if (revealSystemTurns) visible.Add(m);
+            }
+            else
             {
                 visible.Add(m);
-                continue;
             }
-
-            hiddenCount++;
-            if (firstHiddenInsertIndex < 0) firstHiddenInsertIndex = visible.Count;
-            if (revealSystemTurns) visible.Add(m);
+            if (i <= cutIdx) archiveInsertIndex = visible.Count;
         }
 
         if (presenceMode && hiddenCount > 0)
         {
-            var insertAt = firstHiddenInsertIndex >= 0 ? firstHiddenInsertIndex : 0;
-            var divider = new ChatMessage(
+            if (firstHiddenInsertIndex < archiveInsertIndex) archiveInsertIndex++;
+            visible.Insert(firstHiddenInsertIndex, new ChatMessage(
                 Id: PresenceMode.DividerMessageId,
                 Role: Role.System,
-                Parts: [new SystemTurnsDividerPart(scope, hiddenCount, revealSystemTurns)]);
-            visible.Insert(insertAt, divider);
+                Parts: [new SystemTurnsDividerPart(scope, hiddenCount, revealSystemTurns)]));
+        }
+
+        if (archivedCount > 0)
+        {
+            visible.Insert(archiveInsertIndex, new ChatMessage(
+                Id: MainChatDeclutter.ArchiveDividerMessageId,
+                Role: Role.System,
+                Parts: [new ArchiveDividerPart(scope, archivedCount, tidyCutoffLabel ?? "earlier", revealArchived)]));
+        }
+
+        // Fold consecutive notices into chips. Allocate a second list only when a run folds.
+        if (!presenceMode && visible.Count > 0)
+        {
+            List<ChatMessage>? folded = null;
+            var idx = 0;
+            while (idx < visible.Count)
+            {
+                var cur = visible[idx];
+                if (!IsFoldableDeclutterNotice(cur))
+                {
+                    folded?.Add(cur);
+                    idx++;
+                    continue;
+                }
+
+                var runEnd = idx + 1;
+                while (runEnd < visible.Count && IsFoldableDeclutterNotice(visible[runEnd]))
+                    runEnd++;
+
+                var runCount = runEnd - idx;
+                var anyTaskNote = false;
+                var allTaskNotes = true;
+                for (var j = idx; j < runEnd; j++)
+                {
+                    if (IsTaskNotificationText(visible[j].Text)) anyTaskNote = true;
+                    else allTaskNotes = false;
+                }
+
+                if (runCount >= 2 || (runCount == 1 && allTaskNotes))
+                {
+                    if (folded == null)
+                    {
+                        folded = new List<ChatMessage>(visible.Count);
+                        for (var i = 0; i < idx; i++) folded.Add(visible[i]);
+                    }
+                    var runKey = $"{MainChatDeclutter.FoldRunMessagePrefix}{cur.Id}";
+                    var isExpanded = expandedFoldRuns != null && expandedFoldRuns.Contains(runKey);
+                    var summary = allTaskNotes
+                        ? (runCount == 1 ? "1 task notification" : $"{runCount} task notifications")
+                        : anyTaskNote
+                            ? $"{runCount} system & task notices"
+                            : $"{runCount} system notices";
+                    folded.Add(new ChatMessage(
+                        Id: runKey,
+                        Role: Role.System,
+                        Parts: [new FoldedRunPart(scope, runKey, runCount, summary, isExpanded)],
+                        Timestamp: cur.Timestamp));
+                    if (isExpanded)
+                    {
+                        for (var j = idx; j < runEnd; j++) folded.Add(visible[j]);
+                    }
+                }
+                else
+                {
+                    folded?.Add(cur);
+                }
+
+                idx = runEnd;
+            }
+            if (folded != null) visible = folded;
         }
 
         return new TranscriptProjection(visible, routedBriefs, hiddenCount);
@@ -165,5 +242,62 @@ public static class TranscriptFilter
             || trimmed.StartsWith("[System:", StringComparison.Ordinal)
             || trimmed.StartsWith("[Cron delivery: ", StringComparison.Ordinal)
             || trimmed.StartsWith("Cronjob Response: ", StringComparison.Ordinal);
+    }
+
+    private static int ResolveTidyCutoffIndex(
+        IReadOnlyList<ChatMessage> visible,
+        string? tidyBeforeMessageId,
+        long? tidyRowId,
+        DateTimeOffset? tidyCutoffUtc)
+    {
+        if (!string.IsNullOrEmpty(tidyBeforeMessageId))
+        {
+            for (var i = 0; i < visible.Count; i++)
+                if (string.Equals(visible[i].Id, tidyBeforeMessageId, StringComparison.Ordinal)) return i;
+        }
+        if (tidyRowId is { } targetRow)
+        {
+            var hasRows = false;
+            for (var i = visible.Count - 1; i >= 0; i--)
+            {
+                if ((visible[i].LastRowId ?? visible[i].RowId) is not { } row) continue;
+                hasRows = true;
+                if (row <= targetRow) return i;
+            }
+            // A stale or skewed clock must never fold newer rows past a known row boundary.
+            if (hasRows) return -1;
+        }
+        if (tidyCutoffUtc is { } targetTs)
+        {
+            var utc = targetTs.ToUniversalTime();
+            for (var i = visible.Count - 1; i >= 0; i--)
+            {
+                var msgTs = visible[i].LatestTimestamp ?? visible[i].Timestamp;
+                if (msgTs is { } ts && ts.ToUniversalTime() <= utc)
+                    return i;
+            }
+        }
+        return -1;
+    }
+
+    private static bool IsFoldableDeclutterNotice(ChatMessage m)
+    {
+        if (m.IsPending || m.IsStreaming || m.WaitingForReply || m.Interrupted || m.Error != null
+            || m.ContentRefusedNotice != null || m.PluginCard != null || m.Parts is not [TextPart])
+            return false;
+        if (m.Role == Role.System)
+            return !m.Id.StartsWith(ProviderWait.NoticeIdPrefix, StringComparison.Ordinal);
+        // A person can type or paste the same prefix. Only fold an actual automated delivery.
+        return m.Role == Role.User && (m.Job != null || m.Sender != null) && IsTaskNotificationText(m.Text);
+    }
+
+    private static bool IsTaskNotificationText(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var trimmed = text.TrimStart();
+        return trimmed.StartsWith("[Task notification", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("[Task update", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Task opened:", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Task notification:", StringComparison.OrdinalIgnoreCase);
     }
 }

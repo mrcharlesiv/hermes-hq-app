@@ -1069,10 +1069,7 @@ extension AppDelegate {
             enabled = covered ? KeyCommands.sheetSearchPage(root) != nil
                 : root.chatOnShow != nil || KeyCommands.canSearch(KeyCommands.findTarget(root))
         case KeyCommands.searchSessions:
-            #if targetEnvironment(macCatalyst)
             if root.controller(for: .sessions) == nil { enabled = enabled && root.pages?.more != nil }   // K1: Open Quickly's
-            #endif
-            break
         case KeyCommands.nextChat, KeyCommands.previousChat:
             enabled = enabled && KeyCommands.walkTarget(root, forward: command.action == KeyCommands.nextChat) != nil
             #if targetEnvironment(macCatalyst)
@@ -1767,15 +1764,13 @@ extension AppDelegate {
         mainWindowForward()   // [macpass-settings2]
         #endif
         guard let root = uncovered else { return }
-        #if targetEnvironment(macCatalyst)
-        // [keys] Mac UI check 2026-11-13 (K1): with Sessions taken out of the sidebar its search had nowhere to show (the
-        // Bots list it fell back to is folded into the sidebar): Open Quickly, which finds the sessions too, opens.
+        // A hidden Sessions tab has no visible search field. Open Quickly also finds
+        // sessions, without changing the user's pins or switching to the Bots list.
         if root.controller(for: .sessions) == nil {
             AppLog.note("keys", "search sessions: no Sessions place, open quickly")
             hqOpenQuickly(sender)
             return
         }
-        #endif
         AppLog.note("keys", "search sessions")
         #if targetEnvironment(macCatalyst)
         // [mac] Stress test 2026-10-28 #14: a Bots tab chat left on the right beside the Sessions search (no row of

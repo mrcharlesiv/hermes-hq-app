@@ -78,7 +78,7 @@ private extension AttachmentPrepareError {
                                          remaining: AttachmentStaging.maxPerMessage - count) { [weak self] providers in
             guard let self, self.canAttach else { return }
             let remaining = AttachmentStaging.maxPerMessage - self.count
-            self.importSources(providers.prefix(remaining).map { .library($0, movie: false) })
+            self.importSources(providers.prefix(remaining).map { AttachmentPickerCoordinator.librarySource($0) })
         }
         sheet.bridge.modelCardProvider = { [weak screen] in screen?.menus?.composerModelCard() }
         sheet.bridge.onSetEffort = { [weak screen] level in

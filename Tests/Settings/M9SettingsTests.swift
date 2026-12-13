@@ -412,6 +412,45 @@ private func swiftSources(_ folders: [String]) -> [(file: String, lines: [String
         #expect(find("react to yours").contains("app:message-reactions"))
     }
 
+    @Test func quickThinkingSwipeSearchRevealsTheChatRow() throws {
+        let entry = try #require(SettingsSearch.results("swipe up", in: SettingsSearch.appRows)
+            .first { $0.id == "app:quick-thinking-swipe" })
+        #expect(entry.target == .root(ChatSettingsRows.quickThinkingSwipe))
+        #expect(ChatSettingsRows.contains(ChatSettingsRows.quickThinkingSwipe))
+        #expect(SettingsSearch.isAvailableOnOpenClaw(entry))
+        #expect(SettingsDestination.section(forRowID: ChatSettingsRows.quickThinkingSwipe) == .chat)
+        #expect(SettingsRootModel.searchRowShown(entry) == !DeviceWord.isMac)
+        let indexes = [SettingsSearch.index(side: .hermes), SettingsSearch.openClawIndex(connected: true),
+                       SettingsSearch.openClawIndex(connected: false)]
+        for index in indexes {
+            let matches = index.filter { $0.target == entry.target }
+            #expect(matches.count == (DeviceWord.isMac ? 0 : 1))
+            let groups = MoreSearch.results(query: entry.label, pages: [], bots: [], sessions: [], settings: index, actions: [])
+            let hits = groups.first { $0.kind == .settings }?.rows ?? []
+            #expect(hits.map(\.id) == (DeviceWord.isMac ? [] : [entry.id]))
+        }
+    }
+
+    #if DEBUG && !targetEnvironment(macCatalyst)
+    @Test func quickThinkingSearchOpensChatAndBackReturnsToSettings() throws {
+        for openClaw in [false, true] {
+            let services = FakeAppServices()
+            if openClaw { services.account = FakeOpenClawNativeClient().account }
+            let root = SettingsRootController(services: services)
+            let navigation = UINavigationController(rootViewController: root)
+            root.router.navigation = navigation
+            let entries = SettingsRootModel.searchEntries(services: services, kanbanTabShown: false)
+            let target = try #require(SettingsSearch.results("swipe up", in: entries).first?.target)
+            #expect(target == .root(ChatSettingsRows.quickThinkingSwipe))
+            root.open(target: target)
+            #expect(navigation.viewControllers.count == 2)
+            #expect(navigation.topViewController?.title == ChatSettingsPage.title)
+            navigation.popViewController(animated: false)
+            #expect(navigation.topViewController === root)
+        }
+    }
+    #endif
+
     // MARK: §13 hidden on phone (web-shell-only)
 
     /// The desktop renderer's controls the web shell had to hide on iPhone have no native counterpart: they must not

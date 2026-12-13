@@ -169,7 +169,14 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
 
     private func currentChatLists() -> ChatLists {
         let shortcuts = (services as? SessionsServices)?.sessionStore?.botShortcutRows ?? []
-        return ChatLists(automatic: Dictionary(grouping: services.sessionsOutsideKeptProjects, by: \.profile),
+        let rows: [SessionSummary]
+        if let app = Self.drawerApp(services), BotChatsPrefs.inUse {
+            // The count on “N more” should agree with what opens, even with background runs enabled.
+            rows = Self.drawerChats(app)
+        } else {
+            rows = services.sessionsOutsideKeptProjects
+        }
+        return ChatLists(automatic: Dictionary(grouping: rows, by: \.profile),
                          shortcuts: Dictionary(grouping: shortcuts, by: \.profile))
     }
     private var groupBlockCount = 0
@@ -298,8 +305,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         refresh.addAction(UIAction { [weak self] _ in self?.pulledToRefresh() }, for: .valueChanged)
         collectionView.hqInstallRefresh(refresh)
 
-        // One capsule top right (`S/ui-bots/roster-bar.tsx`): [Filter] [Search] [+]; the field stays folded away
-        // until the magnifier opens it. Settings is in More, as on the web.
+        // One capsule top right. The search field stays folded away until the magnifier opens it.
         searchController.searchResultsUpdater = self
         searchController.obscuresBackgroundDuringPresentation = false
         searchController.searchBar.placeholder = DeviceWord.isMac ? String(localized: "Search Bots") : String(localized: "Search")
@@ -319,6 +325,16 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             composeLabel: createLabel,
             composeSymbol: "plus"))
         bar.install()   // [filters-only] Filter stays on the bar, whatever the list (`updateBar`)
+        if usesChatDrawer {
+            // Keep Filter, Search and + in their familiar places. A symbol fits beside the gateway title even
+            // in a narrow list pane, and opens the same chat list when the swipe is assigned to something else.
+            let chats = UIBarButtonItem(image: UIImage(systemName: "bubble.left.and.bubble.right"),
+                                        primaryAction: UIAction { [weak self] _ in self?.openAllChats(of: nil) })
+            chats.accessibilityIdentifier = "bots.all-chats"
+            chats.accessibilityLabel = "All Chats"
+            chats.accessibilityHint = "Shows chats for all bots on the current gateway."
+            navigationItem.rightBarButtonItems = (navigationItem.rightBarButtonItems ?? []) + [chats]
+        }
         // [bots-plus] On the Mac a + is hairline strokes: one weight step heavier, as Jobs' + (#58), so it reads as heavy
         // as the Filter and the magnifier beside it. Nothing changes on the iPhone or iPad.
         if let plus = bar.composeItem { DesktopBars.markThin(plus) }
@@ -1369,11 +1385,11 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             for (index, session) in picked.shown.enumerated() {
                 let key = id + "\u{1F}" + session.id
                 guard chatRows[key] == nil else { continue }
-                let last = index == picked.shown.count - 1 && (picked.more == 0 || !Self.sessionsListed)
+                let last = index == picked.shown.count - 1 && (picked.more == 0 || !canOpenChats)
                 chatRows[key] = (session, index == 0, last, BotChatsUnder.showsPin(for: session, among: picked.shown))
                 out.append(.chat(key))
             }
-            if picked.more > 0, Self.sessionsListed {
+            if picked.more > 0, canOpenChats {
                 moreCounts[id] = picked.more
                 out.append(.more(id))
             }
@@ -1607,11 +1623,11 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                             for (index, session) in picked.shown.enumerated() {
                                 let key = scoped.bot.id + "\u{1F}" + session.id
                                 guard chatRows[key] == nil else { continue }
-                                let last = index == picked.shown.count - 1 && (picked.more == 0 || !Self.sessionsListed)
+                                let last = index == picked.shown.count - 1 && (picked.more == 0 || !canOpenChats)
                                 chatRows[key] = (session, index == 0, last, BotChatsUnder.showsPin(for: session, among: picked.shown))
                                 items.append(.chat(key))
                             }
-                            if picked.more > 0, Self.sessionsListed {
+                            if picked.more > 0, canOpenChats {
                                 moreCounts[scoped.bot.id] = picked.more
                                 items.append(.more(scoped.bot.id))
                             }
@@ -2226,13 +2242,48 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         reload(animated: true)
     }
 
-    /// [Mac UI check 2026-11-13] Whether Sessions is one of the places (Settings › Tabs, or the Mac sidebar's Remove
-    /// from Sidebar). Without it "N more", View Sessions and Bot Info's All Chats are left out: `select(.sessions)`
-    /// landed on Bots and the bot's chip was picked in a Sessions list nobody could see (it stayed picked there).
+    /// The phone and tablet drawer belongs to the current Hermes gateway. Other clients keep the Sessions route.
+    static func drawerApp(_ services: any AppServices) -> AppModel? {
+        guard !DeviceWord.isMac, services.account?.isOpenClaw == false else { return nil }
+        return services as? AppModel
+    }
+
+    /// Chats that can appear in the main drawer list, excluding its separate runs and outside chats views.
+    static func drawerChats(_ app: AppModel) -> [SessionSummary] {
+        let hidden = SessionStrip.phoneHiddenChats(app: app)
+        let store = app.sessionStore
+        let archived = store?.archivedProjects ?? []
+        return app.sessionsOutsideKeptProjects.filter { chat in
+            guard SessionStripRules.isPhoneChat(chat, hidden: hidden), !ChatSource.isMessaging(chat.source) else { return false }
+            // Some background probes use a regular source. The raw row distinguishes these from user chats.
+            if let store, store.showBackgroundRuns, let row = store.row(for: chat.id), row.profile == chat.profile,
+               SessionRules.isBackgroundRun(row) || SessionStore.isScheduledRun(row) { return false }
+            if !archived.isEmpty, let store, archived.contains(store.projectKeyFor(cwd: chat.cwd, profile: chat.profile)) { return false }
+            return true
+        }
+    }
+
+    var usesChatDrawer: Bool { Self.drawerApp(services) != nil }
+    var canOpenChats: Bool { usesChatDrawer || Self.sessionsListed }
     static var sessionsListed: Bool { MainTabController.current.map { $0.controller(for: .sessions) != nil } ?? true }
 
-    /// [chats-under] "N more": Sessions lists the bot's chats, its chip picked (as Bot Info's All Chats does).
-    func openAllChats(of id: String) {
+    /// A nil profile is the bar's All Chats button. “N more” and the row menu stay scoped to their bot.
+    func openAllChats(of id: String?) {
+        #if !targetEnvironment(macCatalyst)
+        if let app = Self.drawerApp(services), let account = app.account?.id {
+            let show: @MainActor () -> Void = { [weak self, weak app] in
+                guard let self, let app, app.account?.id == account, self.viewIfLoaded?.window != nil else { return }
+                self.endSearchForPick()
+                PhoneBotChats.present(from: self, app: app, profile: id)
+            }
+            if searchController.isActive, searchController.presentingViewController != nil {
+                searchController.dismiss(animated: false) { show() }
+            } else {
+                show()
+            }
+            return
+        }
+        #endif
         guard let root = MainTabController.current, Self.sessionsListed else { return }
         Haptics.play(.soft)
         root.select(.sessions)
@@ -2429,7 +2480,17 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                             self?.open(scoped.bot.id)
                         }
                     }
-                    return UIMenu(title: scoped.actionName, children: [open])
+                    var actions = [open]
+                    if self?.usesChatDrawer == true, !scoped.bot.hidden {
+                        actions.append(UIAction(title: "View Chats", image: UIImage(systemName: "bubble.left.and.bubble.right")) { [weak self] _ in
+                            guard let self, let appModel = self.appModel else { return }
+                            appModel.focusGatewayForUnifiedOpen(accountId: scoped.accountId, from: self) { [weak self] in
+                                guard self?.services.account?.id == scoped.accountId else { return }
+                                self?.openAllChats(of: scoped.bot.id)
+                            }
+                        })
+                    }
+                    return UIMenu(title: scoped.actionName, children: actions)
                 }
             }
         }

@@ -364,7 +364,7 @@ struct OpenClawJobPage: View {
                 OCRow(String(localized: "Expression"), subtitle: JobWords.scheduleWords(job), value: JobWords.scheduleExpr(job), monoValue: true)
                 if let target = job.ocSessionTarget, !target.isEmpty {
                     OCRow(String(localized: "Runs in"), subtitle: String(localized: "Main posts into the agent’s timeline. Isolated runs a dedicated agent turn."),
-                          value: target.lowercased() == "main" ? String(localized: "Main session") : String(localized: "Isolated session"))
+                          value: OpenClawJobWords.sessionTarget(target))
                 }
             }
         }
@@ -406,6 +406,8 @@ struct OpenClawJobPage: View {
         case "every", "interval": String(localized: "Interval")
         case "at", "once": String(localized: "Once")
         case "cron": String(localized: "Cron")
+        case "on-exit": String(localized: "On process exit")
+        case "stream": String(localized: "Stream trigger")
         default: (job.ocScheduleKind ?? "").isEmpty ? String(localized: "Cron") : (job.ocScheduleKind ?? "").capitalized
         }
     }
@@ -530,11 +532,11 @@ struct OpenClawJobExecution: View {
 
     private var facts: [OpenClawJobFacts.Fact] {
         var rows: [OpenClawJobFacts.Fact] = []
-        if let target = job.ocSessionTarget { rows.append(.init(name: String(localized: "Session Target"), value: target)) }
-        if let kind = job.ocPayloadKind { rows.append(.init(name: String(localized: "Payload Kind"), value: kind)) }
-        if let wake = job.ocWakeMode { rows.append(.init(name: String(localized: "Wake Mode"), value: wake)) }
+        if let target = job.ocSessionTarget { rows.append(.init(name: String(localized: "Session Target"), value: OpenClawJobWords.sessionTarget(target))) }
+        if let kind = job.ocPayloadKind { rows.append(.init(name: String(localized: "Payload Kind"), value: OpenClawJobWords.payloadKind(kind))) }
+        if let wake = job.ocWakeMode { rows.append(.init(name: String(localized: "Wake Mode"), value: OpenClawJobWords.wakeMode(wake))) }
         if let tz = job.ocScheduleTz { rows.append(.init(name: String(localized: "Timezone"), value: tz)) }
-        if let thinking = job.ocThinking { rows.append(.init(name: String(localized: "Thinking"), value: thinking)) }
+        if let thinking = job.ocThinking { rows.append(.init(name: String(localized: "Thinking"), value: OpenClawJobWords.thinking(thinking))) }
         if let timeout = job.ocTimeoutSeconds { rows.append(.init(name: String(localized: "Timeout"), value: String(localized: "\(timeout)s"))) }
         if let to = job.ocDeliveryTo, !to.isEmpty { rows.append(.init(name: String(localized: "Delivery Target"), value: to)) }
         if let thread = job.ocDeliveryThreadId, !thread.isEmpty { rows.append(.init(name: String(localized: "Thread ID"), value: thread)) }
@@ -583,13 +585,72 @@ struct OpenClawJobExecution: View {
     }
 }
 
+/// Server-sent job values in words: the known OpenClaw spellings map to localized labels, anything else
+/// stands as sent (a new server value reads as itself rather than as a wrong guess).
+private enum OpenClawJobWords {
+    static func sessionTarget(_ target: String) -> String {
+        switch target.lowercased() {
+        case "main": String(localized: "Main session")
+        case "isolated": String(localized: "Isolated session")
+        case "current": String(localized: "Current session")
+        default: target.capitalized
+        }
+    }
+
+    static func payloadKind(_ kind: String) -> String {
+        switch kind {
+        case "agentTurn": String(localized: "Agent turn")
+        case "systemEvent": String(localized: "System event")
+        case "script": String(localized: "Script")
+        case "command": String(localized: "Command")
+        default: kind.capitalized
+        }
+    }
+
+    static func wakeMode(_ mode: String) -> String {
+        switch mode.lowercased() {
+        case "now": String(localized: "Now")
+        case "next-heartbeat": String(localized: "Next Heartbeat")
+        default: mode.capitalized
+        }
+    }
+
+    static func thinking(_ level: String) -> String {
+        switch level.lowercased() {
+        case "": String(localized: "Default")
+        case "off", "none": String(localized: "Off")
+        case "minimal": String(localized: "Minimal")
+        case "low": String(localized: "Low")
+        case "medium": String(localized: "Medium")
+        case "high": String(localized: "High")
+        case "xhigh": String(localized: "Extra High")
+        case "max": String(localized: "Max")
+        case "ultra": String(localized: "Ultra")
+        case "adaptive": String(localized: "Adaptive")
+        default: level.capitalized
+        }
+    }
+
+    static func role(_ role: String) -> String {
+        switch role.lowercased() {
+        case "user": String(localized: "User")
+        case "assistant": String(localized: "Assistant")
+        case "system": String(localized: "System")
+        case "tool": String(localized: "Tool")
+        case "function": String(localized: "Function")
+        case "developer": String(localized: "Developer")
+        default: role.capitalized
+        }
+    }
+}
+
 /// How a run ended, as the chip the run rows and the transcript show.
 private enum OpenClawRunWords {
     static func tone(_ status: String?) -> OCTone {
         switch (status ?? "").lowercased() {
         case "ok", "success", "succeeded", "completed", "done": .ok
         case "error", "failed", "failure", "timeout": .bad
-        case "skipped": .warn
+        case "skipped", "cancelled", "canceled", "aborted", "interrupted": .warn
         default: .neutral
         }
     }
@@ -602,21 +663,30 @@ private enum OpenClawRunWords {
         case "timeout": String(localized: "Timeout")
         case "skipped": String(localized: "Skipped")
         case "completed", "done": String(localized: "Completed")
-        case "running": String(localized: "Running")
+        case "running", "in-progress", "in_progress": String(localized: "Running")
+        case "queued": String(localized: "Queued")
+        case "pending": String(localized: "Pending")
+        case "cancelled", "canceled": String(localized: "Cancelled")
+        case "aborted": String(localized: "Aborted")
+        case "interrupted": String(localized: "Interrupted")
         default: status.capitalized
         }
     }
 
     static func duration(_ ms: Int) -> String {
-        ms >= 1000 ? String(format: "%.1fs", Double(ms) / 1000.0) : "\(ms)ms"
+        ms >= 1000 ? String(localized: "\(String(format: "%.1f", Double(ms) / 1000.0)) seconds")
+                   : String(localized: "\(ms) milliseconds")
     }
 
     static func delivery(_ status: String?) -> String? {
         guard let status, !status.isEmpty else { return nil }
         switch status.lowercased() {
-        case "delivered": return String(localized: "Delivered")
-        case "not-delivered", "not_delivered", "failed": return String(localized: "Not delivered")
+        case "delivered", "sent": return String(localized: "Delivered")
+        case "not-delivered", "not_delivered", "failed", "error": return String(localized: "Not delivered")
         case "not-requested", "not_requested": return String(localized: "Not requested")
+        case "pending": return String(localized: "Pending")
+        case "queued": return String(localized: "Queued")
+        case "skipped": return String(localized: "Skipped")
         default: return status.capitalized
         }
     }
@@ -804,7 +874,7 @@ struct OpenClawCronRunTranscriptSheet: View {
             OCRows {
                 ForEach(model.messages) { msg in
                     VStack(alignment: .leading, spacing: dp(4)) {
-                        Text(msg.role.capitalized)
+                        Text(OpenClawJobWords.role(msg.role))
                             .font(Font.hq(.caption, weight: .semibold))
                             .foregroundStyle(msg.role == "user" ? OCColor.accentText : Color.hqLabel2)
                         Text(msg.text)
@@ -912,7 +982,8 @@ final class OpenClawCronScratchpadModel {
         do {
             let res = try await client.openClawNativeRequest("cron.scratch.set", params: .object(params), timeout: .seconds(15))
             if res["ok"]?.bool == false {
-                let reason = res["reason"]?.string ?? "revision-conflict"
+                let rawReason = res["reason"]?.string ?? "revision-conflict"
+                let reason = rawReason == "revision-conflict" ? String(localized: "Revision conflict") : rawReason
                 if isDirty { recoveredDraft = content }
                 errorMessage = String(localized: "The scratchpad changed elsewhere (\(reason)). Review the latest version before saving.")
                 await load(preserveError: true)

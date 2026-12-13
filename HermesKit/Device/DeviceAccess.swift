@@ -257,13 +257,13 @@ nonisolated enum DeviceAccess {
 
         /// The page's one-line summary of a kind: "Off", "On", or the short names of what's on ("Phone, Email").
         func summary(_ kind: Kind) -> String {
-            guard shares(kind) else { return "Off" }
+            guard shares(kind) else { return String(localized: "Off") }
             if kind == .location {
-                let level = kind.scopes.first { $0.key == precision }?.short ?? "On"
+                let level = kind.scopes.first { $0.key == precision }?.short ?? String(localized: "On")
                 return has(.location, "locked") ? "\(level), While Locked" : level
             }
             let on = kind.scopes.filter { has(kind, $0.key) }
-            if kind.scopes.count == 1 || on.count == kind.scopes.count { return "On" }
+            if kind.scopes.count == 1 || on.count == kind.scopes.count { return String(localized: "On") }
             // [health-all-types] Health has a switch per type: how many are on, not their names.
             if kind == .health { return "\(on.count) On" }
             return on.map(\.short).joined(separator: ", ")

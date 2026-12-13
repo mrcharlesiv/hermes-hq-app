@@ -14,19 +14,19 @@ nonisolated enum BotChatsMode: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .off: "Off"
-        case .active: "Active"
-        case .pinned: "Pinned Only"
-        case .recent: "Pinned + Recent"
+        case .off: String(localized: "Off")
+        case .active: String(localized: "Active")
+        case .pinned: String(localized: "Pinned Only")
+        case .recent: String(localized: "Pinned + Recent")
         }
     }
 
     /// The menu's second line.
     var detail: String? {
         switch self {
-        case .off: "Only chats you choose to show under a bot"
-        case .active: "Working, waiting for you, or unread"
-        case .pinned: "Chats you pin"
+        case .off: String(localized: "Only chats you choose to show under a bot")
+        case .active: String(localized: "Working, waiting for you, or unread")
+        case .pinned: String(localized: "Chats you pin")
         default: nil
         }
     }
@@ -45,10 +45,10 @@ nonisolated struct BotChatsChoice: Hashable, Sendable {
     /// The Filter menu's subtitle: "Off", "Pinned only", "Pinned + 2 recent".
     var summary: String {
         switch mode {
-        case .off: "Off"
-        case .active: "Active chats"
-        case .pinned: "Pinned only"
-        case .recent: "Pinned + \(count) recent"
+        case .off: String(localized: "Off")
+        case .active: String(localized: "Active chats")
+        case .pinned: String(localized: "Pinned only")
+        case .recent: String(localized: "Pinned + \(count) recent")
         }
     }
 
@@ -207,15 +207,15 @@ nonisolated enum BotChatsStyle: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .branch: "Curved Elbows"
-        case .arrows: "Swept Arrows"
-        case .splines: "Spline Fan"
-        case .quill: "Tapered Quill"
-        case .dots: "Metro Track"
-        case .rail: "Soft Rail"
-        case .line: "Line"
-        case .dividers: "Dividers"
-        case .none: "No Line"
+        case .branch: String(localized: "Curved Elbows")
+        case .arrows: String(localized: "Swept Arrows")
+        case .splines: String(localized: "Spline Fan")
+        case .quill: String(localized: "Tapered Quill")
+        case .dots: String(localized: "Metro Track")
+        case .rail: String(localized: "Soft Rail")
+        case .line: String(localized: "Line")
+        case .dividers: String(localized: "Dividers")
+        case .none: String(localized: "No Line")
         }
     }
 
@@ -747,9 +747,9 @@ struct BotChatRowView: View {
 
     static func label(_ session: SessionSummary, time: String) -> String {
         var words = [SessionRowView.title(session)]
-        if session.pinned { words.append("Pinned") }
-        if session.status == .needsInput { words.append("Waiting for you") }
-        if session.isRunning { words.append("Working") } else if session.unread { words.append("Unread") }
+        if session.pinned { words.append(String(localized: "Pinned")) }
+        if session.status == .needsInput { words.append(String(localized: "Waiting for you")) }
+        if session.isRunning { words.append(String(localized: "Working")) } else if session.unread { words.append(String(localized: "Unread")) }
         if !time.isEmpty { words.append(time) }
         return words.joined(separator: ", ")
     }
@@ -795,7 +795,7 @@ extension BotChatsChoice {
                                      pick: @escaping (BotChatsChoice?) -> Void) -> [BotMenuNode] {
         var modes: [BotMenuNode] = []
         if let own {
-            let same = BotMenuNode.action("Same as All Bots", nil, checked: !own) { pick(nil) }
+            let same = BotMenuNode.action(String(localized: "Same as All Bots"), nil, checked: !own) { pick(nil) }
             modes.append(same)
         }
         let checks = own ?? true
@@ -815,7 +815,7 @@ extension BotChatsChoice {
         }
         return [
             BotMenuNode(title: "", kind: .inline(modes)),
-            BotMenuNode(title: own == nil ? "Recent Chats per Bot" : "Recent Chats", kind: .palette(numbers)),
+            BotMenuNode(title: own == nil ? String(localized: "Recent Chats per Bot") : String(localized: "Recent Chats"), kind: .palette(numbers)),
         ]
     }
 }
@@ -849,7 +849,7 @@ extension Head {
 
 /// [chats-under] The style's page: a preview of a bot's chats drawn in it, then the five styles.
 enum BotChatsStyleSettings {
-    static let title = "Chats Under Bots"
+    static var title: String { String(localized: "Chats Under Bots") }
     static func make() -> UIViewController {
         let page = SettingsPageController(title: title, BotChatsStyleSettingsView())
         page.view.accessibilityIdentifier = "settings.chats-under"
@@ -864,9 +864,9 @@ struct BotChatsStyleSettingsView: View {
 
     #if targetEnvironment(macCatalyst)
     // [mac] The Mac's bots are in the sidebar, whose right click has the choice (the Bots list's Filter never shows there).
-    static let note = "How the line beside each bot's chats looks in the sidebar. To show chats under your bots, Control-click a bot or the sidebar's empty space, then choose Chats Under Bots."
+    static var note: String { String(localized: "How the line beside each bot's chats looks in the sidebar. To show chats under your bots, Control-click a bot or the sidebar's empty space, then choose Chats Under Bots.") }
     #else
-    static let note = "How the line beside each bot's chats looks on the Bots page. To show chats under your bots, open Bots, tap Filter, then Chats Under Bots."
+    static var note: String { String(localized: "How the line beside each bot's chats looks on the Bots page. To show chats under your bots, open Bots, tap Filter, then Chats Under Bots.") }
     #endif
 
     private static func sample(_ id: String, _ title: String, hoursAgo: Double, unread: Bool = false,
@@ -882,11 +882,11 @@ struct BotChatsStyleSettingsView: View {
         List { Group {
             Section {
                 VStack(spacing: 0) {
-                    BotChatRowView(session: Self.sample("p1", "Draft the weekly newsletter", hoursAgo: 1, unread: true),
+                    BotChatRowView(session: Self.sample("p1", String(localized: "Draft the weekly newsletter"), hoursAgo: 1, unread: true),
                                    first: true, last: false, tint: .hqTint, style: style)
-                    BotChatRowView(session: Self.sample("p2", "Review release notes", hoursAgo: 4, status: .needsInput),
+                    BotChatRowView(session: Self.sample("p2", String(localized: "Review release notes"), hoursAgo: 4, status: .needsInput),
                                    last: false, tint: .hqTint, style: style)
-                    BotChatRowView(session: Self.sample("p3", "Plan next week", hoursAgo: 26),
+                    BotChatRowView(session: Self.sample("p3", String(localized: "Plan next week"), hoursAgo: 26),
                                    last: false, tint: .hqTint, style: style)
                     BotChatsMoreView(count: 3, botName: "your bot", tint: .hqTint, style: style)
                 }

@@ -107,8 +107,8 @@ nonisolated enum SettingsSearch {
     static let showTaskProgressLabel = String(localized: "Show Task Progress")
     static let fileBrowserLabel = String(localized: "Files Button in Chats")
     /// [working-ring] Theme › Working Ring: the ring that travels round a working bot or chat.
-    static let workingRingLabel = "Working Ring"
-    static let workingRingNote = "Working Ring is the moving line around a bot or chat while it works. Off, its working dots and “Working…” still show."
+    static var workingRingLabel: String { String(localized: "Working Ring") }
+    static var workingRingNote: String { String(localized: "Working Ring is the moving line around a bot or chat while it works. Off, its working dots and “Working…” still show.") }
     static let sendWhileBusyLabel = String(localized: "Send While Replying")   // [send-while-busy]
     static let composerStyleLabel = String(localized: "Message Bar")           // [compact-composer]
     static let swipeLeftLabel = String(localized: "Swipe Left in a Bot's Chat")   // [swipe-left]

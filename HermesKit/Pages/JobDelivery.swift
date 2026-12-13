@@ -124,9 +124,16 @@ nonisolated enum JobDelivery {
     static func title(_ target: DeliveryTarget, botNames: [String: String]) -> String {
         if target.id == "local" { return localLabel }
         if target.id == inbox { return inboxLabel }
+        if target.id == "origin" { return String(localized: "Where it was created") }
         if target.id.hasPrefix("bot-chat:") {
             let profile = String(target.id.dropFirst("bot-chat:".count))
             if let name = botNames[profile], !name.isEmpty { return String(localized: "Bot Chat (\(name))") }
+            // The gateway names these "Bot Chat (<profile>)": keep its inner name, say the rest in words.
+            if target.name.hasPrefix("Bot Chat ("), target.name.hasSuffix(")") {
+                let inner = String(target.name.dropFirst("Bot Chat (".count).dropLast())
+                let shown = String(JobWords.readableTargetName("(\(inner))").dropFirst().dropLast())
+                return String(localized: "Bot Chat (\(shown))")
+            }
             let given = target.name.isEmpty ? String(localized: "Bot Chat (\(profile))") : target.name
             return JobWords.readableTargetName(given)
         }

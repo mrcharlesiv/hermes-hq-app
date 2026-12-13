@@ -397,22 +397,22 @@ enum ChatSwipeLeft: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .chats: "Chats"
-        case .sideQuestion: "Side Question"
-        case .threads: "Threads"
-        case .browser: "Browser"
-        case .off: "Off"
+        case .chats: String(localized: "Chats")
+        case .sideQuestion: String(localized: "Side Question")
+        case .threads: String(localized: "Threads")
+        case .browser: String(localized: "Browser")
+        case .off: String(localized: "Off")
         }
     }
 
     /// Short description shown under each choice in Settings › Chat.
     var subtitle: String {
         switch self {
-        case .chats: "This bot’s chats and projects"
-        case .sideQuestion: "Ask a side question without interrupting"
-        case .threads: "This chat's threads"
-        case .browser: "Watch this chat's browser"
-        case .off: "Turn off the edge swipe and tab"
+        case .chats: String(localized: "This bot’s chats and projects")
+        case .sideQuestion: String(localized: "Ask a side question without interrupting")
+        case .threads: String(localized: "This chat's threads")
+        case .browser: String(localized: "Watch this chat's browser")
+        case .off: String(localized: "Turn off the edge swipe and tab")
         }
     }
 

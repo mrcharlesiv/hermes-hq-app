@@ -83,11 +83,11 @@ struct AppearanceSections: View {
 
         var title: String {
             switch self {
-            case .look: "Look"
+            case .look: String(localized: "Look")
             case .size: String(localized: "Text Size")
-            case .chats: "Chats"
-            case .lists: "Bots & Sessions"
-            case .app: "App"
+            case .chats: String(localized: "Chats")
+            case .lists: String(localized: "Bots & Sessions")
+            case .app: String(localized: "App")
             }
         }
     }
@@ -127,10 +127,10 @@ struct AppearanceSections: View {
     static var compactNote: String {
         // [mac] The Mac's bots are in the sidebar, and its rows have one line of preview whatever the density.
         // [desktop-density] The Mac's sidebar is the same at both in the Desktop Look.
-        DeviceWord.isMac && Theme.isDesktop ? "Compact fits more on the Sessions page: smaller faces and shorter rows."
+        DeviceWord.isMac && Theme.isDesktop ? String(localized: "Compact fits more on the Sessions page: smaller faces and shorter rows.")
         : DeviceWord.isMac
-            ? "Compact fits more in the sidebar's bots and on the Sessions page: smaller faces and shorter rows."
-            : "Compact fits more on the Bots and Sessions pages: smaller faces, shorter rows and one line of preview."
+            ? String(localized: "Compact fits more in the sidebar's bots and on the Sessions page: smaller faces and shorter rows.")
+            : String(localized: "Compact fits more on the Bots and Sessions pages: smaller faces, shorter rows and one line of preview.")
     }
 
     private func lookNote(_ state: ThemeState) -> String? {
@@ -621,7 +621,7 @@ struct DensityRow: View {
     }
 
     private var picker: some View {
-        HQSegmentedPicker("Density", options: [("Standard", ListDensity.standard), ("Compact", ListDensity.compact)],
+        HQSegmentedPicker("Density", options: [(String(localized: "Standard"), ListDensity.standard), (String(localized: "Compact"), ListDensity.compact)],
                           selection: Binding(get: { state.appliedDensity }, set: { next in
                               guard next != state.appliedDensity else { return }
                               Haptics.play(.selection)
@@ -641,7 +641,7 @@ struct TopEdgeRow: View {
         HStack(spacing: dp(12)) {
             AppearanceControlTitle(title: String(localized: "Top Edge"), symbol: symbol)
             Spacer(minLength: dp(8))
-            HQSegmentedPicker("Top Edge", options: [("Soft", TopEdge.soft), ("Hard", TopEdge.hard)],
+            HQSegmentedPicker("Top Edge", options: [(String(localized: "Soft"), TopEdge.soft), (String(localized: "Hard"), TopEdge.hard)],
                               selection: Binding(get: { state.topEdge }, set: { next in
                                   guard next != state.topEdge else { return }
                                   Haptics.play(.selection)

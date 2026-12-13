@@ -528,7 +528,7 @@ final class JobEditorModel {
                 fail(cleaned)
             } else {
                 scheduleRejected = status == 400 && form.frequency == .custom && reason.lowercased().contains("invalid")
-                fail(reason)
+                fail(JobBlueprints.cleanFieldError(reason))
             }
             return .failed
         }

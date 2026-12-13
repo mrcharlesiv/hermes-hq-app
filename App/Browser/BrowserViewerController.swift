@@ -1093,16 +1093,16 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
     private func clipboardButton() -> UIButton {
         let button = icon("doc.on.clipboard", "Copy and Paste", "browser.clipboard") {}
         button.menu = UIMenu(children: [
-            UIAction(title: "Paste", image: UIImage(systemName: "doc.on.clipboard")) { [weak self] _ in self?.paste() },
-            UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.session?.input(.copy) },
-            UIAction(title: "Select All", image: UIImage(systemName: "selection.pin.in.out")) { [weak self] _ in self?.session?.input(.selectAll) },
+            UIAction(title: String(localized: "Paste"), image: UIImage(systemName: "doc.on.clipboard")) { [weak self] _ in self?.paste() },
+            UIAction(title: String(localized: "Copy"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.session?.input(.copy) },
+            UIAction(title: String(localized: "Select All"), image: UIImage(systemName: "selection.pin.in.out")) { [weak self] _ in self?.session?.input(.selectAll) },
         ])
         button.showsMenuAsPrimaryAction = true
         return button
     }
 
     private func tabsMenu(_ state: BrowserViewState) -> UIMenu {
-        let follow = UIAction(title: "Follow \(name)",
+        let follow = UIAction(title: String(localized: "Follow \(name)"),
                               image: UIImage(systemName: "arrow.triangle.turn.up.right.circle"),
                               state: state.follow ? .on : .off) { [weak self] _ in self?.session?.follow() }
         follow.accessibilityHint = "Shows the tab it’s using"

@@ -69,8 +69,8 @@ struct ThemeSettingsView: View {
             : "UI Scale makes text, faces and rows larger or smaller, in both looks, on top of the text size set in \(DeviceWord.settingsApp). \(DeviceWord.onlyHere)"
         // [mac] The Mac's bots are in the sidebar, and its rows have one line of preview whatever the density.
         let compact = DeviceWord.isMac
-            ? "Compact fits more in the sidebar's bots and on the Sessions page: smaller faces and shorter rows."
-            : "Compact fits more on the Bots and Sessions pages: smaller faces, shorter rows and one line of preview."
+            ? String(localized: "Compact fits more in the sidebar's bots and on the Sessions page: smaller faces and shorter rows.")
+            : String(localized: "Compact fits more on the Bots and Sessions pages: smaller faces, shorter rows and one line of preview.")
         return "\(compact) \(scale)"
     }
     /// [mac] The Mac has no text size setting for this app, so UI Scale is its text size, in both looks.
@@ -195,7 +195,7 @@ struct ThemeSettingsView: View {
     private var increaseContrast: Bool { systemContrast == .increased || HQAccessibility.overrides.contrast }
 
     static func topEdgeNote(_ state: ThemeState) -> String {
-        "Where rows scroll under the top of every tab. Chats always fade softly. Soft blurs them out gradually. Hard is a frosted band with a straight bottom edge."
+        String(localized: "Where rows scroll under the top of every tab. Chats always fade softly. Soft blurs them out gradually. Hard is a frosted band with a straight bottom edge.")
     }
 
     private func grid(_ state: ThemeState) -> some View {

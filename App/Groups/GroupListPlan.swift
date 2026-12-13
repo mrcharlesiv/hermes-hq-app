@@ -10,9 +10,9 @@ nonisolated enum BotKindFilter: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .all: "All"
-        case .bots: "Bots"
-        case .groups: "Group Chats"
+        case .all: String(localized: "All")
+        case .bots: String(localized: "Bots")
+        case .groups: String(localized: "Group Chats")
         }
     }
 }

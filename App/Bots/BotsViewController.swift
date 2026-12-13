@@ -2101,7 +2101,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                     action.accessibilityIdentifier = "filter.show.\(choice.rawValue)"
                     return action
                 }
-                let showMenu = UIMenu(title: "Show", image: UIImage(systemName: "person.2"), options: .singleSelection, children: kinds)
+                let showMenu = UIMenu(title: String(localized: "Show"), image: UIImage(systemName: "person.2"), options: .singleSelection, children: kinds)
                 showMenu.accessibilityValue = kind.title
                 items.insert(showMenu, at: 0)
             }
@@ -2127,7 +2127,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         guard hiddenCount > 0 else { return nil }
         let showing = railShowsHidden
         // Owner 2026-11-17 (Mac calls Q12): the count in the words ("Show 3 Hidden Bots"), not in brackets after them.
-        return UIAction(title: "Show \(hiddenCount) Hidden \(hiddenCount == 1 ? "Bot" : "Bots")", image: UIImage(systemName: "eye"),
+        return UIAction(title: hiddenCount == 1 ? String(localized: "Show \(hiddenCount) Hidden Bot") : String(localized: "Show \(hiddenCount) Hidden Bots"), image: UIImage(systemName: "eye"),
                         state: showing ? .on : .off) { [weak self] _ in
             Haptics.play(.selection)
             self?.setSection(.hidden, collapsed: showing)
@@ -2166,7 +2166,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             action.accessibilityIdentifier = "filter.groupby.\(choice.rawValue)"
             return action
         }
-        let groupMenu = UIMenu(title: "Group By", image: UIImage(systemName: "square.stack.3d.up"),
+        let groupMenu = UIMenu(title: String(localized: "Group By"), image: UIImage(systemName: "square.stack.3d.up"),
                                options: .singleSelection, children: groupings)
         groupMenu.accessibilityValue = groupBy.title
         items.append(groupMenu)
@@ -2180,7 +2180,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             action.accessibilityIdentifier = "filter.pinned.\(choice.rawValue)"
             return action
         }
-        let pinnedMenu = UIMenu(title: "Pinned Bots", image: UIImage(systemName: "pin"),
+        let pinnedMenu = UIMenu(title: String(localized: "Pinned Bots"), image: UIImage(systemName: "pin"),
                                 options: .singleSelection, children: looks)
         pinnedMenu.accessibilityValue = BotPinnedLook.saved.title
         items.append(pinnedMenu)
@@ -2203,7 +2203,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         let nodes = BotChatsChoice.menuNodes(current: all, own: nil, all: all) { [weak self] picked in
             self?.setChatsUnder(picked ?? .standard)
         }
-        let menu = UIMenu(title: "Chats Under Bots", image: UIImage(systemName: "bubble.left.and.bubble.right"),
+        let menu = UIMenu(title: String(localized: "Chats Under Bots"), image: UIImage(systemName: "bubble.left.and.bubble.right"),
                           children: UIMenuBuilderResult.elements(nodes))
         menu.accessibilityValue = all.summary
         return menu

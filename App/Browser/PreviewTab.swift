@@ -1546,7 +1546,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
             UIDeferredMenuElement.uncached { [weak self] completion in
                 guard let self else { completion([]); return }
                 var items: [UIMenuElement] = [
-                    UIAction(title: "New Tab", image: UIImage(systemName: "plus")) { [weak self] _ in
+                    UIAction(title: String(localized: "New Tab"), image: UIImage(systemName: "plus")) { [weak self] _ in
                         self?.newTabCommand()
                     },
                 ]

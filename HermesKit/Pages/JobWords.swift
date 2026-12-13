@@ -63,7 +63,8 @@ nonisolated enum JobWords {
     static func clock(_ hour: Int, _ minute: Int) -> String {
         let h = ((hour % 24) + 24) % 24
         let twelve = h % 12 == 0 ? 12 : h % 12
-        return "\(twelve):\(minute < 10 ? "0" : "")\(minute) \(h < 12 ? "AM" : "PM")"
+        let time = "\(twelve):\(minute < 10 ? "0" : "")\(minute)"
+        return h < 12 ? String(localized: "\(time) AM") : String(localized: "\(time) PM")
     }
 
     static func clock(_ date: Date, calendar: Calendar) -> String {
@@ -81,12 +82,12 @@ nonisolated enum JobWords {
 
     /// "Wed, Sep 30" (+ ", 2025" when `year`).
     static func dayDate(_ date: Date, calendar: Calendar, year: Bool = false) -> String {
-        ListTime.formatter(year ? "EEE, MMM d, yyyy" : "EEE, MMM d", calendar: calendar).string(from: date)
+        ListTime.formatter(year ? String(localized: "EEE, MMM d, yyyy") : String(localized: "EEE, MMM d"), calendar: calendar).string(from: date)
     }
 
     /// "Sep 30" (+ ", 2025").
     static func monthDay(_ date: Date, calendar: Calendar, year: Bool = false) -> String {
-        ListTime.formatter(year ? "MMM d, yyyy" : "MMM d", calendar: calendar).string(from: date)
+        ListTime.formatter(year ? String(localized: "MMM d, yyyy") : String(localized: "MMM d"), calendar: calendar).string(from: date)
     }
 
     static func sameYear(_ a: Date, _ b: Date, calendar: Calendar) -> Bool {
@@ -99,7 +100,7 @@ nonisolated enum JobWords {
     }
 
     static func list(_ items: [String]) -> String {
-        items.count <= 1 ? items.joined() : items.dropLast().joined(separator: ", ") + String(localized: " and ") + items[items.count - 1]
+        items.count <= 1 ? items.joined() : items.dropLast().joined(separator: String(localized: ", ")) + String(localized: " and ") + items[items.count - 1]
     }
 
     // MARK: Schedules (audit-c-format.ts:18-117)
@@ -326,7 +327,7 @@ nonisolated enum JobWords {
         let late = now.timeIntervalSince(next)
         if late > overdueGrace { return String(localized: "Overdue") }
         if late >= 0 { return String(localized: "Due now") }
-        let times = RX.c(#"\b\d{1,2}:\d{2}\s?[AP]M\b"#).all(scheduleWords).compactMap { $0[0] }
+        let times = RX.c(#"(?:上午|下午)?\s?\d{1,2}:\d{2}(?:\s?[AP]M)?"#).all(scheduleWords).compactMap { $0[0] }
         let day = jobDay(next, now, calendar: calendar)
         let time = clock(next, calendar: calendar)
         let when: String
@@ -335,7 +336,7 @@ nonisolated enum JobWords {
         } else if day == String(localized: "Today") {
             when = time
         } else {
-            let lead = daysFrom(next, now, calendar: calendar) >= 7 ? day + "," : day == String(localized: "Tomorrow") ? day : displayWeekday(weekdayIndex(next, calendar: calendar), short: true, calendar: calendar)
+            let lead = daysFrom(next, now, calendar: calendar) >= 7 ? String(localized: "\(day),") : day == String(localized: "Tomorrow") ? day : displayWeekday(weekdayIndex(next, calendar: calendar), short: true, calendar: calendar)
             when = "\(lead) \(time)"
         }
         let kind = schedule?.kind
@@ -413,9 +414,17 @@ nonisolated enum JobWords {
                 ? RX.c(#"^[A-Za-z_][\w.]*(?:Error|Exception):\s*"#).replace(rest, with: "", all: false) : ""
             switch status {
             case "FAILED", "FAILURE": status = String(localized: "Failed")
-            case "COMPLETED", "DONE", "SUCCESS": status = String(localized: "Completed")
+            case "COMPLETED", "DONE", "SUCCESS", "OK": status = String(localized: "Completed")
             case "SKIPPED": status = String(localized: "Skipped")
             case "RUNNING": status = String(localized: "Running")
+            case "CANCELLED", "CANCELED": status = String(localized: "Cancelled")
+            case "ERROR": status = String(localized: "Error")
+            case "TIMEOUT", "TIMED OUT": status = String(localized: "Timed out")
+            case "QUEUED": status = String(localized: "Queued")
+            case "PENDING": status = String(localized: "Pending")
+            case "ABORTED": status = String(localized: "Aborted")
+            case "INTERRUPTED": status = String(localized: "Interrupted")
+            case "EXPIRED": status = String(localized: "Expired")
             default: if !status.isEmpty { status = status.prefix(1) + status.dropFirst().lowercased() }
             }
             return (title, [status, reason].filter { !$0.isEmpty }.joined(separator: " · "))
@@ -429,10 +438,10 @@ nonisolated enum JobWords {
     // MARK: Delivery (audit-c-format.ts:197-239, 323-342)
 
     static let platformNames: [String: String] = [
-        "telegram": "Telegram", "discord": "Discord", "slack": "Slack", "email": "Email", "whatsapp": "WhatsApp",
+        "telegram": "Telegram", "discord": "Discord", "slack": "Slack", "email": String(localized: "Email"), "whatsapp": "WhatsApp",
         "signal": "Signal", "matrix": "Matrix", "sms": "SMS", "homeassistant": "Home Assistant", "mattermost": "Mattermost",
         "imessage": "iMessage", "webhook": "Webhook", "groupme": "GroupMe", "bluebubbles": "BlueBubbles",
-        "dingtalk": "DingTalk", "wecom": "WeCom", "wechat": "WeChat", "qq": "QQ", "line": "LINE",
+        "dingtalk": String(localized: "DingTalk"), "wecom": String(localized: "WeCom"), "wechat": String(localized: "WeChat"), "qq": "QQ", "line": "LINE",
     ]
 
     /// `titleCase`: "my_bridge" → "My Bridge"; "Url" → "URL", "Id" → "ID".
@@ -532,7 +541,7 @@ nonisolated enum JobWords {
             let said = humanDeliverTarget(target, origin: origin, labels: labels, full: false, names: names).components(separatedBy: " · ")
             return said.count > 1 ? String(localized: "\(said[1]) on \(said[0])") : said[0]
         }
-        let said = places.count > 1 ? places.dropLast().joined(separator: ", ") + String(localized: " and ") + places[places.count - 1] : places.first ?? ""
+        let said = places.count > 1 ? places.dropLast().joined(separator: String(localized: ", ")) + String(localized: " and ") + places[places.count - 1] : places.first ?? ""
         let lead = said.isEmpty ? String(localized: "Its result is kept in its Run History.") : String(localized: "It delivers to \(said).")
         return (String(localized: "Run “\(name)” now?"), String(localized: "\(lead) Its schedule does not change."))
     }
@@ -727,9 +736,9 @@ nonisolated enum JobWords {
     /// "4m", "2h", "3d": a short span for the row's edge.
     static func shortSpan(_ seconds: TimeInterval) -> String {
         let minutes = max(1, Int((seconds / 60).rounded()))
-        if minutes < 60 { return "\(minutes)m" }
+        if minutes < 60 { return String(localized: "\(minutes)m") }
         let hours = Int((seconds / 3600).rounded())
-        return hours < 48 ? "\(hours)h" : "\(Int((seconds / 86400).rounded()))d"
+        return hours < 48 ? String(localized: "\(hours)h") : String(localized: "\(Int((seconds / 86400).rounded()))d")
     }
 
     private static func spokenSpan(_ seconds: TimeInterval) -> String {

@@ -427,7 +427,7 @@ struct ChatSections: View {
     private var cameraSection: some View {
         Section {
             Toggle(isOn: $rememberFlash) {
-                SettingsRowLabel(title: "Remember Flash Setting", systemImage: "bolt.badge.automatic")
+                SettingsRowLabel(title: String(localized: "Remember Flash Setting"), systemImage: "bolt.badge.automatic")
             }
             .accessibilityIdentifier("settings.remember-flash")
         } header: { HQSectionLabel { Text("Camera") } }

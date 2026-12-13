@@ -171,11 +171,11 @@ final class DeviceAccessSettingsModel {
 
     var gatewayValue: String {
         switch gateway {
-        case .checking: "Checking…"
-        case .ready: center.settings.sharesAnything ? "On" : "Ready"
+        case .checking: String(localized: "Checking…")
+        case .ready: center.settings.sharesAnything ? String(localized: "On") : String(localized: "Ready")
         case .contactsOnly: String(localized: "Contacts Only")
-        case .needsUpdate: "Update Needed"
-        case .missing: "Not Installed"
+        case .needsUpdate: String(localized: "Update Needed")
+        case .missing: String(localized: "Not Installed")
         case .unreachable: String(localized: "Can’t Check Now")
         case .signedOut: String(localized: "Not Signed In")
         }
@@ -201,7 +201,7 @@ final class DeviceAccessSettingsModel {
         case .needsUpdate:
             return "The HQ add-on on your server is out of date: Device Access needs version 0.9.21 or later. Until it’s updated, bots can’t ask \(phone) for anything."
         case .missing:
-            return "Device Access needs the HQ add-on (version 0.9.21 or later) on your server, and it isn’t installed there. Until it is, bots can’t ask \(phone) for anything."
+            return String(localized: "Device Access needs the HQ add-on (version 0.9.21 or later) on your server, and it isn’t installed there. Until it is, bots can’t ask \(phone) for anything.")
         case .unreachable:
             return "Couldn’t reach your gateway to check. Your switches are kept here and take effect once it’s back."
         }
@@ -224,7 +224,7 @@ final class DeviceAccessSettingsModel {
 
     var recentValue: String {
         let count = center.recent.count
-        return count == 0 ? "None" : "\(count)"
+        return count == 0 ? String(localized: "None") : "\(count)"
     }
 }
 

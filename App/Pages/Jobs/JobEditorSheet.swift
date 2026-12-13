@@ -314,7 +314,7 @@ struct JobCheckRow: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue(checked ? "selected" : (note ?? ""))
+        .accessibilityValue(checked ? String(localized: "selected") : (note ?? ""))
         .accessibilityAddTraits(checked ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier(identifier)
         .disabled(!enabled)   // after the accessibility element, so VoiceOver says "dimmed"

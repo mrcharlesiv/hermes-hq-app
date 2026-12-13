@@ -511,7 +511,7 @@ nonisolated enum ProactivityBeta {
     /// The one sentence that says what Proactivity is.
     static let featureSentence = "Proactivity lets your bot keep an eye on what you’ve left open (replies you owe, deadlines, trips) and tell you in its chat. It only reads; it never sends, books or changes anything for you."
     /// What it reads and where that goes: the catalog entry and every screen that turns it on.
-    static let disclosure = "It reads this bot’s 1:1 chats, its connected apps (calendar, mail, Slack, Notion) and, on your main bot, your chats with your other bots and their unanswered reports — read-only. It can optionally run read-only command-line tools. What it reads goes only to the model your bot already uses."
+    static var disclosure: String { String(localized: "It reads this bot’s 1:1 chats, its connected apps (calendar, mail, Slack, Notion) and, on your main bot, your chats with your other bots and their unanswered reports — read-only. It can optionally run read-only command-line tools. What it reads goes only to the model your bot already uses.") }
     /// The plugin's web page (records only); the native Settings page keeps "Proactivity (Beta)".
     static let webPageLabel = "Proactivity"
     static let openItemsHistoryTitle = "Open Items & History"

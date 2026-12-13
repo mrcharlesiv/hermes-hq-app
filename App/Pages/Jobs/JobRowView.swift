@@ -434,7 +434,7 @@ enum ScopeMenu {
     /// Tasks on iPhone keeps scope alongside its other filter submenus.
     static func filter(scope: PagesScope, bots: [Bot]) -> UIMenu {
         let choices = make(scope: scope, bots: bots, me: true) { _ in }
-        let menu = UIMenu(title: "Bots", image: UIImage(systemName: "person.2"),
+        let menu = UIMenu(title: String(localized: "Bots"), image: UIImage(systemName: "person.2"),
                           options: .singleSelection, children: choices.children)
         menu.accessibilityValue = title(scope: scope, bots: bots, me: true)
         return menu

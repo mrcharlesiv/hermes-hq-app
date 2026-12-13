@@ -164,7 +164,8 @@ nonisolated enum JobSchedule {
     static func clock(_ hour: Int, _ minute: Int, uses24Hour: Bool) -> String {
         if uses24Hour { return String(format: "%02d:%02d", hour, minute) }
         let h = hour % 12 == 0 ? 12 : hour % 12
-        return "\(h):" + String(format: "%02d", minute) + (hour < 12 ? " AM" : " PM")
+        let minutes = String(format: "%02d", minute)
+        return hour < 12 ? String(localized: "\(h):\(minutes) AM") : String(localized: "\(h):\(minutes) PM")
     }
 
     /// The sentence under the fields. Empty for Custom (its field has its own preview).

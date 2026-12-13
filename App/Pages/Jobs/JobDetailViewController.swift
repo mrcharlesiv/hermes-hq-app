@@ -103,7 +103,7 @@ final class JobDetailModel {
             let owner = job.owner
             let viewer = ArtifactTextViewController(title: label, backTitle: store.title(job), markdown: true, language: nil) {
                 let data = try await ArtifactFiles.download(client, path: path, profile: owner)
-                guard let text = String(data: data, encoding: .utf8) else { throw PagesMessageError("This file isn’t plain text.") }
+                guard let text = String(data: data, encoding: .utf8) else { throw PagesMessageError(String(localized: "This file isn’t plain text.")) }
                 return ArtifactFiles.runDocumentFirst(text)
             }
             // A document that can't be read here (not missing) opens in Quick Look instead (§5.6).

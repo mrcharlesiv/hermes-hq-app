@@ -730,7 +730,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
     private func leadingSwipe(_ path: IndexPath) -> UISwipeActionsConfiguration? {
         guard let job = job(at: path) else { return nil }
         let paused = JobActions.isPaused(job)
-        let toggle = UIContextualAction(style: .normal, title: paused ? "Resume" : "Pause") { [weak self] _, _, done in
+        let toggle = UIContextualAction(style: .normal, title: paused ? String(localized: "Resume") : String(localized: "Pause")) { [weak self] _, _, done in
             guard let self else { done(false); return }
             self.actions.togglePause(job, from: self)
             done(true)

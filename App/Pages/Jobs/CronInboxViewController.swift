@@ -20,6 +20,13 @@ struct CronInboxView: View {
     enum Filter: String, CaseIterable {
         case all = "All"
         case unread = "Unread"
+
+        var displayLabel: String {
+            switch self {
+            case .all: String(localized: "All")
+            case .unread: String(localized: "Unread")
+            }
+        }
     }
 
     let store: CronInboxStore
@@ -38,9 +45,9 @@ struct CronInboxView: View {
     var body: some View {
         List {
             Section {
-                HQSegmentedPicker("Filter", options: [
-                    (title: String(localized: "All"), value: Filter.all),
-                    (title: store.unreadCount > 0 ? String(localized: "Unread (\(store.unreadCount))") : String(localized: "Unread"), value: Filter.unread),
+                HQSegmentedPicker(String(localized: "Filter"), options: [
+                    (title: Filter.all.displayLabel, value: Filter.all),
+                    (title: store.unreadCount > 0 ? String(localized: "Unread (\(store.unreadCount))") : Filter.unread.displayLabel, value: Filter.unread),
                 ], selection: $filter)
                 .hqRowPadding(4)
                 .accessibilityIdentifier("cron-inbox.filter")

@@ -6,7 +6,7 @@ import Foundation
 
 nonisolated struct CronRestorePauseError: Error, LocalizedError, Sendable {
     var underlying: String
-    var errorDescription: String? { "Couldn’t restore the job’s paused state after running. Check its schedule." }
+    var errorDescription: String? { String(localized: "Couldn’t restore the job’s paused state after running. Check its schedule.") }
 }
 
 nonisolated enum CronRunOnce {

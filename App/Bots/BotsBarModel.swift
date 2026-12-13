@@ -10,10 +10,10 @@ nonisolated enum BotActivityFilter: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .all: "Any Time"
-        case .active: "Active Now"
-        case .recent: "Recently Active"
-        case .older: "Older"
+        case .all: String(localized: "Any Time")
+        case .active: String(localized: "Active Now")
+        case .recent: String(localized: "Recently Active")
+        case .older: String(localized: "Older")
         }
     }
 
@@ -35,7 +35,7 @@ nonisolated enum BotActivityFilter: String, CaseIterable, Sendable {
 nonisolated enum BotSortOrder: String, CaseIterable, Sendable {
     case recent, manual
 
-    var title: String { self == .recent ? "Recent Activity" : "Manual" }
+    var title: String { self == .recent ? String(localized: "Recent Activity") : String(localized: "Manual") }
 }
 
 /// [bots-groupby] Filter › Group By (tester 2026-11-05: "if I want to quickly sort all bots by activity I can just turn
@@ -44,7 +44,7 @@ nonisolated enum BotSortOrder: String, CaseIterable, Sendable {
 nonisolated enum BotGroupBy: String, CaseIterable, Sendable {
     case sections, none
 
-    var title: String { self == .sections ? "Sections" : "None" }
+    var title: String { self == .sections ? String(localized: "Sections") : String(localized: "None") }
 
     static let key = "hq.bots.groupBy"
     static var saved: BotGroupBy {
@@ -59,8 +59,8 @@ nonisolated enum BotGroupBy: String, CaseIterable, Sendable {
 nonisolated enum BotPinnedLook: String, CaseIterable, Sendable {
     case faces, rows
 
-    var title: String { self == .faces ? "Faces" : "Rows" }
-    var subtitle: String { self == .faces ? "Faces and names at the top" : "Rows at the top, like the others" }
+    var title: String { self == .faces ? String(localized: "Faces") : String(localized: "Rows") }
+    var subtitle: String { self == .faces ? String(localized: "Faces and names at the top") : String(localized: "Rows at the top, like the others") }
 
     static let key = "hq.bots.pinnedLook"
     static var saved: BotPinnedLook {

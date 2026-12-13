@@ -256,7 +256,7 @@ final class JobActions {
             self.runNow(job, from: controller)
         }
         let paused = Self.isPaused(job)
-        let toggle = UIAction(title: paused ? "Resume" : "Pause", image: UIImage(systemName: paused ? "play" : "pause"),
+        let toggle = UIAction(title: paused ? String(localized: "Resume") : String(localized: "Pause"), image: UIImage(systemName: paused ? "play" : "pause"),
                               attributes: busy ? .disabled : []) { [weak self, weak controller] _ in
             guard let self, let controller else { return }
             self.togglePause(job, from: controller)

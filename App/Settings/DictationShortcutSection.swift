@@ -35,8 +35,8 @@ struct DictationShortcutSection: View {
         Section {
             VStack(alignment: .leading, spacing: dp(10)) {
                 HStack(spacing: dp(12)) {
-                    SettingsRowLabel(title: "Dictate with Hermes", systemImage: "mic",
-                        subtitle: "Start and stop dictation.")
+                    SettingsRowLabel(title: String(localized: "Dictate with Hermes"), systemImage: "mic",
+                        subtitle: String(localized: "Start and stop dictation."))
                     Spacer(minLength: 12)
                     HStack(spacing: dp(8)) {
                         if editor.recording {

@@ -315,7 +315,7 @@ struct JobEditorView: View {
                 }
             }
         }.padding(.horizontal, gutter) } footer: { HQSectionFooter {
-            if let description = model.blueprint?.description, !description.isEmpty {
+            if let description = model.blueprint?.displayDescription, !description.isEmpty {
                 Text(description).accessibilityIdentifier("job.editor.start.description")
             }
         }.jobGlassInk().padding(.horizontal, gutter) }
@@ -714,7 +714,7 @@ struct JobEditorView: View {
         Section {
             switch control {
             case .time:
-                HQDatePicker(field.title, selection: Binding(get: {
+                HQDatePicker(field.displayTitle, selection: Binding(get: {
                     let time = JobBlueprints.time(value) ?? (hour: 9, minute: 0)
                     return Self.wheelDate(hour: time.hour, minute: time.minute)
                 }, set: { date in
@@ -723,12 +723,12 @@ struct JobEditorView: View {
                 }), displayedComponents: .hourAndMinute)
                 .accessibilityIdentifier("job.editor.slot.\(field.name)")
             case .choice:
-                Picker(field.title, selection: Binding(get: { value }, set: { next in
+                Picker(field.displayTitle, selection: Binding(get: { value }, set: { next in
                     PagesHaptics.selection()
                     model.setSlot(field.name, next)
                 })) {
                     if !field.options.contains(value) {
-                        Text(value.isEmpty ? (field.optional ? "None" : "Choose") : JobBlueprints.optionLabel(field, value)).tag(value)
+                        Text(value.isEmpty ? (field.optional ? String(localized: "None") : String(localized: "Choose")) : JobBlueprints.optionLabel(field, value)).tag(value)
                     } else if field.optional {
                         Text("None").tag("")
                     }
@@ -747,17 +747,17 @@ struct JobEditorView: View {
                 }
                 if model.targetsState == .loading { loadingRow }
             case .text:
-                TextField(field.title, text: slotBinding(field),
+                TextField(field.displayTitle, text: slotBinding(field),
                           prompt: Text(JobBlueprints.placeholder(field)).foregroundStyle(Self.placeholderInk), axis: .vertical)
                     .lineLimit(1...6)
                     .focused($focus, equals: .slot(field.name))
                     .padding(.vertical, dp(2))
-                    .accessibilityLabel(field.title)
+                    .accessibilityLabel(field.displayTitle)
                     .accessibilityIdentifier("job.editor.slot.\(field.name)")
             }
         } header: { JobHeader {
             if control == .text || control == .deliver {
-                optionalHeader(field.title, optional: field.optional).textCase(nil)
+                optionalHeader(field.displayTitle, optional: field.optional).textCase(nil)
             }
         } } footer: { HQSectionFooter {
             if model.failedField == field.name, let failure = model.failure {

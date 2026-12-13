@@ -36,9 +36,9 @@ enum ThinkingDrive: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .lightspeed: "Lightspeed"
-        case .afterburner: "Afterburner"
-        case .calm: "Calm"
+        case .lightspeed: String(localized: "Lightspeed")
+        case .afterburner: String(localized: "Afterburner")
+        case .calm: String(localized: "Calm")
         }
     }
 

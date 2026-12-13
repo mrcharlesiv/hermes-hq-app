@@ -22,7 +22,7 @@ enum MacDash {
         let close = UIBarButtonItem(image: UIImage(systemName: "xmark"), primaryAction: UIAction { _ in
             MainTabController.current?.split?.closeDetail(animated: true)
         })
-        close.accessibilityLabel = "Close"
+        close.accessibilityLabel = String(localized: "Close")
         close.accessibilityIdentifier = "dash.detail.close"
         page.navigationItem.leftBarButtonItem = close
         #endif
@@ -234,14 +234,14 @@ struct StatusDashboard: View {
             check.updateAvailable ? (CommandCenterSystem.updateWords(check), Color.hqTint) : (check.words, Color.hqLabel2)
         } ?? (model.updateChecked ? "Couldn’t check for updates" : "Checking for updates…", Color.hqLabel2)
         return HStack(spacing: dp(16)) {
-            MacDashTile(title: "Messaging", value: status.gatewayWords,
+            MacDashTile(title: String(localized: "Messaging"), value: status.gatewayWords,
                         dot: status.gatewayRunning.map { $0 ? .green : Color.hqRed }, note: "The gateway’s chat-app service")
                 .accessibilityIdentifier("command-center.gateway")
             MacDashTile(title: "Hermes", value: status.version ?? "—", note: updateNote.0, noteColor: updateNote.1)
                 .accessibilityIdentifier("command-center.version")
-            MacDashTile(title: "Active Sessions", value: status.sessionsWords, note: "Chats running right now")
+            MacDashTile(title: String(localized: "Active Sessions"), value: status.sessionsWords, note: String(localized: "Chats running right now"))
                 .accessibilityIdentifier("command-center.sessions")
-            MacDashTile(title: "Messaging Apps", value: status.platforms.isEmpty ? "None" : "\(up) of \(status.platforms.count)",
+            MacDashTile(title: String(localized: "Messaging Apps"), value: status.platforms.isEmpty ? "None" : "\(up) of \(status.platforms.count)",
                         note: status.platforms.isEmpty ? "Set up in Messaging" : down > 0 ? "\(down) with an error" : "connected",
                         noteColor: down > 0 ? .hqRed : .hqLabel2)
         }
@@ -250,7 +250,7 @@ struct StatusDashboard: View {
     // MARK: Recent logs
 
     private var logsCard: some View {
-        MacDashCard(title: "Recent Logs") {
+        MacDashCard(title: String(localized: "Recent Logs")) {
             if logs.busy, logs.load != .loading { ProgressView().controlSize(.small) }   // [Mac AAA 2026-11-16] one spinner while loading
             Menu {
                 Picker("Show", selection: $logs.level) {
@@ -336,7 +336,7 @@ struct StatusDashboard: View {
     // MARK: The side cards
 
     private func appsCard(_ status: GatewayStatusReport) -> some View {
-        MacDashCard(title: "Messaging Apps") {
+        MacDashCard(title: String(localized: "Messaging Apps")) {
             if model.canOpenMessaging {
                 Button("Messaging") { model.openMessaging() }.hqMacBordered().fixedSize()
                     .accessibilityIdentifier("command-center.messaging")
@@ -378,7 +378,7 @@ struct StatusDashboard: View {
         let check = model.update
         let canUpdate = !model.readOnly && check?.updateAvailable == true
         let recheck = (check == nil || check?.couldNotCheck == true) && model.updateChecked
-        return MacDashCard(title: "Hermes Update") {
+        return MacDashCard(title: String(localized: "Hermes Update")) {
             VStack(alignment: .leading, spacing: dp(8)) {
                 if let run = model.updateRun {
                     HermesUpdateRow(run: run).buttonStyle(.plain)
@@ -413,7 +413,7 @@ struct StatusDashboard: View {
     }
 
     private var maintenanceCard: some View {
-        MacDashCard(title: "Maintenance") {
+        MacDashCard(title: String(localized: "Maintenance")) {
             VStack(spacing: 0) {
                 ForEach(Array(MaintenanceAction.allCases.enumerated()), id: \.element.id) { index, action in
                     if index > 0 { HQHairline() }

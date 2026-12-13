@@ -152,7 +152,7 @@ nonisolated enum BotChatsUnder {
         let bot = services.bots.first { $0.id == session.profile }
         guard shown || (bot?.hidden != true && store.canAddBotShortcut(session)) else { return nil }
         let name = bot?.name ?? store.ownerName(for: session)
-        var node = BotMenuNode.action(shown ? "Remove Shortcut Under \(name)" : "Show Under \(name)",
+        var node = BotMenuNode.action(shown ? String(localized: "Remove Shortcut Under \(name)") : String(localized: "Show Under \(name)"),
                                       shown ? "minus.circle" : "arrow.turn.down.right") { [weak store] in
             Haptics.play(.selection)
             store?.setBotShortcut(session, !shown)

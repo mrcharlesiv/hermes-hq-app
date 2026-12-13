@@ -30,17 +30,17 @@ enum OpenClawPluginsScreen {
             let refresh = UIBarButtonItem(image: UIImage(systemName: "arrow.clockwise"), primaryAction: UIAction { [weak model] _ in
                 Task { await model?.reloadEverything() }
             })
-            refresh.accessibilityLabel = "Refresh"
+            refresh.accessibilityLabel = String(localized: "Refresh")
             refresh.accessibilityIdentifier = "openclaw.plugins.refresh"
             let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [
-                UIAction(title: "Refresh Plugin Registry", image: UIImage(systemName: "arrow.triangle.2.circlepath")) { [weak model] _ in
+                UIAction(title: String(localized: "Refresh Plugin Registry"), image: UIImage(systemName: "arrow.triangle.2.circlepath")) { [weak model] _ in
                     Task { await model?.refreshRegistryIfAllowed() }
                 },
-                UIAction(title: "Learn more", image: UIImage(systemName: "book")) { [weak model] _ in
+                UIAction(title: String(localized: "Learn more"), image: UIImage(systemName: "book")) { [weak model] _ in
                     model?.openDocs()
                 },
             ]))
-            more.accessibilityLabel = "More"
+            more.accessibilityLabel = String(localized: "More")
             more.accessibilityIdentifier = "openclaw.plugins.more"
             page.navigationItem.rightBarButtonItems = [more, refresh]
         }
@@ -637,7 +637,7 @@ final class OpenClawPluginsModel {
                 )
             } else if OpenClawPluginsSupport.needsInstallPolicyWarningAck(error) {
                 policyWarningPrompt = PolicyWarningPrompt(
-                    title: "Install Policy Warning",
+                    title: String(localized: "Install Policy Warning"),
                     message: OpenClawErrors.message(for: error),
                     retryAction: { [weak self] in
                         await self?.installCatalogItem(item, mode: mode, acknowledgePolicyWarning: true, reviewToken: reviewToken)
@@ -858,7 +858,7 @@ struct OpenClawPluginsView: View {
 
     var body: some View {
         OCPage {
-            OCPageHead(subtitle: "Add tools and services to OpenClaw.",
+            OCPageHead(subtitle: String(localized: "Add tools and services to OpenClaw."),
                        learnMore: URL(string: OpenClawPluginsModel.docsURL),
                        openHelp: { model.openDocs() }) {
                 if DeviceWord.isMac { OCPluginsHeadActions(model: model) }
@@ -911,7 +911,7 @@ private struct OCPluginsHeadActions: View {
         Button { Task { await model.reloadEverything() } } label: { Image(systemName: "arrow.clockwise") }
             .ocButton(.secondary, iconOnly: true)
             .disabled(model.loading)
-            .accessibilityLabel("Refresh")
+            .accessibilityLabel(String(localized: "Refresh"))
             .accessibilityIdentifier("openclaw.plugins.refresh")
     }
 }
@@ -1149,12 +1149,12 @@ private struct OCPluginsShelves: View {
         let all = model.installedPlugins
         let room = wide ? 4 : 2
         let shown = model.showAllInstalled ? all : Array(all.prefix(room))
-        OCPluginsShelfHead(title: "Installed plugins",
-                           link: all.count > room ? (model.showAllInstalled ? "Hide" : "Show all \(all.count)") : nil) {
+        OCPluginsShelfHead(title: String(localized: "Installed plugins"),
+                           link: all.count > room ? (model.showAllInstalled ? String(localized: "Hide") : String(localized: "Show all \(all.count)")) : nil) {
             model.showAllInstalled.toggle()
         }
         if model.loading && all.isEmpty {
-            OCPluginsLoading(text: "Loading plugins…")
+            OCPluginsLoading(text: String(localized: "Loading plugins…"))
         } else if all.isEmpty {
             OCCard { OCEmpty("No optional plugins installed", systemImage: "puzzlepiece.extension") }
         } else {
@@ -1172,7 +1172,7 @@ private struct OCPluginsShelves: View {
     }
 
     @ViewBuilder private var available: some View {
-        OCPluginsShelfHead(title: "Available", note: wide ? "Curated plugins that ship with OpenClaw" : "Curated plugins",
+        OCPluginsShelfHead(title: String(localized: "Available"), note: wide ? String(localized: "Curated plugins that ship with OpenClaw") : String(localized: "Curated plugins"),
                            count: model.availablePlugins.count)
         OCPluginsCardGrid(wide: wide) {
             ForEach(model.availablePlugins) { plugin in OCPluginsAvailableCard(model: model, plugin: plugin) }
@@ -1180,13 +1180,13 @@ private struct OCPluginsShelves: View {
     }
 
     @ViewBuilder private var explore: some View {
-        OCPluginsShelfHead(title: "Explore plugins")
+        OCPluginsShelfHead(title: String(localized: "Explore plugins"))
         if model.catalogPending || (model.browsing && model.catalogItems.isEmpty) {
-            OCPluginsLoading(text: "Loading plugins…")
+            OCPluginsLoading(text: String(localized: "Loading plugins…"))
         } else if model.catalogItems.isEmpty {
             if model.catalogError == nil {
                 OCCard {
-                    OCEmpty("No catalog plugins available", systemImage: "puzzlepiece.extension") {
+                    OCEmpty(String(localized: "No catalog plugins available"), systemImage: "puzzlepiece.extension") {
                         Button("Refresh") { Task { await model.browseCatalog() } }.ocButton()
                     }
                 }
@@ -1522,7 +1522,7 @@ private struct OCPluginsAppRow: View {
             if surface.url != nil {
                 Button("Open") { model.openingSurface = surface }
                     .ocButton()
-                    .accessibilityLabel("Open \(surface.label)")
+                    .accessibilityLabel(String(localized: "Open \(surface.label)"))
             }
         }
     }
@@ -1540,13 +1540,13 @@ struct OpenClawPluginShelfView: View {
 
     var body: some View {
         let wide = sizeClass == .regular
-        OCPage(subtitle: "Plugins from ClawHub") {
+        OCPage(subtitle: String(localized: "Plugins from ClawHub")) {
             OCPluginsBanners(model: model, catalogWarning: false)
             if loading && items.isEmpty {
-                OCPluginsLoading(text: "Loading plugins…")
+                OCPluginsLoading(text: String(localized: "Loading plugins…"))
             } else if items.isEmpty {
                 OCCard {
-                    OCEmpty("No plugins in this collection", systemImage: "puzzlepiece.extension") {
+                    OCEmpty(String(localized: "No plugins in this collection"), systemImage: "puzzlepiece.extension") {
                         Button("Refresh") { Task { await load() } }.ocButton().disabled(loading)
                     }
                 }

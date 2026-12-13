@@ -140,7 +140,7 @@ private final class TeammateWaitRow: ShelfRowControl {
         }
 
         var openCfg = UIButton.Configuration.tinted()
-        openCfg.title = "Open"
+        openCfg.title = String(localized: "Open")
         openCfg.cornerStyle = .capsule
         openCfg.baseBackgroundColor = ChatPalette.tint
         openCfg.baseForegroundColor = ChatPalette.tintText
@@ -154,7 +154,7 @@ private final class TeammateWaitRow: ShelfRowControl {
         }, for: .touchUpInside)
 
         var dismissCfg = UIButton.Configuration.plain()
-        dismissCfg.title = "Dismiss"
+        dismissCfg.title = String(localized: "Dismiss")
         dismissCfg.baseForegroundColor = ChatPalette.label2
         dismissCfg.titleTextAttributesTransformer = buttonFont
         dismissCfg.contentInsets = NSDirectionalEdgeInsets(top: dp(6), leading: dp(10), bottom: dp(6), trailing: dp(10))
@@ -280,7 +280,7 @@ private final class TeammateWaitRow: ShelfRowControl {
 
         let name = title.text ?? row.target
         accessibilityIdentifier = "chat.teammates.row.\(row.deliveryId)"
-        openButton.accessibilityLabel = "Open \(name)"
+        openButton.accessibilityLabel = String(localized: "Open \(name)")
         openButton.accessibilityIdentifier = "chat.teammates.open.\(row.deliveryId)"
         dismissButton.accessibilityLabel = "Dismiss \(name)"
         dismissButton.accessibilityIdentifier = "chat.teammates.dismiss.\(row.deliveryId)"

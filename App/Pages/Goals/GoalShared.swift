@@ -130,7 +130,7 @@ enum GoalChoices {
                     set(taskID, goal: goal.id, milestone: nil, store: store)
                 }
             }
-            var inner: [UIMenuElement] = [UIAction(title: "No Milestone", state: here && task.milestone == nil ? .on : .off) { _ in
+            var inner: [UIMenuElement] = [UIAction(title: String(localized: "No Milestone"), state: here && task.milestone == nil ? .on : .off) { _ in
                 set(taskID, goal: goal.id, milestone: nil, store: store)
             }]
             inner += goal.milestones.filter { !$0.done || task.milestone == $0.id }.map { milestone in
@@ -141,7 +141,7 @@ enum GoalChoices {
             return UIMenu(title: goal.title, image: UIImage(systemName: "smallcircle.filled.circle"), children: inner)
         }
         if task.goal != nil {
-            rows.append(UIAction(title: "No Goal", image: UIImage(systemName: "minus.circle")) { _ in
+            rows.append(UIAction(title: String(localized: "No Goal"), image: UIImage(systemName: "minus.circle")) { _ in
                 set(taskID, goal: nil, milestone: nil, store: store)
             })
             if let goal = task.goal {
@@ -152,7 +152,7 @@ enum GoalChoices {
             }
         }
         guard !rows.isEmpty else { return nil }
-        return UIMenu(title: "Add to Goal", image: UIImage(systemName: "smallcircle.filled.circle"), children: rows)
+        return UIMenu(title: String(localized: "Add to Goal"), image: UIImage(systemName: "smallcircle.filled.circle"), children: rows)
     }
 
     static func set(_ taskID: String, goal: String?, milestone: String?, store: TasksStore) {

@@ -10,11 +10,11 @@ nonisolated enum ArtifactListWords {
 
     /// "Today", "Yesterday", the weekday within the week, else "September 10" ("September 10, 2025").
     static func day(_ timestamp: Double, now: Date = Date(), calendar: Calendar = .current) -> String {
-        guard timestamp.isFinite else { return "Earlier" }
+        guard timestamp.isFinite else { return String(localized: "Earlier") }
         let date = Date(timeIntervalSince1970: timestamp / 1000)
         let days = daysAgo(date, now, calendar: calendar)
-        if days <= 0 { return "Today" }
-        if days == 1 { return "Yesterday" }
+        if days <= 0 { return String(localized: "Today") }
+        if days == 1 { return String(localized: "Yesterday") }
         if days < 7 { return JobWords.days[JobWords.weekdayIndex(date, calendar: calendar)] }
         let c = calendar.dateComponents([.year, .month, .day], from: date)
         let base = "\(JobWords.months[(c.month ?? 1) - 1]) \(c.day ?? 1)"
@@ -51,25 +51,25 @@ nonisolated enum ArtifactListWords {
         let words = query.pgTrim
         let kind: String
         switch filter {
-        case .image: kind = "images"
-        case .file: kind = "files"
-        case .link: kind = "links"
-        case nil: kind = "artifacts"
+        case .image: kind = String(localized: "images")
+        case .file: kind = String(localized: "files")
+        case .link: kind = String(localized: "links")
+        case nil: kind = String(localized: "artifacts")
         }
         let Kind = kind.prefix(1).uppercased() + kind.dropFirst()
         if !words.isEmpty {
-            return ("No Results for “\(words)”", filter != nil ? "No \(kind) match. Try All, or another word." : "Check the spelling, or try another word.")
+            return (String(localized: "No Results for “\(words)”"), filter != nil ? String(localized: "No \(kind) match. Try All, or another word.") : String(localized: "Check the spelling, or try another word."))
         }
         let what: String
         switch filter {
-        case .image: what = "Images your bots make or share"
-        case .file: what = "Files your bots create or send"
-        case .link: what = "Links from your chats"
-        case nil: what = "Images, files and links from your chats"
+        case .image: what = String(localized: "Images your bots make or share")
+        case .file: what = String(localized: "Files your bots create or send")
+        case .link: what = String(localized: "Links from your chats")
+        case nil: what = String(localized: "Images, files and links from your chats")
         }
         if let bot {
-            return ("No \(Kind) in \(bot)’s Recent Chats", "\(what) appear here. Artifacts looks through \(bot)’s 50 most recent chats.")
+            return (String(localized: "No \(Kind) in \(bot)’s Recent Chats"), String(localized: "\(what) appear here. Artifacts looks through \(bot)’s 50 most recent chats."))
         }
-        return ("No \(Kind) in Recent Chats", "\(what) appear here. Artifacts looks through the 50 most recent chats of each bot.")
+        return (String(localized: "No \(Kind) in Recent Chats"), String(localized: "\(what) appear here. Artifacts looks through the 50 most recent chats of each bot."))
     }
 }

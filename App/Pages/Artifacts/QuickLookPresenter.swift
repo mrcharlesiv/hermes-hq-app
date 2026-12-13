@@ -101,7 +101,7 @@ enum QuickLookPresenter {
             } catch {
                 MenusHUD.hide(hud)
                 guard let controller else { return }
-                FailureAlert.present(title: "Couldn’t Open in Quick Look",
+                FailureAlert.present(title: String(localized: "Couldn’t Open in Quick Look"),
                                      reason: (error as? LocalizedError)?.errorDescription ?? "The file didn’t download.",
                                      detail: "\(error)", from: controller) { [weak controller] in
                     if let controller { open(from: controller, busy: busy, load: load) }

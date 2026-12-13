@@ -438,7 +438,7 @@ final class StarMapTouchView: UIView, UIGestureRecognizerDelegate {
         #endif
         isAccessibilityElement = true
         accessibilityIdentifier = "starmap.canvas"
-        accessibilityLabel = "Star Map"
+        accessibilityLabel = String(localized: "Star Map")
         accessibilityTraits = .adjustable
         accessibilityHint = DeviceWord.isMac ? "Zooms in and out. The List shows every skill." : "Swipe up or down to zoom. The List shows every skill."
     }

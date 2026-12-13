@@ -194,11 +194,70 @@ function useConfirmDelete({ onDelete }) {
   return { cancel, confirm, isDeleting, isOpen: pendingId !== null, pendingId, requestDelete };
 }
 
+// The Achievements bundle reads this namespace through the dashboard SDK.
+const achievementsZH = {
+  actions: { rescan: "重新扫描" },
+  hero: {
+    kicker: "智能体成就",
+    title: "Hermes 成就",
+    subtitle: "根据真实会话记录解锁 Hermes 徽章。已知但未达成的成就标为「已发现」，隐藏成就会在首次检测到相关行为后显示。",
+    scan_subtitle: "正在扫描 Hermes 会话记录。记录较多时，首次扫描可能需要 5–10 秒。",
+  },
+  stats: {
+    unlocked: "已解锁", unlocked_hint: "已获得的徽章",
+    discovered: "已发现", discovered_hint: "已发现但尚未获得",
+    secrets: "隐藏成就", secrets_hint: "检测到相关行为后才会显示",
+    highest_tier: "最高等级", highest_tier_hint: "铜级 → 银级 → 金级 → 钻石级 → 奥林匹克级",
+    latest: "最新成就", latest_hint_empty: "使用 Hermes 后会显示", none_yet: "暂无",
+  },
+  guide: {
+    tiers_header: "等级", secret_header: "隐藏成就",
+    secret_body: "隐藏成就不会显示具体触发条件。Hermes 检测到相关行为后，会将其标为「已发现」并显示要求。",
+    what_scanned_header: "扫描内容", what_scanned_body: "会话、工具调用、模型信息、错误、成就和本机解锁状态。",
+    scan_status_header: "扫描状态", scan_status_body: "Hermes 正在扫描本机历史记录，完成后会自动显示成就卡片。",
+  },
+  latest: { header: "最近解锁" },
+  empty: {
+    no_secrets_header: "本次扫描中没有剩余的隐藏成就。",
+    no_secrets_body: "线索：隐藏成就可能与排查端口冲突、权限问题、配置错误，或使用回滚和缓存等行为有关。",
+  },
+  filters: {
+    all_categories: "全部", visibility_all: "全部", visibility_discovered: "已发现",
+    visibility_secret: "隐藏", visibility_unlocked: "已解锁",
+  },
+  state: { discovered: "已发现", secret: "隐藏", unlocked: "已解锁" },
+  tier: { complete: "已完成", hidden: "隐藏", objective: "目标", target: "目标等级：{tier}" },
+  progress: { hidden: "隐藏" },
+  scan: {
+    building_headline: "正在生成成就档案…", building_detail: "正在读取会话、工具调用、模型信息和解锁状态。",
+    idle_detail: "正在读取会话、工具调用、模型信息和解锁状态。新徽章将在解锁后显示。",
+    starting_headline: "正在开始扫描成就…",
+    progress_detail: "已扫描 {scanned} / {total} 个会话（{pct}%）。继续扫描后可能解锁更多徽章。",
+  },
+  card: {
+    evidence_label: "记录依据", evidence_session_fallback: "会话", how_to_reveal: "如何发现",
+    no_evidence: "暂无记录", share_label: "分享{name}", share_text: "分享",
+    share_title: "分享这项成就", what_counts: "达成条件",
+  },
+  share: {
+    card_alt: "{name}的分享卡片", clipboard_unsupported: "此浏览器不支持复制图片，请选择下载。",
+    close: "关闭", copied: "已复制 ✓", copy_button: "复制图片", copy_title: "复制图片后可粘贴到帖子中",
+    dialog_label: "分享成就", download_button: "下载 PNG", error_generic: "出现错误。",
+    header: "分享：{name}", hint: "分享到 X 会打开预填好的帖子。可以先复制图片，再粘贴到帖子里，也可以下载 PNG。",
+    rendering: "正在生成…", tweet_text: "刚在 Hermes Agent 中解锁{tier_part}「{name}」☤",
+    x_button: "分享到 X", x_title: "在 X 中打开预填好的帖子",
+  },
+};
+
 const I18nContext = createContext(null);
 function useI18n() {
   const context = useContext(I18nContext);
   if (context) return context;
-  const locale = (navigator.language || "en").split("-")[0];
+  const language = page.locale || navigator.language || "en";
+  const locale = language.split("-")[0];
+  if (language === "zh-Hans" && page.name === "hermes-achievements") {
+    return { locale: "zh", setLocale() {}, t: { achievements: achievementsZH } };
+  }
   // The dashboard's `t` is its translation table; plugins read their own strings, so an empty table that answers
   // any key with "" keeps `t.common.save ?? "Save"` working.
   const table = new Proxy({}, { get: (_t, key) => (key === Symbol.toPrimitive ? () => "" : typeof key === "string" ? table : undefined) });

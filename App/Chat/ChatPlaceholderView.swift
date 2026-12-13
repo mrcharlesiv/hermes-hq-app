@@ -117,7 +117,7 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
         lines = (0..<3).map { _ in skeleton.addBar(radius: dp(8)) }
         skeleton.accessibilityElementsHidden = false
         skeleton.isAccessibilityElement = true
-        skeleton.accessibilityLabel = "Loading messages"
+        skeleton.accessibilityLabel = String(localized: "Loading messages")
         skeleton.accessibilityTraits = .updatesFrequently
 
         card.isUserInteractionEnabled = false
@@ -142,7 +142,7 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
         bodyLabel.textAlignment = .center
         bodyLabel.numberOfLines = 0
         var retry = UIButton.Configuration.hqPush()
-        retry.title = "Try Again"
+        retry.title = String(localized: "Try Again")
         retry.image = UIImage(systemName: "arrow.clockwise")
         retry.imagePadding = 6
         retryButton.configuration = retry
@@ -175,15 +175,15 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
             button.heightAnchor.constraint(greaterThanOrEqualToConstant: dp(44)).isActive = true
             button.addAction(UIAction { _ in run() }, for: .touchUpInside)
         }
-        capsule(talkButton, "Talk", "waveform", "chat.intro.talk") { [weak self] in self?.onTalk?() }
-        capsule(infoButton, "Bot Info", "info.circle", "chat.intro.info") { [weak self] in self?.onInfo?() }
+        capsule(talkButton, String(localized: "Talk"), "waveform", "chat.intro.talk") { [weak self] in self?.onTalk?() }
+        capsule(infoButton, String(localized: "Bot Info"), "info.circle", "chat.intro.info") { [weak self] in self?.onInfo?() }
         capsules.spacing = dp(10)
         capsules.addArrangedSubview(talkButton)
         capsules.addArrangedSubview(infoButton)
         capsules.isHidden = true
         // Quieter than the capsules: tint text, no fill, the same 44 pt touch height.
         var name = UIButton.Configuration.plain()
-        name.title = "Name Chat"
+        name.title = String(localized: "Name Chat")
         name.image = UIImage(systemName: "pencil")
         name.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .subheadline)
             .applying(UIImage.SymbolConfiguration(weight: .medium))
@@ -197,7 +197,7 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
         nameButton.configuration = name
         nameButton.accessibilityIdentifier = "chat.intro.name"
         // Its label is its title, so "Tap Name Chat" (Voice Control) finds it; the hint says what it names.
-        nameButton.accessibilityHint = "Names this chat"
+        nameButton.accessibilityHint = String(localized: "Names this chat")
         nameButton.heightAnchor.constraint(greaterThanOrEqualToConstant: dp(44)).isActive = true
         nameButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
@@ -451,12 +451,12 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
         stack.isHidden = loading || mode == nil || mode == .blank
         // [settings] Intro Splash off: the area is empty, but not silent.
         isAccessibilityElement = mode == .blank
-        accessibilityLabel = mode == .blank ? "No messages yet" : nil
+        accessibilityLabel = mode == .blank ? String(localized: "No messages yet") : nil
         accessibilityIdentifier = mode == .blank ? "chat.intro.off" : nil
         switch mode {
         case .failed(let reason):
             head.isHidden = true
-            titleLabel.text = "Couldn’t Load This Chat"
+            titleLabel.text = String(localized: "Couldn’t Load This Chat")
             titleLabel.font = HQFont.preferred(.title2)
             bodyLabel.text = reason
             bodyLabel.font = HQFont.preferred(.subheadline)
@@ -512,7 +512,7 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
             let lines = Intro.lines(name: name, role: intro.role, about: intro.about)
             roleLabel.text = lines.role
             roleLabel.isHidden = lines.role == nil
-            bodyLabel.text = lines.about ?? "No messages yet. Say hello."
+            bodyLabel.text = lines.about ?? String(localized: "No messages yet. Say hello.")
             bodyLabel.isHidden = lines.about == nil && (intro.start || intro.hasDraft || !intro.starters.isEmpty)
             bodyLabel.font = HQFont.preferred(lines.about == nil ? .subheadline : .footnote)
             bodyLabel.numberOfLines = lines.about == nil ? 0 : 4
@@ -539,7 +539,7 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
                 starterList = list
             }
             talkButton.isHidden = !intro.talk
-            talkButton.accessibilityLabel = "Talk with \(name)"
+            talkButton.accessibilityLabel = String(localized: "Talk with \(name)")
             infoButton.isHidden = !intro.info
             capsules.isHidden = !intro.talk && !intro.info
             if !intro.name {

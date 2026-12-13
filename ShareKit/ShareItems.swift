@@ -58,7 +58,7 @@ nonisolated enum ShareItemLoader {
     struct Failure: Error { let name: String }
 
     /// The name an item that could not be read goes by when it has none of its own.
-    static let namelessItem = "an item"
+    static let namelessItem = String(localized: "an item")
     /// Maximum text/link providers read per share so an untrusted host cannot exhaust Share Extension memory.
     static let maxTextItems = 20
 

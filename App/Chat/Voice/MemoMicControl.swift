@@ -127,7 +127,7 @@ final class MemoMicControl: UIControl {
     private func applyMode() {
         switch mode {
         case .memo:
-            accessibilityLabel = "Record Voice Memo"
+            accessibilityLabel = String(localized: "Record Voice Memo")
             // [macpass-chat] A mouse is clicked and held, then released: no "tap" or "let go" on the Mac.
             accessibilityHint = DeviceWord.isMac ? "Click and hold to record, release to send. Or click to record hands-free."
                                                  : "Hold to record, let go to send. Or tap to record hands-free."

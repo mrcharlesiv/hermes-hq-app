@@ -400,7 +400,7 @@ struct PullRequestCardView: View {
                 if model.loading {
                     // [pr-card-detail] Asking for the checks and files: a quiet mark, the content stays.
                     ProgressView().controlSize(.mini).tint(Color.hqLabel3)
-                        .accessibilityLabel("Loading")
+                        .accessibilityLabel(String(localized: "Loading"))
                         .accessibilityIdentifier("prcard.loading")
                 }
             }
@@ -579,8 +579,8 @@ struct PullRequestGlyph: View {
     /// The exact words, then Cancel or Send. Nothing is sent without Send.
     static func confirm(_ words: String, title: String, from host: UIViewController, send: @escaping () -> Void) {
         let alert = UIAlertController(title: title.replacingOccurrences(of: "…", with: ""), message: words, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Send", style: .default) { _ in send() })
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Send"), style: .default) { _ in send() })
         alert.view.accessibilityIdentifier = "prcard.confirm"
         host.present(alert, animated: true)
     }
@@ -609,12 +609,12 @@ struct PullRequestGlyph: View {
                 message: "The chat didn’t open in time, so nothing was sent:\n\n\(words)",
                 preferredStyle: .alert
             )
-            alert.addAction(UIAlertAction(title: "Copy Message", style: .default) { _ in
+            alert.addAction(UIAlertAction(title: String(localized: "Copy Message"), style: .default) { _ in
                 UIPasteboard.general.string = words
                 Haptics.play(.success)
             })
-            alert.addAction(UIAlertAction(title: "Open Chat", style: .default) { _ in open() })
-            alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+            alert.addAction(UIAlertAction(title: String(localized: "Open Chat"), style: .default) { _ in open() })
+            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
             top.present(alert, animated: true)
         }
     }

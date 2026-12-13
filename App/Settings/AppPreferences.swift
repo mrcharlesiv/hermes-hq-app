@@ -278,12 +278,12 @@ enum SendWhileBusy: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .auto: "Auto"
-        case .steer: "Steer"
-        case .queue: "Queue"
+        case .auto: String(localized: "Auto")
+        case .steer: String(localized: "Steer")
+        case .queue: String(localized: "Queue")
         }
     }
-    var pickerTitle: String { self == .auto ? "Auto (recommended)" : title }
+    var pickerTitle: String { self == .auto ? String(localized: "Auto (recommended)") : title }
     var explanation: String {
         switch self {
         case .auto: ChatRowNotes.sendAuto
@@ -360,7 +360,7 @@ enum SendWhileBusy: String, CaseIterable, Identifiable {
 enum ComposerStyle: String, CaseIterable, Identifiable {
     case compact, classic
     var id: String { rawValue }
-    var title: String { self == .compact ? "Compact" : "Classic" }
+    var title: String { self == .compact ? String(localized: "Compact") : String(localized: "Classic") }
 
     static let key = "hqn.composerStyle"
     static let didChange = Notification.Name("hqn.composerStyle.didChange")

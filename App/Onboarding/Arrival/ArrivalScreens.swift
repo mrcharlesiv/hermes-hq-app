@@ -376,8 +376,8 @@ struct ArrivalWhereView: View {
                         .rise(entrance, 0.27)
                 }
                 if let openClaw {
-                    ArrivalChoiceRow(symbol: "bolt.horizontal.circle", title: "On OpenClaw",
-                                     text: "Scan a QR code or paste a setup code.",
+                    ArrivalChoiceRow(symbol: "bolt.horizontal.circle", title: String(localized: "On OpenClaw"),
+                                     text: String(localized: "Scan a QR code or paste a setup code."),
                                      id: "onboarding.start.openclaw") { kit.tap(); openClaw() }
                         .rise(entrance, 0.31)
                 }

@@ -906,7 +906,7 @@ extension ChangedFilesCell: UIContextMenuInteractionDelegate {
         let review = UIAction(title: "Review in Changes", image: UIImage(systemName: "doc.text.magnifyingglass")) { [weak self] _ in
             (self?.delegate as? ActivityCellDelegate)?.activityCellReviewChanges(highlighting: path)
         }
-        let copy = UIAction(title: "Copy Path", image: UIImage(systemName: "doc.on.doc")) { [weak v] _ in
+        let copy = UIAction(title: String(localized: "Copy Path"), image: UIImage(systemName: "doc.on.doc")) { [weak v] _ in
             UIPasteboard.general.string = path
             Haptics.play(.success)
             HQToast.copied(over: v?.window)
@@ -1162,12 +1162,12 @@ final class ActivityImageViewer: UIViewController, UIScrollViewDelegate {
         scroll.addSubview(imageView)
         view.addSubview(scroll)
         let close = UIBarButtonItem.hqClose(action: UIAction { [weak self] _ in self?.dismiss(animated: true) })
-        close.accessibilityLabel = "Close"
+        close.accessibilityLabel = String(localized: "Close")
         close.accessibilityIdentifier = "viewer.close"
         navigationItem.hqPlaceClose(close)
         // The share sheet offers Save Image too; it is named for what it opens.
         shareItem = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), primaryAction: UIAction { [weak self] _ in self?.share() })
-        shareItem.accessibilityLabel = "Share"
+        shareItem.accessibilityLabel = String(localized: "Share")
         toolbarItems = [shareItem, .flexibleSpace()]
         imageView.isAccessibilityElement = true
         imageView.accessibilityLabel = name
@@ -2192,7 +2192,7 @@ final class TaskCloseCell: ChatBaseCell {
             undoButton.setAttributedTitle(NSAttributedString(string: "Undo", attributes: [.font: font, .foregroundColor: ChatPalette.tintText]), for: .normal)
             undoButton.setAttributedTitle(NSAttributedString(string: "Undo", attributes: [.font: font, .foregroundColor: ChatPalette.tintText.withAlphaComponent(0.56)]), for: .highlighted)
             undoButton.setAttributedTitle(NSAttributedString(string: "Undo", attributes: [.font: font, .foregroundColor: ChatPalette.label3]), for: .disabled)
-            undoButton.accessibilityLabel = "Undo"
+            undoButton.accessibilityLabel = String(localized: "Undo")
             undoButton.accessibilityHint = "Puts the task back on your list"
             undoButton.isEnabled = busy == nil
         }

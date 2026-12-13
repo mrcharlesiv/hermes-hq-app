@@ -25,7 +25,7 @@ final class ThemeSettingsController: UIHostingController<HQScaledRoot<ThemeSetti
             installer: DesktopThemeInstallerModel(services: services),
             openClawThemeSync: OpenClawThemeSyncViewModel(services: services)
         )))
-        title = "Theme"
+        title = String(localized: "Theme")
         navigationItem.largeTitleDisplayMode = .never
         view.accessibilityIdentifier = "settings.theme"
         view.backgroundColor = HQPalette.page
@@ -224,7 +224,7 @@ struct ThemeSettingsView: View {
 enum ChatBubblesSettings {
     static func make() -> UIViewController {
         let opener = BackgroundOpener()
-        let page = SettingsPageController(title: "Chat Bubbles", ChatBubblesSettingsView(openChatBackground: { opener.open(.chats) }))
+        let page = SettingsPageController(title: String(localized: "Chat Bubbles"), ChatBubblesSettingsView(openChatBackground: { opener.open(.chats) }))
         opener.host = page
         page.view.accessibilityIdentifier = "settings.chat-bubbles"
         page.view.backgroundColor = HQPalette.page
@@ -365,7 +365,7 @@ struct ChatBubblesSettingsView: View {
 
             // [message-colour] Mode (Theme | Bot's Face | Custom) split cleanly above the 9 hue presets + custom color well.
             ColourSwatchRow(
-                title: "Your Message Color",
+                title: String(localized: "Your Message Color"),
                 value: state.messageColour.title,
                 state: state,
                 swatches: MessageColour.Preset.allCases.map { ColourSwatch(.preset($0)) },
@@ -933,9 +933,9 @@ struct SkinGrid: View {
         let longest = offered.map { ($0.label as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         let minimum = max(dp(146), font.pointSize * 8.5, ceil(longest + font.pointSize * 1.2) + dp(30))
         VStack(alignment: .leading, spacing: dp(20)) {
-            group(title: "Light & Dark", skins: adaptive, minimum: minimum)
+            group(title: String(localized: "Light & Dark"), skins: adaptive, minimum: minimum)
             if !single.isEmpty {
-                group(title: "Dark Only", skins: single, minimum: minimum)
+                group(title: String(localized: "Dark Only"), skins: single, minimum: minimum)
             }
         }
         .fixedSize(horizontal: false, vertical: true)

@@ -1499,7 +1499,7 @@ struct ProjectNewChatRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("New Chat in \(title)")
+        .accessibilityLabel(String(localized: "New Chat in \(title)"))
         .accessibilityValue(picked.map { "With \($0.name)" } ?? "")
         .accessibilityIdentifier("sessions.project.newChat")
         .overlay(alignment: .trailing) {

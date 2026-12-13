@@ -199,7 +199,7 @@ struct SkillCatalogEntryView: View {
     }
 
     private var note: String? {
-        if page.parent.readOnly { return "This gateway is read-only. Install from a gateway you can change." }
+        if page.parent.readOnly { return String(localized: "This gateway is read-only. Install from a gateway you can change.") }
         if !page.parent.isConnected { return "Waiting for the gateway…" }
         if page.installing { return "The gateway is downloading and checking it." }
         if entry.isBuiltIn { return "It comes with Hermes. Install it again if it was removed from \(page.parent.botName)." }

@@ -141,8 +141,8 @@ final class AddConnectorController: UIHostingController<HQScaledRoot<AddConnecto
     private func cancel() {
         guard state.draft.hasContent, !state.adding else { dismiss(animated: true); return }
         let alert = UIAlertController(title: "Discard This Connector?", message: nil, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Discard", style: .destructive) { [weak self] _ in self?.dismiss(animated: true) })
-        alert.addAction(UIAlertAction(title: "Keep Editing", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Discard"), style: .destructive) { [weak self] _ in self?.dismiss(animated: true) })
+        alert.addAction(UIAlertAction(title: String(localized: "Keep Editing"), style: .cancel))
         present(alert, animated: true)
     }
 

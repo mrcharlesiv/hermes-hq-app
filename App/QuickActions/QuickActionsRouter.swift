@@ -653,8 +653,8 @@ import UIKit
     private static func missingTile(_ tile: QuickTile) -> String { QuickTileRules.notOnDashboard(tile) }
 
     private static func notice(_ message: String, root: MainTabController) {
-        let alert = UIAlertController(title: "Couldn’t Run That Action", message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+        let alert = UIAlertController(title: String(localized: "Couldn’t Run That Action"), message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
         (FailureAlert.topmost(root) ?? root).present(alert, animated: true)
     }
 

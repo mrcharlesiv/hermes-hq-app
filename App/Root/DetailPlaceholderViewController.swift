@@ -87,11 +87,12 @@ final class DetailPlaceholderViewController: UIViewController {
     private static func projectWords(for list: UIViewController?) -> (title: String, detail: String)? {
         guard let sessions = list as? SessionsViewController else { return nil }
         if sessions.isProjectDirectory {
-            let action = DeviceWord.isMac ? "click" : "tap"
-            return ("Choose a project", "Open a project to see its chats, or \(action) + beside it to start one.")
+            return (String(localized: "Choose a project"),
+                    DeviceWord.isMac ? String(localized: "Open a project to see its chats, or click + beside it to start one.")
+                                     : String(localized: "Open a project to see its chats, or tap + beside it to start one."))
         }
         if sessions.isProjectPage {
-            return ("No Chat Open", "Choose a chat or start a new one in this project.")
+            return (String(localized: "No Chat Open"), String(localized: "Choose a chat or start a new one in this project."))
         }
         return nil
     }
@@ -106,25 +107,25 @@ final class DetailPlaceholderViewController: UIViewController {
     static func macWords(for list: UIViewController?) -> (title: String, detail: String)? {
         if let words = projectWords(for: list) { return words }
         return switch list {
-        case is BotsViewController: ("No Chat Open", "Choose a bot to open its chat.")
-        case is SessionsViewController: ("No Chat Open", "Choose a chat from the list.")
-        case is JobsViewController: ("No Job Open", "Choose a job from the list.")
-        case let tiles as ArtifactsViewController where tiles.pinnedOnly: ("No Tile Open", "Choose a tile to open it.")
-        case is ArtifactsViewController: ("No Artifact Open", "Choose an artifact from the list.")
-        case is KanbanViewController: ("No Task Open", "Choose a task to see its details.")
-        case is TasksViewController: ("No Task Open", "Choose a task to see its steps.")   // [tasks]
-        case is MoreViewController: ("Nothing Open", "Choose a page from the list.")
+        case is BotsViewController: (String(localized: "No Chat Open"), String(localized: "Choose a bot to open its chat."))
+        case is SessionsViewController: (String(localized: "No Chat Open"), String(localized: "Choose a chat from the list."))
+        case is JobsViewController: (String(localized: "No Job Open"), String(localized: "Choose a job from the list."))
+        case let tiles as ArtifactsViewController where tiles.pinnedOnly: (String(localized: "No Tile Open"), String(localized: "Choose a tile to open it."))
+        case is ArtifactsViewController: (String(localized: "No Artifact Open"), String(localized: "Choose an artifact from the list."))
+        case is KanbanViewController: (String(localized: "No Task Open"), String(localized: "Choose a task to see its details."))
+        case is TasksViewController: (String(localized: "No Task Open"), String(localized: "Choose a task to see its steps."))   // [tasks]
+        case is MoreViewController: (String(localized: "Nothing Open"), String(localized: "Choose a page from the list."))
         // [mac-ui-issues] Owner 2026-11-09 ("really refine the app"): the Tools whose rows open beside them said
         // nothing, so half the window was blank with no hint that anything opens there. They name what does. The
         // Tools that are a page of their own (Terminal, Usage, Spawn Tree, Star Map) take the whole room instead.
         case let files as MoreWorkspaceController where files.navigationController?.viewControllers.first === files:
-            files.title == "Changes" ? ("No Change Open", "Choose a changed file to see what changed.")
-                                     : ("No File Open", "Choose a file to see it here.")
+            files.showsChanges ? (String(localized: "No Change Open"), String(localized: "Choose a changed file to see what changed."))
+                                     : (String(localized: "No File Open"), String(localized: "Choose a file to see it here."))
         case let page? where page.viewIfLoaded?.accessibilityIdentifier == "command-center.page":
-            ("Nothing Open", "Recent Logs and the messaging apps open here.")
-        case is MarketplaceController: ("Nothing Open", "Choose something in Marketplace to see its details.")
+            (String(localized: "Nothing Open"), String(localized: "Recent Logs and the messaging apps open here."))
+        case is MarketplaceController: (String(localized: "Nothing Open"), String(localized: "Choose something in Marketplace to see its details."))
         case let page? where (page.navigationController?.viewControllers ?? [page]).contains(where: isTool): nil
-        default: ("Nothing Open", "Choose an item from the list.")
+        default: (String(localized: "Nothing Open"), String(localized: "Choose an item from the list."))
         }
     }
 
@@ -199,9 +200,9 @@ final class DetailPlaceholderViewController: UIViewController {
 
         // [design-study step 2] The one empty state's symbol, title, line and gaps (`HQEmptyState`), on every device.
         HQEmptyState.styleSymbol(symbol, symbol: symbolName)
-        if heading.text == nil { heading.text = "Nothing Selected" }   // [mac] `follow` may have named it already
+        if heading.text == nil { heading.text = String(localized: "Nothing Selected") }   // [mac] `follow` may have named it already
         HQEmptyState.styleTitle(heading)
-        if detail.text == nil { detail.text = "Choose an item from the list." }
+        if detail.text == nil { detail.text = String(localized: "Choose an item from the list.") }
         HQEmptyState.styleText(detail)
         detail.isHidden = listIsEmpty
 
@@ -210,7 +211,7 @@ final class DetailPlaceholderViewController: UIViewController {
         stack.alignment = .center
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.isAccessibilityElement = true
-        stack.accessibilityLabel = listIsEmpty ? "Nothing Selected" : "Nothing Selected. Choose an item from the list."
+        stack.accessibilityLabel = listIsEmpty ? String(localized: "Nothing Selected") : String(localized: "Nothing Selected. Choose an item from the list.")
         stack.accessibilityIdentifier = "pane.placeholder"
         view.addSubview(stack)
         // [mac] Stress test 2026-10-28 #67: the title holds the pane's middle, so a dropped or wrapped line under it

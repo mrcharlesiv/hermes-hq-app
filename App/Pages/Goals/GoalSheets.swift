@@ -178,7 +178,7 @@ enum GoalNumberSheet {
         let host = UIHostingController(rootView: HQScaledRoot(GoalNumberView(model: model)))
         // Full height: it opens with the keys up, and at half height they covered To and Now (step 2's UI test).
         let nav = ChatSheet.wrap(host, title: title, detents: [.large()])
-        let item = UIBarButtonItem(title: "Done", primaryAction: UIAction { [weak host] _ in
+        let item = UIBarButtonItem(title: String(localized: "Done"), primaryAction: UIAction { [weak host] _ in
             guard let measure = model.measure else { PagesHaptics.error(); return }
             PagesHaptics.success()
             save(measure)
@@ -306,7 +306,7 @@ final class GoalEditModel {
             field.autocapitalizationType = .words
             field.accessibilityIdentifier = "goal.edit.source.what"
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: "Set", style: .default) { [weak self, weak alert] _ in
             let what = String((alert?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
             PagesHaptics.selection()
@@ -348,7 +348,7 @@ enum GoalEditSheet {
         let host = GoalEditHost(model: model)
         model.controller = host
         host.view.accessibilityIdentifier = "goal.edit.sheet"
-        let nav = ChatSheet.wrap(host, title: "Edit Goal")
+        let nav = ChatSheet.wrap(host, title: String(localized: "Edit Goal"))
         nav.sheetPresentationController?.selectedDetentIdentifier = .large
         return nav
     }

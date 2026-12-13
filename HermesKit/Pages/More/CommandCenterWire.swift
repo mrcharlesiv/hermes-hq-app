@@ -9,9 +9,9 @@ import Foundation
 /// search, a tab, the Mac's sidebar (owner 2026-11-03: one home per page, one name for it). The code keeps the old
 /// name in its ids and types (`command-center`, `CommandCenter…`): saved tabs, row availability and tests use them.
 nonisolated enum CommandCenterNames {
-    static let page = "Status & Maintenance"
+    static let page = String(localized: "Status & Maintenance")
     /// Its Usage tab, now a page of its own beside it.
-    static let usage = "Usage"
+    static let usage = String(localized: "Usage")
 }
 
 // MARK: - Status

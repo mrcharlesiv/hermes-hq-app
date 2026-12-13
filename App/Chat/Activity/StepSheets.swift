@@ -268,7 +268,7 @@ final class StepDetailViewController: UIViewController {
         }
         // Copy.
         var config = UIButton.Configuration.hqSheetAction()   // [glass-design] solid like the cards, not glass on the glass
-        config.title = "Copy"
+        config.title = String(localized: "Copy")
         config.image = UIImage(systemName: "doc.on.doc")
         config.imagePadding = 6
         // [macpass 2026-11-14] The Mac's push button sets no symbol size, so the glyph drew twice the word's height.
@@ -574,7 +574,7 @@ final class StepsListViewController: UITableViewController {
         self.live = live
         // Plain: each row draws its own card (`StepLineCell`), so no group clips them into one.
         super.init(style: .plain)
-        title = "Steps"
+        title = String(localized: "Steps")
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -593,7 +593,7 @@ final class StepsListViewController: UITableViewController {
         tableView.tableFooterView = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: dp(12)))
         dressForPanel()
         updateSubtitle()
-        let copy = UIBarButtonItem(title: "Copy", image: nil, primaryAction: UIAction { [weak self] _ in self?.copyAll() })
+        let copy = UIBarButtonItem(title: String(localized: "Copy"), image: nil, primaryAction: UIAction { [weak self] _ in self?.copyAll() })
         copy.accessibilityIdentifier = "steps.copy"
         navigationItem.rightBarButtonItem = copy
         copyItem = copy

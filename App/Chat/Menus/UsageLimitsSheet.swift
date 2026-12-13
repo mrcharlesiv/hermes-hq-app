@@ -13,12 +13,12 @@ import UserNotifications
 enum UsageLimitsSheet {
     static func make(context: ModelMenuContext, chat: LiveChatSession) -> UINavigationController {
         let model = UsageLimitsPageModel(context: context, chat: chat)
-        let page = MorePageController(title: "Usage & Limits", identifier: "usage.page", UsageLimitsView(model: model))
+        let page = MorePageController(title: String(localized: "Usage & Limits"), identifier: "usage.page", UsageLimitsView(model: model))
         model.host = page
         page.retained = [model]
         page.onAppear = { [weak model] in model?.appear() }
         page.keyRefresh = { [weak model] in Task { await model?.reload() } }   // ⌘R, as a pull
-        return ChatSheet.wrap(page, title: "Usage & Limits", detents: [.large()])
+        return ChatSheet.wrap(page, title: String(localized: "Usage & Limits"), detents: [.large()])
     }
 }
 
@@ -293,7 +293,7 @@ final class UsageLimitsPageModel {
         let alert = UIAlertController(title: "Notifications Are Off",
                                       message: "Allow notifications for HQ in \(PrivacySettingsLink.place) to be reminded when an allowance resets.",
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Not Now", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Not Now"), style: .cancel))
         alert.addAction(UIAlertAction(title: PrivacySettingsLink.openTitle, style: .default) { _ in PrivacySettingsLink.open(.notifications) })
         (host.presentedViewController ?? host).present(alert, animated: true)
     }
@@ -331,7 +331,7 @@ final class UsageLimitsPageModel {
                 heard(asked, result["output"]?.string ?? "")
                 applyBalances()
                 let page = ChatBlocksViewController(heading: nil, blocks: [ChatBlocksViewController.Block(label: "/usage", text: text)])
-                page.title = "Usage Report"
+                page.title = String(localized: "Usage Report")
                 host?.navigationController?.pushViewController(page, animated: true)
             } catch {
                 unheard(asked, MenusError.text(error))

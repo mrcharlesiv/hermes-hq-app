@@ -774,11 +774,11 @@ final class MacSettingsController {
         case .shopping:
             return ShoppingPaymentsPageController(router: router)
         case .providers:
-            return SettingsPageController(title: "Providers", ProvidersPageView(router: router))
+            return SettingsPageController(title: String(localized: "Providers"), ProvidersPageView(router: router))
         case .keys:
-            return SettingsPageController(title: "Keys", KeysPageView(router: router))
+            return SettingsPageController(title: String(localized: "Keys"), KeysPageView(router: router))
         case .billing:
-            return SettingsPageController(title: "Billing", BillingPageView(router: router))
+            return SettingsPageController(title: String(localized: "Billing"), BillingPageView(router: router))
         case .openClaw:
             if let app = model.services as? AppModel, let page = SettingsNavigator.openClawPage(section.storageKey, app: app) {
                 return page

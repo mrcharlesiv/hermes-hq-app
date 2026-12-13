@@ -260,7 +260,7 @@ struct CommandCenterView: View {
                     CommandCenterMaintenance(model: model)
                 }
             case .failed(let reason):
-                MoreErrorState(title: "Couldn’t Load \(CommandCenterNames.page)", reason: reason) { model.retryStatus() }
+                MoreErrorState(title: String(localized: "Couldn’t Load \(CommandCenterNames.page)"), reason: reason) { model.retryStatus() }
             case .ready:
                 page {
                     CommandCenterSystem(model: model)
@@ -384,7 +384,7 @@ struct CommandCenterSystem: View {
             if !Self.oneList(model) {
                 Section {
                     if !model.readOnly { restartRow }
-                    NavRow(title: "Recent Logs") { model.openLogs() }
+                    NavRow(title: String(localized: "Recent Logs")) { model.openLogs() }
                         .accessibilityIdentifier("command-center.logs")
                 } footer: { HQSectionFooter {
                     if !model.readOnly, !model.online, !model.anyActionBusy { Text(MorePages.offlineFooter) }

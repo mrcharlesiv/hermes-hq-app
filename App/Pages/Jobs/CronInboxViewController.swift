@@ -7,7 +7,7 @@ import UIKit
 final class CronInboxViewController: UIHostingController<CronInboxView> {
     init(store: CronInboxStore, profile: String?, onOpen: @escaping (CronInboxItem) -> Void) {
         super.init(rootView: CronInboxView(store: store, profile: profile, onOpen: onOpen))
-        title = "Inbox"
+        title = String(localized: "Inbox")
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -39,7 +39,7 @@ struct CronInboxView: View {
         List {
             Section {
                 HQSegmentedPicker("Filter", options: [
-                    (title: "All", value: Filter.all),
+                    (title: String(localized: "All"), value: Filter.all),
                     (title: store.unreadCount > 0 ? "Unread (\(store.unreadCount))" : "Unread", value: Filter.unread),
                 ], selection: $filter)
                 .hqRowPadding(4)

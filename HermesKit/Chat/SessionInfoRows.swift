@@ -59,7 +59,9 @@ nonisolated struct SessionInfoRow: Hashable, Sendable {
     /// A thin bar under the row, 0–1 (Context full, Cache read from cache); nil for none.
     var bar: Double? = nil
 
-    var copyText: String { copy ?? "\(label): \(value)\(note.map { " (\($0))" } ?? "")" }
+    var localizedLabel: String { Bundle.main.localizedString(forKey: label, value: label, table: nil) }
+
+    var copyText: String { copy ?? "\(localizedLabel): \(value)\(note.map { " (\($0))" } ?? "")" }
 
     /// `info.row.<label in lower-case, spaces as dashes>`.
     var identifier: String { "info.row." + label.lowercased().replacingOccurrences(of: " ", with: "-") }

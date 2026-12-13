@@ -44,8 +44,8 @@ final class NotificationsSettingsModel {
     /// The add-on button: "Ask <bot> to…" where the bot restarts Hermes; plain where the owner does.
     var addOnButton: String {
         let byHand = restartsByHand && canChooseRestart
-        if plugin == .missing { return byHand ? "Install the Add-on" : "Ask \(mainBotName) to Install It" }
-        return byHand ? "Update the Add-on" : "Ask \(mainBotName) to Update It"
+        if plugin == .missing { return byHand ? String(localized: "Install the Add-on") : String(localized: "Ask \(mainBotName) to Install It") }
+        return byHand ? String(localized: "Update the Add-on") : String(localized: "Ask \(mainBotName) to Update It")
     }
     var testBlocker: String? { NotificationPrefs.testBlocker(denied: denied, prefs: prefs) }
     /// Sessions › Show › Outside Chats is on: its alerts get their own switch (prefs.kinds["outside"], on unless turned off).
@@ -137,39 +137,39 @@ final class NotificationsSettingsModel {
             if status == .notDetermined { _ = await AppModel.requestPermission(); await refresh() }
             guard testBlocker == nil else { return }
             let ok = await NotificationHub.shared.post(kind: "test", session: "", title: AppIdentity.current.displayName,
-                                                       about: "Notifications are working.")
+                                                       about: String(localized: "Notifications are working."))
             if !ok { Haptics.play(.error) }   // a sent one shows itself
-            testNote = ok ? "Test sent. If nothing appears, check Focus or Do Not Disturb." : "Couldn’t send a test notification."
+            testNote = ok ? String(localized: "Test sent. If nothing appears, check Focus or Do Not Disturb.") : String(localized: "Couldn’t send a test notification.")
         }
     }
 
     var pushTitle: String {
-        guard canPush else { return "Only While the App Runs" }
+        guard canPush else { return String(localized: "Only While the App Runs") }
         switch plugin {
-        case .ready: return registered ? "On" : "Ready"
-        case .missing: return "Add-on Needed"
-        case .outdated: return "Update Needed"
-        case .unknown: return "Can’t Check Now"
+        case .ready: return registered ? String(localized: "On") : String(localized: "Ready")
+        case .missing: return String(localized: "Add-on Needed")
+        case .outdated: return String(localized: "Update Needed")
+        case .unknown: return String(localized: "Can’t Check Now")
         }
     }
 
     var pushFooter: String {
         guard canPush else {
             // UX study #115: plain words, and the other app named as an app.
-            return "\(AppIdentity.current.displayName) can alert you only while it’s open. To get alerts from your gateway while it’s closed, use the \(AppIdentity.original.displayName) app."
+            return String(localized: "\(AppIdentity.current.displayName) can alert you only while it’s open. To get alerts from your gateway while it’s closed, use the \(AppIdentity.original.displayName) app.")
         }
         // UX study #139: Ask… goes ahead without the setup alert, so its words about the restart are here.
         let byHand = restartsByHand && canChooseRestart
         let restart = PushSetupOffer.restartNote(bot: mainBotName, byHand: byHand)
         // [manual-restart] The app installs it; the bot is only named where it does the restart.
-        let who = byHand ? "The app" : mainBotName
+        let who = byHand ? String(localized: "The app") : mainBotName
         switch plugin {
-        case .ready: return registered ? "Your gateway sends alerts here while the app is closed. They are sealed: only this \(DeviceWord.name) can read them."
-            : "Your gateway can send alerts while the app is closed. Turn on notifications to get them."
-        case .missing: return "To alert you while the app is closed, Hermes needs a small notification add-on. \(who) can set it up for you. \(restart)"
+        case .ready: return registered ? String(localized: "Your gateway sends alerts here while the app is closed. They are sealed: only this \(DeviceWord.name) can read them.")
+            : String(localized: "Your gateway can send alerts while the app is closed. Turn on notifications to get them.")
+        case .missing: return String(localized: "To alert you while the app is closed, Hermes needs a small notification add-on. \(who) can set it up for you. \(restart)")
         // [addon-progress] One sentence on why, as in the update sheet (the long list was too much to read).
-        case .outdated: return "This version of the app needs a newer add-on in Hermes, or some alerts and features won’t work. \(who) can update it for you. \(restart)"
-        case .unknown: return "Couldn’t reach your gateway’s notification add-on. Alerts still come while the app runs."
+        case .outdated: return String(localized: "This version of the app needs a newer add-on in Hermes, or some alerts and features won’t work. \(who) can update it for you. \(restart)")
+        case .unknown: return String(localized: "Couldn’t reach your gateway’s notification add-on. Alerts still come while the app runs.")
         }
     }
 }
@@ -181,7 +181,7 @@ final class NotificationsSettingsController: UIHostingController<HQScaledRoot<No
         let model = NotificationsSettingsModel(app: app)
         self.model = model
         super.init(rootView: HQScaledRoot(NotificationsSettingsView(model: model)))
-        title = "Notifications"
+        title = String(localized: "Notifications")
         navigationItem.largeTitleDisplayMode = .never
         model.host = self
     }
@@ -223,8 +223,8 @@ struct NotificationsSettingsView: View {
 
     /// Enable Notifications: live, or (system notifications off) held under the card explaining why.
     private var enabledSwitch: some View {
-        let deniedHint = "Not in effect until notifications are allowed in \(DeviceWord.settingsApp)."
-        return SwitchRow(title: "Enable Notifications",
+        let deniedHint = String(localized: "Not in effect until notifications are allowed in \(DeviceWord.settingsApp).")
+        return SwitchRow(title: String(localized: "Enable Notifications"),
                   isOn: Binding(get: { model.prefs.enabled }, set: { model.setEnabled($0) }),
                   disabled: model.denied)
             .opacity(model.denied && !DeviceWord.isMac ? 0.6 : 1)   // [mac] Stress test 2026-10-28 #51 (round 6): the Mac switch row dims itself (MacSwitchLabel)
@@ -286,7 +286,7 @@ struct NotificationsSettingsView: View {
                     HQSectionFooter {
                         // Stress test 2026-10-28 #82 (both): with the system's switch off these switches did nothing yet all drew
                         // on and live; they are dimmed and the footer says why.
-                        Text("Not in effect while notifications are off in \(DeviceWord.settingsApp).")
+                        Text(String(localized: "Not in effect while notifications are off in \(DeviceWord.settingsApp)."))
                     }
                 }
             }
@@ -341,7 +341,7 @@ struct NotificationsSettingsView: View {
             }
 
             Section {
-                StackingValueRow(label: "While the App Is Closed", value: model.pushTitle, valueID: "notifications.push")
+                StackingValueRow(label: String(localized: "While the App Is Closed"), value: model.pushTitle, valueID: "notifications.push")
                     .hqRowPadding(4)   // [mac] Stress test 2026-10-28 round 9: the list's one room on the Mac
                 if model.canPush, model.plugin == .missing || model.plugin == .outdated {
                     Button(model.addOnButton) {
@@ -361,7 +361,7 @@ struct NotificationsSettingsView: View {
                 }
                 if model.canPush, model.opened + model.unopened > 0 {
                     // UX study #92: the count alone; alerts that couldn't be opened get their own sentence and a hint.
-                    StackingValueRow(label: "Alerts Opened", value: "\(model.opened)")
+                    StackingValueRow(label: String(localized: "Alerts Opened"), value: "\(model.opened)")
                         .accessibilityElement(children: .combine)
                     if let unopened = SettingsWords.unopenedAlerts(model.unopened) {
                         Text(unopened).fixedSize(horizontal: false, vertical: true)

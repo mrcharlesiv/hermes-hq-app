@@ -9,7 +9,7 @@ import Foundation
 
 nonisolated enum AttachmentSender {
     /// What a photo-only send says (parity; your bubble hides it, A4).
-    static let defaultQuestion = "What do you see in this image?"
+    static let defaultQuestion = String(localized: "What do you see in this image?")
 
     /// The `prompt.submit` text: the files' refs (one per line), a blank line, then your words; photos alone send the
     /// default question.

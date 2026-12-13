@@ -50,13 +50,13 @@ import ObjectiveC
         let talk = TalkController.shared
         if talk.isLive {
             let name = talk.liveName ?? ""
-            out.append((talk.isMuted ? "Unmute Talk" : "Mute Talk", { talk.toggleMute() }))
-            out.append((name.isEmpty ? "End Talk" : "End Talk with \(name)", { talk.end() }))
+            out.append((talk.isMuted ? String(localized: "Unmute Talk") : String(localized: "Mute Talk"), { talk.toggleMute() }))
+            out.append((name.isEmpty ? String(localized: "End Talk") : String(localized: "End Talk with \(name)"), { talk.end() }))
             out.append(nil)
         }
         // [cmd-n] Owner 2026-11-02: File › New Chat (⌘N) from the Dock, the window brought forward first.
         if let app = UIApplication.shared.delegate as? AppDelegate {
-            out.append((NewChatKeyBot.mode == .botChat ? "Open Bot Chat" : "New Chat", {
+            out.append((NewChatKeyBot.mode == .botChat ? String(localized: "Open Bot Chat") : String(localized: "New Chat"), {
                 Self.bringForward()
                 // A closed window comes back first: the key waits for its tabs (up to 3 s).
                 @MainActor func run(_ tries: Int) {
@@ -85,7 +85,7 @@ import ObjectiveC
     private static func title(_ item: QuickActions.Planned) -> String {
         switch item.action {
         case "memo": item.title.replacingOccurrences(of: IntentsText.newMemo(""), with: "Record Voice Memo for ")
-        case "search": "Search Sessions"
+        case "search": String(localized: "Search Sessions")
         default: item.title
         }
     }

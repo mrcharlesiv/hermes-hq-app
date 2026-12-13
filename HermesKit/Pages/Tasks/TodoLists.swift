@@ -415,7 +415,7 @@ nonisolated enum TodoLists {
     static func offerTitle(_ offer: TodoOffer, botName: (String?) -> String) -> String {
         let name = botName(offer.bot)
         if offer.asksMove { return "Move \(count(offer.move.count)) to \(offer.list)?" }
-        if offer.isNew { return "\(name) suggests a \(offer.list) list" }
+        if offer.isNew { return String(localized: "\(name) suggests a \(offer.list) list") }
         if offer.tasks.isEmpty { return "\(name) would move \(count(offer.move.count)) to \(offer.list)" }
         return "\(name) has \(count(offer.tasks.count)) for \(offer.list)"
     }
@@ -429,10 +429,10 @@ nonisolated enum TodoLists {
         guard offer.isWaiting else { return [] }
         let n = offer.tasks.count
         if offer.isNew {
-            let make = n > 0 ? "Make \(offer.list) & Add \(n)" : "Make \(offer.list)"
+            let make = n > 0 ? String(localized: "Make \(offer.list) & Add \(n)") : String(localized: "Make \(offer.list)")
             var out = [TodoOfferButton(title: make, action: .accept, main: true)]
-            if n > 0 { out.append(TodoOfferButton(title: "Add, No List", action: .accept, makesList: false)) }
-            out.append(TodoOfferButton(title: "Not Now", action: .decline))
+            if n > 0 { out.append(TodoOfferButton(title: String(localized: "Add, No List"), action: .accept, makesList: false)) }
+            out.append(TodoOfferButton(title: String(localized: "Not Now"), action: .decline))
             return out
         }
         if n == 0 {
@@ -441,7 +441,7 @@ nonisolated enum TodoLists {
                     TodoOfferButton(title: "Leave Them", action: .decline)]
         }
         return [TodoOfferButton(title: "Add \(n) to \(offer.list)", action: .accept, main: true),
-                TodoOfferButton(title: "Not Now", action: .decline)]
+                TodoOfferButton(title: String(localized: "Not Now"), action: .decline)]
     }
 
     /// What an answered card says in place of its buttons: "Made Work and added 9 tasks", "Added 9 tasks", "Moved 3

@@ -143,7 +143,7 @@ struct OpenClawGatewayRefreshButton: View {
         }
         .ocButton(iconOnly: true)
         .disabled(busy)
-        .accessibilityLabel("Refresh")
+        .accessibilityLabel(String(localized: "Refresh"))
     }
 }
 

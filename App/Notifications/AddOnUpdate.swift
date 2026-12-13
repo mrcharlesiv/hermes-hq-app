@@ -166,7 +166,7 @@ import UIKit
         let started = steps.first { $0.id == .check }?.started ?? Date()
         steps = [
             Step(id: .check, title: Self.checkTitle, state: .done, started: started, finished: Date()),
-            Step(id: .install, title: names.count > 1 ? "Install the updates" : "Install the update", detail: installNote),
+            Step(id: .install, title: names.count > 1 ? String(localized: "Install the updates") : String(localized: "Install the update"), detail: installNote),
             Step(id: .restart, title: Self.restartTitle, detail: byHand ? Self.restartPlanMine : Self.restartPlan(bot)),
             Step(id: .verify, title: Self.verifyTitle(both: names.count > 1)),
         ]
@@ -511,16 +511,16 @@ import UIKit
         }
     }
 
-    nonisolated static let checkTitle = "Check Hermes"
+    nonisolated static let checkTitle = String(localized: "Check Hermes")
     nonisolated static func installTitle(setUp: Bool, both: Bool, addOns: AddOns = .push) -> String {
         if addOns == .browser { return setUp ? "Install the browser add\u{2011}on" : "Install the browser update" }   // [browser-update]
         if both { return setUp ? "Install the add-ons" : "Install both updates" }
-        return setUp ? "Install the add-on" : "Install the update"
+        return setUp ? "Install the add-on" : String(localized: "Install the update")
     }
-    nonisolated static let restartTitle = "Restart Hermes"
-    nonisolated static let verifyTitle = "Check it’s on"
+    nonisolated static let restartTitle = String(localized: "Restart Hermes")
+    nonisolated static let verifyTitle = String(localized: "Check it’s on")
     /// [browser-update] Two add-ons are checked at the end.
-    nonisolated static func verifyTitle(both: Bool) -> String { both ? "Check they’re on" : verifyTitle }
+    nonisolated static func verifyTitle(both: Bool) -> String { both ? String(localized: "Check they’re on") : verifyTitle }
 
     nonisolated static func installing(_ name: String, _ index: Int, of total: Int) -> String {
         total > 1 ? "\(name) · \(index) of \(total)" : name
@@ -533,15 +533,15 @@ import UIKit
     nonisolated static let loading = "Checking it loaded"
     nonisolated static func botInstalls(_ bot: String) -> String { "\(bot) installs it from its chat" }
     nonisolated static func botRestarts(_ bot: String) -> String { "Asked \(bot) in its chat. Usually under a minute." }
-    nonisolated static let notNeeded = "Not needed"
+    nonisolated static let notNeeded = String(localized: "Not needed")
     /// [addon-progress] Before the tap: the restart opens the bot's chat, which surprised the owner when it just happened.
-    nonisolated static func restartPlan(_ bot: String) -> String { "Opens \(bot)’s chat to do it. Replies pause a few seconds." }
+    nonisolated static func restartPlan(_ bot: String) -> String { String(localized: "Opens \(bot)’s chat to do it. Replies pause a few seconds.") }
     /// [manual-restart] The same line when the owner does it, and the step's line while the app waits for them.
-    nonisolated static let restartPlanMine = "You do it on Hermes’s computer. The app waits for it."
+    nonisolated static let restartPlanMine = String(localized: "You do it on Hermes’s computer. The app waits for it.")
     nonisolated static let youRestart = "Waiting for you to restart it on its computer."
     nonisolated static func askInstead(_ bot: String) -> String { "Ask \(bot) Instead" }
     /// The switch under Update, and in Settings › Notifications.
-    nonisolated static let byHandToggle = "I’ll Restart Hermes Myself"
+    nonisolated static let byHandToggle = String(localized: "I’ll Restart Hermes Myself")
     /// Settings' line under the switch.
     nonisolated static func byHandNote(_ bot: String, on: Bool) -> String {
         on ? "After an add-on update, you restart it on its computer." : "After an add-on update, \(bot) restarts it from its chat."
@@ -931,8 +931,8 @@ struct AddOnUpdateView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {   // not safeAreaBar: its soft edge ate the sheet's taps
                 UpdateSheetButtonBar(shown: update.hasAction) { buttons }
             }
-            .navigationTitle(update.pluginRun ? (update.plugins.count > 1 ? "Update Plugins" : "Update Plugin")
-                             : update.setUp ? (update.both ? "Set Up Add-ons" : "Set Up Add-on") : (update.both ? "Update Add-ons" : "Update Add-on"))
+            .navigationTitle(update.pluginRun ? (update.plugins.count > 1 ? String(localized: "Update Plugins") : String(localized: "Update Plugin"))
+                             : update.setUp ? (update.both ? String(localized: "Set Up Add-ons") : String(localized: "Set Up Add-on")) : (update.both ? String(localized: "Update Add-ons") : String(localized: "Update Add-on")))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { SheetCloseToolbar(word: closeWord, id: "addon-update.close") { update.close() } }   // [mac] Mac polish #123
             .animation(HQMotion.swiftUI(.smooth(duration: HQMotion.move)), value: update.phase)
@@ -944,9 +944,9 @@ struct AddOnUpdateView: View {
     /// What the ✕ does, for VoiceOver: hiding the sheet while it works doesn't stop the update. [mac] The Mac's close says it.
     private var closeWord: String {
         switch update.phase {
-        case .checking, .working: "Hide"
-        case .asking: "Not Now"
-        case .idle, .ended: "Done"
+        case .checking, .working: String(localized: "Hide")
+        case .asking: String(localized: "Not Now")
+        case .idle, .ended: String(localized: "Done")
         }
     }
 
@@ -1011,7 +1011,7 @@ struct AddOnUpdateView: View {
         switch update.phase {
         case .asking:
             VStack(spacing: 0) {
-                let goTitle = update.setUp ? "Set Up" : (update.pluginRun && update.plugins.count > 1 ? "Update All" : "Update")
+                let goTitle = update.setUp ? String(localized: "Set Up") : (update.pluginRun && update.plugins.count > 1 ? String(localized: "Update All") : String(localized: "Update"))
                 action(goTitle, id: "addon-update.go", bottom: update.offersRestartChoice ? 4 : 12) { update.confirm() }
                 if update.offersRestartChoice { restartChooser }
             }
@@ -1289,7 +1289,7 @@ private struct AddOnChangesSection: View {
                     Button {
                         withAnimation(HQMotion.swiftUI(.smooth(duration: HQMotion.move))) { expanded.toggle() }
                     } label: {
-                        Text(expanded ? "Show Fewer" : "Show \(hiddenCount) Earlier \(hiddenCount == 1 ? "Update" : "Updates")")
+                        Text(expanded ? String(localized: "Show Fewer") : "Show \(hiddenCount) Earlier \(hiddenCount == 1 ? String(localized: "Update") : String(localized: "Updates"))")
                             .font(Font.hq(.subheadline, weight: .medium))
                             .foregroundStyle(Color.hqTint)
                     }
@@ -1298,7 +1298,7 @@ private struct AddOnChangesSection: View {
             }
         } header: {
             if isFirst {
-                HQSectionLabel { Text(setUp ? "What’s Included" : "What’s Changing") }
+                HQSectionLabel { Text(setUp ? String(localized: "What’s Included") : String(localized: "What’s Changing")) }
             }
         }
         .hqSheetRows()
@@ -1312,10 +1312,10 @@ private struct AddOnStepRow: View {
     private var spokenState: String {
         switch step.state {
         case .done: "Done"
-        case .active: "In progress"
-        case .skipped: "Not needed"
+        case .active: String(localized: "In progress")
+        case .skipped: String(localized: "Not needed")
         case .failed: "Failed"
-        case .waiting: "Waiting"
+        case .waiting: String(localized: "Waiting")
         }
     }
 

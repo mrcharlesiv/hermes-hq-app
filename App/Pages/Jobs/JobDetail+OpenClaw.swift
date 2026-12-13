@@ -281,7 +281,7 @@ struct OpenClawJobPage: View {
                 .menuStyle(.button)
                 .ocButton(iconOnly: true)
                 .fixedSize()
-                .accessibilityLabel("More")
+                .accessibilityLabel(String(localized: "More"))
                 .accessibilityIdentifier("job.more")
         }
         .fixedSize()

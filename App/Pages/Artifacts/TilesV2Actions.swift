@@ -12,11 +12,11 @@ extension ArtifactsViewController {
         var commands = super.keyCommands ?? []
         guard pinnedOnly, presentedViewController == nil else { return commands }
         if services != nil, services?.readOnlyGateway == false {
-            let newCmd = UIKeyCommand(title: "New Tile", action: #selector(keyNewTile), input: "n", modifierFlags: .command)
+            let newCmd = UIKeyCommand(title: String(localized: "New Tile"), action: #selector(keyNewTile), input: "n", modifierFlags: .command)
             newCmd.wantsPriorityOverSystemBehavior = true
             commands.append(newCmd)
         }
-        let refreshCmd = UIKeyCommand(title: "Refresh Tiles", action: #selector(keyRefreshTiles), input: "r", modifierFlags: .command)
+        let refreshCmd = UIKeyCommand(title: String(localized: "Refresh Tiles"), action: #selector(keyRefreshTiles), input: "r", modifierFlags: .command)
         refreshCmd.wantsPriorityOverSystemBehavior = true
         commands.append(refreshCmd)
         if showsPages, pins.pages.count > 1 {
@@ -52,7 +52,7 @@ extension ArtifactsViewController {
     /// [tiles-v2] Shares a rendered PNG snapshot of a page tile (far cleaner in Messages/Slack/Discord than raw .html).
     func shareTileAsImageAction(_ pin: ArtifactPin, anchor: UIView? = nil, presenter: UIViewController? = nil) -> UIAction? {
         guard pin.isPage else { return nil }
-        let action = UIAction(title: "Share as Image…", image: UIImage(systemName: "photo.on.rectangle.angled")) { [weak self, weak anchor, weak presenter] _ in
+        let action = UIAction(title: String(localized: "Share as Image…"), image: UIImage(systemName: "photo.on.rectangle.angled")) { [weak self, weak anchor, weak presenter] _ in
             self?.shareTileAsImage(pin, anchor: anchor, presenter: presenter)
         }
         action.accessibilityIdentifier = "tile.share-image"
@@ -101,7 +101,7 @@ extension ArtifactsViewController {
 
     /// [tiles-v2] Duplicate…: opens ChangeTileSheet in `.duplicate` mode to create a new tile modeled on `pin`.
     func duplicateTileAction(_ pin: ArtifactPin, presenter: (() -> UIViewController?)? = nil) -> UIAction {
-        let action = UIAction(title: "Duplicate…", image: UIImage(systemName: "plus.square.on.square")) { [weak self] _ in
+        let action = UIAction(title: String(localized: "Duplicate…"), image: UIImage(systemName: "plus.square.on.square")) { [weak self] _ in
             guard let self else { return }
             self.askTileChange(pin, initialWhat: "", mode: .duplicate, from: presenter?() ?? self)
         }

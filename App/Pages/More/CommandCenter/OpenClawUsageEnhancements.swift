@@ -1166,7 +1166,7 @@ private struct OpenClawUsageRangeCard: View {
         } label: {
             OCMenuLabel(text: model.selectedAgent == "all" ? "All bots" : model.selectedAgent, systemImage: "person.2")
         }
-        .accessibilityLabel("Bot")
+        .accessibilityLabel(String(localized: "Bot"))
         .accessibilityIdentifier("openclaw.usage.agent")
     }
 

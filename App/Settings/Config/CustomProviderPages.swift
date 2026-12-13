@@ -124,9 +124,9 @@ enum CustomProviderPages {
     /// words, or nil once it is gone. Worded Remove, as the list's swipe and the provider's page say it.
     static func confirmDelete(_ provider: CustomProvider, model: CustomProvidersModel, from presenter: UIViewController?,
                               started: @escaping () -> Void = {}, done: @escaping (String?) -> Void) {
-        TextPrompt.confirm(title: "Remove \(provider.name)?",
+        TextPrompt.confirm(title: String(localized: "Remove \(provider.name)?"),
                            message: "It and its saved key are removed from \(HostWord.phrase). This can’t be undone.",
-                           action: "Remove", from: presenter) {
+                           action: String(localized: "Remove"), from: presenter) {
             started()
             Task {
                 do {
@@ -248,7 +248,7 @@ struct CustomProviderEditor: View {
 
     private var providerSection: some View {
         Section {
-            ProviderFieldRow(label: "Name", placeholder: "e.g. Home Server", text: $draft.name, capitalize: true,
+            ProviderFieldRow(label: String(localized: "Name"), placeholder: "e.g. Home Server", text: $draft.name, capitalize: true,
                              identifier: "custom-provider.name")
             ProviderFieldRow(label: "Address", placeholder: "http://127.0.0.1:8080/v1", text: $draft.baseURL, keyboard: .URL,
                              identifier: "custom-provider.address")
@@ -266,8 +266,8 @@ struct CustomProviderEditor: View {
         Section {
             if DeviceWord.isMac {
                 // The form's bordered pop-up in the field column, as Name and Address above it.
-                MacFormRow(label: "Connection") {
-                    MacPopUp(label: "Connection", selection: $draft.mode, options: CustomProviderMode.allCases) { $0.title }
+                MacFormRow(label: String(localized: "Connection")) {
+                    MacPopUp(label: String(localized: "Connection"), selection: $draft.mode, options: CustomProviderMode.allCases) { $0.title }
                 }
                 .disabled(locked)
                 .accessibilityIdentifier("custom-provider.mode")
@@ -334,15 +334,15 @@ struct CustomProviderEditor: View {
 
     private var modelsSection: some View {
         Section {
-            ChooserRow(title: "Default Model", value: draft.model.isEmpty ? nil : ModelNames.displayModelName(draft.model)) {
-                router.push("Default Model", CustomProviderModelChooser(choices: choices, current: draft.model) { picked in
+            ChooserRow(title: String(localized: "Default Model"), value: draft.model.isEmpty ? nil : ModelNames.displayModelName(draft.model)) {
+                router.push(String(localized: "Default Model"), CustomProviderModelChooser(choices: choices, current: draft.model) { picked in
                     draft.choose(picked)
                     router.navigation?.popViewController(animated: true)
                 })
             }
             .disabled(locked)
             .accessibilityIdentifier("custom-provider.model")
-            SwitchRow(title: "Find Models Automatically", isOn: $draft.discoverModels, disabled: locked)
+            SwitchRow(title: String(localized: "Find Models Automatically"), isOn: $draft.discoverModels, disabled: locked)
                 .accessibilityIdentifier("custom-provider.discover")
             ProviderFieldRow(label: "Context Window", placeholder: "Automatic", text: $draft.contextLength, keyboard: .numberPad,
                              identifier: "custom-provider.context")

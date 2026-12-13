@@ -64,14 +64,14 @@ final class NewTaskModel {
     /// The task sheet's Other Number… prompt: any priority, not only the menu's.
     func askPriority() {
         guard let controller else { return }
-        let alert = UIAlertController(title: "Priority", message: "Higher numbers are picked up first.", preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "Priority"), message: "Higher numbers are picked up first.", preferredStyle: .alert)
         alert.addTextField { [priority] field in
             field.text = String(priority)
             field.keyboardType = .numberPad
             field.placeholder = "0"
             field.addNumberPadDone()   // [diagnostics]
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         let set = UIAlertAction(title: "Set", style: .default) { [weak self, weak alert] _ in
             let text = alert?.textFields?.first?.text?.pgTrim ?? ""
             if let value = Int(text), value >= 0 { PagesHaptics.selection(); self?.priority = value }
@@ -88,7 +88,7 @@ enum NewTaskSheet {
         model.onCreated = onCreated
         let host = NewTaskHostController(model: model)
         // Verify round 2: the one sheet bar every other sheet has (✕ leading, inline title, no grabber, opaque page).
-        let nav = ChatSheet.wrap(host, title: "New Task")
+        let nav = ChatSheet.wrap(host, title: String(localized: "New Task"))
         host.installClose()
         SheetEditGuard.install(on: nav)   // [Mac UI check 2026-11-13] typed words ask before Cancel, Escape or ⌘W drop them
         nav.sheetPresentationController?.selectedDetentIdentifier = .large
@@ -105,8 +105,8 @@ final class NewTaskHostController: UIHostingController<HQScaledRoot<NewTaskView>
         self.model = model
         super.init(rootView: HQScaledRoot(NewTaskView(model: model)))
         model.controller = self
-        title = "New Task"
-        addItem = UIBarButtonItem(title: "Add", primaryAction: UIAction { [weak self] _ in self?.model.add() })
+        title = String(localized: "New Task")
+        addItem = UIBarButtonItem(title: String(localized: "Add"), primaryAction: UIAction { [weak self] _ in self?.model.add() })
         addItem.style = .prominent
         addItem.accessibilityIdentifier = "kanban.new.add"
         navigationItem.rightBarButtonItem = addItem
@@ -182,13 +182,13 @@ struct NewTaskView: View {
                 }
             }
             Section {
-                TextField("What needs doing?", text: $model.title)
+                TextField(String(localized: "What needs doing?"), text: $model.title)
                     .font(Font.hq(.body, weight: .medium))
                     .focused($focus, equals: .title)
                     .submitLabel(.next)
                     .onSubmit { focus = .details }
                     .accessibilityIdentifier("kanban.new.title")
-                TextField("Details (optional)", text: $model.details, axis: .vertical)
+                TextField(String(localized: "Details (optional)"), text: $model.details, axis: .vertical)
                     .font(Font.hq(.body))
                     .lineLimit(3...8)
                     .focused($focus, equals: .details)
@@ -217,7 +217,7 @@ struct NewTaskView: View {
                                     }
                                     .frame(width: HQFont.scaled(44), height: HQFont.scaled(44))
                                     .padding(dp(4))
-                                    Text(name.isEmpty ? "No One Yet" : model.botName(name))
+                                    Text(name.isEmpty ? String(localized: "No One Yet") : model.botName(name))
                                         .font(Font.hq(.caption, weight: selected ? .semibold : .regular))
                                         .foregroundStyle(selected ? Color.hqTintText : Color.hqLabel2)
                                         .lineLimit(2)
@@ -236,7 +236,7 @@ struct NewTaskView: View {
                                 .contentShape(tileShape)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(name.isEmpty ? "No One Yet" : model.botName(name))
+                            .accessibilityLabel(name.isEmpty ? String(localized: "No One Yet") : model.botName(name))
                             .accessibilityAddTraits(selected ? .isSelected : [])
                             .accessibilityIdentifier(name.isEmpty ? "kanban.new.nobody" : "kanban.new.who.\(name)")
                         }
@@ -246,12 +246,12 @@ struct NewTaskView: View {
                 if model.who.isEmpty { Text("The task waits until you assign it.") }
             } }
             Section {
-                HQSegmentedPicker("Start In", options: [("Triage", "triage"), ("Ready", "ready")],
+                HQSegmentedPicker(String(localized: "Start In"), options: [(String(localized: "Triage"), "triage"), (String(localized: "Ready"), "ready")],
                                   selection: Binding(get: { model.start }, set: { PagesHaptics.selection(); model.start = $0 }), ticks: false)   // [desktoplook3]
                 .accessibilityIdentifier("kanban.new.start")
-            } header: { HQSectionLabel { Text("Start In") } } footer: { HQSectionFooter { Text(KanbanModel.statusHelp[model.start] ?? "") }}
+            } header: { HQSectionLabel { Text(String(localized: "Start In")) } } footer: { HQSectionFooter { Text(KanbanModel.statusHelp[model.start] ?? "") }}
             Section {
-                DisclosureGroup("More Options", isExpanded: $model.more) {
+                DisclosureGroup(String(localized: "More Options"), isExpanded: $model.more) {
                     // The task sheet's priority choices (a bare "0" field gave no hint which way goes first), and a
                     // line under each option saying what it does. Other Number… keeps any priority settable.
                     VStack(alignment: .leading, spacing: dp(4)) {

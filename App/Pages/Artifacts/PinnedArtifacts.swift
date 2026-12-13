@@ -693,7 +693,7 @@ enum PinActions {
     /// Owner 2026-11-02 ("artifacts saved from email footers … Remove them"): hides the artifact from every list, in every
     /// chat that names it, and unpins it. The file or link itself is untouched.
     static func removeAction(_ remove: @escaping () -> Void) -> UIAction {
-        let action = UIAction(title: "Remove", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in remove() }
+        let action = UIAction(title: String(localized: "Remove"), image: UIImage(systemName: "trash"), attributes: .destructive) { _ in remove() }
         action.accessibilityIdentifier = "artifact.remove"
         return action
     }
@@ -725,7 +725,7 @@ enum PinActions {
     /// that deletes asks before it does (Sessions, Kanban and Jobs already did; Bots has none). A full swipe opens the
     /// question too; it never removes by itself.
     static func removeSwipe(_ confirm: @escaping () -> Void) -> UISwipeActionsConfiguration {
-        let action = UIContextualAction(style: .destructive, title: "Remove") { _, _, done in confirm(); done(false) }
+        let action = UIContextualAction(style: .destructive, title: String(localized: "Remove")) { _, _, done in confirm(); done(false) }
         action.image = UIImage(systemName: "trash.fill")
         return UISwipeActionsConfiguration(actions: [action])
     }
@@ -741,9 +741,9 @@ enum PinActions {
             action.accessibilityIdentifier = "pins.view.\(view.rawValue)"
             return action
         }
-        var children: [UIMenuElement] = [UIMenu(title: "View As", options: [.displayInline, .singleSelection], children: choices)]
+        var children: [UIMenuElement] = [UIMenu(title: String(localized: "View As"), options: [.displayInline, .singleSelection], children: choices)]
         if current == .grid {
-            let names = UIAction(title: "Show Names", image: UIImage(systemName: "textformat"), state: ArtifactPins.showsNames ? .on : .off) { _ in
+            let names = UIAction(title: String(localized: "Show Names"), image: UIImage(systemName: "textformat"), state: ArtifactPins.showsNames ? .on : .off) { _ in
                 PagesHaptics.selection(); ArtifactPins.showsNames.toggle()
             }
             names.accessibilityIdentifier = "pins.view.names"
@@ -752,7 +752,7 @@ enum PinActions {
             children.append(UIMenu(options: .displayInline, children: grid))
         }
         if let openAll {
-            let open = UIAction(title: "Open Tiles", image: UIImage(systemName: "rectangle.3.group")) { _ in openAll() }
+            let open = UIAction(title: String(localized: "Open Tiles"), image: UIImage(systemName: "rectangle.3.group")) { _ in openAll() }
             open.accessibilityIdentifier = "pins.open-page"
             children.append(UIMenu(options: .displayInline, children: [open]))
         }
@@ -790,7 +790,7 @@ enum PinActions {
             action.accessibilityIdentifier = "pin.size.\(size.rawValue)"
             return action
         }
-        let menu = UIMenu(title: "Size", options: [.displayInline, .singleSelection], children: sizes)
+        let menu = UIMenu(title: String(localized: "Size"), options: [.displayInline, .singleSelection], children: sizes)
         menu.preferredElementSize = .small
         return menu
     }
@@ -831,7 +831,7 @@ enum PinActions {
 
     /// [dashboard] Edit Tiles: the tiles wiggle, a corner handle sizes each, a badge unpins (Home Screen's edit mode).
     static func editTilesAction(_ start: @escaping () -> Void) -> UIAction {
-        let action = UIAction(title: "Edit Tiles", image: UIImage(systemName: "square.resize")) { _ in start() }
+        let action = UIAction(title: String(localized: "Edit Tiles"), image: UIImage(systemName: "square.resize")) { _ in start() }
         action.accessibilityIdentifier = "pins.edit"
         return action
     }

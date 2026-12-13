@@ -213,17 +213,17 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         }
         #endif
         let bots = Self.navigation(botsViewController)
-        bots.tabBarItem = UITabBarItem(title: "Bots", image: TabIcons.bot, tag: 0)
+        bots.tabBarItem = UITabBarItem(title: String(localized: "Bots"), image: TabIcons.bot, tag: 0)
         bots.tabBarItem.accessibilityIdentifier = "tab-bots"
         let sessions = Self.navigation(sessionsViewController)
-        sessions.tabBarItem = UITabBarItem(title: DeviceWord.isMac ? "Chats" : "Sessions", image: TabIcons.barSymbol("bubble.left.and.bubble.right"), tag: 1)
+        sessions.tabBarItem = UITabBarItem(title: DeviceWord.isMac ? String(localized: "Chats") : String(localized: "Sessions"), image: TabIcons.barSymbol("bubble.left.and.bubble.right"), tag: 1)
         sessions.tabBarItem.accessibilityIdentifier = "tab-sessions"
         // [m2/pages] Jobs, Kanban/Artifacts and More follow Bots and Sessions; cold launch reopens the last tab. A gateway
         // switch makes them again for the new account (the old PagesTabs cancels its work when released).
         pages = PagesTabs(services: services, makeChat: makeChat, host: self)
         let isOpenClaw = services.account?.isOpenClaw == true
         if isOpenClaw {
-            sessions.tabBarItem = UITabBarItem(title: "Chats", image: TabIcons.barSymbol("bubble.left.and.bubble.right"), tag: 1)
+            sessions.tabBarItem = UITabBarItem(title: String(localized: "Chats"), image: TabIcons.barSymbol("bubble.left.and.bubble.right"), tag: 1)
             sessions.tabBarItem.accessibilityIdentifier = "tab-sessions"
         }
         let primaryTabs: [UIViewController] = isOpenClaw ? [sessions] : [bots, sessions]
@@ -587,7 +587,7 @@ final class MainTabController: UITabBarController, UITabBarControllerDelegate {
         var presenter: UIViewController = split ?? self
         while let next = presenter.presentedViewController { presenter = next }
         guard presenter.viewIfLoaded?.window?.isKeyWindow == true else { return }
-        let title = (info["title"] as? String) ?? "Chat"
+        let title = (info["title"] as? String) ?? String(localized: "Chat")
         let model: OpenClawSideChatModel
         if let existing = openClawSideChatModels[key], existing.client === client {
             model = existing

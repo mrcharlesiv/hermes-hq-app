@@ -139,8 +139,8 @@ final class JobEditorModel {
     }
     var job: CronJob? { if case .edit(let job) = mode { return job }; return nil }
     var scriptOnly: Bool { job.map(JobWords.jobIsScriptOnly) ?? false }
-    var title: String { isEdit ? "Edit Job" : "New Job" }
-    var actionTitle: String { isEdit ? "Save" : "Create" }
+    var title: String { isEdit ? String(localized: "Edit Job") : String(localized: "New Job") }
+    var actionTitle: String { isEdit ? String(localized: "Save") : String(localized: "Create") }
     var intro: String {
         isEdit ? "Update the schedule, prompt, or delivery target. Changes apply on next run."
                : "Schedule a prompt to run automatically. Choose how often it runs."
@@ -238,7 +238,8 @@ final class JobEditorModel {
     /// is not a line the app can read (Custom phrases) or never fires.
     func nextRunWords(now: Date = Date(), calendar: Calendar = .current) -> String? {
         guard blueprint == nil, let next = JobSchedule.nextRun(scheduleToSend, hostOffset: hostOffset, now: now, calendar: calendar) else { return nil }
-        return (isEdit ? "Next run: " : "First run: ") + JobWords.relativeDateTime(next, now: now, calendar: calendar)
+        let time = JobWords.relativeDateTime(next, now: now, calendar: calendar)
+        return isEdit ? String(localized: "Next run: \(time)") : String(localized: "First run: \(time)")
     }
 
     /// The rows of a blueprint's deliver slot: one choice, a job's origin is not offered.
@@ -296,9 +297,9 @@ final class JobEditorModel {
             return JobBlueprints.isIncomplete(blueprint, form.slots) ? "Fill in every field." : nil
         }
         let prompt = form.prompt.pgTrim, schedule = scheduleToSend
-        if schedule.isEmpty && prompt.isEmpty && !scriptOnly { return "Prompt and schedule are required." }
+        if schedule.isEmpty && prompt.isEmpty && !scriptOnly { return String(localized: "Prompt and schedule are required.") }
         if schedule.isEmpty { return "Schedule is required." }
-        if !scriptOnly && prompt.isEmpty { return "Prompt is required." }
+        if !scriptOnly && prompt.isEmpty { return String(localized: "Prompt is required.") }
         return nil
     }
 

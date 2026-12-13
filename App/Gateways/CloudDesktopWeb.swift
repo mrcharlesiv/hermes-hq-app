@@ -234,7 +234,7 @@ final class CloudDesktopWebController: UIViewController, WKNavigationDelegate, W
         messageBody.textAlignment = .center
         messageBody.numberOfLines = 0
         var again = UIButton.Configuration.hqPush()
-        again.title = "Try Again"
+        again.title = String(localized: "Try Again")
         let button = UIButton(configuration: again, primaryAction: UIAction { [weak self] _ in self?.load() }).hqPad()
         button.accessibilityIdentifier = "cloud-desktop.retry"
         message.axis = .vertical
@@ -266,18 +266,18 @@ final class CloudDesktopWebController: UIViewController, WKNavigationDelegate, W
             Task { @MainActor in self?.showProgress(web.estimatedProgress, loading: web.isLoading) }
         })
         navigationItem.rightBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: moreMenu())
-        navigationItem.rightBarButtonItem?.accessibilityLabel = "More"
+        navigationItem.rightBarButtonItem?.accessibilityLabel = String(localized: "More")
         navigationItem.rightBarButtonItem?.accessibilityIdentifier = "cloud-desktop.more"
         load()
     }
 
     override var keyCommands: [UIKeyCommand]? {
-        [UIKeyCommand(title: "Reload", action: #selector(reload), input: "r", modifierFlags: .command)]
+        [UIKeyCommand(title: String(localized: "Reload"), action: #selector(reload), input: "r", modifierFlags: .command)]
     }
 
     private func moreMenu() -> UIMenu {
         UIMenu(children: [
-            UIAction(title: "Reload", image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in self?.reload() },
+            UIAction(title: String(localized: "Reload"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in self?.reload() },
             UIAction(title: LinkOpener.outsideTitle, image: UIImage(systemName: "safari")) { [weak self] _ in
                 guard let self else { return }
                 LinkOpener.openOutside(self.web.url.flatMap { $0.host?.lowercased() == self.agentHost ? $0 : nil } ?? self.url)
@@ -393,9 +393,9 @@ final class CloudDesktopWebController: UIViewController, WKNavigationDelegate, W
             }
             let alert = UIAlertController(title: nil, message: text, preferredStyle: .alert)
             if cancel {
-                alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in answer.answer(false) })
+                alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in answer.answer(false) })
             }
-            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in answer.answer(true) })
+            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { _ in answer.answer(true) })
             pendingAnswers.removeAll { $0.value == nil }
             pendingAnswers.append(WeakBox(answer))
             host.present(alert, animated: true)

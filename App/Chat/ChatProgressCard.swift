@@ -24,26 +24,26 @@ extension OpenClawDashboardsModel {
 enum ChatProgressWords {
     typealias Step = OpenClawDashboardsModel.ProgressStep
 
-    static let title = "Task progress"
+    static let title = String(localized: "Task progress")
 
     /// "3 of 5": the steps done out of all of them (nil with no steps).
     static func count(_ steps: [Step]) -> String? {
         guard !steps.isEmpty else { return nil }
-        return "\(steps.filter { $0.status == "completed" }.count) of \(steps.count)"
+        return String(localized: "\(steps.filter { $0.status == "completed" }.count) of \(steps.count)")
     }
 
     static func state(_ status: String) -> String {
         switch status {
-        case "completed": return "Done"
-        case "in_progress": return "In progress"
-        default: return "Not started"
+        case "completed": return String(localized: "Done")
+        case "in_progress": return String(localized: "In progress")
+        default: return String(localized: "Not started")
         }
     }
 
     /// "Updated 2m ago" (nil when the gateway gave no time).
     static func updated(_ ms: Double, now: Date = Date()) -> String? {
         guard ms > 0 else { return nil }
-        return "Updated \(OpenClawActivityWords.ago(ms, now: now))"
+        return String(localized: "Updated \(OpenClawActivityWords.ago(ms, now: now))")
     }
 
     /// Keep standalone Markdown checklists readable in Info, including when the agent supplied
@@ -401,12 +401,12 @@ final class ChatProgressCard: UIView {
         let done = card.steps.filter { $0.status == "completed" }.count
         let complete = done == card.steps.count
         ring.fraction = CGFloat(done) / CGFloat(max(1, card.steps.count))
-        label.text = complete ? "Task complete" : ChatProgressWords.title
+        label.text = complete ? String(localized: "Task complete") : ChatProgressWords.title
         count.text = ChatProgressWords.count(card.steps)
         button.accessibilityLabel = label.text
         button.accessibilityValue = [count.text, card.steps.first(where: { $0.status == "in_progress" })?.step]
             .compactMap { $0 }.joined(separator: ", ")
-        if complete, window != nil { HQAnnounce.say("Task complete") }
+        if complete, window != nil { HQAnnounce.say(String(localized: "Task complete")) }
         return true
     }
 }

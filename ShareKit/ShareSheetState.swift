@@ -37,16 +37,16 @@ nonisolated enum ShareSheetState {
         !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || items > 0
     }
 
-    static let preparing = "Preparing…"
-    static let noBots = "Open HQ once so your bots appear here."
-    static let noChat = "Open this bot in HQ first"
-    static let botChat = "Bot Chat"
-    static let photoPrivacy = "Sent without location or camera details"
-    static let blockedTitle = "Can’t Share Yet"
-    static let tryAgain = "Try Again"
+    static let preparing = String(localized: "Preparing…")
+    static let noBots = String(localized: "Open HQ once so your bots appear here.")
+    static let noChat = String(localized: "Open this bot in HQ first")
+    static let botChat = String(localized: "Bot Chat")
+    static let photoPrivacy = String(localized: "Sent without location or camera details")
+    static let blockedTitle = String(localized: "Can’t Share Yet")
+    static let tryAgain = String(localized: "Try Again")
     static let title = "HQ"
-    static let placeholder = "Add a message"
-    static let sendTo = "Send to"
+    static let placeholder = String(localized: "Add a message")
+    static let sendTo = String(localized: "Send to")
 
     /// The message box's placeholder. Photos alone are sent with the composer's question when the box stays empty, so
     /// the box shows that question greyed (UX study 2026-10-21 #148); anything else, "Add a message".
@@ -60,34 +60,34 @@ nonisolated enum ShareSheetState {
 
     static func label(_ step: ShareStep) -> String {
         switch step {
-        case .connecting: return "Connecting…"
-        case .uploading(let index, let count): return count == 1 ? "Uploading…" : "Uploading \(index) of \(count)…"
-        case .sending: return "Sending…"
+        case .connecting: return String(localized: "Connecting…")
+        case .uploading(let index, let count): return count == 1 ? String(localized: "Uploading…") : String(localized: "Uploading \(index) of \(count)…")
+        case .sending: return String(localized: "Sending…")
         }
     }
 
-    static func sent(to name: String) -> String { "Sent to \(name)" }
+    static func sent(to name: String) -> String { String(localized: "Sent to \(name)") }
 
     static func unreadable(_ name: String) -> String { ShareFailure.unreadable(name).message }
 
     /// More photos or files than one share takes: which were kept. Nil when nothing was left out.
     static func overCap(_ skipped: ShareSkipped) -> String? {
-        let photos = "\(ShareRules.maxImages) photos", files = "\(ShareRules.maxFiles) files"
+        let photos = String(localized: "\(ShareRules.maxImages) photos"), files = String(localized: "\(ShareRules.maxFiles) files")
         switch (skipped.photos > 0, skipped.files > 0) {
-        case (true, true): return "Only the first \(photos) and \(files) are sent."
-        case (true, false): return "Only the first \(photos) are sent."
-        case (false, true): return "Only the first \(files) are sent."
+        case (true, true): return String(localized: "Only the first \(photos) and \(files) are sent.")
+        case (true, false): return String(localized: "Only the first \(photos) are sent.")
+        case (false, true): return String(localized: "Only the first \(files) are sent.")
         case (false, false): return nil
         }
     }
 
     static func oversized(_ name: String, limit: Int) -> String {
-        "“\(name)” is larger than \(ShareRules.megabytes(limit)), your attachment limit."
+        String(localized: "“\(name)” is larger than \(ShareRules.megabytes(limit)), your attachment limit.")
     }
 
     /// Under an oversized item: what to do next (UX study 2026-10-19 #88; it said only why Send was off).
-    static let oversizedHint = "Remove it, or cancel and share again."
-    static let remove = "Remove"
+    static let oversizedHint = String(localized: "Remove it, or cancel and share again.")
+    static let remove = String(localized: "Remove")
 
     /// A bot's second line: why it cannot be chosen, when its chat was last active, or just what a share goes to.
     static func subtitle(_ bot: ShareBot, now: Date = Date(), locale: Locale = .current) -> String {
@@ -98,7 +98,8 @@ nonisolated enum ShareSheetState {
         formatter.locale = locale
         // A chat stamped a little ahead of this phone's clock is "now", never "in 3 sec.".
         let then = min(Date(timeIntervalSince1970: active), now)
-        return "Active " + formatter.localizedString(for: then, relativeTo: now)
+        let relative = formatter.localizedString(for: then, relativeTo: now)
+        return String(localized: "Active \(relative)")
     }
 
     /// What VoiceOver reads for a bot row: "<name>, <second line>".

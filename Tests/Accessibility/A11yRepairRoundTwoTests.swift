@@ -44,10 +44,11 @@ import UIKit
     /// "Message <name>" that would be cut ("Message Her…") shows as plain "Message"; anything that fits is untouched.
     @Test func aCutComposerPlaceholderFallsBackToMessage() {
         let big = UIFont.systemFont(ofSize: 28), normal = UIFont.systemFont(ofSize: 17)
-        #expect(ComposerView.shownPlaceholder("Message Hermes", font: normal, width: 220) == "Message Hermes")
-        #expect(ComposerView.shownPlaceholder("Message Hermes", font: big, width: 120) == "Message")
-        #expect(ComposerView.shownPlaceholder("Message", font: big, width: 20) == "Message")
-        #expect(ComposerView.shownPlaceholder("Reconnecting…", font: big, width: 20) == "Reconnecting…")
-        #expect(ComposerView.shownPlaceholder("Message Hermes", font: big, width: 0) == "Message Hermes")
+        #expect(ComposerView.shownPlaceholder("Message Hermes", compact: "Message", font: normal, width: 220) == "Message Hermes")
+        #expect(ComposerView.shownPlaceholder("Message Hermes", compact: "Message", font: big, width: 120) == "Message")
+        #expect(ComposerView.shownPlaceholder("Message", compact: nil, font: big, width: 20) == "Message")
+        #expect(ComposerView.shownPlaceholder("给名称很长的智能体发消息", compact: "发消息", font: big, width: 120) == "发消息")
+        #expect(ComposerView.shownPlaceholder("Reconnecting…", compact: nil, font: big, width: 20) == "Reconnecting…")
+        #expect(ComposerView.shownPlaceholder("Message Hermes", compact: "Message", font: big, width: 0) == "Message Hermes")
     }
 }

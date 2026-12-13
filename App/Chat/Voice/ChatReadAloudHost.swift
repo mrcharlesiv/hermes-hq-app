@@ -211,7 +211,7 @@ import UIKit
     }
 
     static func repliesItem(on: Bool, toggle: @escaping () -> Void) -> UIAction {
-        let action = UIAction(title: "Read Replies Aloud", image: UIImage(systemName: "speaker.wave.2"), attributes: .keepsMenuPresented,
+        let action = UIAction(title: String(localized: "Read Replies Aloud"), image: UIImage(systemName: "speaker.wave.2"), attributes: .keepsMenuPresented,
                               state: on ? .on : .off) { _ in toggle() }
         action.accessibilityIdentifier = "chat.menu.read-replies"
         return action
@@ -372,7 +372,7 @@ final class ReadAloudStrip: UIView {
         route.isHidden = true
         route.onChange = { [weak self] in self?.routeChanged() }
         var stop = UIButton.Configuration.plain()
-        stop.title = "Stop"
+        stop.title = String(localized: "Stop")
         stop.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: dp(10), bottom: 0, trailing: dp(6))
         stop.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming

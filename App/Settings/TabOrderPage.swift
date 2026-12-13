@@ -341,9 +341,9 @@ struct TabOrderPage: View {
     }
 
     /// [mac] The Mac shows the tabs in its sidebar, not a bar (stress test 2026-10-31).
-    private static var barName: String { DeviceWord.isMac ? "Sidebar" : "Tab Bar" }
+    private static var barName: String { DeviceWord.isMac ? String(localized: "Sidebar") : String(localized: "Tab Bar") }
     /// [mac] Mac polish #131: the control is "Kanban" on the Mac, which has places, not tabs.
-    private static var kanbanName: String { DeviceWord.isMac ? "Kanban" : "Kanban Tab" }
+    private static var kanbanName: String { DeviceWord.isMac ? String(localized: "Kanban") : String(localized: "Kanban Tab") }
 
     /// [mac-sidebar] The Mac's sidebar has no cap: every page can join it, from here or from the sidebar itself.
     private func addFooter(full: Bool) -> String {
@@ -355,8 +355,8 @@ struct TabOrderPage: View {
             return "These pages already show in the sidebar under Tools, or open from Settings. Turn one on to move it up "
                 + "to the places above. You can also \(DeviceWord.hold) a row under Tools and choose Move to Places."
         }
-        return full ? "The bar holds \(TabOrder.barLimit) tabs before More. Choose a page, then choose which tab it replaces."
-                    : "Turn a page on to give it a tab of its own."
+        return full ? String(localized: "The bar holds \(TabOrder.barLimit) tabs before More. Choose a page, then choose which tab it replaces.")
+                    : String(localized: "Turn a page on to give it a tab of its own.")
     }
 
     private var barFooter: String {
@@ -365,8 +365,8 @@ struct TabOrderPage: View {
                                     : "Drag to reorder. Chats stays visible and More stays last."
         }
         var words = DeviceWord.isMac
-            ? "Bots or Sessions always stays: chats open there."
-            : "Drag to reorder. Keep Bots or Sessions for opening chats. More stays last."
+            ? String(localized: "Bots or Sessions always stays: chats open there.")
+            : String(localized: "Drag to reorder. Keep Bots or Sessions for opening chats. More stays last.")
         // [more-bots] The Mac has no More: its list of bots is the first of the sidebar's Tools then.
         if !shown.contains(.main(.bots)) {
             words += DeviceWord.isMac ? " With Bots hidden, the list is under Tools, and a bot’s chat opens on Sessions."
@@ -466,18 +466,18 @@ struct TabOrderPage: View {
     /// Tab 3 is named as the bar names it now (Kanban or Artifacts).
     static func title(_ tab: TabChoice) -> String {
         switch tab {
-        case .main(.bots): "Bots"
-        case .main(.sessions): "Sessions"
-        case .main(.jobs): "Jobs"
+        case .main(.bots): String(localized: "Bots")
+        case .main(.sessions): String(localized: "Sessions")
+        case .main(.jobs): String(localized: "Jobs")
         case .main(.workspace): workspaceTitle ?? "Kanban or Artifacts"
-        case .main(.more): "More"
+        case .main(.more): String(localized: "More")
         case .page(let id): fallback(id).title
         }
     }
 
     static var workspaceTitle: String? {
         guard let pages = MainTabController.current?.pages else { return nil }
-        return pages.workspaceRowID == "kanban" ? "Kanban" : "Artifacts"
+        return pages.workspaceRowID == "kanban" ? String(localized: "Kanban") : String(localized: "Artifacts")
     }
 
     /// The tab's own glyph, at a row's size.
@@ -559,11 +559,11 @@ struct TabOrderPage: View {
         if let page = MorePages.pages.first(where: { $0.id == id }) {
             return PageChoice(id: id, title: page.title, symbol: PagesTabs.outlineSymbol(page.symbol))
         }
-        let known: [String: (String, String)] = ["settings": ("Settings", "gearshape"), "capabilities": ("Capabilities", "square.grid.2x2"),
-                                                  "connectors": ("Connectors", "powerplug"), "artifacts": ("Artifacts", "photo.on.rectangle"),
-                                                  "kanban": ("Kanban", "rectangle.split.3x1"), "pinned": ("Tiles", "rectangle.3.group"),
-                                                  "marketplace": ("Marketplace", "bag"), "passwords": ("Passwords", "key"),
-                                                  "shopping": ("Shopping & Payments", "bag"),
+        let known: [String: (String, String)] = ["settings": (String(localized: "Settings"), "gearshape"), "capabilities": (String(localized: "Capabilities"), "square.grid.2x2"),
+                                                  "connectors": (String(localized: "Connectors"), "powerplug"), "artifacts": (String(localized: "Artifacts"), "photo.on.rectangle"),
+                                                  "kanban": (String(localized: "Kanban"), "rectangle.split.3x1"), "pinned": (String(localized: "Tiles"), "rectangle.3.group"),
+                                                  "marketplace": (String(localized: "Marketplace"), "bag"), "passwords": (String(localized: "Passwords"), "key"),
+                                                  "shopping": (String(localized: "Shopping & Payments"), "bag"),
                                                   ComposioRow.id: (ComposioRow.title, ComposioRow.outline),
                                                   QuickTileStore.rowID: (IntentsText.quickActions, "star.circle"),
                                                   "openclaw-workboard": (OpenClawPageTitle.workboard, "rectangle.split.3x1"),

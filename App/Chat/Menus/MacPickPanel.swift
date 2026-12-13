@@ -682,7 +682,7 @@ import UIKit
         emptyNote = nil
         switch content {
         case .loading:
-            table.accessibilityLabel = "Loading"
+            table.accessibilityLabel = String(localized: "Loading")
         case .rows:
             table.accessibilityLabel = nil
             if sections.isEmpty {
@@ -1332,8 +1332,8 @@ final class MacPickHeader: UITableViewHeaderFooterView, UIContextMenuInteraction
         let foldAll = canFoldAll, openAll = canOpenAll
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
             var items: [UIMenuElement] = []
-            if foldAll { items.append(UIAction(title: "Collapse All", image: UIImage(systemName: "rectangle.compress.vertical")) { [weak self] _ in self?.onAll?(true) }) }
-            if openAll { items.append(UIAction(title: "Expand All", image: UIImage(systemName: "rectangle.expand.vertical")) { [weak self] _ in self?.onAll?(false) }) }
+            if foldAll { items.append(UIAction(title: String(localized: "Collapse All"), image: UIImage(systemName: "rectangle.compress.vertical")) { [weak self] _ in self?.onAll?(true) }) }
+            if openAll { items.append(UIAction(title: String(localized: "Expand All"), image: UIImage(systemName: "rectangle.expand.vertical")) { [weak self] _ in self?.onAll?(false) }) }
             return UIMenu(children: items)
         }
     }

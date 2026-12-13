@@ -131,8 +131,8 @@ extension TodoSheetModel {
     func addLink() {
         guard let controller else { return }
         PagesHaptics.selection()
-        let alert = UIAlertController(title: "Add Link", message: nil, preferredStyle: .alert)
-        let add = UIAlertAction(title: "Add", style: .default) { [weak self, weak alert] _ in
+        let alert = UIAlertController(title: String(localized: "Add Link"), message: nil, preferredStyle: .alert)
+        let add = UIAlertAction(title: String(localized: "Add"), style: .default) { [weak self, weak alert] _ in
             guard let self else { return }
             var text = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !text.isEmpty else { return }
@@ -155,7 +155,7 @@ extension TodoSheetModel {
                 add?.isEnabled = !(field?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }, for: .editingChanged)
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(add)
         alert.preferredAction = add
         controller.present(alert, animated: true)

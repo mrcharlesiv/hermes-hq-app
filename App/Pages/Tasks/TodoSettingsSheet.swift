@@ -554,7 +554,7 @@ enum TodoRemindersImport {
                     PagesHaptics.selection()
                     if let url = URL(string: Self.remindersSettingsLink) { UIApplication.shared.open(url) }
                 })
-                alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+                alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
                 host.present(alert, animated: true)
                 return
             }
@@ -564,7 +564,7 @@ enum TodoRemindersImport {
             guard !fresh.isEmpty else { done(reminders.isEmpty ? "No open reminders" : "Already imported", true); return }
             let alert = UIAlertController(title: "Import \(fresh.count) Reminder\(fresh.count == 1 ? "" : "s")?",
                                           message: "They’re added as your own tasks. Reminders keeps them too.", preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
             alert.addAction(UIAlertAction(title: "Import", style: .default) { _ in
                 PagesHaptics.selection()
                 var cancelled = false
@@ -612,7 +612,7 @@ enum TodoRemindersImport {
                     if added > 0 { PagesHaptics.success() } else if !cancelled { PagesHaptics.error() }
                     done(words, added > 0)
                 }
-                progressAlert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in
+                progressAlert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in
                     cancelled = true
                     importTask.cancel()
                 })

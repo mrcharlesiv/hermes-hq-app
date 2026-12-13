@@ -51,6 +51,33 @@ nonisolated struct Blueprint: Hashable, Sendable, Codable, Identifiable {
 
     var id: String { key }
 
+    // The gateway owns the template and its fields. Localize the display copy only for its built-in keys.
+    var displayTitle: String { localizedCopy?.title ?? title }
+    var displayDescription: String { localizedCopy?.description ?? description }
+
+    private var localizedCopy: (title: String, description: String)? {
+        guard Bundle.main.preferredLocalizations.first == "zh-Hans" else { return nil }
+        return switch key {
+        case "morning-brief": (String(localized: "Morning briefing"), String(localized: "A short daily briefing: today's calendar, weather, and anything urgent waiting on you."))
+        case "important-mail": (String(localized: "Important-mail monitor"), String(localized: "Check your inbox periodically and ping you ONLY about mail that actually needs attention."))
+        case "weekly-review": (String(localized: "Weekly review"), String(localized: "A weekly recap: what got done, what's still open, and what's coming up."))
+        case "workday-start": (String(localized: "Workday start reminder"), String(localized: "A weekday nudge with your agenda and top priorities."))
+        case "custom-reminder": (String(localized: "Custom reminder"), String(localized: "A recurring reminder in your own words, on your schedule."))
+        case "evening-winddown": (String(localized: "Evening wind-down"), String(localized: "An end-of-day check-in: tomorrow's calendar at a glance and anything you should prep tonight."))
+        case "news-digest": (String(localized: "Topic news digest"), String(localized: "A recurring digest on a topic you care about — deduped against what was already sent, so only genuinely new items land."))
+        case "bill-renewal-watch": (String(localized: "Bills & renewals reminder"), String(localized: "A heads-up before a recurring payment, subscription renewal, or due date — so nothing auto-charges by surprise."))
+        case "price-watch": (String(localized: "Price & availability watch"), String(localized: "Watch an exact product, flight, hotel, or listing and alert when your price or availability condition is met."))
+        case "competitor-watch": (String(localized: "Competitor news watch"), String(localized: "Track named companies for material news — launches, pricing, funding, filings — with a cited digest."))
+        case "habit-checkin": (String(localized: "Habit check-in"), String(localized: "A recurring nudge to keep a habit on track and reflect on whether you did it."))
+        case "hydration-move": (String(localized: "Hydration & movement nudge"), String(localized: "A periodic nudge during the day to drink water, stand up, and stretch."))
+        case "meal-plan": (String(localized: "Weekly meal plan"), String(localized: "A weekly meal plan plus a consolidated grocery list, tuned to your diet and how much time you have to cook."))
+        case "learn-daily": (String(localized: "Daily learning drip"), String(localized: "One bite-sized lesson a day on a topic you want to learn, building progressively over time."))
+        case "gratitude-journal": (String(localized: "Gratitude & reflection prompt"), String(localized: "A gentle evening prompt to reflect on the day and note what went well."))
+        case "on-this-day": (String(localized: "On-this-day discovery"), String(localized: "A daily dose of curiosity: a notable historical event, fact, or word for the day."))
+        default: nil
+        }
+    }
+
     init(key: String, title: String, description: String = "", category: String = "", fields: [BlueprintField] = [],
          prefill: [String: String]? = nil) {
         self.key = key; self.title = title; self.description = description; self.category = category; self.fields = fields
@@ -191,5 +218,6 @@ nonisolated enum JobBlueprints {
     /// Title and description contain the words (the Blueprints section follows the Jobs search).
     static func matches(_ blueprint: Blueprint, _ words: String) -> Bool {
         words.isEmpty || blueprint.title.lowercased().contains(words) || blueprint.description.lowercased().contains(words)
+            || blueprint.displayTitle.lowercased().contains(words) || blueprint.displayDescription.lowercased().contains(words)
     }
 }

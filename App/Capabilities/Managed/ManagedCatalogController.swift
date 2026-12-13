@@ -22,7 +22,7 @@ final class ManagedCatalogController: SearchPageHost<HQScaledRoot<ManagedCatalog
         let state = ManagedCatalogState(query: query)
         self.state = state
         super.init(rootView: HQScaledRoot(ManagedCatalogView(model: model, state: state, router: router)))
-        title = "Apps"
+        title = String(localized: "Apps")
         navigationItem.largeTitleDisplayMode = .never
         let search = UISearchController(searchResultsController: nil)
         search.obscuresBackgroundDuringPresentation = false
@@ -43,7 +43,7 @@ final class ManagedCatalogController: SearchPageHost<HQScaledRoot<ManagedCatalog
             MainActor.assumeIsolated { done(self?.menuItems() ?? []) }
         }])
         let item = UIBarButtonItem(image: UIImage(systemName: "line.3.horizontal.decrease"), menu: menu)
-        item.accessibilityLabel = "Category"
+        item.accessibilityLabel = String(localized: "Category")
         item.accessibilityIdentifier = "managed.catalog.category"
         navigationItem.rightBarButtonItem = item
     }
@@ -51,12 +51,12 @@ final class ManagedCatalogController: SearchPageHost<HQScaledRoot<ManagedCatalog
     private func menuItems() -> [UIMenuElement] {
         let state = self.state
         let categories = ManagedJoin.categories(model.managed?.apps ?? [])
-        let all = UIAction(title: "All Categories", state: state.category == nil ? .on : .off) { _ in state.category = nil }
+        let all = UIAction(title: String(localized: "All Categories"), state: state.category == nil ? .on : .off) { _ in state.category = nil }
         let picks = categories.map { name in
             UIAction(title: name, state: state.category == name ? .on : .off) { _ in state.category = name }
         }
-        let refresh = UIAction(title: "Refresh", image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in self?.model.managed?.load(force: true) }
-        return [UIMenu(title: "Category", options: .displayInline, children: [all] + picks), refresh]
+        let refresh = UIAction(title: String(localized: "Refresh"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in self?.model.managed?.load(force: true) }
+        return [UIMenu(title: String(localized: "Category"), options: .displayInline, children: [all] + picks), refresh]
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -108,7 +108,7 @@ struct ManagedCatalogView: View {
         if let failure = managed.catalogFailure {
             Section {
                 NoticeRow(text: failure.words(fallback: "The app catalog is unavailable right now. Try again later."), symbol: "exclamationmark.circle.fill",
-                          tint: .orange, action: "Try Again") { managed.load(force: true) }
+                          tint: .orange, action: String(localized: "Try Again")) { managed.load(force: true) }
             }
         }
         if apps.isEmpty {

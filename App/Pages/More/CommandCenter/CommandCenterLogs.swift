@@ -71,7 +71,7 @@ final class CommandCenterLogsModel {
 enum CommandCenterLogs {
     static func make(api: CommandCenterAPI) -> UIViewController {
         let model = CommandCenterLogsModel(api: api)
-        let page = MorePageController(title: "Recent Logs", identifier: "command-center.logs.page", CommandCenterLogsView(model: model))
+        let page = MorePageController(title: String(localized: "Recent Logs"), identifier: "command-center.logs.page", CommandCenterLogsView(model: model))
         let bar = LogsBar(model: model, page: page)
         page.retained = [model, bar]
         bar.install()
@@ -104,7 +104,7 @@ final class LogsBar: NSObject {
 
     func install() {
         let model = model
-        let menu = UIMenu(title: "Level", children: LogLevelFilter.allCases.map { level in
+        let menu = UIMenu(title: String(localized: "Level"), children: LogLevelFilter.allCases.map { level in
             UIAction(title: level.title, state: level == model.level ? .on : .off) { _ in
                 PagesHaptics.selection()
                 model.level = level
@@ -116,7 +116,7 @@ final class LogsBar: NSObject {
         levelItem.accessibilityValue = model.level.title
         levelItem.accessibilityIdentifier = "command-center.logs.level"
         shareItem.image = UIImage(systemName: "square.and.arrow.up")
-        shareItem.accessibilityLabel = "Share"
+        shareItem.accessibilityLabel = String(localized: "Share")
         shareItem.accessibilityIdentifier = "command-center.logs.share"
         shareItem.primaryAction = UIAction(image: shareItem.image) { [weak self] _ in self?.share() }
         setShareAvailable(!model.lines.isEmpty)
@@ -137,7 +137,7 @@ struct CommandCenterLogsView: View {
         case .loading:
             MoreSkeleton(rows: 10, label: "Loading logs…") { model.retry() }
         case .failed(let reason):
-            MoreErrorState(title: "Couldn’t Load Logs", reason: reason) { model.retry() }
+            MoreErrorState(title: String(localized: "Couldn’t Load Logs"), reason: reason) { model.retry() }
         case .ready:
             List { Group {
                 if model.refreshFailed {
@@ -214,7 +214,7 @@ enum ActionOutput {
     static func make(title: String, run: GatewayActionRun, words: @escaping @MainActor (GatewayActionRun.Phase) -> ActionWords?) -> UIViewController {
         let page = MorePageController(title: title, identifier: "action-output.page", ActionOutputView(run: run, words: words))
         let share = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"))
-        share.accessibilityLabel = "Share"
+        share.accessibilityLabel = String(localized: "Share")
         share.accessibilityIdentifier = "action-output.share"
         share.primaryAction = UIAction(image: share.image) { [weak page, weak run, weak share] _ in
             guard let page, let run, !run.lines.isEmpty else { return }

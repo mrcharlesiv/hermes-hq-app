@@ -27,7 +27,7 @@ struct TasksSwitchRow: View {
                 on = !TasksHub.isOff(account)   // a failed save puts it back
             }
         })) {
-            SettingsRowLabel(title: "Tasks", systemImage: "checklist")
+            SettingsRowLabel(title: String(localized: "Tasks"), systemImage: "checklist")
         }
         .disabled(saving)
         .accessibilityIdentifier("settings.tasks")

@@ -211,7 +211,7 @@ final class GoalBody: UIView, ShelfMeasuredBody {
         // The red failure row with its ✕.
         errorClose.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(textStyle: .footnote)), for: .normal)
         errorClose.tintColor = ChatPalette.red
-        errorClose.accessibilityLabel = "Close"
+        errorClose.accessibilityLabel = String(localized: "Close")
         errorClose.addAction(UIAction { [weak self] _ in self?.onDismissError?() }, for: .touchUpInside)
         let errorStack = UIStackView(arrangedSubviews: [errorLabel, errorClose])
         errorStack.alignment = .center

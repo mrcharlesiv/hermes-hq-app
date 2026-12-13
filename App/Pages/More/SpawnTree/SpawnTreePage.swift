@@ -15,7 +15,7 @@ extension MorePages {
 enum SpawnTreePage {
     static func make(context: MorePages.Context) -> UIViewController {
         let model = SpawnTreeModel(context: context)
-        let page = MorePageController(title: "Spawn Tree", identifier: "spawn-tree.page", SpawnTreeView(model: model))
+        let page = MorePageController(title: String(localized: "Spawn Tree"), identifier: "spawn-tree.page", SpawnTreeView(model: model))
         model.host = page
         page.retained = [model]
         page.onAppear = { [weak model] in model?.appear() }

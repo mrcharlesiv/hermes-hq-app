@@ -318,7 +318,7 @@ struct ProactivityMorningPage: View {
                         }
                     )) {
                         SettingsRowLabel(
-                            title: "Morning Check-In",
+                            title: String(localized: "Morning Check-In"),
                             systemImage: ProactivityBeta.symbol
                         )
                     }
@@ -335,7 +335,7 @@ struct ProactivityMorningPage: View {
                     let quietMorningHelp = "Send a one-line all-clear when nothing needs you."
                     Section {
                         ProactivityChoiceRow(
-                            label: "Time",
+                            label: String(localized: "Time"),
                             symbol: "clock",
                             id: "proactivity.checkin-time",
                             selection: status.checkinTime,
@@ -391,7 +391,6 @@ struct ProactivityMorningPage: View {
     }
 }
 
-// MARK: - 2. Quiet Hours
 
 struct ProactivityQuietHoursPage: View {
     @Bindable var model: ProactivityBetaModel
@@ -401,7 +400,7 @@ struct ProactivityQuietHoursPage: View {
             if let status = model.status {
                 Section {
                     ProactivityChoiceRow(
-                        label: "Quiet From",
+                        label: String(localized: "Quiet From"),
                         symbol: "moon",
                         id: "proactivity.quiet-start",
                         selection: status.quietStart,
@@ -412,7 +411,7 @@ struct ProactivityQuietHoursPage: View {
                     }
 
                     ProactivityChoiceRow(
-                        label: "Quiet Until",
+                        label: String(localized: "Quiet Until"),
                         symbol: "sunrise",
                         id: "proactivity.quiet-end",
                         selection: status.quietEnd,
@@ -480,7 +479,7 @@ struct ProactivitySourcesPage: View {
                         }
                     )) {
                         SettingsRowLabel(
-                            title: "Your 1:1 Chats",
+                            title: String(localized: "Your 1:1 Chats"),
                             systemImage: "bubble.left.and.bubble.right"
                         )
                     }
@@ -497,7 +496,7 @@ struct ProactivitySourcesPage: View {
                         }
                     )) {
                         SettingsRowLabel(
-                            title: "Connected Apps",
+                            title: String(localized: "Connected Apps"),
                             systemImage: "square.grid.2x2"
                         )
                     }
@@ -515,7 +514,7 @@ struct ProactivitySourcesPage: View {
                             }
                         )) {
                             SettingsRowLabel(
-                                title: "Your Other Bots",
+                                title: String(localized: "Your Other Bots"),
                                 systemImage: "person.crop.rectangle.stack"
                             )
                         }
@@ -625,7 +624,7 @@ struct ProactivityDeliveryPage: View {
                             }
                         )) {
                             SettingsRowLabel(
-                                title: "Look Into It First",
+                                title: String(localized: "Look Into It First"),
                                 systemImage: "doc.text.magnifyingglass"
                             )
                         }
@@ -671,7 +670,7 @@ struct ProactivityGuidancePage: View {
                     .lineLimit(3...6)
                     .font(Font.hq(.body))
                     .foregroundStyle(Color.hqLabel)
-                    .accessibilityLabel("Watch for")
+                    .accessibilityLabel(String(localized: "Watch for"))
                     .accessibilityIdentifier("proactivity.focus-note")
                     .onChange(of: focusDraft) { _, next in
                         guard initialized else { return }
@@ -713,7 +712,7 @@ struct ProactivityGuidancePage: View {
                     .lineLimit(3...6)
                     .font(Font.hq(.body))
                     .foregroundStyle(Color.hqLabel)
-                    .accessibilityLabel("Leave alone")
+                    .accessibilityLabel(String(localized: "Leave alone"))
                     .accessibilityIdentifier("proactivity.skip-note")
                     .onChange(of: skipDraft) { _, next in
                         guard initialized else { return }
@@ -844,26 +843,26 @@ struct ProactivityAdvancedPage: View {
                 }
 
                 Section {
-                    toggle("Go One Step Further in Chats", symbol: "sparkles",
-                           hint: "Does the one obvious read-only check in its reply instead of only suggesting it.",
+                    toggle(String(localized: "Go One Step Further in Chats"), symbol: "sparkles",
+                           hint: String(localized: "Does the one obvious read-only check in its reply instead of only suggesting it."),
                            isOn: status.inTurnEnabled, id: "proactivity.in-turn") { next in
                         model.set("in_turn_enabled", .bool(next), at: .advanced) { $0.inTurnEnabled = next }
                     }
-                    stepper("Open Items per Message", symbol: "list.number",
-                            hint: "The most it brings into one ordinary reply",
+                    stepper(String(localized: "Open Items per Message"), symbol: "list.number",
+                            hint: String(localized: "The most it brings into one ordinary reply"),
                             value: status.maxContextLoops, range: 0...8, key: "max_context_loops") { status, next in
                         status.maxContextLoops = next
                     }
-                    toggle("Notice Repeated Requests", symbol: "repeat",
-                           hint: "Suggests turning something you ask for again and again into a skill or a scheduled job.",
+                    toggle(String(localized: "Notice Repeated Requests"), symbol: "repeat",
+                           hint: String(localized: "Suggests turning something you ask for again and again into a skill or a scheduled job."),
                            isOn: status.patternDetection, id: "proactivity.pattern-detection") { next in
                         model.set("pattern_detection_enabled", .bool(next), at: .advanced) { $0.patternDetection = next }
                     }
                 } header: {
-                    HQSectionLabel { Text("In Chats") }
+                    HQSectionLabel { Text(String(localized: "In Chats")) }
                 } footer: {
                     HQSectionFooter {
-                        Text("Controls read-only follow-ups, how many open items enter an ordinary reply, and repeated-request suggestions.")
+                        Text(String(localized: "Controls read-only follow-ups, how many open items enter an ordinary reply, and repeated-request suggestions."))
                     }
                 }
 

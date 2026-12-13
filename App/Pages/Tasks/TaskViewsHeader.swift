@@ -96,7 +96,7 @@ private struct TaskViewsBand: View {
     }
 
     @ViewBuilder private var newListPill: some View {
-        SessionPill(caption: "", name: "New List", picked: false, identifier: "tasks.view.new-list", hasFace: true, lead: 10) {
+        SessionPill(caption: "", name: String(localized: "New List"), picked: false, identifier: "tasks.view.new-list", hasFace: true, lead: 10) {
             actions.newList()
         } face: {
             Image(systemName: "plus")

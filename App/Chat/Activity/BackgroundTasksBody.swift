@@ -512,7 +512,7 @@ final class BackgroundTaskDetailView: UIView {
     private static func copyButton(_ id: String, label: String) -> UIButton {
         let b = UIButton(type: .system).hqPad()
         var c = UIButton.Configuration.plain()
-        c.title = "Copy"
+        c.title = String(localized: "Copy")
         c.baseForegroundColor = ChatPalette.tintText
         c.contentInsets = NSDirectionalEdgeInsets(top: dp(4), leading: dp(8), bottom: dp(4), trailing: dp(2))
         c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { a in
@@ -570,7 +570,7 @@ final class BackgroundTaskDetailView: UIView {
         stopLook.baseBackgroundColor = ChatPalette.red
         stopLook.image = SubagentLook.image("stop.fill", size: dp(9), weight: .bold)
         stopLook.imagePadding = 5
-        stopLook.title = "Stop"
+        stopLook.title = String(localized: "Stop")
         stopLook.titleLineBreakMode = .byClipping
         stopLook.cornerStyle = .capsule
         stopLook.contentInsets = NSDirectionalEdgeInsets(top: dp(6), leading: dp(10), bottom: dp(6), trailing: dp(12))

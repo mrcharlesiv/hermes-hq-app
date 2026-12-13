@@ -10,14 +10,14 @@ nonisolated enum KanbanModel {
 
     /// Blocked covers every block kind (your input, another task, a missing tool, a retry): each row says which.
     static let statusHelp: [String: String] = [
-        "blocked": "Waiting on something, often you.",
-        "triage": "A bot turns the idea into a proper task first.",
-        "todo": "Waits until the tasks it depends on are done.",
-        "scheduled": "Waiting for its scheduled time.",
-        "ready": "The assigned bot picks it up within a minute.",
-        "running": "A bot is working on it.",
-        "review": "A bot is checking the work.",
-        "done": "Finished. The result is on the task.",
+        "blocked": String(localized: "Waiting on something, often you."),
+        "triage": String(localized: "A bot turns the idea into a proper task first."),
+        "todo": String(localized: "Waits until the tasks it depends on are done."),
+        "scheduled": String(localized: "Waiting for its scheduled time."),
+        "ready": String(localized: "The assigned bot picks it up within a minute."),
+        "running": String(localized: "A bot is working on it."),
+        "review": String(localized: "A bot is checking the work."),
+        "done": String(localized: "Finished. The result is on the task."),
     ]
 
     /// A status's list heading, "2 Tasks · A bot is working on it": the help without its full stop (a heading, often drawn in
@@ -44,8 +44,8 @@ nonisolated enum KanbanModel {
 
     /// Column labels (`i18n.ts` `col.*.label`).
     static let statusLabels: [String: String] = [
-        "triage": "Triage", "todo": "Todo", "scheduled": "Scheduled", "ready": "Ready", "running": "Running",
-        "blocked": "Blocked", "review": "Review", "done": "Done", "archived": "Archived",
+        "triage": String(localized: "Triage"), "todo": String(localized: "Todo"), "scheduled": String(localized: "Scheduled"), "ready": String(localized: "Ready"), "running": String(localized: "Running"),
+        "blocked": String(localized: "Blocked"), "review": String(localized: "Review"), "done": String(localized: "Done"), "archived": String(localized: "Archived"),
     ]
 
     static func label(_ status: String) -> String {

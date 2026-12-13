@@ -227,7 +227,7 @@ struct BotColourSection: View {
         let state = Theme.shared.state
         if !state.desktopLook {
             Section {
-                ColourSwatchRow(title: "Color", value: Self.title(choice), state: state, swatches: swatches(state),
+                ColourSwatchRow(title: String(localized: "Color"), value: Self.title(choice), state: state, swatches: swatches(state),
                                 picked: Self.swatchID(choice), custom: Self.customHex(choice), identifier: "bot-info.colour") { swatch in
                     set(BotMessageColour.Choice(stored: swatch.id))
                 } pickCustom: { hex in
@@ -254,8 +254,8 @@ struct BotColourSection: View {
         let face = Head.resolve(bot.head, profile: bot.id).messageColour
         // What Chat Bubbles gives this bot's chat today.
         let app = state.messageColour == .botFace ? face : state.messageColour
-        return [ColourSwatch(id: "app", title: "Same as Chat Bubbles", colour: app, symbol: "bubble.left.and.bubble.right.fill"),
-                ColourSwatch(id: "face", title: "Face", colour: face, symbol: "face.smiling")]
+        return [ColourSwatch(id: "app", title: String(localized: "Same as Chat Bubbles"), colour: app, symbol: "bubble.left.and.bubble.right.fill"),
+                ColourSwatch(id: "face", title: String(localized: "Face"), colour: face, symbol: "face.smiling")]
             + MessageColour.Preset.allCases.map { ColourSwatch(.preset($0)) }
     }
 

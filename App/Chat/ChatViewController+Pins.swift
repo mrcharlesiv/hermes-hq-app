@@ -25,19 +25,19 @@ extension ChatViewController {
         guard isPage || isVideo else { return nil }
         let open: UIAction
         if isVideo {
-            open = UIAction(title: "Open in Player", image: UIImage(systemName: "play.rectangle")) { [weak self] _ in
+            open = UIAction(title: String(localized: "Open in Player"), image: UIImage(systemName: "play.rectangle")) { [weak self] _ in
                 self?.chatCellOpenVideo(url: nil, ref: ref, startTime: nil)
             }
             open.accessibilityIdentifier = "video.open"
         } else {
-            open = UIAction(title: "Open", image: UIImage(systemName: "safari")) { [weak self] _ in self?.chatCellOpen(url: url) }
+            open = UIAction(title: String(localized: "Open"), image: UIImage(systemName: "safari")) { [weak self] _ in self?.chatCellOpen(url: url) }
             open.accessibilityIdentifier = "page.open"
         }
-        let share = UIAction(title: "Share…", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
+        let share = UIAction(title: String(localized: "Share…"), image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in
             guard let self, let context = self.mediaContext else { return }
             FilePreviewPresenter.shared.shareFile(path: path, name: ref.attachment.name, context: context, from: self, row: nil)
         }
-        let copy = UIAction(title: "Copy Path", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+        let copy = UIAction(title: String(localized: "Copy Path"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
             UIPasteboard.general.string = path
             Haptics.play(.success)
             HQToast.copied(over: self?.view)

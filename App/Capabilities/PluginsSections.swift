@@ -70,7 +70,7 @@ struct PluginsSections: View {
                 HermesUpdateButton()
             }
         } else if let error = model.pluginsError {
-            LoadErrorSection(title: "Couldn’t Load Plugins", reason: error) { Task { await model.reloadPlugins() } }
+            LoadErrorSection(title: String(localized: "Couldn’t Load Plugins"), reason: error) { Task { await model.reloadPlugins() } }
         } else if !model.isConnected {
             Section { Text("Waiting for your gateway…").foregroundStyle(Color.hqLabel2).padding(.vertical, dp(12)) }
         } else {
@@ -145,7 +145,7 @@ struct PluginsSections: View {
                     .font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .accessibilityLabel("Show Kanban in HQ")
+        .accessibilityLabel(String(localized: "Show Kanban in HQ"))
         .accessibilityIdentifier("plugin-kanban-show")
         .padding(.vertical, dp(4))
     }
@@ -200,7 +200,7 @@ struct PluginRow: View {
                 Button("Open") { openPage(page) }
                     .font(Font.hq(.subheadline, weight: .semibold))
                     .hqRowActionButtonStyle()
-                    .accessibilityLabel("Open \(page.label)")
+                    .accessibilityLabel(String(localized: "Open \(page.label)"))
                     .accessibilityIdentifier("plugin-open-\(plugin.name)")
             }
             if let key = plugin.key, !readOnly {
@@ -390,7 +390,7 @@ final class PluginPageModel {
     func uninstall() {
         guard let store, !busy else { return }
         TextPrompt.confirm(title: "Uninstall \(name)?", message: "This deletes the plugin’s files from \(bot) on \(HostWord.phrase). You can install it again later.",
-                           action: "Uninstall", from: presenter) { [self] in
+                           action: String(localized: "Uninstall"), from: presenter) { [self] in
             busy = true
             let start = ContinuousClock.now
             Task {
@@ -428,9 +428,9 @@ final class PluginPageController: UIHostingController<HQScaledRoot<PluginPageVie
         navigationItem.backAction = UIAction { [weak self] _ in
             guard let self else { return }
             guard self.page.canEdit, self.page.dirty else { self.hqBackOut(); return }
-            let alert = UIAlertController(title: "Discard Changes?", message: nil, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Discard", style: .destructive) { _ in self.hqBackOut() })
-            alert.addAction(UIAlertAction(title: "Keep Editing", style: .cancel))
+            let alert = UIAlertController(title: String(localized: "Discard Changes?"), message: nil, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: String(localized: "Discard"), style: .destructive) { _ in self.hqBackOut() })
+            alert.addAction(UIAlertAction(title: String(localized: "Keep Editing"), style: .cancel))
             self.present(alert, animated: true)
         }
     }
@@ -658,12 +658,12 @@ final class PluginInstallState {
                 // An older gateway without inspection returns nil. A refused or failed check must stop here.
                 inspected = try await store.inspectPlugin(identifier: identifier, ref: pinOrNil, profile: profile)
             } catch {
-                FailureAlert.present(title: "Couldn’t Check Plugin", reason: PageStates.scrubbed(CapabilitiesStore.detail(error)), from: presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Check Plugin"), reason: PageStates.scrubbed(CapabilitiesStore.detail(error)), from: presenter)
                 return
             }
             guard profile == model.profile, !model.readOnly, presenter?.viewIfLoaded?.window != nil else { return }
             if let inspected, let reason = Self.refusal(inspected) {
-                FailureAlert.present(title: "Couldn’t Check Plugin", reason: reason, from: presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Check Plugin"), reason: reason, from: presenter)
                 return
             }
             presentConfirm(
@@ -682,9 +682,9 @@ final class PluginInstallState {
             let lines = disclosure.summaryLines().map { "• \($0)" }.joined(separator: "\n")
             message += "\n\nDeclared host capabilities:\n\(lines)"
         }
-        TextPrompt.confirmPlain(title: "Install This Plugin?",
+        TextPrompt.confirmPlain(title: String(localized: "Install This Plugin?"),
                                 message: message,
-                                action: disclosure?.isEmpty == false ? "Grant & Install" : "Install",
+                                action: disclosure?.isEmpty == false ? String(localized: "Grant & Install") : String(localized: "Install"),
                                 from: presenter) { [weak self] in
             guard let self, self.model.profile == profile, !self.model.readOnly else { return }
             self.run(identifier, inspectedSha: inspectedSha, capabilityConsent: consent)
@@ -731,7 +731,7 @@ final class PluginInstallState {
                     Task { try? await Task.sleep(for: .seconds(30)); lockedUntil = nil }
                 } else {
                     AppLog.note("capabilities", "plugin install \(tag) failed after \(AppLog.ms(since: start)) ms: \(detail)")
-                    FailureAlert.present(title: "Couldn’t Install Plugin", reason: String(McpEntryMask.phone.text(detail).prefix(600)), from: presenter)
+                    FailureAlert.present(title: String(localized: "Couldn’t Install Plugin"), reason: String(McpEntryMask.phone.text(detail).prefix(600)), from: presenter)
                 }
             }
         }
@@ -786,7 +786,7 @@ struct PluginInstallView: View {
                 Toggle("Replace If Already Installed", isOn: $state.force).accessibilityIdentifier("plugins.install.force")
                 TextField("Full 40-character commit SHA", text: $state.ref)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().font(Font.hqMono(.body))
-                    .accessibilityLabel("Pin to Commit (Optional)")
+                    .accessibilityLabel(String(localized: "Pin to Commit (Optional)"))
                     .accessibilityIdentifier("plugins.install.ref")
             } header: { HQSectionLabel {
                 Text("Options")

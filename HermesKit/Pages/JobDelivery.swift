@@ -53,7 +53,7 @@ nonisolated enum JobDelivery {
     static let inbox = "inbox"
     /// `local`: every run is kept in the job's Run History anyway, so the words say it goes nowhere else
     /// (2026-10-31, was "Saved in Run History"; the owner: the page and the editor should match).
-    static let localLabel = "Run History Only"
+    static let localLabel = String(localized: "Run History Only")
     /// `inbox`: Hermes v0.23.6 Cron Inbox (`deliver=inbox`), filed under the profile's Inbox with unread tracking.
     static let inboxLabel = "Inbox"
     static let needsHomeChannel = "Set a home channel first"

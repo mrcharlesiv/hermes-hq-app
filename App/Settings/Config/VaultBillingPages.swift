@@ -44,7 +44,7 @@ nonisolated struct VaultSource: Identifiable, Sendable, Hashable {
     /// The password manager row's subtitle: what its switch does, then whether it can fill now (stress test #87).
     static func subtitle(_ source: VaultSource) -> String {
         guard source.installed else { return "Not installed on \(HostWord.phrase)" }
-        guard source.enabled else { return "Off: bots don’t fill logins from it." }
+        guard source.enabled else { return String(localized: "Off: bots don’t fill logins from it.") }
         return source.unlocked ? "On: bots fill logins from it. Unlocked." : "On, but locked: unlock it so bots can fill logins."
     }
 
@@ -296,7 +296,7 @@ struct BillingPageView: View {
     var body: some View {
         List { Group {
             if let error, state == nil {
-                LoadFailureSection(title: "Couldn’t Load Billing", text: error) { Task { await load() } }
+                LoadFailureSection(title: String(localized: "Couldn’t Load Billing"), text: error) { Task { await load() } }
             } else if let state {
                 content(state)
             } else {
@@ -327,18 +327,18 @@ struct BillingPageView: View {
             } }
         } else {
             Section {
-                if let org = RosterText.trimmed(state["org_name"]) { InfoRow("Account", value: org) }
+                if let org = RosterText.trimmed(state["org_name"]) { InfoRow(String(localized: "Account"), value: org) }
                 if let planState = SubscriptionPlanState.parse(state), let paid = planState.paidPlan {
-                    InfoRow("Plan Type", value: paid ? "Paid" : "Free")
+                    InfoRow(String(localized: "Plan Type"), value: paid ? String(localized: "Paid") : String(localized: "Free"))
                 }
                 if let balance = RosterText.trimmed(state["balance_display"]) {
-                    InfoRow("Balance", value: BillingText.money(balance)).accessibilityIdentifier("billing.balance")
+                    InfoRow(String(localized: "Balance"), value: BillingText.money(balance)).accessibilityIdentifier("billing.balance")
                 }
                 if let card = RosterText.trimmed(state["card"]?["display"]) ?? RosterText.trimmed(state["card"]?["masked"]) {
-                    InfoRow("Payment Method", value: card).accessibilityIdentifier("billing.card")
+                    InfoRow(String(localized: "Payment Method"), value: card).accessibilityIdentifier("billing.card")
                 }
                 if let reload = state["auto_reload"], !reload.isNull {
-                    InfoRow("Auto Reload", value: reload["enabled"]?.bool == true
+                    InfoRow(String(localized: "Auto Reload"), value: reload["enabled"]?.bool == true
                                    ? BillingText.money("To \(RosterText.trimmed(reload["reload_to_display"]) ?? "")") : "Off")
                 }
             } header: { HQSectionLabel {
@@ -346,13 +346,13 @@ struct BillingPageView: View {
             } }
             if let usage, usage["available"]?.bool == true {
                 Section {
-                    if let plan = RosterText.trimmed(usage["plan_name"]) { InfoRow("Plan", value: plan) }
-                    if let renews = RosterText.trimmed(usage["renews_display"]) { InfoRow("Renews", value: renews) }
+                    if let plan = RosterText.trimmed(usage["plan_name"]) { InfoRow(String(localized: "Plan"), value: plan) }
+                    if let renews = RosterText.trimmed(usage["renews_display"]) { InfoRow(String(localized: "Renews"), value: renews) }
                     // Stress test 2026-10-28 #86 (both): two rows were called "Plan" ("Plus", and "$12.50 of $20.00 left").
                     if let bar = usage["plan_bar"], !bar.isNull { usageBar("Plan Allowance", bar) }
                     if let bar = usage["topup_bar"], !bar.isNull { usageBar("Top-Up", bar) }
                     if let total = RosterText.trimmed(usage["total_spendable_display"]) {
-                        InfoRow("Available", value: BillingText.money(total))
+                        InfoRow(String(localized: "Available"), value: BillingText.money(total))
                     }
                 } header: { HQSectionLabel {
                     Text("Usage")
@@ -421,13 +421,13 @@ struct SessionsSettingsView: View {
             ConfigFailureSection(store: store)
             if store.config == nil {
                 if case .failed(let text) = store.phase {
-                    LoadFailureSection(title: "Couldn’t Load Settings", text: text) { Task { await store.load(force: true) } }
+                    LoadFailureSection(title: String(localized: "Couldn’t Load Settings"), text: text) { Task { await store.load(force: true) } }
                 } else {
                     LoadingSection()
                 }
             } else {
                 Section {
-                    SwitchRow(title: "Auto-Archive Stale Chats", isOn: Binding(get: { enabled }, set: { on in
+                    SwitchRow(title: String(localized: "Auto-Archive Stale Chats"), isOn: Binding(get: { enabled }, set: { on in
                         Haptics.play(.selection)
                         // Sparse: both keys, as the web writes them.
                         store.set("sessions.auto_archive", .bool(on))
@@ -460,12 +460,12 @@ struct SessionsSettingsView: View {
                             DefaultProjectFolderField(router: router, account: account.id, folder: $folder)
                         } else {
                         Button {
-                            router.push("Default Project Folder", DefaultProjectFolderPage(router: router, account: account.id) { folder = $0 ?? "" })
+                            router.push(String(localized: "Default Project Folder"), DefaultProjectFolderPage(router: router, account: account.id) { folder = $0 ?? "" })
                         } label: {
                             HStack {
                                 Text("Folder").foregroundStyle(Color.hqLabel)
                                 Spacer(minLength: 12)
-                                Text(folder.isEmpty ? "Not Set" : folder).foregroundStyle(Color.hqLabel2)
+                                Text(folder.isEmpty ? String(localized: "Not Set") : folder).foregroundStyle(Color.hqLabel2)
                                     .lineLimit(1).truncationMode(.middle)
                                     .accessibilityIdentifier("sessions.default-folder")
                                 SettingsChevron()  // [mac] Stress test 2026-10-28 #51: no › on the Mac
@@ -519,7 +519,7 @@ struct DefaultProjectFolderField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        MacFormRow(label: "Folder") {
+        MacFormRow(label: String(localized: "Folder")) {
             VStack(alignment: .leading, spacing: dp(4)) {
                 HStack(spacing: dp(6)) {
                     TextField("Folder", text: $text, prompt: MacField.prompt("/Users/you/Projects/app"))

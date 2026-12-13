@@ -677,7 +677,7 @@ struct TaskPlainView: View {
             let long = !model.editingNotes && AttributedTextView.exceeds(
                 TodoRich.attributed(task.notes, style: .callout, category: UIContentSizeCategory(typeSize)), lines: Self.notesFold, width: notesWidth)
             TaskBand()
-            TaskSectionHead(title: "Notes", count: nil) {
+            TaskSectionHead(title: String(localized: "Notes"), count: nil) {
                 if long {
                     Button {
                         PagesHaptics.selection()
@@ -892,7 +892,7 @@ struct TaskPlainView: View {
         if !made.isEmpty {
             let adds = model.canAttach
             TaskBand()
-            TaskSectionHead(title: "Files", count: "\(made.count)") { EmptyView() }
+            TaskSectionHead(title: String(localized: "Files"), count: "\(made.count)") { EmptyView() }
             ForEach(Array(made.enumerated()), id: \.element.id) { index, item in
                 Button { model.open(item) } label: {
                     TaskGridRow(last: index == made.count - 1 && !adds) {

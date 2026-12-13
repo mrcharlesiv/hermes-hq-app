@@ -37,9 +37,9 @@ struct DiagnosticsSnapshot: Sendable, Equatable {
                                                   empty: "None since launch")
         var snapshot = DiagnosticsSnapshot()
         snapshot.sections = [
-            .init(title: "App", rows: [.init("Version", AboutView.appVersion), .init(DeviceWord.system, UIDevice.current.systemVersion),
+            .init(title: String(localized: "App"), rows: [.init("Version", AboutView.appVersion), .init(DeviceWord.system, UIDevice.current.systemVersion),
                                        .init("Network", services.connection.isOffline ? "Offline" : "Online")]),
-            .init(title: "Gateway", rows: gateway, list: reconnects),
+            .init(title: String(localized: "Gateway"), rows: gateway, list: reconnects),
             .init(title: "Startup", rows: DiagnosticsReport.startupRows(marks: marks, entries: entries)),
             .init(title: "Stability, this build", rows: DiagnosticsReport.stabilityRows([:])),
             .init(title: "Smoothness, this run", rows: DiagnosticsReport.smoothnessRows(Array(FrameMeter.shared.book.totals.values))),

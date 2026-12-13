@@ -487,7 +487,7 @@ struct TabOrderPage: View {
         case .main(.sessions): symbol("bubble.left.and.bubble.right")
         case .main(.jobs): symbol("calendar.badge.clock")
         case .main(.workspace):
-            if MainTabController.current?.pages.workspaceRowID == "kanban" { Image(uiImage: kanbanGlyph) } else { symbol("photo.on.rectangle") }
+            if MainTabController.current?.pages?.workspaceRowID == "kanban" { Image(uiImage: kanbanGlyph) } else { symbol("photo.on.rectangle") }
         case .main(.more): symbol("ellipsis")
         case .page(let id):
             if id == "kanban" { Image(uiImage: kanbanGlyph) }

@@ -72,7 +72,7 @@ final class JumpButton: UIView {
             switch self {
             case .latest: ""
             case .approval: String(localized: "Approval needed")
-            case .ask(let up): up ? String(localized: String(localized: "↑ Question waiting")) : String(localized: String(localized: "↓ Question waiting"))
+            case .ask(let up): up ? String(localized: "↑ Question waiting") : String(localized: "↓ Question waiting")
             }
         }
         var accessibilityLabel: String {

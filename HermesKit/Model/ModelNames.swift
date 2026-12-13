@@ -139,14 +139,15 @@ nonisolated enum ModelNames {
         }
         if let match = Rx.firstMatch(routeSuffix, id) {
             id = String(id.dropLast(match.whole.count))
-            tags.append(switch match.groups[1].lowercased() {
+            let tag: String = switch match.groups[1].lowercased() {
             case "free": String(localized: "Free")
             case "beta": String(localized: "Beta")
             case "extended": String(localized: "Extended")
             case "online": String(localized: "Online")
             case "thinking": String(localized: "Thinking")
             default: match.groups[1].prefix(1).uppercased() + match.groups[1].dropFirst().lowercased()
-            })
+            }
+            tags.append(tag)
         }
         if Rx.matches(bedrockVendor, id) {
             id = Rx.replace(bedrockVersion, in: Rx.replace(bedrockVendor, in: id, with: ""), with: "")

@@ -75,7 +75,7 @@ nonisolated enum OpenClawSessionOption: String, CaseIterable {
         case .responseUsage: strings = ["off", "tokens", "full"]
         }
         return [(String(localized: "Default"), .null)] + strings.map { value in
-            (switch value {
+            let label: String = switch value {
             case "off": String(localized: "Off")
             case "on": String(localized: "On")
             case "minimal": String(localized: "Minimal")
@@ -88,7 +88,8 @@ nonisolated enum OpenClawSessionOption: String, CaseIterable {
             case "stream": String(localized: "Stream")
             case "tokens": String(localized: "Tokens")
             default: value.capitalized
-            }, .string(value))
+            }
+            return (label, .string(value))
         }
     }
 

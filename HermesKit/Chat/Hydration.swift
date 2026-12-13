@@ -301,10 +301,10 @@ nonisolated enum Hydration {
                             let digits = body[match].filter(\.isNumber)
                             meta["task_count"] = .number(Double(digits) ?? 0)
                         } else {
-                            meta["display_text"] = String(localized: "Helpers finished")   // [updates] helpers, not subagents (owner, 2026-10-28)
+                            meta["display_text"] = .string(String(localized: "Helpers finished"))   // [updates] helpers, not subagents (owner, 2026-10-28)
                         }
                     } else {
-                        meta["display_text"] = String(localized: "Background update")
+                        meta["display_text"] = .string(String(localized: "Background update"))
                     }
                 }
                 record["display_kind"] = "async_delegation_complete"

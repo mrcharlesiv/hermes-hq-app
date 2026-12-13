@@ -80,7 +80,7 @@ extension CapabilitiesStore {
     }
 
     func setToolModel(_ toolset: String, model: String, provider: String, profile: String) async throws {
-        try refuse(String(localized: String(localized: "Couldn’t Select \(model)")))
+        try refuse(String(localized: "Couldn’t Select \(model)"))
         try await serial(profile) { [self] in
             _ = try await rest("PUT", "/api/tools/toolsets/\(Self.encode(toolset))/model", profile, body: ["model": .string(model), "provider": .string(provider)])
         }

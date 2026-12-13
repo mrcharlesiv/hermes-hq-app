@@ -266,7 +266,7 @@ struct OnePasswordAllowView: View {
         List { Group {
             switch model.phase {
             case .signIn(let why): signIn(why)
-            case .asking: LoadingSection(text: model.byPassword ? String(localized: String(localized: "Signing in to 1Password…")) : String(localized: "Asking 1Password…"))
+            case .asking: LoadingSection(text: model.byPassword ? String(localized: "Signing in to 1Password…") : String(localized: "Asking 1Password…"))
             case .waiting: if model.byPassword { LoadingSection(text: String(localized: "Signing in to 1Password…")) } else { waiting }
             case .choose(let vaults): choose(vaults)
             case .making: LoadingSection(text: String(localized: "Saving a key for your bots…"))

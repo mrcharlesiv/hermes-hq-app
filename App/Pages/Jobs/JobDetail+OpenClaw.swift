@@ -47,7 +47,7 @@ extension JobDetailModel {
         clonedTitle = nil
         defer { cloning = false }
         var body: [String: JSONValue] = [
-            "name": .string((job.name ?? "Job") + " (Copy)"),
+            "name": .string((job.name ?? String(localized: "Job")) + String(localized: " (Copy)")),
             "prompt": .string(job.prompt ?? ""),
             "schedule": .string(JobWords.scheduleExpr(job)),
             "deliver": .string(job.deliver ?? "local"),
@@ -84,10 +84,10 @@ extension JobDetailModel {
         guard let client = services?.gateway,
               let st = try? await client.openClawNativeRequest("cron.status", params: .object([:]), timeout: .seconds(12)) else { return nil }
         var parts: [String] = []
-        if let enabled = st["enabled"]?.bool { parts.append(enabled ? "Enabled" : "Disabled") }
-        if let jobs = st["jobs"]?.int { parts.append(jobs == 1 ? "1 job" : "\(jobs) jobs") }
+        if let enabled = st["enabled"]?.bool { parts.append(enabled ? String(localized: "Enabled") : String(localized: "Disabled")) }
+        if let jobs = st["jobs"]?.int { parts.append(jobs == 1 ? String(localized: "1 job") : String(localized: "\(jobs) jobs")) }
         if let next = OpenClawTranslation.unixSeconds(st["nextWakeAtMs"]).map({ Date(timeIntervalSince1970: $0) }), next > Date() {
-            parts.append("next wake \(UsageDates.until(next, now: Date()))")
+            parts.append(String(localized: "next wake \(UsageDates.until(next, now: Date()))"))
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -151,16 +151,16 @@ struct OpenClawJobPage: View {
         OCPage {
             head
             if let error = model.cloneError {
-                OCNotice("Couldn’t confirm the copy. \(error)", tone: .bad)
+                OCNotice(String(localized: "Couldn’t confirm the copy. \(error)"), tone: .bad)
             } else if let title = model.clonedTitle {
-                OCNotice("Created “\(title)”.", tone: .ok)
+                OCNotice(String(localized: "Created “\(title)”."), tone: .ok)
             }
             warnings
             if model.isOpenClawReadOnly {
-                OCNotice("Browsing only. Automation changes require operator.admin access.", tone: .warn, systemImage: "lock.shield")
+                OCNotice(String(localized: "Browsing only. Automation changes require operator.admin access."), tone: .warn, systemImage: "lock.shield")
                     .accessibilityIdentifier("job.openclaw.read-only")
             }
-            OCTabs([Tab.settings, Tab.runs], selection: $tab, identifier: "job.openclaw.tabs") { $0 == .settings ? "Settings" : "Run history" }
+            OCTabs([Tab.settings, Tab.runs], selection: $tab, identifier: "job.openclaw.tabs") { $0 == .settings ? String(localized: "Settings") : String(localized: "Run history") }
             switch tab {
             case .settings: settings
             case .runs: runHistory
@@ -176,12 +176,12 @@ struct OpenClawJobPage: View {
     // MARK: Head
 
     private var stateChip: (text: String, tone: OCTone) {
-        if store.showsRunning(job) || JobWords.isRunning(job) { return ("Running", .accent) }
-        if JobActions.isPaused(job) { return ("Paused", .neutral) }
+        if store.showsRunning(job) || JobWords.isRunning(job) { return (String(localized: "Running"), .accent) }
+        if JobActions.isPaused(job) { return (String(localized: "Paused"), .neutral) }
         switch JobWords.jobState(job) {
-        case "completed": return ("Completed", .neutral)
-        case "disabled": return ("Disabled", .warn)
-        default: return ("Active", .ok)
+        case "completed": return (String(localized: "Completed"), .neutral)
+        case "disabled": return (String(localized: "Disabled"), .warn)
+        default: return (String(localized: "Active"), .ok)
         }
     }
 
@@ -221,7 +221,7 @@ struct OpenClawJobPage: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if JobWords.jobIsScriptOnly(job) { OCChip("Script", mono: true) }
+            if JobWords.jobIsScriptOnly(job) { OCChip(String(localized: "Script"), mono: true) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -234,9 +234,9 @@ struct OpenClawJobPage: View {
         let state = JobWords.jobState(job)
         if !JobActions.isPaused(job), state != "completed", state != "disabled",
            let next = job.nextRunAt, !next.isEmpty, JobWords.nextRunOverdue(job, now: now) == nil {
-            parts.append("Next run \(JobWords.relativeDateTime(next, now: now))")
+            parts.append(String(localized: "Next run \(JobWords.relativeDateTime(next, now: now))"))
         }
-        if let last = job.lastRunAt, !last.isEmpty { parts.append("Last run \(JobWords.relativeDateTime(last, now: now))") }
+        if let last = job.lastRunAt, !last.isEmpty { parts.append(String(localized: "Last run \(JobWords.relativeDateTime(last, now: now))")) }
         return parts.joined(separator: " · ")
     }
 
@@ -292,7 +292,7 @@ struct OpenClawJobPage: View {
     @ViewBuilder private var warnings: some View {
         if let error = job.lastError, !error.isEmpty {
             VStack(alignment: .leading, spacing: dp(8)) {
-                OCNotice("Last run failed: \(JobWords.lastErrorSummary(error))", tone: .bad) {
+                OCNotice(String(localized: "Last run failed: \(JobWords.lastErrorSummary(error))"), tone: .bad) {
                     Button(model.errorOpen ? "Hide" : "Details") {
                         Haptics.play(.selection)
                         HQMotion.withAnimation(.snappy) { model.errorOpen.toggle() }
@@ -314,11 +314,11 @@ struct OpenClawJobPage: View {
         }
         TimelineView(.everyMinute) { context in
             if !JobActions.isPaused(job), JobWords.nextRunOverdue(job, now: context.date) != nil {
-                OCNotice("Overdue since \(JobWords.relativeDateTime(job.nextRunAt, now: context.date)).", tone: .warn)
+                OCNotice(String(localized: "Overdue since \(JobWords.relativeDateTime(job.nextRunAt, now: context.date))."), tone: .warn)
             }
         }
         if let reason = job.ocAutoDisabledReason, !reason.isEmpty {
-            OCNotice("Auto-disabled: \(reason)", tone: .warn)
+            OCNotice(String(localized: "Auto-disabled: \(reason)"), tone: .warn)
         }
     }
 
@@ -343,39 +343,39 @@ struct OpenClawJobPage: View {
     }
 
     @ViewBuilder private var settingsCards: some View {
-        OCSection("General") {
+        OCSection(String(localized: "General")) {
             OCRows {
-                OCRow("Name", value: store.title(job))
-                OCRow("Agent", trailing: {
+                OCRow(String(localized: "Name"), value: store.title(job))
+                OCRow(String(localized: "Agent"), trailing: {
                     HStack(spacing: dp(6)) {
                         HeadImage(raw: nil, profile: job.owner, size: dp(18)).clipShape(Circle()).accessibilityHidden(true)
                         Text(agentName).font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
                     }
                 })
                 if let jobModel = job.model, !jobModel.isEmpty {
-                    OCRow("Model", value: ModelNames.displayModelName(jobModel, provider: job.provider ?? ""))
+                    OCRow(String(localized: "Model"), value: ModelNames.displayModelName(jobModel, provider: job.provider ?? ""))
                 }
                 prompt
             }
         }
-        OCSection("Schedule") {
+        OCSection(String(localized: "Schedule")) {
             OCRows {
-                OCRow("Repeat", value: repeatWord)
-                OCRow("Expression", subtitle: JobWords.scheduleWords(job), value: JobWords.scheduleExpr(job), monoValue: true)
+                OCRow(String(localized: "Repeat"), value: repeatWord)
+                OCRow(String(localized: "Expression"), subtitle: JobWords.scheduleWords(job), value: JobWords.scheduleExpr(job), monoValue: true)
                 if let target = job.ocSessionTarget, !target.isEmpty {
-                    OCRow("Runs in", subtitle: "Main posts into the agent’s timeline. Isolated runs a dedicated agent turn.",
-                          value: target.lowercased() == "main" ? "Main session" : "Isolated session")
+                    OCRow(String(localized: "Runs in"), subtitle: String(localized: "Main posts into the agent’s timeline. Isolated runs a dedicated agent turn."),
+                          value: target.lowercased() == "main" ? String(localized: "Main session") : String(localized: "Isolated session"))
                 }
             }
         }
-        OCSection("Delivery") {
+        OCSection(String(localized: "Delivery")) {
             OCRows {
-                if let mode = job.ocDeliveryMode, !mode.isEmpty { OCRow("Mode", value: deliveryModeWord(mode)) }
-                OCRow("Channel", value: JobWords.humanDeliver(job.deliver ?? "", origin: job.origin, labels: JobDelivery.labels,
+                if let mode = job.ocDeliveryMode, !mode.isEmpty { OCRow(String(localized: "Mode"), value: deliveryModeWord(mode)) }
+                OCRow(String(localized: "Channel"), value: JobWords.humanDeliver(job.deliver ?? "", origin: job.origin, labels: JobDelivery.labels,
                                                              names: JobWords.knownChatNames(store.jobs)))
                     .accessibilityIdentifier("job.delivers")
                 if let bestEffort = job.ocDeliveryBestEffort {
-                    OCRow("Best effort delivery", subtitle: "Do not fail the task if delivery itself fails.", value: bestEffort ? "On" : "Off")
+                    OCRow(String(localized: "Best effort delivery"), subtitle: String(localized: "Do not fail the task if delivery itself fails."), value: bestEffort ? String(localized: "On") : String(localized: "Off"))
                 }
             }
         }
@@ -403,18 +403,18 @@ struct OpenClawJobPage: View {
 
     private var repeatWord: String {
         switch (job.ocScheduleKind ?? "").lowercased() {
-        case "every", "interval": "Interval"
-        case "at", "once": "Once"
-        case "cron": "Cron"
-        default: (job.ocScheduleKind ?? "").isEmpty ? "Cron" : (job.ocScheduleKind ?? "").capitalized
+        case "every", "interval": String(localized: "Interval")
+        case "at", "once": String(localized: "Once")
+        case "cron": String(localized: "Cron")
+        default: (job.ocScheduleKind ?? "").isEmpty ? String(localized: "Cron") : (job.ocScheduleKind ?? "").capitalized
         }
     }
 
     private func deliveryModeWord(_ mode: String) -> String {
         switch mode.lowercased() {
-        case "announce": "Announce summary"
-        case "none": "None"
-        case "webhook": "Webhook"
+        case "announce": String(localized: "Announce summary")
+        case "none": String(localized: "None")
+        case "webhook": String(localized: "Webhook")
         default: mode.capitalized
         }
     }
@@ -431,7 +431,7 @@ struct OpenClawJobPage: View {
     // MARK: Run history tab
 
     private static let statuses: [(title: String, value: String)] = [
-        ("All statuses", "all"), ("OK", "ok"), ("Error", "error"), ("Skipped", "skipped"),
+        (String(localized: "All statuses"), "all"), (String(localized: "OK"), "ok"), (String(localized: "Error"), "error"), (String(localized: "Skipped"), "skipped"),
     ]
 
     private var shownRuns: [CronRun] {
@@ -454,8 +454,8 @@ struct OpenClawJobPage: View {
     }
 
     @ViewBuilder private var runHistory: some View {
-        OCFieldGroup("Search runs", hint: JobWords.lastRunNote(job)) {
-            OCSearchField("Summary, error, or task", text: $search)
+        OCFieldGroup(String(localized: "Search runs"), hint: JobWords.lastRunNote(job)) {
+            OCSearchField(String(localized: "Summary, error, or task"), text: $search)
                 .accessibilityIdentifier("job.openclaw.runs.search")
             OCChipFlow {
                 Menu {
@@ -463,7 +463,7 @@ struct OpenClawJobPage: View {
                         ForEach(Self.statuses, id: \.value) { Text($0.title).tag($0.value) }
                     }
                 } label: {
-                    OCMenuLabel(text: Self.statuses.first { $0.value == statusFilter }?.title ?? "All statuses")
+                    OCMenuLabel(text: Self.statuses.first { $0.value == statusFilter }?.title ?? String(localized: "All statuses"))
                 }
                 Menu {
                     Picker("Delivery", selection: $deliveryFilter) {
@@ -472,10 +472,10 @@ struct OpenClawJobPage: View {
                         Text("Not delivered").tag("not")
                     }
                 } label: {
-                    OCMenuLabel(text: deliveryFilter == "all" ? "All delivery" : (deliveryFilter == "delivered" ? "Delivered" : "Not delivered"))
+                    OCMenuLabel(text: deliveryFilter == "all" ? String(localized: "All delivery") : (deliveryFilter == "delivered" ? String(localized: "Delivered") : String(localized: "Not delivered")))
                 }
                 Button { newestFirst.toggle() } label: {
-                    OCMenuLabel(text: newestFirst ? "Newest first" : "Oldest first", systemImage: "arrow.up.arrow.down")
+                    OCMenuLabel(text: newestFirst ? String(localized: "Newest first") : String(localized: "Oldest first"), systemImage: "arrow.up.arrow.down")
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Changes the order")
@@ -491,12 +491,12 @@ struct OpenClawJobPage: View {
             }
         } else if model.runs.isEmpty {
             OCCard {
-                OCEmpty(model.runsFailed ? "Couldn’t load the run history."
-                        : JobWords.lastRunNote(job) == nil ? "No saved runs yet" : "No output saved from its runs",
+                OCEmpty(model.runsFailed ? String(localized: "Couldn’t load the run history.")
+                        : JobWords.lastRunNote(job) == nil ? String(localized: "No saved runs yet") : String(localized: "No output saved from its runs"),
                         systemImage: "clock")
             }
         } else if rows.isEmpty {
-            OCCard { OCEmpty("No runs match these filters.", systemImage: "line.3.horizontal.decrease.circle") }
+            OCCard { OCEmpty(String(localized: "No runs match these filters."), systemImage: "line.3.horizontal.decrease.circle") }
         } else {
             OCRows {
                 ForEach(rows) { run in
@@ -519,7 +519,7 @@ struct OpenClawJobExecution: View {
     var body: some View {
         VStack(alignment: .leading, spacing: dp(16)) {
             if !facts.isEmpty {
-                OCSection("OpenClaw execution") {
+                OCSection(String(localized: "OpenClaw execution")) {
                     OCCard { OpenClawJobFacts(facts: facts) }
                 }
             }
@@ -530,22 +530,22 @@ struct OpenClawJobExecution: View {
 
     private var facts: [OpenClawJobFacts.Fact] {
         var rows: [OpenClawJobFacts.Fact] = []
-        if let target = job.ocSessionTarget { rows.append(.init(name: "Session Target", value: target)) }
-        if let kind = job.ocPayloadKind { rows.append(.init(name: "Payload Kind", value: kind)) }
-        if let wake = job.ocWakeMode { rows.append(.init(name: "Wake Mode", value: wake)) }
-        if let tz = job.ocScheduleTz { rows.append(.init(name: "Timezone", value: tz)) }
-        if let thinking = job.ocThinking { rows.append(.init(name: "Thinking", value: thinking)) }
-        if let timeout = job.ocTimeoutSeconds { rows.append(.init(name: "Timeout", value: "\(timeout)s")) }
-        if let to = job.ocDeliveryTo, !to.isEmpty { rows.append(.init(name: "Delivery Target", value: to)) }
-        if let thread = job.ocDeliveryThreadId, !thread.isEmpty { rows.append(.init(name: "Thread ID", value: thread)) }
-        if job.ocDeleteAfterRun == true { rows.append(.init(name: "One-Shot", value: "Deletes after run")) }
+        if let target = job.ocSessionTarget { rows.append(.init(name: String(localized: "Session Target"), value: target)) }
+        if let kind = job.ocPayloadKind { rows.append(.init(name: String(localized: "Payload Kind"), value: kind)) }
+        if let wake = job.ocWakeMode { rows.append(.init(name: String(localized: "Wake Mode"), value: wake)) }
+        if let tz = job.ocScheduleTz { rows.append(.init(name: String(localized: "Timezone"), value: tz)) }
+        if let thinking = job.ocThinking { rows.append(.init(name: String(localized: "Thinking"), value: thinking)) }
+        if let timeout = job.ocTimeoutSeconds { rows.append(.init(name: String(localized: "Timeout"), value: String(localized: "\(timeout)s"))) }
+        if let to = job.ocDeliveryTo, !to.isEmpty { rows.append(.init(name: String(localized: "Delivery Target"), value: to)) }
+        if let thread = job.ocDeliveryThreadId, !thread.isEmpty { rows.append(.init(name: String(localized: "Thread ID"), value: thread)) }
+        if job.ocDeleteAfterRun == true { rows.append(.init(name: String(localized: "One-Shot"), value: String(localized: "Deletes after run"))) }
         if let errs = job.ocConsecutiveErrors, errs > 0 {
-            rows.append(.init(name: "Consecutive Errors", value: "\(errs)", tone: .bad))
+            rows.append(.init(name: String(localized: "Consecutive Errors"), value: "\(errs)", tone: .bad))
         }
         if let reason = job.ocAutoDisabledReason, !reason.isEmpty {
-            rows.append(.init(name: "Auto-Disabled", value: reason, tone: .warn))
+            rows.append(.init(name: String(localized: "Auto-Disabled"), value: reason, tone: .warn))
         }
-        if let rev = job.ocConfigRevision, !rev.isEmpty { rows.append(.init(name: "Config Revision", value: rev)) }
+        if let rev = job.ocConfigRevision, !rev.isEmpty { rows.append(.init(name: String(localized: "Config Revision"), value: rev)) }
         return rows
     }
 
@@ -554,7 +554,7 @@ struct OpenClawJobExecution: View {
             Button {
                 model.openOpenClawScratchpad()
             } label: {
-                OCRow("Job Scratchpad…", subtitle: "Shared notes kept across runs of this job.", chevron: true,
+                OCRow(String(localized: "Job Scratchpad…"), subtitle: String(localized: "Shared notes kept across runs of this job."), chevron: true,
                       leading: { OCRowIcon(systemName: "note.text") })
             }
             .ocPress()
@@ -563,7 +563,7 @@ struct OpenClawJobExecution: View {
             Button {
                 model.openOpenClawAllRuns()
             } label: {
-                OCRow("Scheduler Status & All Runs…", subtitle: schedulerSummary, chevron: true,
+                OCRow(String(localized: "Scheduler Status & All Runs…"), subtitle: schedulerSummary, chevron: true,
                       leading: { OCRowIcon(systemName: "clock.arrow.circlepath") })
             }
             .ocPress()
@@ -573,7 +573,7 @@ struct OpenClawJobExecution: View {
                 Button {
                     Task { await model.cloneOpenClawJob() }
                 } label: {
-                    OCRow(model.cloning ? "Cloning…" : "Clone Job", leading: { OCRowIcon(systemName: "doc.on.doc") })
+                    OCRow(model.cloning ? String(localized: "Cloning…") : String(localized: "Clone Job"), leading: { OCRowIcon(systemName: "doc.on.doc") })
                 }
                 .ocPress()
                 .disabled(model.cloning)
@@ -596,7 +596,13 @@ private enum OpenClawRunWords {
 
     static func chip(_ status: String) -> String {
         switch status.lowercased() {
-        case "ok": "OK"
+        case "ok", "success", "succeeded": String(localized: "OK")
+        case "error": String(localized: "Error")
+        case "failed", "failure": String(localized: "Failed")
+        case "timeout": String(localized: "Timeout")
+        case "skipped": String(localized: "Skipped")
+        case "completed", "done": String(localized: "Completed")
+        case "running": String(localized: "Running")
         default: status.capitalized
         }
     }
@@ -608,16 +614,16 @@ private enum OpenClawRunWords {
     static func delivery(_ status: String?) -> String? {
         guard let status, !status.isEmpty else { return nil }
         switch status.lowercased() {
-        case "delivered": return "Delivered"
-        case "not-delivered", "not_delivered", "failed": return "Not delivered"
-        case "not-requested", "not_requested": return "Not requested"
+        case "delivered": return String(localized: "Delivered")
+        case "not-delivered", "not_delivered", "failed": return String(localized: "Not delivered")
+        case "not-requested", "not_requested": return String(localized: "Not requested")
         default: return status.capitalized
         }
     }
 
     static func tokens(_ run: CronRun) -> String? {
         guard let total = run.ocTotalTokens else { return nil }
-        return total == 0 ? "no tokens" : "\(UsageFormat.compact(total)) tokens"
+        return total == 0 ? String(localized: "no tokens") : String(localized: "\(UsageFormat.compact(total)) tokens")
     }
 }
 
@@ -717,7 +723,7 @@ struct OpenClawCronRunTranscriptSheet: View {
         NavigationStack {
             OCPage {
                 if !summaryFacts.isEmpty || model.run.ocStatus?.isEmpty == false {
-                    OCSection("Run summary") {
+                    OCSection(String(localized: "Run summary")) {
                         OCCard(spacing: 12) {
                             if let status = model.run.ocStatus, !status.isEmpty {
                                 HStack(spacing: dp(8)) {
@@ -736,7 +742,7 @@ struct OpenClawCronRunTranscriptSheet: View {
                 }
 
                 if !model.activities.isEmpty {
-                    OCSection("Activity") {
+                    OCSection(String(localized: "Activity")) {
                         OCCard(spacing: 6) {
                             ForEach(Array(model.activities.enumerated()), id: \.offset) { _, line in
                                 Text(line)
@@ -748,7 +754,7 @@ struct OpenClawCronRunTranscriptSheet: View {
                     }
                 }
 
-                OCSection("Transcript") {
+                OCSection(String(localized: "Transcript")) {
                     transcript
                 }
             }
@@ -766,15 +772,15 @@ struct OpenClawCronRunTranscriptSheet: View {
 
     private var summaryFacts: [OpenClawJobFacts.Fact] {
         var rows: [OpenClawJobFacts.Fact] = []
-        if let dur = model.run.ocDurationMs { rows.append(.init(name: "Duration", value: OpenClawRunWords.duration(dur))) }
-        if let modelName = model.run.ocModel, !modelName.isEmpty { rows.append(.init(name: "Model", value: modelName)) }
-        if let delivery = model.run.ocDeliveryStatus, !delivery.isEmpty { rows.append(.init(name: "Delivery", value: delivery)) }
+        if let dur = model.run.ocDurationMs { rows.append(.init(name: String(localized: "Duration"), value: OpenClawRunWords.duration(dur))) }
+        if let modelName = model.run.ocModel, !modelName.isEmpty { rows.append(.init(name: String(localized: "Model"), value: modelName)) }
+        if let delivery = model.run.ocDeliveryStatus, !delivery.isEmpty { rows.append(.init(name: String(localized: "Delivery"), value: OpenClawRunWords.delivery(delivery) ?? delivery)) }
         if let tot = model.run.ocTotalTokens {
             let extra = [
-                model.run.ocCacheReadTokens.map { "cache read \(UsageFormat.compact($0))" },
-                model.run.ocCacheWriteTokens.map { "cache write \(UsageFormat.compact($0))" },
+                model.run.ocCacheReadTokens.map { String(localized: "cache read \(UsageFormat.compact($0))") },
+                model.run.ocCacheWriteTokens.map { String(localized: "cache write \(UsageFormat.compact($0))") },
             ].compactMap { $0 }.joined(separator: ", ")
-            rows.append(.init(name: "Tokens", value: extra.isEmpty ? UsageFormat.compact(tot) : "\(UsageFormat.compact(tot)) (\(extra))"))
+            rows.append(.init(name: String(localized: "Tokens"), value: extra.isEmpty ? UsageFormat.compact(tot) : String(localized: "\(UsageFormat.compact(tot)) (\(extra))")))
         }
         return rows
     }
@@ -789,7 +795,7 @@ struct OpenClawCronRunTranscriptSheet: View {
             }
         } else if model.messages.isEmpty {
             OCCard {
-                Text(model.run.preview ?? "No transcript messages saved for this run.")
+                Text(model.run.preview ?? String(localized: "No transcript messages saved for this run."))
                     .font(Font.hq(.subheadline))
                     .foregroundStyle(Color.hqLabel2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -908,7 +914,7 @@ final class OpenClawCronScratchpadModel {
             if res["ok"]?.bool == false {
                 let reason = res["reason"]?.string ?? "revision-conflict"
                 if isDirty { recoveredDraft = content }
-                errorMessage = "The scratchpad changed elsewhere (\(reason)). Review the latest version before saving."
+                errorMessage = String(localized: "The scratchpad changed elsewhere (\(reason)). Review the latest version before saving.")
                 await load(preserveError: true)
                 return
             }
@@ -918,7 +924,7 @@ final class OpenClawCronScratchpadModel {
             if clear { content = "" }
             saved = content
             recoveredDraft = nil
-            noticeMessage = clear ? "Scratchpad cleared." : "Scratchpad saved."
+            noticeMessage = clear ? String(localized: "Scratchpad cleared.") : String(localized: "Scratchpad saved.")
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
         }
@@ -944,7 +950,7 @@ struct OpenClawCronScratchpadSheet: View {
                     }
                 }
                 if model.recoveredDraft != nil {
-                    OCNotice("Your unsaved draft is still available.", tone: .warn) {
+                    OCNotice(String(localized: "Your unsaved draft is still available."), tone: .warn) {
                         Button("Restore Draft") { model.restoreDraft() }.ocButton(.outline)
                             .disabled(model.loading || model.saving || model.isDirty)
                     }
@@ -952,10 +958,10 @@ struct OpenClawCronScratchpadSheet: View {
                 if let notice = model.noticeMessage { OCNotice(notice, tone: .ok) }
                 OCSection(model.jobTitle, hint: hint) {
                     if model.loading {
-                        MoreSkeleton(label: "Loading scratchpad…") { Task { await model.load() } }
+                        MoreSkeleton(label: String(localized: "Loading scratchpad…")) { Task { await model.load() } }
                     } else if model.saved != nil {
                         if model.readOnly {
-                            if model.content.isEmpty { OCCard { OCEmpty("No notes yet") } }
+                            if model.content.isEmpty { OCCard { OCEmpty(String(localized: "No notes yet")) } }
                             else { OCCard { Text(model.content).font(OCLook.mono).textSelection(.enabled) } }
                         } else {
                             editor
@@ -993,7 +999,7 @@ struct OpenClawCronScratchpadSheet: View {
                 .accessibilityLabel("Scratchpad")
                 .accessibilityIdentifier("job.openclaw.scratchpad.text")
             if model.overLimit, let limit = model.maxBytes {
-                OCNotice("Remove \((model.content.utf8.count - limit).formatted()) bytes to save.", tone: .warn)
+                OCNotice(String(localized: "Remove \((model.content.utf8.count - limit).formatted()) bytes to save."), tone: .warn)
             }
             OCChipFlow {
                 Button("Save Scratchpad") { Task { await model.save() } }
@@ -1013,10 +1019,10 @@ struct OpenClawCronScratchpadSheet: View {
     }
 
     private var hint: String {
-        if model.readOnly { return "These notes are shared across runs. Your access is read-only." }
-        var text = "These notes are shared across runs of this job."
+        if model.readOnly { return String(localized: "These notes are shared across runs. Your access is read-only.") }
+        var text = String(localized: "These notes are shared across runs of this job.")
         if let max = model.maxBytes {
-            text += " Up to \(ByteCountFormatter.string(fromByteCount: Int64(max), countStyle: .file))."
+            text += String(localized: " Up to \(ByteCountFormatter.string(fromByteCount: Int64(max), countStyle: .file)).")
         }
         return text
     }
@@ -1086,7 +1092,7 @@ struct OpenClawCronAllRunsSheet: View {
     private typealias Item = (jobId: String, jobName: String, run: CronRun)
 
     private static let statuses: [(title: String, value: String)] = [
-        ("All statuses", "all"), ("OK", "ok"), ("Error", "error"), ("Skipped", "skipped"),
+        (String(localized: "All statuses"), "all"), (String(localized: "OK"), "ok"), (String(localized: "Error"), "error"), (String(localized: "Skipped"), "skipped"),
     ]
 
     var body: some View {
@@ -1097,7 +1103,7 @@ struct OpenClawCronAllRunsSheet: View {
                 if let err = model.errorMessage {
                     OCNotice(err, tone: .bad)
                 }
-                OCSection("Run history", count: model.runs.isEmpty ? nil : shown.count) {
+                OCSection(String(localized: "Run history"), count: model.runs.isEmpty ? nil : shown.count) {
                     runsCard
                 }
             }
@@ -1121,16 +1127,16 @@ struct OpenClawCronAllRunsSheet: View {
 
     @ViewBuilder private var schedulerSection: some View {
         if model.schedulerEnabled != nil || model.totalJobs != nil || model.nextWakeDate != nil {
-            OCSection("Scheduler") {
+            OCSection(String(localized: "Scheduler")) {
                 OCGrid(minimum: 130) {
                     if let enabled = model.schedulerEnabled {
-                        OCStat("Scheduler", value: enabled ? "Enabled" : "Disabled", tone: enabled ? .ok : .warn)
+                        OCStat(String(localized: "Scheduler"), value: enabled ? String(localized: "Enabled") : String(localized: "Disabled"), tone: enabled ? .ok : .warn)
                     }
                     if let total = model.totalJobs {
-                        OCStat("Automations", value: "\(total)")
+                        OCStat(String(localized: "Automations"), value: "\(total)")
                     }
                     if let next = model.nextWakeDate {
-                        OCStat("Next wake", value: next > Date() ? UsageDates.until(next, now: Date()) : "Now",
+                        OCStat(String(localized: "Next wake"), value: next > Date() ? UsageDates.until(next, now: Date()) : String(localized: "Now"),
                                note: next.formatted(date: .abbreviated, time: .shortened))
                     }
                 }
@@ -1139,8 +1145,8 @@ struct OpenClawCronAllRunsSheet: View {
     }
 
     private var filterSection: some View {
-        OCFieldGroup("Search runs") {
-            OCSearchField("Summary, error, or task", text: $search)
+        OCFieldGroup(String(localized: "Search runs")) {
+            OCSearchField(String(localized: "Summary, error, or task"), text: $search)
                 .accessibilityIdentifier("job.openclaw.runs.search")
             OCChipFlow {
                 Menu {
@@ -1148,7 +1154,7 @@ struct OpenClawCronAllRunsSheet: View {
                         ForEach(Self.statuses, id: \.value) { Text($0.title).tag($0.value) }
                     }
                 } label: {
-                    OCMenuLabel(text: Self.statuses.first { $0.value == model.statusFilter }?.title ?? "All statuses")
+                    OCMenuLabel(text: Self.statuses.first { $0.value == model.statusFilter }?.title ?? String(localized: "All statuses"))
                 }
                 .accessibilityIdentifier("job.openclaw.runs.status")
                 Menu {
@@ -1158,12 +1164,12 @@ struct OpenClawCronAllRunsSheet: View {
                         Text("Not delivered").tag("not")
                     }
                 } label: {
-                    OCMenuLabel(text: deliveryFilter == "all" ? "All delivery" : (deliveryFilter == "delivered" ? "Delivered" : "Not delivered"))
+                    OCMenuLabel(text: deliveryFilter == "all" ? String(localized: "All delivery") : (deliveryFilter == "delivered" ? String(localized: "Delivered") : String(localized: "Not delivered")))
                 }
                 Button {
                     newestFirst.toggle()
                 } label: {
-                    OCMenuLabel(text: newestFirst ? "Newest first" : "Oldest first", systemImage: "arrow.up.arrow.down")
+                    OCMenuLabel(text: newestFirst ? String(localized: "Newest first") : String(localized: "Oldest first"), systemImage: "arrow.up.arrow.down")
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Changes the order")
@@ -1197,7 +1203,7 @@ struct OpenClawCronAllRunsSheet: View {
                 }
             }
         } else if rows.isEmpty {
-            OCCard { OCEmpty("No cron runs matched this filter.") }
+            OCCard { OCEmpty(String(localized: "No cron runs matched this filter.")) }
         } else {
             OCRows {
                 ForEach(rows, id: \.run.id) { item in
@@ -1251,7 +1257,7 @@ private struct OpenClawCronRunRow: View {
                 Text(label.title).font(Font.hq(.caption)).foregroundStyle(Color.hqLabel2)
             } else if run.preview?.isEmpty != false, !label.detail.isEmpty {
                 Text(label.detail).font(Font.hq(.footnote))
-                    .foregroundStyle(label.detail.hasPrefix("Failed") ? Color.hqRed : Color.hqLabel2)
+                    .foregroundStyle(label.detail.hasPrefix(String(localized: "Failed")) ? Color.hqRed : Color.hqLabel2)
             }
             if let preview = run.preview, !preview.isEmpty {
                 Text(preview)

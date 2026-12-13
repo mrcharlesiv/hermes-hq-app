@@ -279,7 +279,7 @@ nonisolated struct BotChatsDrawerHaptics: Equatable {
         let mode = mode
         grabber?.configure(for: mode)
         if mode == .chats, app?.account?.isOpenClaw == true {
-            grabber?.accessibilityHint = "Shows this bot’s other chats."
+            grabber?.accessibilityHint = String(localized: "Shows this bot’s other chats.")
         }
         grabber?.setStepAside(!available(mode), for: .mode)
         edgePan?.isEnabled = available(mode)
@@ -1430,7 +1430,7 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
             newChatButton.isHidden = app.sessionStore.flatMap {
                 BotChatProject.startFolder(selected.entry.key, profile: profile, store: $0)
             } == nil
-            newChatButton.accessibilityLabel = "New Chat with \(botName) in \(selected.entry.label)"
+            newChatButton.accessibilityLabel = String(localized: "New Chat with \(botName) in \(selected.entry.label)")
             chats = selected.chats
             empty = chats.isEmpty ? "No recent chats in this project." : nil
         } else {
@@ -1662,7 +1662,7 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
         cell.accessibilityIdentifier = "bot-chats-drawer.project.\(project.entry.key)"
         cell.accessibilityLabel = project.entry.label
         cell.accessibilityValue = project.summary
-        cell.accessibilityHint = "Shows chats in this project."
+        cell.accessibilityHint = String(localized: "Shows chats in this project.")
         cell.accessibilityTraits = .button
         return cell
     }

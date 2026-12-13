@@ -13,7 +13,7 @@ struct HubSection: View {
             let results = model.shownHub
             Section {
                 if model.hubSearching {
-                    HQDelayedProgressView(label: "Searching the Skills Hub…", labelFont: Font.hq(.body))
+                    HQDelayedProgressView(label: String(localized: "Searching the Skills Hub…"), labelFont: Font.hq(.body))
                         .padding(.vertical, dp(HQSpace.s4))
                         .accessibilityIdentifier("skills.hub.searching")
                 } else if let results {

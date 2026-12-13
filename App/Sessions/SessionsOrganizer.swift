@@ -979,9 +979,9 @@ extension AppModel: SessionsServices {}
         if adding { lines.append("This also adds the project for \(bot).") }
         if localPin { lines.append("The pin in the original project will be removed.") }
         if session.isRunning || session.status == .working { lines.append("Work already running may still use the original folder.") }
-        let prompt = UIAlertController(title: "Move to \(label)?", message: lines.joined(separator: "\n\n"), preferredStyle: .alert)
+        let prompt = UIAlertController(title: String(localized: "Move to \(label)?"), message: lines.joined(separator: "\n\n"), preferredStyle: .alert)
         prompt.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        prompt.addAction(UIAlertAction(title: "Move Chat", style: .default) { _ in onMove() })
+        prompt.addAction(UIAlertAction(title: String(localized: "Move Chat"), style: .default) { _ in onMove() })
         FailureAlert.topmost(host)?.present(prompt, animated: true)
     }
 

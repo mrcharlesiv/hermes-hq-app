@@ -150,18 +150,20 @@ nonisolated enum JobBlueprints {
         return out
     }
 
-    private static let weekdayWords = ["everyday": "Every day", "weekdays": "Weekdays", "weekends": "Weekends"]
+    private static var weekdayWords: [String: String] {
+        ["everyday": String(localized: "Every day"), "weekdays": String(localized: "Weekdays"), "weekends": String(localized: "Weekends")]
+    }
 
     /// A choice in words: "everyday" → "Every day", "sunday" → "Sunday", a start hour "7" → "7 AM", minutes between
     /// checks "30" → "Every 30 minutes"; anything else keeps its words with a capital.
     static func optionLabel(_ field: BlueprintField, _ option: String) -> String {
         let value = option.pgTrim
         if let words = weekdayWords[value] { return words }
-        if let day = JobWords.days.first(where: { $0.lowercased() == value.lowercased() }) { return day }
+        if let day = JobWords.days.firstIndex(where: { $0.lowercased() == value.lowercased() }) { return JobWords.displayWeekday(day) }
         if let n = JobWords.int(value) {
-            if field.name.hasSuffix("_hour") && n <= 23 { return "\(n % 12 == 0 ? 12 : n % 12) \(n < 12 ? "AM" : "PM")" }
-            if RX.c(#"^interval_(?:min|minutes)$"#).test(field.name) { return n == 60 ? "Every hour" : "Every \(n) minutes" }
-            if RX.c(#"^interval_(?:h|hours)$"#).test(field.name) { return n == 1 ? "Every hour" : (n == 24 ? "Once a day" : "Every \(n) hours") }
+            if field.name.hasSuffix("_hour") && n <= 23 { return n < 12 ? String(localized: "\(n % 12 == 0 ? 12 : n % 12) AM") : String(localized: "\(n % 12 == 0 ? 12 : n % 12) PM") }
+            if RX.c(#"^interval_(?:min|minutes)$"#).test(field.name) { return n == 60 ? String(localized: "Every hour") : String(localized: "Every \(n) minutes") }
+            if RX.c(#"^interval_(?:h|hours)$"#).test(field.name) { return n == 1 ? String(localized: "Every hour") : (n == 24 ? String(localized: "Once a day") : String(localized: "Every \(n) hours")) }
             return value
         }
         return value.prefix(1).uppercased() + value.dropFirst()

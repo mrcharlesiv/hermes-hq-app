@@ -2009,7 +2009,7 @@ struct ModelRouteEditorView: View {
             if let fallbackNotice {
                 Text(fallbackNotice).foregroundStyle(Color.hqOrange)
             } else if !draft.fallbackProviders.isEmpty {
-                Text("Tried in order if this route’s primary model fails. \(DeviceWord.hold) a fallback to reorder or remove it.")
+                Text("Tried in order if this route’s primary model fails. \(DeviceWord.isMac ? String(localized: "Control\u{2011}click") : String(localized: "touch and hold")) a fallback to reorder or remove it.")
             } else if draft.disableFallbacks {
                 Text("This route won’t fall back to other models if its primary model fails.")
             } else {

@@ -330,7 +330,7 @@ final class ScopeBarItem {
         item.title = title
         item.image = nil
         item.menu = menu
-        item.accessibilityLabel = "Showing \(title). Change"
+        item.accessibilityLabel = String(localized: "Showing \(title). Change")
         applyLook()
     }
 
@@ -376,7 +376,7 @@ final class ScopeBarItem {
                 return UIMenu(children: [UIMenu(options: [.displayInline, .singleSelection], children: menu.children),
                                          UIMenu(options: .displayInline, children: [extra])])
             } ?? menu
-            item.accessibilityLabel = "Showing \(title). Change"
+            item.accessibilityLabel = String(localized: "Showing \(title). Change")
             applyLook()
         }
         // [mac] Stress test 2026-10-28 #66: with the magnifier at the trailing edge (`DesktopBars.searchToEdge`),

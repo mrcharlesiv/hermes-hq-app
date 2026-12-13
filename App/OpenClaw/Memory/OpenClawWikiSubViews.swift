@@ -660,9 +660,9 @@ struct OpenClawWikiTabSections: View {
 
         OCMemorySection("Wiki search results", count: model.wikiSearchHits.isEmpty ? nil : model.wikiSearchHits.count) {
             if model.searchingWiki && model.wikiSearchHits.isEmpty {
-                HQDelayedProgressView(label: "Searching the wiki…")
+                HQDelayedProgressView(label: String(localized: "Searching the wiki…"))
             } else if model.wikiSearchHits.isEmpty, let query = model.lastWikiSearch {
-                OCEmpty("No wiki results for “\(query)”", message: "Try a different term or corpus.", systemImage: "magnifyingglass") {
+                OCEmpty("No wiki results for “\(query)”", message: String(localized: "Try a different term or corpus."), systemImage: "magnifyingglass") {
                     Button("Clear search") {
                         model.wikiQuery = ""
                         model.lastWikiSearch = nil

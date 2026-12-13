@@ -1135,7 +1135,7 @@ struct OpenClawMemoryWikiView: View {
 
     var body: some View {
         OCPage {
-            OCPageHead(subtitle: "Choose how OpenClaw stores, searches, and maintains agent memory.",
+            OCPageHead(subtitle: String(localized: "Choose how OpenClaw stores, searches, and maintains agent memory."),
                        learnMore: URL(string: "https://docs.openclaw.ai/concepts/memory")) {
                 if wide, model.agentChoices.count > 1 {
                     agentMenu { OCMenuLabel(text: agentLabel, systemImage: "person.crop.circle") }
@@ -1328,7 +1328,7 @@ struct OpenClawMemoryWikiView: View {
             if model.lastSearchedQuery != nil, !searchKind.isEmpty { OCHint(searchKind) }
         } content: {
             if model.searchingMemories && model.searchResults.isEmpty {
-                HQDelayedProgressView(label: "Searching memories…")
+                HQDelayedProgressView(label: String(localized: "Searching memories…"))
             } else if model.searchResults.isEmpty, let query = model.lastSearchedQuery {
                 OCEmpty("No memories matched “\(query)”", systemImage: "magnifyingglass") {
                     if model.sourceFilter != .all || !model.minScoreText.isEmpty {

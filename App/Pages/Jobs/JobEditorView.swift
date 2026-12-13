@@ -344,13 +344,13 @@ struct JobEditorView: View {
 
     // MARK: Prompt, name
 
-    private var botName: String { model.botNames[model.form.profile].flatMap { $0.isEmpty ? nil : $0 } ?? "the bot" }
+    private var botName: String { model.botNames[model.form.profile].flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "the bot") }
 
     /// The prompt first (it is the job), then the name, which Hermes makes from the prompt when it is left blank.
     private var promptSection: some View {
         Section {
             if model.scriptOnly {
-                Text("This job runs a script on \(HostWord.phrase). It has no AI prompt.")
+                Text("This job runs a script on \(HostWord.localizedPhrase). It has no AI prompt.")
                     .foregroundStyle(Color.hqLabel2)
                     .padding(.vertical, dp(4))
                     .accessibilityIdentifier("job.editor.script-note")

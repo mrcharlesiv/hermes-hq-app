@@ -813,7 +813,7 @@ struct OpenClawAgentFilesView: View {
 
     var body: some View {
         // The phone's navigation bar already holds the title, so it shows once there (agent-files.html).
-        OCPage(subtitle: "Workspaces, tools, and identities.") {
+        OCPage(subtitle: String(localized: "Workspaces, tools, and identities.")) {
             headActions
         } content: {
             if let notice = model.noticeMessage {
@@ -853,7 +853,7 @@ struct OpenClawAgentFilesView: View {
             if case .agent = pendingOpen, model.identityDirty {
                 Text("Switching agents discards unsaved changes to this agent’s identity and open file.")
             } else {
-                Text("Your edits to \(model.editing?.name ?? "this file") have not been saved to the gateway.")
+                Text("Your edits to \(model.editing?.name ?? String(localized: "this file")) have not been saved to the gateway.")
             }
         }
     }

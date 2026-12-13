@@ -540,7 +540,7 @@ struct OpenClawMemoryImportView: View {
 
     private var page: some View {
         OCPage {
-            OCPageHead(subtitle: "Bring Codex and Claude Code memory into an agent workspace.",
+            OCPageHead(subtitle: String(localized: "Bring Codex and Claude Code memory into an agent workspace."),
                        learnMore: URL(string: "https://docs.openclaw.ai/install/migrating")) {
                 if wide { refreshButton.ocButton(iconOnly: true) }
             }
@@ -891,7 +891,7 @@ struct OpenClawMemoryImportView: View {
         if !model.supportsMigrations {
             EmptyView()
         } else if model.loading && model.providers.isEmpty {
-            HQDelayedProgressView(label: "Looking for memory from other assistants…")
+            HQDelayedProgressView(label: String(localized: "Looking for memory from other assistants…"))
         } else if model.providers.isEmpty {
             if model.errorMessage == nil {
                 OCCard { OCHint("No importable memory found on the gateway computer.") }

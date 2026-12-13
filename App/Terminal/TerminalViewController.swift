@@ -678,20 +678,20 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
         // SECURITY: Always require explicit user confirmation showing the exact command before writing `\r` to the PTY.
         guard presentedViewController == nil else { return }
         let alert = UIAlertController(
-            title: "Run Command in Terminal?",
-            message: "Confirm running this command on \(HostWord.phrase):\n\n\(command)",
+            title: String(localized: "Run Command in Terminal?"),
+            message: String(localized: "Confirm running this command on \(HostWord.localizedPhrase):\n\n\(command)"),
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in
             self?.focus()
         })
-        alert.addAction(UIAlertAction(title: "Prefill Only", style: .default) { [weak self, weak tab] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Prefill Only"), style: .default) { [weak self, weak tab] _ in
             guard let self, let tab, tab.phase == .live, !self.relocked else { return }
             tab.connection?.send(Data(command.utf8))
             AppLog.note("terminal", "prefilled initial command without executing")
             self.focus()
         })
-        let run = UIAlertAction(title: "Run Command", style: .default) { [weak self, weak tab] _ in
+        let run = UIAlertAction(title: String(localized: "Run Command"), style: .default) { [weak self, weak tab] _ in
             guard let self, let tab, tab.phase == .live, !self.relocked else { return }
             tab.connection?.send(Data((command + "\r").utf8))
             Haptics.play(.light)
@@ -1878,7 +1878,7 @@ nonisolated enum TerminalOSCPolicy {
 
     @MainActor static func presentOpenLinkAlert(for url: URL, from host: UIViewController, onCancel: (() -> Void)? = nil) {
         let alert = UIAlertController(
-            title: "Open Link from Terminal?",
+            title: String(localized: "Open Link from Terminal?"),
             message: displayDestination(for: url),
             preferredStyle: .alert
         )
@@ -1900,7 +1900,7 @@ nonisolated enum TerminalOSCPolicy {
             ? "A program in the terminal wants to copy \(sizeText) to this device’s clipboard (local only)."
             : "A program in the terminal wants to copy \(sizeText) to this device’s clipboard (local only):\n\n\(preview)"
         let alert = UIAlertController(
-            title: "Allow Shell to Copy?",
+            title: String(localized: "Allow Shell to Copy?"),
             message: message,
             preferredStyle: .alert
         )
@@ -1914,8 +1914,8 @@ nonisolated enum TerminalOSCPolicy {
     @MainActor static func presentMultiLinePasteAlert(lineCount: Int, from host: UIViewController,
                                                       onConfirm: @escaping () -> Void, onCancel: (() -> Void)? = nil) {
         let alert = UIAlertController(
-            title: lineCount == 1 ? "Paste and Run?" : "Paste \(lineCount) Lines?",
-            message: "Each line runs as soon as it’s pasted, as if you typed it and pressed Return.",
+            title: lineCount == 1 ? String(localized: "Paste and Run?") : String(localized: "Paste \(lineCount) Lines?"),
+            message: String(localized: "Each line runs as soon as it’s pasted, as if you typed it and pressed Return."),
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in onCancel?() })

@@ -1124,7 +1124,7 @@ struct MarketplaceView: View {
         if let error {
             gridNote("The Marketplace’s \(what) didn’t load. \(error)", retry: ("marketplace.retry.\(what)", retry))
         } else {
-            HQDelayedProgressView(label: "Loading \(what)…", labelFont: Font.hq(.body))
+            HQDelayedProgressView(label: String(localized: "Loading \(what)…"), labelFont: Font.hq(.body))
                 .accessibilityIdentifier("marketplace.loading.\(what)")
         }
     }
@@ -1423,7 +1423,7 @@ struct MarketplaceView: View {
                 Button("Try Again") { Task { await retry() } }
                     .accessibilityIdentifier("marketplace.retry.\(what)")
             } else {
-                HQDelayedProgressView(label: "Loading \(what)…", labelFont: Font.hq(.body))
+                HQDelayedProgressView(label: String(localized: "Loading \(what)…"), labelFont: Font.hq(.body))
                     .padding(.vertical, dp(HQSpace.s2))
                     .accessibilityIdentifier("marketplace.loading.\(what)")
             }

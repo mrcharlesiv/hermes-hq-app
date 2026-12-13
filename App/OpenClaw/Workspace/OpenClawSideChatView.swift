@@ -67,7 +67,7 @@ struct OpenClawSideChatView: View {
                     if model.turns.isEmpty {
                         if !model.loadingHistory && model.unavailableReason == nil && model.errorMessage == nil {
                             OCEmpty("Ask a side question",
-                                    message: "Ask about this conversation or its workspace. Your agent keeps working and the main transcript stays unchanged.",
+                                    message: String(localized: "Ask about this conversation or its workspace. Your agent keeps working and the main transcript stays unchanged."),
                                     systemImage: "bubble.left.and.bubble.right")
                                 .padding(.vertical, dp(32))
                         }

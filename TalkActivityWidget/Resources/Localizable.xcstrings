@@ -660,6 +660,76 @@
           }
         }
       }
+    },
+    "High priority": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "高优先级"
+          }
+        }
+      }
+    },
+    "Low priority": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "低优先级"
+          }
+        }
+      }
+    },
+    "Medium priority": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中优先级"
+          }
+        }
+      }
+    },
+    "Open HQ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 HQ"
+          }
+        }
+      }
+    },
+    "Open HQ to see your list": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 HQ 查看列表"
+          }
+        }
+      }
+    },
+    "Pin a page as a Tile in HQ": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 HQ 中将页面固定为磁贴"
+          }
+        }
+      }
+    },
+    "Turn it on in HQ's Settings": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 HQ 的「设置」中开启它"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

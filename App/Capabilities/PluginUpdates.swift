@@ -1516,20 +1516,20 @@ nonisolated enum PluginUpdateWords {
     /// the update applied only on "Install and Update".
     private static func packagesConsent(_ name: String, packages: String) async -> Bool {
         let names = PluginUpdateWords.packageNames([packages])
-        let list = names.isEmpty ? "The new version adds Python packages to Hermes." : "The new version adds to Hermes:\n" + names.joined(separator: "\n")
-        return await ask(title: "\(AddOnChanges.displayTitle(for: name)) adds Python packages",
-                         message: "\(list)\nInstall \(names.count == 1 ? "it" : "them") only if you trust the plugin.",
-                         yes: "Install and Update")
+        let list = names.isEmpty ? String(localized: "The new version adds Python packages to Hermes.") : String(localized: "The new version adds to Hermes:") + "\n" + names.joined(separator: "\n")
+        return await ask(title: String(localized: "\(AddOnChanges.displayTitle(for: name)) adds Python packages"),
+                         message: list + "\n" + String(localized: "Install only if you trust the plugin."),
+                         yes: String(localized: "Install and Update"))
     }
 
     /// [plugin-consent] Hermes's security scan flagged the update ("caution"): what it found, and Update Anyway.
     private static func cautionConsent(_ name: String, findings: [String]) async -> Bool {
         var shown = Array(findings.prefix(8))
-        if findings.count > 8 { shown.append("and \(findings.count - 8) more") }
+        if findings.count > 8 { shown.append(String(localized: "and \(findings.count - 8) more")) }
         let found = shown.isEmpty ? "" : ":\n" + shown.joined(separator: "\n")
-        return await ask(title: "Hermes’s scan flagged \(AddOnChanges.displayTitle(for: name))",
-                         message: "Its security scan of the new version said caution\(found)\nUpdate only if you trust the plugin.",
-                         yes: "Update Anyway")
+        return await ask(title: String(localized: "Hermes’s scan flagged \(AddOnChanges.displayTitle(for: name))"),
+                         message: String(localized: "Its security scan of the new version said caution\(found)\nUpdate only if you trust the plugin."),
+                         yes: String(localized: "Update Anyway"))
     }
 
     /// Waits for any previous alert dismissal animation to settle so consecutive consent prompts in a multi-plugin
@@ -1550,7 +1550,7 @@ nonisolated enum PluginUpdateWords {
         return await withCheckedContinuation { continuation in
             let answer = AlertAnswer(continuation, unanswered: false)
             let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in answer.answer(false) })
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in answer.answer(false) })
             alert.addAction(UIAlertAction(title: yes, style: .default) { _ in answer.answer(true) })
             host.present(alert, animated: true)
         }
@@ -1560,11 +1560,11 @@ nonisolated enum PluginUpdateWords {
     /// only on "Apply Update". False for Cancel, or an alert that went away unanswered.
     private static func consent(_ name: String, bot: String?, lines: [String]) async -> Bool {
         var shown = Array(lines.prefix(12))
-        if lines.count > 12 { shown.append("and \(lines.count - 12) more") }
-        return await ask(title: "\(AddOnChanges.displayTitle(for: name)) asks for more",
-                         message: "The new version\(bot.map { " for \($0)" } ?? "") adds things the installed one does not have. Apply it only if you trust them:\n"
+        if lines.count > 12 { shown.append(String(localized: "and \(lines.count - 12) more")) }
+        return await ask(title: String(localized: "\(AddOnChanges.displayTitle(for: name)) asks for more"),
+                         message: (bot.map { String(localized: "The new version for \($0) adds things the installed one does not have. Apply it only if you trust them:") } ?? String(localized: "The new version adds things the installed one does not have. Apply it only if you trust them:")) + "\n"
                             + shown.joined(separator: "\n"),
-                         yes: "Apply Update")
+                         yes: String(localized: "Apply Update"))
     }
 }
 

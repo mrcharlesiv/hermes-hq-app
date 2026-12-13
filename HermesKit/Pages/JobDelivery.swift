@@ -55,8 +55,8 @@ nonisolated enum JobDelivery {
     /// (2026-10-31, was "Saved in Run History"; the owner: the page and the editor should match).
     static let localLabel = String(localized: "Run History Only")
     /// `inbox`: Hermes v0.23.6 Cron Inbox (`deliver=inbox`), filed under the profile's Inbox with unread tracking.
-    static let inboxLabel = "Inbox"
-    static let needsHomeChannel = "Set a home channel first"
+    static let inboxLabel = String(localized: "Inbox")
+    static let needsHomeChannel = String(localized: "Set a home channel first")
     /// The words the job page and the editor share (D-J8).
     static let labels = ["local": localLabel, "inbox": inboxLabel]
 
@@ -111,8 +111,10 @@ nonisolated enum JobDelivery {
     /// "Discord needs a home channel first." / "Discord and Slack need…": nil when every platform has one.
     static func needsHomeNote(_ names: [String]) -> String? {
         guard !names.isEmpty else { return nil }
-        let list = names.count == 1 ? names[0] : names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
-        return "\(list) \(names.count == 1 ? "needs" : "need") a home channel first: send /sethome in the chat that should get results."
+        let list = names.count == 1 ? names[0] : names.dropLast().joined(separator: ", ") + String(localized: " and ") + names[names.count - 1]
+        return names.count == 1
+            ? String(localized: "\(list) needs a home channel first: send /sethome in the chat that should get results.")
+            : String(localized: "\(list) need a home channel first: send /sethome in the chat that should get results.")
     }
 
     /// Two values that deliver to the same places (order and repeats aside).
@@ -124,8 +126,8 @@ nonisolated enum JobDelivery {
         if target.id == inbox { return inboxLabel }
         if target.id.hasPrefix("bot-chat:") {
             let profile = String(target.id.dropFirst("bot-chat:".count))
-            if let name = botNames[profile], !name.isEmpty { return "Bot Chat (\(name))" }
-            let given = target.name.isEmpty ? "Bot Chat (\(profile))" : target.name
+            if let name = botNames[profile], !name.isEmpty { return String(localized: "Bot Chat (\(name))") }
+            let given = target.name.isEmpty ? String(localized: "Bot Chat (\(profile))") : target.name
             return JobWords.readableTargetName(given)
         }
         if let known = JobWords.platformNames[target.id] { return known }

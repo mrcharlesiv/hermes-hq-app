@@ -340,7 +340,7 @@ struct OpenClawThemeSyncSection: View {
         return NavigationStack {
             Form {
                 Section {
-                    HQField(label: "Theme ID", description: "Use 1–64 letters or digits. Hyphens and underscores are allowed after the first character.",
+                    HQField(label: String(localized: "Theme ID"), description: String(localized: "Use 1–64 letters or digits. Hyphens and underscores are allowed after the first character."),
                             error: model.importId.isEmpty || id != nil ? nil : "Enter a valid theme ID.") {
                         TextField("my-theme", text: $model.importId)
                             .textInputAutocapitalization(.never)

@@ -710,7 +710,7 @@ struct OpenClawSkillWorkshopView: View {
 
     var body: some View {
         OCPage {
-            OCPageHead(subtitle: "The skills your agent uses now, suggestions waiting for review, and past decisions.",
+            OCPageHead(subtitle: String(localized: "The skills your agent uses now, suggestions waiting for review, and past decisions."),
                        learnMore: URL(string: OCSkillsHub.workshopDocs),
                        openHelp: { OpenClawAuthBrowserHolder.open(OCSkillsHub.workshopDocs) }) {
                 if wide { wideHeadActions }
@@ -1294,7 +1294,7 @@ private struct OCWorkshopSuggestionsPanel: View {
 
     @ViewBuilder private var list: some View {
         if model.loading && model.proposals.isEmpty {
-            OCSkillsLoading(text: "Loading suggestions…")
+            OCSkillsLoading(text: String(localized: "Loading suggestions…"))
         } else if model.visibleProposals.isEmpty {
             emptyList
         } else {

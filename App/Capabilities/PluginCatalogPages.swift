@@ -382,7 +382,7 @@ final class PluginCatalogEntryModel {
     /// nothing under it, did nothing.)
     func openGBrain(router: SettingsRouter) {
         guard let home = GBrainHomeController.shortcut(for: parent) else {
-            FailureAlert.present(title: "Couldn’t Open GBrain", reason: "Connect to a gateway and choose a visible bot.", from: host)
+            FailureAlert.present(title: String(localized: "Couldn’t Open GBrain"), reason: String(localized: "Connect to a gateway and choose a visible bot."), from: host)
             return
         }
         Haptics.play(.light)

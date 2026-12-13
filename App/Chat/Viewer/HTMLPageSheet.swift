@@ -1265,8 +1265,8 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         let botName = tile?.botName ?? source?.botName ?? "the bot"
         let pageLabel = tile?.name ?? title ?? file?.lastPathComponent ?? "This page"
         let alert = UIAlertController(
-            title: "Send Message to \(botName)?",
-            message: "“\(pageLabel)” wants to send this message:\n\n\(prompt)",
+            title: String(localized: "Send Message to \(botName)?"),
+            message: String(localized: "“\(pageLabel)” wants to send this message:\n\n\(prompt)"),
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in

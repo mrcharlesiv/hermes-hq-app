@@ -941,7 +941,7 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
                 let refresh = UIBarButtonItem(systemItem: .refresh, primaryAction: UIAction { [weak self] _ in
                     self?.refreshDiscovery()
                 })
-                refresh.accessibilityLabel = "Refresh Browser"
+                refresh.accessibilityLabel = String(localized: "Refresh Browser")
                 navigationItem.rightBarButtonItem = refresh
             } else {
                 navigationItem.rightBarButtonItem = nil

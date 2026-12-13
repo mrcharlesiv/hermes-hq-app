@@ -15,7 +15,7 @@ struct ToolsetSetupSections: View {
         switch page.setup {
         case .loading:
             Section {
-                HQDelayedProgressView(label: "Loading setup…", labelFont: Font.hq(.body))
+                HQDelayedProgressView(label: String(localized: "Loading setup…"), labelFont: Font.hq(.body))
             }
         case .absent:
             if !toolset.configured {

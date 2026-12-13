@@ -513,7 +513,7 @@ struct OpenClawConfigView: View {
                     Button("Try Again") { Task { await model.requestReload() } }.ocButton(.primary)
                 }
             } else {
-                MoreSkeleton(rows: 5, label: "Loading configuration…")
+                MoreSkeleton(rows: 5, label: String(localized: "Loading configuration…"))
             }
         }
         .refreshable { await model.requestReload() }
@@ -779,7 +779,7 @@ struct OpenClawConfigView: View {
         let groups = model.groupedSections
         if groups.isEmpty {
             OCCard {
-                OCEmpty("No matching sections", message: "Try a different section name or setting.", systemImage: "magnifyingglass") {
+                OCEmpty("No matching sections", message: String(localized: "Try a different section name or setting."), systemImage: "magnifyingglass") {
                     Button("Clear Search") { model.searchQuery = "" }.ocButton()
                 }
             }

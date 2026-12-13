@@ -288,7 +288,7 @@ struct ProjectPageHeader: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(home ? title : "Working folder, \(path.isEmpty ? working : folder)")
+            .accessibilityLabel(home ? title : String(localized: "Working folder, \(path.isEmpty ? working : folder)"))
             .accessibilityHint("Show folder details")
             .accessibilityIdentifier("sessions.projectPage.workingFolder")
             if !stacked { Spacer(minLength: 0) }

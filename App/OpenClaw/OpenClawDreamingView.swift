@@ -839,7 +839,7 @@ struct OpenClawDreamingView: View {
         Button {
             model.openMemoryOverview()
         } label: {
-            OCRow("Memory overview", subtitle: "Schedule, activity and engine health", chevron: true, leading: {
+            OCRow("Memory overview", subtitle: String(localized: "Schedule, activity and engine health"), chevron: true, leading: {
                 OCRowIcon(systemName: "book.closed")
             })
         }
@@ -879,7 +879,7 @@ struct OpenClawDreamingView: View {
         }
         if diaryIsEmpty {
             if model.diaryLoading || model.loading {
-                HQDelayedProgressView(label: "Loading dream diary…")
+                HQDelayedProgressView(label: String(localized: "Loading dream diary…"))
             } else if model.diaryError == nil {
                 diaryEmpty
             }

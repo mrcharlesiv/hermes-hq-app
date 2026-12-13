@@ -13,7 +13,7 @@ struct OCPortalsPage: View {
         let wide = sizeClass == .regular
         OCPage(maxWidth: wide ? .infinity : 980) {
             OCSystemsFamilyHeader(model: model)
-            OCPageHead(subtitle: "Live previews from agent-run applications.") { EmptyView() }
+            OCPageHead(subtitle: String(localized: "Live previews from agent-run applications.")) { EmptyView() }
             if model.firstLoad {
                 EmptyView()
             } else if model.portalsUnsupported {
@@ -283,10 +283,10 @@ private struct OCPortalPreview: View {
             .id("\(portal.id)-\(model.portalReloadNonce)")
             .accessibilityLabel("\(portal.title) portal preview")
         case .blocked:
-            OCEmpty("Write access required", message: "Ask a gateway administrator for access to this preview.",
+            OCEmpty("Write access required", message: String(localized: "Ask a gateway administrator for access to this preview."),
                     systemImage: "lock")
         case .unavailable:
-            OCEmpty("Preview unavailable", message: "The gateway didn’t provide a usable preview address.",
+            OCEmpty(String(localized: "Preview unavailable"), message: String(localized: "The gateway didn’t provide a usable preview address."),
                     systemImage: "exclamationmark.triangle") {
                 Button("Try again") { Task { await model.loadAll() } }
                     .ocButton()

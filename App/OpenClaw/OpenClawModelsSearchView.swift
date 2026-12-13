@@ -22,12 +22,12 @@ enum OpenClawModelsScreen {
             UIDeferredMenuElement.uncached { [weak model] completion in
                 guard let model else { completion([]); return }
                 completion([
-                    UIAction(title: "Guided model setup", image: UIImage(systemName: "wand.and.stars"),
+                    UIAction(title: String(localized: "Guided model setup"), image: UIImage(systemName: "wand.and.stars"),
                              attributes: model.isAdmin ? [] : .disabled) { [weak model] _ in
                         guard let model, model.isAdmin else { return }
                         model.openGuidedSetup()
                     },
-                    UIAction(title: "Connect provider", image: UIImage(systemName: "plus.circle"),
+                    UIAction(title: String(localized: "Connect provider"), image: UIImage(systemName: "plus.circle"),
                              attributes: model.isAdmin && !model.capabilities.isEmpty ? [] : .disabled) { [weak model] _ in
                         guard let model, model.isAdmin, !model.capabilities.isEmpty else { return }
                         model.showingAddProvider = true
@@ -926,7 +926,7 @@ struct OpenClawModelsView: View {
         OCPage {
             // MorePageController owns the title, refresh and provider commands at every width.
             OCPageHead(
-                subtitle: "An agent’s own settings take priority. View them in \(OpenClawPageTitle.files) → Overview.",
+                subtitle: String(localized: "An agent’s own settings take priority. View them in \(OpenClawPageTitle.files) → Overview."),
                 learnMore: URL(string: "https://docs.openclaw.ai/concepts/model-providers"),
                 helpIdentifier: "openclaw.models.learnmore"
             ) { EmptyView() }
@@ -1138,7 +1138,7 @@ private struct OpenClawModelsDefaultsCard: View {
             }
             .hqFormGroup([
                 ("Model", primaryLabel), ("Utility Model", utilityLabel),
-                ("Decision Model", decisionLabel), ("Fallback Model", model.fallbackSummary)
+                ("Decision Model", decisionLabel), (String(localized: "Fallback Model"), model.fallbackSummary)
             ], minimum: HQContainerWidth.medium)
             .disabled(!model.isAdmin || model.savingDefaults)
             OCRows {
@@ -1238,7 +1238,7 @@ private struct OpenClawModelsDefaultsCard: View {
     }
 
     private var fallbackRow: some View {
-        OpenClawModelChoice(title: "Fallback Model", value: model.fallbackSummary, opensEditor: true) {
+        OpenClawModelChoice(title: String(localized: "Fallback Model"), value: model.fallbackSummary, opensEditor: true) {
             Button { model.openFallbackEditor() } label: {
                 Color.clear.contentShape(Rectangle())
             }
@@ -1904,7 +1904,7 @@ private struct OpenClawProviderCard: View {
                         Button(option.label) { model.startProviderLogin(providerLabel: provider.displayName, option: option) }
                     }
                 } label: {
-                    OCMenuLabel(text: "Connect provider")
+                    OCMenuLabel(text: String(localized: "Connect provider"))
                 }
                 .disabled(busy)
             }
@@ -2699,7 +2699,7 @@ struct OpenClawWebSearchView: View {
     private var wide: Bool { sizeClass == .regular }
 
     var body: some View {
-        OCPage(subtitle: "Search settings apply to all agents. Choose an agent and model to see which provider they use.", actions: {
+        OCPage(subtitle: String(localized: "Search settings apply to all agents. Choose an agent and model to see which provider they use."), actions: {
             if DeviceWord.isMac {
                 Button {
                     Task { await model.load() }
@@ -2757,7 +2757,7 @@ private struct OpenClawSearchSettingsCard: View {
                     .accessibilityIdentifier("openclaw.websearch.enabled")
                 OpenClawSettingRow(
                     title: "Search provider",
-                    subtitle: "Use the model’s own search when available, then the selected provider.",
+                    subtitle: String(localized: "Use the model’s own search when available, then the selected provider."),
                     stacked: !wide
                 ) {
                     Menu {
@@ -2830,7 +2830,7 @@ private struct OpenClawSearchRouteCard: View {
         VStack(alignment: .leading, spacing: dp(8)) {
             OpenClawModelsSectionHead("Search for this model")
             OCRows {
-                OpenClawSettingRow(title: "Agent") {
+                OpenClawSettingRow(title: String(localized: "Agent")) {
                     Menu {
                         ForEach(model.agentChoices) { choice in
                             OpenClawMenuChoice(title: choice.label, chosen: choice.id == model.shownAgentId) {

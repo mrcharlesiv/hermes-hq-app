@@ -158,7 +158,7 @@ nonisolated enum SettingsSearch {
         return appRows.map { row in
             var row = row
             if row.id == "app:desktop-look" { row.label = side.lookName }
-            if row.id == "app:dictation-shortcut" { row.label = "Dictation Shortcut" }
+            if row.id == "app:dictation-shortcut" { row.label = String(localized: "Dictation Shortcut") }
             if row.id == "app:app-icon" { row.keywords.removeAll { $0 == "hermes" } }
             if row.id == "app:theme" { row.keywords = themeKeywords(for: side) }
             if row.id == "app:send-while-busy" { row.keywords = busySendKeywords(allowAuto: false) }

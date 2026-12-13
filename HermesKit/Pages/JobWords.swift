@@ -81,16 +81,12 @@ nonisolated enum JobWords {
 
     /// "Wed, Sep 30" (+ ", 2025" when `year`).
     static func dayDate(_ date: Date, calendar: Calendar, year: Bool = false) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
-        let base = "\(shortDays[weekdayIndex(date, calendar: calendar)]), \(shortMonths[(c.month ?? 1) - 1]) \(c.day ?? 1)"
-        return year ? base + ", \(c.year ?? 0)" : base
+        ListTime.formatter(year ? "EEE, MMM d, yyyy" : "EEE, MMM d", calendar: calendar).string(from: date)
     }
 
     /// "Sep 30" (+ ", 2025").
     static func monthDay(_ date: Date, calendar: Calendar, year: Bool = false) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
-        let base = "\(shortMonths[(c.month ?? 1) - 1]) \(c.day ?? 1)"
-        return year ? base + ", \(c.year ?? 0)" : base
+        ListTime.formatter(year ? "MMM d, yyyy" : "MMM d", calendar: calendar).string(from: date)
     }
 
     static func sameYear(_ a: Date, _ b: Date, calendar: Calendar) -> Bool {
@@ -103,7 +99,7 @@ nonisolated enum JobWords {
     }
 
     static func list(_ items: [String]) -> String {
-        items.count <= 1 ? items.joined() : items.dropLast().joined(separator: ", ") + " and " + items[items.count - 1]
+        items.count <= 1 ? items.joined() : items.dropLast().joined(separator: ", ") + String(localized: " and ") + items[items.count - 1]
     }
 
     // MARK: Schedules (audit-c-format.ts:18-117)
@@ -113,7 +109,7 @@ nonisolated enum JobWords {
         if field == "1-5" { return String(localized: "weekdays") }
         if RX.c(#"^(0,6|6,0|6,7|7,6|6-7)$"#).test(field) { return String(localized: "weekends") }
         if let range = RX.c(#"^(\d)-(\d)$"#).exec(field), let a = Int(range[1] ?? ""), let b = Int(range[2] ?? "") {
-            return "\(shortDays[a % 7])–\(shortDays[b % 7])"
+            return "\(displayWeekday(a % 7, short: true))–\(displayWeekday(b % 7, short: true))"
         }
         let values = field.split(separator: ",", omittingEmptySubsequences: false).map { int(String($0)) }
         if values.contains(where: { $0 == nil || $0! > 7 }) { return nil }
@@ -143,15 +139,15 @@ nonisolated enum JobWords {
             let times = list(hours.map { clock($0!, m) })
             return String(localized: "\(heading) at \(times)")
         }
-        let window = hourRange.map { ", \(clock(Int($0[1] ?? "") ?? 0, 0))–\(clock(Int($0[2] ?? "") ?? 0, 59))" } ?? ""
+        let window = hourRange.map { String(localized: ", \(clock(Int($0[1] ?? "") ?? 0, 0))–\(clock(Int($0[2] ?? "") ?? 0, 59))") } ?? ""
         if hour != "*" && hourRange == nil && everyHours == nil { return nil }
-        let suffix = dom == nil && on.isEmpty ? "" : " (\(when))"
-        if let everyMinutes { return "Every \(everyMinutes[1] ?? "") minutes\(window)\(suffix)" }
-        if minute == "*" { return "Every minute\(window)\(suffix)" }
+        let suffix = dom == nil && on.isEmpty ? "" : String(localized: " (\(when))")
+        if let everyMinutes { return String(localized: "Every \(everyMinutes[1] ?? "") minutes") + window + suffix }
+        if minute == "*" { return String(localized: "Every minute") + window + suffix }
         guard let m else { return nil }
         let mm = m < 10 ? "0\(m)" : "\(m)"
-        if let everyHours { return "Every \(everyHours[1] ?? "") hours at :\(mm)\(suffix)" }
-        return (m == 0 ? "Every hour, on the hour" : "Every hour at :\(mm)") + window + suffix
+        if let everyHours { return String(localized: "Every \(everyHours[1] ?? "") hours at :\(mm)") + suffix }
+        return (m == 0 ? String(localized: "Every hour, on the hour") : String(localized: "Every hour at :\(mm)")) + window + suffix
     }
 
     /// Any stored schedule ("every 30m", a cron line, a one-off time) in words, or nil.
@@ -160,12 +156,17 @@ nonisolated enum JobWords {
         if let every = RX.c(#"^every (\d+)\s*([mhd])$"#, .caseInsensitive).exec(text), let n = Int(every[1] ?? "") {
             let unit = (every[2] ?? "m").lowercased()
             let minutes = n * (unit == "h" ? 60 : unit == "d" ? 1440 : 1)
-            if minutes % 1440 == 0 { return minutes == 1440 ? "Every day" : "Every \(minutes / 1440) days" }
-            if minutes % 60 == 0 { return minutes == 60 ? "Every hour" : "Every \(minutes / 60) hours" }
+            if minutes % 1440 == 0 { return minutes == 1440 ? String(localized: "Every day") : String(localized: "Every \(minutes / 1440) days") }
+            if minutes % 60 == 0 { return minutes == 60 ? String(localized: "Every hour") : String(localized: "Every \(minutes / 60) hours") }
             return String(localized: "Every \(minutes) minutes")
         }
         if let once = RX.c(#"^(?:once in )?(\d+)\s*([mhd])$"#, .caseInsensitive).exec(text) {
-            return "Once, \(once[1] ?? "")\((once[2] ?? "").lowercased()) after it was set"
+            let n = once[1] ?? ""
+            switch (once[2] ?? "").lowercased() {
+            case "h": return String(localized: "Once, \(n)h after it was set")
+            case "d": return String(localized: "Once, \(n)d after it was set")
+            default: return String(localized: "Once, \(n)m after it was set")
+            }
         }
         if RX.c(#"^\d{4}-\d{2}-\d{2}T"#).test(text), let date = PagesDate.parse(text, calendar: calendar) {
             return onceOn(date, now: now, calendar: calendar)
@@ -184,7 +185,7 @@ nonisolated enum JobWords {
 
     /// "Once on Wed, Sep 30 at 9:00 AM" (the year only when it is not this one).
     static func onceOn(_ date: Date, now: Date, calendar: Calendar) -> String {
-        "Once on \(dayDate(date, calendar: calendar, year: !sameYear(date, now, calendar: calendar))) at \(clock(date, calendar: calendar))"
+        String(localized: "Once on \(dayDate(date, calendar: calendar, year: !sameYear(date, now, calendar: calendar))) at \(clock(date, calendar: calendar))")
     }
 
     static func zoneLabel(_ offset: String) -> String {
@@ -205,8 +206,8 @@ nonisolated enum JobWords {
         let local = calendar.dateComponents([.hour, .minute], from: next)
         if local.hour == hour && local.minute == minute { return nil }
         let time = clock(local.hour ?? 0, local.minute ?? 0)
-        if parts[4] == "*" { return "Every day at \(time)" }
-        if int(parts[4]) != nil { return "Every \(days[weekdayIndex(next, calendar: calendar)]) at \(time)" }
+        if parts[4] == "*" { return String(localized: "Every day at \(time)") }
+        if int(parts[4]) != nil { return String(localized: "Every \(displayWeekday(weekdayIndex(next, calendar: calendar), calendar: calendar)) at \(time)") }
         guard let said = describeCron(expr) else { return nil }
         return "\(said) \(zoneLabel(written[3] ?? ""))".pgTrim
     }
@@ -309,9 +310,9 @@ nonisolated enum JobWords {
     /// "Today", "Tomorrow", "Sunday" within the week, else "Mon, Oct 5".
     private static func jobDay(_ date: Date, _ now: Date, calendar: Calendar) -> String {
         let d = daysFrom(date, now, calendar: calendar)
-        if d == 0 { return "Today" }
-        if d == 1 { return "Tomorrow" }
-        if d > 1 && d < 7 { return days[weekdayIndex(date, calendar: calendar)] }
+        if d == 0 { return String(localized: "Today") }
+        if d == 1 { return String(localized: "Tomorrow") }
+        if d > 1 && d < 7 { return displayWeekday(weekdayIndex(date, calendar: calendar), calendar: calendar) }
         return dayDate(date, calendar: calendar)
     }
 
@@ -320,32 +321,35 @@ nonisolated enum JobWords {
     static func jobNextWords(state: String, schedule: CronSchedule?, nextRunAt: String?, scheduleWords: String,
                              now: Date = Date(), calendar: Calendar = .current) -> String {
         if ["paused", "completed", "disabled"].contains(state) || schedule?.kind == "once"
-            || RX.c(#"^Once\b"#).test(scheduleWords) { return "" }
+            || RX.c(#"^Once\b"#).test(scheduleWords) || scheduleWords.hasPrefix(String(localized: "Once")) { return "" }
         guard let next = PagesDate.parse(nextRunAt, calendar: calendar) else { return "" }
         let late = now.timeIntervalSince(next)
-        if late > overdueGrace { return "Overdue" }
-        if late >= 0 { return "Due now" }
+        if late > overdueGrace { return String(localized: "Overdue") }
+        if late >= 0 { return String(localized: "Due now") }
         let times = RX.c(#"\b\d{1,2}:\d{2}\s?[AP]M\b"#).all(scheduleWords).compactMap { $0[0] }
         let day = jobDay(next, now, calendar: calendar)
         let time = clock(next, calendar: calendar)
         let when: String
         if times.count == 1 && times[0] == time {
             when = day
-        } else if day == "Today" {
+        } else if day == String(localized: "Today") {
             when = time
         } else {
-            let lead = daysFrom(next, now, calendar: calendar) >= 7 ? day + "," : day == "Tomorrow" ? day : shortDays[weekdayIndex(next, calendar: calendar)]
+            let lead = daysFrom(next, now, calendar: calendar) >= 7 ? day + "," : day == String(localized: "Tomorrow") ? day : displayWeekday(weekdayIndex(next, calendar: calendar), short: true, calendar: calendar)
             when = "\(lead) \(time)"
         }
         let kind = schedule?.kind
         let expr = (kind == "cron" || (kind == nil && !(schedule?.expr ?? "").isEmpty)) ? schedule?.expr : nil
         if let expr, !expr.isEmpty, skippedRuns(expr, now: now, next: next, offset: writtenOffset(nextRunAt), calendar: calendar) {
-            return "Skipped until \(when)"
+            return String(localized: "Skipped until \(when)")
         }
         let ahead = next.timeIntervalSince(now)
         // One "Next …" form for every row (UX study 2026-10-19 #117: a bare "in 4 min" beside "Next: Tomorrow").
-        if ahead < 3600 { return "Next in \(max(1, Int((ahead / 60).rounded()))) min" }
-        return "Next " + (when.hasPrefix("Today") || when.hasPrefix("Tomorrow") ? when.prefix(1).lowercased() + when.dropFirst() : when)
+        if ahead < 3600 { return String(localized: "Next in \(max(1, Int((ahead / 60).rounded()))) min") }
+        if when == String(localized: "Today") { return String(localized: "Next today") }
+        if when == String(localized: "Tomorrow") { return String(localized: "Next tomorrow") }
+        if day == String(localized: "Tomorrow") { return String(localized: "Next tomorrow \(time)") }
+        return String(localized: "Next \(when)")
     }
 
     // MARK: Relative times (audit-c-format.ts:306-321)
@@ -391,9 +395,9 @@ nonisolated enum JobWords {
         let title: String
         if let seconds {
             let date = Date(timeIntervalSince1970: seconds)
-            title = "\(dayDate(date, calendar: calendar)), \(clock(date, calendar: calendar))"
+            title = String(localized: "\(dayDate(date, calendar: calendar)), \(clock(date, calendar: calendar))")
         } else {
-            title = "Scheduled run"
+            title = String(localized: "Scheduled run")
         }
         if run.source == "cron_output" {
             let raw = run.title ?? ""
@@ -407,12 +411,18 @@ nonisolated enum JobWords {
             }
             let reason = status == "FAILED" && !rest.isEmpty && !rest.hasPrefix("#")
                 ? RX.c(#"^[A-Za-z_][\w.]*(?:Error|Exception):\s*"#).replace(rest, with: "", all: false) : ""
-            if !status.isEmpty { status = status.prefix(1) + status.dropFirst().lowercased() }
+            switch status {
+            case "FAILED", "FAILURE": status = String(localized: "Failed")
+            case "COMPLETED", "DONE", "SUCCESS": status = String(localized: "Completed")
+            case "SKIPPED": status = String(localized: "Skipped")
+            case "RUNNING": status = String(localized: "Running")
+            default: if !status.isEmpty { status = status.prefix(1) + status.dropFirst().lowercased() }
+            }
             return (title, [status, reason].filter { !$0.isEmpty }.joined(separator: " · "))
         }
         let said = [run.title, run.preview].map(runPreview).first { !$0.isEmpty && !autoRunTitle.test($0) } ?? ""
         let count = run.messageCount ?? 0
-        let status = run.isActive ? "Running" : count > 0 ? "\(count) \(count == 1 ? "message" : "messages")" : ""
+        let status = run.isActive ? String(localized: "Running") : count > 0 ? (count == 1 ? String(localized: "\(count) message") : String(localized: "\(count) messages")) : ""
         return (title, [status, said].filter { !$0.isEmpty }.joined(separator: " · "))
     }
 
@@ -449,9 +459,9 @@ nonisolated enum JobWords {
 
     private static func unnamedChat(_ chat: String, full: Bool) -> String {
         guard RX.c(#"^-?\d+$"#).test(chat) else { return chat }
-        let kind = RX.c(#"^-100\d+$"#).test(chat) ? "group" : "chat"
+        let kind = RX.c(#"^-100\d+$"#).test(chat) ? String(localized: "group") : String(localized: "chat")
         let shown = full || chat.count <= 4 ? RX.c(#"^-100(?=\d)"#).replace(chat, with: "", all: false) : "…" + chat.suffix(4)
-        return "\(kind) \(shown)"
+        return String(localized: "\(kind) \(shown)")
     }
 
     static func humanDeliverTarget(_ target: String, origin: CronOrigin? = nil, labels: [String: String] = [:],
@@ -460,11 +470,11 @@ nonisolated enum JobWords {
         if value.isEmpty { return "" }
         if value == "origin" {
             let platform = known(origin?.platform), chat = known(origin?.chatName)
-            return ["Where it was created", platform.isEmpty ? "" : platformName(platform, labels: labels), chat]
+            return [String(localized: "Where it was created"), platform.isEmpty ? "" : platformName(platform, labels: labels), chat]
                 .filter { !$0.isEmpty }.joined(separator: " · ")
         }
-        if value == "local" { return labels["local"] ?? "Keep in Hermes (no message)" }
-        if value == "inbox" { return labels["inbox"] ?? "Inbox" }
+        if value == "local" { return labels["local"] ?? String(localized: "Keep in Hermes (no message)") }
+        if value == "inbox" { return labels["inbox"] ?? String(localized: "Inbox") }
         let pieces = value.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
         let platform = pieces[0], chat = pieces.count > 1 ? pieces[1] : "", thread = pieces.count > 2 ? pieces[2] : ""
         if chat.isEmpty { return platformName(platform, labels: labels) }
@@ -472,7 +482,7 @@ nonisolated enum JobWords {
         let named = names["\(platform):\(chat)"] ?? ""
         let name = sameChat && !known(origin?.chatName).isEmpty ? known(origin?.chatName)
             : (!named.isEmpty ? named : unnamedChat(chat, full: full))
-        return "\(platformName(platform, labels: labels)) · \(name)\(thread.isEmpty ? "" : " (topic \(thread))")"
+        return String(localized: "\(platformName(platform, labels: labels)) · \(name)") + (thread.isEmpty ? "" : String(localized: " (topic \(thread))"))
     }
 
     static func humanDeliver(_ deliver: String, origin: CronOrigin? = nil, labels: [String: String] = [:],
@@ -516,15 +526,15 @@ nonisolated enum JobWords {
         let places = targets.map { target -> String in
             if target == "origin" {
                 let platform = known(origin?.platform), chat = known(origin?.chatName)
-                if !chat.isEmpty && !platform.isEmpty { return "\(chat) on \(platformName(platform, labels: labels))" }
-                return platform.isEmpty ? "the chat it came from" : "the \(platformName(platform, labels: labels)) chat it came from"
+                if !chat.isEmpty && !platform.isEmpty { return String(localized: "\(chat) on \(platformName(platform, labels: labels))") }
+                return platform.isEmpty ? String(localized: "the chat it came from") : String(localized: "the \(platformName(platform, labels: labels)) chat it came from")
             }
             let said = humanDeliverTarget(target, origin: origin, labels: labels, full: false, names: names).components(separatedBy: " · ")
-            return said.count > 1 ? "\(said[1]) on \(said[0])" : said[0]
+            return said.count > 1 ? String(localized: "\(said[1]) on \(said[0])") : said[0]
         }
-        let said = places.count > 1 ? places.dropLast().joined(separator: ", ") + " and " + places[places.count - 1] : places.first ?? ""
-        let lead = said.isEmpty ? "Its result is kept in its Run History." : "It delivers to \(said)."
-        return ("Run “\(name)” now?", "\(lead) Its schedule does not change.")
+        let said = places.count > 1 ? places.dropLast().joined(separator: ", ") + String(localized: " and ") + places[places.count - 1] : places.first ?? ""
+        let lead = said.isEmpty ? String(localized: "Its result is kept in its Run History.") : String(localized: "It delivers to \(said).")
+        return (String(localized: "Run “\(name)” now?"), String(localized: "\(lead) Its schedule does not change."))
     }
 
     /// "Run “Weekly review” now?" → "Run “Weekly review” Now?" (alert titles are Title Case).
@@ -596,7 +606,7 @@ nonisolated enum JobWords {
         if !name.isEmpty { return name }
         if !prompt.isEmpty { return clip(prompt) }
         if !script.isEmpty { return clip(script) }
-        return job.id.isEmpty ? "Cron job" : job.id
+        return job.id.isEmpty ? String(localized: "Cron job") : job.id
     }
 
     /// Seconds the stored next run sits past the grace, or nil.
@@ -630,7 +640,7 @@ nonisolated enum JobWords {
         }
         // [macpass-lists] The scheduler's own words for a job with no model ("Cron job 'x' has no model configured
         // (job.model=None, HERMES_MODEL='').") read as code on the job's page: said plainly, with the way out.
-        if noModel.test(text) { return "No model is set for this job. Choose one in Edit Job." }
+        if noModel.test(text) { return String(localized: "No model is set for this job. Choose one in Edit Job.") }
         let end = RX.c(#"\. |\n"#).search(text)
         let sentence = (end == -1 ? text : text.pgSlice(0, end + 1)).pgTrim
         return sentence.count > 200 ? String(sentence.prefix(199)).trimmingCharacters(in: .whitespaces) + "…" : sentence
@@ -654,7 +664,7 @@ nonisolated enum JobWords {
         let failed = hasFailedResult(job)
         var when = relativeDateTime(at, now: now, calendar: calendar)
         if when.hasPrefix("Today") || when.hasPrefix("Yesterday") { when = when.prefix(1).lowercased() + when.dropFirst() }
-        return "Last ran \(when) · \(failed ? "Failed" : "OK")"
+        return String(localized: "Last ran \(when) · \(failed ? String(localized: "Failed") : String(localized: "OK"))")
     }
 
     // MARK: Sections (ui-pages/job-sections-model.ts)
@@ -695,7 +705,7 @@ nonisolated enum JobWords {
         if running || jobState(job) == "running" { return schedule }
         let next = jobNextWords(state: jobState(job), schedule: job.schedule, nextRunAt: job.nextRunAt,
                                 scheduleWords: schedule, now: now, calendar: calendar)
-        if next == "Overdue" && !lastRunFailed(job) { return schedule }   // the lead says it
+        if next == String(localized: "Overdue") && !lastRunFailed(job) { return schedule }   // the lead says it
         return next.isEmpty ? schedule : "\(schedule)\u{00A0}· \(next)"
     }
 
@@ -724,20 +734,20 @@ nonisolated enum JobWords {
 
     private static func spokenSpan(_ seconds: TimeInterval) -> String {
         let minutes = max(1, Int((seconds / 60).rounded()))
-        if minutes < 60 { return minutes == 1 ? "1 minute" : "\(minutes) minutes" }
+        if minutes < 60 { return minutes == 1 ? String(localized: "1 minute") : String(localized: "\(minutes) minutes") }
         let hours = Int((seconds / 3600).rounded())
-        if hours < 48 { return hours == 1 ? "1 hour" : "\(hours) hours" }
-        return "\(Int((seconds / 86400).rounded())) days"
+        if hours < 48 { return hours == 1 ? String(localized: "1 hour") : String(localized: "\(hours) hours") }
+        return String(localized: "\(Int((seconds / 86400).rounded())) days")
     }
 
     /// A day for the edge: "Today", "Yesterday", "Tomorrow", "Mon" within a week either side, else "Nov 16"
     /// (", 2027" in another year).
     private static func edgeDay(_ date: Date, _ now: Date, calendar: Calendar) -> String {
         let d = daysFrom(date, now, calendar: calendar)
-        if d == 0 { return "Today" }
-        if d == 1 { return "Tomorrow" }
-        if d == -1 { return "Yesterday" }
-        if abs(d) < 7 { return shortDays[weekdayIndex(date, calendar: calendar)] }
+        if d == 0 { return String(localized: "Today") }
+        if d == 1 { return String(localized: "Tomorrow") }
+        if d == -1 { return String(localized: "Yesterday") }
+        if abs(d) < 7 { return displayWeekday(weekdayIndex(date, calendar: calendar), short: true, calendar: calendar) }
         return monthDay(date, calendar: calendar, year: !sameYear(date, now, calendar: calendar))
     }
 
@@ -748,26 +758,26 @@ nonisolated enum JobWords {
             let out = now.timeIntervalSince(claimed)
             // A claim older than a day is not this run's (a Run Now still out keeps the last claim until the list reloads).
             guard out >= 0, out < 86400 else { return nil }
-            return RowEdge(text: "\(shortSpan(out)) so far", tone: .running, spoken: "running for \(spokenSpan(out))")
+            return RowEdge(text: String(localized: "\(shortSpan(out)) so far"), tone: .running, spoken: String(localized: "running for \(spokenSpan(out))"))
         }
         if state == "completed" {
             guard let last = PagesDate.parse(job.lastRunAt, calendar: calendar) else { return nil }
             let day = edgeDay(last, now, calendar: calendar)
-            return RowEdge(text: day, spoken: "last ran \(day)")
+            return RowEdge(text: day, spoken: String(localized: "last ran \(day)"))
         }
         guard !["paused", "disabled"].contains(state), let next = PagesDate.parse(job.nextRunAt, calendar: calendar) else { return nil }
         let late = now.timeIntervalSince(next)
-        if late > overdueGrace { return RowEdge(text: "\(shortSpan(late)) late", tone: .late, spoken: "\(spokenSpan(late)) late") }
-        if late >= 0 { return RowEdge(text: "Now", spoken: "due now") }
+        if late > overdueGrace { return RowEdge(text: String(localized: "\(shortSpan(late)) late"), tone: .late, spoken: String(localized: "\(spokenSpan(late)) late")) }
+        if late >= 0 { return RowEdge(text: String(localized: "Now"), spoken: String(localized: "due now")) }
         if skipsRuns(job, next: next, now: now, calendar: calendar) { return nil }   // the subtitle says "Skipped until …"
         let ahead = -late
         if ahead < 3600 {
             let minutes = max(1, Int((ahead / 60).rounded()))
-            return RowEdge(text: "in \(minutes) min", spoken: "next in \(minutes) min")
+            return RowEdge(text: String(localized: "in \(minutes) min"), spoken: String(localized: "next in \(minutes) min"))
         }
         let day = edgeDay(next, now, calendar: calendar)
-        let text = day == "Today" ? clock(next, calendar: calendar) : day
-        return RowEdge(text: text, spoken: "next \(day == "Today" ? "today at " + text : text)")
+        let text = day == String(localized: "Today") ? clock(next, calendar: calendar) : day
+        return RowEdge(text: text, spoken: day == String(localized: "Today") ? String(localized: "next today at \(text)") : String(localized: "next \(text)"))
     }
 
     private static func skipsRuns(_ job: CronJob, next: Date, now: Date, calendar: Calendar) -> Bool {
@@ -783,7 +793,7 @@ nonisolated enum JobWords {
         if running || jobState(job) == "running" { return schedule }
         let next = jobNextWords(state: jobState(job), schedule: job.schedule, nextRunAt: job.nextRunAt,
                                 scheduleWords: schedule, now: now, calendar: calendar)
-        return next.hasPrefix("Skipped") ? "\(schedule)\u{00A0}· \(next)" : schedule
+        return next.hasPrefix(String(localized: "Skipped")) ? "\(schedule)\u{00A0}· \(next)" : schedule
     }
 
     /// The row's coloured lead before its subtitle: "Running · ", "Last run failed · ", "Overdue · ", "Paused · " or
@@ -806,9 +816,9 @@ nonisolated enum JobWords {
     /// Default (global model) means: the job's bot's own model, not one shared by every bot.
     static func modelScope(bot: String?) -> String {
         guard let bot = bot?.trimmingCharacters(in: .whitespacesAndNewlines), !bot.isEmpty else {
-            return "Applies to this job only. Default uses the bot’s own model."
+            return String(localized: "Applies to this job only. Default uses the bot’s own model.")
         }
-        return "Applies to this job only. Default uses \(bot)’s own model."
+        return String(localized: "Applies to this job only. Default uses \(bot)’s own model.")
     }
 
     static func rowLead(running: Bool, failed: Bool, overdue: Bool = false, paused: Bool) -> RowLead {

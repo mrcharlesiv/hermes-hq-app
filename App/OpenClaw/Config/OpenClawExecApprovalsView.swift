@@ -775,7 +775,7 @@ private struct ApprovalsHead: View {
     private static let docs = URL(string: "https://docs.openclaw.ai/tools/exec-approvals")
 
     var body: some View {
-        OCPageHead(subtitle: "Review terminal, plugin, and system agent requests, newest first.",
+        OCPageHead(subtitle: String(localized: "Review terminal, plugin, and system agent requests, newest first."),
                    learnMore: Self.docs) {
             if wide {
                 Button(action: refresh) {
@@ -1185,9 +1185,9 @@ private struct ApprovalsAllowlistSection: View {
     var body: some View {
         ApprovalsSectionHead(title: "Per-agent allowlist", hint: nil) {
             HStack(spacing: dp(8)) {
-                OCHint("Agent")
+                OCHint(String(localized: "Agent"))
                 if model.policyAgentIds.count > 1 {
-                    ApprovalsMenu(label: "Agent", options: agents, selection: $model.selectedPolicyAgentId)
+                    ApprovalsMenu(label: String(localized: "Agent"), options: agents, selection: $model.selectedPolicyAgentId)
                         .accessibilityIdentifier("openclaw.approvals.agent")
                 } else {
                     Text(model.selectedPolicyAgentId).font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel)
@@ -1333,7 +1333,7 @@ private struct ApprovalsLedgerTab: View {
     var body: some View {
         ApprovalsSectionHead(
             title: "Standing grants",
-            hint: "Choosing Always allow lets an automation repeat that exact command without asking again."
+            hint: String(localized: "Choosing Always allow lets an automation repeat that exact command without asking again.")
         ) { EmptyView() }
         if let failure = model.grantsError { OCNotice(failure, tone: .bad) }
         // A failed load shows its error alone, not an "empty" sentence that would be untrue.
@@ -1408,7 +1408,7 @@ private struct ApprovalsGrantsCard: View {
             HStack(spacing: dp(10)) {
                 ApprovalsColumnName("Automation").approvalsCell(nil)
                 ApprovalsColumnName("Command").approvalsCell(nil)
-                ApprovalsColumnName("Agent").approvalsCell(90)
+                ApprovalsColumnName(String(localized: "Agent")).approvalsCell(90)
                 ApprovalsColumnName("Uses").approvalsCell(56)
                 ApprovalsColumnName("State").approvalsCell(130)
                 Color.clear.frame(width: dp(96), height: 1)

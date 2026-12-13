@@ -1290,7 +1290,7 @@ struct OpenClawLogStreamView: View {
                     emptyStream.ocCardBack()
                 }
             } else if shown.isEmpty {
-                OCEmpty("No matching log entries", message: "Try a different search or include more levels.", systemImage: "line.3.horizontal.decrease") {
+                OCEmpty("No matching log entries", message: String(localized: "Try a different search or include more levels."), systemImage: "line.3.horizontal.decrease") {
                     Button("Clear Filters") { clearFilters() }.ocButton()
                 }
                 .ocCardBack()
@@ -1315,7 +1315,7 @@ struct OpenClawLogStreamView: View {
                 Button("Resume") { logs.logTailPaused = false }.ocButton()
             }
         } else {
-            OCEmpty("No log entries yet", message: "New entries will appear here, newest first.", systemImage: "text.alignleft")
+            OCEmpty("No log entries yet", message: String(localized: "New entries will appear here, newest first."), systemImage: "text.alignleft")
         }
     }
 
@@ -1906,7 +1906,7 @@ struct OpenClawLiveWorkspaceView: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: dp(12)) {
                 if wide {
-                    OCPageHead(subtitle: "A terminal, browser and desktop on the gateway that you and your agents share.") { EmptyView() }
+                    OCPageHead(subtitle: String(localized: "A terminal, browser and desktop on the gateway that you and your agents share.")) { EmptyView() }
                 }
                 OCTabs(OpenClawLiveWorkspaceModel.Tab.allCases, selection: $model.tab, identifier: "openclaw.live.tabs") { $0.rawValue }
                 if let notice = model.noticeMessage {
@@ -2242,7 +2242,7 @@ private struct OpenClawLiveDesktopTab: View {
                 .disabled(model.busy)
             OCRows {
                 machineRow
-                OCToggleRow("Interactive control", subtitle: "Off means watch only.", isOn: $model.desktopControl)
+                OCToggleRow(String(localized: "Interactive control"), subtitle: String(localized: "Off means watch only."), isOn: $model.desktopControl)
             }
             .disabled(model.busy)
         }
@@ -2497,7 +2497,7 @@ private struct OpenClawDesktopPicture: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: dp(10)) {
-            OCChip(display.control ? "Interactive control" : "View only", tone: .accent, dot: true)
+            OCChip(display.control ? String(localized: "Interactive control") : String(localized: "View only"), tone: .accent, dot: true)
             OpenClawDesktopStage(display: display)
                 .aspectRatio(min(2.4, max(0.75, display.aspect)), contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: OCLook.radius(.card), style: .continuous))

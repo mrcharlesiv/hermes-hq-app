@@ -20,7 +20,7 @@ struct OCCloudWorkersPage: View {
         let wide = sizeClass == .regular
         OCPage {
             OCSystemsFamilyHeader(model: model)
-            OCPageHead(subtitle: "Run agent sessions on ephemeral cloud machines instead of this gateway.",
+            OCPageHead(subtitle: String(localized: "Run agent sessions on ephemeral cloud machines instead of this gateway."),
                        learnMore: Self.docs) { EmptyView() }
             // The page's own three views: the full width, as the web's pill (OCSeg hugs its labels for a choice
             // inside a card).

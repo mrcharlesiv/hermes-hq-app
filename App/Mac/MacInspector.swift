@@ -203,7 +203,7 @@ final class MacInspector: UIViewController {
                                children: Tab.allCases.filter { !tools.contains($0) }.map(action)))
         if browserView != nil {
             children.append(UIMenu(title: "", options: .displayInline, children: [
-                UIAction(title: "Pop Out Browser", image: UIImage(systemName: "arrow.up.right.square")) { [weak self] _ in
+                UIAction(title: String(localized: "Pop Out Browser"), image: UIImage(systemName: "arrow.up.right.square")) { [weak self] _ in
                     self?.popOutBrowser()
                 }
             ]))
@@ -1029,7 +1029,7 @@ private final class DynamicInspectorTabsView: UIView {
         addButton.configuration = addCfg
         addButton.showsMenuAsPrimaryAction = true
         addButton.toolTip = "Open Inspector Panel"
-        addButton.accessibilityLabel = "Open Inspector Panel"
+        addButton.accessibilityLabel = String(localized: "Open Inspector Panel")
         addButton.translatesAutoresizingMaskIntoConstraints = false
         MacTitleBarClick.markInteractive(addButton)
         addSubview(addButton)
@@ -1039,7 +1039,7 @@ private final class DynamicInspectorTabsView: UIView {
         popCfg.contentInsets = NSDirectionalEdgeInsets(top: dp(4), leading: dp(6), bottom: dp(4), trailing: dp(6))
         popOutButton.configuration = popCfg
         popOutButton.toolTip = "Open Browser in Separate Window"
-        popOutButton.accessibilityLabel = "Open Browser in Separate Window"
+        popOutButton.accessibilityLabel = String(localized: "Open Browser in Separate Window")
         popOutButton.isHidden = true
         popOutButton.translatesAutoresizingMaskIntoConstraints = false
         popOutButton.addAction(UIAction { [weak self] _ in self?.onPopOutBrowser?() }, for: .touchUpInside)
@@ -1229,7 +1229,7 @@ private final class DynamicInspectorTabButton: UIControl {
         closeButton.alpha = 0
         closeButton.isHidden = !descriptor.closable
         closeButton.translatesAutoresizingMaskIntoConstraints = false
-        closeButton.accessibilityLabel = "Close \(descriptor.title)"
+        closeButton.accessibilityLabel = String(localized: "Close \(descriptor.title)")
         closeButton.addAction(UIAction { [weak self] _ in self?.onClose?() }, for: .touchUpInside)
         MacTitleBarClick.markInteractive(closeButton)
         leadBox.addSubview(closeButton)

@@ -152,7 +152,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
     /// page of its own on the same store; as Kanban's `claimStore`).
     private func claimStore() {
         store.onChange = { [weak self] in self?.setNeedsReload() }
-        store.onRefreshFailed = { [weak self] _ in self?.notices.show("Couldn’t refresh. Showing what was saved.") }
+        store.onRefreshFailed = { [weak self] _ in self?.notices.show(String(localized: "Couldn’t refresh. Showing what was saved.")) }
     }
 
     isolated deinit {
@@ -478,13 +478,20 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
     /// "Jobs run a prompt[ for {Bot}] on a schedule. \(DeviceWord.Tap) + to make one[, or start from a blueprint below]."
     private func emptyText(blueprints: Bool) -> String {
         let current = scope.effective(bots: services?.bots ?? [])
-        let bot = current == PagesScope.all ? "" : " for \(PagesNames.botName(current, bots: services?.bots ?? []))"
+        let bot = current == PagesScope.all ? "" : String(localized: " for \(PagesNames.botName(current, bots: services?.bots ?? []))")
+        let head = String(localized: "Jobs run a prompt\(bot) on a schedule.")
         // Audit 863 (08c-10): + is off while changes are: the words don't send you to it.
-        if store.readOnlyGateway { return "Jobs run a prompt\(bot) on a schedule. \(JobsStore.readOnlyNotice)" }
+        if store.readOnlyGateway { return head + " " + JobsStore.readOnlyNotice }
         // [mac] Stress test 2026-10-28 round 8: the Mac's state has its New Job… button, so the words don't send you to +
         // (they wrapped to leave "make one." alone on a second line in both looks).
-        if DeviceWord.isMac, !blueprints { return "Jobs run a prompt\(bot) on a schedule." }
-        return "Jobs run a prompt\(bot) on a schedule. \(DeviceWord.Tap) + to make one\(blueprints ? ", or start from a blueprint below" : "")."
+        if DeviceWord.isMac, !blueprints { return head }
+        let tail: String = switch (DeviceWord.isMac, blueprints) {
+        case (true, true): String(localized: "Click + to make one, or start from a blueprint below.")
+        case (true, false): String(localized: "Click + to make one.")
+        case (false, true): String(localized: "Tap + to make one, or start from a blueprint below.")
+        case (false, false): String(localized: "Tap + to make one.")
+        }
+        return head + " " + tail
     }
 
     /// A job was made: its row is scrolled into view (when the page's bot shows it).
@@ -601,7 +608,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
     private func updateInboxItem() {
         let unread = inboxStore?.unreadCount ?? 0
         inboxItem.image = UIImage(systemName: unread > 0 ? "tray.full.fill" : "tray")
-        inboxItem.accessibilityLabel = unread > 0 ? "Inbox, \(unread) unread" : "Inbox"
+        inboxItem.accessibilityLabel = unread > 0 ? String(localized: "Inbox, \(unread) unread") : String(localized: "Inbox")
     }
 
     private func openInbox() {

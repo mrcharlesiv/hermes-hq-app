@@ -11,23 +11,23 @@ struct PhoneGuideView: View {
             Section {
                 guideStep(
                     number: "1",
-                    title: "Add credit & get a samplehost number",
-                    detail: "Open the samplehost portal, check your available credit under Billing and get an active voice number under Numbers › Buy Numbers."
+                    title: String(localized: "Add credit & get a samplehost number"),
+                    detail: String(localized: "Open the samplehost portal, check your available credit under Billing and get an active voice number under Numbers › Buy Numbers.")
                 )
                 guideStep(
                     number: "2",
-                    title: "Connect your samplehost API key",
-                    detail: "Create an API key under Keys & Credentials › API Keys and paste it into Settings › Voice & Calls › Phone Calls (Beta). Your key stays in this device's Keychain and is never sent to your gateway."
+                    title: String(localized: "Connect your samplehost API key"),
+                    detail: String(localized: "Create an API key under Keys & Credentials › API Keys and paste it into Settings › Voice & Calls › Phone Calls (Beta). Your key stays in this device's Keychain and is never sent to your gateway.")
                 )
                 guideStep(
                     number: "3",
-                    title: "Create your Voice API connection & AI Assistant",
-                    detail: "Choose your number, a Voice API connection and an assistant, then save. If you need a connection or assistant, HQ can create them here. Linking the number can change incoming call routing."
+                    title: String(localized: "Create your Voice API connection & AI Assistant"),
+                    detail: String(localized: "Choose your number, a Voice API connection and an assistant, then save. If you need a connection or assistant, HQ can create them here. Linking the number can change incoming call routing.")
                 )
                 guideStep(
                     number: "4",
-                    title: "Run Check my setup",
-                    detail: "Check My Setup reads your samplehost account without placing a call. Use Refresh from samplehost after making changes in the portal."
+                    title: String(localized: "Run Check my setup"),
+                    detail: String(localized: "Check My Setup reads your samplehost account without placing a call. Use Refresh from samplehost after making changes in the portal.")
                 )
                 Link(destination: URL(string: "https://portal.samplehost.invalid/")!) {
                     Label("Open samplehost Portal", systemImage: "arrow.up.right.square")
@@ -39,24 +39,24 @@ struct PhoneGuideView: View {
             Section {
                 guideRow(
                     symbol: "sparkles",
-                    title: "Ask your bot in any chat",
-                    detail: "Ask in plain words — for example, “Call Corner Bistro at 212 555 0142 to book a table for two at 7” or “Call me to plan my afternoon.” Your bot prepares a Call card with the goal and opening line. Nothing dials until you tap Review and Place call."
+                    title: String(localized: "Ask your bot in any chat"),
+                    detail: String(localized: "Ask in plain words — for example, “Call Corner Bistro at 212 555 0142 to book a table for two at 7” or “Call me to plan my afternoon.” Your bot prepares a Call card with the goal and opening line. Nothing dials until you tap Review and Place call.")
                 )
                 guideRow(
                     symbol: "phone.fill",
-                    title: "Start a Call Manually",
-                    detail: "In a chat, choose ⋯ › Phone Call. Enter the number and purpose, then review the opening line, recording and sharing before placing the call. samplehost bills your calls."
+                    title: String(localized: "Start a Call Manually"),
+                    detail: String(localized: "In a chat, choose ⋯ › Phone Call. Enter the number and purpose, then review the opening line, recording and sharing before placing the call. samplehost bills your calls.")
                 )
                 guideRow(
                     symbol: "bubble.left.and.exclamationmark.bubble.right.fill",
-                    title: "Follow & steer live",
-                    detail: "Keep HQ open to see questions and send instructions. The transcript arrives in batches and can lag. Closing the call screen leaves the call running. Tap the call notice in chat to return."
+                    title: String(localized: "Follow & steer live"),
+                    detail: String(localized: "Keep HQ open to see questions and send instructions. The transcript arrives in batches and can lag. Closing the call screen leaves the call running. Tap the call notice in chat to return.")
                 )
                 guideRow(
                     symbol: "text.Append",
                     symbolFallback: "doc.text",
-                    title: "Automatic Chat Summary",
-                    detail: "If sharing is on, HQ sends the outcome, answers and transcript to the original chat. If that chat is closed, the result waits until you open it. Manage this in Phone Calls settings."
+                    title: String(localized: "Automatic Chat Summary"),
+                    detail: String(localized: "If sharing is on, HQ sends the outcome, answers and transcript to the original chat. If that chat is closed, the result waits until you open it. Manage this in Phone Calls settings.")
                 )
             } header: {
                 Text("How to use Phone Calls")

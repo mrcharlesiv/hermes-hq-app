@@ -213,7 +213,7 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
         nameEditor.accessibilityIdentifier = "chat.intro.name.editor"
 
         nameField.translatesAutoresizingMaskIntoConstraints = false
-        nameField.placeholder = "Chat Name"
+        nameField.placeholder = String(localized: "Chat Name")
         nameField.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: HQFont.system(ofSize: 15, weight: .regular))
         nameField.adjustsFontForContentSizeCategory = true
         nameField.textColor = ChatPalette.label
@@ -262,7 +262,7 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
             stack.addArrangedSubview(view)
         }
         #if targetEnvironment(macCatalyst)
-        startGreeting.text = "Where should we start?"
+        startGreeting.text = String(localized: "Where should we start?")
         startGreeting.textColor = ChatPalette.label
         startGreeting.textAlignment = .center
         startGreeting.numberOfLines = 0

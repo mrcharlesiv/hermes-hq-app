@@ -41,7 +41,7 @@ nonisolated struct JobsStoreTiming: Sendable {
 final class JobsStore {
     nonisolated static let listPath = "/api/cron/jobs"
     nonisolated static let botWorkingPath = "/api/plugins/hermes-hq-push/cron/working"
-    static let readOnlyNotice = "Changes are off for this gateway."
+    static let readOnlyNotice = String(localized: "Changes are off for this gateway.")
 
     let client: any GatewayClient
     let account: GatewayAccount
@@ -640,7 +640,7 @@ final class JobsStore {
             if pause, PagesREST.status(error) == 409 {
                 Task { await refresh() }
                 let detail = PagesREST.reason(error)
-                let reason = detail.isEmpty ? "This job has already finished and can’t be paused." : detail
+                let reason = detail.isEmpty ? String(localized: "This job has already finished and can’t be paused.") : detail
                 AppLog.note("pages", "job pause \(AppLog.tag(job.id)) conflict (409): \(reason)")
                 return .failed(reason)
             }
@@ -684,7 +684,7 @@ final class JobsStore {
             AppLog.note("pages", "job run now \(AppLog.tag(job.id)) refused: gateway is read-only")
             return .refused
         }
-        guard busy[job.key] == nil else { return .alreadyRunning("Job is already running or was claimed by another scheduler") }
+        guard busy[job.key] == nil else { return .alreadyRunning(String(localized: "Job is already running or was claimed by another scheduler")) }
         let token = mark(job.key)
         runInFlight.insert(job.key)
         defer { runInFlight.remove(job.key); clear(job.key, token) }

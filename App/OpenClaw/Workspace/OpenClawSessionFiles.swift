@@ -73,7 +73,7 @@ extension OpenClawSessionWorkspaceModel {
         guard !Task.isCancelled, currentRead == token else { return }
         let browser = res["browser"]
         if browser == nil && !folderPath.isEmpty && searchQuery.isEmpty {
-            throw RPCError(code: -32000, message: "This folder is no longer available. Go back to its parent folder.", data: nil)
+            throw RPCError(code: -32000, message: String(localized: "This folder is no longer available. Go back to its parent folder."), data: nil)
         }
         sessionFiles = (res["files"]?.array ?? res["entries"]?.array ?? []).compactMap(SessionFileEntry.init)
         browserFiles = browser?["entries"]?.array?.compactMap(SessionFileEntry.init)
@@ -309,7 +309,7 @@ struct OpenClawSessionFilesTab: View {
                     .frame(minHeight: dp(360), maxHeight: dp(620))
             }
         } else {
-            OCCard { OCEmpty("No file open", message: "Choose a file to preview it here.", systemImage: "doc.text") }
+            OCCard { OCEmpty("No file open", message: String(localized: "Choose a file to preview it here."), systemImage: "doc.text") }
         }
     }
 }
@@ -324,7 +324,7 @@ private struct OpenClawSessionFilePreview: View {
                 .scaledToFit()
                 .accessibilityLabel((file.path as NSString).lastPathComponent)
         } else if file.binary {
-            OCEmpty("Preview unavailable", message: "This file can’t be displayed inline.", systemImage: "doc")
+            OCEmpty(String(localized: "Preview unavailable"), message: String(localized: "This file can’t be displayed inline."), systemImage: "doc")
         } else {
             if !file.editable { OCHint("Read-only preview") }
             ScrollView {

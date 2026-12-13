@@ -11,7 +11,7 @@ import UIKit
             services?.refreshSessions()
         }
         let navigation = UINavigationController()
-        let page = MorePageController(title: "Manage Sessions", identifier: "openclaw.manage.page",
+        let page = MorePageController(title: String(localized: "Manage Sessions"), identifier: "openclaw.manage.page",
             SessionDirectoryView(model: model) { [weak navigation, weak host, weak services] session in
                 model.clearSaveError()
                 let detail = ManagedSessionDetail(model: model, session: session) { [weak navigation, weak host, weak services] in
@@ -24,7 +24,7 @@ import UIKit
                     navigation?.pushViewController(OpenClawSessionWorkspaceScreen.make(
                         client: client, account: client.account, sessionKey: session.id, title: session.title), animated: true)
                 }
-                let controller = MorePageController(title: "Session", identifier: "openclaw.manage.detail", detail)
+                let controller = MorePageController(title: String(localized: "Session"), identifier: "openclaw.manage.detail", detail)
                 navigation?.pushViewController(controller, animated: true)
             })
         page.keyRefresh = { [weak model] in Task { await model?.load() } }
@@ -91,7 +91,7 @@ private struct SessionDirectoryView: View {
                             }
                         }.ocCardBack()
                     } else if model.rows.isEmpty {
-                        OCCard { OCEmpty("No sessions yet", message: "Chats and automation runs on this gateway will appear here.", systemImage: "bubble.left.and.bubble.right") }
+                        OCCard { OCEmpty("No sessions yet", message: String(localized: "Chats and automation runs on this gateway will appear here."), systemImage: "bubble.left.and.bubble.right") }
                     } else {
                         OCCard {
                             OCEmpty("No matching sessions", message: model.hasMore ? "Search covers the sessions loaded so far." : nil,
@@ -110,7 +110,7 @@ private struct SessionDirectoryView: View {
                     }
                 }
             } else if showProgress && model.loading {
-                MoreSkeleton(label: "Loading sessions…")
+                MoreSkeleton(label: String(localized: "Loading sessions…"))
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -120,7 +120,7 @@ private struct SessionDirectoryView: View {
                         Text("Select up to 100 open or archived sessions. Main chats stay open.")
                             .font(OCLook.rowNote).foregroundStyle(Color.hqLabel2)
                     } else {
-                        let action = model.restoring ? "Unarchive" : "Archive"
+                        let action = model.restoring ? String(localized: "Unarchive") : String(localized: "Archive")
                         Button {
                             Task { await model.applyArchive() }
                         } label: {
@@ -285,7 +285,7 @@ private struct ManagedSessionDetail: View {
                     }
                 }
             } else {
-                OCCard { OCEmpty("This session changed", message: "Go back to the list to open the latest session.", systemImage: "arrow.clockwise") }
+                OCCard { OCEmpty("This session changed", message: String(localized: "Go back to the list to open the latest session."), systemImage: "arrow.clockwise") }
             }
         }
     }

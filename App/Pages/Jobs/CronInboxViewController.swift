@@ -40,7 +40,7 @@ struct CronInboxView: View {
             Section {
                 HQSegmentedPicker("Filter", options: [
                     (title: String(localized: "All"), value: Filter.all),
-                    (title: store.unreadCount > 0 ? "Unread (\(store.unreadCount))" : "Unread", value: Filter.unread),
+                    (title: store.unreadCount > 0 ? String(localized: "Unread (\(store.unreadCount))") : String(localized: "Unread"), value: Filter.unread),
                 ], selection: $filter)
                 .hqRowPadding(4)
                 .accessibilityIdentifier("cron-inbox.filter")
@@ -162,6 +162,8 @@ private struct CronInboxRow: View {
         }
         .padding(.vertical, dp(4))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.jobName)\(item.unread ? ", unread" : "")\(item.running ? ", running" : "")\(item.preview.isEmpty ? "" : ", \(item.preview)")")
+        .accessibilityLabel(item.jobName + (item.unread ? String(localized: ", unread") : "")
+                            + (item.running ? String(localized: ", running") : "")
+                            + (item.preview.isEmpty ? "" : ", \(item.preview)"))
     }
 }

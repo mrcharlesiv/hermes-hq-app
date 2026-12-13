@@ -130,7 +130,7 @@ struct OpenClawAboutView: View {
             switch tab {
             case .about: aboutTab
             case .updates:
-                OCPageHead(subtitle: "Manage the connected gateway’s release channel and update policy.") { EmptyView() }
+                OCPageHead(subtitle: String(localized: "Manage the connected gateway’s release channel and update policy.")) { EmptyView() }
                 OpenClawUpdatesView(model: control)
             }
         }

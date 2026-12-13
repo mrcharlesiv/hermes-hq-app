@@ -109,7 +109,7 @@ nonisolated enum OpenClawThemeSync {
         timeout: Duration = .seconds(20)
     ) async throws -> JSONValue {
         guard let cleaned = importID(localId) else {
-            throw RPCError(code: -32602, message: "Use 1–64 letters or digits, with optional hyphens or underscores after the first character.", data: nil)
+            throw RPCError(code: -32602, message: String(localized: "Use 1–64 letters or digits, with optional hyphens or underscores after the first character."), data: nil)
         }
         var params: [String: JSONValue] = [
             "id": .string(cleaned),

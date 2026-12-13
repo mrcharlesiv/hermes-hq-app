@@ -272,7 +272,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             guard let live, let screen else { return }
             screen.stowKeys()
             let page = OpenClawSessionWorkspaceScreen.make(client: live.client, account: live.account, sessionKey: key, title: live.title)
-            screen.present(ChatSheet.wrap(page, title: "Session Tools", detents: [.large()]), animated: true)
+            screen.present(ChatSheet.wrap(page, title: String(localized: "Session Tools"), detents: [.large()]), animated: true)
         }
         tools.accessibilityIdentifier = "chat.more.sessionTools"
         out.append(tools)
@@ -1271,7 +1271,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         }
         if let live, live.account.isOpenClaw, !message.isPending, message.error == nil, !markdown.isEmpty,
            let key = live.readSessionId ?? live.storedSessionId ?? live.runtimeSessionId, !key.isEmpty {
-            let side = UIAction(title: "Ask in Side Chat", image: UIImage(systemName: "bubble.left.and.text.bubble.right")) { [weak live] _ in
+            let side = UIAction(title: String(localized: "Ask in Side Chat"), image: UIImage(systemName: "bubble.left.and.text.bubble.right")) { [weak live] _ in
                 guard let live else { return }
                 NotificationCenter.default.post(name: .hqOpenClawOpenSideChat, object: live.client,
                     userInfo: ["sessionKey": key, "title": live.title, "quote": markdown])
@@ -1552,7 +1552,7 @@ extension ChatViewController {
         var children: [UIMenuElement] = [open]
         #if targetEnvironment(macCatalyst)
         if let preview = onOpenPreviewSuggestion, PreviewAddress.restorable(url) {
-            let action = UIAction(title: "Open in HQ Browser", image: UIImage(systemName: "globe")) { _ in
+            let action = UIAction(title: String(localized: "Open in HQ Browser"), image: UIImage(systemName: "globe")) { _ in
                 preview(url.absoluteString)
             }
             action.accessibilityIdentifier = "link.open-preview"

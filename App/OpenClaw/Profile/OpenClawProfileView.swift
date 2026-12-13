@@ -1068,8 +1068,8 @@ struct OpenClawProfileActivityView: View {
         OCSection("Your access") {
             OCRows {
                 OCRow(accessSentence, subtitle: accessNote)
-                OCProfilePageRow(title: "Refresh permissions",
-                           subtitle: "Reconnect after a role or permission change.",
+                OCProfilePageRow(title: String(localized: "Refresh permissions"),
+                           subtitle: String(localized: "Reconnect after a role or permission change."),
                            stacked: !wide) {
                     Button(model.reconnecting ? "Connecting…" : "Reconnect") { Task { await model.reconnect() } }
                         .ocButton()
@@ -1490,7 +1490,7 @@ struct OpenClawProfileActivityView: View {
         OCSection("Session artifacts", count: model.artifacts.count) {
             OCRows {
                 if !model.sessionChoices.isEmpty {
-                    OCRow("Session", trailing: { sessionMenu.frame(maxWidth: dp(wide ? 320 : 210), alignment: .trailing) })
+                    OCRow(String(localized: "Session"), trailing: { sessionMenu.frame(maxWidth: dp(wide ? 320 : 210), alignment: .trailing) })
                 }
                 OCRow("Run ID", trailing: {
                     TextField("Optional", text: $model.artifactRunId)

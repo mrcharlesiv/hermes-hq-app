@@ -201,7 +201,7 @@ import UIKit
         var view: [UIMenuElement] = []
         // Settings › Appearance › Sidebar controls placement. The menu can filter an existing list.
         if MacSidebar.botsInSidebar && currentTabs.contains(.main(.bots)) {
-            view.append(UIAction(title: "Pinned Bots Only", state: MacSidebar.pinnedOnly ? .on : .off) { _ in
+            view.append(UIAction(title: String(localized: "Pinned Bots Only"), state: MacSidebar.pinnedOnly ? .on : .off) { _ in
                 MacSidebar.pinnedOnly.toggle()
             })
         }

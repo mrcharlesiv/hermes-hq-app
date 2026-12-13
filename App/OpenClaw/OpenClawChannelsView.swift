@@ -1016,7 +1016,7 @@ struct OpenClawChannelsView: View {
     // MARK: Head and notices
 
     private var head: some View {
-        OCPageHead(subtitle: "Connect services and manage direct message access.",
+        OCPageHead(subtitle: String(localized: "Connect services and manage direct message access."),
                    learnMore: URL(string: "https://docs.openclaw.ai/channels")) {
             if wide {
                 Button {

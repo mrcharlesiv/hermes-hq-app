@@ -537,13 +537,13 @@ final class HQToast: UIView {
     /// Grow the existing action in place, keeping focus and all active pauses while giving the whole batch a fresh clock.
     func updateChatDeletes(count: Int) {
         guard !finished, count > 1, let view = superview else { return }
-        let text = "\(count) Chats Deleted"
+        let text = String(localized: "\(count) Chats Deleted")
         label.text = text
         label.accessibilityLabel = text
-        button.configuration?.title = "Undo All"
-        announcement = BotList.spoken([text, "Undo All"])
+        button.configuration?.title = String(localized: "Undo All")
+        announcement = BotList.spoken([text, String(localized: "Undo All")])
         button.accessibilityLabel = announcement
-        undoName = "Delete Chats"
+        undoName = String(localized: "Delete Chats")
         wrapLines(within: view.bounds.width - dp(32))
         if announced { HQAnnounce.say(announcement) }
         let holds = clock.holds

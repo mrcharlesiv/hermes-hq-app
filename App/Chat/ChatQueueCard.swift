@@ -363,7 +363,7 @@ final class ChatQueueCard: UIView {
             }).hqPad()
             send.accessibilityLabel = String(localized: "Send Now")
             // While a reply runs, Send Now steers: the message joins that reply (owner-approved, one label).
-            send.accessibilityHint = running ? "Adds it to the current reply" : nil
+            send.accessibilityHint = running ? String(localized: "Adds it to the current reply") : nil
             send.accessibilityIdentifier = "queue.sendnow"
             send.setContentHuggingPriority(.required, for: .horizontal)
             send.setContentCompressionResistancePriority(.required, for: .horizontal)

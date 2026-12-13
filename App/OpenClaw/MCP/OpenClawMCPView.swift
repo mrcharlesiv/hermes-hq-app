@@ -572,7 +572,7 @@ struct OpenClawMCPView: View {
 
     var body: some View {
         OCPage {
-            OCPageHead(subtitle: "Connect and manage MCP servers that provide tools to OpenClaw.",
+            OCPageHead(subtitle: String(localized: "Connect and manage MCP servers that provide tools to OpenClaw."),
                        learnMore: URL(string: OpenClawMCPModel.docsURL),
                        openHelp: { model.openDocs() }) {
                 if DeviceWord.isMac { headActions }

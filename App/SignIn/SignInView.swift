@@ -1320,7 +1320,7 @@ struct SignInView: View {
                         Label("Nearby discovery is off", systemImage: "wifi.slash")
                             .font(Font.hq(.subheadline, weight: .semibold))
                             .foregroundStyle(Color.hqLabel)
-                        Text("Allow Local Network access in \(PrivacySettingsLink.place) to find gateways on this network.")
+                        Text("Allow Local Network access in \(DeviceWord.isMac ? DeviceWord.settingsApp : String(localized: "Settings")) to find gateways on this network.")
                             .font(Font.hq(.footnote))
                             .foregroundStyle(Color.hqLabel2)
                             .fixedSize(horizontal: false, vertical: true)

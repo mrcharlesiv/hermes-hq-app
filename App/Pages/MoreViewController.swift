@@ -290,7 +290,7 @@ final class MoreViewController: UIViewController, UICollectionViewDelegate {
         searchUI = MoreSearchUI(host: self, menu: collectionView, sections: sections)   // [morepages] §18
         #if !targetEnvironment(macCatalyst)
         // Open the same editor as Settings › Appearance › Tabs, with Back leading directly to More.
-        let editTabs = UIBarButtonItem(title: "Edit Tabs", primaryAction: UIAction { [weak self] _ in
+        let editTabs = UIBarButtonItem(title: String(localized: "Edit Tabs"), primaryAction: UIAction { [weak self] _ in
             guard let self, let services = (self.tabBarController as? MainTabController)?.services ?? MorePages.context?.services else { return }
             SettingsNavigator.openRoot("tab-order", router: SettingsRouter(services: services, navigation: self.navigationController))
         })

@@ -50,21 +50,21 @@ extension SignInDriving {
     func useAccess(_ access: CloudflareAccess?) {}
     func savedAccess(for address: String) -> CloudflareAccess? { nil }
     func signInWithOpenClaw(address: String, token: String?, password: String?, label: String?, existingKey: Data?) async throws {
-        throw SignInError("gateway-error", detail: "OpenClaw sign-in is not available.")
+        throw SignInError("gateway-error", detail: String(localized: "OpenClaw sign-in is not available."))
     }
     func signInWithOpenClaw(address: String, token: String?, bootstrapToken: String?, password: String?,
                             label: String?, existingKey: Data?, limitedAccess: Bool) async throws {
         guard bootstrapToken == nil, !limitedAccess else {
-            throw SignInError("gateway-error", detail: "This connection does not support setup codes.")
+            throw SignInError("gateway-error", detail: String(localized: "This connection does not support setup codes."))
         }
         try await signInWithOpenClaw(address: address, token: token, password: password, label: label, existingKey: existingKey)
     }
     func sshPublicKey() -> String? { nil }
     func sshHostKey(_ target: SSHTarget) async throws -> (key: String, known: Bool) {
-        throw SignInError("gateway-error", detail: "SSH sign-in is not available.")
+        throw SignInError("gateway-error", detail: String(localized: "SSH sign-in is not available."))
     }
     func signInOverSSH(_ target: SSHTarget, hostKey: String, password: String?, label: String?) async throws {
-        throw SignInError("gateway-error", detail: "SSH sign-in is not available.")
+        throw SignInError("gateway-error", detail: String(localized: "SSH sign-in is not available."))
     }
 }
 

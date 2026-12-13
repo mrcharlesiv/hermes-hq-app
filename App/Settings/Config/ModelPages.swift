@@ -173,7 +173,7 @@ struct ModelChooserView: View {
                 LoadingSection()
             } else if availableRows.isEmpty {
                 Section {
-                    Text("No providers are set up on \(HostWord.phrase) yet. Add one in Settings › Providers.")
+                    Text("No providers are set up on \(HostWord.localizedPhrase) yet. Add one in Settings › Providers.")
                         .font(Font.hq(.footnote))
                         .foregroundStyle(Color.hqLabel2)
                         .fixedSize(horizontal: false, vertical: true)

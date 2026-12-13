@@ -70,7 +70,7 @@ import UIKit
         share.accessibilityLabel = "Share"
         var items = [share]
         if let app = MacFileWindow.defaultApp(for: url) {
-            let open = UIBarButtonItem(title: "Open in \(app)", primaryAction: UIAction { [weak self] _ in self?.openInApp(app) })
+            let open = UIBarButtonItem(title: String(localized: "Open in \(app)"), primaryAction: UIAction { [weak self] _ in self?.openInApp(app) })
             open.accessibilityIdentifier = "file.window.open-in"
             items.append(open)
         }

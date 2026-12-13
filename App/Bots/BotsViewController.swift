@@ -1321,7 +1321,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             // as Hidden is).
             if kind == .all, !plan.hidden.isEmpty {
                 if let index = sections.firstIndex(where: { $0.id == .hidden }) { sections[index].rooms = plan.hidden }
-                else { sections.append(BotListSection(id: .hidden, title: "Hidden", bots: [], rooms: plan.hidden)) }
+                else { sections.append(BotListSection(id: .hidden, title: String(localized: "Hidden"), bots: [], rooms: plan.hidden)) }
             }
         }
         if groupBy == .none {
@@ -1625,7 +1625,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         }
 
         if !roster.hiddenBots.isEmpty || !roster.hiddenRooms.isEmpty {
-            sections.append(BotListSection(id: .hidden, title: "Hidden", bots: roster.hiddenBots.map(\.bot), rooms: roster.hiddenRooms.map(\.room)))
+            sections.append(BotListSection(id: .hidden, title: String(localized: "Hidden"), bots: roster.hiddenBots.map(\.bot), rooms: roster.hiddenRooms.map(\.room)))
             snapshot.appendSections([.list(.hidden)])
             snapshot.appendItems([.header(.hidden)])
             if !collapsed.contains(.hidden) {

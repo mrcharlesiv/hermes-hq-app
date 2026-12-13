@@ -124,7 +124,7 @@ private struct ProgressDetailsView: View {
         let done = card.steps.filter { $0.status == "completed" }.count
         return VStack(alignment: .leading, spacing: dp(10)) {
             if let count = ChatProgressWords.count(card.steps) {
-                Text(done == card.steps.count ? "Task complete" : "\(count) steps complete")
+                Text(done == card.steps.count ? String(localized: "Task complete") : String(localized: "\(count) steps complete"))
                     .font(Font.hq(inline ? .subheadline : .title3, weight: .semibold))
                     .accessibilityIdentifier("chat.progress.summary")
                 ProgressView(value: Double(done), total: Double(card.steps.count))

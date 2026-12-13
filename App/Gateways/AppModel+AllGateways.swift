@@ -142,7 +142,7 @@ extension AppModel {
                     AddGatewayFlow.present(from: presenter, services: self, prefill: needsAccount)
                 } catch {
                     FailureAlert.present(
-                        title: "Couldn’t Switch to \(title)",
+                        title: String(localized: "Couldn’t Switch to \(title)"),
                         reason: GatewaySwitchError.reason(switchingTo: title),
                         detail: "\(error)",
                         from: presenter
@@ -161,12 +161,12 @@ extension AppModel {
 
         if let status = meta.statusLabel {
             if status == "Signed Out", let acc = signIn.store.accounts.first(where: { $0.id == meta.accountId }) {
-                actions.append(UIAction(title: "Sign In Again…", image: UIImage(systemName: "person.badge.key")) { [weak self, weak presenter] _ in
+                actions.append(UIAction(title: String(localized: "Sign In Again…"), image: UIImage(systemName: "person.badge.key")) { [weak self, weak presenter] _ in
                     guard let self else { return }
                     AddGatewayFlow.present(from: presenter, services: self, prefill: acc)
                 })
             } else if status == "Sleeping" {
-                actions.append(UIAction(title: "Wake Gateway", image: UIImage(systemName: "bolt.fill")) { [weak self] _ in
+                actions.append(UIAction(title: String(localized: "Wake Gateway"), image: UIImage(systemName: "bolt.fill")) { [weak self] _ in
                     self?.gatewayPool.wakeAndConnect(accountId: meta.accountId)
                 })
             } else if status == "Offline" {
@@ -181,7 +181,7 @@ extension AppModel {
             }
         }
 
-        actions.append(UIAction(title: "Focus Only \(meta.title)", image: UIImage(systemName: "scope")) { [weak self, weak presenter] _ in
+        actions.append(UIAction(title: String(localized: "Focus Only \(meta.title)"), image: UIImage(systemName: "scope")) { [weak self, weak presenter] _ in
             guard let self else { return }
             AllGatewaysMode.isOn = false
             if meta.accountId != self.account?.id {
@@ -209,7 +209,7 @@ extension AppModel {
             })
         }
 
-        let manage = UIAction(title: "Manage Gateways…", image: UIImage(systemName: "gearshape")) { [weak self, weak presenter] _ in
+        let manage = UIAction(title: String(localized: "Manage Gateways…"), image: UIImage(systemName: "gearshape")) { [weak self, weak presenter] _ in
             guard let self, let presenter else { return }
             SettingsScreens.presentGateways(from: presenter, services: self)
         }

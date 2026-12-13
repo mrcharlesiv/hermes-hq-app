@@ -1255,7 +1255,7 @@ private struct OpenClawRecentChangesView: View {
             }
             if model.changes.isEmpty {
                 if model.loadingMoreChanges {
-                    HQDelayedProgressView(label: "Loading changes…")
+                    HQDelayedProgressView(label: String(localized: "Loading changes…"))
                 } else if model.changesError == nil {
                     OCEmpty("No recorded changes yet", systemImage: "clock.arrow.circlepath")
                 }
@@ -2232,7 +2232,7 @@ private struct MeetingsLibrary: View {
                              message: "This connection needs operator read access and permission to read the shared archive. Ask a Gateway administrator to review your access.")
         } else if model.transcripts.isEmpty {
             if model.meetingsLoading {
-                HQDelayedProgressView(label: "Loading meetings…")
+                HQDelayedProgressView(label: String(localized: "Loading meetings…"))
             } else if model.transcriptsError == nil {
                 empty
             }
@@ -2282,9 +2282,9 @@ private struct MeetingsLibrary: View {
 
     @ViewBuilder private var empty: some View {
         if model.meetingFiltersApplied {
-            OCEmpty("No matching meetings", message: "Try another search or remove a filter.", systemImage: "magnifyingglass")
+            OCEmpty("No matching meetings", message: String(localized: "Try another search or remove a filter."), systemImage: "magnifyingglass")
         } else {
-            OCEmpty("No meetings yet", message: "Connect a source to save meeting notes and transcripts.", systemImage: "text.bubble") {
+            OCEmpty("No meetings yet", message: String(localized: "Connect a source to save meeting notes and transcripts."), systemImage: "text.bubble") {
                 if let open = model.openMeetingCapture {
                     Button("Set up meeting capture", action: open).ocButton()
                 } else if let docs = MeetingsText.docs {
@@ -2524,7 +2524,7 @@ private struct MeetingTranscriptTab: View {
             }
         }
         if model.readerLoading && model.readerUtterances.isEmpty {
-            HQDelayedProgressView(label: "Loading transcript…")
+            HQDelayedProgressView(label: String(localized: "Loading transcript…"))
         } else if model.readerUtterances.isEmpty && model.readerError != nil {
             EmptyView()
         } else if model.readerUtterances.isEmpty {
@@ -2843,7 +2843,7 @@ private struct LogbookTimeline: View {
         OCLabel("Timeline", count: model.logbookCards.count)
         if model.logbookCards.isEmpty {
             if model.timelineLoading || !model.logbookStatusLoaded && model.logbookError == nil {
-                HQDelayedProgressView(label: "Loading timeline…")
+                HQDelayedProgressView(label: String(localized: "Loading timeline…"))
             } else if model.logbookError == nil {
                 OCCard {
                     OCEmpty("No timeline entries for this day", systemImage: "calendar")

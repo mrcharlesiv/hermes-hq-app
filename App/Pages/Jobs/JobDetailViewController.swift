@@ -390,7 +390,7 @@ final class JobDetailViewController: UIHostingController<HQScaledRoot<JobDetailV
         let root = MainTabController.current
         let host: UIViewController? = root?.split ?? navigation.viewControllers.first
         if let root { root.leave(self, animated: true) } else { navigation.popViewController(animated: true) }
-        if let host, host !== self { PagesHUD.show("Job Removed", symbol: "trash", from: host) }
+        if let host, host !== self { PagesHUD.show(String(localized: "Job Removed"), symbol: "trash", from: host) }
     }
 }
 
@@ -409,7 +409,7 @@ struct JobDetailView: View {
                     content(job)
                 }
             } else {
-                HQEmptyStateView(symbol: "trash", title: "Job Removed", text: "This job is no longer on your gateway.", placement: .page)
+                HQEmptyStateView(symbol: "trash", title: String(localized: "Job Removed"), text: String(localized: "This job is no longer on your gateway."), placement: .page)
             }
         }
     }
@@ -475,7 +475,7 @@ struct JobDetailView: View {
                 if state != "completed" && state != "disabled" && (paused || !(job.nextRunAt ?? "").isEmpty) {
                     TimelineView(.everyMinute) { context in
                         if paused {
-                            LabeledContent("Next Run", value: "Paused")
+                            LabeledContent("Next Run", value: String(localized: "Paused"))
                         } else if JobWords.nextRunOverdue(job, now: context.date) != nil {
                             LabeledContent("Overdue Since", value: JobWords.relativeDateTime(job.nextRunAt, now: context.date))
                         } else if let next = job.nextRunAt, !next.isEmpty {
@@ -485,7 +485,7 @@ struct JobDetailView: View {
                 }
                 if let last = job.lastRunAt, !last.isEmpty {
                     let failed = JobWords.hasFailedResult(job)
-                    LabeledContent("Last Run", value: "\(JobWords.relativeDateTime(last)) · \(failed ? "Failed" : "OK")")
+                    LabeledContent("Last Run", value: String(localized: "\(JobWords.relativeDateTime(last)) · \(failed ? String(localized: "Failed") : String(localized: "OK"))"))
                 }
             } header: { HQSectionLabel { Text("Schedule") } }
 
@@ -552,11 +552,11 @@ struct JobDetailView: View {
                 let status = model.store.showsRunning(job) ? String(localized: "Running") : JobWords.statusWord(job)
                 // [Mac full pass 2026-11-14] The red card under the buttons already says "Last run failed: …" with the
                 // reason; the same words under the title said it twice. The line stays for every other state.
-                let cardSaysIt = status == "Last run failed" && !(job.lastError ?? "").isEmpty
+                let cardSaysIt = status == String(localized: "Last run failed") && !(job.lastError ?? "").isEmpty
                 if !cardSaysIt {
                     Text(status)
                         .font(Font.hq(.subheadline))
-                        .foregroundStyle(status == "Last run failed" ? Color.hqRed : status == "Overdue" ? Color.hqOrange : Color.hqLabel2)
+                        .foregroundStyle(status == String(localized: "Last run failed") ? Color.hqRed : status == String(localized: "Overdue") ? Color.hqOrange : Color.hqLabel2)
                         .accessibilityIdentifier("job.status")
                 }
                 if JobWords.jobIsScriptOnly(job) {
@@ -586,7 +586,7 @@ struct JobDetailView: View {
             .disabled(busy || runOut || JobWords.runIsOut(job))
             .accessibilityIdentifier("job.run")
             Button { model.togglePause() } label: {
-                tileLabel(title: paused ? "Resume" : "Pause", symbol: paused ? "play" : "pause", spinning: busy && !runOut)
+                tileLabel(title: paused ? String(localized: "Resume") : String(localized: "Pause"), symbol: paused ? "play" : "pause", spinning: busy && !runOut)
             }
             .hqGlassButtonStyle()
             .buttonBorderShape(.roundedRectangle(radius: 18))
@@ -601,14 +601,14 @@ struct JobDetailView: View {
         let runOut = model.store.showsRunning(job)
         let running = runOut || JobWords.isRunning(job)
         return HStack(spacing: dp(8)) {
-            Button { model.run() } label: { macLabel("Run Now", spinning: running) }
+            Button { model.run() } label: { macLabel(String(localized: "Run Now"), spinning: running) }
                 .hqMacBordered()
                 .fixedSize()
                 .disabled(busy || runOut || JobWords.runIsOut(job))   // Audit 863 (08c-7), as the tile
                 .help("Run Now")
                 .accessibilityLabel(String(localized: "Run Now"))
                 .accessibilityIdentifier("job.run")
-            Button { model.togglePause() } label: { macLabel(paused ? "Resume" : "Pause", spinning: busy && !runOut) }
+            Button { model.togglePause() } label: { macLabel(paused ? String(localized: "Resume") : String(localized: "Pause"), spinning: busy && !runOut) }
                 .hqMacBordered()
                 .fixedSize()
                 .disabled(busy)
@@ -720,7 +720,7 @@ struct JobDetailView: View {
                             Text(label.title).foregroundStyle(Color.hqLabel)
                             if !label.detail.isEmpty {
                                 Text(label.detail).font(Font.hq(.footnote))
-                                    .foregroundStyle(label.detail.hasPrefix("Failed") ? Color.hqRed : Color.hqLabel2)
+                                    .foregroundStyle(label.detail.hasPrefix(String(localized: "Failed")) ? Color.hqRed : Color.hqLabel2)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)

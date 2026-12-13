@@ -310,7 +310,7 @@ struct WorkboardCardsBoard: View {
     var body: some View {
         let cards = model.filteredCards
         if model.loading && model.cards.isEmpty {
-            HQDelayedProgressView(label: "Loading workboard…")
+            HQDelayedProgressView(label: String(localized: "Loading workboard…"))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, dp(32))
         } else if model.boardReadError != nil && model.cards.isEmpty {
@@ -641,7 +641,7 @@ struct WorkboardSessionsBoard: View {
             }
         }
         if model.sessionsLoading && model.sessionsColumns.isEmpty {
-            HQDelayedProgressView(label: "Loading sessions…")
+            HQDelayedProgressView(label: String(localized: "Loading sessions…"))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, dp(32))
         } else if model.sessionsReadError != nil && model.sessionsColumns.isEmpty {
@@ -864,7 +864,7 @@ struct WorkboardFiltersView: View {
                 }
             }
             if !wide, !sessions, !model.availableAssignees.isEmpty {
-                group("Agent") { WorkboardAgentMenu(model: model, bare: false) }
+                group(String(localized: "Agent")) { WorkboardAgentMenu(model: model, bare: false) }
             }
             if wide {
                 group("Layout") {
@@ -954,9 +954,9 @@ struct WorkboardFiltersView: View {
 
     /// HQ's People filter: everyone, the chats you are in, or one person's.
     @ViewBuilder private var showSessions: some View {
-        group("Show sessions") {
+        group(String(localized: "Show sessions")) {
             if model.sessionsPeople.isEmpty {
-                OCSeg("Show sessions", options: [("Everyone", "__all__"), ("Involving me", "__me__")],
+                OCSeg(String(localized: "Show sessions"), options: [("Everyone", "__all__"), ("Involving me", "__me__")],
                       selection: $model.sessionsPeopleFilter)
             } else {
                 Menu {

@@ -328,7 +328,7 @@ final class ChatProgressCard: UIView {
         button.isAccessibilityElement = true
         button.accessibilityTraits = .button
         button.accessibilityIdentifier = "chat.progress.line"
-        button.accessibilityHint = "Opens the checklist and notes"
+        button.accessibilityHint = String(localized: "Opens the checklist and notes")
         button.addAction(UIAction { [weak self] _ in self?.onOpen?() }, for: .touchUpInside)
         button.addAction(UIAction { [weak self] _ in self?.capsule.alpha = 0.68 }, for: [.touchDown, .touchDragEnter])
         button.addAction(UIAction { [weak self] _ in self?.capsule.alpha = 1 }, for: [.touchUpInside, .touchUpOutside, .touchDragExit, .touchCancel])

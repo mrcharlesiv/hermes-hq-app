@@ -68,7 +68,7 @@ nonisolated enum MoreSearch {
     }
 
     static let limit = 6
-    static let placeholder = "Search Pages, Settings, Sessions and Actions"
+    static let placeholder = String(localized: "Search Pages, Settings, Sessions and Actions")
     /// In the field itself: the full sentence does not fit an iPhone's search field beside its magnifier glyph.
     static let fieldPlaceholder = "Pages, Settings and Sessions"
 

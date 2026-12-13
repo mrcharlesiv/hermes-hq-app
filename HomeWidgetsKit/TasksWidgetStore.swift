@@ -81,12 +81,12 @@ nonisolated struct TasksWidgetRow: Codable, Equatable, Sendable, Hashable, Ident
 
     /// Only Home Screen rows use this. A redacted widget never exposes the task title or priority in speech.
     func checkLabel(redacted: Bool) -> String {
-        let action = done ? "Done" : "Mark Done"
+        let action = done ? String(localized: "Done") : String(localized: "Mark Done")
         guard !redacted else { return action }
         let rank: String? = switch priority {
-        case 1: "High priority"
-        case 2: "Medium priority"
-        case 3: "Low priority"
+        case 1: String(localized: "High priority")
+        case 2: String(localized: "Medium priority")
+        case 3: String(localized: "Low priority")
         default: nil
         }
         return [action, title, rank].compactMap { $0 }.joined(separator: ", ")

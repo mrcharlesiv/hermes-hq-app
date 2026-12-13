@@ -326,7 +326,7 @@ import UIKit
         button.showsMenuAsPrimaryAction = true
         let switches: [UIMenuElement] = model.settingsHub.accounts.compactMap { gateway in
             guard !gateway.isCurrent, gateway.id != account.id, gateway.hasSession else { return nil }
-            return UIAction(title: "Switch to \(gateway.title)") { [weak self] _ in
+            return UIAction(title: String(localized: "Switch to \(gateway.title)")) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self, self.generation == run, self.stage == .app, self.model.canRevealLaunch(account) else { return }
                     do { try await self.model.settingsHub.switchTo(gateway.id) }
@@ -343,7 +343,7 @@ import UIKit
                       self.model.canRevealLaunch(account), self.model.launchBlocker == .loading else { return }
                 self.model.retryFirstLaunchList()
             },
-            UIAction(title: "Use a Different Gateway") { [weak self] _ in
+            UIAction(title: String(localized: "Use a Different Gateway")) { [weak self] _ in
                 guard let self, self.generation == run, self.stage == .app,
                       self.model.canRevealLaunch(account) else { return }
                 self.differentGateway()

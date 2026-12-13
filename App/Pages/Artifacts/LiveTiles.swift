@@ -521,7 +521,7 @@ final class LiveTiles: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
 
     static func showQueued(on web: WKWebView) -> UILabel {
         let badge = UILabel()
-        badge.text = "  Queued…  "
+        badge.text = String(localized: "  Queued…  ")
         badge.font = HQFont.preferred(.caption1)
         badge.backgroundColor = .secondarySystemBackground
         badge.textColor = HQPalette.label

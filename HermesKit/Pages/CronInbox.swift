@@ -40,7 +40,7 @@ nonisolated struct CronInboxItem: Identifiable, Hashable, Sendable, Codable {
         self.sessionId = sessionId
         self.jobId = json["job_id"]?.string ?? ""
         let rawName = json["job_name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        self.jobName = rawName.isEmpty ? (jobId.isEmpty ? "Scheduled Run" : jobId) : rawName
+        self.jobName = rawName.isEmpty ? (jobId.isEmpty ? String(localized: "Scheduled Run") : jobId) : rawName
         self.deliveredAt = json["delivered_at"]?.double ?? 0
         self.preview = json["preview"]?.string ?? ""
         self.unread = json["unread"]?.bool ?? false
@@ -118,7 +118,7 @@ nonisolated enum CronInboxAPI {
     /// Running Inbox items open view-only; once finished (`isRunning == false`), the chat unlocks for in-place replies.
     static func viewOnlyReason(source: String?, isRunning: Bool) -> String? {
         guard source == sessionSource && isRunning else { return nil }
-        return "Scheduled job is still running — you can reply here once it finishes."
+        return String(localized: "Scheduled job is still running — you can reply here once it finishes.")
     }
 }
 

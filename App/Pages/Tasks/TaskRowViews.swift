@@ -627,7 +627,7 @@ struct TaskActiveFiltersBar: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: dp(8)) {
                 ForEach(filters) { filter in
-                    PageFilterButton(text: filter.text, identifier: filter.identifier, clearWords: "Clear filter") {
+                    PageFilterButton(text: filter.text, identifier: filter.identifier, clearWords: String(localized: "Clear filter")) {
                         clear(filter.id)
                     }
                 }

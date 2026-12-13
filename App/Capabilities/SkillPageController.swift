@@ -117,7 +117,7 @@ struct SkillPageView: View {
                     }
                     .padding(.vertical, dp(12))
                 } else {
-                    HQDelayedProgressView(label: "Loading skill…", labelFont: Font.hq(.body))
+                    HQDelayedProgressView(label: String(localized: "Loading skill…"), labelFont: Font.hq(.body))
                         .padding(.vertical, dp(HQSpace.s12))
                 }
             }

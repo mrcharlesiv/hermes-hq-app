@@ -322,7 +322,7 @@ nonisolated enum NewChatShortcutError: Error, LocalizedError, CustomLocalizedStr
         if choices.count > 1 {
             let suffixes = SessionProjects.pathSuffixes(entries)
             return await withCheckedContinuation { continuation in
-                let alert = UIAlertController(title: "Choose a Project", message: "Which folder should this chat use?", preferredStyle: .alert)
+                let alert = UIAlertController(title: String(localized: "Choose a Project"), message: String(localized: "Which folder should this chat use?"), preferredStyle: .alert)
                 for choice in choices {
                     let title = suffixes[choice.key] ?? choice.key
                     alert.addAction(UIAlertAction(title: title, style: .default) { _ in

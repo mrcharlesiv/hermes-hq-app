@@ -387,7 +387,7 @@ import UIKit
         }
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Always Allow", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Always Allow"), style: .destructive) { [weak self] _ in
             self?.answer(id, .always, expectedDigest: digest)
         })
         alwaysConfirm = (id, digest, alert)

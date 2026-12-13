@@ -1038,7 +1038,7 @@ private struct OpenClawUsageRangeCard: View {
             parts.append("\(model.isoDay(model.customStart)) – \(model.isoDay(model.customEnd))")
         }
         if model.utc { parts.append("UTC") }
-        if model.historical { parts.append("Historical lineage") }
+        if model.historical { parts.append(String(localized: "Historical lineage")) }
         if model.selectedAgent != "all" { parts.append(model.selectedAgent) }
         if model.selectedCreator != "all" {
             parts.append(model.availableCreators.first { $0.key == model.selectedCreator }?.label ?? model.selectedCreator)
@@ -1091,7 +1091,7 @@ private struct OpenClawUsageRangeCard: View {
                         if !model.availableCreators.isEmpty || model.selectedCreator != "all" { creatorMenu }
                         if !model.availableAgents.isEmpty || model.selectedAgent != "all" { agentMenu }
                     }
-                    OCSeg("Scope", options: [(title: "Current instance", value: false), (title: "Historical lineage", value: true)],
+                    OCSeg("Scope", options: [(title: String(localized: "Current instance"), value: false), (title: String(localized: "Historical lineage"), value: true)],
                           selection: Binding(get: { model.historical }, set: { model.setHistorical($0) }), fills: true)
                         .accessibilityIdentifier("openclaw.usage.scope")
                 } else if !selectionSummary.isEmpty {
@@ -1309,7 +1309,7 @@ private struct OpenClawUsageDailyCard: View {
                 }
                 if !model.showsCost {
                     if model.hasDailyBreakdown {
-                        OCSeg("Bars", options: [(title: "Total", value: false), (title: "By type", value: true)], selection: $model.chartByType)
+                        OCSeg("Bars", options: [(title: String(localized: "Total"), value: false), (title: String(localized: "By type"), value: true)], selection: $model.chartByType)
                             .accessibilityIdentifier("openclaw.usage.bars")
                     }
                     OCDivider()
@@ -1557,7 +1557,7 @@ private struct OpenClawUsageOverview: View {
                 OCStat("Sessions", value: model.sessionCount.formatted(.number.grouping(.automatic)), inCard: true)
                 OCStat("Errors", value: UsageFormat.compact(model.messageErrors), tone: model.messageErrors > 0 ? .bad : .neutral, inCard: true)
                 if let avg = model.avgLatencyMs {
-                    OCStat("Latency", value: "\(avg) ms", note: model.p95LatencyMs.map { "p95 \($0) ms" }, inCard: true)
+                    OCStat(String(localized: "Latency"), value: "\(avg) ms", note: model.p95LatencyMs.map { "p95 \($0) ms" }, inCard: true)
                 }
             }
         }

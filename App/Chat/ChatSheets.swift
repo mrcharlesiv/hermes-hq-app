@@ -792,7 +792,7 @@ private final class ChatInfoList: UITableViewController {
             cell.contentConfiguration = content
             cell.accessoryType = .disclosureIndicator
             cell.accessibilityIdentifier = "info.task-progress"
-            cell.accessibilityHint = "Shows saved steps and notes"
+            cell.accessibilityHint = String(localized: "Shows saved steps and notes")
             return cell
         }
     }

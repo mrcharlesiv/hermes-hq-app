@@ -1248,7 +1248,7 @@ struct OpenClawSkillsView: View {
 
     var body: some View {
         OCPage {
-            OCPageHead(subtitle: "Manage your agent’s skills and tools.",
+            OCPageHead(subtitle: String(localized: "Manage your agent’s skills and tools."),
                        learnMore: URL(string: OCSkillsHub.skillsDocs),
                        openHelp: { model.openExternalURL(OCSkillsHub.skillsDocs) }) {
                 if wide { wideHeadActions }
@@ -1463,7 +1463,7 @@ private struct OCSkillsInstalledSection: View {
                 if model.errorMessage != nil {
                     Button("Try Again") { Task { await model.loadAll() } }.ocButton()
                 } else {
-                    OCEmpty("No installed skills", message: "Browse ClawHub to find skills for this agent.", systemImage: "square.grid.2x2") {
+                    OCEmpty("No installed skills", message: String(localized: "Browse ClawHub to find skills for this agent."), systemImage: "square.grid.2x2") {
                         Button("Browse ClawHub") { model.tab = .discover }.ocButton(.primary)
                     }
                 }
@@ -1607,7 +1607,7 @@ private struct OCSkillsHubSection: View {
                 }
             } else if model.hubResults.isEmpty {
                 if model.hubQuery.isEmpty {
-                    OCEmpty("No featured skills", message: "Search ClawHub by name or keyword.", systemImage: "magnifyingglass")
+                    OCEmpty("No featured skills", message: String(localized: "Search ClawHub by name or keyword."), systemImage: "magnifyingglass")
                 } else {
                     OCEmpty("No matching skills", systemImage: "magnifyingglass") {
                         Button("Clear Search") { model.searchQuery = "" }.ocButton()

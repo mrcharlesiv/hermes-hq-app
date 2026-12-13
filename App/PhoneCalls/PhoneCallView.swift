@@ -42,7 +42,7 @@ struct PhoneCallView: View {
                     if let call = controller.call(id) {
                         VStack(spacing: dp(8)) {
                             let who = [call.name, phoneShown(call.to)].compactMap { $0 }.joined(separator: " · ")
-                            PhoneScreenHeader(title: "Transcript", subtitle: typeSize.isAccessibilitySize ? nil : who,
+                            PhoneScreenHeader(title: String(localized: "Transcript"), subtitle: typeSize.isAccessibilitySize ? nil : who,
                                               back: { if !path.isEmpty { path.removeLast() } })
                             PhoneConversation(lines: call.shownLines, catchingUp: false, readOnly: true,
                                               transcriptHeading: typeSize.isAccessibilitySize ? who : nil,
@@ -186,9 +186,9 @@ private struct PhoneNewCallView: View {
                     } else if let settings, !controller.setupNeedsAttention {
                         fields
                         let contextCopy = activeChatContext != nil
-                            ? "The next screen shows the excerpts samplehost will receive."
-                            : "No recent chat excerpts will be shared."
-                        Text("\(contextCopy) Calling from \(phoneShown(settings.number)). \(PhoneLimits.stayCopy) Calls are billed to your samplehost account.")
+                            ? String(localized: "The next screen shows the excerpts samplehost will receive.")
+                            : String(localized: "No recent chat excerpts will be shared.")
+                        Text("\(contextCopy) Calling from \(phoneShown(settings.number)). \(String(localized: "The assistant stays on until the job is done. Safety stop at 30 minutes.")) Calls are billed to your samplehost account.")
                             .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
                         if !callingOwner, settings.ownerName.isEmpty {
                             Text("Add your name in Phone Calls settings so \(callerBotName) can say who it's calling for.")

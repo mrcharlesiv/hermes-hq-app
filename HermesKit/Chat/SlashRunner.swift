@@ -278,7 +278,7 @@ extension LiveChatSession: ChatSlashRunning {
         if status {
             appendSlashRow(command: shown, output: summary + " Type /queue followed by a message.")
         } else {
-            appendSlashRow(command: shown, output: count == 0 ? summary : "Manage queued messages above the message field.")
+            appendSlashRow(command: shown, output: count == 0 ? summary : String(localized: "Manage queued messages above the message field."))
         }
     }
 

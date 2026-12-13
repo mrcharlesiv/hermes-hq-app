@@ -520,6 +520,146 @@
           }
         }
       }
+    },
+    "HQ couldn’t confirm the share arrived. Check the chat before sending again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HQ 无法确认分享是否送达，请先查看聊天再重发。"
+          }
+        }
+      }
+    },
+    "HQ couldn’t read your sign-in. Open HQ, then share again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HQ 无法读取登录信息。请打开 HQ 后重新分享。"
+          }
+        }
+      }
+    },
+    "HQ couldn’t read “%@”.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HQ 无法读取「%@」。"
+          }
+        }
+      }
+    },
+    "HQ switched gateways. Open HQ so your bots appear here, then share again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HQ 已切换网关。请打开 HQ 加载智能体后重新分享。"
+          }
+        }
+      }
+    },
+    "Open HQ and sign in to your gateway, then share again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 HQ 并登录网关，然后重新分享。"
+          }
+        }
+      }
+    },
+    "Open HQ once so your bots appear here, then share again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开 HQ 加载智能体列表，然后重新分享。"
+          }
+        }
+      }
+    },
+    "Open HQ once so your bots appear here.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开一次 HQ，即可在这里看到你的智能体。"
+          }
+        }
+      }
+    },
+    "Open HQ once to finish updating, then share again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开一次 HQ 完成更新，然后重新分享。"
+          }
+        }
+      }
+    },
+    "Open the chat manually in HQ.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 HQ 中手动打开该聊天。"
+          }
+        }
+      }
+    },
+    "Open this bot in HQ first": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在 HQ 中打开此智能体"
+          }
+        }
+      }
+    },
+    "Open this bot in HQ once, then share to it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在 HQ 中打开此智能体，然后再向它分享。"
+          }
+        }
+      }
+    },
+    "This Hermes is reached over SSH, which only HQ itself can open. Open HQ and send it from there.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个 Hermes 通过 SSH 连接，只有 HQ 本身能打开。请打开 HQ 并从那里发送。"
+          }
+        }
+      }
+    },
+    "Your gateway couldn’t find this bot’s chat. Open it in HQ, then share again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关找不到此智能体的聊天。请先在 HQ 中打开它，然后重新分享。"
+          }
+        }
+      }
+    },
+    "Your gateway ended this %@’s session. Open HQ to sign in again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关结束了这台 %@ 的会话。请打开 HQ 重新登录。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

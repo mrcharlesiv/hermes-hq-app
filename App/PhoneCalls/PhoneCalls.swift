@@ -304,7 +304,7 @@ struct PhoneSettingsView: View {
                     .accessibilityIdentifier("phone.settings.optimize")
             }
         } header: { Text("Help & Tools") } footer: {
-            Text(PhoneLimits.stayCopy + " Calls are billed to your samplehost account.")
+            Text(String(localized: "\(String(localized: "The assistant stays on until the job is done. Safety stop at 30 minutes.")) Calls are billed to your samplehost account."))
         }
     }
 

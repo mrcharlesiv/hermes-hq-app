@@ -22,7 +22,7 @@ struct OCWorktreesPage: View {
                 }), identifier: "openclaw.worktrees.tabs") { $0.rawValue }
             }
             OCSystemsFamilyHeader(model: model)
-            OCPageHead(subtitle: "Isolated agent task checkouts and recovery snapshots.", learnMore: Self.docs) { EmptyView() }
+            OCPageHead(subtitle: String(localized: "Isolated agent task checkouts and recovery snapshots."), learnMore: Self.docs) { EmptyView() }
             if !model.firstLoad && !model.isAdmin {
                 OCNotice("Browsing only. Worktree changes require operator.admin access.", tone: .accent)
             }
@@ -276,7 +276,7 @@ private struct OCWorktreeRow: View {
         var text = AttributedString(parts.isEmpty ? "" : parts.joined(separator: " · ") + " · ")
         switch record.ownerKind {
         case "session":
-            var owner = AttributedString("Session")
+            var owner = AttributedString(String(localized: "Session"))
             if record.ownerId != nil { owner.link = Self.sessionLink }
             text += owner
         case "workboard":
@@ -491,7 +491,7 @@ private struct OCWorktreesAddProjectSheet: View {
                 .disabled(model.busy || query.isEmpty)
         }
         if model.remoteSearching {
-            HQDelayedProgressView(label: "Searching repositories…")
+            HQDelayedProgressView(label: String(localized: "Searching repositories…"))
         } else if model.remoteSearchCompleted == query && model.remoteSearchResults.isEmpty {
             OCEmpty("No matching repositories", systemImage: "magnifyingglass") {
                 Button("Clear search") { model.remoteSearchQuery = "" }.ocButton()

@@ -2782,7 +2782,7 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
                     }
                 }
                 return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-                    let open = UIAction(title: "Open Group Chat", image: UIImage(systemName: "bubble.left.and.bubble.right")) { [weak self] _ in
+                    let open = UIAction(title: String(localized: "Open Group Chat"), image: UIImage(systemName: "bubble.left.and.bubble.right")) { [weak self] _ in
                         self?.openScopedRoom(scoped)
                     }
                     return UIMenu(title: "\(scoped.room.name) · \(scoped.gatewayTitle)", children: [open])

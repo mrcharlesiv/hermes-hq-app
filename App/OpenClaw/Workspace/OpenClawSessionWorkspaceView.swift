@@ -14,7 +14,7 @@ enum OpenClawSessionWorkspaceScreen {
         let model = OpenClawSessionWorkspaceModel(client: client, account: account, sessionKey: sessionKey, sessionTitle: title)
         let page = MorePageController(
             // The bar names the page (sessions-2); the session's own title heads the page under it.
-            title: "Session Tools",
+            title: String(localized: "Session Tools"),
             identifier: "openclaw.session-tools.page",
             OpenClawSessionWorkspaceView(model: model)
         )
@@ -313,7 +313,7 @@ final class OpenClawSessionWorkspaceModel {
             if let shared = res["shared"], let login = RosterText.trimmed(shared["login"]),
                let source = RosterText.trimmed(shared["source"]), let id = shared["accountId"]?.int {
                 let expected: JSONValue = .object(["source": .string(source), "accountId": .number(Double(id)), "login": .string(login)])
-                choices.append(GitHubPublisher(id: "shared", label: "Shared @\(login)", selection: .object([
+                choices.append(GitHubPublisher(id: "shared", label: String(localized: "Shared @\(login)"), selection: .object([
                     "source": .string("shared"), "expected": expected
                 ])))
             }
@@ -322,7 +322,7 @@ final class OpenClawSessionWorkspaceModel {
                let generation = RosterText.trimmed(personal["generation"]),
                let account = personal["account"], let login = RosterText.trimmed(account["login"]),
                let id = account["accountId"]?.int {
-                choices.append(GitHubPublisher(id: "personal", label: "Personal @\(login)", selection: .object([
+                choices.append(GitHubPublisher(id: "personal", label: String(localized: "Personal @\(login)"), selection: .object([
                     "source": .string("personal"), "generation": .string(generation),
                     "account": .object(["accountId": .number(Double(id)), "login": .string(login)])
                 ])))
@@ -670,9 +670,9 @@ struct OpenClawSessionWorkspaceView: View {
     private func githubSheet(_ conf: OpenClawSessionWorkspaceModel.GitHubConfirmation) -> some View {
         NavigationStack {
             OCPage {
-                OCSection("Confirm GitHub push / PR", hint: "Nothing is pushed until you confirm.") {
+                OCSection("Confirm GitHub push / PR", hint: String(localized: "Nothing is pushed until you confirm.")) {
                     OCRows {
-                        if let login = conf.account["login"]?.string { OCRow("Publisher", value: "@\(login)") }
+                        if let login = conf.account["login"]?.string { OCRow(String(localized: "Publisher"), value: "@\(login)") }
                         if conf.pushRepository != conf.repository { OCRow("Push to", value: conf.pushRepository, monoValue: true) }
                         OCRow("Repository", value: conf.repository, monoValue: true)
                         OCRow("Branch", value: "\(conf.branch) → \(conf.baseBranch)", monoValue: true)
@@ -965,7 +965,7 @@ private struct OpenClawSessionDiffTab: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         if let pub = model.publisher {
-                            OCFieldGroup("Publisher") {
+                            OCFieldGroup(String(localized: "Publisher")) {
                                 if model.publishers.count > 1 {
                                     Menu {
                                         Picker("Publisher", selection: $model.publisherID) {
@@ -1031,7 +1031,7 @@ private struct OpenClawSessionDiffTab: View {
                         }
                         Button("Cancel", role: .cancel) {}
                     } message: { publisher in
-                        Text("Use \(publisher.label) to push \(model.branchName.isEmpty ? "this branch" : model.branchName) and open a pull request on GitHub.")
+                        Text("Use \(publisher.label) to push \(model.branchName.isEmpty ? String(localized: "this branch") : model.branchName) and open a pull request on GitHub.")
                     }
                 }
                 if let pr = model.prUrl, let url = URL(string: pr) {

@@ -66,7 +66,7 @@ struct OpenClawGatewayStatusTab: View {
             Button {
                 if HQMotion.reduced { detailsOpen.toggle() } else { withAnimation(.easeOut(duration: HQMotion.fade)) { detailsOpen.toggle() } }
             } label: {
-                OCRow("Connection details", subtitle: "Protocol, sign-in and permissions", leading: {
+                OCRow("Connection details", subtitle: String(localized: "Protocol, sign-in and permissions"), leading: {
                     Image(systemName: "arrowtriangle.right.fill")
                         .font(Font.hq(.caption2))
                         .foregroundStyle(Color.hqLabel2)

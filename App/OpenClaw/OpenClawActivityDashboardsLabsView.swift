@@ -907,7 +907,7 @@ struct OpenClawActivityView: View {
 
     private func page(wide: Bool) -> some View {
         ScrollViewReader { proxy in
-            OCPage(subtitle: "Sessions and activity across this gateway.") {
+            OCPage(subtitle: String(localized: "Sessions and activity across this gateway.")) {
                 if let banner = model.banner {
                     OCNotice(banner, tone: .ok)
                 }
@@ -984,7 +984,7 @@ private struct OpenClawActivitySessionsTab: View {
         }
         if model.feedSessions.isEmpty {
             if model.isLoading(.feed) {
-                HQDelayedProgressView(label: "Loading sessions…")
+                HQDelayedProgressView(label: String(localized: "Loading sessions…"))
             } else if model.readErrors[.feed] == nil {
                 if !model.feedFiltersAreDefault {
                     OCEmpty("No matching sessions", systemImage: "magnifyingglass") {
@@ -1496,7 +1496,7 @@ private struct OpenClawActivityLiveTab: View {
             OCRows {
                 if model.activeSessions.isEmpty {
                     if model.isLoading(.live) {
-                        HQDelayedProgressView(label: "Checking active sessions…").padding(dp(12))
+                        HQDelayedProgressView(label: String(localized: "Checking active sessions…")).padding(dp(12))
                     } else if model.readErrors[.live] == nil {
                         OCRow("No active sessions.", titleTone: .neutral)
                     }
@@ -1731,7 +1731,7 @@ private struct OpenClawActivityAuditTab: View {
         .padding(.top, dp(4))
         if model.events.isEmpty {
             if model.isLoading(.audit) {
-                HQDelayedProgressView(label: "Loading audit events…")
+                HQDelayedProgressView(label: String(localized: "Loading audit events…"))
             } else if model.readErrors[.audit] == nil {
                 if model.auditKindFilter == "all" && model.auditStatusFilter == "all" {
                     OCEmpty("No audit events yet", systemImage: "list.bullet.rectangle")
@@ -1835,15 +1835,15 @@ private struct OpenClawActivityAuditTab: View {
 private struct OpenClawActivityTasksTab: View {
     @Bindable var model: OpenClawActivityModel
 
-    private static let modes: [(title: String, value: String)] = [
-        ("Worktree", "worktree"), ("Local", "local"), ("Cloud", "cloud"), ("Session", "session"),
-    ]
+    private static var modes: [(title: String, value: String)] { [
+        ("Worktree", "worktree"), ("Local", "local"), ("Cloud", "cloud"), (String(localized: "Session"), "session"),
+    ] }
 
     var body: some View {
         OCLabel("Task suggestions", count: model.suggestions.count)
         if model.suggestions.isEmpty {
             if model.isLoading(.suggestions) {
-                HQDelayedProgressView(label: "Loading suggestions…")
+                HQDelayedProgressView(label: String(localized: "Loading suggestions…"))
             } else if model.readErrors[.suggestions] == nil {
                 OCEmpty("No pending task suggestions", systemImage: "checklist")
             }
@@ -1978,7 +1978,7 @@ private struct OpenClawActivityArtifactsTab: View {
             .padding(.top, dp(4))
         if model.artifacts.isEmpty {
             if model.isLoading(.artifacts) || (!hasScope && model.isLoading(.feed)) {
-                HQDelayedProgressView(label: "Loading artifacts…")
+                HQDelayedProgressView(label: String(localized: "Loading artifacts…"))
             } else if model.readErrors[.artifacts] == nil {
                 OpenClawActivityLine(hasScope
                     ? "No artifacts found for this selection."
@@ -1994,7 +1994,7 @@ private struct OpenClawActivityArtifactsTab: View {
     }
 
     private var sessionField: some View {
-        OCFieldGroup("Session") {
+        OCFieldGroup(String(localized: "Session")) {
             Menu {
                 Picker("Session", selection: $model.selectedArtifactSessionKey) {
                     Text("None").tag("")
@@ -2240,7 +2240,7 @@ struct OpenClawLabsView: View {
             if model.loaded {
                 features(wide: wide)
             } else if model.loading {
-                HQDelayedProgressView(label: "Loading experimental features…")
+                HQDelayedProgressView(label: String(localized: "Loading experimental features…"))
             }
         }
         .refreshable { await model.load() }

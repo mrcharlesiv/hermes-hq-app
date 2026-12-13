@@ -5,7 +5,7 @@
 import UIKit
 
 extension JobAttention {
-    var failureActionTitle: String { dismissed ? "Restore Failure Alert" : "Dismiss Failure" }
+    var failureActionTitle: String { dismissed ? String(localized: "Restore Failure Alert") : String(localized: "Dismiss Failure") }
     var failureActionSymbol: String { dismissed ? "arrow.uturn.backward" : "checkmark.circle" }
 }
 
@@ -74,23 +74,23 @@ final class JobActions {
         switch result {
         case .started:
             PagesHaptics.success()
-            PagesHUD.show("Run Started", symbol: "bolt.fill", from: host)
+            PagesHUD.show(String(localized: "Run Started"), symbol: "bolt.fill", from: host)
         case .stillRunning:
             PagesHaptics.success()   // it started; the answer only took longer than the wait
-            PagesHUD.show("Still Running on Your Gateway", symbol: "clock", from: host, duration: 2.5)
+            PagesHUD.show(String(localized: "Still Running on Your Gateway"), symbol: "clock", from: host, duration: 2.5)
         case .refused:
             refusedNotice(host)
         case .alreadyRunning(let reason):
             PagesHaptics.error()
-            failure("Couldn’t Run Job", reason, host: host, retry: nil)
+            failure(String(localized: "Couldn’t Run Job"), reason, host: host, retry: nil)
         case .restorePauseFailed:
             // The warning that a paused job may now fire on its schedule: it must be seen wherever the user went.
             PagesHaptics.error()
-            failure("Couldn’t Restore Pause", "Couldn’t restore the job’s paused state after running. Check its schedule.",
+            failure(String(localized: "Couldn’t Restore Pause"), String(localized: "Couldn’t restore the job’s paused state after running. Check its schedule."),
                     host: host, retry: nil)
         case .failed(let reason):
             PagesHaptics.error()
-            failure("Couldn’t Run Job", reason, host: host) { [weak self] in
+            failure(String(localized: "Couldn’t Run Job"), reason, host: host) { [weak self] in
                 guard let self else { return }
                 // A failed run may have started: Try Again asks again (R13).
                 self.runNow(self.store.job(key: job.key) ?? job, from: host)
@@ -115,7 +115,7 @@ final class JobActions {
             case .refused: refusedNotice(host)
             case .failed(let reason):
                 PagesHaptics.error()
-                failure(pause ? "Couldn’t Pause Job" : "Couldn’t Resume Job", reason, host: host) {
+                failure(pause ? String(localized: "Couldn’t Pause Job") : String(localized: "Couldn’t Resume Job"), reason, host: host) {
                     self.togglePause(self.store.job(key: job.key) ?? job, from: host)
                 }
             }
@@ -130,11 +130,11 @@ final class JobActions {
     // MARK: Needs Attention
 
     func confirmDismissal(_ failures: [JobFailure], from controller: UIViewController) {
-        let title = failures.count == 1 ? "Dismiss Failure?" : "Dismiss \(failures.count) Failures?"
-        let message = "Dismissal applies only to this device. Schedules and run history stay the same. New failures and overdue runs still appear."
+        let title = failures.count == 1 ? String(localized: "Dismiss Failure?") : String(localized: "Dismiss \(failures.count) Failures?")
+        let message = String(localized: "Dismissal applies only to this device. Schedules and run history stay the same. New failures and overdue runs still appear.")
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Dismiss", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Dismiss"), style: .default) { [weak self] _ in
             self?.setFailuresDismissed(true, for: failures)
         })
         Self.topmost(controller).present(alert, animated: true)
@@ -153,7 +153,7 @@ final class JobActions {
         if store.readOnlyGateway { refusedNotice(controller); return }
         let title = store.title(job)
         let sheet = UIAlertController(title: String(localized: "Delete Job?"),
-                                      message: "This will remove “\(title)” permanently. It will stop firing immediately.",
+                                      message: String(localized: "This will remove “\(title)” permanently. It will stop firing immediately."),
                                       preferredStyle: style)
         let host = Self.resultHost(for: controller)
         sheet.addAction(UIAlertAction(title: String(localized: "Delete Job"), style: .destructive) { [weak self] _ in
@@ -166,7 +166,7 @@ final class JobActions {
                 case .refused: self.refusedNotice(host)
                 case .failed(let reason):
                     PagesHaptics.error()
-                    self.failure("Couldn’t Delete Job", reason, host: host) {
+                    self.failure(String(localized: "Couldn’t Delete Job"), reason, host: host) {
                         self.delete(job, from: host, style: .alert)
                     }
                 }
@@ -196,7 +196,7 @@ final class JobActions {
             switch outcome {
             case .created(let key):
                 PagesHaptics.success()
-                PagesHUD.show("Job Created", symbol: "checkmark", from: host)
+                PagesHUD.show(String(localized: "Job Created"), symbol: "checkmark", from: host)
                 self?.onCreated?(key)
                 // Run Once Now: the first run starts at once, with Run Now's own answers (Run Started, a refusal). The
                 // gateway's answer stands in when the list read after it lacks the job (audit 863: another bot than the
@@ -206,13 +206,13 @@ final class JobActions {
                         Task { await self.performRun(job, host: host) }
                     } else {
                         PagesHaptics.error()
-                        self.failure("Couldn’t Start the First Run", "The job was made. Run it from its page with Run Now.",
+                        self.failure(String(localized: "Couldn’t Start the First Run"), String(localized: "The job was made. Run it from its page with Run Now."),
                                      host: host, retry: nil)
                     }
                 }
             case .saved:
                 PagesHaptics.success()
-                PagesHUD.show("Job Saved", symbol: "checkmark", from: host)
+                PagesHUD.show(String(localized: "Job Saved"), symbol: "checkmark", from: host)
             case .failed:
                 break
             }

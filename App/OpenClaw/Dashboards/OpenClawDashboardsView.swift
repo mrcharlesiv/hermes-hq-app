@@ -792,7 +792,7 @@ struct OpenClawDashboardsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        OCPage(subtitle: "Dashboards saved by tasks.", actions: { countBadge }) {
+        OCPage(subtitle: String(localized: "Dashboards saved by tasks."), actions: { countBadge }) {
             if let error = model.galleryError {
                 OCNotice(error, tone: .bad) {
                     Button("Try again") { Task { await model.load() } }.ocButton()
@@ -800,7 +800,7 @@ struct OpenClawDashboardsView: View {
             }
             if model.sessions.isEmpty {
                 if model.loading {
-                    HQDelayedProgressView(label: "Loading dashboards…")
+                    HQDelayedProgressView(label: String(localized: "Loading dashboards…"))
                 } else if model.galleryError == nil {
                     OCEmpty("No dashboards yet", message: "Dashboards created in your tasks will appear here.",
                             systemImage: "square.grid.2x2")
@@ -1075,7 +1075,7 @@ private struct OpenClawDashboardGalleryCard: View {
                 .foregroundStyle(Color.hqLabel2)
                 .frame(maxWidth: .infinity, minHeight: dp(96))
         } else {
-            HQDelayedProgressView(label: "Loading preview…")
+            HQDelayedProgressView(label: String(localized: "Loading preview…"))
                 .frame(maxWidth: .infinity, minHeight: dp(96))
         }
     }
@@ -1298,7 +1298,7 @@ struct OpenClawDashboardBoardView: View {
         let shown = model.activeTabWidgets
         if model.tabs.isEmpty && model.widgets.isEmpty {
             if model.busy || model.loading {
-                HQDelayedProgressView(label: "Loading dashboard…")
+                HQDelayedProgressView(label: String(localized: "Loading dashboard…"))
             } else if model.boardError == nil {
                 OCEmpty("No dashboard yet", systemImage: "square.grid.2x2") {
                     if model.canWriteBoard {
@@ -1740,7 +1740,7 @@ private struct OpenClawDashboardWidgetCard: View {
             }
         }
         if canHide {
-            Button(hidden ? "Show widget" : "Hide widget") {
+            Button(hidden ? String(localized: "Show widget") : String(localized: "Hide widget")) {
                 if hidden { model.hiddenWidgetIds.remove(widget.id) } else { model.hiddenWidgetIds.insert(widget.id) }
             }
         }
@@ -1836,7 +1836,7 @@ private struct OpenClawDashboardProgressCard: View {
                         .foregroundStyle(Color.hqLabel2)
                 }
             } else if loading || model.busy {
-                HQDelayedProgressView(label: "Loading progress…")
+                HQDelayedProgressView(label: String(localized: "Loading progress…"))
             } else if progressError == nil {
                 Text("No progress card recorded for this session yet.")
                     .font(Font.hq(.footnote))

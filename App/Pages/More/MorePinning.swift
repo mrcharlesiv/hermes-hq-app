@@ -61,7 +61,7 @@ import UIKit
 
     static func menu(for row: MoreRow, in host: MoreViewController) -> UIMenu? {
         guard let request = plan(row, in: host) else { return nil }
-        let action = UIAction(title: "Pin to Tab Bar", image: UIImage(systemName: "pin")) { [weak host] _ in
+        let action = UIAction(title: String(localized: "Pin to Tab Bar"), image: UIImage(systemName: "pin")) { [weak host] _ in
             guard let host else { return }
             pin(request, in: host)
         }
@@ -103,7 +103,7 @@ import UIKit
             }
         }
         let root = UIHostingController(rootView: HQScaledRoot(picker))
-        let sheet = ChatSheet.wrap(root, title: "Pin \(request.title)")
+        let sheet = ChatSheet.wrap(root, title: String(localized: "Pin \(request.title)"))
         ChatSheet.wrapTitle(root)
         host.present(sheet, animated: true)
     }

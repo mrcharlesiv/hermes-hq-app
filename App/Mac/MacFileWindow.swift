@@ -258,13 +258,13 @@ import UIKit
             table.fileItems = items
             table.fileShare = share
         } else if let grid = page as? SpreadsheetGrid {
-            let full = UIAction(title: "Open Formatted Table") { [weak grid] _ in
+            let full = UIAction(title: String(localized: "Open Formatted Table")) { [weak grid] _ in
                 guard let navigation = grid?.navigationController, navigation.topViewController === grid else { return }
                 navigation.setViewControllers([viewer(for: url, sheets: sheets, showing: index, expanded: true)], animated: false)
             }
             let menu = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), menu: UIMenu(children: share + [full]))
-            menu.accessibilityLabel = "Share and Table Options"
-            let copy = UIBarButtonItem(title: "Copy as Text", primaryAction: UIAction { [weak grid] _ in grid?.copyRows() })
+            menu.accessibilityLabel = String(localized: "Share and Table Options")
+            let copy = UIBarButtonItem(title: String(localized: "Copy as Text"), primaryAction: UIAction { [weak grid] _ in grid?.copyRows() })
             grid.navigationItem.rightBarButtonItems = [menu, copy] + items
         }
         pageBar(page)
@@ -455,7 +455,7 @@ private final class SpreadsheetGrid: UICollectionViewController, UISearchResults
         order = sortedColumn.map { TableData.order(body, column: $0, ascending: ascending) } ?? Array(body.indices)
         if !query.isEmpty { order.removeAll { !body[$0].contains { $0.localizedCaseInsensitiveContains(query) } } }
         let prefix = sheet.isCut && query.isEmpty ? "first " : ""
-        navigationItem.subtitle = "\(sheet.name) · \(prefix)\(order.count) of \(sheet.totalRows) rows · \(sheet.rows[0].count) columns"
+        navigationItem.subtitle = String(localized: "\(sheet.name) · \(prefix)\(order.count) of \(sheet.totalRows) rows · \(sheet.rows[0].count) columns")
         collectionView.reloadData()
     }
 
@@ -512,7 +512,7 @@ private final class SpreadsheetLoadingPage: UIViewController, MacWindowPage {
         let spinner = UIActivityIndicatorView(style: .large)
         spinner.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
         spinner.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin]
-        spinner.accessibilityLabel = "Loading spreadsheet"
+        spinner.accessibilityLabel = String(localized: "Loading spreadsheet")
         view.addSubview(spinner)
         spinner.startAnimating()
     }

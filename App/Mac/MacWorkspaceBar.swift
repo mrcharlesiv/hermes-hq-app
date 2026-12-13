@@ -164,7 +164,7 @@ final class MacWorkspaceBar: UIView {
         overCfg.contentInsets = NSDirectionalEdgeInsets(top: dp(4), leading: dp(4), bottom: dp(4), trailing: dp(4))
         overflowButton.configuration = overCfg
         overflowButton.showsMenuAsPrimaryAction = true
-        overflowButton.accessibilityLabel = "All Tabs"
+        overflowButton.accessibilityLabel = String(localized: "All Tabs")
         overflowButton.toolTip = "All open tabs"
         overflowButton.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
             done(self?.buildOverflowMenuElements() ?? [])
@@ -375,16 +375,16 @@ final class MacWorkspaceBar: UIView {
                     self?.activate(dest)
                 }
             }
-            sections.append(UIMenu(title: "Open Sessions", options: .displayInline, children: items))
+            sections.append(UIMenu(title: String(localized: "Open Sessions"), options: .displayInline, children: items))
         }
         if !tabList.tabs.isEmpty {
             var actions: [UIAction] = []
             if tabList.tabs.count > 1 {
-                actions.append(UIAction(title: "Close Inactive Tabs", image: UIImage(systemName: "sparkles")) { [weak self] _ in
+                actions.append(UIAction(title: String(localized: "Close Inactive Tabs"), image: UIImage(systemName: "sparkles")) { [weak self] _ in
                     self?.closeInactiveTabs()
                 })
             }
-            actions.append(UIAction(title: "Close All Tabs", image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in
+            actions.append(UIAction(title: String(localized: "Close All Tabs"), image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in
                 self?.closeAllTabs()
             })
             sections.append(UIMenu(title: "", options: .displayInline, children: actions))
@@ -564,7 +564,7 @@ final class MacWorkspaceBar: UIView {
             var title = AttributedString("+\(hiddenCount)")
             title.font = MacSidebar.font(13, weight: .medium)
             cfg.attributedTitle = title
-            overflowButton.accessibilityLabel = "All Tabs, \(hiddenCount) more"
+            overflowButton.accessibilityLabel = String(localized: "All Tabs, \(hiddenCount) more")
         } else {
             cfg.attributedTitle = nil
             overflowButton.accessibilityLabel = "All Tabs"
@@ -1186,7 +1186,7 @@ final class MacWorkspaceBar: UIView {
         ) { [weak self] _ in
             self?.togglePin(tabId: id)
         })
-        items.append(UIAction(title: "Close Tab", image: UIImage(systemName: "xmark")) { [weak self] _ in
+        items.append(UIAction(title: String(localized: "Close Tab"), image: UIImage(systemName: "xmark")) { [weak self] _ in
             self?.closeTab(id: id)
         })
         if hasLeft || hasRightInGroup {
@@ -1194,7 +1194,7 @@ final class MacWorkspaceBar: UIView {
                 UIAction(title: "Move Tab Left", image: UIImage(systemName: "arrow.left"), attributes: hasLeft ? [] : .disabled) { [weak self] _ in
                     self?.moveTab(id: id, by: -1)
                 },
-                UIAction(title: "Move Tab Right", image: UIImage(systemName: "arrow.right"), attributes: hasRightInGroup ? [] : .disabled) { [weak self] _ in
+                UIAction(title: String(localized: "Move Tab Right"), image: UIImage(systemName: "arrow.right"), attributes: hasRightInGroup ? [] : .disabled) { [weak self] _ in
                     self?.moveTab(id: id, by: 1)
                 },
             ]))

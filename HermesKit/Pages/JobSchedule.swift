@@ -74,7 +74,7 @@ nonisolated struct JobTimeFields: Equatable, Sendable {
 }
 
 nonisolated enum JobSchedule {
-    static let clockNote = String(localized: "Times follow the clock on \(HostWord.phrase).")
+    static let clockNote = String(localized: "Times follow the clock on \(HostWord.localizedPhrase).")
     static let customPlaceholder = String(localized: "0 9 * * * or weekdays at 9am")
     static let customHint = String(localized: "Cron expression, or phrases like \"every hour\" or \"weekdays at 9am\".")
 
@@ -181,7 +181,7 @@ nonisolated enum JobSchedule {
         case .daily: return String(localized: "Every day at \(time)")
         case .weekdays: return String(localized: "Weekdays at \(time)")
         case .weekly:
-            guard let days = dayList(p[4]) else { return "Every day \(p[4]) at \(time)" }
+            guard let days = dayList(p[4]) else { return String(localized: "Every day \(p[4]) at \(time)") }
             if days.count == 1 { return String(localized: "Every \(JobWords.displayWeekday(days[0])) at \(time)") }
             if days.count == 7 { return String(localized: "Every day at \(time)") }
             if days == [1, 2, 3, 4, 5] { return String(localized: "Weekdays at \(time)") }
@@ -189,7 +189,7 @@ nonisolated enum JobSchedule {
             return String(localized: "Every \(dayNames(days)) at \(time)")
         case .monthly: return String(localized: "Monthly on day \(p[2]) at \(time)")
         case .hourly:
-            return p[0] == "0" ? String(localized: "At the top of every hour") : "Every hour at :" + (p[0].count < 2 ? "0" + p[0] : p[0])
+            return p[0] == "0" ? String(localized: "At the top of every hour") : String(localized: "Every hour at :\(p[0].count < 2 ? "0" + p[0] : p[0])")
         case .every15: return String(localized: "Every 15 minutes")
         case .custom: return ""
         }
@@ -199,7 +199,7 @@ nonisolated enum JobSchedule {
     static func dayNames(_ days: [Int]) -> String {
         let names = days.sorted { ($0 + 6) % 7 < ($1 + 6) % 7 }.map { JobWords.displayWeekday($0, short: true) }
         guard names.count > 1 else { return names.first ?? "" }
-        return names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
+        return names.dropLast().joined(separator: ", ") + String(localized: " and ") + names[names.count - 1]
     }
 
     /// When a schedule next fires, on the gateway's clock (`hostOffset` minutes east of UTC, read from a job's
@@ -210,7 +210,7 @@ nonisolated enum JobSchedule {
 
     /// "Months without day 31 skip this run." above 28; nil otherwise.
     static func skipNote(_ frequency: JobFrequency, _ fields: JobTimeFields) -> String? {
-        frequency == .monthly && fields.day > 28 ? "Months without day \(fields.day) skip this run." : nil
+        frequency == .monthly && fields.day > 28 ? String(localized: "Months without day \(fields.day) skip this run.") : nil
     }
 
     /// What a typed or pasted Custom schedule is sent as: line breaks, tabs and non-breaking spaces collapse to single

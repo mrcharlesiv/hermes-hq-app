@@ -90,7 +90,7 @@ import UIKit
             open.contentHorizontalAlignment = .leading
             open.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             open.accessibilityIdentifier = "composer.preview.open.\(index)"
-            open.accessibilityLabel = "Preview \(item.target)"
+            open.accessibilityLabel = String(localized: "Preview \(item.target)")
             open.toolTip = item.target
             open.addAction(UIAction { [weak self] _ in self?.onOpen?(item.target) }, for: .primaryActionTriggered)
 
@@ -99,7 +99,7 @@ import UIKit
             close.image = UIImage(systemName: "xmark", withConfiguration: mac ? MacGlyph.close() : UIImage.SymbolConfiguration(textStyle: .footnote))
             close.contentInsets = .zero
             let dismiss = UIButton(configuration: close).hqPad()
-            dismiss.accessibilityLabel = "Dismiss preview for \(item.label)"
+            dismiss.accessibilityLabel = String(localized: "Dismiss preview for \(item.label)")
             dismiss.accessibilityIdentifier = "composer.preview.dismiss.\(index)"
             dismiss.toolTip = "Dismiss Preview"
             dismiss.addAction(UIAction { [weak self] _ in self?.onDismiss?(item) }, for: .primaryActionTriggered)

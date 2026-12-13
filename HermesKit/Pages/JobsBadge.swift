@@ -54,8 +54,8 @@ nonisolated enum JobsBadgeClear: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .whenFixed: "When Fixed"
-        case .whenSeen: "When Seen"
+        case .whenFixed: String(localized: "When Fixed")
+        case .whenSeen: String(localized: "When Seen")
         }
     }
 }

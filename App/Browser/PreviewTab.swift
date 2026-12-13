@@ -1559,7 +1559,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
                         })
                     }
                     if self.onMarkup != nil {
-                        items.append(UIAction(title: "Annotate Page…", image: UIImage(systemName: "pencil.tip.crop.circle")) { [weak self] _ in
+                        items.append(UIAction(title: String(localized: "Annotate Page…"), image: UIImage(systemName: "pencil.tip.crop.circle")) { [weak self] _ in
                             self?.captureScreenshotForChat(markup: true)
                         })
                     }

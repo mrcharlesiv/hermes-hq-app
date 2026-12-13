@@ -1566,9 +1566,9 @@ struct OpenClawGatewayControlView: View {
                 learnMore: URL(string: "https://docs.openclaw.ai/nodes")
             ) { refreshButton }
         case .updates:
-            OCPageHead(subtitle: "Manage the connected gateway’s release channel and update policy.") { refreshButton }
+            OCPageHead(subtitle: String(localized: "Manage the connected gateway’s release channel and update policy.")) { refreshButton }
         case .logs:
-            OCPageHead(subtitle: "The gateway’s log as it is written, newest first.") { refreshButton }
+            OCPageHead(subtitle: String(localized: "The gateway’s log as it is written, newest first.")) { refreshButton }
         }
     }
 

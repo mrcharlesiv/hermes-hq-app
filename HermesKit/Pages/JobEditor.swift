@@ -142,8 +142,8 @@ final class JobEditorModel {
     var title: String { isEdit ? String(localized: "Edit Job") : String(localized: "New Job") }
     var actionTitle: String { isEdit ? String(localized: "Save") : String(localized: "Create") }
     var intro: String {
-        isEdit ? "Update the schedule, prompt, or delivery target. Changes apply on next run."
-               : "Schedule a prompt to run automatically. Choose how often it runs."
+        isEdit ? String(localized: "Update the schedule, prompt, or delivery target. Changes apply on next run.")
+               : String(localized: "Schedule a prompt to run automatically. Choose how often it runs.")
     }
 
     /// The profile's blueprints (create only).
@@ -287,18 +287,18 @@ final class JobEditorModel {
         return listed ? nil : model
     }
 
-    var modelWords: String { form.model.map { ModelNames.displayModelName($0.model, provider: $0.provider) } ?? "Default (global model)" }
+    var modelWords: String { form.model.map { ModelNames.displayModelName($0.model, provider: $0.provider) } ?? String(localized: "Default (global model)") }
 
     // MARK: Complete, changed
 
     /// The validation sentence (vendor cron-job-model.ts:23-40); nil when the form can be sent.
     func validate() -> String? {
         if let blueprint {
-            return JobBlueprints.isIncomplete(blueprint, form.slots) ? "Fill in every field." : nil
+            return JobBlueprints.isIncomplete(blueprint, form.slots) ? String(localized: "Fill in every field.") : nil
         }
         let prompt = form.prompt.pgTrim, schedule = scheduleToSend
         if schedule.isEmpty && prompt.isEmpty && !scriptOnly { return String(localized: "Prompt and schedule are required.") }
-        if schedule.isEmpty { return "Schedule is required." }
+        if schedule.isEmpty { return String(localized: "Schedule is required.") }
         if !scriptOnly && prompt.isEmpty { return String(localized: "Prompt is required.") }
         return nil
     }

@@ -386,7 +386,7 @@ struct OpenClawSecretsView: View {
     }
 
     private var secretsPage: some View {
-        OCPage(subtitle: "Protected secrets stay hidden. Agents can read environment values.") {
+        OCPage(subtitle: String(localized: "Protected secrets stay hidden. Agents can read environment values.")) {
             if wide { reloadButton }
         } content: {
             if let notice = model.noticeMessage { OCNotice(notice, tone: .ok) }
@@ -549,7 +549,7 @@ struct OpenClawSecretsView: View {
                         Button("Try Again") { Task { await model.load() } }.ocButton().disabled(model.busy)
                     }
                 } else if model.entries.isEmpty {
-                    OCEmpty("No secrets yet", message: "Use Add for one value or Bulk Add to import a .env file.", systemImage: "key")
+                    OCEmpty("No secrets yet", message: String(localized: "Use Add for one value or Bulk Add to import a .env file."), systemImage: "key")
                 } else {
                     OCEmpty("No matching entries", systemImage: "magnifyingglass") {
                         Button("Clear Search") { model.searchQuery = "" }.ocButton()

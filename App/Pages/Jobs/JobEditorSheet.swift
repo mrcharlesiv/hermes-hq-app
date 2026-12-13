@@ -159,7 +159,7 @@ final class JobEditorHostController: UIHostingController<HQScaledRoot<JobEditorV
                     navigation.popToViewController(self, animated: true)
                 }
                 if let reason = self.model.failure {
-                    _ = HQAnnounce.say("Couldn’t save the job. \(reason)")
+                    _ = HQAnnounce.say(String(localized: "Couldn’t save the job. \(reason)"))
                 }
             case .created, .saved:
                 let done = self.onDone

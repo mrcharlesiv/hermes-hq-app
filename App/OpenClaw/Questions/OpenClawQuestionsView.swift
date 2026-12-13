@@ -512,7 +512,7 @@ struct OpenClawQuestionsView: View {
     private var usable: Bool { !model.methodUnsupported && !model.scopeBlocked }
 
     var body: some View {
-        OCPage(subtitle: "Answer your agents’ questions and secret requests here or in chat.",
+        OCPage(subtitle: String(localized: "Answer your agents’ questions and secret requests here or in chat."),
                actions: {
                    if wide && usable {
                        QuestionsLiveChip()
@@ -568,8 +568,8 @@ struct OpenClawQuestionsView: View {
                 }
             } else if model.records.isEmpty {
                 if model.listError == nil {
-                    QuestionsStateCard(symbol: "questionmark.bubble", title: "No Pending Questions",
-                                       message: "New requests will appear here and in their chats.")
+                    QuestionsStateCard(symbol: "questionmark.bubble", title: String(localized: "No Pending Questions"),
+                                       message: String(localized: "New requests will appear here and in their chats."))
                 }
                 QuestionsRecentList(model: model)
             } else if wide {
@@ -734,7 +734,7 @@ private struct QuestionFoldedCard: View {
 
     private var who: String {
         let parts = [record.agentId, record.sessionName].compactMap { $0 }.filter { !$0.isEmpty }
-        return parts.isEmpty ? "Agent" : parts.joined(separator: " · ")
+        return parts.isEmpty ? String(localized: "Agent") : parts.joined(separator: " · ")
     }
 
     private var hint: String? {
@@ -1037,7 +1037,7 @@ struct OpenClawQuestionCard: View {
             }
         }
         if item.options.isEmpty {
-            OCFieldGroup("Answer", hint: linesHint) { field }
+            OCFieldGroup(String(localized: "Answer"), hint: linesHint) { field }
         } else if item.isOther {
             field
             if let linesHint { OCHint(linesHint) }

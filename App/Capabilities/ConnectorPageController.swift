@@ -347,7 +347,7 @@ final class ConnectorPageModel {
                 } catch {
                     guard desiredEnabled == target else { continue }
                     if active, parent.profile == profile {
-                        FailureAlert.present(title: "Couldn’t Change \(name)", reason: CapabilitiesStore.detail(error),
+                        FailureAlert.present(title: String(localized: "Couldn’t Change \(name)"), reason: CapabilitiesStore.detail(error),
                                              detail: "\(error)", from: presenter) { [weak self] in self?.setEnabled(target) }
                     }
                     break

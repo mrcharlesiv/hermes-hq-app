@@ -223,7 +223,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         // does, with the plain title: the tiles fade under the bar, not drawn under its words on a clear bar.
         let toolRoot = (DeviceWord.isMac && pinnedOnly && paneRoot) || barFilterHost
         if tabRoot {
-            PageChrome.applyListHeader(to: self, title: title ?? "Artifacts")
+            PageChrome.applyListHeader(to: self, title: title ?? String(localized: "Artifacts"))
         } else {
             navigationItem.largeTitleDisplayMode = .never
             scopeItem.compact = !barFilterHost   // UX study #88: "All Bots ⌄" beside search pushed the title off centre
@@ -1130,7 +1130,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                 cell.accessibilityIdentifier = "artifacts.unavailable"
                 cell.accessibilityLabel = String(localized: "Unavailable, \(count)")
                 cell.accessibilityTraits = [.button]
-                cell.accessibilityValue = (self?.unavailableOpen ?? false) ? "open" : "closed"
+                cell.accessibilityValue = (self?.unavailableOpen ?? false) ? String(localized: "open") : String(localized: "closed")
                 cell.configurationUpdateHandler = actionRowBackground
                 return
             }
@@ -1145,7 +1145,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                                                                  reservedLayoutWidth: .actual))]
             cell.accessibilityIdentifier = "artifacts.unavailable"
             cell.accessibilityTraits = [.button]
-            cell.accessibilityValue = (self?.unavailableOpen ?? false) ? "open" : "closed"
+            cell.accessibilityValue = (self?.unavailableOpen ?? false) ? String(localized: "open") : String(localized: "closed")
             cell.configurationUpdateHandler = actionRowBackground
         }
         let moreCell = UICollectionView.CellRegistration<SoftCardListCell, String> { cell, _, _ in
@@ -1200,7 +1200,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             switch self.dataSource.sectionIdentifier(for: path.section) {
             case .day(let day)?: content.text = day
             case .images?: content.text = String(localized: "Images")
-            case .pinned?: content.text = self.pinnedOnly ? self.dashboardHeader() : "Tiles"
+            case .pinned?: content.text = self.pinnedOnly ? self.dashboardHeader() : String(localized: "Tiles")
             default: return
             }
             // [design-study step 2] The one section header's type and ink (`HQSectionHeaderStyle`); the look's capitals below.
@@ -1330,8 +1330,8 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         }.margins(.all, 0)   // [mac-tiles] as the pinned tiles: hqMargins' side margins outlived the zero and cropped the picture
         cell.accessibilityIdentifier = "artifact-tile-\(record.label)"
         cell.isAccessibilityElement = true
-        cell.accessibilityLabel = (hosted ? "\(record.label), on another site, \(record.sessionTitle)" : "\(record.label), \(record.sessionTitle)")
-            + (pinned ? ", pinned" : "")
+        cell.accessibilityLabel = (hosted ? String(localized: "\(record.label), on another site, \(record.sessionTitle)") : String(localized: "\(record.label), \(record.sessionTitle)"))
+            + (pinned ? String(localized: ", pinned") : "")
         cell.accessibilityTraits = .button
         #if targetEnvironment(macCatalyst)
         MacHover.ownsHover(cell) { _ in }   // ArtifactTileView paints its own clipped hover via hqPointerFill
@@ -1430,8 +1430,8 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         }
         cell.accessibilityIdentifier = "pin-card-\(pin.label)"
         cell.isAccessibilityElement = true
-        cell.accessibilityLabel = "\(pin.isPage ? "Page" : pin.kind == .image ? "Image" : pin.kind == .link ? "Link" : "File"), \(pin.name), \(subtitle)"
-            + (grid ? ", \(pin.tileSize.title)" : "") + (TileHealthMark.words(health).map { ", " + $0 } ?? "") + (failed && !pin.isPage ? ", unavailable" : "")
+        cell.accessibilityLabel = String(localized: "\(pin.isPage ? String(localized: "Page") : pin.kind == .image ? String(localized: "Image") : pin.kind == .link ? String(localized: "Link") : String(localized: "File")), \(pin.name), \(subtitle)")
+            + (grid ? ", \(pin.tileSize.title)" : "") + (TileHealthMark.words(health).map { ", " + $0 } ?? "") + (failed && !pin.isPage ? String(localized: ", unavailable") : "")
             + (working.map { ", " + $0 } ?? "")
         cell.accessibilityTraits = .button
         cell.accessibilityCustomActions = liveButtonActions(pin) + pinAccessibilityActions(pin)
@@ -1798,8 +1798,8 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         let making = TileMaker.making(accountId: store.account.id)
         let changing = TileMaker.changing(accountId: store.account.id)
         if making == 0 { return count }
-        if changing == making { return count + " · " + (making == 1 ? "Changing a tile…" : "Changing \(making) tiles…") }
-        if changing == 0 { return count + " · " + (making == 1 ? "Making a tile…" : "Making \(making) tiles…") }
+        if changing == making { return count + " · " + (making == 1 ? String(localized: "Changing a tile…") : String(localized: "Changing \(making) tiles…")) }
+        if changing == 0 { return count + " · " + (making == 1 ? String(localized: "Making a tile…") : String(localized: "Making \(making) tiles…")) }
         // [tiles] Both at once (owner 2026-11-10: a change asked while a New Tile was made read "Making a tile…").
         return count + String(localized: " · Making \(making - changing), changing \(changing)…")
     }
@@ -2032,7 +2032,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     #endif
 
     /// [pins] The Dashboard page's header: "1 Item", "3 Items".
-    static func itemCount(_ count: Int) -> String { count == 1 ? "1 Item" : "\(count) Items" }
+    static func itemCount(_ count: Int) -> String { count == 1 ? String(localized: "1 Item") : String(localized: "\(count) Items") }
 
     /// [pins] The empty Pinned page's words: what a pin is for, then the two ways to pin, each line led by the symbol
     /// of where it happens (a chat, Artifacts) in the tint.
@@ -2049,7 +2049,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         let text = NSMutableAttributedString(string: String(localized: "Pin the pages, pictures and files your bots make, and keep them one \(DeviceWord.tap) away.\n"),
                                              attributes: [.font: font, .foregroundColor: colour])
         let steps: [(symbol: String, words: String)] = [
-            ("bubble.left", "In a chat, \(DeviceWord.hold) one and choose Pin as Tile."),
+            ("bubble.left", String(localized: "In a chat, \(DeviceWord.hold) one and choose Pin as Tile.")),
             ("photo.on.rectangle", DeviceWord.isMac ? String(localized: "In Artifacts, Control\u{2011}click one and choose Pin as Tile.") : String(localized: "In Artifacts, swipe one to the right.")),
         ]
         let symbol = UIImage.SymbolConfiguration(font: font, scale: .small)
@@ -2439,7 +2439,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                 let kept = hidden.visible(pins.pins)
                 let onOtherPages = kept.contains { (store.scope == "all" || $0.profile == store.scope) && pins.pageId(of: $0) != pins.currentPage }
                 let otherBots = store.scope != "all" && kept.contains { !showsPages || pins.pageId(of: $0) == pins.currentPage }
-                config.text = onOtherPages ? "This Page Is Empty"
+                config.text = onOtherPages ? String(localized: "This Page Is Empty")
                     : otherBots ? String(localized: "No Tiles for \(PagesNames.botName(store.scope, bots: services?.bots ?? []))") : String(localized: "No Tiles Yet")
                 config.secondaryAttributedText = pinsHowTo(font: config.secondaryTextProperties.font,
                                                            colour: config.secondaryTextProperties.color)
@@ -2473,7 +2473,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                 }
             } else {
                 config.text = String(localized: "No Results")
-                config.secondaryText = "No tile matches “\(words)”."
+                config.secondaryText = String(localized: "No tile matches “\(words)”.")
             }
             config.directionalLayoutMargins = stateMargins(for: config)
             return config
@@ -2585,8 +2585,8 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         // Owner 2026-11-17 (Mac calls Q5): no count line under the list on the Mac ("14 items"); the headings count
         // (`countedHead`). The iPhone and iPad keep theirs.
         guard total > 0, !DeviceWord.isMac else { return nil }
-        let noun = total == 1 ? "item" : "items"
-        return query.isEmpty ? "\(total) \(noun)" : "\(shown) of \(total) \(noun)"
+        if query.isEmpty { return total == 1 ? String(localized: "1 item") : String(localized: "\(total) items") }
+        return total == 1 ? String(localized: "\(shown) of \(total) item") : String(localized: "\(shown) of \(total) items")
     }
 
     /// Owner 2026-11-17 (Mac calls Q5): with the count line under the list gone, the Mac's Images and day headings
@@ -2596,7 +2596,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         guard DeviceWord.isMac, !pinnedOnly else { return nil }
         let name: String, count: Int
         switch section {
-        case .images: name = "Images"; count = visibleImages.count
+        case .images: name = String(localized: "Images"); count = visibleImages.count
         case .day(let day): name = day; count = dataSource.snapshot().numberOfItems(inSection: section)
         default: return nil
         }
@@ -3082,7 +3082,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         // [tile-models] A tile's model couldn't be put on its job: said once, as a menu's change that failed is.
         if modelFailed != nil, view.window != nil {
             PagesHaptics.error()
-            PagesHUD.show("Couldn’t Change a Tile’s Model", symbol: "exclamationmark.triangle", from: self)
+            PagesHUD.show(String(localized: "Couldn’t Change a Tile’s Model"), symbol: "exclamationmark.triangle", from: self)
         }
         for id in ran { redrawTile(id) }
         for id in Set(marks).subtracting(ran) { pinUpdated(id) }
@@ -3158,9 +3158,9 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         }
         guard !services.readOnlyGateway else { return refuse(String(localized: "This gateway is read-only.")) }
         guard let pin, let path = pin.gatewayPath else {
-            return refuse("Couldn’t Send to This Tile")
+            return refuse(String(localized: "Couldn’t Send to This Tile"))
         }
-        guard let bot = services.bots.first(where: { $0.id == pin.profile }) else { return refuse("This Tile’s Bot Is Gone") }
+        guard let bot = services.bots.first(where: { $0.id == pin.profile }) else { return refuse(String(localized: "This Tile’s Bot Is Gone")) }
         let chat = tileOwnChat(pin, bot: bot, services: services)
         let maker = TileMaker.act(pin, path: path, bot: bot, prompt: prompt, accountId: accountId, chat: chat, from: page)
         maker.ended = ended

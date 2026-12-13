@@ -53,7 +53,7 @@ import UIKit
         Task { [weak self] in
             let failures = await store.markAllRead(profile: profile, only: failed)
             guard !failures.isEmpty, let self, self.store === store else { return }
-            FailureAlert.present(title: "Couldn’t Mark All as Read", reason: SessionWriteFailure.alertReason(failures),
+            FailureAlert.present(title: String(localized: "Couldn’t Mark All as Read"), reason: SessionWriteFailure.alertReason(failures),
                                  from: self.host) { [weak self] in
                 self?.markSessionsRead(profile: profile, only: failures)
             }
@@ -88,36 +88,36 @@ import UIKit
         let canStart = ProjectSheets.canStartChat(store: store, key: key, hasBots: !choices.isEmpty)
         var items: [UIMenuElement] = []
         if !archived {
-            items.append(UIAction(title: "New Chat With…", image: UIImage(systemName: "square.and.pencil"),
+            items.append(UIAction(title: String(localized: "New Chat With…"), image: UIImage(systemName: "square.and.pencil"),
                                   attributes: canStart ? [] : .disabled) { [weak self] _ in
                 guard let self, self.store != nil else { return }
                 self.organizer.newChat(inProject: key, asks: true)
             })
             if let profile = ProjectSheets.filesProfile(store: store, key: key, preferred: preferredProfile ?? usual,
                                                         choices: choices.map(\.id)) {
-                items.append(UIAction(title: "Files", image: UIImage(systemName: "folder"),
+                items.append(UIAction(title: String(localized: "Files"), image: UIImage(systemName: "folder"),
                                       attributes: online ? [] : .disabled) { [weak self] _ in
                     guard let self, let store = self.store,
                           let sheet = ProjectSheets.files(store: store, key: key, profile: profile) else { return }
                     self.host?.present(sheet, animated: true)
                 })
             }
-            items.append(UIAction(title: favorite ? "Remove from Favorites" : "Add to Favorites",
+            items.append(UIAction(title: favorite ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"),
                                   image: UIImage(systemName: favorite ? "star.slash" : "star")) { [weak self] _ in
                 Haptics.play(.selection)
                 self?.store?.setFavoriteProject(key, !favorite)
             })
-            let bots = choices + [(id: ProjectDefaultBot.ask, name: "Ask Every Time")]
+            let bots = choices + [(id: ProjectDefaultBot.ask, name: String(localized: "Ask Every Time"))]
             let actions = bots.map { bot in
                 UIAction(title: bot.name, state: (usual ?? ProjectDefaultBot.ask) == bot.id ? .on : .off) { [weak self] _ in
                     Haptics.play(.selection)
                     self?.store?.setProjectBotChoice(key, bot.id)
                 }
             }
-            items.append(UIMenu(title: "Default Bot", image: UIImage(systemName: "person.crop.circle.badge.checkmark"),
+            items.append(UIMenu(title: String(localized: "Default Bot"), image: UIImage(systemName: "person.crop.circle.badge.checkmark"),
                                 options: .singleSelection, children: actions))
         }
-        items.append(UIAction(title: "Project Settings…", image: UIImage(systemName: "gearshape")) { [weak self] _ in
+        items.append(UIAction(title: String(localized: "Project Settings…"), image: UIImage(systemName: "gearshape")) { [weak self] _ in
             guard let self, let store = self.store else { return }
             let bot = self.organizer.projectDefaultBot(key: key) ?? store.projectHolders(key: key).first?.profile ?? "default"
             let botName = choices.first { $0.id == bot }?.name ?? SessionsViewController.readableProfileName(bot)
@@ -126,17 +126,17 @@ import UIKit
         })
         var edits: [UIMenuElement] = []
         if online, !store.readOnlyGateway {
-            edits.append(UIAction(title: "Rename Project…", image: UIImage(systemName: "pencil")) { [weak self] _ in
+            edits.append(UIAction(title: String(localized: "Rename Project…"), image: UIImage(systemName: "pencil")) { [weak self] _ in
                 self?.organizer.renameProject(key: key, title: entry.label)
             })
         }
-        edits.append(UIAction(title: archived ? "Restore Project" : "Archive Project",
+        edits.append(UIAction(title: archived ? String(localized: "Restore Project") : String(localized: "Archive Project"),
                               image: UIImage(systemName: archived ? "tray.and.arrow.up" : "archivebox")) { [weak self] _ in
             Haptics.play(.selection)
             self?.store?.setArchivedProject(key, !archived)
         })
         if online, !store.readOnlyGateway, store.canDeleteProject(key: key) {
-            edits.append(UIAction(title: "Remove Saved Project…", image: UIImage(systemName: "folder.badge.minus"),
+            edits.append(UIAction(title: String(localized: "Remove Saved Project…"), image: UIImage(systemName: "folder.badge.minus"),
                                   attributes: .destructive) { [weak self] _ in
                 self?.organizer.deleteProject(key: key, title: entry.label, showFolder: true)
             })

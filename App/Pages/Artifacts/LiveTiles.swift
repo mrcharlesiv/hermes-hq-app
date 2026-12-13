@@ -626,12 +626,12 @@ final class LiveTiles: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         guard let document = tiles[id]?.document.token, accepts(id, document) else { ack(false, "undelivered"); return }
         confirmingPrompt = true
         let tilePin = pin?(id)
-        let tileLabel = (tilePin?.label.isEmpty == false ? tilePin?.label : nil) ?? "This tile"
+        let tileLabel = (tilePin?.label.isEmpty == false ? tilePin?.label : nil) ?? String(localized: "This tile")
         let botContext: String
         if let profile = tilePin?.profile, !profile.isEmpty, profile != "default" {
             botContext = profile
         } else {
-            botContext = "the bot"
+            botContext = String(localized: "the bot")
         }
         let alert = UIAlertController(
             title: String(localized: "Send Message to \(botContext)?"),

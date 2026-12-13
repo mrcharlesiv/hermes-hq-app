@@ -335,7 +335,7 @@ extension LiveChatSession: ChatSlashRunning {
             }
             let output = result["output"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "/\(name): no output")
             if let warning = result["warning"]?.string, !warning.isEmpty {
-                out.finish("warning: \(warning)\n\(output)")
+                out.finish(String(localized: "warning: \(warning)\n\(output)"))
             } else {
                 out.finish(output)
             }
@@ -392,7 +392,7 @@ extension LiveChatSession: ChatSlashRunning {
             return
         }
         guard !message.isEmpty else {
-            out.finish("/\(name): \(type == "skill" ? "skill payload missing message" : "empty message")")
+            out.finish(String(localized: "/\(name): \(type == "skill" ? String(localized: "skill payload missing message") : String(localized: "empty message"))"))
             return
         }
         // The expanded skill body is model-facing: the bubble shows the invocation (projected, or read back from it).

@@ -358,7 +358,7 @@ nonisolated enum SlashCatalog {
         "/loop": String(localized: "Re-run a prompt on a recurring interval in this session"),
         "/plan": String(localized: "Write a markdown implementation plan to .hermes/plans/ without executing anything"),
         "/moa": String(localized: "Run one prompt through the default Mixture of Agents preset, then restore your model"),
-        "/subgoal": String(localized: "Add or manage extra criteria on the active goal"), "/status": "Show current session status",
+        "/subgoal": String(localized: "Add or manage extra criteria on the active goal"), "/status": String(localized: "Show current session status"),
         "/egress": String(localized: "Show Docker egress proxy status"),
         "/context": String(localized: "Show detailed context window view with usage gauge, category breakdown, compression stats, and throughput"),
         "/whoami": String(localized: "Show your slash command access (admin / user)"), "/profile": String(localized: "Switch the active Hermes profile"),

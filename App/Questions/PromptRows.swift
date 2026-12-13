@@ -791,7 +791,7 @@ nonisolated enum PromptLayout {
         switch note {
         case .asked(let count, let first, let asker, let questions):
             var title = count > 1 ? String(localized: "\(count) questions for you") : String(localized: "A question for you")
-            if let asker, !asker.isEmpty { title = count > 1 ? String(localized: "\(asker) has \(count) questions for you") : "\(asker) asks" }   // [groups]
+            if let asker, !asker.isEmpty { title = count > 1 ? String(localized: "\(asker) has \(count) questions for you") : String(localized: "\(asker) asks") }   // [groups]
             let full = questions.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             let detail = full.isEmpty ? first : full.joined(separator: "\n\n")
             return noteCard(title: title, glyph: "questionmark.circle.fill", detail: detail, detailColor: ChatPalette.label,
@@ -962,7 +962,7 @@ nonisolated enum PromptLayout {
         }()
         let spoken = card.rows.map { r -> String in
             let ans = r.answer.trimmingCharacters(in: .whitespacesAndNewlines)
-            return "\(r.question): \(ans.isEmpty ? (r.unanswered ? "No answer" : "Skipped") : ans)"
+            return String(localized: "\(r.question): \(ans.isEmpty ? (r.unanswered ? String(localized: "No answer") : String(localized: "Skipped")) : ans)")
         }.joined(separator: ". ")
         let accessibility = "\(spokenLead). \(spoken)"
         let toggle = PromptFoldToggle(rowId: card.rowId, frame: toggleFrame, label: accessibility, expanded: false,

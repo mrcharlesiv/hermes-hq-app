@@ -27,7 +27,7 @@ nonisolated enum CompressMutation {
                 generation = generation ?? snapshot.generation
             }
             guard let revision, let generation else {
-                throw MenusError("This chat isn’t ready to compress yet. Try again in a moment.")
+                throw MenusError(String(localized: "This chat isn’t ready to compress yet. Try again in a moment."))
             }
             identity = SessionWrite.Identity(requestId: UUID().uuidString.lowercased(), revision: revision, generation: generation)
             pending.mutate { $0[key] = identity }

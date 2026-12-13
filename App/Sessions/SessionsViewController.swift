@@ -2158,7 +2158,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
             sessions = base.filter { seen.insert(Self.key($0)).inserted }
             // Pinned first, in the store's order; then the date groups.
             let pinned = sessions.filter(\.pinned)
-            groups = (pinned.isEmpty ? [] : [SessionGroup(id: "pinned", title: "Pinned", sessions: pinned)])
+            groups = (pinned.isEmpty ? [] : [SessionGroup(id: "pinned", title: String(localized: "Pinned"), sessions: pinned)])
                 + SessionGrouping.groups(sessions.filter { !$0.pinned })
         }
         // A split view needs to know when the list changes roles, even if both lists have rows.

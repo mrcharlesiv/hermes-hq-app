@@ -45,7 +45,7 @@ import UIKit
 
     static func botNode(_ bot: Bot, from host: UIViewController?) -> BotMenuNode {
         let on = contains { ($0.known == .botCard || $0.known == .openChat) && $0.bot == bot.id }
-        return .action(on ? "Remove from Favorites" : "Add to Favorites", on ? "star.slash" : "star") { [weak host] in
+        return .action(on ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"), on ? "star.slash" : "star") { [weak host] in
             toggle(matching: { ($0.known == .botCard || $0.known == .openChat) && $0.bot == bot.id }, make: {
                 var tile = QuickTile(kind: .botCard, name: bot.name, wide: true)
                 tile.bot = bot.id
@@ -57,7 +57,7 @@ import UIKit
 
     static func roomNode(_ room: GroupRowModel, from host: UIViewController?) -> BotMenuNode {
         let on = contains { $0.known == .groupChat && $0.roomKey == room.id }
-        return .action(on ? "Remove from Favorites" : "Add to Favorites", on ? "star.slash" : "star") { [weak host] in
+        return .action(on ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"), on ? "star.slash" : "star") { [weak host] in
             toggle(matching: { $0.known == .groupChat && $0.roomKey == room.id }, make: {
                 var tile = QuickTile(kind: .groupChat, name: room.name)
                 tile.roomKey = room.id
@@ -75,7 +75,7 @@ import UIKit
                 && (tile.gatewayId == nil || gateway == nil || tile.gatewayId == gateway)
         }
         let on = contains(where: matches)
-        return .action(on ? "Remove from Favorites" : "Add to Favorites", on ? "star.slash" : "star") { [weak host] in
+        return .action(on ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"), on ? "star.slash" : "star") { [weak host] in
             toggle(matching: matches, make: {
                 let title = SessionRowView.title(session)
                 var tile = QuickTile(kind: .chatSession, name: title)

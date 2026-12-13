@@ -122,7 +122,7 @@ nonisolated enum SettingsSearch {
     static let checkPluginUpdatesLabel = String(localized: "Check for Plugin Updates")
     // [mac] No Haptics switch on the Mac: Completion Sound lives in General there, and Sounds & Haptics is its own page on iOS.
     #if targetEnvironment(macCatalyst)
-    static let hasHaptics = false, soundsSection = "Sounds"
+    static let hasHaptics = false, soundsSection = String(localized: "Sounds")
     #else
     static let hasHaptics = true, soundsSection = String(localized: "Sounds & Haptics")
     #endif
@@ -142,9 +142,9 @@ nonisolated enum SettingsSearch {
     /// Rows the app adds (they aren't in the gateway's catalog).
     static let appRows: [SettingsSearchEntry] = appRowsAlways + (ThemeFeature.desktopLook ? [
         // [appearance-groups] A row of Appearance's Look group (it headed Theme).
-        .init(id: "app:desktop-look", label: "Hermes Look", context: "Appearance", keywords: ["native", "look", "desktop look", "desktop app", "square corners", "flat"], target: .root("row:desktop-look")),
-        .init(id: "app:high-contrast", label: String(localized: "High Contrast"), context: "Appearance", keywords: ["contrast", "borders", "crisp", "hermes look", "desktop look"], target: .root("row:high-contrast")),
-        .init(id: "app:desktop-radius", label: String(localized: "Corners"), context: "Appearance", keywords: ["border radius", "corner radius", "corners", "rounded", "boxy", "square", "hermes look", "desktop look"], target: .root("row:desktop-radius")),
+        .init(id: "app:desktop-look", label: String(localized: "Hermes Look"), context: String(localized: "Appearance"), keywords: ["native", "look", "desktop look", "desktop app", "square corners", "flat"], target: .root("row:desktop-look")),
+        .init(id: "app:high-contrast", label: String(localized: "High Contrast"), context: String(localized: "Appearance"), keywords: ["contrast", "borders", "crisp", "hermes look", "desktop look"], target: .root("row:high-contrast")),
+        .init(id: "app:desktop-radius", label: String(localized: "Corners"), context: String(localized: "Appearance"), keywords: ["border radius", "corner radius", "corners", "rounded", "boxy", "square", "hermes look", "desktop look"], target: .root("row:desktop-radius")),
     ] : [])
 
     private static func busySendKeywords(allowAuto: Bool) -> [String] {
@@ -169,93 +169,93 @@ nonisolated enum SettingsSearch {
     }
 
     private static let appRowsAlways: [SettingsSearchEntry] = [
-        .init(id: "app:diagnostics", label: String(localized: "Diagnostics"), context: "About", keywords: ["errors", "bug report", "debug", "logs", "connection details", "copy"], target: .root("diagnostics")),
+        .init(id: "app:diagnostics", label: String(localized: "Diagnostics"), context: String(localized: "About"), keywords: ["errors", "bug report", "debug", "logs", "connection details", "copy"], target: .root("diagnostics")),
         // [macpass-settings2] About opens with the row itself scrolled to and marked ("about:<row>").
-        .init(id: "app:whats-new", label: String(localized: "What’s New"), context: "About", keywords: ["whats new", "release notes", "changelog", "updates", "features", "version"], target: .root("about:whats-new")),
-        .init(id: "app:perf-log", label: String(localized: "Send Performance Logs to Hermes"), context: "About", keywords: ["performance", "logs", "timings"], target: .root("about:perf-log")),
-        .init(id: "app:detailed-log", label: String(localized: "Detailed Logging"), context: "About", keywords: ["logs", "debug", "diagnostics", "verbose"], target: .root("about:detailed-log")),
-        .init(id: "app:mark", label: markLabel, context: "About", keywords: ["janky", "lag", "slow", "stutter", "marker"], target: .root("about:mark")),
-        .init(id: "app:share-logs", label: String(localized: "Share Logs"), context: "Diagnostics", keywords: ["crash", "logs", "zip"], target: .root("diagnostics")),
+        .init(id: "app:whats-new", label: String(localized: "What’s New"), context: String(localized: "About"), keywords: ["whats new", "release notes", "changelog", "updates", "features", "version"], target: .root("about:whats-new")),
+        .init(id: "app:perf-log", label: String(localized: "Send Performance Logs to Hermes"), context: String(localized: "About"), keywords: ["performance", "logs", "timings"], target: .root("about:perf-log")),
+        .init(id: "app:detailed-log", label: String(localized: "Detailed Logging"), context: String(localized: "About"), keywords: ["logs", "debug", "diagnostics", "verbose"], target: .root("about:detailed-log")),
+        .init(id: "app:mark", label: markLabel, context: String(localized: "About"), keywords: ["janky", "lag", "slow", "stutter", "marker"], target: .root("about:mark")),
+        .init(id: "app:share-logs", label: String(localized: "Share Logs"), context: String(localized: "Diagnostics"), keywords: ["crash", "logs", "zip"], target: .root("diagnostics")),
         // [desktoplook]
-        .init(id: "app:theme", label: String(localized: "Theme"), context: "Appearance", keywords: themeKeywords, target: .root("theme")),
+        .init(id: "app:theme", label: String(localized: "Theme"), context: String(localized: "Appearance"), keywords: themeKeywords, target: .root("theme")),
         // [density] On Theme, with UI Scale (both looks).
         // [working-ring] On Theme, beside Density (both looks).
-        .init(id: "app:working-ring", label: workingRingLabel, context: "Appearance", keywords: ["working animation", "ring", "arc", "outline", "glow", "spinner", "busy", "running", "motion"], target: .root("row:working-ring")),
-        .init(id: "app:density", label: String(localized: "Density"), context: "Appearance", keywords: ["compact", "dense", "smaller rows", "fit more", "ui scale", "zoom", "smaller text"], target: .root("row:density")),
+        .init(id: "app:working-ring", label: workingRingLabel, context: String(localized: "Appearance"), keywords: ["working animation", "ring", "arc", "outline", "glow", "spinner", "busy", "running", "motion"], target: .root("row:working-ring")),
+        .init(id: "app:density", label: String(localized: "Density"), context: String(localized: "Appearance"), keywords: ["compact", "dense", "smaller rows", "fit more", "ui scale", "zoom", "smaller text"], target: .root("row:density")),
         // [macpass-settings] The control's own name: "scale" found only Density and Desktop Look.
-        .init(id: "app:ui-scale", label: String(localized: "UI Scale"), context: "Appearance", keywords: ["text size", "bigger text", "smaller text", "larger", "zoom", "make text bigger", "font", "font size", "type size"], target: .root("row:ui-scale")),
+        .init(id: "app:ui-scale", label: String(localized: "UI Scale"), context: String(localized: "Appearance"), keywords: ["text size", "bigger text", "smaller text", "larger", "zoom", "make text bigger", "font", "font size", "type size"], target: .root("row:ui-scale")),
         // [theme-pages] Rows of their own beside Theme (they were its tabs); a background opens its own page.
-        .init(id: "app:chat-bubbles", label: String(localized: "Chat Bubbles"), context: "Appearance", keywords: ["bubble corners", "rounded corners", "message corners", "glass bubbles", "tinted bubbles", "reply bubbles", "plain replies"], target: .root("chat-bubbles")),
+        .init(id: "app:chat-bubbles", label: String(localized: "Chat Bubbles"), context: String(localized: "Appearance"), keywords: ["bubble corners", "rounded corners", "message corners", "glass bubbles", "tinted bubbles", "reply bubbles", "plain replies"], target: .root("chat-bubbles")),
         // [message-colour] On Chat Bubbles; "color" as most people type it.
-        .init(id: "app:message-colour", label: "Message Color", context: "Chat Bubbles", keywords: ["color", "message color", "bubble colour", "bubble color", "my messages", "blue", "graphite", "custom colour"], target: .root("chat-bubbles")),
-        .init(id: "app:app-background", label: "App Background", context: "Backgrounds", keywords: ["wallpaper", "background picture", "page picture"], target: .root("background:app")),
-        .init(id: "app:chat-background", label: "Chat Background", context: "Backgrounds", keywords: ["wallpaper", "background picture", "chat picture"], target: .root("background:chats")),
-        .init(id: "app:backgrounds", label: String(localized: "Backgrounds"), context: "Appearance", keywords: ["wallpapers", "pictures"], target: .root("backgrounds")),   // [theme-pages] after its rows: "app background" finds the row first
+        .init(id: "app:message-colour", label: String(localized: "Message Color"), context: String(localized: "Chat Bubbles"), keywords: ["color", "message color", "bubble colour", "bubble color", "my messages", "blue", "graphite", "custom colour"], target: .root("chat-bubbles")),
+        .init(id: "app:app-background", label: String(localized: "App Background"), context: String(localized: "Backgrounds"), keywords: ["wallpaper", "background picture", "page picture"], target: .root("background:app")),
+        .init(id: "app:chat-background", label: String(localized: "Chat Background"), context: String(localized: "Backgrounds"), keywords: ["wallpaper", "background picture", "chat picture"], target: .root("background:chats")),
+        .init(id: "app:backgrounds", label: String(localized: "Backgrounds"), context: String(localized: "Appearance"), keywords: ["wallpapers", "pictures"], target: .root("backgrounds")),   // [theme-pages] after its rows: "app background" finds the row first
         // [status-page] Said "Gateway", the page these open (its title, and its row in Settings and More), not a fourth
         // name for it ("Gateway Connection"); "connection" still finds them (owner 2026-11-03: one home per page).
-        .init(id: "app:gateways", label: String(localized: "Gateways"), context: "Gateway", keywords: ["switch gateway", "add gateway", "another gateway", "accounts", "servers", "connection"], target: .root("gateway")),
-        .init(id: "app:all-gateways", label: String(localized: "Show All Gateways Together"), context: "Gateway", keywords: ["all gateways", "together", "multi gateway", "combined", "fleet", "overview", "gateways"], target: .root("gateway")),
-        .init(id: "app:sign-out", label: String(localized: "Sign Out"), context: "Gateway", keywords: ["log out", "logout", "signout", "account", "disconnect", "connection"], target: .root("gateway")),
-        .init(id: "app:keychain", label: "Saved Sign-In (\(DeviceWord.system) Keychain)", context: "Gateway", keywords: ["keychain", "password", "credentials", "remember me", "login", "connection"], target: .root("gateway")),
-        .init(id: "app:test-notification", label: String(localized: "Send Test Notification"), context: "Notifications", keywords: ["test notification", "alert", "push", "notify"], target: .root("notifications")),
+        .init(id: "app:gateways", label: String(localized: "Gateways"), context: String(localized: "Gateway"), keywords: ["switch gateway", "add gateway", "another gateway", "accounts", "servers", "connection"], target: .root("gateway")),
+        .init(id: "app:all-gateways", label: String(localized: "Show All Gateways Together"), context: String(localized: "Gateway"), keywords: ["all gateways", "together", "multi gateway", "combined", "fleet", "overview", "gateways"], target: .root("gateway")),
+        .init(id: "app:sign-out", label: String(localized: "Sign Out"), context: String(localized: "Gateway"), keywords: ["log out", "logout", "signout", "account", "disconnect", "connection"], target: .root("gateway")),
+        .init(id: "app:keychain", label: String(localized: "Saved Sign-In (\(DeviceWord.system) Keychain)"), context: String(localized: "Gateway"), keywords: ["keychain", "password", "credentials", "remember me", "login", "connection"], target: .root("gateway")),
+        .init(id: "app:test-notification", label: String(localized: "Send Test Notification"), context: String(localized: "Notifications"), keywords: ["test notification", "alert", "push", "notify"], target: .root("notifications")),
         // UX study 2026-10-21 #113: the switches on the root and on Notifications are found too.
-        .init(id: "app:dictation-shortcut", label: String(localized: "Dictate with Hermes"), context: "Chat › Keyboard Shortcuts", keywords: ["dictation", "keyboard", "shortcut", "record", "command", "clear", "none"], target: .root("row:dictation-shortcut")),
-        .init(id: "app:tasks", label: String(localized: "Tasks"), context: "Workspace & Tasks", keywords: ["tasks", "to do", "todo", "turn off tasks", "disable tasks", "task list"], target: .root("row:tasks")),
-        .init(id: "app:show-file-changes", label: String(localized: "File Changes"), context: "Chat", keywords: ["show file changes", "folded", "collapse", "files changed", "file changed", "changes", "edits", "review", "card", "diff", ChatRowNotes.showFileChanges], target: .root("row:show-file-changes")),
-        .init(id: "app:new-chat-asks-project", label: String(localized: "New Chat Asks for a Project"), context: "Chat", keywords: ["new chat", "project", "no project", "ask", "choose project", "folder", ChatRowNotes.newChatAsksProject], target: .root("row:new-chat-asks-project")),
-        .init(id: "app:wait-for-models", label: String(localized: "Favorites Wait for Models"), context: "Chat", keywords: ["favorites", "favourites", "hide favorites", "starred models", "ghost", "removed provider", "model list"], target: .root("row:wait-for-models")),
-        .init(id: "app:desktop-model-sync", label: String(localized: "Sync with Hermes Desktop"), context: "Chat", keywords: ["hermes desktop", "sync", "favorites", "favourites", "model lists", "ui-preferences", "folder"], target: .root("row:desktop-model-sync")),
-        .init(id: "app:enable-notifications", label: String(localized: "Enable Notifications"), context: "Notifications", keywords: ["notifications", "alerts", "push", "turn off", "notify"], target: .root("notifications")),
-        .init(id: "app:previews", label: String(localized: "Show Previews"), context: "Notifications", keywords: ["previews", "alerts", "message text", "lock screen"], target: .root("notifications")),
-        .init(id: "app:banners", label: String(localized: "Bot Activity Banners"), context: "Notifications", keywords: ["banners", "alerts", "peek", "in-app"], target: .root("notifications")),
+        .init(id: "app:dictation-shortcut", label: String(localized: "Dictate with Hermes"), context: String(localized: "Chat › Keyboard Shortcuts"), keywords: ["dictation", "keyboard", "shortcut", "record", "command", "clear", "none"], target: .root("row:dictation-shortcut")),
+        .init(id: "app:tasks", label: String(localized: "Tasks"), context: String(localized: "Workspace & Tasks"), keywords: ["tasks", "to do", "todo", "turn off tasks", "disable tasks", "task list"], target: .root("row:tasks")),
+        .init(id: "app:show-file-changes", label: String(localized: "File Changes"), context: String(localized: "Chat"), keywords: ["show file changes", "folded", "collapse", "files changed", "file changed", "changes", "edits", "review", "card", "diff", ChatRowNotes.showFileChanges], target: .root("row:show-file-changes")),
+        .init(id: "app:new-chat-asks-project", label: String(localized: "New Chat Asks for a Project"), context: String(localized: "Chat"), keywords: ["new chat", "project", "no project", "ask", "choose project", "folder", ChatRowNotes.newChatAsksProject], target: .root("row:new-chat-asks-project")),
+        .init(id: "app:wait-for-models", label: String(localized: "Favorites Wait for Models"), context: String(localized: "Chat"), keywords: ["favorites", "favourites", "hide favorites", "starred models", "ghost", "removed provider", "model list"], target: .root("row:wait-for-models")),
+        .init(id: "app:desktop-model-sync", label: String(localized: "Sync with Hermes Desktop"), context: String(localized: "Chat"), keywords: ["hermes desktop", "sync", "favorites", "favourites", "model lists", "ui-preferences", "folder"], target: .root("row:desktop-model-sync")),
+        .init(id: "app:enable-notifications", label: String(localized: "Enable Notifications"), context: String(localized: "Notifications"), keywords: ["notifications", "alerts", "push", "turn off", "notify"], target: .root("notifications")),
+        .init(id: "app:previews", label: String(localized: "Show Previews"), context: String(localized: "Notifications"), keywords: ["previews", "alerts", "message text", "lock screen"], target: .root("notifications")),
+        .init(id: "app:banners", label: String(localized: "Bot Activity Banners"), context: String(localized: "Notifications"), keywords: ["banners", "alerts", "peek", "in-app"], target: .root("notifications")),
         // [live] Only in a build with the widget extension (`liveActivities`, filtered in `index`).
-        .init(id: "app:live-activities", label: liveActivitiesLabel, context: "Notifications", keywords: ["live activity", "live activities", "lock screen", "dynamic island", "progress", "running"], target: .root("notifications")),
-        .init(id: "app:live-activities-group", label: groupLiveActivitiesLabel, context: "Notifications", keywords: ["group", "grouped", "combine", "live activity", "live activities", "lock screen", "dynamic island", "one card", "stack"], target: .root("notifications")),
-        .init(id: "app:tool-call-style", label: String(localized: "Tool Call Style"), context: "Chat", keywords: ["tool calls", "steps", "bubbles", "rows", "telegram", "commands"], target: .root("tool-calls")),
-        .init(id: "app:tool-calls", label: String(localized: "Tool Calls After Reply"), context: "Chat", keywords: ["tool calls", "steps", "hide steps", "keep"], target: .root("tool-calls")),
-        .init(id: "app:send-while-busy", label: sendWhileBusyLabel, context: "Chat", keywords: busySendKeywords(allowAuto: true), target: .root("row:send-while-busy")),   // [send-while-busy]
-        .init(id: "app:swipe-left", label: swipeLeftLabel, context: "Chat", keywords: ["swipe", "swipe left", "edge", "right edge", "gesture", "drawer", "chats", "side question", "btw", "threads", "browser", "off", "tab"], target: .root("row:swipe-left")),   // [swipe-left]
-        .init(id: "app:composer-style", label: composerStyleLabel, context: "Chat", keywords: ["composer", "input", "message bar", "text box", "compact", "classic", "single row", "two row", "model selector", "plus menu", ChatRowNotes.composerStyle()], target: .root("row:composer-style")),   // [compact-composer]
+        .init(id: "app:live-activities", label: liveActivitiesLabel, context: String(localized: "Notifications"), keywords: ["live activity", "live activities", "lock screen", "dynamic island", "progress", "running"], target: .root("notifications")),
+        .init(id: "app:live-activities-group", label: groupLiveActivitiesLabel, context: String(localized: "Notifications"), keywords: ["group", "grouped", "combine", "live activity", "live activities", "lock screen", "dynamic island", "one card", "stack"], target: .root("notifications")),
+        .init(id: "app:tool-call-style", label: String(localized: "Tool Call Style"), context: String(localized: "Chat"), keywords: ["tool calls", "steps", "bubbles", "rows", "telegram", "commands"], target: .root("tool-calls")),
+        .init(id: "app:tool-calls", label: String(localized: "Tool Calls After Reply"), context: String(localized: "Chat"), keywords: ["tool calls", "steps", "hide steps", "keep"], target: .root("tool-calls")),
+        .init(id: "app:send-while-busy", label: sendWhileBusyLabel, context: String(localized: "Chat"), keywords: busySendKeywords(allowAuto: true), target: .root("row:send-while-busy")),   // [send-while-busy]
+        .init(id: "app:swipe-left", label: swipeLeftLabel, context: String(localized: "Chat"), keywords: ["swipe", "swipe left", "edge", "right edge", "gesture", "drawer", "chats", "side question", "btw", "threads", "browser", "off", "tab"], target: .root("row:swipe-left")),   // [swipe-left]
+        .init(id: "app:composer-style", label: composerStyleLabel, context: String(localized: "Chat"), keywords: ["composer", "input", "message bar", "text box", "compact", "classic", "single row", "two row", "model selector", "plus menu", ChatRowNotes.composerStyle()], target: .root("row:composer-style")),   // [compact-composer]
         .init(id: "app:quick-thinking-swipe", label: quickThinkingSwipeLabel, context: String(localized: "Chat"), keywords: ["swipe up", "thinking level", "reasoning", "gesture", "message box"], target: .root("row:quick-thinking-swipe")),
-        .init(id: "app:open-links-in", label: openLinksInLabel, context: "Chat", keywords: ["browser", "links", "urls", "web", "safari", "chrome", "firefox", "edge", "brave", "external browser", "default browser", "in-app browser", ChatRowNotes.openLinksIn], target: .root("row:open-links-in")),   // [links-browser]
-        .init(id: "app:new-chat-mode", label: "⌘N Opens", context: "Chat", keywords: ["command n", "cmd n", "shortcut", "keyboard", "bot chat", "new session", "persistent", "existing chat", "focus", ChatRowNotes.newChatMode(botChat: true), ChatRowNotes.newChatMode(botChat: false)], target: .root("row:new-chat-mode")),
-        .init(id: "app:new-chat-key", label: "⌘N Bot", context: "Chat", keywords: ["command n", "cmd n", "shortcut", "keyboard", "new chat", "new session", "default bot", "default profile", "new chat here"], target: .root("row:new-chat-key")),
-        .init(id: "app:new-chat-project", label: "⌘N Project", context: "Chat", keywords: ["command n", "cmd n", "shortcut", "default project", "folder", "workspace"], target: .root("row:new-chat-project")),   // [cmd-n] Mac only (filtered in `index`)
-        .init(id: "app:shortcut-default-bot", label: String(localized: "Side Button Bot"), context: "Chat", keywords: ["side button", "action button", "power button", "shortcut", "shortcuts", "default bot", "live talk", "siri"], target: .root("row:shortcut-default-bot")),   // [#559] iOS only (filtered in `index`)
-        .init(id: "app:resume", label: String(localized: "Reopen Last Chat on Launch"), context: "Chat", keywords: ["resume", "restore", "last session", "startup", "launch", ChatRowNotes.resumeLastChat], target: .root("row:resume-last-chat")),
-        .init(id: "app:tips", label: String(localized: "In-App Tips"), context: "Chat", keywords: ["tips", "hints", "help"], target: .root("row:tips")),
-        .init(id: "app:appearance", label: String(localized: "Light or Dark"), context: "Appearance", keywords: ["appearance", "dark", "light", "theme", "mode"], target: .root("row:appearance")),
+        .init(id: "app:open-links-in", label: openLinksInLabel, context: String(localized: "Chat"), keywords: ["browser", "links", "urls", "web", "safari", "chrome", "firefox", "edge", "brave", "external browser", "default browser", "in-app browser", ChatRowNotes.openLinksIn], target: .root("row:open-links-in")),   // [links-browser]
+        .init(id: "app:new-chat-mode", label: String(localized: "⌘N Opens"), context: String(localized: "Chat"), keywords: ["command n", "cmd n", "shortcut", "keyboard", "bot chat", "new session", "persistent", "existing chat", "focus", ChatRowNotes.newChatMode(botChat: true), ChatRowNotes.newChatMode(botChat: false)], target: .root("row:new-chat-mode")),
+        .init(id: "app:new-chat-key", label: String(localized: "⌘N Bot"), context: String(localized: "Chat"), keywords: ["command n", "cmd n", "shortcut", "keyboard", "new chat", "new session", "default bot", "default profile", "new chat here"], target: .root("row:new-chat-key")),
+        .init(id: "app:new-chat-project", label: String(localized: "⌘N Project"), context: String(localized: "Chat"), keywords: ["command n", "cmd n", "shortcut", "default project", "folder", "workspace"], target: .root("row:new-chat-project")),   // [cmd-n] Mac only (filtered in `index`)
+        .init(id: "app:shortcut-default-bot", label: String(localized: "Side Button Bot"), context: String(localized: "Chat"), keywords: ["side button", "action button", "power button", "shortcut", "shortcuts", "default bot", "live talk", "siri"], target: .root("row:shortcut-default-bot")),   // [#559] iOS only (filtered in `index`)
+        .init(id: "app:resume", label: String(localized: "Reopen Last Chat on Launch"), context: String(localized: "Chat"), keywords: ["resume", "restore", "last session", "startup", "launch", ChatRowNotes.resumeLastChat], target: .root("row:resume-last-chat")),
+        .init(id: "app:tips", label: String(localized: "In-App Tips"), context: String(localized: "Chat"), keywords: ["tips", "hints", "help"], target: .root("row:tips")),
+        .init(id: "app:appearance", label: String(localized: "Light or Dark"), context: String(localized: "Appearance"), keywords: ["appearance", "dark", "light", "theme", "mode"], target: .root("row:appearance")),
         // [mac] Mac polish #131: the page is Sidebar on the Mac, and its Kanban Tab control Kanban.
-        .init(id: "app:tab-order", label: SettingsWords.tabsPageTitle(), context: "Appearance", keywords: ["tabs", "tab bar", "tab order", "reorder", "rearrange", "organize", "move tabs", "sessions first", "sidebar", "hide tabs", "hide bots", "custom tabs", "add a tab", "files tab", "edit tabs", "replace tab", "swap tab", "pin tab"], target: .root("tab-order")),   // [taborder]
+        .init(id: "app:tab-order", label: SettingsWords.tabsPageTitle(), context: String(localized: "Appearance"), keywords: ["tabs", "tab bar", "tab order", "reorder", "rearrange", "organize", "move tabs", "sessions first", "sidebar", "hide tabs", "hide bots", "custom tabs", "add a tab", "files tab", "edit tabs", "replace tab", "swap tab", "pin tab"], target: .root("tab-order")),   // [taborder]
         // [kanban-tab-one] Owner 2026-11-03 (one home per page): the one Kanban Tab picker is on Tabs, with the other tab
         // choices (listed after Tabs, which "tabs" finds first). It chooses whether Kanban or Artifacts has the tab, so
         // "artifacts tab" finds it too.
-        .init(id: "app:kanban", label: DeviceWord.isMac ? "Kanban" : "Kanban Tab", context: SettingsWords.tabsPageTitle(), keywords: ["kanban", "board", "tab", "tasks", "artifacts", "kanban or artifacts"], target: .root(kanbanTabTarget)),
+        .init(id: "app:kanban", label: DeviceWord.isMac ? String(localized: "Kanban") : String(localized: "Kanban Tab"), context: SettingsWords.tabsPageTitle(), keywords: ["kanban", "board", "tab", "tasks", "artifacts", "kanban or artifacts"], target: .root(kanbanTabTarget)),
         // [settings]
         // [app-icons] App Icon: the Home Screen's on the iPhone and iPad, the Dock's on the Mac (`MacDockIcon`).
-        .init(id: "app:app-icon", label: String(localized: "App Icon"), context: "Appearance", keywords: ["icon", "home screen", "dock", "alternate icon", "feather", "original", "pearl", "black and white", "hermes", "winged", "god", "shapes", "matrix", "robot", "change icon"], target: .root("app-icon")),
+        .init(id: "app:app-icon", label: String(localized: "App Icon"), context: String(localized: "Appearance"), keywords: ["icon", "home screen", "dock", "alternate icon", "feather", "original", "pearl", "black and white", "hermes", "winged", "god", "shapes", "matrix", "robot", "change icon"], target: .root("app-icon")),
         .init(id: "app:haptics", label: String(localized: "Haptics"), context: soundsSection, keywords: ["vibration", "taptic", "taps", "buzz", "feedback"], target: .root("row:haptics")),
-        .init(id: "app:attachment-limit", label: String(localized: "Largest Attachment"), context: "Replies & Attachments", keywords: ["chat behavior", "megabytes", "size", "file size", "limit", "mb", "upload"], target: .root("attachment-limit")),
-        .init(id: "app:file-browser", label: fileBrowserLabel, context: "Chat", keywords: ["file browser", "files", "folder", "project folder", "workspace"], target: .root("row:file-browser")),
+        .init(id: "app:attachment-limit", label: String(localized: "Largest Attachment"), context: String(localized: "Replies & Attachments"), keywords: ["chat behavior", "megabytes", "size", "file size", "limit", "mb", "upload"], target: .root("attachment-limit")),
+        .init(id: "app:file-browser", label: fileBrowserLabel, context: String(localized: "Chat"), keywords: ["file browser", "files", "folder", "project folder", "workspace"], target: .root("row:file-browser")),
         // [session-strip]
-        .init(id: "app:session-strip", label: String(localized: "Other Chats at the Top"), context: "Chat", keywords: ["session strip", "sessions", "chats", "switch chats", "pills", "top bar", "move between chats", "other sessions"], target: .root("row:session-strip")),
-        .init(id: "app:message-reactions", label: String(localized: "Message Reactions"), context: "Chat", keywords: ["reactions", "tapback", "tapbacks", "emoji", "react", "like", ChatRowNotes.messageReactions], target: .root("row:message-reactions")),
-        .init(id: "app:intro-splash", label: introSplashLabel, context: "Chat", keywords: ["intro splash", "intro", "greeting", "empty chat", "face", "welcome"], target: .root("row:intro-splash")),
+        .init(id: "app:session-strip", label: String(localized: "Other Chats at the Top"), context: String(localized: "Chat"), keywords: ["session strip", "sessions", "chats", "switch chats", "pills", "top bar", "move between chats", "other sessions"], target: .root("row:session-strip")),
+        .init(id: "app:message-reactions", label: String(localized: "Message Reactions"), context: String(localized: "Chat"), keywords: ["reactions", "tapback", "tapbacks", "emoji", "react", "like", ChatRowNotes.messageReactions], target: .root("row:message-reactions")),
+        .init(id: "app:intro-splash", label: introSplashLabel, context: String(localized: "Chat"), keywords: ["intro splash", "intro", "greeting", "empty chat", "face", "welcome"], target: .root("row:intro-splash")),
         .init(id: "app:completion-sound", label: String(localized: "Completion Sound"), context: soundsSection, keywords: ["sound", "chime", "cue", "reply finished"], target: .root("row:completion-sound")),
         .init(id: "app:sound", label: String(localized: "Sound"), context: soundsSection, keywords: ["chime", "preset", "preview", "tone"], target: .root("sound-picker")),
-        .init(id: "app:thinking-drive", label: String(localized: "Thinking Bar"), context: "Appearance", keywords: ["lightspeed", "afterburner", "calm", "hyperspace", "warp", "thinking", "effort", "reasoning", "slider", "model panel", "animation"], target: .root("row:thinking-drive")),   // [thinking-drive]
-        .init(id: "app:licenses", label: String(localized: "Open-Source Licenses"), context: "About", keywords: ["licence", "license", "open source"], target: .root("licenses")),
+        .init(id: "app:thinking-drive", label: String(localized: "Thinking Bar"), context: String(localized: "Appearance"), keywords: ["lightspeed", "afterburner", "calm", "hyperspace", "warp", "thinking", "effort", "reasoning", "slider", "model panel", "animation"], target: .root("row:thinking-drive")),   // [thinking-drive]
+        .init(id: "app:licenses", label: String(localized: "Open-Source Licenses"), context: String(localized: "About"), keywords: ["licence", "license", "open source"], target: .root("licenses")),
         .init(id: "app:default-folder", label: String(localized: "Default Project Folder"), context: sessionsPageTitle, keywords: ["folder", "directory", "project", "workspace", "cwd", "new chat"], target: .root("sessions")),
         .init(id: "app:auto-archive", label: String(localized: "Auto-Archive Stale Chats"), context: sessionsPageTitle, keywords: ["archive", "old chats", "retention", "inactive"], target: .root("sessions")),
-        .init(id: "app:plugin-update-checks", label: autoPluginUpdateChecksLabel, context: "Capabilities", keywords: ["plugin", "plugins", "updates", "automatic", "background", "manual", "slow", "check"], target: .root("row:plugin-update-checks")),
-        .init(id: "app:check-plugin-updates", label: checkPluginUpdatesLabel, context: "Capabilities", keywords: ["plugin", "plugins", "updates", "check", "manual"], target: .root("row:check-plugin-updates")),
+        .init(id: "app:plugin-update-checks", label: autoPluginUpdateChecksLabel, context: String(localized: "Capabilities"), keywords: ["plugin", "plugins", "updates", "automatic", "background", "manual", "slow", "check"], target: .root("row:plugin-update-checks")),
+        .init(id: "app:check-plugin-updates", label: checkPluginUpdatesLabel, context: String(localized: "Capabilities"), keywords: ["plugin", "plugins", "updates", "check", "manual"], target: .root("row:check-plugin-updates")),
     ] + shareMenuRow + VoiceSettingsCatalog.searchRows
 
     /// [macpass-settings2] The Mac's Share Menu row (General) and Window Transparency row (Appearance).
     #if targetEnvironment(macCatalyst)
     private static let shareMenuRow: [SettingsSearchEntry] = [
-        .init(id: "app:share-menu", label: String(localized: "Share Menu"), context: "Chat", keywords: ["share", "share sheet", "share extension", "send to bot", "other apps"], target: .root("row:share-menu")),
-        .init(id: "app:window-transparency", label: String(localized: "Window Transparency"), context: "Appearance", keywords: ["transparency", "translucent", "glass", "frosted", "vibrancy", "opaque", "solid", "window", "sidebar"], target: .root("row:window-transparency")),
+        .init(id: "app:share-menu", label: String(localized: "Share Menu"), context: String(localized: "Chat"), keywords: ["share", "share sheet", "share extension", "send to bot", "other apps"], target: .root("row:share-menu")),
+        .init(id: "app:window-transparency", label: String(localized: "Window Transparency"), context: String(localized: "Appearance"), keywords: ["transparency", "translucent", "glass", "frosted", "vibrancy", "opaque", "solid", "window", "sidebar"], target: .root("row:window-transparency")),
     ]
     #else
     private static let shareMenuRow: [SettingsSearchEntry] = []
@@ -263,29 +263,29 @@ nonisolated enum SettingsSearch {
 
     /// The root's own pages.
     static let rootPages: [SettingsSearchEntry] = [
-        ("gateway", "Gateway", ["gateways", "connection", "address"]),
-        ("appearance", "Appearance", ["look", "style", "display"]),
-        ("chat", "Chat", ["conversation", "messages", "chat settings"]),
+        ("gateway", String(localized: "Gateway"), ["gateways", "connection", "address"]),
+        ("appearance", String(localized: "Appearance"), ["look", "style", "display"]),
+        ("chat", String(localized: "Chat"), ["conversation", "messages", "chat settings"]),
         ("sounds", soundsSection, ["sounds", "audio", "feedback"]),
-        ("notifications", "Notifications", ["alerts", "push", "notify"]),
-        ("providers", "Providers", ["api keys", "accounts", "sign in", "openai", "anthropic", "claude", "openrouter",
+        ("notifications", String(localized: "Notifications"), ["alerts", "push", "notify"]),
+        ("providers", String(localized: "Providers"), ["api keys", "accounts", "sign in", "openai", "anthropic", "claude", "openrouter",
                                     // [credential-pool] Multiple accounts and automatic switching on limits.
                                     "multiple accounts", "claude accounts", "credential pool", "second account", "spare account", "auto switch", "rotation",
                                     // [provider-manager] What its pages do: rename a provider or a model, show or hide models.
                                     "models", "rename model", "hide model", "show model", "model names", "custom provider"]),
-        ("keys", "Keys", ["api keys", "tools", "tokens", "environment", "env"]),
-        ("vault", "Passwords", ["vault", "passwords", "logins", "cards", "addresses", "keychain", "1password", "bitwarden"]),
+        ("keys", String(localized: "Keys"), ["api keys", "tools", "tokens", "environment", "env"]),
+        ("vault", String(localized: "Passwords"), ["vault", "passwords", "logins", "cards", "addresses", "keychain", "1password", "bitwarden"]),
         ("shopping", String(localized: "Shopping & Payments"), ["shopping", "payments", "checkout", "wallet", "stripe", "link", "stripe link", "shop pay", "shop", "shopify", "buy", "order", "orders", "cards", "credit card", "pay"]),
-        ("billing", "Billing", ["balance", "credits", "plan", "nous portal", "usage"]),
+        ("billing", String(localized: "Billing"), ["balance", "credits", "plan", "nous portal", "usage"]),
         ("browser-use-cloud", String(localized: "Browser Use Cloud"), ["browser use", "cloud browser", "api key", "all bots", "watch", "take over"]),
         ("phone-calls", String(localized: "Phone Calls (Beta)"), ["phone", "calls", "samplehost", "samplehst", "api key", "calling", "dial", "caller id",
                                                "voicemail", "voice calls", "voice connection", "call control", "call history", "record calls"]),
         ("sessions", sessionsPageTitle, ["sessions", "archive", "chats", "project folder", "chat folder", "retention"]),
-        ("capabilities", "Capabilities", ["abilities", "what bots can do"]),   // [cap-pages]
+        ("capabilities", String(localized: "Capabilities"), ["abilities", "what bots can do"]),   // [cap-pages]
         // [tile-models] The model the tiles' jobs run, and their fallback.
         ("tile-model", String(localized: "Tile Model"), ["tiles", "tile model", "dashboard", "fallback", "jobs model", "cron model"]),
         ("composio", "Composio", ["connect apps", "api key", "gmail", "slack", "apps"]),   // [composio-row]
-        ("about", "About", ["version", "support", "privacy", "build", "app version"]),
+        ("about", String(localized: "About"), ["version", "support", "privacy", "build", "app version"]),
         ("backup-reset", String(localized: "Backup & Reset"), ["backup", "factory"]),
         // [macpass-settings2] Device Access was not found at all ("contacts", "location", "health" found nothing).
         ("device-access", String(localized: "Device Access"), ["device", "contacts", "calendar", "calendars", "reminders", "location", "health",
@@ -305,7 +305,7 @@ nonisolated enum SettingsSearch {
     /// [proactivity-080] Proactivity's own subpages, each opened over its page ("proactivity-beta:<subpage>";
     /// `history` is the plugin's web page). The page's own entry keeps every older word too.
     static let proactivityPages: [SettingsSearchEntry] = [
-        ("advanced", "Advanced", ["put overdue items first", "overdue", "urgent first", "go one step further", "hourly chat check",
+        ("advanced", String(localized: "Advanced"), ["put overdue items first", "overdue", "urgent first", "go one step further", "hourly chat check",
                                   "hourly check", "small model", "recent 1:1 chats", "initial chat lookback", "lookback",
                                   "open items per message", "stale nudge", "repeated requests", "read mail and calendar directly",
                                   "command-line", "cli", "teammate bots", "watch bots"]),
@@ -317,15 +317,15 @@ nonisolated enum SettingsSearch {
         ("guidance", String(localized: "Watch For & Leave Alone"), ["watch for", "leave alone", "ignore", "highlight"]),
         ("history", String(localized: "Open Items & History"), ["open items", "history", "check-in history", "past items", "cards",
                                              "proactivity dashboard", "dashboard", "proactivity page"]),
-    ].map { SettingsSearchEntry(id: "page:proactivity-beta:\($0.0)", label: $0.1, context: "Proactivity (Beta)", keywords: $0.2,
+    ].map { SettingsSearchEntry(id: "page:proactivity-beta:\($0.0)", label: $0.1, context: String(localized: "Proactivity (Beta)"), keywords: $0.2,
                                 target: .root("proactivity-beta:\($0.0)"), isPage: true) }
 
     /// [cap-pages] Capabilities' four lists, each a page of its own under it (a result opens it over Capabilities).
     static let capabilitiesPages: [SettingsSearchEntry] = [
-        ("skills", "Skills", ["skills"]), ("tools", "Tools", ["toolsets", "tools", "web search", "terminal"]),
-        ("connectors", "Connectors", ["mcp", "connectors", "servers", "shop pay", "shopify", "stripe link"]),
-        ("plugins", "Plugins", ["plugins", "add-ons", "addons", "extensions", "find plugins", "install plugin", "catalog"]),   // [find-plugins]
-    ].map { SettingsSearchEntry(id: "page:\($0.0)", label: $0.1, context: "Capabilities", keywords: $0.2, target: .root($0.0), isPage: true) }
+        ("skills", String(localized: "Skills"), ["skills"]), ("tools", String(localized: "Tools"), ["toolsets", "tools", "web search", "terminal"]),
+        ("connectors", String(localized: "Connectors"), ["mcp", "connectors", "servers", "shop pay", "shopify", "stripe link"]),
+        ("plugins", String(localized: "Plugins"), ["plugins", "add-ons", "addons", "extensions", "find plugins", "install plugin", "catalog"]),   // [find-plugins]
+    ].map { SettingsSearchEntry(id: "page:\($0.0)", label: $0.1, context: String(localized: "Capabilities"), keywords: $0.2, target: .root($0.0), isPage: true) }
 
     /// Backup & Reset is its own section on both iOS and Mac in-window Settings; Clear Model Favorites lives under Chat.
     private static let actionsContext = String(localized: "Backup & Reset")
@@ -333,7 +333,7 @@ nonisolated enum SettingsSearch {
     static let actions: [SettingsSearchEntry] = [
         .init(id: "action:export", label: String(localized: "Export Settings…"), context: actionsContext, keywords: ["export", "backup", "save settings", "download"], target: .action("export")),
         .init(id: "action:import", label: String(localized: "Import Settings…"), context: actionsContext, keywords: ["import", "restore", "load settings", "upload"], target: .action("import")),
-        .init(id: "action:clear-models", label: DeviceWord.isMac ? "Clear Model Favorites…" : "Clear Favorite & Recent Models…", context: "Chat", keywords: ["favorites", "favourites", "starred models", "recent models", "unstar", "clear"], target: .action("clear-models")),
+        .init(id: "action:clear-models", label: DeviceWord.isMac ? String(localized: "Clear Model Favorites…") : String(localized: "Clear Favorite & Recent Models…"), context: String(localized: "Chat"), keywords: ["favorites", "favourites", "starred models", "recent models", "unstar", "clear"], target: .action("clear-models")),
         .init(id: "action:reset", label: String(localized: "Reset to Defaults…"), context: actionsContext, keywords: ["reset", "defaults", "factory", "restore defaults"], target: .action("reset")),
     ]
 

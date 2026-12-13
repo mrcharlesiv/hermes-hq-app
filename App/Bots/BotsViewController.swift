@@ -331,8 +331,8 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             let chats = UIBarButtonItem(image: UIImage(systemName: "bubble.left.and.bubble.right"),
                                         primaryAction: UIAction { [weak self] _ in self?.openAllChats(of: nil) })
             chats.accessibilityIdentifier = "bots.all-chats"
-            chats.accessibilityLabel = "All Chats"
-            chats.accessibilityHint = "Shows chats for all bots on the current gateway."
+            chats.accessibilityLabel = String(localized: "All Chats")
+            chats.accessibilityHint = String(localized: "Shows chats for all bots on the current gateway.")
             navigationItem.rightBarButtonItems = (navigationItem.rightBarButtonItems ?? []) + [chats]
         }
         // [bots-plus] On the Mac a + is hairline strokes: one weight step heavier, as Jobs' + (#58), so it reads as heavy
@@ -2482,7 +2482,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                     }
                     var actions = [open]
                     if self?.usesChatDrawer == true, !scoped.bot.hidden {
-                        actions.append(UIAction(title: "View Chats", image: UIImage(systemName: "bubble.left.and.bubble.right")) { [weak self] _ in
+                        actions.append(UIAction(title: String(localized: "View Chats"), image: UIImage(systemName: "bubble.left.and.bubble.right")) { [weak self] _ in
                             guard let self, let appModel = self.appModel else { return }
                             appModel.focusGatewayForUnifiedOpen(accountId: scoped.accountId, from: self) { [weak self] in
                                 guard self?.services.account?.id == scoped.accountId else { return }

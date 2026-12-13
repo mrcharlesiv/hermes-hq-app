@@ -1168,7 +1168,7 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
         titlePill.contentView.addSubview(projectIcon)
         titlePill.contentView.addSubview(textStack)
 
-        newChatButton.accessibilityLabel = "New Chat"
+        newChatButton.accessibilityLabel = String(localized: "New Chat")
         newChatButton.accessibilityIdentifier = "bot-chats-drawer.new"
         newChatButton.minimumContentSizeCategory = SheetCloseDisc.smallest
         newChatButton.maximumContentSizeCategory = SheetCloseDisc.largest
@@ -1432,7 +1432,7 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
         let escape = UIKeyCommand(title: closeButton.glyph.label, action: #selector(backOrClose), input: UIKeyCommand.inputEscape)
         escape.wantsPriorityOverSystemBehavior = true
         guard enhanced else { return [escape] }
-        let find = UIKeyCommand(title: "Search Chats", action: #selector(findChats), input: "f", modifierFlags: .command)
+        let find = UIKeyCommand(title: String(localized: "Search Chats"), action: #selector(findChats), input: "f", modifierFlags: .command)
         return [escape, find]
     }
 
@@ -1527,7 +1527,7 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
         newChatButton.isEnabled = app.newChatEnabled(for: screen.session) == true
         var next = [Section(rows: [.bot])]
         next += SessionStripRules.groups(chats).map { Section(title: $0.title, rows: $0.chats.map(Row.chat)) }
-        let empty = chats.isEmpty ? "No other chats with \(botName) yet.\nStart one with the New Chat button." : nil
+        let empty = chats.isEmpty ? String(localized: "No other chats with \(botName) yet.\nStart one with the New Chat button.") : nil
         apply(next, empty: empty, initial: initial)
     }
 
@@ -1790,7 +1790,7 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
                 look.mark = .dot(HQPalette.orange)
                 look.accessibilityValue = "Didn't Start"
             } else if thread.running {
-                look.detail = "Working…"
+                look.detail = String(localized: "Working…")
                 look.detailColor = SessionStrip.workingColor
                 look.mark = .dot(SessionStrip.workingColor)
                 look.accessibilityValue = "Working"
@@ -1845,9 +1845,9 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
                 look.detail = chat.inputDetail.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Needs Your Input")
                 look.detailColor = HQPalette.orange
                 look.mark = .dot(HQPalette.orange)
-                look.accessibilityValue = "Needs Your Input"
+                look.accessibilityValue = String(localized: "Needs Your Input")
             } else if working {
-                look.detail = chat.step ?? "Working…"
+                look.detail = chat.step ?? String(localized: "Working…")
                 look.detailColor = SessionStrip.workingColor
                 look.mark = .dot(SessionStrip.workingColor)
                 look.accessibilityValue = "Working"
@@ -1873,7 +1873,7 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
             if let color = chat.color, SessionColors.names.indices.contains(color), case .none = look.mark {
                 look.mark = .dot(SessionsOrganizer.uiColor(color))
             }
-            if sort == .tokens, let tokens = SessionRowWords.compactTokens(chat.tokens) { look.time = tokens + " tokens" }
+            if sort == .tokens, let tokens = SessionRowWords.compactTokens(chat.tokens) { look.time = String(localized: "\(tokens) tokens") }
             if sort == .cost, let cost = SessionRowWords.cost(chat.cost) { look.time = cost }
             if sort == .created, let created = chat.startedAt { look.time = ListTime.string(created) }
             if chat.archived, filter != .archived { look.detail = [String(localized: "Archived"), look.detail].compactMap { $0 }.joined(separator: " · ") }
@@ -1931,7 +1931,7 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
                 if let key = self.projectKey, let store = self.app?.sessionStore, store.isCodingProject(key) {
                     let status = store.pullRequest(profile: chat.profile, id: chat.id) ?? chat.pullRequest
                     if let status, PullRequestCard(status: status, chatTitle: chat.title, botName: self.botName) != nil {
-                        extra.append(UIAction(title: "Review Pull Request", image: UIImage(systemName: "arrow.triangle.pull")) { [weak self] _ in
+                        extra.append(UIAction(title: String(localized: "Review Pull Request"), image: UIImage(systemName: "arrow.triangle.pull")) { [weak self] _ in
                             self?.review(chat, in: key)
                         })
                     }
@@ -1966,7 +1966,7 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
                                           projectKey: project, repository: { [weak host, weak store] key in
             guard let store else { return }
             let page = UIHostingController(rootView: ProjectRepositoryPage(project: key, store: store))
-            host?.present(ChatSheet.wrap(page, title: "Repository", detents: [.large()]), animated: true)
+            host?.present(ChatSheet.wrap(page, title: String(localized: "Repository"), detents: [.large()]), animated: true)
         }, open: { [weak self] in
             guard let self, self.app?.account?.id == self.accountID else { return }
             self.drawer?.openChat(session)
@@ -2047,13 +2047,13 @@ private extension DrawerOverlayView {
             return actions.projectMenu(selectedProject, preferredProfile: profile).children
         }
         var items: [UIMenuElement] = []
-        let all = UIAction(title: "All Bots", image: UIImage(systemName: "person.2"), state: profile == nil ? .on : .off) { [weak self] _ in
+        let all = UIAction(title: String(localized: "All Bots"), image: UIImage(systemName: "person.2"), state: profile == nil ? .on : .off) { [weak self] _ in
             self?.selectScope(nil, showing: self?.filter)
         }
         all.accessibilityIdentifier = "bot-chats-drawer.all-bots"
         items.append(all)
         if activity.globalNeeds > 0 {
-            items.append(UIAction(title: "Needs You Across All Bots (\(activity.globalNeeds))", image: UIImage(systemName: "hand.raised")) { [weak self] _ in
+            items.append(UIAction(title: String(localized: "Needs You Across All Bots (\(activity.globalNeeds))"), image: UIImage(systemName: "hand.raised")) { [weak self] _ in
                 self?.selectScope(nil, showing: .needsYou)
             })
         }
@@ -2068,7 +2068,7 @@ private extension DrawerOverlayView {
         return items
     }
 
-    var archiveTitle: String { projectKey == nil ? "Archived" : "Done" }
+    var archiveTitle: String { projectKey == nil ? String(localized: "Archived") : String(localized: "Done") }
 
     func options() -> [UIMenuElement] {
         guard let app, app.account?.id == accountID, let store = app.sessionStore, let actions else { return [] }
@@ -2080,7 +2080,7 @@ private extension DrawerOverlayView {
             }
         }
         var list: [UIMenuElement] = [
-            UIMenu(title: "Sort By", image: UIImage(systemName: "arrow.up.arrow.down"), options: .singleSelection, children: sortItems)
+            UIMenu(title: String(localized: "Sort By"), image: UIImage(systemName: "arrow.up.arrow.down"), options: .singleSelection, children: sortItems)
         ]
         let choices: [DrawerChatFilter] = projectKey == nil ? [.drafts, .archived, .otherApps, .runs] : [.drafts, .archived]
         for kind in choices {
@@ -2101,7 +2101,7 @@ private extension DrawerOverlayView {
         if let selectedProject {
             groups.append(actions.projectMenu(selectedProject, preferredProfile: profile))
         } else if !store.readOnlyGateway {
-            groups.append(UIAction(title: "New Project…", image: UIImage(systemName: "folder.badge.plus")) { [weak self] _ in
+            groups.append(UIAction(title: String(localized: "New Project…"), image: UIImage(systemName: "folder.badge.plus")) { [weak self] _ in
                 self?.actions?.createProject(profile: self?.profile)
             })
         }
@@ -2113,7 +2113,7 @@ private extension DrawerOverlayView {
             }
             groups.append(UIMenu(options: .displayInline, children: [read]))
         }
-        groups.append(UIAction(title: "Refresh", image: UIImage(systemName: "arrow.clockwise")) { [weak self, weak store] _ in
+        groups.append(UIAction(title: String(localized: "Refresh"), image: UIImage(systemName: "arrow.clockwise")) { [weak self, weak store] _ in
             guard let self, let store, self.app?.sessionStore === store else { return }
             self.chatList.retry()
             let project = self.projectKey
@@ -2165,8 +2165,8 @@ private extension DrawerOverlayView {
             subtitleLabel.text = BotChatsDrawerRules.subtitle(otherChatCount: activity.rows.count, projectCount: projectRows.count)
         }
         if !normal {
-            let title = filter.map { $0 == .archived ? archiveTitle : $0.title } ?? "Matches"
-            subtitleLabel.text = activity.searching ? "Searching…" : "\(title) · \(activity.rows.count)"
+            let title = filter.map { $0 == .archived ? archiveTitle : $0.title } ?? String(localized: "Matches")
+            subtitleLabel.text = activity.searching ? String(localized: "Searching…") : "\(title) · \(activity.rows.count)"
         }
         scopeButton.accessibilityLabel = name
         scopeButton.accessibilityValue = subtitleLabel.text
@@ -2176,7 +2176,7 @@ private extension DrawerOverlayView {
         closeButton.accessibilityIdentifier = back ? "bot-chats-drawer.back" : "bot-chats-drawer.close"
         newChatButton.isHidden = projectKey.map(archived.contains) == true
         newChatButton.isEnabled = !store.readOnlyGateway && (profile == nil || currentBot != nil)
-        newChatButton.accessibilityLabel = selected.map { profile == nil ? "New Chat in \($0.entry.label)" : "New Chat with \(botName) in \($0.entry.label)" } ?? "New Chat"
+        newChatButton.accessibilityLabel = selected.map { profile == nil ? String(localized: "New Chat in \($0.entry.label)") : String(localized: "New Chat with \(botName) in \($0.entry.label)") } ?? String(localized: "New Chat")
         var counts = activity.counts
         let mainBots = projectKey == nil ? bots.filter { profile == nil || $0.id == profile } : []
         let available = mainBots.filter { bot in
@@ -2185,7 +2185,7 @@ private extension DrawerOverlayView {
             return (filter == nil || filter == kind) && (query.isEmpty ? kind != nil : bot.name.localizedStandardContains(query))
         }
         activity.globalNeeds += bots.filter { $0.needsInput != nil }.count
-        toolbar.update(counts: counts, selected: filter, placeholder: profile == nil && selected == nil ? "Search all chats" : "Search \(name)")
+        toolbar.update(counts: counts, selected: filter, placeholder: profile == nil && selected == nil ? String(localized: "Search all chats") : String(localized: "Search \(name)"))
         var next: [Section] = []
         if profile != nil, selected == nil, normal {
             next.append(Section(rows: [.bot]))
@@ -2217,7 +2217,7 @@ private extension DrawerOverlayView {
         if activity.failed { next.append(Section(rows: [.retry])) }
         let empty = next.isEmpty || (normal && next.count == 1 && next.first?.rows.first?.id == "bot") ? activity.empty : nil
         if next.isEmpty { next.append(Section(rows: [])) }
-        if normal { next.append(Section(title: "History", rows: [.archive])) }
+        if normal { next.append(Section(title: String(localized: "History"), rows: [.archive])) }
         apply(next, empty: empty, initial: initial)
     }
 
@@ -2232,15 +2232,15 @@ private extension DrawerOverlayView {
             label.image = UIImage(systemName: "archivebox")
             id = "archived"
         case .expandProjects(let count):
-            label.text = projectsExpanded ? "Show Fewer Projects" : "All \(count) Projects"
+            label.text = projectsExpanded ? String(localized: "Show Fewer Projects") : String(localized: "All \(count) Projects")
             label.image = UIImage(systemName: projectsExpanded ? "chevron.up" : "chevron.down")
             id = "expand-projects"
         case .globalNeeds(let count):
-            label.text = "Needs You Across All Bots (\(count))"
+            label.text = String(localized: "Needs You Across All Bots (\(count))")
             label.image = UIImage(systemName: "hand.raised.fill")
             id = "global-needs"
         default:
-            label.text = "Couldn’t load all chats. Try again"
+            label.text = String(localized: "Couldn’t load all chats. Try again")
             label.image = UIImage(systemName: "arrow.clockwise")
             id = "retry"
         }

@@ -614,7 +614,7 @@ extension AppModel: SessionsServices {}
         let looks = store?.projectLooks ?? [:]
         let showAll: (String) -> Void = { bot in
             guard let sheet = box.sheet else { return }
-            let name = ordered.first { $0.id == bot }?.name ?? "this bot"
+            let name = ordered.first { $0.id == bot }?.name ?? String(localized: "this bot")
             let all = NewChatKeysPage(rootView: AnyView(HQScaledRoot(NewChatAllProjectsView(projects: projects, looks: looks, botName: name,
                                                                                            last: NewChatLast.project(for: bot)) { pick(bot, $0) })))
             let allTitle = NewChatSheetView.allTitle(projects)

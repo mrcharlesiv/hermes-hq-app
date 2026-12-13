@@ -144920,6 +144920,746 @@
           }
         }
       }
+    },
+    "%lld more chats with %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与 %@ 还有 %lld 个聊天"
+          }
+        }
+      }
+    },
+    "Adjust Thinking Level": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "调整思考层级"
+          }
+        }
+      }
+    },
+    "All %lld Projects": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部 %lld 个项目"
+          }
+        }
+      }
+    },
+    "Background & Scheduled Runs": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后台与定时运行"
+          }
+        }
+      }
+    },
+    "Cancel search": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消搜索"
+          }
+        }
+      }
+    },
+    "Couldn’t load all chats. Try again": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法加载全部聊天，请重试"
+          }
+        }
+      }
+    },
+    "Drafts & Unsent": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "草稿与未发送"
+          }
+        }
+      }
+    },
+    "Matches": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匹配结果"
+          }
+        }
+      }
+    },
+    "More chat options": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多聊天选项"
+          }
+        }
+      }
+    },
+    "More model options": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多模型选项"
+          }
+        }
+      }
+    },
+    "Needs You Across All Bots (%lld)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有智能体中需要你处理（%lld）"
+          }
+        }
+      }
+    },
+    "No archived chats.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有已归档的聊天。"
+          }
+        }
+      }
+    },
+    "No background or scheduled runs.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有后台或定时运行。"
+          }
+        }
+      }
+    },
+    "No chats are working.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有正在进行的聊天。"
+          }
+        }
+      }
+    },
+    "No chats from other apps.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有来自其他应用的聊天。"
+          }
+        }
+      }
+    },
+    "No chats need your input.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有需要你输入的聊天。"
+          }
+        }
+      }
+    },
+    "No completed chats.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有已完成的聊天。"
+          }
+        }
+      }
+    },
+    "No drafts or undelivered messages.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有草稿或未送达的消息。"
+          }
+        }
+      }
+    },
+    "No unread chats.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有未读聊天。"
+          }
+        }
+      }
+    },
+    "Review Pull Request": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "审查拉取请求"
+          }
+        }
+      }
+    },
+    "Search chats": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索聊天"
+          }
+        }
+      }
+    },
+    "Show Fewer Projects": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起项目"
+          }
+        }
+      }
+    },
+    "Shows all chats with %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示与 %@ 的全部聊天"
+          }
+        }
+      }
+    },
+    "Shows chats for all bots on the current gateway.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示当前网关上所有智能体的聊天。"
+          }
+        }
+      }
+    },
+    "Up to %lld items at a time": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一次最多 %lld 项"
+          }
+        }
+      }
+    },
+    ", pinned": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "，已固定"
+          }
+        }
+      }
+    },
+    ", unavailable": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "，不可用"
+          }
+        }
+      }
+    },
+    "%@ asks": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 提问"
+          }
+        }
+      }
+    },
+    "%@, on another site, %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@，位于其他站点，%@"
+          }
+        }
+      }
+    },
+    "%@, section": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@，分区"
+          }
+        }
+      }
+    },
+    "%lld Items": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个项目"
+          }
+        }
+      }
+    },
+    "%lld of %lld item": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已显示 %lld / %lld 项"
+          }
+        }
+      }
+    },
+    "%lld of %lld items": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已显示 %lld / %lld 项"
+          }
+        }
+      }
+    },
+    "1 Item": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 个项目"
+          }
+        }
+      }
+    },
+    "Changing %lld tiles…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在更改 %lld 块磁贴…"
+          }
+        }
+      }
+    },
+    "In a chat, %@ one and choose Pin as Tile.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在聊天中，%@一个项目并选择“固定为磁贴”。"
+          }
+        }
+      }
+    },
+    "Making %lld tiles…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在创建 %lld 块磁贴…"
+          }
+        }
+      }
+    },
+    "Moved down": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已下移"
+          }
+        }
+      }
+    },
+    "Moved up": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已上移"
+          }
+        }
+      }
+    },
+    "New Chat in %@…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %@ 中新建聊天…"
+          }
+        }
+      }
+    },
+    "New Chat with %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与 %@ 新建聊天"
+          }
+        }
+      }
+    },
+    "New Chat…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建聊天…"
+          }
+        }
+      }
+    },
+    "This tile": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此磁贴"
+          }
+        }
+      }
+    },
+    "closed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关闭"
+          }
+        }
+      }
+    },
+    "tiles": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "磁贴"
+          }
+        }
+      }
+    },
+    "Use /tools list here. Tool changes aren’t available through slash commands.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里请用 /tools list。工具的更改无法通过斜杠命令完成。"
+          }
+        }
+      }
+    },
+    "Use /reload skills or /reload mcp here.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里请用 /reload skills 或 /reload mcp。"
+          }
+        }
+      }
+    },
+    "Use /cron list here. Scheduled-task changes aren’t available through slash commands.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里请用 /cron list。定时任务的更改无法通过斜杠命令完成。"
+          }
+        }
+      }
+    },
+    "Use /curator status here. Maintenance changes aren’t available through slash commands.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里请用 /curator status。维护方面的更改无法通过斜杠命令完成。"
+          }
+        }
+      }
+    },
+    "Only read-only /kanban commands are available here.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里只能使用只读的 /kanban 命令。"
+          }
+        }
+      }
+    },
+    "Tools: %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具：%lld"
+          }
+        }
+      }
+    },
+    "MCP reload: %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP 重新加载：%@。"
+          }
+        }
+      }
+    },
+    "%@: no output": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：无输出"
+          }
+        }
+      }
+    },
+    "Wait for this reply to finish, then branch.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请等此回复完成后再分支。"
+          }
+        }
+      }
+    },
+    "Couldn’t open a branched chat.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开分支聊天。"
+          }
+        }
+      }
+    },
+    "Couldn’t open the session picker.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法打开会话选择器。"
+          }
+        }
+      }
+    },
+    "Use /steer TEXT to guide the current reply.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请用 /steer 文本 引导当前回复。"
+          }
+        }
+      }
+    },
+    "No reply was running. Sent your words as the next message.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前没有正在进行的回复。已将你的话作为下一条消息发送。"
+          }
+        }
+      }
+    },
+    "Couldn’t identify the running reply. Your update wasn’t sent.\n\n/steer %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法确定正在进行的回复。你的更新未发送。\n\n/steer %@"
+          }
+        }
+      }
+    },
+    "Steered next tool call.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已引导下一次工具调用。"
+          }
+        }
+      }
+    },
+    "This reply didn’t accept the update. Your update wasn’t sent.\n\n/steer %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此回复未接受更新。你的更新未发送。\n\n/steer %@"
+          }
+        }
+      }
+    },
+    "Couldn’t confirm steering. Check the message before trying again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法确认引导是否成功。请检查消息后再重试。"
+          }
+        }
+      }
+    },
+    "This chat isn’t ready to compress yet. Try again in a moment.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此聊天还不能压缩。请稍后再试。"
+          }
+        }
+      }
+    },
+    "This chat isn’t ready to rename yet. Try again in a moment.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此聊天还不能重命名。请稍后再试。"
+          }
+        }
+      }
+    },
+    "Usage: /save [md|html|json] [filename] [redact]": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用法：/save [md|html|json] [文件名] [redact]"
+          }
+        }
+      }
+    },
+    "This gateway doesn’t support transcript export. Update it to save a format, filename or redacted transcript on this device. Nothing was saved.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此网关不支持导出对话记录。更新网关后，才能在本设备上保存指定格式、文件名或脱敏后的记录。未保存任何内容。"
+          }
+        }
+      }
+    },
+    "The gateway returned no transcript export. Nothing was saved.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关未返回对话记录导出。未保存任何内容。"
+          }
+        }
+      }
+    },
+    "warning: %@\n%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "警告：%@\n%@"
+          }
+        }
+      }
+    },
+    "/%@: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "/%@：%@"
+          }
+        }
+      }
+    },
+    "skill payload missing message": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "技能内容缺少消息"
+          }
+        }
+      }
+    },
+    "empty message": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消息为空"
+          }
+        }
+      }
+    },
+    "Chat › Keyboard Shortcuts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聊天 › 键盘快捷键"
+          }
+        }
+      }
+    },
+    "Message Color": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消息颜色"
+          }
+        }
+      }
+    },
+    "Saved Sign-In (%@ Keychain)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存的登录状态（%@ 钥匙串）"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

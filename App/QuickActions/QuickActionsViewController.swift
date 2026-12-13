@@ -691,7 +691,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
 
     private func confirmDeletePage(_ page: FavoritePage) {
         let count = list.tiles(on: page.id).count
-        let msg = count == 0 ? "This page has no tiles." : "Its \(count) \(count == 1 ? "tile" : "tiles") will move back to Home."
+        let msg = count == 0 ? String(localized: "This page has no tiles.") : String(localized: "Its \(count) \(count == 1 ? String(localized: "tile") : String(localized: "tiles")) will move back to Home.")
         let alert = UIAlertController(title: String(localized: "Delete “\(page.name)”?"), message: msg, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: String(localized: "Delete Page"), style: .destructive) { [weak self] _ in
@@ -754,7 +754,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
                 Task {
                     let sent = await Result.of { try await AskBotIntent.send(profile: bot, name: botName, message: words, wait: false) }
                     switch sent {
-                    case .success(let answer): self.say(.done("Sent to \(answer.target.name)"))
+                    case .success(let answer): self.say(.done(String(localized: "Sent to \(answer.target.name)")))
                     case .failure(let error): self.say(.failed(QuickActionsRouter.words(error)))
                     }
                 }
@@ -779,7 +779,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
         PagesHaptics.selection()
         let name = list.tiles.first { $0.id == id }?.name
         change { $0.remove(id) }
-        HQAnnounce.say(name.map { "Removed \($0)" })
+        HQAnnounce.say(name.map { String(localized: "Removed \($0)") })
     }
 
     private func duplicate(_ id: String) {
@@ -836,7 +836,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
             if resizeStart?.id == id {
                 resizeStart = nil
                 if let tile = list.tiles.first(where: { $0.id == id }) {
-                    HQAnnounce.say(isWidget(tile) ? tile.effectiveSize.title : "\(tile.wide ? "Wide" : "Small"), \(tile.short ? "Short" : "Tall")")
+                    HQAnnounce.say(isWidget(tile) ? tile.effectiveSize.title : String(localized: "\(tile.wide ? String(localized: "Wide") : String(localized: "Small")), \(tile.short ? String(localized: "Short") : String(localized: "Tall"))"))
                 }
             }
         }
@@ -974,7 +974,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
             cell.style(inSheet: inSheet, dashed: false, dimmed: false, bare: true, radius: HQShape.radius(8, .control))
             cell.accessibilityIdentifier = "quick-tile-\(tile.id)"
             cell.isAccessibilityElement = true
-            cell.accessibilityLabel = "\(tile.name), section"
+            cell.accessibilityLabel = String(localized: "\(tile.name), section")
             cell.accessibilityValue = collapsed ? String(localized: "Collapsed, \(itemCount) items") : String(localized: "Expanded")
             cell.accessibilityTraits = .header
             cell.accessibilityCustomActions = accessibilityActions(tile)
@@ -1023,8 +1023,8 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
         let hasInlineControls = kind == .tasks || kind == .goal || kind == .needsYou || kind == .botCard || kind == .jobCard
             || kind == .approvals || kind == .activeRuns || kind == .inlineAsk || kind == .livePeek || kind == .proactivity
         cell.isAccessibilityElement = !(kind?.isLiveCard == true && !isEditing && hasInlineControls)
-        cell.accessibilityLabel = isPicture(tile) ? String(localized: "\(name), Dashboard tile") : "\(tile.name), \(subtitle)"
-        cell.accessibilityValue = missing == nil ? dashboardHealthWords(tile) : "Unavailable"
+        cell.accessibilityLabel = isPicture(tile) ? String(localized: "\(name), Dashboard tile") : String(localized: "\(tile.name), \(subtitle)")
+        cell.accessibilityValue = missing == nil ? dashboardHealthWords(tile) : String(localized: "Unavailable")
         cell.accessibilityTraits = .button
         cell.accessibilityCustomActions = liveButtonActions(tile) + accessibilityActions(tile)
         cell.onRemove = isEditing ? { [weak self] in self?.remove(tile.id) } : nil
@@ -1440,14 +1440,14 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
         if index > 0 {
             actions.append(UIAccessibilityCustomAction(name: String(localized: "Move Up")) { [weak self] _ in
                 guard self?.step(id, by: -1) == true else { return false }
-                HQAnnounce.say("Moved up")
+                HQAnnounce.say(String(localized: "Moved up"))
                 return true
             })
         }
         if index < list.tiles.count - 1 {
             actions.append(UIAccessibilityCustomAction(name: String(localized: "Move Down")) { [weak self] _ in
                 guard self?.step(id, by: 1) == true else { return false }
-                HQAnnounce.say("Moved down")
+                HQAnnounce.say(String(localized: "Moved down"))
                 return true
             })
         }

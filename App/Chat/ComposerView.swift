@@ -858,9 +858,9 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
     }
 
     private func syncThinkingAccessibilityAction() {
-        var actions = (textView.accessibilityCustomActions ?? []).filter { $0.name != "Adjust Thinking Level" }
+        var actions = (textView.accessibilityCustomActions ?? []).filter { $0.name != String(localized: "Adjust Thinking Level") }
         if let handler = onQuickThinkingAction {
-            actions.append(UIAccessibilityCustomAction(name: "Adjust Thinking Level") { _ in
+            actions.append(UIAccessibilityCustomAction(name: String(localized: "Adjust Thinking Level")) { _ in
                 handler()
                 return true
             })

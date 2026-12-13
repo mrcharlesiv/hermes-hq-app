@@ -1042,8 +1042,11 @@ extension AppDelegate {
                 }
                 let projects = organizer.store?.projectEntries() ?? []
                 let project = NewChatKeyBot.project(among: projects.map(\.key)).flatMap { key in projects.first { $0.key == key }?.label }
-                let place = project.map { " in \($0)" } ?? ""
-                command.title = name.map { String(localized: "New Chat with \($0)\(place)") } ?? String(localized: "New Chat\(place)…")
+                if let project {
+                    command.title = name.map { String(localized: "New Chat with \($0) in \(project)") } ?? String(localized: "New Chat in \(project)…")
+                } else {
+                    command.title = name.map { String(localized: "New Chat with \($0)") } ?? String(localized: "New Chat…")
+                }
             }
         case KeyCommands.closeChat:
             let closes = KeyCommands.closeChatCloses(root)

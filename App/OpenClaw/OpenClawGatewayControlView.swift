@@ -31,7 +31,7 @@ final class OpenClawGatewayControlModel {
         case logs = "Logs"
         var id: String { rawValue }
         /// The tab's name on the page (the health view is "Gateway", as on OpenClaw's own page).
-        var title: String { self == .status ? "Gateway" : rawValue }
+        var title: String { self == .status ? String(localized: "Gateway") : String(localized: LocalizedStringResource(stringLiteral: rawValue)) }
     }
 
     struct PendingDevice: Identifiable, Hashable {
@@ -916,7 +916,7 @@ final class OpenClawGatewayControlModel {
         busy = true; errorMessage = nil; defer { busy = false }
         do {
             try await removeRecords(of: entry)
-            noticeMessage = "Removed \(entry.name)."
+            noticeMessage = String(localized: "Removed \(entry.name).")
             await loadDevicesAndNodes()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -966,7 +966,7 @@ final class OpenClawGatewayControlModel {
         busy = true; errorMessage = nil; defer { busy = false }
         do {
             _ = try await client.openClawNativeRequest("device.pair.approve", params: .object(["requestId": .string(d.id)]), timeout: .seconds(15))
-            noticeMessage = "Approved \(d.displayName)."
+            noticeMessage = String(localized: "Approved \(d.displayName).")
             await loadDevicesAndNodes()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -975,7 +975,7 @@ final class OpenClawGatewayControlModel {
         busy = true; errorMessage = nil; defer { busy = false }
         do {
             _ = try await client.openClawNativeRequest("device.pair.reject", params: .object(["requestId": .string(d.id)]), timeout: .seconds(15))
-            noticeMessage = "Rejected \(d.displayName)."
+            noticeMessage = String(localized: "Rejected \(d.displayName).")
             await loadDevicesAndNodes()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -984,7 +984,7 @@ final class OpenClawGatewayControlModel {
         busy = true; errorMessage = nil; defer { busy = false }
         do {
             _ = try await client.openClawNativeRequest("device.pair.remove", params: .object(["deviceId": .string(d.id)]), timeout: .seconds(15))
-            noticeMessage = "Removed \(d.label)."
+            noticeMessage = String(localized: "Removed \(d.label).")
             await loadDevicesAndNodes()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -997,7 +997,7 @@ final class OpenClawGatewayControlModel {
                 "label": .string(label),
             ]), timeout: .seconds(15))
             renamingDevice = nil
-            noticeMessage = "Renamed device to \(label)."
+            noticeMessage = String(localized: "Renamed device to \(label).")
             await loadDevicesAndNodes()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -1013,16 +1013,16 @@ final class OpenClawGatewayControlModel {
             ]), timeout: .seconds(15))
             let delivery = res["tokenDelivery"]?.string ?? "in-band"
             if d.isSelf && role == "operator" {
-                noticeMessage = "Rotated your operator token and saved it securely to Keychain. Session will reconnect automatically."
+                noticeMessage = String(localized: "Rotated your operator token and saved it securely to Keychain. Session will reconnect automatically.")
             } else if delivery == "withheld-cross-device" {
-                noticeMessage = "Rotated \(role) token for \(d.label). The new token is withheld on cross-device rotation for security; the device will re-authenticate."
+                noticeMessage = String(localized: "Rotated \(role) token for \(d.label). The new token is withheld on cross-device rotation for security; the device will re-authenticate.")
             } else {
-                noticeMessage = "Rotated \(role) token for \(d.label)."
+                noticeMessage = String(localized: "Rotated \(role) token for \(d.label).")
             }
             await loadDevicesAndNodes()
         } catch let err as RPCError where d.isSelf && role == "operator" && err.isConnectionLost {
             // Self-rotation disconnects the socket right after replying; treat socket drop calmly.
-            noticeMessage = "Operator token rotation triggered; reconnecting session…"
+            noticeMessage = String(localized: "Operator token rotation triggered; reconnecting session…")
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
         }
@@ -1030,7 +1030,7 @@ final class OpenClawGatewayControlModel {
 
     func revokeDeviceToken(_ d: PairedDevice, role: String) async {
         guard !(d.isSelf && role == "operator") else {
-            errorMessage = "Revoking your own active operator token is blocked to prevent session lockout."
+            errorMessage = String(localized: "Revoking your own active operator token is blocked to prevent session lockout.")
             return
         }
         busy = true; errorMessage = nil; noticeMessage = nil; defer { busy = false }
@@ -1039,7 +1039,7 @@ final class OpenClawGatewayControlModel {
                 "deviceId": .string(d.id),
                 "role": .string(role),
             ]), timeout: .seconds(15))
-            noticeMessage = "Revoked \(role) token for \(d.label)."
+            noticeMessage = String(localized: "Revoked \(role) token for \(d.label).")
             await loadDevicesAndNodes()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -1048,7 +1048,7 @@ final class OpenClawGatewayControlModel {
         busy = true; errorMessage = nil; defer { busy = false }
         do {
             _ = try await client.openClawNativeRequest("node.pair.approve", params: .object(["requestId": .string(n.id)]), timeout: .seconds(15))
-            noticeMessage = "Approved node \(n.displayName)."
+            noticeMessage = String(localized: "Approved node \(n.displayName).")
             await loadDevicesAndNodes()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -1057,7 +1057,7 @@ final class OpenClawGatewayControlModel {
         busy = true; errorMessage = nil; defer { busy = false }
         do {
             _ = try await client.openClawNativeRequest("node.pair.reject", params: .object(["requestId": .string(n.id)]), timeout: .seconds(15))
-            noticeMessage = "Rejected node \(n.displayName)."
+            noticeMessage = String(localized: "Rejected node \(n.displayName).")
             await loadDevicesAndNodes()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -1070,7 +1070,7 @@ final class OpenClawGatewayControlModel {
             if pairedDevices.contains(where: { $0.id == n.id && !$0.isSelf }) {
                 _ = try? await client.openClawNativeRequest("device.pair.remove", params: .object(["deviceId": .string(n.id)]), timeout: .seconds(10))
             }
-            noticeMessage = "Removed node \(n.name)."
+            noticeMessage = String(localized: "Removed node \(n.name).")
             await loadDevicesAndNodes()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -1083,7 +1083,7 @@ final class OpenClawGatewayControlModel {
                 "displayName": .string(displayName),
             ]), timeout: .seconds(15))
             renamingNode = nil
-            noticeMessage = "Renamed node to \(displayName)."
+            noticeMessage = String(localized: "Renamed node to \(displayName).")
             await loadDevicesAndNodes()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -1102,7 +1102,7 @@ final class OpenClawGatewayControlModel {
 
     func generateSetupCode() async {
         guard isAdmin else {
-            errorMessage = "Generating pairing setup codes requires operator.admin scope."
+            errorMessage = String(localized: "Generating pairing setup codes requires operator.admin scope.")
             return
         }
         busy = true; errorMessage = nil; setupStatus = nil; defer { busy = false }
@@ -1305,7 +1305,7 @@ final class OpenClawGatewayControlModel {
         ])
         do {
             _ = try await OpenClawConfigPatcher.patch(client: client, patchObject: patch, note: "update: policy", baseHash: configBaseHash)
-            noticeMessage = "Saved update policy."
+            noticeMessage = String(localized: "Saved update policy.")
             await loadUpdates(refreshCheckout: false)
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -1334,7 +1334,7 @@ final class OpenClawGatewayControlModel {
             await loadUpdates(refreshCheckout: false)
         } catch let err as RPCError where err.isConnectionLost || err.isTimeout {
             // Gateway restarts during/after `update.run`, dropping the WebSocket even when the update started cleanly.
-            noticeMessage = "Update triggered; the gateway is restarting and will reconnect shortly."
+            noticeMessage = String(localized: "Update triggered; the gateway is restarting and will reconnect shortly.")
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
         }
@@ -1346,9 +1346,9 @@ final class OpenClawGatewayControlModel {
         do {
             let res = try await client.openClawNativeRequest("update.hold", params: .object([:]), timeout: .seconds(15))
             if OpenClawDevicesUpdatesSupport.evaluateUpdateHoldResult(res) {
-                noticeMessage = "Postponed scheduled OpenClaw update."
+                noticeMessage = String(localized: "Postponed scheduled OpenClaw update.")
             } else {
-                errorMessage = "No deferrable update campaign is active."
+                errorMessage = String(localized: "No deferrable update campaign is active.")
             }
             await loadUpdates(refreshCheckout: false)
         } catch {
@@ -1505,7 +1505,7 @@ struct OpenClawGatewayControlView: View {
             } else if ev.name.hasPrefix("update.") && model.isAdmin && model.tab == .updates {
                 await model.loadUpdates(refreshCheckout: false)
             } else if ev.name == "shutdown" {
-                model.noticeMessage = "Gateway signaled shutdown/restart."
+                model.noticeMessage = String(localized: "Gateway signaled shutdown/restart.")
             }
         }
         .task(id: "\(model.tab.rawValue)|\(model.logTailPaused)") {
@@ -1555,14 +1555,14 @@ struct OpenClawGatewayControlView: View {
         switch model.tab {
         case .status:
             OCPageHead(
-                subtitle: "Gateway endpoint, credentials, and handshake status.",
+                subtitle: String(localized: "Gateway endpoint, credentials, and handshake status."),
                 learnMore: URL(string: "https://docs.openclaw.ai/gateway/remote")
             ) {
                 refreshButton
             }
         case .devices:
             OCPageHead(
-                subtitle: "Paired devices, pairing approvals, and exec bindings.",
+                subtitle: String(localized: "Paired devices, pairing approvals, and exec bindings."),
                 learnMore: URL(string: "https://docs.openclaw.ai/nodes")
             ) { refreshButton }
         case .updates:

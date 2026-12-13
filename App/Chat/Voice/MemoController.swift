@@ -40,8 +40,8 @@ struct MemoNotice: Equatable {
     var actionTitle: String? {
         switch action {
         case .openSettings: PrivacySettingsLink.openTitle   // [mac] Mac polish #11: "Open System Settings" on the Mac
-        case .retry, .retryTalk, .retryDictation: "Try Again"
-        case .voiceSettings: "Voice Settings…"
+        case .retry, .retryTalk, .retryDictation: String(localized: "Try Again")
+        case .voiceSettings: String(localized: "Voice Settings…")
         case nil: nil
         }
     }
@@ -53,25 +53,25 @@ struct MemoNotice: Equatable {
     /// `memo-live.ts:294-300`.
     static func why(_ reason: MemoStopReason) -> String {
         switch reason {
-        case .interrupted: "A call or Siri took the microphone."
-        case .background: "\(appName) left the screen."
-        case .routeLost: "The headset or microphone disconnected."
-        case .reset: "\(DeviceWord.system) reset its audio."
-        case .error, .limit, .cancel: "The recording stopped unexpectedly."
+        case .interrupted: String(localized: "A call or Siri took the microphone.")
+        case .background: String(localized: "\(appName) left the screen.")
+        case .routeLost: String(localized: "The headset or microphone disconnected.")
+        case .reset: String(localized: "\(DeviceWord.system) reset its audio.")
+        case .error, .limit, .cancel: String(localized: "The recording stopped unexpectedly.")
         }
     }
 
     /// A memo that couldn't go out waits in its chat's composer (`memo-live.ts:174-177`).
     /// `detail`: why it didn't send (a group chat's upload or refusal), when known.
     static func savedAsDraft(bot: String, detail: String? = nil) -> MemoNotice {
-        MemoNotice(tone: .warning, title: "Memo Saved as a Draft",
-                   message: "It didn’t send. It’s waiting in the message field of your chat with \(bot).", detail: detail, draft: true)
+        MemoNotice(tone: .warning, title: String(localized: "Memo Saved as a Draft"),
+                   message: String(localized: "It didn’t send. It’s waiting in the message field of your chat with \(bot)."), detail: detail, draft: true)
     }
 
     /// The memo still went, without its transcript (spec §3.7); `bot` is the chat's bot.
     static func noTranscript(bot: String, detail: String?) -> MemoNotice {
-        MemoNotice(tone: .warning, title: "No Transcript for This Voice Memo",
-                   message: "Transcription failed. The memo is still attached and plays in the chat; \(bot) gets it without the text.",
+        MemoNotice(tone: .warning, title: String(localized: "No Transcript for This Voice Memo"),
+                   message: String(localized: "Transcription failed. The memo is still attached and plays in the chat; \(bot) gets it without the text."),
                    detail: detail)
     }
 
@@ -79,12 +79,12 @@ struct MemoNotice: Equatable {
     static func failure(code: String, message: String?) -> MemoNotice {
         switch code {
         case "permission-denied":
-            return MemoNotice(tone: .warning, title: "Microphone Access Is Off",
-                              message: "Turn on Microphone for \(appName) in \(PrivacySettingsLink.place) to record voice memos.", action: .openSettings)
+            return MemoNotice(tone: .warning, title: String(localized: "Microphone Access Is Off"),
+                              message: String(localized: "Turn on Microphone for \(appName) in \(PrivacySettingsLink.place) to record voice memos."), action: .openSettings)
         case "background":
-            return MemoNotice(tone: .info, title: "Couldn’t Record", message: "Voice memos record while \(appName) is on screen.")
+            return MemoNotice(tone: .info, title: String(localized: "Couldn’t Record"), message: String(localized: "Voice memos record while \(appName) is on screen."))
         default:
-            return MemoNotice(tone: .error, title: "Couldn’t Record", message: message ?? "The microphone didn’t start. Try again.",
+            return MemoNotice(tone: .error, title: String(localized: "Couldn’t Record"), message: message ?? String(localized: "The microphone didn’t start. Try again."),
                               action: .retry)
         }
     }
@@ -422,9 +422,9 @@ struct MemoNotice: Equatable {
                 if action != .cancel, let target {
                     let reason = MemoRecorder.reason(error)
                     AppLog.note("talk", "memo \(AppLog.tag(scope: target.scope)) failed to save (\(action)): \(AppLog.scrub(reason))")
-                    announce(MemoNotice(tone: .error, title: "Couldn’t Save the Memo",
-                                    message: reason.isEmpty ? "The recording couldn’t be saved on this \(DeviceWord.name)."
-                                        : "The recording couldn’t be saved: \(reason)."), scope: scope(target))
+                    announce(MemoNotice(tone: .error, title: String(localized: "Couldn’t Save the Memo"),
+                                    message: reason.isEmpty ? String(localized: "The recording couldn’t be saved on this \(DeviceWord.name).")
+                                        : String(localized: "The recording couldn’t be saved: \(reason).")), scope: scope(target))
                 }
             }
         }
@@ -500,9 +500,9 @@ struct MemoNotice: Equatable {
             case .failed(let error):
                 dropWords()   // [live words]
                 AppLog.note("talk", "memo \(AppLog.tag(scope: target.scope)) stopped natively (\(reason)), failed to save: \(AppLog.scrub("\(error)"))")
-                announce(MemoNotice(tone: .error, title: "Couldn’t Save the Memo",
-                                message: "\(MemoNotice.why(reason)) The \(length) recording couldn’t be saved"
-                                    + (error.isEmpty ? " on this \(DeviceWord.name)." : ": \(error).")), scope: scope(target))
+                announce(MemoNotice(tone: .error, title: String(localized: "Couldn’t Save the Memo"),
+                                message: error.isEmpty ? String(localized: "\(MemoNotice.why(reason)) The \(length) recording couldn’t be saved on this \(DeviceWord.name).")
+                                    : String(localized: "\(MemoNotice.why(reason)) The \(length) recording couldn’t be saved: \(error).")), scope: scope(target))
             case .draft(var file):
                 AppLog.trace("talk", "memo \(AppLog.tag(scope: target.scope)) stopped natively (\(reason)), kept as a draft: \(Int(file.seconds))s")
                 MemoAccountStores.shared.shapes?.remember(file.path, peaks: file.peaks, seconds: file.seconds)
@@ -515,8 +515,8 @@ struct MemoNotice: Equatable {
                 } else {
                     deliverDraft(file, target)
                 }
-                announce(MemoNotice(tone: .info, title: "Recording Stopped",
-                                message: "\(MemoNotice.why(reason)) Your \(length) memo is waiting in the message field."), scope: scope(target))
+                announce(MemoNotice(tone: .info, title: String(localized: "Recording Stopped"),
+                                message: String(localized: "\(MemoNotice.why(reason)) Your \(length) memo is waiting in the message field.")), scope: scope(target))
             case .discard, .await:
                 AppLog.trace("talk", "memo \(AppLog.tag(scope: target.scope)) stopped natively (\(reason)), discarded")
                 dropWords()

@@ -8,10 +8,10 @@ import Foundation
 nonisolated enum VoicePlainWords {
     enum Kind: Sendable { case speech, transcription }
 
-    static let speechNotSetUp = "Read Aloud isn’t set up on this Hermes. Hermes needs a text-to-speech provider."
-    static let transcriptionNotSetUp = "Voice transcription isn’t set up on this Hermes. Hermes needs a speech-to-text provider."
-    static let speechFailed = "Hermes couldn’t make speech for this reply. Try again, or check Text to Speech in Settings › Voice."
-    static let transcriptionFailed = "Hermes couldn’t turn your voice into text. Try again, or check Speech to Text in Settings › Voice."
+    static var speechNotSetUp: String { String(localized: "Read Aloud isn’t set up on this Hermes. Hermes needs a text-to-speech provider.") }
+    static var transcriptionNotSetUp: String { String(localized: "Voice transcription isn’t set up on this Hermes. Hermes needs a speech-to-text provider.") }
+    static var speechFailed: String { String(localized: "Hermes couldn’t make speech for this reply. Try again, or check Text to Speech in Settings › Voice.") }
+    static var transcriptionFailed: String { String(localized: "Hermes couldn’t turn your voice into text. Try again, or check Speech to Text in Settings › Voice.") }
 
     /// "No TTS provider available", "no speech-to-text provider configured", "STT provider not configured"…
     private static let missingProvider = try! NSRegularExpression(

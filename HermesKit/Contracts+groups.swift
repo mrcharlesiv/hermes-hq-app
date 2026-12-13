@@ -98,5 +98,5 @@ nonisolated enum RoomSendRefusal: Equatable, Sendable {
 
 nonisolated struct GroupNameTaken: LocalizedError, Sendable {
     var name: String
-    var errorDescription: String? { "A group named “\(name)” already exists." }
+    var errorDescription: String? { String(localized: "A group named “\(name)” already exists.") }
 }

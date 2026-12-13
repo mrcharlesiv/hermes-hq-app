@@ -271,8 +271,8 @@ final class UsageLimitsPageModel {
             }
             guard let at = gauge.resetsAt, at > Date() else { return }
             let name = [block.title, block.account].compactMap { $0 }.joined(separator: " · ")
-            switch await UsageReminders.schedule(id: gauge.id, at: at, title: "\(gauge.title) Has Reset",
-                                                 body: "\(name): your \(gauge.title.lowercased()) allowance is full again.") {
+            switch await UsageReminders.schedule(id: gauge.id, at: at, title: String(localized: "\(gauge.title) Has Reset"),
+                                                 body: String(localized: "\(name): your \(gauge.title.lowercased()) allowance is full again.")) {
             case .set:
                 reminders.insert(gauge.id)
                 Haptics.play(.success)
@@ -280,7 +280,7 @@ final class UsageLimitsPageModel {
                 presentDenied()
             case .failed(let why):
                 // iOS's own words are a system error's, not a reason: they stay behind Show Details (audit 10-4).
-                FailureAlert.present(title: "Couldn’t Set the Reminder", reason: "\(DeviceWord.system) didn’t set the reminder. Try again in a moment.",
+                FailureAlert.present(title: String(localized: "Couldn’t Set the Reminder"), reason: String(localized: "\(DeviceWord.system) didn’t set the reminder. Try again in a moment."),
                                      detail: why, from: host)
             }
         }
@@ -290,8 +290,8 @@ final class UsageLimitsPageModel {
         guard let host else { return }
         Haptics.play(.warning)
         // [mac] Mac polish #11: on the Mac, System Settings › Notifications (`PrivacySettingsLink`).
-        let alert = UIAlertController(title: "Notifications Are Off",
-                                      message: "Allow notifications for HQ in \(PrivacySettingsLink.place) to be reminded when an allowance resets.",
+        let alert = UIAlertController(title: String(localized: "Notifications Are Off"),
+                                      message: String(localized: "Allow notifications for HQ in \(PrivacySettingsLink.place) to be reminded when an allowance resets."),
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "Not Now"), style: .cancel))
         alert.addAction(UIAlertAction(title: PrivacySettingsLink.openTitle, style: .default) { _ in PrivacySettingsLink.open(.notifications) })
@@ -326,7 +326,7 @@ final class UsageLimitsPageModel {
                 let result = try await chat.sessionCall("slash.exec", timeout: .seconds(60), runtime: .resumeFirst) { _ in
                     ["command": .string("usage")]
                 }
-                let text = result["output"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? "No report."
+                let text = result["output"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "No report.")
                 // A /usage like the balances' own: they take it too.
                 heard(asked, result["output"]?.string ?? "")
                 applyBalances()
@@ -337,7 +337,7 @@ final class UsageLimitsPageModel {
                 unheard(asked, MenusError.text(error))
                 applyBalances()
                 Haptics.play(.error)
-                FailureAlert.present(title: "Couldn’t Get the Report", reason: MenusError.text(error), from: host)
+                FailureAlert.present(title: String(localized: "Couldn’t Get the Report"), reason: MenusError.text(error), from: host)
             }
         }
     }
@@ -551,7 +551,7 @@ struct UsageLimitsView: View {
                     }
                     // Read as one line, as it was written before the badge: "OpenRouter · This Chat".
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel([block.title, block.account, block.current ? "This Chat" : nil].compactMap { $0 }.joined(separator: " · "))
+                    .accessibilityLabel([block.title, block.account, block.current ? String(localized: "This Chat") : nil].compactMap { $0 }.joined(separator: " · "))
                 }
                 // [tester batch 3] On the header only: on the Section it reached every row and hid each one's own (the
                 // gauges', the Credits balance row's).
@@ -567,11 +567,11 @@ struct UsageLimitsView: View {
         guard sameProvider.last?.id == block.id else { return nil }
         guard CredentialPoolSupport.supportsOAuthAdd(block.provider) || CredentialPoolSupport.supportsApiKeyAdd(block.provider) else { return nil }
         if sameProvider.count >= 2 {
-            return "Manage \(block.title) Accounts…"
+            return String(localized: "Manage \(block.title) Accounts…")
         }
         let strained = block.gauges.contains(where: \.warning)
             || block.notes.contains { $0.hasPrefix("Used up") || $0.localizedCaseInsensitiveContains("rate limited") }
-        return strained ? "Add Backup \(block.title) Account…" : nil
+        return strained ? String(localized: "Add Backup \(block.title) Account…") : nil
     }
 
     /// The chat's own provider first: when it pays as it goes and has a balance to show, that leads the page.
@@ -926,7 +926,7 @@ struct UsageGaugeRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(gauge.title)
-        .accessibilityValue([gauge.detail, gauge.pace.flatMap { $0 == .steady ? nil : $0.text }, reminder ? "Reminder set" : nil]
+        .accessibilityValue([gauge.detail, gauge.pace.flatMap { $0 == .steady ? nil : $0.text }, reminder ? String(localized: "Reminder set") : nil]
             .compactMap { $0 }.joined(separator: ". "))
         .accessibilityIdentifier("usage.gauge.\(gauge.id)")
     }

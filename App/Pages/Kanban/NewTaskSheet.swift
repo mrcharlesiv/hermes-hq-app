@@ -64,7 +64,7 @@ final class NewTaskModel {
     /// The task sheet's Other Number… prompt: any priority, not only the menu's.
     func askPriority() {
         guard let controller else { return }
-        let alert = UIAlertController(title: String(localized: "Priority"), message: "Higher numbers are picked up first.", preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "Priority"), message: String(localized: "Higher numbers are picked up first."), preferredStyle: .alert)
         alert.addTextField { [priority] field in
             field.text = String(priority)
             field.keyboardType = .numberPad
@@ -72,7 +72,7 @@ final class NewTaskModel {
             field.addNumberPadDone()   // [diagnostics]
         }
         alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
-        let set = UIAlertAction(title: "Set", style: .default) { [weak self, weak alert] _ in
+        let set = UIAlertAction(title: String(localized: "Set"), style: .default) { [weak self, weak alert] _ in
             let text = alert?.textFields?.first?.text?.pgTrim ?? ""
             if let value = Int(text), value >= 0 { PagesHaptics.selection(); self?.priority = value }
         }

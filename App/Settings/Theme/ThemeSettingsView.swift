@@ -53,20 +53,20 @@ struct ThemeSettingsView: View {
     @Environment(\.colorSchemeContrast) private var systemContrast
     private var theme: Theme { Theme.shared }
 
-    static let contrastNote = "High Contrast deepens borders, boxes, and secondary text."
+    static var contrastNote: String { String(localized: "High Contrast deepens borders, boxes, and secondary text.") }
     /// [density] Both looks on the iPhone and iPad too (it was the Desktop Look's only, the iOS look staying at 100 %).
-    static var scaleNote: String { DeviceWord.isMac ? macScaleNote : "Makes text, faces and rows larger or smaller, in both looks, on top of the text size set in \(DeviceWord.settingsApp). \(DeviceWord.onlyHere)" }
+    static var scaleNote: String { DeviceWord.isMac ? macScaleNote : String(localized: "Makes text, faces and rows larger or smaller, in both looks, on top of the text size set in \(DeviceWord.settingsApp). Set on this \(DeviceWord.name) only.") }
     /// Concise note for Appearance › Text Size (device scope lives once in Appearance's bottom footer).
     static var conciseScaleNote: String {
         DeviceWord.isMac
-            ? "Makes text, faces and rows larger or smaller, in both looks. View › Make Text Bigger (⌘+) and Make Text Smaller (⌘−) change it too."
-            : "Makes text, faces and rows larger or smaller, in both looks, on top of the text size set in \(DeviceWord.settingsApp)."
+            ? String(localized: "Makes text, faces and rows larger or smaller, in both looks. View › Make Text Bigger (⌘+) and Make Text Smaller (⌘−) change it too.")
+            : String(localized: "Makes text, faces and rows larger or smaller, in both looks, on top of the text size set in \(DeviceWord.settingsApp).")
     }
     /// [density] The iOS look's Density and UI Scale share one group, so its footer names each.
     static var densityNote: String {
         let scale = DeviceWord.isMac
-            ? "UI Scale makes text, faces and rows larger or smaller, in both looks. View › Make Text Bigger (⌘+) and Make Text Smaller (⌘−) change it too. Set on this Mac only."
-            : "UI Scale makes text, faces and rows larger or smaller, in both looks, on top of the text size set in \(DeviceWord.settingsApp). \(DeviceWord.onlyHere)"
+            ? String(localized: "UI Scale makes text, faces and rows larger or smaller, in both looks. View › Make Text Bigger (⌘+) and Make Text Smaller (⌘−) change it too. Set on this Mac only.")
+            : String(localized: "UI Scale makes text, faces and rows larger or smaller, in both looks, on top of the text size set in \(DeviceWord.settingsApp). Set on this \(DeviceWord.name) only.")
         // [mac] The Mac's bots are in the sidebar, and its rows have one line of preview whatever the density.
         let compact = DeviceWord.isMac
             ? String(localized: "Compact fits more in the sidebar's bots and on the Sessions page: smaller faces and shorter rows.")
@@ -74,10 +74,10 @@ struct ThemeSettingsView: View {
         return "\(compact) \(scale)"
     }
     /// [mac] The Mac has no text size setting for this app, so UI Scale is its text size, in both looks.
-    static let macScaleNote = "Makes text, faces and rows larger or smaller, in both looks. View › Make Text Bigger (⌘+) and Make Text Smaller (⌘−) change it too. Set on this Mac only."
+    static var macScaleNote: String { String(localized: "Makes text, faces and rows larger or smaller, in both looks. View › Make Text Bigger (⌘+) and Make Text Smaller (⌘−) change it too. Set on this Mac only.") }
     static func gridNote(_ side: ThemeSide) -> String {
-        let source = side == .hermes ? "Hermes desktop and HQ themes" : "OpenClaw Control UI themes"
-        return "Choose from \(source). Set Light or Dark in Appearance for themes that support both. HQ remembers a separate theme for each service."
+        let source = side == .hermes ? String(localized: "Hermes desktop and HQ themes") : String(localized: "OpenClaw Control UI themes")
+        return String(localized: "Choose from \(source). Set Light or Dark in Appearance for themes that support both. HQ remembers a separate theme for each service.")
     }
 
     var body: some View {
@@ -157,25 +157,25 @@ struct ThemeSettingsView: View {
     /// Appearance › Look's note on Corners. [portal] As Portal the default is not one radius everywhere: it keeps the
     /// desktop app's own corners (`ThemeState.portalOwnShape`), and any other value is the look's scale again.
     static func cornersNote(_ state: ThemeState) -> String {
-        let look = state.side.lookName   // [openclaw-themes]
+        let look = state.side == .openClaw ? String(localized: "OpenClaw Look") : String(localized: "Hermes Look")   // [openclaw-themes]
         let standard = ThemeState.defaultDesktopRadius
-        guard state.isPortalDesktop else { return "Corners sets the border radius across \(look) (\(standard) pt is the default)." }
-        return "Corners adjusts roundness (\(standard) pt uses the Hermes desktop app’s defaults)."
+        guard state.isPortalDesktop else { return String(localized: "Corners sets the border radius across \(look) (\(standard) pt is the default).") }
+        return String(localized: "Corners adjusts roundness (\(standard) pt uses the Hermes desktop app’s defaults).")
     }
 
     static func desktopChatsNote(_ state: ThemeState) -> String {
-        let look = state.side.lookName   // [openclaw-themes]
+        let look = state.side == .openClaw ? String(localized: "OpenClaw Look") : String(localized: "Hermes Look")   // [openclaw-themes]
         // [portal] With Corners left alone, messages and the text box keep the desktop app's own two corners. Keyed
         // as the text box is drawn (`ThemeState.portalOwnCorners`, `appliedComposerCorners`): a corner picked here,
         // the desktop's own 6 pt included, rounds both alike until Reset.
-        let own = "the Hermes desktop app’s own \(ThemeState.portalSurfaceRadius) pt for messages and \(ThemeState.portalComposerRadius) pt for the text box"
-        let follows = state.portalOwnCorners ? "Uses \(own) unless changed here."
-            : state.portalOwnShape ? "Set here to \(state.appliedDesktopCorners) pt for messages and the text box alike. Reset goes back to \(own)."
-            : "Follows \(look)’s Corners (\(state.desktopRadius) pt) unless changed here."
-        let base = "How round your messages and the text box are. \(follows)"
-        let flat = state.side == .openClaw ? "OpenClaw is the Control UI’s flat box" : "Hermes is the desktop app’s flat box"
+        let own = String(localized: "the Hermes desktop app’s own \(ThemeState.portalSurfaceRadius) pt for messages and \(ThemeState.portalComposerRadius) pt for the text box")
+        let follows = state.portalOwnCorners ? String(localized: "Uses \(own) unless changed here.")
+            : state.portalOwnShape ? String(localized: "Set here to \(state.appliedDesktopCorners) pt for messages and the text box alike. Reset goes back to \(own).")
+            : String(localized: "Follows \(look)’s Corners (\(state.desktopRadius) pt) unless changed here.")
+        let base = String(localized: "How round your messages and the text box are. \(follows)")
+        let flat = state.side == .openClaw ? String(localized: "OpenClaw is the Control UI’s flat box") : String(localized: "Hermes is the desktop app’s flat box")
         return ThemeState.textBoxIsFixed ? base
-            : "\(base) Liquid Glass is the \(DeviceWord.name)’s own text box, rounded to match; \(flat)."
+            : String(localized: "\(base) Liquid Glass is the \(DeviceWord.name)’s own text box, rounded to match; \(flat).")
     }
 
     /// [portal] What Chat Bubbles › Corners shows in the Hermes Look with its slider at `points`: the text box's corner
@@ -240,32 +240,32 @@ struct ChatBubblesSettingsView: View {
 
     static var note: String {
         GlassBubbles.offered
-            ? "How round the corners of messages in chats are, and how they’re filled: Solid, Liquid Glass in your theme’s colors, or Tinted with the colors of your Chat Background. 12 pt is the standard. With Reduce Transparency on, messages stay solid. The \(ThemeSide.current.lookName) has its own Corners, here once it is on. \(DeviceWord.onlyHere)"
-            : "How round the corners of messages in chats are, and whether they’re Tinted with the colors of your Chat Background. 12 pt is the standard. With Reduce Transparency on, messages stay solid. The \(ThemeSide.current.lookName) has its own Corners, here once it is on. \(DeviceWord.onlyHere)"
+            ? String(localized: "How round the corners of messages in chats are, and how they’re filled: Solid, Liquid Glass in your theme’s colors, or Tinted with the colors of your Chat Background. 12 pt is the standard. With Reduce Transparency on, messages stay solid. The \(ThemeSide.current == .openClaw ? String(localized: "OpenClaw Look") : String(localized: "Hermes Look")) has its own Corners, here once it is on. Set on this \(DeviceWord.name) only.")
+            : String(localized: "How round the corners of messages in chats are, and whether they’re Tinted with the colors of your Chat Background. 12 pt is the standard. With Reduce Transparency on, messages stay solid. The \(ThemeSide.current == .openClaw ? String(localized: "OpenClaw Look") : String(localized: "Hermes Look")) has its own Corners, here once it is on. Set on this \(DeviceWord.name) only.")
     }
     /// [bubbles-note] One-line summary of each bubble style.
     static func styleLine(_ style: BubbleStyle) -> String {
         switch style {
-        case .glass: "Glass: Liquid Glass in your theme’s colors."
-        case .tinted: "Tinted: the colors of your Chat Background."
-        case .card: "Card: replies are soft cards, as App Background’s Soft Cards. Your messages are Tinted."
-        default: "Solid: filled with your theme’s colors."
+        case .glass: String(localized: "Glass: Liquid Glass in your theme’s colors.")
+        case .tinted: String(localized: "Tinted: the colors of your Chat Background.")
+        case .card: String(localized: "Card: replies are soft cards, as App Background’s Soft Cards. Your messages are Tinted.")
+        default: String(localized: "Solid: filled with your theme’s colors.")
         }
     }
     static var shortNote: String {
-        "Override a single bot’s bubble color in Bot Info › Settings."
+        String(localized: "Override a single bot’s bubble color in Bot Info › Settings.")
     }
 
     /// [message-colour] What Colour changes, and what Theme means in its row.
     static var colourNote: String {
-        let faces = "Bot’s Face gives each bot’s chat the color of its face. A bot can have its own color in Bot Info › Settings."
+        let faces = String(localized: "Bot’s Face gives each bot’s chat the color of its face. A bot can have its own color in Bot Info › Settings.")
         return DeviceWord.isMac
-            ? "Color is for your own messages and the row chosen in the sidebar. Theme keeps your theme’s color. \(faces)"
-            : "Color is for your own messages. Theme keeps your theme’s color. \(faces)"
+            ? String(localized: "Color is for your own messages and the row chosen in the sidebar. Theme keeps your theme’s color. \(faces)")
+            : String(localized: "Color is for your own messages. Theme keeps your theme’s color. \(faces)")
     }
 
     /// [tinted-bubbles] Tinted picked with no Chat Background: it has no colours to take.
-    static let tintedNeedsBackground = "Tinted takes its colors from your Chat Background. Choose one in Appearance › Backgrounds; until then, messages are solid."
+    static var tintedNeedsBackground: String { String(localized: "Tinted takes its colors from your Chat Background. Choose one in Appearance › Backgrounds; until then, messages are solid.") }
 
     var body: some View {
         let _ = Backdrop.chats.revision
@@ -292,14 +292,14 @@ struct ChatBubblesSettingsView: View {
 
             replyBubblesRow(
                 state,
-                disabledNote: state.contrastApplies ? nil : "\(state.side.lookName) draws replies straight on the page unless High Contrast is on."
+                disabledNote: state.contrastApplies ? nil : String(localized: "\(state.side == .openClaw ? String(localized: "OpenClaw Look") : String(localized: "Hermes Look")) draws replies straight on the page unless High Contrast is on.")
             )
 
             // [mac] The Mac keeps its own message box: no Text Box choice there.
             if !ThemeState.textBoxIsFixed {
                 VStack(alignment: .leading, spacing: dp(10)) {
                     Text("Text Box").foregroundStyle(Color.hqLabel).fixedSize()   // [ui-sizing] whole beside its segments
-                    HQSegmentedPicker("Text Box", options: [(state.side.lookShortName, DesktopComposer.box), ("Liquid Glass", DesktopComposer.glass)],
+                    HQSegmentedPicker(String(localized: "Text Box"), options: [(state.side.lookShortName, DesktopComposer.box), (String(localized: "Liquid Glass"), DesktopComposer.glass)],
                                       selection: Binding(get: { state.desktopComposer }, set: { next in
                                           guard next != state.desktopComposer else { return }
                                           Haptics.play(.selection)
@@ -360,7 +360,7 @@ struct ChatBubblesSettingsView: View {
 
             replyBubblesRow(
                 state,
-                disabledNote: paperPlain ? "\(state.skin.label) draws replies straight on the page." : nil
+                disabledNote: paperPlain ? String(localized: "\(state.skin.label) draws replies straight on the page.") : nil
             )
 
             // [message-colour] Mode (Theme | Bot's Face | Custom) split cleanly above the 9 hue presets + custom color well.
@@ -372,7 +372,7 @@ struct ChatBubblesSettingsView: View {
                 picked: state.messageColour.swatchID,
                 custom: state.messageColour.customHex,
                 modeStrip: .init(
-                    options: [("Theme", "theme"), ("Bot’s Face", "botFace"), ("Custom", "custom")],
+                    options: [(String(localized: "Theme"), "theme"), (String(localized: "Bot’s Face"), "botFace"), (String(localized: "Custom"), "custom")],
                     selected: colorMode
                 ) { next in
                     switch next {
@@ -402,7 +402,7 @@ struct ChatBubblesSettingsView: View {
     }
 
     /// [plain-replies] What Reply Bubbles changes.
-    static let replyBubblesNote = "Off: a bot’s replies have no bubble. Their words go the full width of the chat, straight on the page. Your own messages keep theirs."
+    static var replyBubblesNote: String { String(localized: "Off: a bot’s replies have no bubble. Their words go the full width of the chat, straight on the page. Your own messages keep theirs.") }
 
     /// [plain-replies] Chat Bubbles › Reply Bubbles.
     private func setPlainReplies(_ on: Bool) {
@@ -438,12 +438,12 @@ struct ChatBubblesSettingsView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Style").foregroundStyle(Color.hqLabel)
                     Spacer(minLength: 8)
-                    Text(needsBg ? "\(style.title) (needs background)" : style.title)
+                    Text(needsBg ? String(localized: "\(style.title) (needs background)") : style.title)
                         .font(Font.hq(.footnote))
                         .foregroundStyle(Color.hqLabel2)
                         .accessibilityIdentifier("theme.bubbleStyleLine")
                 }
-                HQSegmentedPicker("Style", options: BubbleStyles.offered.map { ($0.title, $0) },
+                HQSegmentedPicker(String(localized: "Style"), options: BubbleStyles.offered.map { ($0.title, $0) },
                                   selection: Binding(get: { style }, set: { pick($0) }), ticks: false, wholeLabels: true)
                     .labelsHidden()
                     .accessibilityElement(children: .contain)
@@ -589,10 +589,10 @@ private struct BubbleCornersRow: View {
 extension BubbleStyle {
     var title: String {
         switch self {
-        case .solid: "Solid"
-        case .glass: "Glass"
-        case .tinted: "Tinted"
-        case .card: "Card"
+        case .solid: String(localized: "Solid")
+        case .glass: String(localized: "Glass")
+        case .tinted: String(localized: "Tinted")
+        case .card: String(localized: "Card Bubble")
         }
     }
 }
@@ -689,8 +689,8 @@ struct BubbleCornersPreview: View {
                 .background(Color.hqFill3, in: Capsule())
                 .frame(maxWidth: .infinity, alignment: .center)
             }
-            bubble("Your report is ready. It’s in Files, and I can send it to Ivy too.", time: "2:45 PM", mine: false)
-            bubble("Thanks!", time: "2:46 PM", mine: true)
+            bubble(String(localized: "Your report is ready. It’s in Files, and I can send it to Ivy too."), time: String(localized: "2:45 PM"), mine: false)
+            bubble(String(localized: "Thanks!"), time: String(localized: "2:46 PM"), mine: true)
         }
         .padding(.vertical, dp(4))
         .accessibilityHidden(true)
@@ -834,7 +834,7 @@ private struct DesktopCornersPreview: View {
             // Two rows, as the iOS look's bar: the words across the top, + and the circle below.
             let shape = RoundedRectangle(cornerRadius: min(26, composerRadius + 4))
             VStack(alignment: .leading, spacing: dp(4)) {
-                Text("Message").font(Font.hq(.body)).foregroundStyle(Color.hqLabel2).padding(.horizontal, dp(16)).padding(.top, dp(12))
+                Text("Message…").font(Font.hq(.body)).foregroundStyle(Color.hqLabel2).padding(.horizontal, dp(16)).padding(.top, dp(12))
                 HStack {
                     Image(systemName: "plus").font(.system(size: dp(15), weight: .semibold)).foregroundStyle(Color.hqLabel)   // a11y-font-ok: a small picture of the bar, its glyphs drawn at the bar's own sizes
                         .frame(width: dp(36), height: dp(36)).hqComposerGlass(in: Circle())
@@ -848,7 +848,7 @@ private struct DesktopCornersPreview: View {
         case .box:
             HStack(spacing: dp(10)) {
                 Image(systemName: "plus").font(.system(size: dp(14))).foregroundStyle(Color.hqLabel2)   // a11y-font-ok: a small picture of the box
-                Text("Message").font(Font.hq(.body)).foregroundStyle(Color.hqLabel2)
+                Text("Message…").font(Font.hq(.body)).foregroundStyle(Color.hqLabel2)
                 Spacer()
                 Circle().fill(Color.hqLabel).frame(width: dp(28), height: dp(28))
                     .overlay(Image(systemName: "waveform").font(.system(size: dp(11), weight: .semibold)).foregroundStyle(Color.hqPage))   // a11y-font-ok: as above
@@ -972,10 +972,10 @@ private struct SkinCard: View {
     private var isSelected: Bool { state.skinID == skin.id }
 
     /// [portal] What the card says under the name: the skin's own line, as it draws in the look that is on.
-    private var summary: String { skin.description(in: state) }
-    private var spokenLabel: String { [skin.label, skin.onlyModeTag, summary].compactMap { $0 }.joined(separator: ", ") }
+    private var summary: String { NSLocalizedString(skin.description(in: state), comment: "Theme description") }
+    private var spokenLabel: String { [NSLocalizedString(skin.label, comment: "Theme name"), skin.onlyModeTag.map { NSLocalizedString($0, comment: "Theme mode tag") }, summary].compactMap { $0 }.joined(separator: ", ") }
 
-    private var name: some View { Text(skin.label).font(Font.hq(.headline)).foregroundStyle(Color.hqLabel) }
+    private var name: some View { Text(NSLocalizedString(skin.label, comment: "Theme name")).font(Font.hq(.headline)).foregroundStyle(Color.hqLabel) }
 
     // Stress test 2026-10-28 #88 (both): the grid didn't say which themes ignore Light and Dark; their card says so,
     // which also tells apart dark previews that look alike in a dark window.
@@ -1043,9 +1043,8 @@ private struct SkinModeTag: View {
     var text: String
 
     private var compactText: String {
-        if DeviceWord.isMac { return text }
-        if text == "Dark Only" { return "Dark" }
-        if text == "Light Only" { return "Light" }
+        if text == "Dark Only" { return DeviceWord.isMac ? String(localized: "Dark Only") : String(localized: "Dark") }
+        if text == "Light Only" { return DeviceWord.isMac ? String(localized: "Light Only") : String(localized: "Light Mode") }
         return text
     }
 
@@ -1056,7 +1055,7 @@ private struct SkinModeTag: View {
             Text(compactText)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text)
+        .accessibilityLabel(NSLocalizedString(text, comment: "Theme mode tag"))
         .font(Font.hq(.caption, weight: .semibold))
         .foregroundStyle(Color.hqLabel)
         .lineLimit(1)
@@ -1198,7 +1197,7 @@ struct DesktopThemeRows: View {
                 ForEach(targets) { row in
                     VStack(alignment: .leading, spacing: dp(6)) {
                         titled {
-                            Text("\(Text(row.title).foregroundStyle(Color.hqLabel))\(Text(row.isCurrent ? " · In Use" : "").foregroundStyle(Color.hqLabel2))")
+                            Text("\(Text(row.title).foregroundStyle(Color.hqLabel))\(Text(row.isCurrent ? String(localized: " · In Use") : "").foregroundStyle(Color.hqLabel2))")
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .accessibilityIdentifier("theme.desktop.row.\(row.id)")
                         } trailing: {
@@ -1241,13 +1240,13 @@ struct DesktopThemeRows: View {
         } label: {
             HStack(spacing: dp(6)) {
                 if phase == .adding { ProgressView().controlSize(.small) }
-                Text(phase == .adding ? "Adding…" : phase == .added ? "Added" : "Add").lineLimit(1).fixedSize()
+                Text(phase == .adding ? String(localized: "Adding…") : phase == .added ? String(localized: "Added") : String(localized: "Add")).lineLimit(1).fixedSize()
             }
             .frame(minHeight: Self.buttonLabelHeight)
         }
         .disabled(phase == .adding)
         .accessibilityLabel("Add to \(row.title)")
-        .accessibilityValue(phase == .adding ? "Adding…" : phase == .added ? "Added" : "")
+        .accessibilityValue(phase == .adding ? String(localized: "Adding…") : phase == .added ? String(localized: "Added") : "")
         .accessibilityIdentifier("theme.desktop.add.\(row.id)")
         button.hqRowActionButtonStyle(prominent: phase != .added)
     }

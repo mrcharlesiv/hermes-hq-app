@@ -42,16 +42,16 @@ final class OpenClawActivityModel {
             case .day: "24h"
             case .week: "7d"
             case .month: "30d"
-            case .all: "All time"
+            case .all: String(localized: "All time")
             }
         }
 
         var long: String {
             switch self {
-            case .day: "Last 24 hours"
-            case .week: "Last 7 days"
-            case .month: "Last 30 days"
-            case .all: "All time"
+            case .day: String(localized: "Last 24 hours")
+            case .week: String(localized: "Last 7 days")
+            case .month: String(localized: "Last 30 days")
+            case .all: String(localized: "All time")
             }
         }
 
@@ -278,13 +278,13 @@ final class OpenClawActivityModel {
             let title: String
             if row.updatedAtMs <= 0 {
                 id = "unknown"
-                title = "Unknown date"
+                title = String(localized: "Unknown date")
             } else {
                 let day = calendar.startOfDay(for: Date(timeIntervalSince1970: row.updatedAtMs / 1000))
                 id = String(Int(day.timeIntervalSince1970))
                 let back = calendar.dateComponents([.day], from: day, to: today).day ?? 0
-                if back <= 0 { title = "Today" }
-                else if back == 1 { title = "Yesterday" }
+                if back <= 0 { title = String(localized: "Today") }
+                else if back == 1 { title = String(localized: "Yesterday") }
                 else { title = day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()) }
             }
             if byDay[id] == nil {
@@ -579,7 +579,7 @@ final class OpenClawActivityModel {
 
     func actOnSuggestion(_ suggestion: TaskSuggestion, accept: Bool) async {
         if accept && !isAdmin {
-            errorMessage = "Accepting task suggestions requires operator.admin scope."
+            errorMessage = String(localized: "Accepting task suggestions requires operator.admin scope.")
             return
         }
         busy = true
@@ -660,7 +660,7 @@ final class OpenClawActivityModel {
               var params = OpenClawActivitySupport.buildArtifactsListParams(
                   sessionKey: art.sessionKey, runId: art.runId, agentId: art.agentId
               )?.object else {
-            errorMessage = "This artifact isn’t available for download."
+            errorMessage = String(localized: "This artifact isn’t available for download.")
             return
         }
         params["artifactId"] = .string(art.id)
@@ -691,7 +691,7 @@ final class OpenClawActivityModel {
                 }
                 let (data, resp) = try await OpenClawWebSurfacePolicy.noRedirectSession.data(for: req)
                 if let http = resp as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                    errorMessage = "Artifact download failed (HTTP \(http.statusCode))."
+                    errorMessage = String(localized: "Artifact download failed (HTTP \(http.statusCode)).")
                     return
                 }
                 if (art.mimeType ?? "").hasPrefix("image/") || art.type == "image",
@@ -816,10 +816,10 @@ enum OpenClawActivityWords {
     /// "26m ago" from a time in milliseconds.
     static func ago(_ ms: Double, now: Date = Date()) -> String {
         let seconds = max(0, now.timeIntervalSince1970 - ms / 1000)
-        if seconds < 60 { return "just now" }
-        if seconds < 3600 { return "\(Int(seconds / 60))m ago" }
-        if seconds < 86400 { return "\(Int(seconds / 3600))h ago" }
-        return "\(Int(seconds / 86400))d ago"
+        if seconds < 60 { return String(localized: "just now") }
+        if seconds < 3600 { return String(localized: "\(Int(seconds / 60))m ago") }
+        if seconds < 86400 { return String(localized: "\(Int(seconds / 3600))h ago") }
+        return String(localized: "\(Int(seconds / 86400))d ago")
     }
 }
 
@@ -915,7 +915,7 @@ struct OpenClawActivityView: View {
                     OCNotice(err, tone: .bad)
                 }
                 OCTabs(OpenClawActivityModel.Tab.allCases, selection: $model.selectedTab,
-                       identifier: "openclaw.activity.tabs") { $0.rawValue }
+                       identifier: "openclaw.activity.tabs") { String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)) }
                 let tab = model.selectedTab
                 if let error = model.readErrors[tab] {
                     OCNotice(error, tone: .bad) {
@@ -987,18 +987,18 @@ private struct OpenClawActivitySessionsTab: View {
                 HQDelayedProgressView(label: String(localized: "Loading sessions…"))
             } else if model.readErrors[.feed] == nil {
                 if !model.feedFiltersAreDefault {
-                    OCEmpty("No matching sessions", systemImage: "magnifyingglass") {
+                    OCEmpty(String(localized: "No matching sessions"), systemImage: "magnifyingglass") {
                         Button("Clear filters") {
                             model.feedQuery = ""
                             model.feedPeopleFilter = "__all__"
                         }.ocButton()
                     }
                 } else if model.feedRange != .all {
-                    OCEmpty("No sessions in this period", systemImage: "calendar") {
+                    OCEmpty(String(localized: "No sessions in this period"), systemImage: "calendar") {
                         Button("Show all time") { model.feedRange = .all }.ocButton()
                     }
                 } else {
-                    OCEmpty("No session activity yet", systemImage: "waveform.path.ecg")
+                    OCEmpty(String(localized: "No session activity yet"), systemImage: "waveform.path.ecg")
                 }
             }
         } else {
@@ -1012,8 +1012,8 @@ private struct OpenClawActivitySessionsTab: View {
 
     private var peopleTitle: String {
         switch model.feedPeopleFilter {
-        case "__all__": return "Everyone"
-        case "__me__": return "Involving me"
+        case "__all__": return String(localized: "Everyone")
+        case "__me__": return String(localized: "Involving me")
         default: return model.feedPeople.first(where: { $0.id == model.feedPeopleFilter })?.label ?? model.feedPeopleFilter
         }
     }
@@ -1049,7 +1049,7 @@ private struct OpenClawActivitySessionsTab: View {
     }
 
     private func rangePills(long: Bool) -> some View {
-        OCSeg("Time range",
+        OCSeg(String(localized: "Time range"),
               options: OpenClawActivityModel.FeedRange.allCases.map { (title: long ? $0.long : $0.short, value: $0) },
               selection: $model.feedRange)
     }
@@ -1058,7 +1058,7 @@ private struct OpenClawActivitySessionsTab: View {
         Group {
             if wide {
                 HStack(spacing: dp(10)) {
-                    OCSearchField("Search session titles…", text: $model.feedQuery)
+                    OCSearchField(String(localized: "Search session titles…"), text: $model.feedQuery)
                         .frame(maxWidth: .infinity)
                     ViewThatFits(in: .horizontal) {
                         rangePills(long: true)
@@ -1067,7 +1067,7 @@ private struct OpenClawActivitySessionsTab: View {
                     peopleMenu
                 }
             } else {
-                OCSearchField("Search session titles…", text: $model.feedQuery)
+                OCSearchField(String(localized: "Search session titles…"), text: $model.feedQuery)
                 HStack(spacing: dp(8)) {
                     rangePills(long: false)
                     Spacer(minLength: 0)
@@ -1224,13 +1224,13 @@ private struct OpenClawActivitySessionCard: View {
 
     /// The recap's state in the web page's words, when there is something to say.
     private var recapNote: String? {
-        if model.recapBusy.contains(row.id) { return "Updating recap…" }
+        if model.recapBusy.contains(row.id) { return String(localized: "Updating recap…") }
         switch row.recapState {
         case "unavailable": return hasRecap ? "Couldn’t refresh recap" : "Recap unavailable"
         case "stale": return hasRecap ? "New activity since this recap" : "No recap yet"
-        case "updating": return "Updating recap…"
+        case "updating": return String(localized: "Updating recap…")
         case "current":
-            if let at = row.recapUpdatedAtMs, at > 0, hasRecap { return "Recap updated \(OpenClawActivityWords.ago(at))" }
+            if let at = row.recapUpdatedAtMs, at > 0, hasRecap { return String(localized: "Recap updated \(OpenClawActivityWords.ago(at))") }
             return hasRecap ? nil : "No recap yet"
         default: return nil
         }
@@ -1291,7 +1291,7 @@ private struct OpenClawActivitySessionCard: View {
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if row.isRunning {
-                OCChip("Running", tone: .ok, dot: true)
+                OCChip(String(localized: "Running"), tone: .ok, dot: true)
             } else if row.status != "idle" && !row.status.isEmpty {
                 OCChip(OpenClawActivityWords.status(row.status), tone: OpenClawActivityWords.tone(row.status))
             }
@@ -1374,7 +1374,7 @@ private struct OpenClawActivitySessionCard: View {
                     .frame(minHeight: dp(24))
             }
             if canRetry {
-                OpenClawActivityLink(title: "Retry recap") {
+                OpenClawActivityLink(title: String(localized: "Retry recap")) {
                     Task { await model.retryRecap(row) }
                 }
             }
@@ -1384,7 +1384,7 @@ private struct OpenClawActivitySessionCard: View {
                 }
             }
             if let runId = row.runId {
-                OpenClawActivityLink(title: "Inspect run") {
+                OpenClawActivityLink(title: String(localized: "Inspect run")) {
                     model.openInspector(runId: runId)
                 }
             }
@@ -1492,13 +1492,13 @@ private struct OpenClawActivityLiveTab: View {
     }()
 
     var body: some View {
-        OCSection("Active sessions", count: model.activeSessions.count) {
+        OCSection(String(localized: "Active sessions"), count: model.activeSessions.count) {
             OCRows {
                 if model.activeSessions.isEmpty {
                     if model.isLoading(.live) {
                         HQDelayedProgressView(label: String(localized: "Checking active sessions…")).padding(dp(12))
                     } else if model.readErrors[.live] == nil {
-                        OCRow("No active sessions.", titleTone: .neutral)
+                        OCRow(String(localized: "No active sessions."), titleTone: .neutral)
                     }
                 } else {
                     ForEach(model.activeSessions) { row in
@@ -1508,8 +1508,8 @@ private struct OpenClawActivityLiveTab: View {
                             OCRow(row.title, subtitle: row.agentId, leading: {
                                 OpenClawInitialFace(name: row.agentId, bot: true)
                             }, trailing: {
-                                if row.status == "queued" { OCChip("Queued", tone: .warn) }
-                                else { OCChip("Running", tone: .ok, dot: true) }
+                                if row.status == "queued" { OCChip(String(localized: "Queued"), tone: .warn) }
+                                else { OCChip(String(localized: "Running"), tone: .ok, dot: true) }
                             })
                         }
                         .ocPress()
@@ -1524,9 +1524,9 @@ private struct OpenClawActivityLiveTab: View {
         let shown = model.filteredLiveEvents
         if shown.isEmpty {
             if model.liveEvents.isEmpty {
-                OpenClawActivityLine("New activity appears here while this view is open.")
+                OpenClawActivityLine(String(localized: "New activity appears here while this view is open."))
             } else {
-                OCEmpty("No matching activity", systemImage: "magnifyingglass") {
+                OCEmpty(String(localized: "No matching activity"), systemImage: "magnifyingglass") {
                     Button("Clear filters") {
                         model.liveFilterText = ""
                         model.liveStatusFilter = "all"
@@ -1577,7 +1577,7 @@ private struct OpenClawActivityLiveTab: View {
     }
 
     private var expandButton: some View {
-        Button(model.liveExpandAll ? "Collapse all" : "Expand all") {
+        Button(model.liveExpandAll ? String(localized: "Collapse all") : String(localized: "Expand all")) {
             model.liveExpandAll.toggle()
         }
         .ocButton()
@@ -1595,7 +1595,7 @@ private struct OpenClawActivityLiveTab: View {
 
     private var head: some View {
         HStack(spacing: dp(8)) {
-            OCLabel("Activity entries", count: model.filteredLiveEvents.count)
+            OCLabel(String(localized: "Activity entries"), count: model.filteredLiveEvents.count)
             Spacer(minLength: 0)
             if wide {
                 followToggle
@@ -1607,7 +1607,7 @@ private struct OpenClawActivityLiveTab: View {
     }
 
     private var statusTitle: String {
-        if model.liveStatusFilter == "all" { return "All statuses" }
+        if model.liveStatusFilter == "all" { return String(localized: "All statuses") }
         return Self.statuses.first(where: { $0.id == model.liveStatusFilter })?.title ?? "All statuses"
     }
 
@@ -1644,14 +1644,14 @@ private struct OpenClawActivityLiveTab: View {
     @ViewBuilder private var filters: some View {
         if wide {
             HStack(spacing: dp(10)) {
-                OCSearchField("Filter by activity, summary, run, session", text: $model.liveFilterText)
+                OCSearchField(String(localized: "Filter by activity, summary, run, session"), text: $model.liveFilterText)
                     .frame(maxWidth: .infinity)
                 toolMenu
-                OCSeg("Status", options: Self.statuses.map { (title: $0.title, value: $0.id) },
+                OCSeg(String(localized: "Status"), options: Self.statuses.map { (title: $0.title, value: $0.id) },
                       selection: $model.liveStatusFilter)
             }
         } else {
-            OCSearchField("Filter by activity, summary, run, session", text: $model.liveFilterText)
+            OCSearchField(String(localized: "Filter by activity, summary, run, session"), text: $model.liveFilterText)
             HStack(spacing: dp(8)) {
                 toolMenu
                 statusMenu
@@ -1724,7 +1724,7 @@ private struct OpenClawActivityAuditTab: View {
         .onChange(of: model.auditStatusFilter) { _, _ in Task { await model.loadAudit(append: false) } }
 
         HStack(spacing: dp(8)) {
-            OCLabel("Audit events", count: model.events.count)
+            OCLabel(String(localized: "Audit events"), count: model.events.count)
             Spacer(minLength: 0)
             if !wide { inspectorButton }
         }
@@ -1734,9 +1734,9 @@ private struct OpenClawActivityAuditTab: View {
                 HQDelayedProgressView(label: String(localized: "Loading audit events…"))
             } else if model.readErrors[.audit] == nil {
                 if model.auditKindFilter == "all" && model.auditStatusFilter == "all" {
-                    OCEmpty("No audit events yet", systemImage: "list.bullet.rectangle")
+                    OCEmpty(String(localized: "No audit events yet"), systemImage: "list.bullet.rectangle")
                 } else {
-                    OCEmpty("No matching audit events", systemImage: "magnifyingglass") {
+                    OCEmpty(String(localized: "No matching audit events"), systemImage: "magnifyingglass") {
                         Button("Clear filters") {
                             model.auditKindFilter = "all"
                             model.auditStatusFilter = "all"
@@ -1751,7 +1751,7 @@ private struct OpenClawActivityAuditTab: View {
                 }
             }
             if let cursor = model.auditNextCursor, !cursor.isEmpty {
-                Button(model.loadingMoreAudit ? "Loading…" : "Load older events") {
+                Button(model.loadingMoreAudit ? String(localized: "Loading…") : String(localized: "Load older events")) {
                     Task { await model.loadAudit(append: true) }
                 }
                 .ocButton(fullWidth: true)
@@ -1784,8 +1784,8 @@ private struct OpenClawActivityAuditTab: View {
 
     private func kindWord(_ event: OpenClawActivityModel.AuditEvent) -> String {
         switch event.kind {
-        case "agent_run": return "agent run"
-        case "tool_action": return "tool action"
+        case "agent_run": return String(localized: "agent run")
+        case "tool_action": return String(localized: "tool action")
         default: return event.kind.replacingOccurrences(of: "_", with: " ")
         }
     }
@@ -1821,7 +1821,7 @@ private struct OpenClawActivityAuditTab: View {
                         .frame(minHeight: dp(24))
                 }
                 if let runId = event.runId, !runId.isEmpty {
-                    OpenClawActivityLink(title: "Inspect run") {
+                    OpenClawActivityLink(title: String(localized: "Inspect run")) {
                         model.openInspector(runId: runId)
                     }
                 }
@@ -1840,12 +1840,12 @@ private struct OpenClawActivityTasksTab: View {
     ] }
 
     var body: some View {
-        OCLabel("Task suggestions", count: model.suggestions.count)
+        OCLabel(String(localized: "Task suggestions"), count: model.suggestions.count)
         if model.suggestions.isEmpty {
             if model.isLoading(.suggestions) {
                 HQDelayedProgressView(label: String(localized: "Loading suggestions…"))
             } else if model.readErrors[.suggestions] == nil {
-                OCEmpty("No pending task suggestions", systemImage: "checklist")
+                OCEmpty(String(localized: "No pending task suggestions"), systemImage: "checklist")
             }
         } else {
             ForEach(model.suggestions) { suggestion in
@@ -1896,7 +1896,7 @@ private struct OpenClawActivityTasksTab: View {
                     .font(Font.hq(.footnote))
                     .foregroundStyle(Color.hqLabel2)
                 ViewThatFits(in: .horizontal) {
-                    OCSeg("Mode", options: Self.modes, selection: mode(suggestion.id))
+                    OCSeg(String(localized: "Mode"), options: Self.modes, selection: mode(suggestion.id))
                     Menu {
                         Picker("Mode", selection: mode(suggestion.id)) {
                             ForEach(Self.modes, id: \.value) { item in
@@ -1924,7 +1924,7 @@ private struct OpenClawActivityTasksTab: View {
                 Spacer(minLength: 0)
             }
             if !model.isAdmin {
-                OCHint("Accept requires operator.admin")
+                OCHint(String(localized: "Accept requires operator.admin"))
             }
         }
         .contextMenu {
@@ -1953,7 +1953,7 @@ private struct OpenClawActivityArtifactsTab: View {
     }
 
     var body: some View {
-        OCLabel("Artifact scope")
+        OCLabel(String(localized: "Artifact scope"))
         OCCard(spacing: 12) {
             if wide {
                 HStack(alignment: .top, spacing: dp(12)) {
@@ -1964,8 +1964,8 @@ private struct OpenClawActivityArtifactsTab: View {
                 sessionField
                 runField
             }
-            OCToggleRow("Images only (max 4)", isOn: $model.artifactImagesOnly)
-            Button(model.isLoading(.artifacts) ? "Finding artifacts…" : "Find artifacts") {
+            OCToggleRow(String(localized: "Images only (max 4)"), isOn: $model.artifactImagesOnly)
+            Button(model.isLoading(.artifacts) ? String(localized: "Finding artifacts…") : String(localized: "Find artifacts")) {
                 Task { await model.loadArtifacts() }
             }
             .ocButton(.primary)
@@ -1974,7 +1974,7 @@ private struct OpenClawActivityArtifactsTab: View {
         .onChange(of: model.selectedArtifactSessionKey) { _, _ in Task { await model.loadArtifacts() } }
         .onChange(of: model.artifactImagesOnly) { _, _ in Task { await model.loadArtifacts() } }
 
-        OCLabel("Artifacts", count: model.artifacts.count)
+        OCLabel(String(localized: "Artifacts"), count: model.artifacts.count)
             .padding(.top, dp(4))
         if model.artifacts.isEmpty {
             if model.isLoading(.artifacts) || (!hasScope && model.isLoading(.feed)) {
@@ -2012,7 +2012,7 @@ private struct OpenClawActivityArtifactsTab: View {
     }
 
     private var runField: some View {
-        OCFieldGroup("Run ID (optional)") {
+        OCFieldGroup(String(localized: "Run ID (optional)")) {
             TextField("Run ID", text: $model.artifactRunIdFilter)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -2033,7 +2033,7 @@ private struct OpenClawActivityArtifactCard: View {
     }
 
     private var facts: String {
-        var parts = [artifact.type.isEmpty ? "file" : artifact.type]
+        var parts = [artifact.type.isEmpty ? String(localized: "file") : artifact.type]
         if let bytes = artifact.sizeBytes, bytes > 0 {
             parts.append(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
         }
@@ -2057,7 +2057,7 @@ private struct OpenClawActivityArtifactCard: View {
                 .font(Font.hq(.caption))
                 .foregroundStyle(Color.hqLabel2)
                 .lineLimit(1)
-            Button(isImage ? "Open" : "Download") {
+            Button(isImage ? String(localized: "Open") : String(localized: "Download")) {
                 Task { await model.downloadArtifact(artifact) }
             }
             .ocButton(fullWidth: true)
@@ -2086,7 +2086,7 @@ enum OpenClawLabsScreen {
             let refresh = UIBarButtonItem(image: UIImage(systemName: "arrow.clockwise"), primaryAction: UIAction { [weak model] _ in
                 Task { await model?.load() }
             })
-            refresh.accessibilityLabel = "Refresh"
+            refresh.accessibilityLabel = String(localized: "Refresh")
             refresh.accessibilityIdentifier = "openclaw.labs.refresh"
             page.navigationItem.rightBarButtonItems = [refresh]
         }
@@ -2220,7 +2220,7 @@ struct OpenClawLabsView: View {
     @Bindable var model: OpenClawLabsModel
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    private static let subtitle = "Labs contains experimental capabilities that may change, break, or disappear between releases."
+    private static let subtitle = String(localized: "Labs contains experimental capabilities that may change, break, or disappear between releases.")
 
     var body: some View {
         let wide = sizeClass == .regular
@@ -2255,8 +2255,8 @@ struct OpenClawLabsView: View {
 
     @ViewBuilder private func features(wide: Bool) -> some View {
         VStack(alignment: .leading, spacing: dp(4)) {
-            OCLabel("Experimental features")
-            OCHint("Changes save without restarting the Gateway. Code Mode and Tool Search apply to future agent runs.")
+            OCLabel(String(localized: "Experimental features"))
+            OCHint(String(localized: "Changes save without restarting the Gateway. Code Mode and Tool Search apply to future agent runs."))
         }
         OCRows {
             ForEach(OpenClawLabsEngine.FeatureID.allCases) { feature in
@@ -2271,7 +2271,7 @@ struct OpenClawLabsView: View {
 
     @ViewBuilder private var notices: some View {
         if !model.isAdmin {
-            OCNotice("Read-only: changing Labs settings requires the operator.admin scope.", tone: .warn, systemImage: "lock.shield")
+            OCNotice(String(localized: "Read-only: changing Labs settings requires the operator.admin scope."), tone: .warn, systemImage: "lock.shield")
         }
         if let banner = model.banner {
             OCNotice(banner, tone: .ok)
@@ -2284,7 +2284,7 @@ struct OpenClawLabsView: View {
             }
         }
         if model.loaded && !model.configValid {
-            OCNotice("The gateway config has errors. Fix them in Config before changing Labs switches.", tone: .warn)
+            OCNotice(String(localized: "The gateway config has errors. Fix them in Config before changing Labs switches."), tone: .warn)
         }
     }
 }
@@ -2293,12 +2293,12 @@ struct OpenClawLabsView: View {
 private enum OpenClawLabsWords {
     static func title(_ feature: OpenClawLabsEngine.FeatureID) -> String {
         switch feature {
-        case .decisionAssistance: "Decision assistance"
-        case .codeMode: "Code Mode"
-        case .toolSearch: "Tool Search for all models"
-        case .customPluginUi: "Custom plugin UI"
-        case .hostDesktop: "Host Desktop"
-        case .workerDesktop: "Cloud Worker Desktop"
+        case .decisionAssistance: String(localized: "Decision assistance")
+        case .codeMode: String(localized: "Code Mode")
+        case .toolSearch: String(localized: "Tool Search for all models")
+        case .customPluginUi: String(localized: "Custom plugin UI")
+        case .hostDesktop: String(localized: "Host Desktop")
+        case .workerDesktop: String(localized: "Cloud Worker Desktop")
         }
     }
 
@@ -2333,7 +2333,7 @@ private struct OpenClawLabsFeatureRow: View {
 
     private var explanation: AttributedString {
         var text = AttributedString(OpenClawLabsWords.explanation(feature) + " ")
-        var link = AttributedString("Documentation")
+        var link = AttributedString(String(localized: "Documentation"))
         link.link = URL(string: feature.docsURL)
         link.swiftUI.underlineStyle = .single
         text.append(link)

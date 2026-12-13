@@ -17,31 +17,31 @@ import UIKit
     static func menuNodes(for room: GroupRowModel, services: any GroupServices, host: UIViewController, source: @escaping () -> UIView?) -> [BotMenuNode] {
         let key = room.id
         var nodes: [BotMenuNode] = [
-            .action("Group Info", "info.circle") { [weak host] in
+            .action(String(localized: "Group Info"), "info.circle") { [weak host] in
                 if let host { GroupInfoSheet.present(roomKey: key, from: host, services: services) }
             },
         ]
         // A hidden room offers no Pin, as a hidden bot's menu doesn't: it would never show as a tile (review of #254).
         if !room.hidden || room.pinned {
-            nodes.append(.action(room.pinned ? "Unpin" : "Pin", room.pinned ? "pin.slash" : "pin") { togglePin(key, services: services) })
+            nodes.append(.action(room.pinned ? String(localized: "Unpin") : String(localized: "Pin"), room.pinned ? "pin.slash" : "pin") { togglePin(key, services: services) })
         }
         nodes += [
             // Mute offers its durations as a bot's does; Unmute is one item (the bot's filled glyphs).
             room.muted
-                ? .action("Unmute", BotExtrasRules.muteItem(muted: true).image) { [weak host] in toggleMute(key, list: host as? BotsViewController) }
-                : BotExtras.muteMenu("Mute", BotExtrasRules.muteItem(muted: false).image) { [weak host] choice in
+                ? .action(String(localized: "Unmute"), BotExtrasRules.muteItem(muted: true).image) { [weak host] in toggleMute(key, list: host as? BotsViewController) }
+                : BotExtras.muteMenu(String(localized: "Mute"), BotExtrasRules.muteItem(muted: false).image) { [weak host] choice in
                     mute(key, choice, list: host as? BotsViewController)
                 },
-            .action(room.unread ? "Mark as Read" : "Mark as Unread", BotExtrasRules.readSymbol(unread: room.unread)) {
+            .action(room.unread ? String(localized: "Mark as Read") : String(localized: "Mark as Unread"), BotExtrasRules.readSymbol(unread: room.unread)) {
                 toggleUnread(key, services: services)
             },
             // UX study #254: Hide, as a bot's (this iPhone only); a hidden room offers Show in Bots.
-            .action(room.hidden ? "Show in Bots" : "Hide", room.hidden ? "eye" : "eye.slash") { [weak host] in
+            .action(room.hidden ? String(localized: "Show in Bots") : String(localized: "Hide"), room.hidden ? "eye" : "eye.slash") { [weak host] in
                 hide(key, !room.hidden, services: services, host: host)
             },
             FavoritesPinAction.roomNode(room, from: host),
         ]
-        var delete = BotMenuNode.action("Delete Group Chat", "trash", destructive: true, disabled: !services.groupsWritable) { [weak host] in
+        var delete = BotMenuNode.action(String(localized: "Delete Group Chat"), "trash", destructive: true, disabled: !services.groupsWritable) { [weak host] in
             if let host { confirmDelete(key, services: services, from: host, source: source()) }
         }
         delete.identifier = "room.delete"
@@ -51,14 +51,14 @@ import UIKit
 
     static func leadingSwipes(for room: GroupRowModel, services: any GroupServices) -> UISwipeActionsConfiguration {
         let key = room.id
-        let unread = UIContextualAction(style: .normal, title: room.unread ? "Read" : "Unread") { _, _, done in
+        let unread = UIContextualAction(style: .normal, title: room.unread ? String(localized: "Read") : String(localized: "Unread")) { _, _, done in
             toggleUnread(key, services: services)
             done(true)
         }
         unread.image = UIImage(systemName: BotExtrasRules.readSymbol(unread: room.unread, filled: true))
         unread.backgroundColor = HQPalette.tint
-        unread.accessibilityLabel = room.unread ? "Mark as Read" : "Mark as Unread"
-        let pin = UIContextualAction(style: .normal, title: room.pinned ? "Unpin" : "Pin") { _, _, done in
+        unread.accessibilityLabel = room.unread ? String(localized: "Mark as Read") : String(localized: "Mark as Unread")
+        let pin = UIContextualAction(style: .normal, title: room.pinned ? String(localized: "Unpin") : String(localized: "Pin")) { _, _, done in
             togglePin(key, services: services)
             done(true)
         }
@@ -71,13 +71,13 @@ import UIKit
 
     static func trailingSwipes(for room: GroupRowModel, services: any GroupServices, list: BotsViewController) -> UISwipeActionsConfiguration {
         let key = room.id
-        let mute = UIContextualAction(style: .normal, title: room.muted ? "Unmute" : "Mute") { [weak list] _, _, done in
+        let mute = UIContextualAction(style: .normal, title: room.muted ? String(localized: "Unmute") : String(localized: "Mute")) { [weak list] _, _, done in
             toggleMute(key, list: list)
             done(true)
         }
         mute.image = UIImage(systemName: room.muted ? "bell.fill" : "bell.slash.fill")
         mute.backgroundColor = Theme.inkSwipe(.systemIndigo)   // [paper-ink]
-        let more = UIContextualAction(style: .normal, title: "More") { [weak list] _, _, done in
+        let more = UIContextualAction(style: .normal, title: String(localized: "More")) { [weak list] _, _, done in
             done(true)
             RowMoreMenu.afterSwipe { [weak list] in
                 guard let list else { return }
@@ -103,7 +103,7 @@ import UIKit
         let pinnedAt = room.pinned ? (room.pinnedAt ?? Date().timeIntervalSince1970) : nil
         store.setHidden(key, on)
         guard on else { return }
-        _ = UndoPill.show(label: "Hidden", wayBack: "Find it under Hidden, below your bots.", in: host) {
+        _ = UndoPill.show(label: String(localized: "Hidden"), wayBack: String(localized: "Find it under Hidden, below your bots."), in: host) {
             store.setHidden(key, false, restoringPin: pinnedAt)
         }
     }
@@ -142,7 +142,7 @@ import UIKit
 
     // MARK: Delete Group Chat
 
-    static let deleteMessage = "The group chat and its messages are removed. The bots and their own chats are kept. This can’t be undone."
+    static let deleteMessage = String(localized: "The group chat and its messages are removed. The bots and their own chats are kept. This can’t be undone.")
     static func deleteTitle(_ name: String) -> String { "Delete “\(name)”?" }
 
     /// `sourceItem`: a bar button the sheet points at on iPad (the room's ⋯), ahead of `source`.
@@ -153,10 +153,10 @@ import UIKit
         // of the sheet: on the Mac and the iPad that question is a centred alert instead (C3). The iPhone keeps its sheet.
         let unanchored = source == nil && sourceItem == nil && (DeviceWord.isMac || host.traitCollection.horizontalSizeClass == .regular)
         let sheet = UIAlertController(title: deleteTitle(room.name), message: deleteMessage, preferredStyle: unanchored ? .alert : .actionSheet)
-        sheet.addAction(UIAlertAction(title: "Delete Group Chat", style: .destructive) { [weak host] _ in
+        sheet.addAction(UIAlertAction(title: String(localized: "Delete Group Chat"), style: .destructive) { [weak host] _ in
             delete(key, name: room.name, services: services, from: host, done: done)
         })
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         if let popover = sheet.popoverPresentationController {
             if let sourceItem {
                 popover.sourceItem = sourceItem
@@ -186,7 +186,7 @@ import UIKit
     }
 
     private static func finishDelete(name: String, error: Error, services: any GroupServices) {
-        FailureAlert.present(error, fallbackTitle: "Couldn’t Delete \(name)", from: MainTabController.current) {
+        FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Delete \(name)"), from: MainTabController.current) {
             Task {
                 do { try await services.groupStore?.finishDelete(name: name) }
                 catch { finishDelete(name: name, error: error, services: services) }
@@ -214,7 +214,7 @@ import UIKit
         }
         BotMenuHooks.providers[.addToGroup] = { bot, host in
             guard let model = GroupActions.model, model.account?.isOpenClaw != true else { return nil }
-            var node = BotMenuNode.action("Add to Group Chat…", "person.2", disabled: !model.groupsWritable) { [weak host, weak model] in
+            var node = BotMenuNode.action(String(localized: "Add to Group Chat…"), "person.2", disabled: !model.groupsWritable) { [weak host, weak model] in
                 guard let host, let model else { return }
                 AddToGroupController.present(bot: bot, from: host, services: model)
             }
@@ -231,8 +231,8 @@ import UIKit
 
     /// The Compose menu's item is disabled with a reason: fewer than 2 bots, or the gateway is offline.
     nonisolated static func newGroupDisabledReason(bots: [Bot], online: Bool) -> String? {
-        if !online { return "Your gateway is offline" }
-        return bots.filter { !$0.hidden }.count < 2 ? "Needs at least 2 bots" : nil
+        if !online { return String(localized: "Your gateway is offline") }
+        return bots.filter { !$0.hidden }.count < 2 ? String(localized: "Needs at least 2 bots") : nil
     }
 }
 

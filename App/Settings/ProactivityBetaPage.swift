@@ -19,7 +19,7 @@ import UIKit
 
 @MainActor
 enum ProactivityBetaPage {
-    static let title = String(localized: "Proactivity (Beta)")
+    static var title: String { String(localized: "Proactivity (Beta)") }
 
     /// `open`: a subpage to show once the page has loaded (Settings search lands there).
     static func make(router: SettingsRouter, profile: String? = nil, open: ProactivitySubpage? = nil) -> UIViewController {
@@ -475,7 +475,7 @@ final class ProactivityBetaModel {
     /// offers Check In Now.
     func setEnabled(_ next: Bool) {
         let name = botName
-        set("enabled", .bool(next), at: .main, note: next ? nil : "Off for \(name).", saved: { [weak self] updated in
+        set("enabled", .bool(next), at: .main, note: next ? nil : String(localized: "Off for \(name)."), saved: { [weak self] updated in
             guard let self, next, updated.enabled else { return }
             self.say(ProactivityBeta.turnedOnWords(updated, botName: name), at: .main,
                      action: updated.isObserveOnly ? nil : .checkInNow)
@@ -491,7 +491,7 @@ final class ProactivityBetaModel {
         do {
             _ = try await ProactivityBetaAPI.checkIn(client, profile: asked)
             guard asked == profile else { return }
-            say("\(ProactivityBeta.checkInStartedWords).", at: .rightNow, action: .openChat)
+            say(String(localized: "\(ProactivityBeta.checkInStartedWords)."), at: .rightNow, action: .openChat)
             if let fresh = try? await ProactivityBetaAPI.status(client, profile: asked), asked == profile {
                 confirmedStatus = fresh
                 recomputePhase()
@@ -556,9 +556,9 @@ final class ProactivityBetaModel {
         setMany(fields, pendingKey: "schedule-retry", at: .main, saved: { [weak self] updated in
             guard let self else { return }
             if let still = ProactivityBeta.scheduleProblem(updated) {
-                self.say("\(ProactivityBeta.scheduleTroubleWords(still))\(still.canRetry ? " again" : "").", at: .main, error: true)
+                self.say(still.canRetry ? String(localized: "\(ProactivityBeta.scheduleTroubleWords(still)) again.") : String(localized: "\(ProactivityBeta.scheduleTroubleWords(still))."), at: .main, error: true)
             } else {
-                self.say("Timer set.", at: .main)
+                self.say(String(localized: "Timer set."), at: .main)
             }
         }) { _ in }
     }
@@ -674,7 +674,7 @@ struct ProactivityBetaView: View {
             ProactivityHeaderRow(model: model)
 
             if case .ready(let status) = model.phase {
-                let enableHelp = "Turn on to track open items and check in."
+                let enableHelp = String(localized: "Turn on to track open items and check in.")
                 Toggle(isOn: Binding(
                     get: { status.enabled },
                     set: { next in
@@ -891,7 +891,7 @@ struct ProactivityBetaView: View {
                                                 preferCached: false, from: router.presenter)
                 } label: {
                     HStack(spacing: dp(12)) {
-                        SettingsRowLabel(title: updating ? "Updating Proactivity…" : ProactivityBeta.updateProactivityTitle,
+                        SettingsRowLabel(title: updating ? String(localized: "Updating Proactivity…") : ProactivityBeta.updateProactivityTitle,
                                          systemImage: "arrow.down.circle")
                         Spacer(minLength: 16)
                         if updating { ProgressView().controlSize(.small) }
@@ -936,7 +936,7 @@ struct ProactivityBetaView: View {
 
     private func todaySection(_ status: ProactivityBeta.Status) -> some View {
         let checking = model.isPending("checkin") || status.checkingInNow
-        let checkInHelp = "Post a check-in in \(model.botName)’s chat right away"
+        let checkInHelp = String(localized: "Post a check-in in \(model.botName)’s chat right away")
 
         return Section {
             ProactivityMetricsStrip(status: status)
@@ -1010,7 +1010,7 @@ struct ProactivityBetaView: View {
             ProactivityNavRow(
                 title: String(localized: "Quiet Hours"),
                 systemImage: "moon",
-                hint: status.quietHoursActive ? "Active until \(ProactivityBeta.clockWords(status.quietEnd))" : nil,
+                hint: status.quietHoursActive ? String(localized: "Active until \(ProactivityBeta.clockWords(status.quietEnd))") : nil,
                 value: ProactivityBeta.quietHoursSummary(status),
                 valueTint: clashes.any ? Color.hqOrange : nil
             ) {
@@ -1038,7 +1038,7 @@ struct ProactivityBetaView: View {
                     }
                     HQSectionFooter {
                         Text(speaking
-                             ? "\(ProactivityBeta.clockZoneNote(status)) Nothing arrives during quiet hours."
+                             ? String(localized: "\(ProactivityBeta.clockZoneNote(status)) Nothing arrives during quiet hours.")
                              : ProactivityBeta.speakUpOffFooter)
                     }
                     .accessibilityIdentifier(speaking ? "proactivity.when-footer" : "proactivity.speak-up-off")
@@ -1072,7 +1072,7 @@ struct ProactivityBetaView: View {
             .hqMacFormRowHeight()
             .accessibilityIdentifier("proactivity.paused")
         } else {
-            let pauseHelp = "Keeps track, posts nothing until midnight"
+            let pauseHelp = String(localized: "Keeps track, posts nothing until midnight")
             Button {
                 Haptics.play(.selection)
                 model.pauseUntilTomorrow()
@@ -1154,7 +1154,7 @@ struct ProactivityBetaView: View {
                 title: ProactivityBeta.daytimeHeadsUpsTitle,
                 systemImage: "eye",
                 hint: String(localized: "Needs Connected Apps"),
-                value: "Off"
+                value: String(localized: "Off")
             ) {
                 Haptics.play(.light)
                 router.push(String(localized: "What It May Read"), ProactivitySourcesPage(model: model))
@@ -1178,7 +1178,7 @@ struct ProactivityBetaView: View {
         ProactivityChoiceRow(
             label: ProactivityBeta.activeDaysTitle,
             symbol: "calendar",
-            hint: "For every check-in and heads-up",
+            hint: String(localized: "For every check-in and heads-up"),
             id: "proactivity.checkin-days",
             selection: status.checkinDays,
             options: ProactivityBeta.dayChoices.map(\.value),
@@ -1281,12 +1281,12 @@ struct ProactivityBetaView: View {
     private func advancedSection(_ status: ProactivityBeta.Status) -> some View {
         Section {
             ProactivityNavRow(
-                title: "Advanced",
+                title: String(localized: "Advanced"),
                 systemImage: "gearshape.2",
-                hint: "Overdue items, the hourly chat check, reading tools"
+                hint: String(localized: "Overdue items, the hourly chat check, reading tools")
             ) {
                 Haptics.play(.light)
-                router.push("Advanced", ProactivityAdvancedPage(model: model))
+                router.push(String(localized: "Advanced"), ProactivityAdvancedPage(model: model))
             }
             .accessibilityIdentifier("proactivity.advanced-row")
         } footer: {
@@ -1311,12 +1311,12 @@ struct ProactivityBetaView: View {
         guard let subpage = model.pendingSubpage, model.status != nil else { return }
         model.pendingSubpage = nil
         switch subpage {
-        case .morning: router.push("Morning Check-In", ProactivityMorningPage(model: model))
-        case .quietHours: router.push("Quiet Hours", ProactivityQuietHoursPage(model: model))
-        case .sources: router.push("What It May Read", ProactivitySourcesPage(model: model))
-        case .delivery: router.push("Where It Tells You", ProactivityDeliveryPage(model: model))
-        case .guidance: router.push("Watch For & Leave Alone", ProactivityGuidancePage(model: model))
-        case .advanced: router.push("Advanced", ProactivityAdvancedPage(model: model))
+        case .morning: router.push(String(localized: "Morning Check-In"), ProactivityMorningPage(model: model))
+        case .quietHours: router.push(String(localized: "Quiet Hours"), ProactivityQuietHoursPage(model: model))
+        case .sources: router.push(String(localized: "What It May Read"), ProactivitySourcesPage(model: model))
+        case .delivery: router.push(String(localized: "Where It Tells You"), ProactivityDeliveryPage(model: model))
+        case .guidance: router.push(String(localized: "Watch For & Leave Alone"), ProactivityGuidancePage(model: model))
+        case .advanced: router.push(String(localized: "Advanced"), ProactivityAdvancedPage(model: model))
         case .history: openDashboard()
         }
     }
@@ -1466,9 +1466,9 @@ private struct ProactivityMetricsStrip: View {
     var body: some View {
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: dp(8)) {
-                stackedMetric("Waiting on You", value: status.waiting == 0 ? "None" : "\(status.waiting)",
+                stackedMetric(String(localized: "Waiting on You"), value: status.waiting == 0 ? String(localized: "None") : "\(status.waiting)",
                               tint: status.waiting > 0 ? .hqOrange : .hqLabel2, id: "proactivity.waiting")
-                stackedMetric("Open Items", value: ProactivityBeta.openItemsWords(status), tint: .hqLabel2, id: "proactivity.open-items")
+                stackedMetric(String(localized: "Open Items"), value: ProactivityBeta.openItemsWords(status), tint: .hqLabel2, id: "proactivity.open-items")
                 stackedMetric(ProactivityBeta.usageTodayLabel(status), value: ProactivityBeta.messagesTodayWords(status), tint: .hqLabel2, id: "proactivity.messages-today")
                 stackedMetric(ProactivityBeta.chatsScannedLabel, value: ProactivityBeta.lastLookedWords(status.lastCheckAt), tint: .hqLabel2, id: "proactivity.chats-scanned")
             }
@@ -1480,8 +1480,8 @@ private struct ProactivityMetricsStrip: View {
                         value: waitingWords,
                         label: String(localized: "Waiting"),
                         valueColor: status.waiting > 0 ? .hqOrange : .hqLabel,
-                        spokenLabel: "Waiting on You",
-                        spokenValue: status.waiting == 0 ? "None" : "\(status.waiting)",
+                        spokenLabel: String(localized: "Waiting on You"),
+                        spokenValue: status.waiting == 0 ? String(localized: "None") : "\(status.waiting)",
                         leading: 0, trailing: 10,
                         id: "proactivity.waiting"
                     )

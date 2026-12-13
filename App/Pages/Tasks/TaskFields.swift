@@ -118,10 +118,10 @@ extension TodoSheetModel {
             let data = await Task.detached { try? Data(contentsOf: url, options: .mappedIfSafe) }.value
             guard let self else { return }
             defer { self.attaching = false }
-            guard let data else { PagesHaptics.error(); self.show("Couldn’t read that file."); return }
+            guard let data else { PagesHaptics.error(); self.show(String(localized: "Couldn’t read that file.")); return }
             if await self.store.attachFile(self.taskID, name: name, data: data) {
                 PagesHaptics.success()
-                HQAnnounce.say("Added \(name)")
+                HQAnnounce.say(String(localized: "Added \(name)"))
             } else {
                 PagesHaptics.error()
             }

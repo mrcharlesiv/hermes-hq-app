@@ -7,7 +7,7 @@ nonisolated enum ModelLoad {
     /// The read is tried this many times before the failure shows.
     static let tries = 2
     static let messageLimit = 120
-    static let savedModelsNotice = "Couldn’t refresh. Showing saved models."
+    static var savedModelsNotice: String { String(localized: "Couldn’t refresh. Showing saved models.") }
 
     /// Whether asking again at once can do better. Not after a cancel, not when the gateway refused the call's shape
     /// (4000) or does not know the method (-32601), and not when there is no connection to ask over.
@@ -27,15 +27,15 @@ nonisolated enum ModelLoad {
         return rpc.code == 5098 || rpc.message.contains("checkout on disk is now")
     }
 
-    static var restartWords: String { "\(HostWord.sentence) was updated and needs a restart before it can list models." }
+    static var restartWords: String { String(localized: "\(HostWord.sentence) was updated and needs a restart before it can list models.") }
 
     /// The line under "Couldn’t Load Models": nil = the title alone.
     static func words(for error: any Error, offline: Bool) -> String? {
-        if offline || (error as? MenusError) == .offline || (error as? RPCError)?.isNotConnected == true { return "You’re offline." }
+        if offline || (error as? MenusError) == .offline || (error as? RPCError)?.isNotConnected == true { return String(localized: "You’re offline.") }
         // [log review 2026-11-18] The gateway's own words here were a cut-off line about code and checkouts.
         if needsRestart(error) { return restartWords }
         if QueryRetry.timedOut(error) || (error as? RPCError)?.isConnectionLost == true || error is URLError {
-            return "\(HostWord.sentence) didn’t answer in time."
+            return String(localized: "\(HostWord.sentence) didn’t answer in time.")
         }
         return cut(MenusError.text(error))
     }
@@ -48,19 +48,19 @@ nonisolated enum ModelLoad {
         return String(text.prefix(messageLimit)).trimmingCharacters(in: .whitespaces) + "…"
     }
 
-    static let failureTitle = "Couldn’t Load Models"
-    static let loadingWords = "Loading models…"
-    static let menuFailure = "Couldn’t load models"
+    static var failureTitle: String { String(localized: "Couldn’t Load Models") }
+    static var loadingWords: String { String(localized: "Loading models…") }
+    static var menuFailure: String { String(localized: "Couldn’t load models") }
 }
 
 /// The line under "Couldn’t Load Commands" (the ☰ sheet with no saved list): offline says so, as the Models sheet does,
 /// and the computer is named as everywhere else (`HostWord`), never blamed for a phone with no connection.
 nonisolated enum CommandsLoad {
     static func words(for error: any Error) -> String {
-        if (error as? MenusError) == .offline || (error as? RPCError)?.isNotConnected == true { return "You’re offline." }
+        if (error as? MenusError) == .offline || (error as? RPCError)?.isNotConnected == true { return String(localized: "You’re offline.") }
         if QueryRetry.timedOut(error) || (error as? RPCError)?.isConnectionLost == true || error is URLError {
-            return "\(HostWord.sentence) didn’t answer in time."
+            return String(localized: "\(HostWord.sentence) didn’t answer in time.")
         }
-        return "\(HostWord.sentence) didn’t send its list of commands. Show Details has the reason."
+        return String(localized: "\(HostWord.sentence) didn’t send its list of commands. Show Details has the reason.")
     }
 }

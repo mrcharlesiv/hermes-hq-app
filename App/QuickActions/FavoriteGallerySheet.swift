@@ -173,35 +173,35 @@ private struct FavoriteGalleryView: View {
     private var widgetSpecs: [WidgetPreviewSpec] {
         let all: [WidgetPreviewSpec] = [
             .init(id: "needs-you", kind: .needsYou, title: String(localized: "Needs You"), subtitle: String(localized: "Approvals, tasks & failed jobs"), defaultSize: .wide,
-                  choice: Self.makeChoice(.needsYou, "Needs You", "Waiting bots, tasks & jobs")),
+                  choice: Self.makeChoice(.needsYou, String(localized: "Needs You"), String(localized: "Waiting bots, tasks & jobs"))),
             .init(id: "tasks", kind: .tasks, title: String(localized: "Today’s Tasks"), subtitle: String(localized: "Live checklist with check-off"), defaultSize: .wide,
-                  choice: Self.makeChoice(.tasks, "Tasks List", "Today, Upcoming, or any list")),
+                  choice: Self.makeChoice(.tasks, String(localized: "Tasks List"), String(localized: "Today, Upcoming, or any list"))),
             .init(id: "proactivity", kind: .proactivity, title: String(localized: "Proactivity"), subtitle: String(localized: "Check-ins, offered tasks & open items"), defaultSize: .wide,
-                  choice: Self.makeChoice(.proactivity, "Proactivity", String(localized: "Check-ins, offered tasks & open items"))),
+                  choice: Self.makeChoice(.proactivity, String(localized: "Proactivity"), String(localized: "Check-ins, offered tasks & open items"))),
             .init(id: "approvals", kind: .approvals, title: String(localized: "Approvals"), subtitle: String(localized: "One-tap Allow / Deny & questions"), defaultSize: .wide,
-                  choice: Self.makeChoice(.approvals, "Approvals & Questions", "Approve tools & answer bots inline")),
+                  choice: Self.makeChoice(.approvals, String(localized: "Approvals & Questions"), String(localized: "Approve tools & answer bots inline"))),
             .init(id: "inline-ask", kind: .inlineAsk, title: String(localized: "Inline Ask"), subtitle: String(localized: "Ask a bot right on Favorites"), defaultSize: .wide,
-                  choice: Self.makeChoice(.inlineAsk, "Inline Ask", "Type and read replies in place")),
+                  choice: Self.makeChoice(.inlineAsk, String(localized: "Inline Ask"), String(localized: "Type and read replies in place"))),
             .init(id: "active-runs", kind: .activeRuns, title: String(localized: "Active Now"), subtitle: String(localized: "Live bots & running helpers"), defaultSize: .wide,
-                  choice: Self.makeChoice(.activeRuns, "Active Now", "Running bots & subagents")),
+                  choice: Self.makeChoice(.activeRuns, String(localized: "Active Now"), String(localized: "Running bots & subagents"))),
             .init(id: "bot-card", kind: .botCard, title: String(localized: "Live Bot"), subtitle: String(localized: "Status + Memo / Talk / New pills"), defaultSize: .wide,
-                  choice: Self.makeChoice(.botCard, "Live Bot Card", "Bot status & quick actions")),
+                  choice: Self.makeChoice(.botCard, String(localized: "Live Bot Card"), String(localized: "Bot status & quick actions"))),
             .init(id: "goal", kind: .goal, title: String(localized: "Goal Progress"), subtitle: String(localized: "Ring, pace & next task tick"), defaultSize: .wide,
-                  choice: Self.makeChoice(.goal, "Goal Progress", "Ring, pace & inline check-off")),
+                  choice: Self.makeChoice(.goal, String(localized: "Goal Progress"), String(localized: "Ring, pace & inline check-off"))),
             .init(id: "gateway-status", kind: .gatewayStatus, title: String(localized: "Gateway"), subtitle: String(localized: "Health, sessions & platforms"), defaultSize: .small,
-                  choice: Self.makeChoice(.gatewayStatus, "Gateway", String(localized: "Health, sessions & platforms"))),
+                  choice: Self.makeChoice(.gatewayStatus, String(localized: "Gateway"), String(localized: "Health, sessions & platforms"))),
             .init(id: "usage", kind: .usage, title: String(localized: "Usage"), subtitle: String(localized: "Tokens, cost & sparkline"), defaultSize: .small,
-                  choice: Self.makeChoice(.usage, "Usage", "Tokens, cost & chart")),
+                  choice: Self.makeChoice(.usage, String(localized: "Usage"), String(localized: "Tokens, cost & chart"))),
             .init(id: "job-card", kind: .jobCard, title: String(localized: "Jobs"), subtitle: String(localized: "Upcoming jobs or Run Now"), defaultSize: .wide,
-                  choice: Self.makeChoice(.jobCard, "Job Status", "Single job or upcoming overview")),
+                  choice: Self.makeChoice(.jobCard, String(localized: "Job Status"), String(localized: "Single job or upcoming overview"))),
             .init(id: "kanban", kind: .kanban, title: String(localized: "Kanban"), subtitle: String(localized: "Board counts & top cards"), defaultSize: .wide,
-                  choice: Self.makeChoice(.kanban, "Kanban Board", "Live board or column counts")),
+                  choice: Self.makeChoice(.kanban, String(localized: "Kanban Board"), String(localized: "Live board or column counts"))),
             .init(id: "live-peek", kind: .livePeek, title: String(localized: "Browser & Screen"), subtitle: String(localized: "Watch bots browse or use screen"), defaultSize: .wide,
-                  choice: Self.makeChoice(.livePeek, "Browser & Screen", "Live peek & one-tap Watch")),
+                  choice: Self.makeChoice(.livePeek, String(localized: "Browser & Screen"), String(localized: "Live peek & one-tap Watch"))),
             .init(id: "group-chat", kind: .groupChat, title: String(localized: "Group Chat"), subtitle: String(localized: "Live room status & preview"), defaultSize: .small,
-                  choice: Self.makeChoice(.groupChat, "Group Chat", "Live group chat card")),
+                  choice: Self.makeChoice(.groupChat, String(localized: "Group Chat"), String(localized: "Live group chat card"))),
             .init(id: "chat-session", kind: .chatSession, title: String(localized: "Pinned Chat"), subtitle: String(localized: "Pin any specific conversation"), defaultSize: .small,
-                  choice: Self.makeChoice(.chatSession, "Pinned Chat", "Jump straight to one session")),
+                  choice: Self.makeChoice(.chatSession, String(localized: "Pinned Chat"), String(localized: "Jump straight to one session"))),
         ]
         guard !trimmed.isEmpty else { return all }
         return all.filter {
@@ -449,7 +449,7 @@ private struct FavoriteGalleryView: View {
         if spec.kind == .tasks { tile.taskView = "today"; tile.taskViewName = "Today" }
         if spec.kind == .goal, let goal { tile.goalId = goal.id; tile.goalName = goal.title; tile.name = goal.title }
         if spec.kind == .botCard, let lead { tile.name = lead.name }
-        if spec.kind == .inlineAsk, let lead { tile.name = "Ask \(lead.name)" }
+        if spec.kind == .inlineAsk, let lead { tile.name = String(localized: "Ask \(lead.name)") }
         if spec.kind == .usage { tile.days = 7 }
         return tile
     }

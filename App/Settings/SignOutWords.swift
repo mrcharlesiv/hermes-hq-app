@@ -24,11 +24,11 @@ import UIKit
     nonisolated static func signOut(name: String, next: String?, unsent: Int, recordings: Int) -> (title: String, message: String) {
         let lost = lost(unsent: unsent, recordings: recordings)
         let sentences: [String?] = [
-            next.map { "\(name) leaves this list and HQ switches to \($0)." },
-            lost.prefix(1).uppercased() + String(lost.dropFirst()) + " on this \(DeviceWord.name) are deleted.",
-            "Your bots and chats stay on \(name). You can sign in again any time.",
+            next.map { String(localized: "\(name) leaves this list and HQ switches to \($0).") },
+            lost.prefix(1).uppercased() + String(lost.dropFirst()) + String(localized: " on this \(DeviceWord.name) are deleted."),
+            String(localized: "Your bots and chats stay on \(name). You can sign in again any time."),
         ]
-        return ("Sign out of \(name)?", sentences.compactMap { $0 }.joined(separator: " "))
+        return (String(localized: "Sign out of \(name)?"), sentences.compactMap { $0 }.joined(separator: " "))
     }
 
     /// The Remove Gateway confirmation for a gateway that isn't in use.
@@ -38,16 +38,16 @@ import UIKit
     }
 
     nonisolated static func remove(accountName: String, unsent: Int, recordings: Int) -> String {
-        "\(accountName) is signed out of this gateway on this \(DeviceWord.name), and "
-            + lost(unsent: unsent, recordings: recordings) + " here are deleted. You can add it again."
+        String(localized: "\(accountName) is signed out of this gateway on this \(DeviceWord.name), and ")
+            + lost(unsent: unsent, recordings: recordings) + String(localized: " here are deleted. You can add it again.")
     }
 
     /// "its drafts", or "its drafts, 2 unsent messages and 1 voice recording".
     nonisolated static func lost(unsent: Int, recordings: Int) -> String {
-        var parts = ["its drafts"]
-        if unsent > 0 { parts.append(unsent == 1 ? "1 unsent message" : "\(unsent) unsent messages") }
-        if recordings > 0 { parts.append(recordings == 1 ? "1 voice recording" : "\(recordings) voice recordings") }
+        var parts = [String(localized: "its drafts")]
+        if unsent > 0 { parts.append(unsent == 1 ? String(localized: "1 unsent message") : String(localized: "\(unsent) unsent messages")) }
+        if recordings > 0 { parts.append(recordings == 1 ? String(localized: "1 voice recording") : String(localized: "\(recordings) voice recordings")) }
         guard parts.count > 1 else { return parts[0] }
-        return parts.dropLast().joined(separator: ", ") + " and " + parts[parts.count - 1]
+        return parts.dropLast().joined(separator: String(localized: ", ")) + String(localized: " and ") + parts[parts.count - 1]
     }
 }

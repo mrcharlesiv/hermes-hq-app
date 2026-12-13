@@ -191,21 +191,21 @@ extension MessageColour {
 
     var title: String {
         switch self {
-        case .theme: "Theme"
-        case .botFace: "Bot’s Face"
-        case .custom: "Custom"
-        case .face: "Bot’s Face"
+        case .theme: String(localized: "Theme")
+        case .botFace: String(localized: "Bot’s Face")
+        case .custom: String(localized: "Custom")
+        case .face: String(localized: "Bot’s Face")
         case .preset(let preset):
             switch preset {
-            case .blue: "Blue"
-            case .indigo: "Indigo"
-            case .purple: "Purple"
-            case .pink: "Pink"
-            case .red: "Red"
-            case .orange: "Orange"
-            case .green: "Green"
-            case .teal: "Teal"
-            case .graphite: "Graphite"
+            case .blue: String(localized: "Blue")
+            case .indigo: String(localized: "Indigo")
+            case .purple: String(localized: "Purple")
+            case .pink: String(localized: "Pink")
+            case .red: String(localized: "Red")
+            case .orange: String(localized: "Orange")
+            case .green: String(localized: "Green")
+            case .teal: String(localized: "Teal")
+            case .graphite: String(localized: "Graphite")
             }
         }
     }
@@ -221,7 +221,7 @@ struct BotColourSection: View {
 
     private var account: String? { DefaultProjectFolder.activeAccount }
 
-    static let note = "The color of your own messages in this bot’s chat. The first choice follows Settings › Chat Bubbles; the second is the color of this bot’s face."
+    static var note: String { String(localized: "The color of your own messages in this bot’s chat. The first choice follows Settings › Chat Bubbles; the second is the color of this bot’s face.") }
 
     var body: some View {
         let state = Theme.shared.state
@@ -261,8 +261,8 @@ struct BotColourSection: View {
 
     static func title(_ choice: BotMessageColour.Choice) -> String {
         switch choice {
-        case .app: "Chat Bubbles"
-        case .face: "Face"
+        case .app: String(localized: "Chat Bubbles")
+        case .face: String(localized: "Face")
         case .colour(let colour): colour.title
         }
     }

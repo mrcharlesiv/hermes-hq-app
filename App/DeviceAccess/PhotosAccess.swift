@@ -23,7 +23,7 @@ enum PhotosAccess: DeviceAccessHandler {
 
     static var permissionNote: String? {
         switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
-        case .limited: "\(AppIdentity.current.displayName) can see only the photos you chose in \(DeviceWord.settingsApp)."
+        case .limited: String(localized: "\(AppIdentity.current.displayName) can see only the photos you chose in \(DeviceWord.settingsApp).")
         default: nil
         }
     }

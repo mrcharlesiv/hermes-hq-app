@@ -16,7 +16,7 @@ nonisolated enum TableText {
 
     /// The copy failed wording (kept for parity; a pasteboard write does not fail in practice): shown when the table
     /// has nothing to copy.
-    static let failure = "Couldn’t copy. Select the table text and try again."
+    static var failure: String { String(localized: "Couldn’t copy. Select the table text and try again.") }
 
     static func copyable(_ rows: [[String]]) -> String? {
         let out = text(rows)

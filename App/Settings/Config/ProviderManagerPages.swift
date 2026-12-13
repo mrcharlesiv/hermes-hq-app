@@ -160,7 +160,7 @@ final class ProvidersModel {
     /// Adds an API key to a provider's credential pool. Returns an error message on failure, or nil on success.
     func addPoolKey(providerId: String, apiKey: String, label: String?) async -> String? {
         guard !readOnly else { return BotWriteError.readOnlyReason }
-        guard let api else { return "HQ can’t reach your gateway right now. Try again when it’s back." }
+        guard let api else { return String(localized: "HQ can’t reach your gateway right now. Try again when it’s back.") }
         let key = CredentialPoolSupport.poolKey(for: providerId)
         do {
             _ = try await api.addCredentialPoolKey(provider: key, apiKey: apiKey, label: label)
@@ -215,10 +215,10 @@ final class ProvidersModel {
         let can = ProviderList.removable(picked)
         guard !can.isEmpty else {
             Haptics.play(.warning)
-            let alert = UIAlertController(title: "Can’t Remove These",
-                                          message: "Hermes sets them up itself on \(HostWord.phrase), so there is nothing here to remove. Turn them off to keep them out of your model menus.",
+            let alert = UIAlertController(title: String(localized: "Can’t Remove These"),
+                                          message: String(localized: "Hermes sets them up itself on \(HostWord.localizedPhrase), so there is nothing here to remove. Turn them off to keep them out of your model menus."),
                                           preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Turn Off", style: .default) { [weak self] _ in
+            alert.addAction(UIAlertAction(title: String(localized: "Turn Off"), style: .default) { [weak self] _ in
                 self?.setOff(true, picked.map(\.id))
                 done()
             })
@@ -226,7 +226,7 @@ final class ProvidersModel {
             FailureAlert.topmost(router.presenter)?.present(alert, animated: true)
             return
         }
-        TextPrompt.confirm(title: can.count == 1 ? "Remove 1 Provider?" : "Remove \(can.count) Providers?",
+        TextPrompt.confirm(title: can.count == 1 ? String(localized: "Remove 1 Provider?") : String(localized: "Remove \(can.count) Providers?"),
                            message: ProviderList.removeMessage(picked, prefs: prefs), action: String(localized: "Remove"), from: router.presenter) { [weak self] in
             Task { await self?.removeSeveral(picked, done: done) }
         }
@@ -270,7 +270,7 @@ final class ProvidersModel {
             Haptics.play(.success)
         } else {
             Haptics.play(.error)
-            failure = "Couldn’t remove \(ListFormatter.localizedString(byJoining: refused)). \(why ?? "")"
+            failure = String(localized: "Couldn’t remove \(ListFormatter.localizedString(byJoining: refused)). \(why ?? "")")
         }
         done()
     }
@@ -281,7 +281,7 @@ final class ProvidersModel {
         switch row.removal {
         case .cannot(let reason):
             Haptics.play(.warning)
-            let alert = UIAlertController(title: "Can’t Remove \(name)", message: reason, preferredStyle: .alert)
+            let alert = UIAlertController(title: String(localized: "Can’t Remove \(name)"), message: reason, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
             FailureAlert.topmost(router.presenter)?.present(alert, animated: true)
         case .deleteEndpoint:
@@ -300,17 +300,17 @@ final class ProvidersModel {
         case .removeKeys(let keys), .removeKeysAndSignOut(let keys):
             let signOut = row.removal != .removeKeys(keys)
             let message = signOut
-                ? "Its key is removed from \(HostWord.phrase) and Hermes signs out of it there. Bots that use \(name) stop working until you add it again."
-                : "Its key is removed from \(HostWord.phrase). Bots that use \(name) stop working until you add it again."
+                ? String(localized: "Its key is removed from \(HostWord.localizedPhrase) and Hermes signs out of it there. Bots that use \(name) stop working until you add it again.")
+                : String(localized: "Its key is removed from \(HostWord.localizedPhrase). Bots that use \(name) stop working until you add it again.")
             TextPrompt.confirm(title: String(localized: "Remove \(name)?"), message: message, action: String(localized: "Remove"), from: router.presenter) { [weak self] in
                 Task { await self?.remove(row, keys: keys, signOut: signOut, done: done) }
             }
         case .signOut:
             let account = row.account
-            let label = account?.effectiveSignOutLabel ?? "Sign Out"
-            let message = account?.signOutConfirm
-                ?? "Hermes on \(HostWord.phrase) forgets this sign-in. Bots that use \(name) stop working until you sign in again there."
-            TextPrompt.confirm(title: "\(label) of \(name)?",
+            let label = ProviderServerWords.label(account?.effectiveSignOutLabel ?? "Sign Out")
+            let message = account?.signOutConfirm.map(ProviderServerWords.label)
+                ?? String(localized: "Hermes on \(HostWord.localizedPhrase) forgets this sign-in. Bots that use \(name) stop working until you sign in again there.")
+            TextPrompt.confirm(title: String(localized: "\(label) of \(name)?"),
                                message: message,
                                action: label, from: router.presenter) { [weak self] in
                 Task { await self?.remove(row, keys: [], signOut: true, done: done) }
@@ -320,7 +320,7 @@ final class ProvidersModel {
 
     /// [v0.23.6] Sign out (`mode=sign_out`, keeps grant) or disconnect (`mode=disconnect`, revokes grant) an OAuth account.
     func disconnectOAuthAccount(_ account: OAuthProviderRow, mode: String, sub: String? = nil) async -> String? {
-        guard let api else { return "Connect to your gateway first." }
+        guard let api else { return String(localized: "Connect to your gateway first.") }
         removing = account.id
         failure = nil
         defer { removing = nil }
@@ -361,7 +361,7 @@ final class ProvidersModel {
     private func take(_ row: ManagedProvider, keys: [String], signOut: Bool) async -> String? {
         for key in keys {
             guard await env.remove(key) else {
-                let why = env.failure ?? "Couldn’t remove the key."
+                let why = env.failure ?? String(localized: "Couldn’t remove the key.")
                 env.dismissFailure()
                 return why
             }
@@ -544,10 +544,10 @@ struct ProvidersPageView: View {
 
     private func footer(_ rows: [ManagedProvider]) -> String {
         if selecting {
-            return "Turn Off keeps a provider’s key on \(HostWord.phrase) and takes it out of every model menu. Remove takes its key off \(HostWord.phrase)."
+            return String(localized: "Turn Off keeps a provider’s key on \(HostWord.localizedPhrase) and takes it out of every model menu. Remove takes its key off \(HostWord.localizedPhrase).")
         }
         let count = ProviderList.onOffLine(rows, prefs: model.prefs).map { "\($0). " } ?? ""
-        return "\(count)A provider switched off leaves every model menu; its key stays on \(HostWord.phrase)."
+        return String(localized: "\(count)A provider switched off leaves every model menu; its key stays on \(HostWord.localizedPhrase).")
     }
 
     // MARK: [provider-off] Select
@@ -650,8 +650,8 @@ private struct ProviderListRow: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
             // "Anthropic, Built into Hermes · Key saved, 4 models shown"; "…, Off" for one turned off.
-            .accessibilityLabel([name, row.sourceLine, row.endpoint?.isCurrent == true ? "Default" : nil,
-                                 removing ? "Removing…" : line.off ? "Off" : ProviderList.shownLine(row, catalog: catalog, prefs: prefs)]
+            .accessibilityLabel([name, row.sourceLine, row.endpoint?.isCurrent == true ? String(localized: "Default") : nil,
+                                 removing ? String(localized: "Removing…") : line.off ? String(localized: "Off") : ProviderList.shownLine(row, catalog: catalog, prefs: prefs)]
                 .compactMap { $0 }.joined(separator: ", "))
             .accessibilityAddTraits(picked == true ? [.isButton, .isSelected] : .isButton)
             .accessibilityIdentifier("provider.\(row.id)")
@@ -659,7 +659,7 @@ private struct ProviderListRow: View {
                 Toggle("On", isOn: Binding(get: { !line.off }, set: setOn))
                     .labelsHidden()
                     .disabled(readOnly || removing)
-                    .accessibilityLabel("\(name) in model menus")
+                    .accessibilityLabel(String(localized: "\(name) in model menus"))
                     .accessibilityIdentifier("provider.on.\(row.id)")
             }
         }
@@ -684,7 +684,7 @@ private struct ProviderListRow: View {
         }
     }
 
-    private var removeWord: String { row.removal == .signOut ? "Sign Out" : "Remove" }
+    private var removeWord: String { row.removal == .signOut ? String(localized: "Sign Out") : String(localized: "Remove") }
     private var removeIcon: String { row.removal == .signOut ? "rectangle.portrait.and.arrow.right" : "trash" }
 }
 
@@ -706,11 +706,11 @@ private struct ProviderSelectBar: View {
         let all = !rows.isEmpty && chosen.count == rows.count
         VStack(spacing: dp(10)) {
             HStack(alignment: .firstTextBaseline) {
-                Text(chosen.isEmpty ? "Select Providers" : "\(chosen.count) Selected")
+                Text(chosen.isEmpty ? String(localized: "Select Providers") : String(localized: "\(chosen.count) Selected"))
                     .font(Font.hq(.subheadline, weight: .semibold)).foregroundStyle(Color.hqLabel).monospacedDigit()
                     .accessibilityIdentifier("providers.select-count")
                 Spacer(minLength: 8)
-                Button(all ? "Deselect All" : "Select All") {
+                Button(all ? String(localized: "Deselect All") : String(localized: "Select All")) {
                     Haptics.play(.selection)
                     picked = all ? [] : Set(rows.map(\.id))
                 }
@@ -719,15 +719,15 @@ private struct ProviderSelectBar: View {
                 .accessibilityIdentifier("providers.select-all")
             }
             HStack(spacing: dp(8)) {
-                Button { act(.off) } label: { label("Turn Off") }
+                Button { act(.off) } label: { label(String(localized: "Turn Off")) }
                     .hqProminentButtonStyle()
                     .disabled(!anyOn || busy)
                     .accessibilityIdentifier("providers.select-off")
-                Button { act(.on) } label: { label("Turn On") }
+                Button { act(.on) } label: { label(String(localized: "Turn On")) }
                     .hqBorderedButtonStyle(prominent: false)
                     .disabled(!anyOff || busy)
                     .accessibilityIdentifier("providers.select-on")
-                Button(role: .destructive) { act(.remove) } label: { label(busy ? "Removing…" : "Remove…") }
+                Button(role: .destructive) { act(.remove) } label: { label(busy ? String(localized: "Removing…") : String(localized: "Remove…")) }
                     .hqBorderedButtonStyle(prominent: false)
                     .disabled(chosen.isEmpty || busy)
                     .accessibilityIdentifier("providers.select-remove")
@@ -794,11 +794,11 @@ private struct ProviderSelectBar: View {
         let current = row.name(model.prefs)
         let renamed = row.endpoint == nil && model.prefs.providerName(row.id) != nil
         let message = row.endpoint != nil
-            ? "Saved on \(HostWord.phrase), so the Hermes desktop app shows it too."
-            : "Shown in HQ on all your devices. Hermes itself keeps calling it \(row.originalName)."
-        TextPrompt.present(title: String(localized: "Rename Provider"), message: message, text: current, placeholder: row.originalName, action: "Rename",
+            ? String(localized: "Saved on \(HostWord.localizedPhrase), so the Hermes desktop app shows it too.")
+            : String(localized: "Shown in HQ on all your devices. Hermes itself keeps calling it \(row.originalName).")
+        TextPrompt.present(title: String(localized: "Rename Provider"), message: message, text: current, placeholder: row.originalName, action: String(localized: "Rename"),
                            maxLength: 60, requireChange: true, identifier: "provider.rename-field", selectText: true,
-                           secondary: renamed ? ("Reset to Original", {
+                           secondary: renamed ? (String(localized: "Reset to Original"), {
                                model.update { $0.setProviderName(nil, provider: row.id) }
                                retitle(row.originalName)
                                Haptics.play(.success)
@@ -831,10 +831,10 @@ private struct ProviderSelectBar: View {
     static func renameModel(_ id: String, provider: ManagedProvider, model: ProvidersModel, router: SettingsRouter) {
         let original = ModelNames.builtInModelName(id)
         let own = model.prefs.modelName(provider: provider.id, model: id)
-        TextPrompt.present(title: String(localized: "Rename Model"), message: "The model’s ID stays \(id). Only HQ shows the new name.",
-                           text: own ?? original, placeholder: original, action: "Rename", maxLength: 80, requireChange: true,
+        TextPrompt.present(title: String(localized: "Rename Model"), message: String(localized: "The model’s ID stays \(id). Only HQ shows the new name."),
+                           text: own ?? original, placeholder: original, action: String(localized: "Rename"), maxLength: 80, requireChange: true,
                            identifier: "provider-model.rename-field", selectText: true,
-                           secondary: own != nil ? ("Reset to Original", {
+                           secondary: own != nil ? (String(localized: "Reset to Original"), {
                                model.update { $0.setModelName(nil, provider: provider.id, model: id) }
                                Haptics.play(.success)
                            }) : nil,
@@ -917,8 +917,8 @@ struct ProviderPageView: View {
                 .accessibilityIdentifier("provider-page.on")
         } footer: { HQSectionFooter {
             Text(off
-                ? "Its models are out of every model menu. A chat already on one keeps it, and its key stays on \(HostWord.phrase)."
-                : "Off takes its models out of every model menu. Its key stays on \(HostWord.phrase).")
+                ? String(localized: "Its models are out of every model menu. A chat already on one keeps it, and its key stays on \(HostWord.localizedPhrase).")
+                : String(localized: "Off takes its models out of every model menu. Its key stays on \(HostWord.localizedPhrase)."))
         } }
     }
 
@@ -971,7 +971,7 @@ struct ProviderPageView: View {
                 .hqRowPadding(4)
             }
             if all.isEmpty {
-                Text(row.endpoint != nil ? "No models saved yet. Use Test Connection below, or Add Model…" : "Hermes lists no models for this provider yet.")
+                Text(row.endpoint != nil ? String(localized: "No models saved yet. Use Test Connection below, or Add Model…") : String(localized: "Hermes lists no models for this provider yet."))
                     .foregroundStyle(Color.hqLabel2)
                     .fixedSize(horizontal: false, vertical: true)
                     .hqRowPadding(4)
@@ -1025,7 +1025,7 @@ struct ProviderPageView: View {
             Button {
                 ProviderPages.renameModel(id, provider: row, model: model, router: router)
             } label: {
-                let note = [name(id, row) != id ? id : nil, added ? "Added by you" : nil].compactMap { $0 }.joined(separator: " · ")
+                let note = [name(id, row) != id ? id : nil, added ? String(localized: "Added by you") : nil].compactMap { $0 }.joined(separator: " · ")
                 // [provider-models] One line a model: its own id beside its name, in small type, when both fit; else
                 // the id under the name as before.
                 ViewThatFits(in: .horizontal) {
@@ -1083,9 +1083,9 @@ struct ProviderPageView: View {
     /// Add Model…: your own endpoint keeps it on the gateway; a built-in's is the app's, offered in the menus.
     private func addModel(_ row: ManagedProvider) {
         let message = row.endpoint != nil
-            ? "Type the model’s ID as the service spells it. It’s saved with this provider on \(HostWord.phrase)."
-            : "Type the model’s ID as \(row.name(prefs)) spells it. HQ offers it in the model menus."
-        TextPrompt.present(title: String(localized: "Add Model"), message: message, placeholder: "Model ID", action: String(localized: "Add"), maxLength: 200,
+            ? String(localized: "Type the model’s ID as the service spells it. It’s saved with this provider on \(HostWord.localizedPhrase).")
+            : String(localized: "Type the model’s ID as \(row.name(prefs)) spells it. HQ offers it in the model menus.")
+        TextPrompt.present(title: String(localized: "Add Model"), message: message, placeholder: String(localized: "Model ID"), action: String(localized: "Add"), maxLength: 200,
                            identifier: "provider-models.add-field", autocapitalization: .none, autocorrection: .no,
                            from: router.presenter) { typed in
             let id = typed.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1134,7 +1134,7 @@ struct ProviderPageView: View {
         } else if let catalogRow = model.catalogRow(row.id), !catalogRow.models.isEmpty {
             let mine = ProviderPrefs.providerKey(model.catalog.mainProvider) == row.id
             Section {
-                ChooserRow(title: String(localized: "Default Model"), value: mine ? name(model.catalog.mainModel, row) : "Another Provider", alone: true) {
+                ChooserRow(title: String(localized: "Default Model"), value: mine ? name(model.catalog.mainModel, row) : String(localized: "Another Provider"), alone: true) {
                     let view = ModelChooserView(catalog: model.catalog, title: String(localized: "Default Model"), currentProvider: catalogRow.slug,
                                                 currentModel: mine ? model.catalog.mainModel : "",
                                                 note: SettingsWords.mainModelFooter(defaultBot: router.defaultBotName, otherBots: router.hasOtherBots)) { provider, picked in
@@ -1180,8 +1180,8 @@ struct ProviderPageView: View {
                 router.services.refreshBots()
                 await model.catalog.load()
             } catch ModelSetError.confirm(let message) {
-                TextPrompt.confirmPlain(title: "Use \(ModelNames.displayModelName(picked, provider: provider))?", message: message,
-                                        action: "Use It", from: router.presenter) {
+                TextPrompt.confirmPlain(title: String(localized: "Use \(ModelNames.displayModelName(picked, provider: provider))?"), message: message,
+                                        action: String(localized: "Use It"), from: router.presenter) {
                     setMainModel(provider: provider, model: picked, confirm: true)
                 }
             } catch {
@@ -1197,11 +1197,11 @@ struct ProviderPageView: View {
     @ViewBuilder private func keySection(_ row: ManagedProvider) -> some View {
         if let endpoint = row.endpoint {
             Section {
-                ValueRow(title: String(localized: "Address, Key and Connection"), value: endpoint.hasKey ? "Key saved" : "No key") {
+                ValueRow(title: String(localized: "Address, Key and Connection"), value: endpoint.hasKey ? String(localized: "Key saved") : String(localized: "No key")) {
                     CustomProviderPages.open(endpoint, model: model.custom, router: router)
                 }
                 .accessibilityIdentifier("provider-page.connection")
-                Button(testing ? "Testing…" : "Test Connection") { runTest(endpoint, row) }
+                Button(testing ? String(localized: "Testing…") : String(localized: "Test Connection")) { runTest(endpoint, row) }
                     .disabled(testing)
                     .hqMacPushButton(leading: true)
                     .accessibilityIdentifier("provider-page.test")
@@ -1225,18 +1225,18 @@ struct ProviderPageView: View {
                     EnvKeyRow(info: info, model: model.env, router: router)
                 }
             } header: { HQSectionLabel {
-                Text(row.keys.count == 1 ? "Key" : "Keys")
+                Text(row.keys.count == 1 ? String(localized: "Key") : String(localized: "Keys"))
             } } footer: { HQSectionFooter {
-                Text("Saved on \(HostWord.phrase), never in HQ.")
+                Text("Saved on \(HostWord.localizedPhrase), never in HQ.")
             } }
         }
         if let account = row.account, !ProviderAccountsSection.shouldShow(for: row, model: model) {
             Section {
-                LabeledContent("Account", value: account.connected ? (account.detail ?? "Signed In") : "Not Signed In")
+                LabeledContent("Account", value: account.connected ? (account.detail.map(ProviderServerWords.label) ?? String(localized: "Signed In")) : String(localized: "Not Signed In"))
                     .hqRowPadding(4)
                     .accessibilityIdentifier("provider-page.account")
             } footer: { HQSectionFooter {
-                Text("You sign in to \(row.originalName) on \(HostWord.phrase).")
+                Text("You sign in to \(row.originalName) on \(HostWord.localizedPhrase).")
             } }
         }
     }
@@ -1271,7 +1271,7 @@ struct ProviderPageView: View {
                         .hqMacFormButton(destructive: true)
                         .accessibilityIdentifier("provider-page.remove")
                 } else {
-                    Button(model.removing == row.id ? "Removing…" : row.removal == .signOut ? "Sign Out" : "Remove Provider", role: .destructive) {
+                    Button(model.removing == row.id ? String(localized: "Removing…") : row.removal == .signOut ? String(localized: "Sign Out") : String(localized: "Remove Provider"), role: .destructive) {
                         model.askRemove(row, router: router) { router.navigation?.popViewController(animated: true) }
                     }
                     .disabled(model.removing != nil)
@@ -1287,10 +1287,10 @@ struct ProviderPageView: View {
     private func removeFooter(_ row: ManagedProvider) -> String {
         switch row.removal {
         case .cannot(let reason): return reason
-        case .deleteEndpoint: return "Removes it and its saved key from \(HostWord.phrase)."
-        case .removeKeys: return "Removes its key from \(HostWord.phrase). You can add it again under +."
-        case .removeKeysAndSignOut: return "Removes its key and signs out of it on \(HostWord.phrase)."
-        case .signOut: return "Signs out of it on \(HostWord.phrase)."
+        case .deleteEndpoint: return String(localized: "Removes it and its saved key from \(HostWord.localizedPhrase).")
+        case .removeKeys: return String(localized: "Removes its key from \(HostWord.localizedPhrase). You can add it again under +.")
+        case .removeKeysAndSignOut: return String(localized: "Removes its key and signs out of it on \(HostWord.localizedPhrase).")
+        case .signOut: return String(localized: "Signs out of it on \(HostWord.localizedPhrase).")
         }
     }
 }

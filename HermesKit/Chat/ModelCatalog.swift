@@ -129,7 +129,7 @@ nonisolated struct ModelOptions: Hashable, Sendable {
         let fallback = ModelNames.providerDisplayName(provider)
         let source = !rowName.isEmpty ? rowName : (!fallback.isEmpty ? fallback : provider)
         let own = row?.customName ?? prefs?.providerName(slug)
-        return ModelChoice(id: id, name: display.isEmpty ? "Model" : display, provider: slug,
+        return ModelChoice(id: id, name: display.isEmpty ? String(localized: "Model") : display, provider: slug,
                            providerName: own ?? ModelNames.plainProviderName(source))
     }
 

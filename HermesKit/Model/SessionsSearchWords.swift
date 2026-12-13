@@ -5,7 +5,7 @@
 import Foundation
 
 nonisolated enum SessionsSearchWords {
-    static let searching = "Searching…"
+    static var searching: String { String(localized: "Searching…") }
     static let failedTitle = String(localized: "Couldn’t Search Your Gateway")
 
     /// "Search Chats", or "Search Ivy’s Chats" while a chip picks one bot.

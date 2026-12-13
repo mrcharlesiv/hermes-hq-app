@@ -484,7 +484,7 @@ final class OpenClawMemoryWikiModel {
         let minimum = minScoreText.trimmingCharacters(in: .whitespacesAndNewlines)
         let minScore = Double(minimum.replacingOccurrences(of: ",", with: "."))
         guard minimum.isEmpty || minScore.map({ $0.isFinite && $0 >= 0 }) == true else {
-            errorMessage = "Enter a nonnegative minimum score or leave the field blank."
+            errorMessage = String(localized: "Enter a nonnegative minimum score or leave the field blank.")
             return
         }
         searchingMemories = true
@@ -625,7 +625,7 @@ final class OpenClawMemoryWikiModel {
                     "lines": .number(250),
                 ]), timeout: .seconds(20))
                 if res["status"]?.string == "not_found" {
-                    errorMessage = "Memory backing document is no longer available."
+                    errorMessage = String(localized: "Memory backing document is no longer available.")
                     return
                 }
                 let text = res["text"]?.string ?? ""
@@ -783,7 +783,7 @@ final class OpenClawMemoryWikiModel {
                 "lineCount": .number(1000),
             ]), timeout: .seconds(45))
             if res.isNull {
-                errorMessage = "Wiki page \"\(lookup)\" was not found."
+                errorMessage = String(localized: "Wiki page \"\(lookup)\" was not found.")
                 return
             }
             let content = res["content"]?.string ?? ""
@@ -981,7 +981,7 @@ final class OpenClawMemoryWikiModel {
             case "wiki.compile":
                 let updated = res["updatedFiles"]?.array?.count ?? 0
                 let claims = res["claimCount"]?.int ?? 0
-                noticeMessage = "Compiled vault (\(claims) claims, \(updated) updated file(s))."
+                noticeMessage = String(localized: "Compiled vault (\(claims) claims, \(updated) updated file(s)).")
                 await loadWikiOverview()
             case "wiki.lint":
                 let issues: [WikiLintIssue] = (res["issues"]?.array ?? []).enumerated().compactMap { idx, i in
@@ -1002,14 +1002,14 @@ final class OpenClawMemoryWikiModel {
                 let warnCount = res["warningCount"]?.int ?? 0
                 noticeMessage = (wikiDoctorHealthy == true) ? "Wiki vault is healthy." : "Wiki doctor reported \(warnCount) warning(s)."
             case "wiki.init":
-                noticeMessage = "Initialized wiki vault."
+                noticeMessage = String(localized: "Initialized wiki vault.")
                 await loadWikiTools()
                 await loadWikiOverview()
             case "wiki.bridge.import":
-                noticeMessage = "Synced memory-bridge artifacts into wiki."
+                noticeMessage = String(localized: "Synced memory-bridge artifacts into wiki.")
                 await loadWikiOverview()
             default:
-                noticeMessage = "\(label) completed."
+                noticeMessage = String(localized: "\(label) completed.")
             }
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -1094,7 +1094,7 @@ final class OpenClawMemoryWikiModel {
                 note: "memory: update citations and active-memory settings",
                 baseHash: configBaseHash
             )
-            noticeMessage = "Saved memory preferences."
+            noticeMessage = String(localized: "Saved memory preferences.")
             await loadSettingsState()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -1141,7 +1141,7 @@ struct OpenClawMemoryWikiView: View {
                     agentMenu { OCMenuLabel(text: agentLabel, systemImage: "person.crop.circle") }
                 }
             }
-            OCTabs(OpenClawMemoryWikiModel.Tab.allCases, selection: $model.tab, identifier: "openclaw.memory.tabs") { $0.rawValue }
+            OCTabs(OpenClawMemoryWikiModel.Tab.allCases, selection: $model.tab, identifier: "openclaw.memory.tabs") { String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)) }
             notices
             switch model.tab {
             case .overview:
@@ -1280,14 +1280,14 @@ struct OpenClawMemoryWikiView: View {
     }
 
     private var searchField: some View {
-        OCSearchField("Search this agent's memories", text: $model.query)
+        OCSearchField(String(localized: "Search this agent's memories"), text: $model.query)
             .submitLabel(.search)
             .onSubmit { Task { await model.runSearch() } }
             .accessibilityIdentifier("openclaw.memory.search")
     }
 
     private var searchButton: some View {
-        Button(model.searchingMemories ? "Searching…" : "Search") {
+        Button(model.searchingMemories ? String(localized: "Searching…") : String(localized: "Search")) {
             Task { await model.runSearch() }
         }
         .ocButton(.primary)
@@ -1295,8 +1295,8 @@ struct OpenClawMemoryWikiView: View {
     }
 
     private var sourcePicker: some View {
-        OCSeg("Source",
-              options: OpenClawMemoryWikiModel.SourceFilter.allCases.map { ($0.rawValue, $0) },
+        OCSeg(String(localized: "Source"),
+              options: OpenClawMemoryWikiModel.SourceFilter.allCases.map { (String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)), $0) },
               selection: $model.sourceFilter)
             .disabled(model.searchingMemories)
     }
@@ -1313,10 +1313,10 @@ struct OpenClawMemoryWikiView: View {
     private var searchKind: String {
         let kind: String = {
             switch model.searchMode.lowercased() {
-            case "hybrid": "hybrid search"
-            case "fts-only": "keyword search"
-            case "v2": "provider runtime"
-            case "partial": "partial results"
+            case "hybrid": String(localized: "hybrid search")
+            case "fts-only": String(localized: "keyword search")
+            case "v2": String(localized: "provider runtime")
+            case "partial": String(localized: "partial results")
             default: model.searchMode
             }
         }()
@@ -1330,7 +1330,7 @@ struct OpenClawMemoryWikiView: View {
             if model.searchingMemories && model.searchResults.isEmpty {
                 HQDelayedProgressView(label: String(localized: "Searching memories…"))
             } else if model.searchResults.isEmpty, let query = model.lastSearchedQuery {
-                OCEmpty("No memories matched “\(query)”", systemImage: "magnifyingglass") {
+                OCEmpty(String(localized: "No memories matched “\(query)”"), systemImage: "magnifyingglass") {
                     if model.sourceFilter != .all || !model.minScoreText.isEmpty {
                         Button("Search without filters") {
                             model.query = query
@@ -1341,10 +1341,10 @@ struct OpenClawMemoryWikiView: View {
                     }
                 }
             } else if model.searchResults.isEmpty {
-                OCCard { OCHint("Search for a person, project, decision or anything else this agent remembers.") }
+                OCCard { OCHint(String(localized: "Search for a person, project, decision or anything else this agent remembers.")) }
             } else {
                 if let query = model.lastSearchedQuery, query != model.query.trimmingCharacters(in: .whitespacesAndNewlines) {
-                    OCHint("Showing results for “\(query)”")
+                    OCHint(String(localized: "Showing results for “\(query)”"))
                 }
                 OCRows {
                     ForEach(model.searchResults) { hit in
@@ -1373,7 +1373,7 @@ struct OpenClawMemoryWikiView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 0)
-                OCChip(hit.source == "sessions" ? "sessions" : "memory")
+                OCChip(hit.source == "sessions" ? String(localized: "sessions") : "memory")
                 if hit.canPreviewFile {
                     Image(systemName: "chevron.right")
                         .font(Font.hq(.caption2, weight: .semibold))
@@ -1417,7 +1417,7 @@ struct OpenClawMemoryWikiView: View {
     }
 
     private func previewPane(_ preview: OpenClawMemoryWikiModel.FilePreview) -> some View {
-        OCMemorySection("Preview") {
+        OCMemorySection(String(localized: "Preview")) {
             Button("Close") {
                 previewedHitId = nil
                 model.activeFilePreview = nil
@@ -1472,9 +1472,9 @@ struct OpenClawMemoryWikiView: View {
 
     private var engineHint: String {
         switch model.memorySlot {
-        case .auto: "No engine is pinned in config, so the slot falls back to its default owner."
-        case .pinned: "This engine is pinned in config under plugins.slots.memory."
-        case .off: "Memory is switched off in config: plugins.slots.memory is set to none."
+        case .auto: String(localized: "No engine is pinned in config, so the slot falls back to its default owner.")
+        case .pinned: String(localized: "This engine is pinned in config under plugins.slots.memory.")
+        case .off: String(localized: "Memory is switched off in config: plugins.slots.memory is set to none.")
         }
     }
 
@@ -1489,7 +1489,7 @@ struct OpenClawMemoryWikiView: View {
     @ViewBuilder private var engineControl: some View {
         let options = engineOptions
         if options.count <= 3 {
-            OCSeg("Memory engine", options: options, selection: engineBinding)
+            OCSeg(String(localized: "Memory engine"), options: options, selection: engineBinding)
         } else {
             Menu {
                 Picker("Memory engine", selection: engineBinding) {
@@ -1505,14 +1505,14 @@ struct OpenClawMemoryWikiView: View {
     }
 
     private var engineSection: some View {
-        OCMemorySection("Engine", help: "Exactly one memory plugin owns the memory slot. Selecting an engine enables it and disables the others.") {
+        OCMemorySection(String(localized: "Engine"), help: String(localized: "Exactly one memory plugin owns the memory slot. Selecting an engine enables it and disables the others.")) {
             OCRows {
-                OCMemorySettingRow(title: "Memory engine", subtitle: engineHint, stacked: !wide) {
+                OCMemorySettingRow(title: String(localized: "Memory engine"), subtitle: engineHint, stacked: !wide) {
                     engineControl.disabled(model.busy || !model.isAdmin)
                 }
                 if let owner = model.slotOwnerPlugin, !owner.enabled {
-                    OCRow("This engine is disabled",
-                          subtitle: "The memory slot points at this plugin, but the plugin itself is disabled, so memory is not running.",
+                    OCRow(String(localized: "This engine is disabled"),
+                          subtitle: String(localized: "The memory slot points at this plugin, but the plugin itself is disabled, so memory is not running."),
                           titleTone: .warn,
                           trailing: {
                               Button("Enable") {
@@ -1535,7 +1535,7 @@ struct OpenClawMemoryWikiView: View {
     }
 
     private var addOnsSection: some View {
-        OCMemorySection("Add-ons", help: "These plugins layer on top of the engine instead of competing for the slot, so any combination can run at once.") {
+        OCMemorySection(String(localized: "Add-ons"), help: String(localized: "These plugins layer on top of the engine instead of competing for the slot, so any combination can run at once.")) {
             OCRows {
                 if let activeMemory = model.activeMemoryPlugin {
                     addOnRow("Active memory", activeMemory)
@@ -1549,7 +1549,7 @@ struct OpenClawMemoryWikiView: View {
                         .foregroundStyle(Color.hqLabel2)
                         .ocMemoryRowRoom()
                 }
-                OCRow("Enable or disable add-ons", trailing: {
+                OCRow(String(localized: "Enable or disable add-ons"), trailing: {
                     Button("Open Plugins") { model.openPlugins() }
                         .buttonStyle(.plain)
                         .font(Font.hq(.subheadline))
@@ -1560,29 +1560,29 @@ struct OpenClawMemoryWikiView: View {
     }
 
     private var recallSection: some View {
-        OCMemorySection("Search and recall", help: "How memory is quoted in replies and when active memory steps in.") {
+        OCMemorySection(String(localized: "Search and recall"), help: String(localized: "How memory is quoted in replies and when active memory steps in.")) {
             OCRows {
-                OCMemorySettingRow(title: "Memory citations", subtitle: "Show where a remembered fact came from.", stacked: !wide) {
-                    OCSeg("Memory citations", options: [("Auto", "auto"), ("On", "on"), ("Off", "off")], selection: $model.citationsMode)
+                OCMemorySettingRow(title: String(localized: "Memory citations"), subtitle: String(localized: "Show where a remembered fact came from."), stacked: !wide) {
+                    OCSeg(String(localized: "Memory citations"), options: [("Auto", "auto"), ("On", "on"), ("Off", "off")], selection: $model.citationsMode)
                         .disabled(!model.isAdmin)
                 }
                 if model.activeMemoryPlugin != nil {
-                    OCMemorySettingRow(title: "Active memory mode", subtitle: "When the bot looks things up before replying.", stacked: !wide) {
-                        OCSeg("Active memory mode", options: [("Escalate", "escalate"), ("Always", "always"), ("Off", "off")],
+                    OCMemorySettingRow(title: String(localized: "Active memory mode"), subtitle: String(localized: "When the bot looks things up before replying."), stacked: !wide) {
+                        OCSeg(String(localized: "Active memory mode"), options: [("Escalate", "escalate"), ("Always", "always"), ("Off", "off")],
                               selection: $model.activeMemoryMode)
                             .disabled(!model.isAdmin)
                     }
-                    OCMemorySettingRow(title: "Active memory query", subtitle: "What is used as the lookup text.", stacked: !wide) {
-                        OCSeg("Active memory query", options: [("Message", "message"), ("Recent", "recent"), ("Full", "full")],
+                    OCMemorySettingRow(title: String(localized: "Active memory query"), subtitle: String(localized: "What is used as the lookup text."), stacked: !wide) {
+                        OCSeg(String(localized: "Active memory query"), options: [("Message", "message"), ("Recent", "recent"), ("Full", "full")],
                               selection: $model.activeMemoryQueryMode)
                             .disabled(!model.isAdmin)
                     }
-                    OCToggleRow("Active memory logging", isOn: $model.activeMemoryLogging)
+                    OCToggleRow(String(localized: "Active memory logging"), isOn: $model.activeMemoryLogging)
                         .disabled(!model.isAdmin)
                 }
                 HStack {
                     Spacer(minLength: 0)
-                    Button(model.busy ? "Saving…" : "Save") {
+                    Button(model.busy ? String(localized: "Saving…") : String(localized: "Save")) {
                         Task { await model.saveMemoryPreferences() }
                     }
                     .ocButton(.primary)
@@ -1595,14 +1595,14 @@ struct OpenClawMemoryWikiView: View {
     }
 
     private var importSection: some View {
-        OCMemorySection("Import", help: "Bring existing memory from other assistants into an agent workspace.") {
+        OCMemorySection(String(localized: "Import"), help: String(localized: "Bring existing memory from other assistants into an agent workspace.")) {
             OCRows {
                 Button { model.openMemoryImport() } label: {
-                    OCRow("Open Memory Import", chevron: true, leading: { OCRowIcon(systemName: "square.and.arrow.down") })
+                    OCRow(String(localized: "Open Memory Import"), chevron: true, leading: { OCRowIcon(systemName: "square.and.arrow.down") })
                 }
                 .ocPress()
                 Button { model.openDreaming() } label: {
-                    OCRow("Dreaming and dream diary", chevron: true, leading: { OCRowIcon(systemName: "moon.stars") })
+                    OCRow(String(localized: "Dreaming and dream diary"), chevron: true, leading: { OCRowIcon(systemName: "moon.stars") })
                 }
                 .ocPress()
             }

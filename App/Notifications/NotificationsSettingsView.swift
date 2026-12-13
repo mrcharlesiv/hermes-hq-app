@@ -264,7 +264,7 @@ struct NotificationsSettingsView: View {
                 Section {
                     enabledSwitch
                 } footer: { HQSectionFooter {
-                    Text(model.outsideShown ? "Off silences everything below, including Outside Chats." : "Off silences every notification below.")
+                    Text(model.outsideShown ? String(localized: "Off silences everything below, including Outside Chats.") : String(localized: "Off silences every notification below."))
                 } }
             }
 

@@ -57,12 +57,12 @@ nonisolated enum ImageSources {
     /// The words drawn in a blocked image's place. `alt`: its alt text ("" = none).
     static func blockedText(alt: String, reason: ImageBlock) -> String {
         let trimmed = alt.trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = trimmed.isEmpty ? "this image" : "“\(trimmed)”"
+        let name = trimmed.isEmpty ? String(localized: "this image") : "“\(trimmed)”"
         switch reason {
-        case .relative: return "Couldn’t show \(name): its path is relative, and this chat has no folder to find it in."
-        case .embedded: return "Couldn’t show \(name): an image embedded in a reply can’t be shown here."
-        case .notSent: return "Couldn’t show \(name): your gateway didn’t send it."
-        case .other: return "Couldn’t show \(name)."
+        case .relative: return String(localized: "Couldn’t show \(name): its path is relative, and this chat has no folder to find it in.")
+        case .embedded: return String(localized: "Couldn’t show \(name): an image embedded in a reply can’t be shown here.")
+        case .notSent: return String(localized: "Couldn’t show \(name): your gateway didn’t send it.")
+        case .other: return String(localized: "Couldn’t show \(name).")
         }
     }
 

@@ -286,9 +286,9 @@ final class TrayTileView: UIView {
 
     private var detailText: String {
         guard let a = attachment else { return "" }
-        if a.kind == .link { return "Link" }
+        if a.kind == .link { return String(localized: "Link") }
         if case .uploading = a.upload, let fraction = TransferProgressCenter.shared.fraction(a.id) {
-            return "Uploading \(Int((fraction * 100).rounded()))%"
+            return String(localized: "Uploading \(Int((fraction * 100).rounded()))%")
         }
         return MediaKinds.detail(name: a.name, bytes: a.byteSize > 0 ? a.byteSize : nil)
     }
@@ -394,8 +394,8 @@ final class TrayTileView: UIView {
             self?.delegate?.trayRemove(id)
         }
         // A final refusal (too big, refused) would only fail again: the menu offers Remove alone.
-        guard a.offersRetry else { return UIMenu(title: a.failure?.reason ?? "Couldn’t upload", children: [remove]) }
-        return UIMenu(title: a.failure?.reason ?? "Couldn’t upload", children: [
+        guard a.offersRetry else { return UIMenu(title: a.failure?.reason ?? String(localized: "Couldn’t upload"), children: [remove]) }
+        return UIMenu(title: a.failure?.reason ?? String(localized: "Couldn’t upload"), children: [
             UIAction(title: String(localized: "Try Again"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in self?.delegate?.trayRetry(id) },
             remove,
         ])
@@ -403,15 +403,15 @@ final class TrayTileView: UIView {
 
     private func applyAccessibility() {
         guard let a = attachment else { return }
-        tapControl.accessibilityLabel = (a.kind == .image ? "Photo, " : (a.kind == .link ? "Link, " : "File, ")) + a.name
+        tapControl.accessibilityLabel = a.kind == .image ? String(localized: "Photo, \(a.name)") : a.kind == .link ? String(localized: "Link, \(a.name)") : String(localized: "File, \(a.name)")
         switch a.upload {
-        case .preparing: tapControl.accessibilityValue = "Preparing"
-        case .waiting: tapControl.accessibilityValue = directPhoto ? nil : "Waiting for connection"
-        case .uploading: tapControl.accessibilityValue = "Uploading, \(Int((TransferProgressCenter.shared.fraction(a.id) ?? 0) * 100)) percent"
+        case .preparing: tapControl.accessibilityValue = String(localized: "Preparing")
+        case .waiting: tapControl.accessibilityValue = directPhoto ? nil : String(localized: "Waiting for connection")
+        case .uploading: tapControl.accessibilityValue = String(localized: "Uploading, \(Int((TransferProgressCenter.shared.fraction(a.id) ?? 0) * 100)) percent")
         case .uploaded: tapControl.accessibilityValue = nil
-        case .failed: tapControl.accessibilityValue = "Couldn’t upload"
+        case .failed: tapControl.accessibilityValue = String(localized: "Couldn’t upload")
         }
-        let removeTitle = "Remove \(a.kind == .link ? LinkText.display(a.name) : a.name)"
+        let removeTitle = String(localized: "Remove \(a.kind == .link ? LinkText.display(a.name) : a.name)")
         removeButton.accessibilityLabel = removeTitle
         #if targetEnvironment(macCatalyst)
         removeButton.toolTip = a.kind == .link ? removeTitle : nil

@@ -36,11 +36,11 @@ nonisolated enum BotPictureChange: Sendable, Equatable {
 
 /// The words for a picture that did not save (§8.4).
 nonisolated enum BotPictureWords {
-    static let failureTitle = "Couldn’t Save the Picture"
-    static let noAnswer = "The gateway didn’t answer. Check the connection and try again."
-    static var unsupported: String { "This gateway can’t store bot pictures yet. Update Hermes on \(HostWord.updateTarget), then try again." }
-    static let tooBig = "The picture is too big for the gateway. Choose another one."
-    static let refused = "The gateway didn’t accept that picture. Choose another one."
+    static var failureTitle: String { String(localized: "Couldn’t Save the Picture") }
+    static var noAnswer: String { String(localized: "The gateway didn’t answer. Check the connection and try again.") }
+    static var unsupported: String { String(localized: "This gateway can’t store bot pictures yet. Update Hermes on \(HostWord.updateTarget), then try again.") }
+    static var tooBig: String { String(localized: "The picture is too big for the gateway. Choose another one.") }
+    static var refused: String { String(localized: "The gateway didn’t accept that picture. Choose another one.") }
 
     /// Why `profiles.set_asset` failed, in plain words.
     static func reason(_ error: Error) -> String {
@@ -50,9 +50,9 @@ nonisolated enum BotPictureWords {
         }
         if rpc.isTimeout || rpc.isConnectionLost || rpc.isNotConnected { return noAnswer }
         if let openClaw = rpc.openClaw {
-            if openClaw.detailCode == "UPLOADS_DISABLED" { return "Picture uploads are turned off on this OpenClaw gateway." }
-            if openClaw.detailCode == "MISSING_SCOPE" { return "You need OpenClaw admin access to change this bot’s picture." }
-            if OpenClawErrors.isUnknownMethod(rpc) { return "This OpenClaw gateway doesn’t support changing bot pictures." }
+            if openClaw.detailCode == "UPLOADS_DISABLED" { return String(localized: "Picture uploads are turned off on this OpenClaw gateway.") }
+            if openClaw.detailCode == "MISSING_SCOPE" { return String(localized: "You need OpenClaw admin access to change this bot’s picture.") }
+            if OpenClawErrors.isUnknownMethod(rpc) { return String(localized: "This OpenClaw gateway doesn’t support changing bot pictures.") }
             return rpc.message.isEmpty ? BotWriteError.notSavedReason : rpc.message
         }
         switch rpc.code {

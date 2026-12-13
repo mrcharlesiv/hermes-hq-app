@@ -21,11 +21,11 @@ nonisolated enum OpenClawChatsGrouping: String, Codable, CaseIterable, Sendable 
 
     var title: String {
         switch self {
-        case .zones: "Kind"   // [openclaw-chats] it was "Zones"; the web's table calls the column Kind
-        case .flat: "Sessions"
-        case .recent: "Recent"
-        case .repo: "Repo"
-        case .agent: "Agent"
+        case .zones: String(localized: "Kind")   // [openclaw-chats] it was "Zones"; the web's table calls the column Kind
+        case .flat: String(localized: "Sessions")
+        case .recent: String(localized: "Recent")
+        case .repo: String(localized: "Repo")
+        case .agent: String(localized: "Agent")
         }
     }
 }
@@ -145,44 +145,44 @@ nonisolated struct SessionPending: Hashable, Sendable {
         return typed.isEmpty ? nil : SessionPending(failed: false, text: typed)
     }
 
-    var prefix: String { failed ? "Not Delivered:" : "Draft:" }
+    var prefix: String { failed ? String(localized: "Not Delivered:") : String(localized: "Draft:") }
 }
 
 /// A coding row names the decision, current step or confirmed outcome. It isn't a transcript preview.
 nonisolated enum CodingSessionSubtitle {
     static func line(_ row: SessionSummary) -> String {
-        if row.pending?.failed == true { return "Your message wasn’t delivered" }
-        if row.status == .needsInput { return row.inputDetail ?? "Waiting for you in chat" }
-        if row.pending != nil { return "Draft not sent" }
+        if row.pending?.failed == true { return String(localized: "Your message wasn’t delivered") }
+        if row.status == .needsInput { return row.inputDetail ?? String(localized: "Waiting for you in chat") }
+        if row.pending != nil { return String(localized: "Draft not sent") }
         if row.isRunning || row.status == .working {
             return live(row.step ?? "")
         }
         if let result = row.lastResult, result != replyFallback { return result }
         if let pr = row.pullRequest, pr.state != .none, pr.state != .unknown {
-            let name = pr.number.map { "PR #\($0)" } ?? "Pull request"
+            let name = pr.number.map { "PR #\($0)" } ?? String(localized: "Pull request")
             switch pr.state {
-            case .draft: return "\(name) is still a draft"
+            case .draft: return String(localized: "\(name) is still a draft")
             case .open:
-                if CodingPipeline.hasFailingChecks(row) { return "\(name) · Checks failed" }
-                guard let checks = pr.checks else { return "\(name) · Checks unknown" }
-                if checks.state == .running || checks.running > 0 { return "\(name) · Checks running" }
-                if checks.state == .passed && checks.passed > 0 { return "\(name) · Checks passed" }
-                return "\(name) · Checks unknown"
-            case .merged: return "\(name) merged"
-            case .closed: return pr.manual ? "\(name) marked closed" : "\(name) closed without merging"
+                if CodingPipeline.hasFailingChecks(row) { return String(localized: "\(name) · Checks failed") }
+                guard let checks = pr.checks else { return String(localized: "\(name) · Checks unknown") }
+                if checks.state == .running || checks.running > 0 { return String(localized: "\(name) · Checks running") }
+                if checks.state == .passed && checks.passed > 0 { return String(localized: "\(name) · Checks passed") }
+                return String(localized: "\(name) · Checks unknown")
+            case .merged: return String(localized: "\(name) merged")
+            case .closed: return pr.manual ? String(localized: "\(name) marked closed") : String(localized: "\(name) closed without merging")
             default: break
             }
         }
-        return row.unread ? "Unread reply in chat" : row.lastResult ?? "No recent update"
+        return row.unread ? String(localized: "Unread reply in chat") : row.lastResult ?? String(localized: "No recent update")
     }
 
-    private static let replyFallback = "Replied in chat"
+    private static var replyFallback: String { String(localized: "Replied in chat") }
 
     /// While the bot works: the tool call it is on, as every other Sessions row streams it ("Running npm test…",
     /// owner 2026-10-30), masked once more. "Working…" before the first step and while the reply writes.
     private static func live(_ step: String) -> String {
         let words = NotificationText.oneLine(NotificationText.redact(step))
-        return words.isEmpty ? "Working…" : LiveSteps.line(words)
+        return words.isEmpty ? String(localized: "Working…") : LiveSteps.line(words)
     }
 
     /// Fillers a reply opens with that say nothing about the work.
@@ -192,7 +192,7 @@ nonisolated enum CodingSessionSubtitle {
     /// When the turn ends: the reply's own summary, its first sentence (owner, 2026-11-20: tool calls while it works,
     /// the summary when it's done). A reply that opens with code or a masked secret says only that it replied.
     static func result(_ message: SessionLatestMessage) -> String? {
-        if message.role == "user" { return "No reply yet" }
+        if message.role == "user" { return String(localized: "No reply yet") }
         guard message.role == "assistant" else { return nil }
         let raw = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.hasPrefix("```"), !raw.hasPrefix("$ ") else { return replyFallback }
@@ -210,26 +210,26 @@ nonisolated enum CodingSessionSubtitle {
     }
 
     static func prompt(_ prompts: ChatPrompts) -> String? {
-        if prompts.approvals.contains(where: { !$0.leaving }) { return "Review the command before it runs" }
+        if prompts.approvals.contains(where: { !$0.leaving }) { return String(localized: "Review the command before it runs") }
         if let value = prompts.values.first(where: { !$0.late }) {
             switch value.kind {
-            case .sudo: return "Administrator password needed"
-            case .vaultCode: return "Enter your sign-in code"
-            case .vaultUnlock: return "Unlock your password manager"
-            case .vaultSaveLogin: return "Save a login to continue"
-            default: return "Enter the requested credential"
+            case .sudo: return String(localized: "Administrator password needed")
+            case .vaultCode: return String(localized: "Enter your sign-in code")
+            case .vaultUnlock: return String(localized: "Unlock your password manager")
+            case .vaultSaveLogin: return String(localized: "Save a login to continue")
+            default: return String(localized: "Enter the requested credential")
             }
         }
         guard let ask = prompts.clarify else { return nil }
-        guard let q = ask.questions.first(where: { !ask.lockedAnswers.keys.contains($0.qid) }), let choices = q.choices, choices.count > 1 else { return "Answer a question in chat" }
+        guard let q = ask.questions.first(where: { !ask.lockedAnswers.keys.contains($0.qid) }), let choices = q.choices, choices.count > 1 else { return String(localized: "Answer a question in chat") }
         if !q.multiSelect {
             let stem = q.question.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            for (prefix, action) in [("which branch", "Choose a branch"), ("which layout", "Choose a layout"), ("which header layout", "Choose a header layout"), ("which version", "Choose a version")] where stem.hasPrefix(prefix + " ") || stem == prefix + "?" {
+            for (prefix, action) in [("which branch", String(localized: "Choose a branch")), ("which layout", String(localized: "Choose a layout")), ("which header layout", String(localized: "Choose a header layout")), ("which version", String(localized: "Choose a version"))] where stem.hasPrefix(prefix + " ") || stem == prefix + "?" {
                 return action
             }
         }
-        if !q.multiSelect, choices.count == 2 { return "Choose between two options" }
-        return q.multiSelect ? "Select the options you want" : "Choose from \(choices.count) options"
+        if !q.multiSelect, choices.count == 2 { return String(localized: "Choose between two options") }
+        return q.multiSelect ? String(localized: "Select the options you want") : String(localized: "Choose from \(choices.count) options")
     }
 }
 
@@ -244,7 +244,7 @@ nonisolated struct SessionWriteFailure: Hashable, Sendable {
     /// The alert's reason (`filter-apply.ts:66`): the first failure's; with more than one, "<n> chats: <reason>".
     static func alertReason(_ failures: [SessionWriteFailure]) -> String {
         guard let first = failures.first else { return "" }
-        return failures.count > 1 ? "\(failures.count) chats: \(first.reason)" : first.reason
+        return failures.count > 1 ? String(localized: "\(failures.count) chats: \(first.reason)") : first.reason
     }
 }
 

@@ -38,7 +38,7 @@ import UIKit
                     PluginCatalogEntryController(model: model, entry: entry, router: router)
                 }
             case .skill(let identifier):
-                guard !identifier.isEmpty else { LinkOpener.notice("That link doesn’t name a skill.", from: host); return }
+                guard !identifier.isEmpty else { LinkOpener.notice(String(localized: "That link doesn’t name a skill."), from: host); return }
                 await SkillCatalogStore.shared.load()
                 let entry = SkillCatalogStore.shared.entries?.first { $0.installIdentifier == identifier } ?? outside(identifier)
                 present(services: services, tab: .skills, from: host) { model, router in
@@ -52,7 +52,7 @@ import UIKit
     static func outside(_ identifier: String) -> MarketSkill {
         let parts = identifier.split(separator: "/").map(String.init)
         let source = parts.count > 1 ? parts[0] : "community"
-        return MarketSkill(name: parts.last ?? identifier, description: "", author: "", category: "other", categoryLabel: "Other",
+        return MarketSkill(name: parts.last ?? identifier, description: "", author: "", category: "other", categoryLabel: String(localized: "Other"),
                                  tags: [], source: source, slug: identifier, installIdentifier: identifier)
     }
 

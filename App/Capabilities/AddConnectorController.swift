@@ -87,9 +87,9 @@ struct ConnectorDraft: Equatable {
         guard let rpc = error as? RPCError else { return CapabilitiesStore.detail(error) }
         let message = rpc.message.lowercased()
         if rpc.code == 4090 { return message.contains("already exists") ? nil : "A plugin already provides a connector with this name." }
-        if rpc.code == 4063 { return "Enter a web address or a command." }
+        if rpc.code == 4063 { return String(localized: "Enter a web address or a command.") }
         if rpc.code == 4001, message.contains("suspicious") {
-            return "Your gateway refused this command because it looks unsafe. Check the command and its arguments."
+            return String(localized: "Your gateway refused this command because it looks unsafe. Check the command and its arguments.")
         }
         return McpEntryMask.phone.text(rpc.message)
     }
@@ -108,7 +108,7 @@ final class AddConnectorController: UIHostingController<HQScaledRoot<AddConnecto
     init(model: CapabilitiesModel, added: @escaping (String) -> Void) {
         state = AddConnectorState(model: model)
         super.init(rootView: HQScaledRoot(AddConnectorView(state: state)))
-        title = "Add a Connector"
+        title = String(localized: "Add a Connector")
         navigationItem.largeTitleDisplayMode = .never
         state.presenter = self
         state.close = { [weak self] name in
@@ -140,7 +140,7 @@ final class AddConnectorController: UIHostingController<HQScaledRoot<AddConnecto
 
     private func cancel() {
         guard state.draft.hasContent, !state.adding else { dismiss(animated: true); return }
-        let alert = UIAlertController(title: "Discard This Connector?", message: nil, preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "Discard This Connector?"), message: nil, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "Discard"), style: .destructive) { [weak self] _ in self?.dismiss(animated: true) })
         alert.addAction(UIAlertAction(title: String(localized: "Keep Editing"), style: .cancel))
         present(alert, animated: true)
@@ -183,7 +183,7 @@ final class AddConnectorState {
             } catch {
                 AppLog.note("connect", "connector add \(kind.rawValue) failed after \(AppLog.ms(since: start)) ms: \(type(of: error))")
                 if let reason = ConnectorDraft.reason(for: error) {
-                    FailureAlert.present(title: "Couldn’t Add \(name)", reason: reason, from: presenter)
+                    FailureAlert.present(title: String(localized: "Couldn’t Add \(name)"), reason: reason, from: presenter)
                 } else {
                     Haptics.play(.error)   // the refusal shows under the name
                     refused.insert(name)
@@ -221,11 +221,11 @@ struct AddConnectorView: View {
                 }
             } }
             Section {
-                HQSegmentedPicker("Type", options: [("Web Address", ConnectorDraft.Kind.web), ("Command", ConnectorDraft.Kind.command)],
+                HQSegmentedPicker(String(localized: "Type"), options: [(String(localized: "Web Address"), ConnectorDraft.Kind.web), (String(localized: "Command"), ConnectorDraft.Kind.command)],
                                   selection: $state.draft.kind)   // [desktoplook3]
                 .accessibilityIdentifier("add-connector.type")
             } footer: { HQSectionFooter {
-                Text(draft.kind == .web ? "A service on the internet." : "A program on the computer running Hermes.")
+                Text(draft.kind == .web ? String(localized: "A service on the internet.") : String(localized: "A program on the computer running Hermes."))
             } }
             if draft.kind == .web { web } else { command }
             if DeviceWord.isMac {
@@ -234,7 +234,7 @@ struct AddConnectorView: View {
                 Section {
                     HStack {
                         Spacer(minLength: 0)
-                        Button(state.adding ? "Adding…" : "Add") { state.add() }
+                        Button(state.adding ? String(localized: "Adding…") : String(localized: "Add")) { state.add() }
                             .buttonStyle(MacPushButtonStyle(kind: .prominent))
                             .keyboardShortcut(.defaultAction)
                             .disabled(!state.canAdd)
@@ -246,7 +246,7 @@ struct AddConnectorView: View {
                 }
             } else {
             Section {
-                Button(state.adding ? "Adding…" : "Add") { state.add() }
+                Button(state.adding ? String(localized: "Adding…") : String(localized: "Add")) { state.add() }
                     .frame(maxWidth: .infinity)
                     .disabled(!state.canAdd)
                     .accessibilityIdentifier("add-connector.add")

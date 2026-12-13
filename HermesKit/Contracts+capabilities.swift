@@ -85,10 +85,10 @@ nonisolated struct ToolProvider: Sendable, Hashable, Identifiable {
     /// "Ready" / "Needs keys" / "Setup required" / "Needs sign-in"; nil for an older gateway that sends no status.
     var statusWord: String? {
         switch status {
-        case "ready": "Ready"
-        case "needs_keys": "Needs keys"
-        case "needs_setup": "Setup required"
-        case "needs_auth": "Needs sign-in"
+        case "ready": String(localized: "Ready")
+        case "needs_keys": String(localized: "Needs keys")
+        case "needs_setup": String(localized: "Setup required")
+        case "needs_auth": String(localized: "Needs sign-in")
         default: nil
         }
     }
@@ -276,14 +276,14 @@ nonisolated struct PluginServerState: Sendable, Hashable {
         if state == "connected" { return nil }
         if !sentence.isEmpty { return sentence }
         switch state {
-        case "app_not_running": return "App not running"
-        case "hermes_not_connected": return "Connection missing"
-        case "endpoint_unavailable": return "Not reachable"
-        case "no_interactive_session": return "No session"
-        case "version_too_old": return "Version too old"
-        case "missing_app": return "App missing"
-        case "unsupported_gpu": return "This computer’s graphics can’t run it"
-        default: return "Status unknown"
+        case "app_not_running": return String(localized: "App not running")
+        case "hermes_not_connected": return String(localized: "Connection missing")
+        case "endpoint_unavailable": return String(localized: "Not reachable")
+        case "no_interactive_session": return String(localized: "No session")
+        case "version_too_old": return String(localized: "Version too old")
+        case "missing_app": return String(localized: "App missing")
+        case "unsupported_gpu": return String(localized: "This computer’s graphics can’t run it")
+        default: return String(localized: "Status unknown")
         }
     }
 }
@@ -338,10 +338,10 @@ nonisolated struct PluginInfo: Sendable, Hashable, Identifiable {
 
     var sourceWords: String? {
         switch source {
-        case "bundled": "Comes with Hermes"
-        case "catalog": "From the Hermes catalog"
-        case "git": "Installed from Git"
-        case "user": "Installed by hand"
+        case "bundled": String(localized: "Comes with Hermes")
+        case "catalog": String(localized: "From the Hermes catalog")
+        case "git": String(localized: "Installed from Git")
+        case "user": String(localized: "Installed by hand")
         default: nil
         }
     }

@@ -42,10 +42,10 @@ struct TelegramSetupView: View {
                 case .applied(let applied):
                     connected(applied.botUsername)
                 case .expired:
-                    message(symbol: "clock.badge.xmark", title: "Link Expired", text: TelegramSetup.expiredText, button: "Start Again")
+                    message(symbol: "clock.badge.xmark", title: "Link Expired", text: TelegramSetup.expiredText, button: String(localized: "Start Again"))
                         .accessibilityIdentifier("telegram.expired")
                 case .failed(let reason):
-                    message(symbol: "exclamationmark.triangle", title: "Couldn’t Start Telegram Setup", text: reason, button: "Try Again")
+                    message(symbol: "exclamationmark.triangle", title: "Couldn’t Start Telegram Setup", text: reason, button: String(localized: "Try Again"))
                         .accessibilityIdentifier("telegram.failed")
                 }
             }
@@ -73,7 +73,7 @@ struct TelegramSetupView: View {
         // Audit 863 (08d-13): without a link to open, the words don't send you to a button that isn't there.
         Text(start.openURL != nil
              ? "\(DeviceWord.Tap) Open Telegram and confirm there. Hermes creates the bot and finds your Telegram user ID for you."
-             : "Scan the code with Telegram and confirm there. Hermes creates the bot and finds your Telegram user ID for you.")
+             : String(localized: "Scan the code with Telegram and confirm there. Hermes creates the bot and finds your Telegram user ID for you."))
             .font(Font.hq(.body))
             .foregroundStyle(Color.hqLabel)
             .multilineTextAlignment(.center)
@@ -142,7 +142,7 @@ struct TelegramSetupView: View {
 
     static func connectedText(_ bot: String?) -> String {
         let name = bot?.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")) ?? ""
-        return name.isEmpty ? "Connected to Telegram" : "Connected to @\(name)"
+        return name.isEmpty ? String(localized: "Connected to Telegram") : String(localized: "Connected to @\(name)")
     }
 
     @ViewBuilder

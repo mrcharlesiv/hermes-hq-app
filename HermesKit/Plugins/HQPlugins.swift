@@ -17,30 +17,25 @@ extension PluginCatalogEntry {
     static let fromHermesHQ: [PluginCatalogEntry] = [proactivity, gbrain]
 
     static let proactivity = hq(
-        name: ProactivityBeta.pluginName, title: "Proactivity", category: .automation, beta: true, requiresHermes: ">=0.22",
+        name: ProactivityBeta.pluginName, title: String(localized: "Proactivity"), category: .automation, beta: true, requiresHermes: ">=0.22",
         // [proactivity-080] The truth as of 0.8: what it does, what it reads (the same disclosure every turn-on screen
         // shows) and the five tools the plugin really adds.
-        description: """
-        Your bot keeps an eye on what you’ve left open (replies you owe, deadlines, trips) and tells you in its chat: \
-        a brief check-in each morning, and a heads-up when something can’t wait. It only reads; it never sends, books \
-        or changes anything for you. It is off until you turn it on, and nothing is posted in quiet hours.
-        """ + " Disclosure — " + ProactivityBeta.disclosure,
+        description: String(localized: "Your bot keeps an eye on what you’ve left open (replies you owe, deadlines, trips) and tells you in its chat: a brief check-in each morning, and a heads-up when something can’t wait. It only reads; it never sends, books or changes anything for you. It is off until you turn it on, and nothing is posted in quiet hours.")
+            + " Disclosure — " + ProactivityBeta.disclosure,
         tools: ["proactive_task_deck", "proactive_loop_resolve", "proactive_cli_read", "proactive_radar_alert", "proactive_not_this"],
-        addsPage: true, setupNote: "It stays off until you turn it on in Settings › Proactivity (Beta).")
+        addsPage: true, setupNote: String(localized: "It stays off until you turn it on in Settings › Proactivity (Beta)."))
 
     nonisolated static let gbrainPluginName = "hermes-hq-gbrain"
     // Keep the original dashboard row ID so saved Quick Actions follow the permanent destination.
     nonisolated static let gbrainRowID = "plugin-page." + gbrainPluginName
-    nonisolated static let gbrainDisclosure = "The bot can search and read GBrain. Results may be sent to its model. GBrain may use its configured providers for hybrid search and sync. Bot writes and automatic recall are off by default."
+    nonisolated static let gbrainDisclosure = String(localized: "The bot can search and read GBrain. Results may be sent to its model. GBrain may use its configured providers for hybrid search and sync. Bot writes and automatic recall are off by default.")
 
     static let gbrain = hq(
         name: gbrainPluginName, title: "GBrain", category: .memory, beta: true, requiresHermes: ">=0.22",
-        description: """
-        Search your knowledge base, follow links between pages and recall saved facts. \
-        This plugin connects HQ to GBrain on the computer running Hermes.
-        """ + " Disclosure — " + gbrainDisclosure,
+        description: String(localized: "Search your knowledge base, follow links between pages and recall saved facts. This plugin connects HQ to GBrain on the computer running Hermes.")
+            + " Disclosure — " + gbrainDisclosure,
         tools: ["gbrain_query", "gbrain_get_page", "gbrain_recall", "gbrain_remember", "gbrain_put_page"],
-        addsPage: true, setupNote: "GBrain must also be installed and initialized on the computer running Hermes. Open GBrain in HQ for setup instructions.")
+        addsPage: true, setupNote: String(localized: "GBrain must also be installed and initialized on the computer running Hermes. Open GBrain in HQ for setup instructions."))
 
     private static func hq(name: String, title: String, category: PluginCatalogCategory, beta: Bool, requiresHermes: String,
                            description: String, tools: [String], addsPage: Bool, setupNote: String?) -> PluginCatalogEntry {
@@ -59,5 +54,5 @@ extension PluginCatalogEntry {
     }
 
     /// Under a list of them.
-    static let hermesHQFooter = "Made by HQ. These are not in the Hermes Marketplace, so Nous has not reviewed them."
+    static let hermesHQFooter = String(localized: "Made by HQ. These are not in the Hermes Marketplace, so Nous has not reviewed them.")
 }

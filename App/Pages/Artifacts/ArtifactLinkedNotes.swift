@@ -11,7 +11,7 @@ enum ArtifactLinkedNotes {
         // (The bar draws Back as a chevron; the name is what VoiceOver and the hold-Back menu read.)
         if !ArtifactLinks.backUsesName(viewer.title ?? "") {
             viewer.navigationItem.backButtonDisplayMode = .generic
-            viewer.navigationItem.backButtonTitle = "Back"
+            viewer.navigationItem.backButtonTitle = String(localized: "Back")
         }
         viewer.linkOpener = { target, fragment, from in
             let path = ArtifactLinks.linkedNotePath(from: record.value, target: target)
@@ -47,11 +47,11 @@ enum ArtifactLinkedNotes {
             let data = try await ArtifactFiles.download(client, record)
             box.data = data
             guard data.count <= ArtifactFiles.textLimit else { throw PagesMessageError(ArtifactFiles.tooLargeText) }
-            guard let text = String(data: data, encoding: .utf8) else { throw PagesMessageError("This file isn’t plain text.") }
+            guard let text = String(data: data, encoding: .utf8) else { throw PagesMessageError(String(localized: "This file isn’t plain text.")) }
             return text
         }
-        viewer.loadingText = "Loading \(name)…"
-        viewer.failureTitle = "Couldn’t open \(name) here."
+        viewer.loadingText = String(localized: "Loading \(name)…")
+        viewer.failureTitle = String(localized: "Couldn’t open \(name) here.")
         viewer.pendingFragment = fragment
         viewer.shareItem = {
             let data = if let kept = box.data { kept } else { try await ArtifactFiles.download(client, record) }
@@ -78,7 +78,7 @@ enum ArtifactLinkedNotes {
                 QuickLookPresenter.present(url: url, from: from)
             } catch {
                 guard !(error is CancellationError), let from else { return }
-                FailureAlert.present(title: "Couldn’t open \(record.label) here.", reason: ArtifactFiles.failureText(error, image: false), from: from)
+                FailureAlert.present(title: String(localized: "Couldn’t open \(record.label) here."), reason: ArtifactFiles.failureText(error, image: false), from: from)
             }
         }
     }

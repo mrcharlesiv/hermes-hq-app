@@ -16,11 +16,11 @@ nonisolated enum ChatSource {
     /// `SOURCE_LABELS`; anything else reads in Title Case with `_`/`-` as spaces.
     private static let labels: [String: String] = [
         "acp": "ACP", "api_server": "API", "bluebubbles": "iMessage", "cli": "CLI", "codex": "Codex",
-        "desktop": "Desktop", "discord": "Discord", "email": "Email", "gateway": "Gateway", "kanban": "Kanban",
-        "local": "Local", "matrix": "Matrix", "mattermost": "Mattermost", "oneshot": "One-shot", "photon": "Photon",
+        "desktop": String(localized: "Desktop"), "discord": "Discord", "email": String(localized: "Email"), "gateway": String(localized: "Gateway"), "kanban": String(localized: "Kanban"),
+        "local": String(localized: "Local"), "matrix": "Matrix", "mattermost": "Mattermost", "oneshot": String(localized: "One-shot"), "photon": "Photon",
         "qqbot": "QQ", "signal": "Signal", "slack": "Slack", "sms": "SMS", "telegram": "Telegram", "tui": "TUI",
-        "webhook": "Webhook", "weixin": "WeChat", "whatsapp": "WhatsApp", "yuanbao": "Yuanbao",
-        "homeassistant": "Home Assistant", "wecom": "WeCom", "dingtalk": "DingTalk", "feishu": "Feishu",
+        "webhook": String(localized: "Webhook"), "weixin": String(localized: "WeChat"), "whatsapp": "WhatsApp", "yuanbao": "Yuanbao",
+        "homeassistant": "Home Assistant", "wecom": String(localized: "WeCom"), "dingtalk": String(localized: "DingTalk"), "feishu": "Feishu",
     ]
 
     /// `MESSAGING_SESSION_SOURCE_IDS`: the platforms that get a folder.
@@ -75,8 +75,8 @@ nonisolated enum ChatSource {
     /// for the runs.
     static func folderLabel(_ source: String?) -> String {
         switch id(source) {
-        case oneOff: "One-off Runs"
-        case scheduled: "Scheduled Runs"
+        case oneOff: String(localized: "One-off Runs")
+        case scheduled: String(localized: "Scheduled Runs")
         default: label(source)
         }
     }

@@ -487,7 +487,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         snapshot.reconfigureItems(snapshot.itemIdentifiers(inSection: .pinned))
         snapshot.reloadSections([.pinned])   // the header's button: View As, or Done
         dataSource.apply(snapshot, animatingDifferences: false)
-        HQAnnounce.say(on ? "Editing tiles" : "Done editing tiles")
+        HQAnnounce.say(on ? String(localized: "Editing tiles") : String(localized: "Done editing tiles"))
     }
 
     /// The pin tile whose corner handle is under `point` (in the collection view), and its frame.
@@ -729,7 +729,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             width.isActive = true
             barFilterWidth = width
             barFilterView = made
-            navigationItem.leftBarButtonItem = MacToolBar.lead(title: title ?? "Artifacts", popUp: made)
+            navigationItem.leftBarButtonItem = MacToolBar.lead(title: title ?? String(localized: "Artifacts"), popUp: made)
             navigationItem.titleView = UIView()   // the middle stays empty; `title` still names the page (VoiceOver)
         }
         barFilterView?.select([nil, .image, .file, .link].firstIndex(of: filter) ?? 0)
@@ -1024,7 +1024,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         default: return nil
         }
         let pinned = pins.isPinned(record)
-        let action = UIContextualAction(style: .normal, title: pinned ? "Unpin" : "Pin") { [weak self] _, _, done in
+        let action = UIContextualAction(style: .normal, title: pinned ? String(localized: "Unpin") : String(localized: "Pin")) { [weak self] _, _, done in
             guard let self else { done(false); return }
             PinActions.toggle(record, pins: self.pins, from: self)
             done(true)
@@ -1128,7 +1128,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             if DeviceWord.isMac, !Theme.isDesktop {
                 cell.accessories = []
                 cell.accessibilityIdentifier = "artifacts.unavailable"
-                cell.accessibilityLabel = "Unavailable, \(count)"
+                cell.accessibilityLabel = String(localized: "Unavailable, \(count)")
                 cell.accessibilityTraits = [.button]
                 cell.accessibilityValue = (self?.unavailableOpen ?? false) ? "open" : "closed"
                 cell.configurationUpdateHandler = actionRowBackground
@@ -1400,7 +1400,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             tilePicture = hostile.picture
             fills = true
             tileHealth = hostile.health
-            if hostile.working { working = "Otto is changing it…" }
+            if hostile.working { working = String(localized: "Otto is changing it…") }
         }
         #else
         let tilePicture = picture, tileHealth = health, fills = pin.kind == .image
@@ -1469,7 +1469,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
 
     /// [pins] Unpin; [dashboard] Move Earlier / Move Later (dragging, without a drag).
     private func pinAccessibilityActions(_ pin: ArtifactPin) -> [UIAccessibilityCustomAction] {
-        var actions = [UIAccessibilityCustomAction(name: "Unpin") { [weak self] _ in
+        var actions = [UIAccessibilityCustomAction(name: String(localized: "Unpin")) { [weak self] _ in
             guard let self else { return false }
             PinActions.toggle(pin.record, pins: self.pins, from: self)
             return true
@@ -1477,12 +1477,12 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         let shown = visiblePins()
         guard let index = shown.firstIndex(where: { $0.id == pin.id }) else { return actions }
         if index > 0 {
-            actions.append(UIAccessibilityCustomAction(name: "Move Earlier") { [weak self] _ in
+            actions.append(UIAccessibilityCustomAction(name: String(localized: "Move Earlier")) { [weak self] _ in
                 self?.pins.move(id: pin.id, to: shown[index - 1].id); return true
             })
         }
         if index < shown.count - 1 {
-            actions.append(UIAccessibilityCustomAction(name: "Move Later") { [weak self] _ in
+            actions.append(UIAccessibilityCustomAction(name: String(localized: "Move Later")) { [weak self] _ in
                 self?.pins.move(id: pin.id, to: shown[index + 1].id); return true
             })
         }
@@ -1533,7 +1533,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         if editingTiles {
             // [dashboard] Edit Tiles ends here.
             var done = UIButton.Configuration.plain()
-            done.attributedTitle = AttributedString("Done", attributes: AttributeContainer([.font: HQFont.preferred(.subheadline).pagesWeight(.semibold)]))
+            done.attributedTitle = AttributedString(String(localized: "Done"), attributes: AttributeContainer([.font: HQFont.preferred(.subheadline).pagesWeight(.semibold)]))
             done.baseForegroundColor = HQPalette.tint
             done.contentInsets = .zero
             let button = UIButton(configuration: done, primaryAction: UIAction { [weak self] _ in self?.setEditingTiles(false) }).hqPad()
@@ -1731,9 +1731,9 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     private func confirmDeletePage(_ page: DashboardPage) {
         let count = pins.pins(onPage: page.id).count
         guard count > 0 else { PagesHaptics.success(); pins.deletePage(page.id); return }
-        let main = pins.pages.first?.name ?? "Main"
+        let main = pins.pages.first?.name ?? String(localized: "Main")
         let alert = UIAlertController(title: String(localized: "Delete “\(page.name)”?"),
-                                      message: "Its \(count == 1 ? "tile moves" : "\(count) tiles move") to \(main). Nothing is unpinned.",
+                                      message: String(localized: "Its \(count == 1 ? "tile moves" : "\(count) tiles move") to \(main). Nothing is unpinned."),
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: String(localized: "Delete Page"), style: .destructive) { [weak self] _ in
@@ -1769,7 +1769,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         PagesHaptics.success()
         pins.setPage(page.id, id: id)
         AppLog.trace("pages", "dashboard tile moved to another page")
-        PagesHUD.show("Moved to \(page.name)", symbol: "arrow.right.square", from: self)
+        PagesHUD.show(String(localized: "Moved to \(page.name)"), symbol: "arrow.right.square", from: self)
     }
 
     /// [dashboard] The Dashboard header's ＋ (New Tile) and View As, side by side.
@@ -1801,7 +1801,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         if changing == making { return count + " · " + (making == 1 ? "Changing a tile…" : "Changing \(making) tiles…") }
         if changing == 0 { return count + " · " + (making == 1 ? "Making a tile…" : "Making \(making) tiles…") }
         // [tiles] Both at once (owner 2026-11-10: a change asked while a New Tile was made read "Making a tile…").
-        return count + " · Making \(making - changing), changing \(changing)…"
+        return count + String(localized: " · Making \(making - changing), changing \(changing)…")
     }
 
     /// [dashboard] New Tile: the sheet, then the bot makes the tile in a new chat while the Dashboard stays.
@@ -1832,7 +1832,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                 let show: () -> Void = { [weak self, weak maker] in if let maker { self?.openTileChat(maker.chat) } }
                 if let before { before(show) } else { show() }
             }
-            open.accessibilityHint = "\(maker.bot.name) is working on it. Open Chat"
+            open.accessibilityHint = String(localized: "\(maker.bot.name) is working on it. Open Chat")
             open.accessibilityIdentifier = "tile.change.working"
             return open
         }
@@ -1891,7 +1891,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             }
             if let before { before(show) } else { show() }
         }
-        if let shown { action.accessibilityValue = "Version \(shown)" }
+        if let shown { action.accessibilityValue = String(localized: "Version \(shown)") }
         action.accessibilityIdentifier = "tile.versions"
         if pin.gatewayPath == nil { action.attributes = .disabled }
         return action
@@ -2041,16 +2041,16 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         // under the sentence (they were two lines, each with its symbol, between the sentence and the buttons). The
         // how-to stays: the first cut's one sentence alone left the page unexplained (owner 2026-11-01).
         if !DeviceWord.isMac {
-            let text = NSMutableAttributedString(string: "Pin the pages, pictures and files your bots make, and keep them one \(DeviceWord.tap) away.",
+            let text = NSMutableAttributedString(string: String(localized: "Pin the pages, pictures and files your bots make, and keep them one \(DeviceWord.tap) away."),
                                                  attributes: [.font: font, .foregroundColor: colour])
             // The sentence alone (design pick 9 as approved): the second way in is the quiet button under New Tile.
             return text
         }
-        let text = NSMutableAttributedString(string: "Pin the pages, pictures and files your bots make, and keep them one \(DeviceWord.tap) away.\n",
+        let text = NSMutableAttributedString(string: String(localized: "Pin the pages, pictures and files your bots make, and keep them one \(DeviceWord.tap) away.\n"),
                                              attributes: [.font: font, .foregroundColor: colour])
         let steps: [(symbol: String, words: String)] = [
             ("bubble.left", "In a chat, \(DeviceWord.hold) one and choose Pin as Tile."),
-            ("photo.on.rectangle", DeviceWord.isMac ? "In Artifacts, Control\u{2011}click one and choose Pin as Tile." : "In Artifacts, swipe one to the right."),
+            ("photo.on.rectangle", DeviceWord.isMac ? String(localized: "In Artifacts, Control\u{2011}click one and choose Pin as Tile.") : String(localized: "In Artifacts, swipe one to the right.")),
         ]
         let symbol = UIImage.SymbolConfiguration(font: font, scale: .small)
         // [Mac AAA 2026-11-16] (tools T21) The two steps were centred lines of different lengths, so their symbols
@@ -2440,7 +2440,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                 let onOtherPages = kept.contains { (store.scope == "all" || $0.profile == store.scope) && pins.pageId(of: $0) != pins.currentPage }
                 let otherBots = store.scope != "all" && kept.contains { !showsPages || pins.pageId(of: $0) == pins.currentPage }
                 config.text = onOtherPages ? "This Page Is Empty"
-                    : otherBots ? "No Tiles for \(PagesNames.botName(store.scope, bots: services?.bots ?? []))" : "No Tiles Yet"
+                    : otherBots ? String(localized: "No Tiles for \(PagesNames.botName(store.scope, bots: services?.bots ?? []))") : String(localized: "No Tiles Yet")
                 config.secondaryAttributedText = pinsHowTo(font: config.secondaryTextProperties.font,
                                                            colour: config.secondaryTextProperties.color)
                 // Owner 2026-11-01 on the first cut, one sentence: "Idk how to use this page". The way to the things
@@ -2698,7 +2698,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     /// [Mac AAA 2026-11-16] The Mac's Unavailable head, as Sessions' folding captions: "Unavailable ⌄" open,
     /// "Unavailable › 1" folded (the caret in the third grey, the count after it).
     static func unavailableHead(count: Int, open: Bool) -> NSAttributedString {
-        let head = NSMutableAttributedString(string: "Unavailable", attributes: [.font: MacType.sectionHeader, .foregroundColor: HQPalette.label2])
+        let head = NSMutableAttributedString(string: String(localized: "Unavailable"), attributes: [.font: MacType.sectionHeader, .foregroundColor: HQPalette.label2])
         let caretFont = HQFont.preferred(.caption1).pagesWeight(.semibold)
         if let caret = UIImage(systemName: open ? "chevron.down" : "chevron.right",
                                withConfiguration: UIImage.SymbolConfiguration(font: caretFont))?.withTintColor(HQPalette.label3, renderingMode: .alwaysOriginal) {
@@ -2931,7 +2931,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     }
 
     private func copyAction(_ link: Bool, value: String) -> UIAction {
-        UIAction(title: link ? "Copy Link" : "Copy Path", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+        UIAction(title: link ? String(localized: "Copy Link") : String(localized: "Copy Path"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
             UIPasteboard.general.string = value
             PagesHaptics.success()
             if let self { HQToast.copied(in: self) }
@@ -2942,7 +2942,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
     /// a picture on another site, or an inline one).
     private func saveAction(_ record: ArtifactRecord, anchor: UIView?) -> UIAction? {
         guard FileSaver.offered, record.kind != .link, ArtifactFiles.isGatewayFile(record) else { return nil }
-        return FileSaver.action { [weak self] in self?.fetchGatewayFile(record, presenter: nil, verb: "Save") { url, host in FileSaver.present(url, from: host) } }
+        return FileSaver.action { [weak self] in self?.fetchGatewayFile(record, presenter: nil, verb: String(localized: "Save")) { url, host in FileSaver.present(url, from: host) } }
     }
 
     /// [pins] A pin's ⋯ and hold: Open, Show in Chat, Share…, (Mac) Save As…, Copy Path / Link, then Unpin.
@@ -3157,7 +3157,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             if let host { PagesHUD.show(words, symbol: "exclamationmark.triangle", from: host) }
             return false
         }
-        guard !services.readOnlyGateway else { return refuse("This gateway is read-only.") }
+        guard !services.readOnlyGateway else { return refuse(String(localized: "This gateway is read-only.")) }
         guard let pin, let path = pin.gatewayPath else {
             return refuse("Couldn’t Send to This Tile")
         }
@@ -3285,7 +3285,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             host.present(sheet, animated: true)
             return
         }
-        fetchGatewayFile(record, presenter: presenter, verb: "Share") { [weak anchor] url, host in
+        fetchGatewayFile(record, presenter: presenter, verb: String(localized: "Share")) { [weak anchor] url, host in
             let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
             Self.point(sheet, item: item, anchor: anchor, in: host)
             host.present(sheet, animated: true)
@@ -3342,7 +3342,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
             if case .text(let markdown, let language) = opening, ArtifactFiles.opensAsText(opening, bytes: data.count) {
                 let viewer = ArtifactTextViewController(title: record.label, markdown: markdown, language: language) {
                     // A text that isn't UTF-8 can't be shown here: the viewer offers Open in Quick Look (§5.6).
-                    guard let text = String(data: data, encoding: .utf8) else { throw PagesMessageError("This file isn’t plain text.") }
+                    guard let text = String(data: data, encoding: .utf8) else { throw PagesMessageError(String(localized: "This file isn’t plain text.")) }
                     return text
                 }
                 viewer.shareItem = {
@@ -3422,7 +3422,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
 
     /// Runs `work` for `record` with the row spinner and, after 0.5 s, the "Downloading <name>…" notice with Cancel
     /// (cancelled work is never presented). The notice goes as soon as the work ends, fails or is superseded.
-    private func startOpening(_ record: ArtifactRecord, noticeFrom: UIViewController? = nil, verb: String = "Open",
+    private func startOpening(_ record: ArtifactRecord, noticeFrom: UIViewController? = nil, verb: String = String(localized: "Open"),
                               _ work: @escaping () async throws -> Void) {
         opening?.task.cancel()
         dismissDownloadNotice()
@@ -3431,7 +3431,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
         let notice = DispatchWorkItem { [weak self] in
             guard let self, self.openingRow == record.id else { return }
             // UX study #152: the Undo pill's look and hold, with Cancel.
-            self.downloadHUD = UndoPill.show(label: "Downloading \(record.label)…", actionTitle: "Cancel", duration: 60,
+            self.downloadHUD = UndoPill.show(label: String(localized: "Downloading \(record.label)…"), actionTitle: String(localized: "Cancel"), duration: 60,
                                              in: noticeFrom ?? self) { [weak self] in
                 self?.opening?.task.cancel()
                 self?.finishOpening(record.id)
@@ -3452,7 +3452,7 @@ final class ArtifactsViewController: UIViewController, UICollectionViewDelegate,
                 self.finishOpening(record.id)
                 PagesHaptics.error()
                 if ArtifactFiles.isMissing(error) { self.store.markUnavailable(record.id) }
-                let alert = UIAlertController(title: "Couldn’t \(verb) \(record.label)", message: ArtifactFiles.failureText(error, image: false),
+                let alert = UIAlertController(title: String(localized: "Couldn’t \(verb) \(record.label)"), message: ArtifactFiles.failureText(error, image: false),
                                               preferredStyle: .alert)
                 alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
                 (self.presentedViewController ?? self).present(alert, animated: true)
@@ -3607,7 +3607,7 @@ struct ArtifactRowView: View {
                     .accessibilityLabel("Pinned").accessibilityIdentifier("artifact-pinned")
             }
             if !edged {
-                UIMenuButton(menu: menu, label: "Actions for \(record.label)")
+                UIMenuButton(menu: menu, label: String(localized: "Actions for \(record.label)"))
                     .frame(width: dp(44), height: dp(44))
                     .padding(.vertical, -dp(6))   // [ui-sizing] its 44 pt touch reaches into the padding, not the row's height
             }

@@ -88,7 +88,7 @@ final class EnvKeysModel {
             AppLog.trace("settings", "key revealed in \(AppLog.ms(since: start)) ms")
         } catch {
             AppLog.note("settings", "key reveal failed after \(AppLog.ms(since: start)) ms: \(type(of: error))")
-            failure = "Couldn’t show \(EnvKeys.title(info(key) ?? EnvVarInfo(key: key))). \(SettingsErrorText.save(error))"
+            failure = String(localized: "Couldn’t show \(EnvKeys.title(info(key) ?? EnvVarInfo(key: key))). \(SettingsErrorText.save(error))")
             lastAction = { [weak self] in await self?.reveal(key) }
         }
     }
@@ -315,7 +315,7 @@ struct EnvKeyRow: View {
     private var stateText: String {
         guard info.isSet else { return EnvKeyRow.unsetWord }
         if !info.isPassword, let value = model.revealed[info.key] { return value }
-        return EnvKeys.rowPreview(info).map { String(localized: "Set · \($0)") } ?? "Set"
+        return EnvKeys.rowPreview(info).map { String(localized: "Set · \($0)") } ?? String(localized: "Set")
     }
 
     /// A key with nothing saved. [mac] Stress test 2026-10-28 #101: "None", the word every other Settings page uses for
@@ -345,7 +345,7 @@ struct EnvNumberRow: View {
 
     var body: some View {
         // Set but not read yet (the gateway allows a few reads a minute): the field says so instead of looking empty.
-        let prompt = info.isSet && model.revealed[info.key] == nil ? "Set" : ConfigUnits.none
+        let prompt = info.isSet && model.revealed[info.key] == nil ? String(localized: "Set") : ConfigUnits.none
         // [mac] Stress test 2026-10-28 round 7: a form row (`MacFormRow`), the field in the control column the config
         // pages use, not at the trailing edge.
         // [mac] Stress test 2026-10-28 round 8: the row is the form row itself (its one height; the field's own width and
@@ -391,7 +391,7 @@ struct EnvNumberRow: View {
         guard typed != loaded else { problem = nil; return }
         // An emptied field writes nothing (Remove Key is on the key's page); the value read stays.
         guard !typed.isEmpty else { text = loaded; problem = nil; return }
-        guard Double(typed) != nil else { problem = "Type a number."; return }
+        guard Double(typed) != nil else { problem = String(localized: "Type a number."); return }
         problem = nil
         let before = loaded
         loaded = typed
@@ -427,11 +427,11 @@ struct EnvSwitchRow: View {
         } else {
             let note = EnvKeys.unknownNote(info, revealed: model.revealed[info.key])
             let text = [!base.isEmpty && !".!?".contains(base.last!) ? base + "." : base, note].filter { !$0.isEmpty }.joined(separator: " ")
-            let word = info.isSet ? "Set" : EnvKeyRow.unsetWord   // [mac] #101: "None" on the Mac
+            let word = info.isSet ? String(localized: "Set") : EnvKeyRow.unsetWord   // [mac] #101: "None" on the Mac
             if DeviceWord.isMac {
                 // [mac-audit] Owner 2026-11-02 (round-4 #13): the pop-up read "None", which isn't one of its items (Show
                 // Current Value, On, Off). Unset, the key is whatever Hermes does by default, and the pop-up says so.
-                let shown = info.isSet ? word : "Default"
+                let shown = info.isSet ? word : String(localized: "Default")
                 MacFormRow(label: label) {
                     unknownMenu(word: shown) { MacPopUpFace(text: shown) }
                         .menuStyle(.button)
@@ -497,14 +497,14 @@ struct EnvKeyEditor: View {
 
     static func removeFooter(_ key: String, model: EnvKeysModel) -> String {
         model.store?.removeFooter(key)   // [morepages]
-            ?? "Removes \(key) from \(HostWord.phrase). Tools that need it stop working until you add it again."
+            ?? String(localized: "Removes \(key) from \(HostWord.localizedPhrase). Tools that need it stop working until you add it again.")
     }
 
     /// UX #203: asked first, as Capabilities does; the saved value can't be got back from here. [provider-add] Also from
     /// the key's row on Settings › Providers.
     static func confirmRemove(_ key: String, label: String, model: EnvKeysModel) {
         let presenter = UIApplication.shared.hqKeyWindow?.rootViewController   // [mac] the Settings window when it's in front (Mac polish #36)
-        TextPrompt.confirm(title: String(localized: "Remove \(label)?"), message: removeFooter(key, model: model), action: "Remove Key", from: presenter) {
+        TextPrompt.confirm(title: String(localized: "Remove \(label)?"), message: removeFooter(key, model: model), action: String(localized: "Remove Key"), from: presenter) {
             Task { if await model.remove(key) { Haptics.play(.success) } }
         }
     }
@@ -543,7 +543,7 @@ struct EnvKeyEditor: View {
                             LabeledContent("Saved", value: preview)
                         }
                         if model.canReveal {   // [morepages]
-                            Button(model.busy.contains(key) ? "Showing…" : "Show") { Task { await model.reveal(key) } }
+                            Button(model.busy.contains(key) ? String(localized: "Showing…") : String(localized: "Show")) { Task { await model.reveal(key) } }
                                 .disabled(model.busy.contains(key))
                                 .accessibilityIdentifier("env-editor.show")
                         }
@@ -560,9 +560,9 @@ struct EnvKeyEditor: View {
                 let problem = EnvKeys.valueProblem(for: key, value: draft)
                 Group {
                     if info.isPassword {
-                        SecureField(info.isSet ? "New value" : "Value", text: $draft)
+                        SecureField(info.isSet ? String(localized: "New value") : String(localized: "Value"), text: $draft)
                     } else {
-                        TextField(info.isSet ? "New value" : "Value", text: $draft)
+                        TextField(info.isSet ? String(localized: "New value") : String(localized: "Value"), text: $draft)
                     }
                 }
                 .textInputAutocapitalization(.never)
@@ -575,7 +575,7 @@ struct EnvKeyEditor: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("env-editor.validation")
                 }
-                Button(saved ? "Saved" : "Save") {
+                Button(saved ? String(localized: "Saved") : String(localized: "Save")) {
                     let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
                     Task {
                         if await model.save(key, value) {
@@ -588,7 +588,7 @@ struct EnvKeyEditor: View {
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || problem != nil || model.busy.contains(key))
                 .accessibilityIdentifier("env-editor.save")
             } header: { HQSectionLabel {
-                Text(info.isSet ? "Replace" : "Add")
+                Text(info.isSet ? String(localized: "Replace") : String(localized: "Add"))
             } } footer: { HQSectionFooter {
                 let note = EnvKeys.description(info.description)
                 Text(note.isEmpty ? EnvKeys.fallbackDescription(for: key) : note)
@@ -665,7 +665,7 @@ struct KeysPageView: View {
                     Text("Other Keys")
                 } } footer: { HQSectionFooter {
                     // Stress test 2026-10-28 #100, round 2 (both): where keys are saved is said once, at the bottom of the page.
-                    Text("Other settings stored as keys, like proxies and messaging defaults. Every key on this page is saved on \(HostWord.phrase).")
+                    Text("Other settings stored as keys, like proxies and messaging defaults. Every key on this page is saved on \(HostWord.localizedPhrase).")
                 } }
             }
         }.hqMacSettingsRowInsets() }

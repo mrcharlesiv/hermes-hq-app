@@ -119,7 +119,7 @@ nonisolated enum ShareFailure: Error, Equatable, Sendable {
         default:
             let line = message.trimmingCharacters(in: .whitespacesAndNewlines)
                 .split(whereSeparator: \.isNewline).first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
-            return line.isEmpty || line.count > 160 ? String(localized: "Your gateway didn’t accept this share.") : "Your gateway said: " + line
+            return line.isEmpty || line.count > 160 ? String(localized: "Your gateway didn’t accept this share.") : String(localized: "Your gateway said: \(line)")
         }
     }
 

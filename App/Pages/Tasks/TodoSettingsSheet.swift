@@ -155,7 +155,7 @@ enum TodoSettingsSheet {
         model.ideasChanged = ideasChanged
         let host = UIHostingController(rootView: HQScaledRoot(TodoSettingsView(model: model)))
         model.controller = host
-        let nav = ChatSheet.wrap(host, title: "Tasks Settings")
+        let nav = ChatSheet.wrap(host, title: String(localized: "Tasks Settings"))
         // Half height cut off the quiet hours' footer and Import from Reminders.
         nav.sheetPresentationController?.selectedDetentIdentifier = .large
         return nav
@@ -171,7 +171,7 @@ enum TodoIdeasSourcesSheet {
         model.ideasChanged = ideasChanged
         let host = UIHostingController(rootView: HQScaledRoot(TodoIdeasSourcesView(model: model)))
         model.controller = host
-        let nav = ChatSheet.wrap(host, title: "Where to Look")
+        let nav = ChatSheet.wrap(host, title: String(localized: "Where to Look"))
         nav.sheetPresentationController?.selectedDetentIdentifier = .large
         return nav
     }
@@ -183,7 +183,7 @@ struct TodoSettingsView: View {
     var body: some View {
         Form {
             Section {
-                HQSegmentedPicker("Catch Tasks in Chats", options: [("Ask First", "ask"), ("Automatic", "auto"), ("Off", "off")],
+                HQSegmentedPicker(String(localized: "Catch Tasks in Chats"), options: [(String(localized: "Ask First"), "ask"), (String(localized: "Automatic"), "auto"), (String(localized: "Off"), "off")],
                                   selection: Binding(get: { model.draft.capture }, set: { PagesHaptics.selection(); model.draft.capture = $0; model.save() }), ticks: false)
                     .accessibilityIdentifier("tasks.settings.capture")
             } header: { HQSectionLabel { Text("Catch Tasks in Chats") } } footer: { HQSectionFooter {
@@ -205,7 +205,7 @@ struct TodoSettingsView: View {
                 HQDatePicker("Quiet From", selection: Binding(get: { TodoSettingsModel.time(model.draft.quietStart) },
                                                            set: { model.draft.quietStart = TodoSettingsModel.text($0); model.save() }),
                            displayedComponents: .hourAndMinute)
-                HQDatePicker("Quiet Until", selection: Binding(get: { TodoSettingsModel.time(model.draft.quietEnd) },
+                HQDatePicker(String(localized: "Quiet Until"), selection: Binding(get: { TodoSettingsModel.time(model.draft.quietEnd) },
                                                             set: { model.draft.quietEnd = TodoSettingsModel.text($0); model.save() }),
                            displayedComponents: .hourAndMinute)
             } header: { HQSectionLabel { Text("Getting Tasks Ready") } } footer: { HQSectionFooter {
@@ -273,7 +273,7 @@ struct TodoSettingsView: View {
                     .hqMenuPicker()
                     .accessibilityIdentifier("tasks.settings.ideas-bot")
                 }
-                HQDatePicker("Each Day At", selection: Binding(get: { TodoSettingsModel.time(model.draft.ideasAt ?? "07:30") },
+                HQDatePicker(String(localized: "Each Day At"), selection: Binding(get: { TodoSettingsModel.time(model.draft.ideasAt ?? "07:30") },
                                                             set: { model.draft.ideasAt = TodoSettingsModel.text($0); model.save() }),
                            displayedComponents: .hourAndMinute)
                     .accessibilityIdentifier("tasks.settings.ideas-at")
@@ -326,7 +326,7 @@ struct TodoIdeasSourcesView: View {
                     } label: {
                         LabeledContent("Chats From") {
                             let picked = src.chatBots
-                            Text(picked.isEmpty || picked.count >= model.bots.count ? "All Bots" : "\(picked.count) of \(model.bots.count) Bots")
+                            Text(picked.isEmpty || picked.count >= model.bots.count ? String(localized: "All Bots") : String(localized: "\(picked.count) of \(model.bots.count) Bots"))
                                 .foregroundStyle(Color.hqLabel2)
                         }
                     }
@@ -339,7 +339,7 @@ struct TodoIdeasSourcesView: View {
                 })) {
                     VStack(alignment: .leading, spacing: dp(2)) {
                         Text("Memory")
-                        Text(src.memory ? "Ongoing projects and preferences" : "Off · blocked during runs")
+                        Text(src.memory ? String(localized: "Ongoing projects and preferences") : String(localized: "Off · blocked during runs"))
                             .font(Font.hq(.footnote))
                             .foregroundStyle(Color.hqLabel2)
                     }
@@ -352,7 +352,7 @@ struct TodoIdeasSourcesView: View {
                 })) {
                     VStack(alignment: .leading, spacing: dp(2)) {
                         Text("Local Files & Notes")
-                        Text(src.files ? "Read-only sweep of workspace files" : "Off · blocked during runs")
+                        Text(src.files ? String(localized: "Read-only sweep of workspace files") : String(localized: "Off · blocked during runs"))
                             .font(Font.hq(.footnote))
                             .foregroundStyle(Color.hqLabel2)
                     }
@@ -365,7 +365,7 @@ struct TodoIdeasSourcesView: View {
                 })) {
                     VStack(alignment: .leading, spacing: dp(2)) {
                         Text("Web Search")
-                        Text(src.web ? "Search the web while vetting ideas" : "Off · blocked during runs")
+                        Text(src.web ? String(localized: "Search the web while vetting ideas") : String(localized: "Off · blocked during runs"))
                             .font(Font.hq(.footnote))
                             .foregroundStyle(Color.hqLabel2)
                     }
@@ -395,7 +395,7 @@ struct TodoIdeasSourcesView: View {
                         })) {
                             VStack(alignment: .leading, spacing: dp(2)) {
                                 Text(connector.name)
-                                Text(enabled ? "Read-only sweep · \(owners)" : "Off · on \(owners)")
+                                Text(enabled ? String(localized: "Read-only sweep · \(owners)") : String(localized: "Off · on \(owners)"))
                                     .font(Font.hq(.footnote))
                                     .foregroundStyle(Color.hqLabel2)
                             }
@@ -547,10 +547,10 @@ enum TodoRemindersImport {
         Task {
             guard await EventKitAccess.requestReminders(),
                   EKEventStore.authorizationStatus(for: .reminder) == .fullAccess else {
-                let alert = UIAlertController(title: "Reminders Is Off for HQ",
-                                              message: "Allow Full Access to Reminders in \(DeviceWord.settingsApp), then try again.",
+                let alert = UIAlertController(title: String(localized: "Reminders Is Off for HQ"),
+                                              message: String(localized: "Allow Full Access to Reminders in \(DeviceWord.settingsApp), then try again."),
                                               preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "Open \(DeviceWord.settingsApp)", style: .default) { _ in
+                alert.addAction(UIAlertAction(title: String(localized: "Open \(DeviceWord.settingsApp)"), style: .default) { _ in
                     PagesHaptics.selection()
                     if let url = URL(string: Self.remindersSettingsLink) { UIApplication.shared.open(url) }
                 })
@@ -561,16 +561,16 @@ enum TodoRemindersImport {
             let reminders = await fetchOpen()
             let known = Set(store.tasks.compactMap { $0.source?.reminderId })
             let fresh = reminders.filter { !known.contains($0.id) && !$0.title.trimmingCharacters(in: .whitespaces).isEmpty }
-            guard !fresh.isEmpty else { done(reminders.isEmpty ? "No open reminders" : "Already imported", true); return }
-            let alert = UIAlertController(title: "Import \(fresh.count) Reminder\(fresh.count == 1 ? "" : "s")?",
-                                          message: "They’re added as your own tasks. Reminders keeps them too.", preferredStyle: .alert)
+            guard !fresh.isEmpty else { done(reminders.isEmpty ? String(localized: "No open reminders") : String(localized: "Already imported"), true); return }
+            let alert = UIAlertController(title: String(localized: "Import \(fresh.count) Reminder\(fresh.count == 1 ? "" : "s")?"),
+                                          message: String(localized: "They’re added as your own tasks. Reminders keeps them too."), preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
-            alert.addAction(UIAlertAction(title: "Import", style: .default) { _ in
+            alert.addAction(UIAlertAction(title: String(localized: "Import"), style: .default) { _ in
                 PagesHaptics.selection()
                 var cancelled = false
                 let progressAlert = UIAlertController(
-                    title: "Importing \(fresh.count) Reminder\(fresh.count == 1 ? "" : "s")…",
-                    message: "0 of \(fresh.count)",
+                    title: String(localized: "Importing \(fresh.count) Reminder\(fresh.count == 1 ? "" : "s")…"),
+                    message: String(localized: "0 of \(fresh.count)"),
                     preferredStyle: .alert
                 )
                 let importTask = Task {
@@ -602,12 +602,12 @@ enum TodoRemindersImport {
                             processed += 1
                             if ok { added += 1 } else { reason = reason ?? fail }
                         }
-                        progressAlert.message = "\(processed) of \(fresh.count)"
+                        progressAlert.message = String(localized: "\(processed) of \(fresh.count)")
                     }
                     progressAlert.dismiss(animated: false)
                     AppLog.note("tasks", "imported \(added) of \(fresh.count) reminders\(cancelled ? " (cancelled)" : "")")
                     let words = cancelled && added > 0
-                        ? "Imported \(added) reminder\(added == 1 ? "" : "s") before cancelling."
+                        ? String(localized: "Imported \(added) reminder\(added == 1 ? "" : "s") before cancelling.")
                         : importResult(added: added, of: fresh.count, reason: reason)
                     if added > 0 { PagesHaptics.success() } else if !cancelled { PagesHaptics.error() }
                     done(words, added > 0)
@@ -636,7 +636,7 @@ enum TodoRemindersImport {
         let done = added == 1 ? "Imported 1 reminder" : "Imported \(added) reminders"
         let left = count - added
         guard left > 0 else { return done }
-        return "\(done). \(left) couldn’t be added."
+        return String(localized: "\(done). \(left) couldn’t be added.")
     }
 
     /// A reminder's repeat as a task's (`TodoWords.repeatRules`): only the plain ones (every day, weekday, week, month or

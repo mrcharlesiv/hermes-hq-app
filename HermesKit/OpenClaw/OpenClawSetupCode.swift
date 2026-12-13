@@ -52,17 +52,17 @@ nonisolated enum OpenClawSetupCodeError: Error, Sendable, Equatable {
     var userMessage: String {
         switch self {
         case .empty:
-            "Paste a setup code from /pair qr or openclaw qr to continue."
+            String(localized: "Paste a setup code from /pair qr or openclaw qr to continue.")
         case .unreadableImage:
-            "Couldn’t read the selected image."
+            String(localized: "Couldn’t read the selected image.")
         case .noQRCodeFound:
-            "No QR code found in that image."
+            String(localized: "No QR code found in that image.")
         case .insecureWebSocketURL:
-            "This setup code uses an unencrypted ws:// address on a public host. Use wss://, a local network address, or generate a fresh code with /pair qr."
+            String(localized: "This setup code uses an unencrypted ws:// address on a public host. Use wss://, a local network address, or generate a fresh code with /pair qr.")
         case .expired:
-            "This setup code expired. Get a new code with /pair qr or openclaw qr."
+            String(localized: "This setup code expired. Get a new code with /pair qr or openclaw qr.")
         case .notOpenClawSetupCode:
-            "That isn’t an OpenClaw setup code. Run /pair qr in your OpenClaw chat or openclaw qr in your terminal."
+            String(localized: "That isn’t an OpenClaw setup code. Run /pair qr in your OpenClaw chat or openclaw qr in your terminal.")
         }
     }
 }

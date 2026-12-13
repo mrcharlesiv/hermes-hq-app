@@ -50,7 +50,7 @@ final class NewGoalModel {
         PagesHaptics.selection()
         HQMotion.withAnimation(.snappy) { team = [] }
         GoalPlanWithMemory.remember(team)
-        HQAnnounce.say("Just you on this goal")
+        HQAnnounce.say(String(localized: "Just you on this goal"))
     }
 
     /// A chip: the first ticked leads, the others help; unticking the lead hands it on (`GoalTeamPick`).
@@ -99,8 +99,8 @@ final class NewGoalModel {
     func pickDate() {
         guard let controller else { return }
         PagesHaptics.selection()
-        let picker = TodoDatePicker.make(date: dueNow, hasTime: false, dayOnly: true, title: "By",
-                                         note: "The day you want this done by. Pace is measured against it.") { [weak self] date, _ in
+        let picker = TodoDatePicker.make(date: dueNow, hasTime: false, dayOnly: true, title: String(localized: "By"),
+                                         note: String(localized: "The day you want this done by. Pace is measured against it.")) { [weak self] date, _ in
             self?.setDue(date)
         }
         controller.present(picker, animated: true)
@@ -109,7 +109,7 @@ final class NewGoalModel {
     func editNumber() {
         guard let controller else { return }
         PagesHaptics.selection()
-        controller.present(GoalNumberSheet.make(measure: measure, title: "Number") { [weak self] measure in
+        controller.present(GoalNumberSheet.make(measure: measure, title: String(localized: "Number")) { [weak self] measure in
             self?.measure = measure
         }, animated: true)
     }
@@ -139,11 +139,11 @@ final class NewGoalModel {
             controller?.isModalInPresentation = false
             guard let made else {
                 PagesHaptics.error()
-                failure = store.addGoalFailure ?? "Check your connection, then try again."
+                failure = store.addGoalFailure ?? String(localized: "Check your connection, then try again.")
                 return
             }
             PagesHaptics.success()
-            HQAnnounce.say("Added “\(made.title)”")
+            HQAnnounce.say(String(localized: "Added “\(made.title)”"))
             if lead != nil, let plan = onPlan {
                 if let controller { controller.dismiss(animated: true) { plan(made, typed) } } else { plan(made, typed) }
                 return
@@ -181,7 +181,7 @@ final class NewGoalHost: UIHostingController<HQScaledRoot<NewGoalView>> {
 
     override var keyCommands: [UIKeyCommand]? {
         var commands = super.keyCommands ?? []
-        if model.canAdd { commands.append(.save("Add", #selector(addFromKeyboard))) }
+        if model.canAdd { commands.append(.save(String(localized: "Add"), #selector(addFromKeyboard))) }
         let close = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(closeFromKeyboard))
         close.wantsPriorityOverSystemBehavior = true
         commands.append(close)
@@ -223,7 +223,7 @@ struct NewGoalView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(model.saving)
-                    .hqIconLabel("Close")
+                    .hqIconLabel(String(localized: "Close"))
                     .accessibilityIdentifier("sheet.close")
                 }
             }
@@ -288,7 +288,7 @@ struct NewGoalView: View {
             Button("Choose Date…") { model.pickDate() }
             if model.dueNow != nil { Button("No Date", role: .destructive) { model.setDue(nil) } }
         } label: {
-            QuickAddChip(words: words ?? "Date", symbol: "calendar", set: model.dueNow != nil)
+            QuickAddChip(words: words ?? String(localized: "Date"), symbol: "calendar", set: model.dueNow != nil)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(words.map { "\($0). Change" } ?? "Date")
@@ -353,10 +353,10 @@ struct NewGoalView: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(pick.spoken(bot.id, name: bot.name))
-            .accessibilityHint(on ? "Takes it off this goal" : "Puts it on this goal")
+            .accessibilityHint(on ? String(localized: "Takes it off this goal") : String(localized: "Puts it on this goal"))
             .accessibilityAddTraits(.isButton)
             .accessibilityAddTraits(on ? .isSelected : [])
-            .accessibilityAction(named: "Make Lead") { if on && !leads { model.makeLead(bot.id) } }
+            .accessibilityAction(named: String(localized: "Make Lead")) { if on && !leads { model.makeLead(bot.id) } }
             .accessibilityIdentifier("goals.new.who.\(bot.id)")
             if on && !leads {
                 // A helper's small menu: Make Lead (holding the chip does the same).
@@ -382,7 +382,7 @@ struct NewGoalView: View {
             if on && !leads {
                 Button("Make Lead", systemImage: "star") { model.makeLead(bot.id) }
             }
-            Button(on ? "Take Off" : "Add to This Goal", systemImage: on ? "minus.circle" : "plus.circle") { model.toggle(bot.id) }
+            Button(on ? String(localized: "Take Off") : String(localized: "Add to This Goal"), systemImage: on ? "minus.circle" : "plus.circle") { model.toggle(bot.id) }
         }
     }
 
@@ -421,7 +421,7 @@ struct NewGoalView: View {
             .accessibilityIdentifier("goals.new.number")
         } else {
             Button { model.editNumber() } label: {
-                QuickAddChip(words: "Number", symbol: "flag", set: false)
+                QuickAddChip(words: String(localized: "Number"), symbol: "flag", set: false)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Number")

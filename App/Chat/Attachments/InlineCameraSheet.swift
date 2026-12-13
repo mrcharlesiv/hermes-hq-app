@@ -20,9 +20,9 @@ nonisolated enum InlineCameraLogic {
 
         var title: String {
             switch self {
-            case .auto: "Auto"
-            case .on: "On"
-            case .off: "Off"
+            case .auto: String(localized: "Auto")
+            case .on: String(localized: "On")
+            case .off: String(localized: "Off")
             }
         }
 
@@ -226,7 +226,7 @@ nonisolated enum InlineCameraLogic {
 
         // Top floating glass controls inside viewfinder
         configureGlassPill(closeButton, symbol: onBack == nil ? "xmark" : "chevron.left", title: nil)
-        closeButton.accessibilityLabel = onBack == nil ? "Close camera" : "Back"
+        closeButton.accessibilityLabel = onBack == nil ? String(localized: "Close camera") : String(localized: "Back")
         closeButton.accessibilityIdentifier = onBack == nil ? "inline-camera.close" : "inline-camera.back"
         closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
         viewfinderBox.addSubview(closeButton)
@@ -420,13 +420,13 @@ nonisolated enum InlineCameraLogic {
             preview.contentMode = .scaleAspectFill
             preview.clipsToBounds = true
             previewView.addSubview(preview)
-            statusLabel.text = "Demo capture · simulator"
+            statusLabel.text = String(localized: "Demo capture · simulator")
             shutterButton.isEnabled = true
             return
         }
         #endif
         guard !debugPreview, UIImagePickerController.isSourceTypeAvailable(.camera) else {
-            statusLabel.text = "Camera preview unavailable"
+            statusLabel.text = String(localized: "Camera preview unavailable")
             statusLabel.isHidden = false
             shutterButton.isEnabled = false
             return
@@ -440,7 +440,7 @@ nonisolated enum InlineCameraLogic {
             }
             return
         case .denied, .restricted:
-            statusLabel.text = "Allow camera access in \(PrivacySettingsLink.place)."
+            statusLabel.text = String(localized: "Allow camera access in \(PrivacySettingsLink.place).")
             statusLabel.isHidden = false
             shutterButton.isEnabled = false
             return
@@ -456,7 +456,7 @@ nonisolated enum InlineCameraLogic {
         guard let device = Self.bestCamera(for: position),
               let input = try? AVCaptureDeviceInput(device: device) else {
             Task { @MainActor [weak self] in
-                self?.statusLabel.text = "Couldn’t start the camera."
+                self?.statusLabel.text = String(localized: "Couldn’t start the camera.")
                 self?.statusLabel.isHidden = false
                 self?.shutterButton.isEnabled = false
             }
@@ -748,7 +748,7 @@ nonisolated enum InlineCameraLogic {
             guard let data, let image = UIImage(data: data) else {
                 self.shutterButton.isEnabled = true
                 AppLog.note("attach", "inline camera capture failed")
-                self.onError(AttachmentPrepareError.cameraNotSaved.errorDescription ?? "Couldn’t save the camera photo.")
+                self.onError(AttachmentPrepareError.cameraNotSaved.errorDescription ?? String(localized: "Couldn’t save the camera photo."))
                 return
             }
             AppLog.trace("attach", "inline camera photo captured")

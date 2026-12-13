@@ -352,7 +352,7 @@ nonisolated struct GoalsAPI: Sendable {
         for inner in [json["goal"], json["detail"]?["goal"]].compactMap({ $0 }) {
             if let goal = try? JSONDecoder().decode(Goal.self, from: inner.encoded()) { return goal }
         }
-        throw PagesMessageError("The gateway sent a goal this app can’t read.")
+        throw PagesMessageError(String(localized: "The gateway sent a goal this app can’t read."))
     }
 
     /// A 409's current goal, nil for any other failure.

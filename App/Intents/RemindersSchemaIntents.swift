@@ -26,7 +26,7 @@ nonisolated enum ReminderTaskBody {
         let links = urls.map(\.absoluteString).filter { !$0.isEmpty && !notes.contains($0) }
         // Tasks has no place alerts: a reminder's place stays in words.
         let spot = place?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let where_ = spot.isEmpty ? nil : (arriving ? "When arriving at \(spot)" : "When leaving \(spot)")
+        let where_ = spot.isEmpty ? nil : (arriving ? String(localized: "When arriving at \(spot)") : String(localized: "When leaving \(spot)"))
         let extra = links + [where_].compactMap { $0 }
         if !extra.isEmpty { notes = ([notes].filter { !$0.isEmpty } + extra).joined(separator: "\n") }
         var body = TodoWire.newTask(title: title.trimmingCharacters(in: .whitespacesAndNewlines), who: .me, bot: nil,
@@ -94,7 +94,7 @@ nonisolated enum HQReminderListType: String {
 @AppEntity(schema: .reminders.list)
 struct HQReminderList {
     static let defaultQuery = HQReminderListQuery()
-    static let tasks = HQReminderList(id: "tasks", name: "Tasks", type: .standard)
+    static let tasks = HQReminderList(id: "tasks", name: String(localized: "Tasks"), type: .standard)
 
     let id: String
     var name: String
@@ -289,7 +289,7 @@ struct CreateHQReminderIntent {
 
     func perform() async throws -> some ReturnsValue<HQReminder> {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { throw AskBotError.message("Give the reminder a title.") }
+        guard !name.isEmpty else { throw AskBotError.message(String(localized: "Give the reminder a title.")) }
         let body = ReminderTaskBody.make(title: name, note: note.map { String($0.characters) }, flagged: isFlagged,
                                          tags: Array(tags), urls: urls, due: dueDate, repeatRule: Self.repeatRule(recurrence),
                                          place: locationTrigger?.place.commonName, arriving: locationTrigger?.event != .depart,

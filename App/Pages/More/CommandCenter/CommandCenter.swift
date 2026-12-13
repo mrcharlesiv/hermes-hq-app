@@ -420,7 +420,7 @@ struct CommandCenterSystem: View {
     @ViewBuilder var restartRow: some View {
         if model.restart.phase == .idle, DeviceWord.isMac {
             // Uniform 1-line Gateway row matching Recent Logs below it; restart explanation lives in tooltip & hint.
-            let note = "Restarting stops replies for a moment."
+            let note = String(localized: "Restarting stops replies for a moment.")
             HStack(spacing: dp(12)) {
                 Text("Gateway").foregroundStyle(Color.hqLabel)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -529,13 +529,13 @@ struct CommandCenterSystem: View {
     /// [update-flow] "0.23.0 Available · 3 Updates" when the check names the release.
     static func updateWords(_ check: HermesUpdateCheck) -> String {
         guard check.updateAvailable, let to = check.sourceVersion ?? check.rollbackTo else { return check.words }
-        let release = "\(HermesUpdateEnd.normalized(to)) Available"
+        let release = String(localized: "\(HermesUpdateEnd.normalized(to)) Available")
         guard let behind = check.behind, behind > 0 else { return release }
         return release + " · " + (behind == 1 ? "1 change" : "\(behind) changes")
     }
 
     private func updateLabel(_ check: HermesUpdateCheck?, tint: Bool, stacked: Bool) -> some View {
-        let status = check.map(Self.updateWords) ?? (model.updateChecked ? "Couldn’t Check" : "Checking…")
+        let status = check.map(Self.updateWords) ?? (model.updateChecked ? String(localized: "Couldn’t Check") : String(localized: "Checking…"))
         return Group {
             if stacked {
                 HStack(spacing: dp(12)) {
@@ -636,7 +636,7 @@ struct CommandCenterMaintenance: View {
         .onChange(of: model.updateRun?.end) { _, end in if oneList, end != nil { model.updateEnded() } }
         if let action = model.maintenanceAction, let words = ActionWords.maintenance(model.maintenance.phase) {
             Section {
-                NavRow(title: "\(action.outputTitle) Output", value: words.isError && !words.isBusy && model.maintenance.lines.isEmpty ? "Failed" : (words.text.count <= 24 ? words.text : nil)) {
+                NavRow(title: String(localized: "\(action.outputTitle) Output"), value: words.isError && !words.isBusy && model.maintenance.lines.isEmpty ? "Failed" : (words.text.count <= 24 ? words.text : nil)) {
                     model.openMaintenanceOutput()
                 }
                 .accessibilityIdentifier("command-center.maintenance.output")

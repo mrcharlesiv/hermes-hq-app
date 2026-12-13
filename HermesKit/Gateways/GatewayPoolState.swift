@@ -32,10 +32,10 @@ nonisolated enum SecondaryGatewayStatus: Hashable, Sendable {
     var shortLabel: String? {
         switch self {
         case .online: nil
-        case .connecting: "Connecting…"
-        case .offline: "Offline"
-        case .signedOut: "Signed Out"
-        case .sleepingCloud: "Sleeping"
+        case .connecting: String(localized: "Connecting…")
+        case .offline: String(localized: "Offline")
+        case .signedOut: String(localized: "Signed Out")
+        case .sleepingCloud: String(localized: "Sleeping")
         }
     }
 

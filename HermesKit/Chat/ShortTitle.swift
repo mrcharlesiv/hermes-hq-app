@@ -130,10 +130,10 @@ nonisolated enum ShortTitle {
         let cleaned = cleanName(raw)
         if let marker = cutMarker(in: cleaned) {
             let body = String(cleaned[..<marker.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
-            return body.isEmpty ? "New Chat" : words(body).joined(separator: " ") + "…"
+            return body.isEmpty ? String(localized: "New Chat") : words(body).joined(separator: " ") + "…"
         }
         let whole = words(cleaned).joined(separator: " ")
-        return whole.isEmpty ? "New Chat" : whole
+        return whole.isEmpty ? String(localized: "New Chat") : whole
     }
 
     private static func cutMarker(in name: String) -> Range<String.Index>? {
@@ -177,7 +177,7 @@ nonisolated enum ShortTitle {
     private static func boundedPhrase(_ text: String) -> String {
         let all = words(cleanName(text))
         let whole = all.joined(separator: " ")
-        if whole.count <= excerptCharacters { return whole.isEmpty ? "New Chat" : whole }
+        if whole.count <= excerptCharacters { return whole.isEmpty ? String(localized: "New Chat") : whole }
         let limit = excerptCharacters - 1
         var picked: [String] = []
         for word in all {
@@ -189,7 +189,7 @@ nonisolated enum ShortTitle {
             picked.append(word)
         }
         let title = picked.joined(separator: " ")
-        return title.isEmpty ? "New Chat" : title + "…"
+        return title.isEmpty ? String(localized: "New Chat") : title + "…"
     }
 
     // MARK: On-device model

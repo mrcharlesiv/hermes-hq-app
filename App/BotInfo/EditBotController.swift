@@ -120,7 +120,7 @@ final class EditBotModel {
         let showsPhoto = supportsPictures && faceShowsPhoto
         if let headNote, !(headNote == .reset && showsPhoto) { return (headNote.text, true) }
         if showsPhoto { return (HeadNote.photoText, false) }
-        if info.isOpenClaw { return ("Saving a picture updates this agent’s avatar in OpenClaw.", false) }
+        if info.isOpenClaw { return (String(localized: "Saving a picture updates this agent’s avatar in OpenClaw."), false) }
         return (HeadNote.sameEverywhereText, false)
     }
 }
@@ -219,7 +219,7 @@ final class EditBotController: UIHostingController<HQScaledRoot<EditBotView>>, E
         BotPhotoPicker.pickAndFrame(from: host, source: source) { [weak self] photo in
             guard let self, let photo else { return }
             self.model.stage(photo)
-            HQAnnounce.say("Photo chosen. Save to use it.")
+            HQAnnounce.say(String(localized: "Photo chosen. Save to use it."))
         }
     }
 
@@ -447,7 +447,7 @@ struct EditBotView: View {
             }
         } else {
             // [ui-sizing] `HQSegmentedPicker`: its titles follow UI Scale (iOS's own segments at 100 %).
-            HQSegmentedPicker("Picture", options: [(String(localized: "Head"), PictureTab.head), (String(localized: "Upload"), PictureTab.upload)],
+            HQSegmentedPicker(String(localized: "Picture"), options: [(String(localized: "Head"), PictureTab.head), (String(localized: "Upload"), PictureTab.upload)],
                               selection: $model.pictureTab)
                 .labelsHidden()
                 .accessibilityIdentifier("edit-bot.picture-tabs")
@@ -498,7 +498,7 @@ struct EditBotView: View {
         }
         .frame(width: side, height: side)
         .accessibilityElement()
-        .accessibilityLabel(model.faceShowsPhoto ? "\(bot.name)’s photo" : "\(bot.name)’s head")
+        .accessibilityLabel(model.faceShowsPhoto ? String(localized: "\(bot.name)’s photo") : String(localized: "\(bot.name)’s head"))
         .accessibilityAddTraits(.isImage)
         .accessibilityIdentifier("edit-bot.face")
     }

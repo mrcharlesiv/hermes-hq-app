@@ -61,7 +61,7 @@ import UIKit
                     self?.panel.present(ChatErrorDetailsSheet.make(details: reason), animated: true)
                 }
                 self.panel.show(.message(symbol: "exclamationmark.triangle", title: String(localized: "Couldn’t Load Commands"),
-                                         text: "Hermes didn’t send its list of commands. Show Details has the reason.",
+                                         text: String(localized: "Hermes didn’t send its list of commands. Show Details has the reason."),
                                          actions: [retry, details]))
             }
         }
@@ -319,7 +319,7 @@ import UIKit
         }
         if models.isEmpty && context.sheetFavorites().isEmpty {
             panel.show(.message(symbol: "cpu", title: String(localized: "No Models Available"),
-                                text: "Hermes sent no models for this chat. Try Again asks it once more.",
+                                text: String(localized: "Hermes sent no models for this chat. Try Again asks it once more."),
                                 actions: [UIAction(title: String(localized: "Try Again")) { [weak self] _ in self?.load(refresh: true) }]))
             return
         }

@@ -244,12 +244,12 @@ struct OpenClawWikiTabSections: View {
         switch model.wikiAvailability {
         case .pluginDisabled:
             OCMemoryCallout(
-                title: "Memory Wiki is not enabled",
-                text: "Enable the memory-wiki plugin on your OpenClaw gateway to synthesize and browse wiki pages.",
+                title: String(localized: "Memory Wiki is not enabled"),
+                text: String(localized: "Enable the memory-wiki plugin on your OpenClaw gateway to synthesize and browse wiki pages."),
                 tone: .neutral, systemImage: "book.closed"
             ) {
                 if model.isAdmin {
-                    Button(model.busy ? "Enabling…" : "Enable Memory Wiki") {
+                    Button(model.busy ? String(localized: "Enabling…") : String(localized: "Enable Memory Wiki")) {
                         Task { await model.setPluginEnabled(pluginId: "memory-wiki", enabled: true) }
                     }
                     .ocButton(.primary)
@@ -259,8 +259,8 @@ struct OpenClawWikiTabSections: View {
 
         case .rebuilding(let waitMs, let attempt):
             OCMemoryCallout(
-                title: "Wiki dashboard is rebuilding…",
-                text: "Retrying automatically (attempt \(attempt), \(waitMs) ms)…",
+                title: String(localized: "Wiki dashboard is rebuilding…"),
+                text: String(localized: "Retrying automatically (attempt \(attempt), \(waitMs) ms)…"),
                 tone: .neutral, systemImage: "arrow.triangle.2.circlepath", working: true
             ) {
                 Button("Retry Now") { Task { await model.loadWikiOverview(rebuildAttempt: 0) } }
@@ -268,26 +268,26 @@ struct OpenClawWikiTabSections: View {
             }
 
         case .failed(let message):
-            OCMemoryCallout(title: "Memory Wiki unavailable", text: message, tone: .bad,
+            OCMemoryCallout(title: String(localized: "Memory Wiki unavailable"), text: message, tone: .bad,
                             systemImage: "exclamationmark.triangle.fill") {
                 Button("Retry") { Task { await model.loadWikiOverview() } }
                     .ocButton()
                     .disabled(model.busy)
                 if model.canWriteWiki {
-                    Button("Init Vault") { Task { await model.runWikiAction("wiki.init", label: "Initialize Vault") } }
+                    Button("Init Vault") { Task { await model.runWikiAction("wiki.init", label: String(localized: "Initialize Vault")) } }
                         .ocButton()
                         .disabled(model.busy)
                 }
-                Button("Doctor") { Task { await model.runWikiAction("wiki.doctor", label: "Wiki Doctor") } }
+                Button("Doctor") { Task { await model.runWikiAction("wiki.doctor", label: String(localized: "Wiki Doctor")) } }
                     .ocButton()
                     .disabled(model.busy)
             }
             if !model.wikiDoctorFixes.isEmpty { doctorSuggestions }
 
         case .compileRequired(let message):
-            OCMemoryCallout(title: "Vault needs compilation", text: message, tone: .warn, systemImage: "hammer.fill") {
-                Button(model.busy ? "Compiling…" : "Compile Vault Now") {
-                    Task { await model.runWikiAction("wiki.compile", label: "Compile Vault") }
+            OCMemoryCallout(title: String(localized: "Vault needs compilation"), text: message, tone: .warn, systemImage: "hammer.fill") {
+                Button(model.busy ? String(localized: "Compiling…") : String(localized: "Compile Vault Now")) {
+                    Task { await model.runWikiAction("wiki.compile", label: String(localized: "Compile Vault")) }
                 }
                 .ocButton(.primary)
                 .disabled(model.busy || !model.canWriteWiki)
@@ -303,8 +303,8 @@ struct OpenClawWikiTabSections: View {
 
     @ViewBuilder private var wikiViews: some View {
         HStack(spacing: dp(8)) {
-            OCSeg("Wiki section",
-                  options: OpenClawMemoryWikiModel.WikiSubTab.allCases.map { ($0.rawValue, $0) },
+            OCSeg(String(localized: "Wiki section"),
+                  options: OpenClawMemoryWikiModel.WikiSubTab.allCases.map { (String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)), $0) },
                   selection: $model.wikiSubTab)
             Spacer(minLength: 0)
             if wide { refreshButton }
@@ -328,7 +328,7 @@ struct OpenClawWikiTabSections: View {
     @ViewBuilder private var refreshButton: some View {
         switch model.wikiSubTab {
         case .insights:
-            Button(model.loadingInsights ? "Refreshing…" : "Refresh Insights") { Task { await model.loadWikiInsights() } }
+            Button(model.loadingInsights ? String(localized: "Refreshing…") : String(localized: "Refresh Insights")) { Task { await model.loadWikiInsights() } }
                 .ocButton()
                 .disabled(model.loadingInsights)
         case .tools:
@@ -376,15 +376,15 @@ struct OpenClawWikiTabSections: View {
     // MARK: Pages (`wiki.overview`)
 
     @ViewBuilder private var pagesView: some View {
-        OCHint("This is the compiled memory wiki surface the system can search and reason over; use it to inspect actual memory pages, claims, open questions, and contradictions rather than raw imported source chats.")
+        OCHint(String(localized: "This is the compiled memory wiki surface the system can search and reason over; use it to inspect actual memory pages, claims, open questions, and contradictions rather than raw imported source chats."))
 
         if model.wikiAvailability == .loading && model.wikiOverview == nil {
             loadingCard("Loading wiki pages…")
         } else if let overview = model.wikiOverview {
             if overview.totalPages == 0 && overview.clusters.isEmpty {
                 OCCard {
-                    OCEmpty("Memory wiki is not populated yet",
-                            message: "Compile the vault or import memory to fill it.", systemImage: "book.closed")
+                    OCEmpty(String(localized: "Memory wiki is not populated yet"),
+                            message: String(localized: "Compile the vault or import memory to fill it."), systemImage: "book.closed")
                 }
             } else {
                 pagesSummary(overview)
@@ -395,14 +395,14 @@ struct OpenClawWikiTabSections: View {
 
     @ViewBuilder private func pagesSummary(_ overview: OpenClawMemoryWikiModel.WikiOverviewData) -> some View {
         OCGrid(minimum: 150) {
-            OCStat("Pages", value: overview.totalPages.formatted())
-            OCStat("Claims", value: overview.totalClaims.formatted())
-            OCStat("Open questions", value: overview.totalQuestions.formatted())
-            OCStat("Contradictions", value: overview.totalContradictions.formatted(),
+            OCStat(String(localized: "Pages"), value: overview.totalPages.formatted())
+            OCStat(String(localized: "Claims"), value: overview.totalClaims.formatted())
+            OCStat(String(localized: "Open questions"), value: overview.totalQuestions.formatted())
+            OCStat(String(localized: "Contradictions"), value: overview.totalContradictions.formatted(),
                    tone: overview.totalContradictions > 0 ? .warn : .neutral)
         }
         if overview.truncated {
-            OCNotice("The gateway sent only part of the wiki. Some pages are not listed.", tone: .warn)
+            OCNotice(String(localized: "The gateway sent only part of the wiki. Some pages are not listed."), tone: .warn)
         }
         if overview.clusters.isEmpty {
             if !overview.pageCounts.isEmpty {
@@ -436,7 +436,7 @@ struct OpenClawWikiTabSections: View {
         if let cluster = activePagesCluster(overview) {
             OCMemorySection(cluster.label, count: cluster.itemCount) {
                 if cluster.items.isEmpty {
-                    OCCard { OCHint("No pages of this kind yet.") }
+                    OCCard { OCHint(String(localized: "No pages of this kind yet.")) }
                 } else {
                     OCMemoryRowColumns(items: cluster.items, two: twoColumns) { item in
                         wikiItemRow(item)
@@ -491,10 +491,10 @@ struct OpenClawWikiTabSections: View {
                     Text(snippet).font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if !item.claims.isEmpty { bullets("Claims", mark: "•", lines: Array(item.claims.prefix(6))) }
-                if !item.questions.isEmpty { bullets("Open questions", mark: "?", lines: Array(item.questions.prefix(6))) }
+                if !item.claims.isEmpty { bullets(String(localized: "Claims"), mark: "•", lines: Array(item.claims.prefix(6))) }
+                if !item.questions.isEmpty { bullets(String(localized: "Open questions"), mark: "?", lines: Array(item.questions.prefix(6))) }
                 if !item.contradictions.isEmpty {
-                    bullets("Contradictions", mark: "!", lines: Array(item.contradictions.prefix(6)), tone: .warn)
+                    bullets(String(localized: "Contradictions"), mark: "!", lines: Array(item.contradictions.prefix(6)), tone: .warn)
                 }
                 Button("Open wiki page") {
                     Task { await model.openWikiPage(lookup: item.pagePath, fallbackTitle: item.title) }
@@ -509,14 +509,14 @@ struct OpenClawWikiTabSections: View {
     // MARK: Insights (`wiki.importInsights`)
 
     @ViewBuilder private var insightsView: some View {
-        OCHint("These are imported insights clustered from external history; use them to review what imports surfaced before any of it graduates into durable memory.")
+        OCHint(String(localized: "These are imported insights clustered from external history; use them to review what imports surfaced before any of it graduates into durable memory."))
 
         if model.loadingInsights && model.wikiInsightClusters.isEmpty {
             loadingCard("Loading imported insights…")
         } else if model.wikiInsightClusters.isEmpty {
             OCCard {
-                OCEmpty("No imported insights yet",
-                        message: "Insights show up after a chat export is imported into the wiki.",
+                OCEmpty(String(localized: "No imported insights yet"),
+                        message: String(localized: "Insights show up after a chat export is imported into the wiki."),
                         systemImage: "tray") {
                     Button("Refresh Insights") { Task { await model.loadWikiInsights() } }
                         .ocButton()
@@ -591,7 +591,7 @@ struct OpenClawWikiTabSections: View {
                                 .multilineTextAlignment(.leading)
                             OCChip(risk.text, tone: risk.tone)
                         }
-                        Text("\(OCMemoryText.count(total, "message", "messages")) · \(item.userMessages.formatted()) user · \(item.assistantMessages.formatted()) assistant")
+                        Text("\(OCMemoryText.count(total, String(localized: "message"), String(localized: "messages"))) · \(item.userMessages.formatted()) user · \(item.assistantMessages.formatted()) assistant")
                             .font(Font.hq(.footnote))
                             .foregroundStyle(Color.hqLabel2)
                         if !item.summary.isEmpty {
@@ -609,8 +609,8 @@ struct OpenClawWikiTabSections: View {
             .accessibilityValue(open ? "Open" : "Closed")
 
             if open {
-                bullets("Potentially useful signals", mark: "★", lines: useful.isEmpty ? ["None found."] : useful)
-                bullets("Corrections or revisions", mark: "↺", lines: corrections.isEmpty ? ["None found."] : corrections)
+                bullets(String(localized: "Potentially useful signals"), mark: "★", lines: useful.isEmpty ? [String(localized: "None found.")] : useful)
+                bullets(String(localized: "Corrections or revisions"), mark: "↺", lines: corrections.isEmpty ? [String(localized: "None found.")] : corrections)
                 if item.firstUserLine != nil || item.lastUserLine != nil {
                     VStack(alignment: .leading, spacing: dp(4)) {
                         Text("Import details").font(Font.hq(.caption, weight: .semibold)).foregroundStyle(Color.hqLabel2)
@@ -638,10 +638,10 @@ struct OpenClawWikiTabSections: View {
 
     @ViewBuilder private var wikiSearchView: some View {
         HStack(spacing: dp(8)) {
-            OCSearchField("Search the wiki", text: $model.wikiQuery)
+            OCSearchField(String(localized: "Search the wiki"), text: $model.wikiQuery)
                 .submitLabel(.search)
                 .onSubmit { Task { await model.runWikiSearch() } }
-            Button(model.searchingWiki ? "Searching…" : "Search") { Task { await model.runWikiSearch() } }
+            Button(model.searchingWiki ? String(localized: "Searching…") : String(localized: "Search")) { Task { await model.runWikiSearch() } }
                 .ocButton(.primary)
                 .disabled(model.busy || model.wikiQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
@@ -658,21 +658,21 @@ struct OpenClawWikiTabSections: View {
             }
         }
 
-        OCMemorySection("Wiki search results", count: model.wikiSearchHits.isEmpty ? nil : model.wikiSearchHits.count) {
+        OCMemorySection(String(localized: "Wiki search results"), count: model.wikiSearchHits.isEmpty ? nil : model.wikiSearchHits.count) {
             if model.searchingWiki && model.wikiSearchHits.isEmpty {
                 HQDelayedProgressView(label: String(localized: "Searching the wiki…"))
             } else if model.wikiSearchHits.isEmpty, let query = model.lastWikiSearch {
-                OCEmpty("No wiki results for “\(query)”", message: String(localized: "Try a different term or corpus."), systemImage: "magnifyingglass") {
+                OCEmpty(String(localized: "No wiki results for “\(query)”"), message: String(localized: "Try a different term or corpus."), systemImage: "magnifyingglass") {
                     Button("Clear search") {
                         model.wikiQuery = ""
                         model.lastWikiSearch = nil
                     }.ocButton()
                 }
             } else if model.wikiSearchHits.isEmpty {
-                OCCard { OCHint("Search pages, claims and sources inside Memory Wiki.") }
+                OCCard { OCHint(String(localized: "Search pages, claims and sources inside Memory Wiki.")) }
             } else {
                 if let query = model.lastWikiSearch, query != model.wikiQuery.trimmingCharacters(in: .whitespacesAndNewlines) {
-                    OCHint("Showing results for “\(query)”")
+                    OCHint(String(localized: "Showing results for “\(query)”"))
                 }
                 OCRows {
                     ForEach(model.wikiSearchHits) { hit in
@@ -691,15 +691,15 @@ struct OpenClawWikiTabSections: View {
 
     private var corpusPicker: some View {
         VStack(alignment: .leading, spacing: dp(4)) {
-            OCHint("Corpus")
-            OCSeg("Corpus", options: [("Wiki", "wiki"), ("Memory", "memory"), ("All", "all")], selection: $model.wikiSearchCorpus)
+            OCHint(String(localized: "Corpus"))
+            OCSeg(String(localized: "Corpus"), options: [("Wiki", "wiki"), ("Memory", "memory"), ("All", "all")], selection: $model.wikiSearchCorpus)
         }
     }
 
     private var backendPicker: some View {
         VStack(alignment: .leading, spacing: dp(4)) {
-            OCHint("Backend")
-            OCSeg("Backend", options: [("Shared", "shared"), ("Local", "local")], selection: $model.wikiSearchBackend)
+            OCHint(String(localized: "Backend"))
+            OCSeg(String(localized: "Backend"), options: [("Shared", "shared"), ("Local", "local")], selection: $model.wikiSearchBackend)
         }
     }
 
@@ -731,12 +731,12 @@ struct OpenClawWikiTabSections: View {
 
     @ViewBuilder private var vaultView: some View {
         if let status = model.wikiStatus {
-            OCMemorySection("Vault status") {
+            OCMemorySection(String(localized: "Vault status")) {
                 OCRows {
-                    OCRow("Vault scope", value: status.vaultScope)
-                    OCRow("Vault mode", value: status.vaultMode)
-                    OCRow("Render mode", value: status.renderMode)
-                    OCRow("Vault exists", value: status.vaultExists ? "Yes" : "No")
+                    OCRow(String(localized: "Vault scope"), value: status.vaultScope)
+                    OCRow(String(localized: "Vault mode"), value: status.vaultMode)
+                    OCRow(String(localized: "Render mode"), value: status.renderMode)
+                    OCRow(String(localized: "Vault exists"), value: status.vaultExists ? String(localized: "Yes") : String(localized: "No"))
                     if let path = status.vaultPath {
                         Text(path)
                             .font(Font.hqSystem(.caption, design: .monospaced))
@@ -753,11 +753,11 @@ struct OpenClawWikiTabSections: View {
             loadingCard("Loading vault status…")
         }
 
-        OCMemorySection("Vault maintenance") {
+        OCMemorySection(String(localized: "Vault maintenance")) {
             OCChipFlow {
                 vaultButton("Compile Vault", "hammer", method: "wiki.compile", needsWrite: true)
                 vaultButton("Lint Vault", "checkmark.seal", method: "wiki.lint", needsWrite: true)
-                vaultButton("Run Wiki Doctor", "stethoscope", method: "wiki.doctor", needsWrite: false, label: "Wiki Doctor")
+                vaultButton("Run Wiki Doctor", "stethoscope", method: "wiki.doctor", needsWrite: false, label: String(localized: "Wiki Doctor"))
                 vaultButton("Sync Memory Bridge", "arrow.triangle.2.circlepath", method: "wiki.bridge.import", needsWrite: true)
                 if model.wikiStatus?.vaultExists == false {
                     vaultButton("Initialize Vault", "folder.badge.plus", method: "wiki.init", needsWrite: true)
@@ -768,7 +768,7 @@ struct OpenClawWikiTabSections: View {
         if !model.wikiDoctorFixes.isEmpty { doctorSuggestions }
 
         if !model.wikiLintIssues.isEmpty {
-            OCMemorySection("Lint issues", count: model.wikiLintIssues.count) {
+            OCMemorySection(String(localized: "Lint issues"), count: model.wikiLintIssues.count) {
                 OCRows {
                     ForEach(model.wikiLintIssues) { issue in lintRow(issue) }
                 }
@@ -776,13 +776,13 @@ struct OpenClawWikiTabSections: View {
         }
 
         if !model.wikiImportRuns.isEmpty {
-            OCMemorySection("Wiki import runs") {
+            OCMemorySection(String(localized: "Wiki import runs")) {
                 OCRows {
                     ForEach(model.wikiImportRuns) { run in
                         let name = [run.appliedAt.map { OCMemoryText.day($0) }, run.importType.replacingOccurrences(of: "-", with: " ")]
                             .compactMap { $0 }.joined(separator: " · ")
                         OCRow(name,
-                              subtitle: "\(OCMemoryText.count(run.conversationCount, "chat", "chats")) · +\(run.createdCount.formatted()) created · \(run.updatedCount.formatted()) updated · \(run.skippedCount.formatted()) skipped",
+                              subtitle: String(localized: "\(OCMemoryText.count(run.conversationCount, String(localized: "chat"), String(localized: "chats"))) · +\(run.createdCount.formatted()) created · \(run.updatedCount.formatted()) updated · \(run.skippedCount.formatted()) skipped"),
                               trailing: { OCChip(run.status, tone: run.status.lowercased() == "applied" ? .ok : .neutral) })
                     }
                 }
@@ -801,7 +801,7 @@ struct OpenClawWikiTabSections: View {
     }
 
     private var doctorSuggestions: some View {
-        OCMemorySection("Doctor suggestions", count: model.wikiDoctorFixes.count) {
+        OCMemorySection(String(localized: "Doctor suggestions"), count: model.wikiDoctorFixes.count) {
             OCRows {
                 ForEach(Array(model.wikiDoctorFixes.enumerated()), id: \.offset) { _, fix in
                     OCRow(fix)
@@ -898,7 +898,7 @@ struct OpenClawMemoryFilePreviewBody: View {
             }
             OCMemoryLineList(lines: preview.lines, firstNumber: preview.startLineNumber, highlight: preview.highlightRange)
             if preview.truncated {
-                OCHint("Preview truncated to 250 lines.")
+                OCHint(String(localized: "Preview truncated to 250 lines."))
             }
         }
     }

@@ -265,7 +265,7 @@ final class ModelSheetViewController: UIViewController, UITableViewDataSource, U
         sizeHeader()
     }
 
-    static let offlineWords = "You’re offline. Models can be changed when you reconnect."
+    static let offlineWords = String(localized: "You’re offline. Models can be changed when you reconnect.")
 
     private static func headerLabel(_ text: String, id: String) -> UILabel {
         let label = UILabel()
@@ -366,12 +366,12 @@ final class ModelSheetViewController: UIViewController, UITableViewDataSource, U
                     contentUnavailableConfiguration = PageStates.sheetState(
                         symbol: GlassSheetKit.designed ? "cpu" : nil, title: String(localized: "No Models Available"),
                         // Check Again, as the Commands sheet's empty list: nothing failed here to try again.
-                        text: GlassSheetKit.designed ? "Hermes sent no models for this chat. Check Again asks it once more." : nil,
+                        text: GlassSheetKit.designed ? String(localized: "Hermes sent no models for this chat. Check Again asks it once more.") : nil,
                         actions: GlassSheetKit.designed ? [UIAction(title: String(localized: "Check Again")) { [weak self] _ in self?.load(refresh: true) },
                                                            addProviderAction] : [])
                 } else {
                     var config = UIContentUnavailableConfiguration.search().hqScaled()
-                    config.text = "No Results for “\(query)”"
+                    config.text = String(localized: "No Results for “\(query)”")
                     contentUnavailableConfiguration = config
                 }
             } else {
@@ -726,12 +726,12 @@ final class ModelProviderHeader: UITableViewHeaderFooterView, UIContextMenuInter
         contentConfiguration = content
         accessibilityIdentifier = "models.provider.\(provider)"
         accessibilityLabel = title
-        accessibilityValue = folded ? "Collapsed, \(count) model\(count == 1 ? "" : "s")" : "Expanded"
+        accessibilityValue = folded ? (count == 1 ? String(localized: "Collapsed, 1 model") : String(localized: "Collapsed, \(count) models")) : String(localized: "Expanded")
         accessibilityTraits = [.header, .button]
-        accessibilityHint = "\(folded ? "Shows" : "Hides") this provider’s models."   // [macpass-chat] no touch gesture (the Mac)
+        accessibilityHint = folded ? String(localized: "Shows this provider’s models.") : String(localized: "Hides this provider’s models.")   // [macpass-chat] no touch gesture (the Mac)
         var actions: [UIAccessibilityCustomAction] = []
-        if canFoldAll { actions.append(UIAccessibilityCustomAction(name: "Collapse All") { [weak self] _ in self?.onAll?(true); return true }) }
-        if canOpenAll { actions.append(UIAccessibilityCustomAction(name: "Expand All") { [weak self] _ in self?.onAll?(false); return true }) }
+        if canFoldAll { actions.append(UIAccessibilityCustomAction(name: String(localized: "Collapse All")) { [weak self] _ in self?.onAll?(true); return true }) }
+        if canOpenAll { actions.append(UIAccessibilityCustomAction(name: String(localized: "Expand All")) { [weak self] _ in self?.onAll?(false); return true }) }
         accessibilityCustomActions = actions
     }
 
@@ -886,7 +886,7 @@ final class ModelRowCell: UITableViewCell {
         title.accessibilityTraits = selected ? [.button, .selected] : .button
         accessibilityIdentifier = "models.row.\(model.provider)::\(model.id)"
         title.accessibilityLabel = model.name + (provider.map { ", \($0)" } ?? "") + (found.map { ", \($0.spoken)" } ?? "")
-        title.accessibilityValue = selected ? "Current" : nil
+        title.accessibilityValue = selected ? String(localized: "Current") : nil
     }
 
     func updateFavorite(_ favorite: Bool, model: ModelChoice) {
@@ -895,7 +895,7 @@ final class ModelRowCell: UITableViewCell {
         star.setImage(UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(textStyle: .body, scale: .medium)), for: .normal)
         // The theme's own colour, not a copy of the row's tint: a row built before it is on screen copied iOS's blue.
         star.tintColor = favorite ? ChatPalette.tint : ChatPalette.label3
-        star.accessibilityLabel = "Favorite \(model.name)"
+        star.accessibilityLabel = String(localized: "Favorite \(model.name)")
         star.accessibilityTraits = favorite ? [.button, .selected] : .button
         star.accessibilityIdentifier = "models.star.\(model.provider)::\(model.id)"
     }

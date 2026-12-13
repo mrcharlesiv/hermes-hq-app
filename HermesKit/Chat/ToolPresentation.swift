@@ -22,18 +22,18 @@ nonisolated enum ToolPresentation {
 
     enum Category: CaseIterable { case edit, explore, search, read, browse, interact, analyze, run, delegate, other }
 
-    private static let copy: [Category: (singular: String, plural: String, past: String, present: String)] = [
-        .analyze: ("image", "images", "Analyzed", "Analyzing"),
-        .browse: ("page", "pages", "Opened", "Opening"),
-        .delegate: ("task", "tasks", "Delegated", "Delegating"),
-        .edit: ("file", "files", "Edited", "Editing"),
-        .explore: ("file", "files", "Explored", "Exploring"),
-        .interact: ("browser action", "browser actions", "Performed", "Performing"),
-        .other: ("tool", "tools", "Used", "Using"),
-        .read: ("page", "pages", "Read", "Reading"),
-        .run: ("command", "commands", "Ran", "Running"),
-        .search: ("query", "queries", "Searched", "Searching"),
-    ]
+    private static var copy: [Category: (singular: String, plural: String, past: String, present: String)] { [
+        .analyze: (String(localized: "image"), String(localized: "images"), String(localized: "Analyzed"), String(localized: "Analyzing")),
+        .browse: (String(localized: "page"), String(localized: "pages"), String(localized: "Opened"), String(localized: "Opening")),
+        .delegate: (String(localized: "task"), String(localized: "tasks"), String(localized: "Delegated"), String(localized: "Delegating")),
+        .edit: (String(localized: "file"), String(localized: "files"), String(localized: "Edited"), String(localized: "Editing")),
+        .explore: (String(localized: "file"), String(localized: "files"), String(localized: "Explored"), String(localized: "Exploring")),
+        .interact: (String(localized: "browser action"), String(localized: "browser actions"), String(localized: "Performed"), String(localized: "Performing")),
+        .other: (String(localized: "tool"), String(localized: "tools"), String(localized: "Used"), String(localized: "Using")),
+        .read: (String(localized: "page"), String(localized: "pages"), String(localized: "Read"), String(localized: "Reading")),
+        .run: (String(localized: "command"), String(localized: "commands"), String(localized: "Ran"), String(localized: "Running")),
+        .search: (String(localized: "query"), String(localized: "queries"), String(localized: "Searched"), String(localized: "Searching")),
+    ] }
 
     private static let toolCategory: [String: Category] = [
         "browser_navigate": .browse, "delegate_task": .delegate, "execute_code": .run, "list_files": .explore,
@@ -48,7 +48,7 @@ nonisolated enum ToolPresentation {
 
     /// "Editing", "Running" … for the status line before a tool starts (toolPresentVerb).
     static func presentVerb(_ name: String) -> String {
-        if name == "skill_view" { return "Loading skill" }
+        if name == "skill_view" { return String(localized: "Loading skill") }
         return copy[category(name)]!.present
     }
 
@@ -81,7 +81,7 @@ nonisolated enum ToolPresentation {
             clauses.append(clause(cat, group, live: cat == liveCategory))
         }
         let failed = calls.filter(\.failed).count
-        if failed > 0 { clauses.append("\(failed) tool call\(failed == 1 ? "" : "s") failed") }
+        if failed > 0 { clauses.append(failed == 1 ? String(localized: "1 tool call failed") : String(localized: "\(failed) tool calls failed")) }
         let all = skillClauses + clauses
         return all.enumerated().map { index, text in index == 0 ? text : lowerFirst(text) }.joined(separator: ", ")
     }
@@ -94,8 +94,8 @@ nonisolated enum ToolPresentation {
         // card's own `ChangedFiles.derive`, which counts files, not calls.
         let count = cat == .edit ? uniqueEditCount(calls) : calls.reduce(0) { $0 + unitCount($1) }
         let target = (count == 1 && cat != .interact) ? toolTarget(calls[0]) : ""
-        if !target.isEmpty && (live || cat != .run) { return "\(verb) \(target)" }
-        return "\(verb) \(count) \(count == 1 ? c.singular : c.plural)"
+        if !target.isEmpty && (live || cat != .run) { return String(localized: "\(verb) \(target)") }
+        return String(localized: "\(verb) \(count) \(count == 1 ? c.singular : c.plural)")
     }
 
     private static func unitCount(_ call: Call) -> Int {
@@ -136,16 +136,16 @@ nonisolated enum ToolPresentation {
         let target = [name, file].filter { !$0.isEmpty }.joined(separator: " → ")
         let label: String
         if call.failed {
-            label = call.name == "skills_list" ? "Failed to list skills"
-                : file.isEmpty ? "Failed to load skill" : "Failed to read skill resource"
+            label = call.name == "skills_list" ? String(localized: "Failed to list skills")
+                : file.isEmpty ? String(localized: "Failed to load skill") : String(localized: "Failed to read skill resource")
         } else if missing {
-            label = "Skill result unavailable"
+            label = String(localized: "Skill result unavailable")
         } else if pending {
-            label = call.name == "skills_list" ? "Listing skills" : file.isEmpty ? "Loading skill" : "Reading skill resource"
+            label = call.name == "skills_list" ? String(localized: "Listing skills") : file.isEmpty ? "Loading skill" : String(localized: "Reading skill resource")
         } else {
-            label = call.name == "skills_list" ? "Listed skills" : file.isEmpty ? "Loaded skill" : "Read skill resource"
+            label = call.name == "skills_list" ? String(localized: "Listed skills") : file.isEmpty ? String(localized: "Loaded skill") : String(localized: "Read skill resource")
         }
-        return target.isEmpty ? label : "\(label): \(target)"
+        return target.isEmpty ? label : String(localized: "\(label): \(target)")
     }
 
     private static func lowerFirst(_ text: String) -> String {

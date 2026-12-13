@@ -252,7 +252,7 @@ struct VoiceConversationPage: View {
             Section {
                 ValueRow(title: String(localized: "How Voice Works"), value: nil) {
                     guard let presenter = router.presenter else { return }
-                    TalkIntroSheet.present(.info, name: "your bot", from: presenter)
+                    TalkIntroSheet.present(.info, name: String(localized: "your bot"), from: presenter)
                 }
                 .accessibilityHint(VoiceSettingsCatalog.howHint)
                 .help(VoiceSettingsCatalog.howHint)
@@ -549,7 +549,7 @@ struct VoiceGatewayFields: View {
             if case .failed(let text) = store.phase {
                 LoadFailureSection(title: String(localized: "Couldn’t Load Settings"), text: text) { Task { await store.load(force: true) } }
             } else {
-                LoadingSection(text: "Loading settings…")
+                LoadingSection(text: String(localized: "Loading settings…"))
             }
         } else {
             let hidden = VoiceSettingsCatalog.hiddenNow(on: page, config: store.config)
@@ -614,7 +614,7 @@ struct VoiceGatewayFields: View {
     private(set) var voices: [VoiceGateway.Voice] = []
 
     func label(for id: String) -> String {
-        if id.isEmpty { return "Not Set" }
+        if id.isEmpty { return String(localized: "Not Set") }
         return voices.first { $0.id == id }?.label ?? id
     }
 
@@ -654,7 +654,7 @@ struct ElevenLabsVoicePage: View {
             ConfigFailureSection(store: store)
             // Your named voices first; a custom voice's ID below them (UX study #49).
             if voices.phase == .loading {
-                LoadingSection(text: "Loading your voices…")
+                LoadingSection(text: String(localized: "Loading your voices…"))
             } else if !voices.voices.isEmpty {
                 Section {
                     ForEach(voices.voices, id: \.id) { voice in

@@ -29,22 +29,22 @@ nonisolated enum RealBrowserProfile {
         var message: String {
             switch self {
             case .managedLocalCDP:
-                "HQ’s managed browser is still overriding this setting, so Hermes isn’t using your default browser’s logins yet."
+                String(localized: "HQ’s managed browser is still overriding this setting, so Hermes isn’t using your default browser’s logins yet.")
             case .customCDP:
-                "A custom browser address (browser.cdp_url) is overriding this setting, so Hermes isn’t using your default browser’s logins."
+                String(localized: "A custom browser address (browser.cdp_url) is overriding this setting, so Hermes isn’t using your default browser’s logins.")
             case .cloudProvider:
-                "Cloud browsing is turned on for this bot, so normal browsing uses the cloud browser instead of your default browser."
+                String(localized: "Cloud browsing is turned on for this bot, so normal browsing uses the cloud browser instead of your default browser.")
             case .lightpanda:
-                "Lightpanda is set as the browser engine and can’t load a real Chromium browser profile."
+                String(localized: "Lightpanda is set as the browser engine and can’t load a real Chromium browser profile.")
             }
         }
 
         var actionTitle: String? {
             switch self {
-            case .managedLocalCDP: "Use My Default Browser"
-            case .customCDP: "Clear Browser Address"
+            case .managedLocalCDP: String(localized: "Use My Default Browser")
+            case .customCDP: String(localized: "Clear Browser Address")
             case .cloudProvider: nil
-            case .lightpanda: "Switch Engine to Automatic"
+            case .lightpanda: String(localized: "Switch Engine to Automatic")
             }
         }
     }

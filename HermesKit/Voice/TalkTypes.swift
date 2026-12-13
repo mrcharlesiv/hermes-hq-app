@@ -22,8 +22,8 @@ nonisolated struct TalkNotice: Equatable, Sendable {
         case resume, tryAgain, openSettings
         var title: String {
             switch self {
-            case .resume: "Resume"
-            case .tryAgain: "Try Again"
+            case .resume: String(localized: "Resume")
+            case .tryAgain: String(localized: "Try Again")
             case .openSettings: PrivacySettingsLink.openTitle   // [mac] Mac polish #11: "Open System Settings" on the Mac
             }
         }

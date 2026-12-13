@@ -15,10 +15,10 @@ struct BotPillRail<Extra: View>: View {
     var allPicked: Bool
     var identifier: String
     /// [project-pills] VoiceOver's name for the row: "Projects" when its pills are projects.
-    var label = "Bots"
+    var label = String(localized: "Bots")
     /// Caption and VoiceOver label for the leading All pill.
-    var allCaption = "All"
-    var allName = "All Bots"
+    var allCaption = String(localized: "All")
+    var allName = String(localized: "All Bots")
     /// Optional override for the top padding above the pill row (0 when stacked under a primary control row).
     var topPadding: CGFloat? = nil
     /// [projects-switch] Drawn before All (Sessions' Bots | Projects switch).

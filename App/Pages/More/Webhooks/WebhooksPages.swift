@@ -142,7 +142,7 @@ final class WebhooksModel {
                 if result.showsRestartNotice {
                     restartNeeded = true
                 } else if result.restartStarted, let host = front ?? host {
-                    PagesHUD.show("Webhooks Are On", detail: "Your gateway is restarting.", symbol: "checkmark", from: host)
+                    PagesHUD.show(String(localized: "Webhooks Are On"), detail: String(localized: "Your gateway is restarting."), symbol: "checkmark", from: host)
                     Task {
                         try? await Task.sleep(for: .seconds(4))
                         reload()
@@ -150,7 +150,7 @@ final class WebhooksModel {
                 }
                 PagesHaptics.success()
             } catch {
-                FailureAlert.present(title: "Couldn’t Turn On Webhooks", reason: PagesREST.reason(error), from: front ?? host)
+                FailureAlert.present(title: String(localized: "Couldn’t Turn On Webhooks"), reason: PagesREST.reason(error), from: front ?? host)
             }
         }
     }
@@ -194,7 +194,7 @@ final class WebhooksModel {
     /// Delete asks first; `then` runs once the webhook is gone.
     func askDelete(_ route: WebhookRoute, then: (() -> Void)? = nil) {
         guard canWrite else { return }
-        TextPrompt.confirm(title: "Delete Webhook?", message: "This will permanently remove \(route.name). This can’t be undone.",
+        TextPrompt.confirm(title: String(localized: "Delete Webhook?"), message: String(localized: "This will permanently remove \(route.name). This can’t be undone."),
                            action: String(localized: "Delete"), from: front ?? host) { [weak self] in self?.delete(route, then: then) }
     }
 
@@ -208,7 +208,7 @@ final class WebhooksModel {
                 routes.removeAll { $0.name == route.name }
                 PagesHaptics.success()
                 then?()
-                if let host { PagesHUD.show("Webhook Deleted", symbol: "trash", from: host) }
+                if let host { PagesHUD.show(String(localized: "Webhook Deleted"), symbol: "trash", from: host) }
                 reload()
             } catch {
                 busy.remove(route.name)
@@ -230,7 +230,7 @@ enum WebhooksPages {
         let capsule = PageBarCapsule(host: page, configuration: .init(
             page: "webhooks", search: search.controller,
             compose: .action({ [weak model] in if let model { newWebhook(model) } }),
-            composeLabel: "New Webhook", composeSymbol: "plus"))
+            composeLabel: String(localized: "New Webhook"), composeSymbol: "plus"))
         capsule.install()
         search.capsule = capsule
         // [macpass-settings2] The Mac's bar never shows an item that was hidden (or missing) when the page went up: in
@@ -275,14 +275,14 @@ enum WebhooksPages {
     static func newWebhook(_ model: WebhooksModel) {
         guard model.canCreate, let host = model.front ?? model.host else { return }
         let sheet = UINavigationController()
-        let form = MorePageController(title: "New Webhook", identifier: "webhooks.new.sheet", WebhookFormView(
+        let form = MorePageController(title: String(localized: "New Webhook"), identifier: "webhooks.new.sheet", WebhookFormView(
             model: model,
             cancel: { [weak sheet] in sheet?.dismiss(animated: true) },
             created: { [weak sheet, weak model] created in
                 guard let sheet else { return }
                 // The secret lives in this page alone; the sheet can no longer be swiped away by accident.
                 sheet.isModalInPresentation = true
-                let page = MorePageController(title: "Webhook Created", identifier: "webhooks.created.sheet",
+                let page = MorePageController(title: String(localized: "Webhook Created"), identifier: "webhooks.created.sheet",
                                               WebhookCreatedView(created: created) { [weak sheet] in sheet?.dismiss(animated: true) })
                 page.navigationItem.hidesBackButton = true
                 sheet.setViewControllers([page], animated: true)
@@ -308,13 +308,13 @@ struct WebhooksListView: View {
     var body: some View {
         switch model.phase {
         case .loading:
-            MoreSkeleton(label: "Loading webhooks…") { model.reload() }
+            MoreSkeleton(label: String(localized: "Loading webhooks…")) { model.reload() }
         case .failed(let reason):
-            MoreErrorState(title: "Couldn’t Load Webhooks", reason: reason) { model.reload() }
+            MoreErrorState(title: String(localized: "Couldn’t Load Webhooks"), reason: reason) { model.reload() }
         case .loaded:
             if model.receiverOn, model.routes.isEmpty, !model.showsRestartNotice {
                 MoreEmptyState(symbol: "arrow.triangle.turn.up.right.diamond", title: "No Webhooks Yet",
-                               text: "A webhook lets another service start a bot.") {
+                               text: String(localized: "A webhook lets another service start a bot.")) {
                     if model.canCreate {
                         Button("New Webhook…") { WebhooksPages.newWebhook(model) }
                             .hqEmptyActionButtonStyle(glass: true)   // [mac] Stress test 2026-10-28 #55 (round 6)
@@ -347,7 +347,7 @@ struct WebhooksListView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("webhooks.receiver-off")
                     if !model.readOnly {
-                        Button(model.enabling ? "Turning On…" : "Turn On Webhooks") { model.turnOn() }
+                        Button(model.enabling ? String(localized: "Turning On…") : String(localized: "Turn On Webhooks")) { model.turnOn() }
                             .hqWeight(.semibold)
                             .disabled(!model.canWrite || model.enabling)
                             .accessibilityIdentifier("webhooks.turn-on")
@@ -360,7 +360,7 @@ struct WebhooksListView: View {
                 if case .finished(ok: true, _) = model.restart.phase, !model.restartNeeded {
                     Section { GatewayRestartProgress(run: model.restart).padding(.vertical, dp(6)) }
                 } else {
-                    GatewayRestartNotice(text: "Webhooks are enabled, but the gateway still needs a restart before the receiver can come online.",
+                    GatewayRestartNotice(text: String(localized: "Webhooks are enabled, but the gateway still needs a restart before the receiver can come online."),
                                          run: model.restart, canWrite: model.canWrite) { model.askRestart() }
                 }
             }
@@ -391,7 +391,7 @@ struct WebhooksListView: View {
                         Text("Webhooks \(Text("\(model.routes.count)").monospacedDigit().foregroundStyle(Color.hqLabel2))")
                     } } footer: { HQSectionFooter {
                         Text(!model.online && !model.readOnly ? MorePages.offlineFooter
-                             : "Changes take effect right away once the receiver is running. A webhook that is off rejects incoming events.")
+                             : String(localized: "Changes take effect right away once the receiver is running. A webhook that is off rejects incoming events."))
                     } }
                 }
             }
@@ -540,13 +540,13 @@ struct WebhookDetailView: View {
             .accessibilityIdentifier("webhooks.detail.list")
         } else {
             MoreEmptyState(symbol: "arrow.triangle.turn.up.right.diamond", title: "Webhook Removed",
-                           text: "This webhook is no longer on your gateway.")
+                           text: String(localized: "This webhook is no longer on your gateway."))
         }
     }
 
     private func facts(_ route: WebhookRoute) -> [(title: String, value: String)] {
         var rows = [
-            ("Events", route.events.isEmpty ? "All Events" : route.events.joined(separator: ", ")),
+            (String(localized: "Events"), route.events.isEmpty ? "All Events" : route.events.joined(separator: ", ")),
             ("Deliver To", WebhookDeliver.label(route.deliver))
         ]
         if route.deliverOnly { rows.append(("Deliver Payload Only", "Yes")) }
@@ -640,8 +640,8 @@ struct WebhookFormView: View {
                     .disabled(!form.canDeliverOnly)
                     .accessibilityIdentifier("webhooks.new.deliver-only")
             } footer: { HQSectionFooter {
-                Text(form.canDeliverOnly ? "Payload only sends the event as it came, without a bot’s reply."
-                     : "Payload only needs somewhere to deliver to other than Log Only.")
+                Text(form.canDeliverOnly ? String(localized: "Payload only sends the event as it came, without a bot’s reply.")
+                     : String(localized: "Payload only needs somewhere to deliver to other than Log Only."))
             } }
             Section {
                 TextField("Instructions for the agent when this webhook fires (optional)", text: $form.prompt, axis: .vertical)
@@ -660,7 +660,7 @@ struct WebhookFormView: View {
                 Button("Cancel", action: cancel).disabled(creating).accessibilityIdentifier("webhooks.new.cancel")
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button(creating ? "Creating…" : "Create", action: create)
+                Button(creating ? String(localized: "Creating…") : String(localized: "Create"), action: create)
                     .keyboardShortcut(.return, modifiers: .command)   // ⌘Return, as Save in New Job
                     .fontWeight(.semibold)
                     .disabled(creating || !form.canCreate || !model.online)

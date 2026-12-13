@@ -165,10 +165,10 @@ nonisolated struct GeneratedImageInfo: Hashable, Sendable {
 
     /// The image's name for VoiceOver and "Open image: <name>".
     var name: String {
-        guard let source else { return "Image" }
-        if let url = URL(string: source), url.scheme != nil { return url.lastPathComponent.isEmpty ? "Image" : url.lastPathComponent }
+        guard let source else { return String(localized: "Image") }
+        if let url = URL(string: source), url.scheme != nil { return url.lastPathComponent.isEmpty ? String(localized: "Image") : url.lastPathComponent }
         let last = (source as NSString).lastPathComponent
-        return last.isEmpty ? "Image" : last
+        return last.isEmpty ? String(localized: "Image") : last
     }
 
     /// From the call's arguments and its result (an object, or a JSON string of one). Nil when the call failed or
@@ -261,8 +261,8 @@ nonisolated enum MediaKinds {
         guard !e.isEmpty, e.count <= 8 else { return nil }
         switch e {
         case "jpg", "jpeg": return "JPEG"
-        case "md", "markdown": return "Markdown"
-        case "txt": return "Text"
+        case "md", "markdown": return String(localized: "Markdown")
+        case "txt": return String(localized: "Text")
         default: return e.uppercased()
         }
     }
@@ -271,39 +271,39 @@ nonisolated enum MediaKinds {
     /// Words where the extension is no name of its own ("Log File", "Shell Script", not "LOG", "SH"); real abbreviations
     /// (SQL, JSON, PDF) as `typeWord` gives them; "Document" when nothing says.
     static func kindWord(_ name: String, isDirectory: Bool) -> String {
-        if isDirectory { return "Folder" }
+        if isDirectory { return String(localized: "Folder") }
         // Review: ".env" has no extension to NSString and ".env.local" has "local", so the name says it.
         let file = (name as NSString).lastPathComponent.lowercased()
-        if file == ".env" || file.hasPrefix(".env.") { return "Environment File" }
+        if file == ".env" || file.hasPrefix(".env.") { return String(localized: "Environment File") }
         switch ext(name) {
-        case "log": return "Log File"
-        case "lock": return "Lock File"
-        case "env": return "Environment File"
-        case "ini", "conf", "cfg": return "Settings File"
-        case "sh", "bash", "zsh": return "Shell Script"
-        case "py": return "Python Script"
-        case "rb": return "Ruby Script"
+        case "log": return String(localized: "Log File")
+        case "lock": return String(localized: "Lock File")
+        case "env": return String(localized: "Environment File")
+        case "ini", "conf", "cfg": return String(localized: "Settings File")
+        case "sh", "bash", "zsh": return String(localized: "Shell Script")
+        case "py": return String(localized: "Python Script")
+        case "rb": return String(localized: "Ruby Script")
         case "js", "mjs", "cjs": return "JavaScript"
         case "ts": return "TypeScript"
-        case "swift": return "Swift Source"
-        case "go": return "Go Source"
-        case "rs": return "Rust Source"
-        case "java": return "Java Source"
-        case "kt": return "Kotlin Source"
-        case "c": return "C Source"
-        case "h": return "C Header"
-        case "cpp", "cc", "hpp": return "C++ Source"
+        case "swift": return String(localized: "Swift Source")
+        case "go": return String(localized: "Go Source")
+        case "rs": return String(localized: "Rust Source")
+        case "java": return String(localized: "Java Source")
+        case "kt": return String(localized: "Kotlin Source")
+        case "c": return String(localized: "C Source")
+        case "h": return String(localized: "C Header")
+        case "cpp", "cc", "hpp": return String(localized: "C++ Source")
         case "yml": return "YAML"
         case "htm": return "HTML"
         case "tif", "tiff": return "TIFF"
-        case "mov": return "QuickTime Movie"
-        case "doc", "docx": return "Word Document"
-        case "xls", "xlsx": return "Excel Spreadsheet"
-        case "ppt", "pptx": return "PowerPoint Presentation"
-        case "numbers": return "Numbers Spreadsheet"
-        case "pages": return "Pages Document"
-        case "key": return "Key File"   // Review: in a gateway's folder, server.key is a TLS key far more often than Keynote
-        default: return typeWord(name) ?? "Document"
+        case "mov": return String(localized: "QuickTime Movie")
+        case "doc", "docx": return String(localized: "Word Document")
+        case "xls", "xlsx": return String(localized: "Excel Spreadsheet")
+        case "ppt", "pptx": return String(localized: "PowerPoint Presentation")
+        case "numbers": return String(localized: "Numbers Spreadsheet")
+        case "pages": return String(localized: "Pages Document")
+        case "key": return String(localized: "Key File")   // Review: in a gateway's folder, server.key is a TLS key far more often than Keynote
+        default: return typeWord(name) ?? String(localized: "Document")
         }
     }
 
@@ -323,7 +323,7 @@ nonisolated enum MediaKinds {
             parts.append(sizeFormatter.string(fromByteCount: bytes))
             sizeLock.unlock()
         }
-        return parts.isEmpty ? "File" : parts.joined(separator: " · ")
+        return parts.isEmpty ? String(localized: "File") : parts.joined(separator: " · ")
     }
 
     /// A path's last component, unquoted ("Photo" for an image without one).
@@ -333,7 +333,7 @@ nonisolated enum MediaKinds {
         var last = (p as NSString).lastPathComponent
         // A Windows gateway's `C:\Users\…\chart.png`: the name after the last backslash.
         if last.contains("\\") { last = last.split(separator: "\\").last.map(String.init) ?? last }
-        if last.isEmpty || last == "/" { return image ? "Photo" : "File" }
+        if last.isEmpty || last == "/" { return image ? String(localized: "Photo") : String(localized: "File") }
         return last
     }
 }

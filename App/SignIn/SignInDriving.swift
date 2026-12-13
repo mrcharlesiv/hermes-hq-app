@@ -124,32 +124,32 @@ nonisolated enum SignInCopy {
 
     static let messages: [String: String] = [
         "auth-rejected": String(localized: "Hermes didn’t accept that username or password."),
-        "no-password": "No password sign-in here: try Sign in with Nous, or add HERMES_DASHBOARD_BASIC_AUTH_USERNAME and HERMES_DASHBOARD_BASIC_AUTH_PASSWORD to ~/.hermes/.env on the computer running Hermes and restart the Hermes dashboard.",
+        "no-password": String(localized: "No password sign-in here: try Sign in with Nous, or add HERMES_DASHBOARD_BASIC_AUTH_USERNAME and HERMES_DASHBOARD_BASIC_AUTH_PASSWORD to ~/.hermes/.env on the computer running Hermes and restart the Hermes dashboard."),
         "signed-out": String(localized: "Sign in to Hermes to continue."),
         "session-ended": String(localized: "Your session on this Hermes ended. Enter your password to sign in again."),
-        "insecure-url": "Use an https:// address. Plain http:// works only for private addresses: your local network, a VPN such as Tailscale or WireGuard, and names ending in .local, .lan, .internal or .home.arpa.",
-        "tailscale-ip": "\(device) allows plain http:// to a Tailscale machine only by its name. Use the Tailscale name of the computer running Hermes (in the Tailscale app, like mac-mini.tailnet-name.ts.net) instead of its 100.x address, or use https://.",
+        "insecure-url": String(localized: "Use an https:// address. Plain http:// works only for private addresses: your local network, a VPN such as Tailscale or WireGuard, and names ending in .local, .lan, .internal or .home.arpa."),
+        "tailscale-ip": String(localized: "\(device) allows plain http:// to a Tailscale machine only by its name. Use the Tailscale name of the computer running Hermes (in the Tailscale app, like mac-mini.tailnet-name.ts.net) instead of its 100.x address, or use https://."),
         "invalid-url": String(localized: "Enter the full address, like https://my-mac.tail1234.ts.net."),
         "missing-fields": String(localized: "Enter the address, username and password."),
         "unreachable": String(localized: "Can’t reach that address. Check that it’s typed right and that the computer running Hermes is on. If you use Tailscale, check that it’s on here too."),
         "timeout": String(localized: "Hermes didn’t answer in time. Check that the computer running it is on and awake, and that Tailscale is on if you use it."),
-        "tls": "\(device) doesn’t trust the HTTPS certificate at this address. Use a certificate from a public authority, such as Tailscale HTTPS.",
+        "tls": String(localized: "\(device) doesn’t trust the HTTPS certificate at this address. Use a certificate from a public authority, such as Tailscale HTTPS."),
         "not-hermes": String(localized: "That address answered, but it isn’t Hermes. Check the address, including any :port at the end."),
         "not-openclaw": String(localized: "That address answered, but it isn’t an OpenClaw gateway. Check the address, including :18789."),
-        "pairing-required": "Approve this \(device) on your OpenClaw gateway, then tap Resume After Approval.",
+        "pairing-required": String(localized: "Approve this \(device) on your OpenClaw gateway, then tap Resume After Approval."),
         "bootstrap-token-invalid": String(localized: "That setup code expired or was already used. Run /pair qr in your OpenClaw chat or openclaw qr in your terminal for a fresh code."),
         "rate-limited": String(localized: "Hermes is limiting sign-in attempts. Wait a minute, then try again."),
-        "keychain-locked": "Unlock your \(device), then try again.",
+        "keychain-locked": String(localized: "Unlock your \(device), then try again."),
         "keychain-unreadable": String(localized: "Your saved sign-in couldn’t be read. Sign in again."),
-        "keychain-unavailable": "\(device) couldn’t open your saved sign-in. Try again.",
+        "keychain-unavailable": String(localized: "\(device) couldn’t open your saved sign-in. Try again."),
         "gateway-error": String(localized: "Couldn’t sign in. Check the Hermes address and try again."),
         "tailscale-off": String(localized: "Turn on Tailscale to reach your Hermes, then try again."),
-        "gateway-outdated": "\(HostWord.sentence) runs a version of Hermes that’s too old for HQ. Update Hermes on it, then try again.",
-        "host-rejected": "Hermes doesn’t accept connections at this address yet. On the computer running Hermes, set HERMES_DASHBOARD_PUBLIC_URL in ~/.hermes/.env to this exact address, restart the Hermes dashboard, then try again.",
-        "nous-unavailable": "This Hermes doesn’t offer Sign in with Nous yet. Sign in with its username and password, or finish the Mac setup: \(DeviceWord.tap) Need help connecting? below.",
+        "gateway-outdated": String(localized: "\(HostWord.sentence) runs a version of Hermes that’s too old for HQ. Update Hermes on it, then try again."),
+        "host-rejected": String(localized: "Hermes doesn’t accept connections at this address yet. On the computer running Hermes, set HERMES_DASHBOARD_PUBLIC_URL in ~/.hermes/.env to this exact address, restart the Hermes dashboard, then try again."),
+        "nous-unavailable": String(localized: "This Hermes doesn’t offer Sign in with Nous yet. Sign in with its username and password, or finish the Mac setup: \(DeviceWord.tap) Need help connecting? below."),
         "nous-cancelled": "",
         "nous-failed": String(localized: "Nous sign-in didn’t finish. Try again."),
-        "not-owner": "This Nous account isn’t allowed in. \(DeviceWord.Tap) Use Another Nous Account and sign in with the one this Hermes was set up with.",
+        "not-owner": String(localized: "This Nous account isn’t allowed in. \(DeviceWord.Tap) Use Another Nous Account and sign in with the one this Hermes was set up with."),
     ]
 
     /// [cf-access] The form's Cloudflare Access part (public issue #37).
@@ -157,7 +157,7 @@ nonisolated enum SignInCopy {
         static let open = String(localized: "Behind Cloudflare Access?")
         static let title = "Cloudflare Access"
         static let clientId = String(localized: "Client ID"), clientSecret = String(localized: "Client Secret")
-        static var footnote: String { "A service token from Cloudflare Zero Trust. It stays in this \(device)’s Keychain and goes only to this address." }
+        static var footnote: String { String(localized: "A service token from Cloudflare Zero Trust. It stays in this \(device)’s Keychain and goes only to this address.") }
         static let needed = String(localized: "This address is behind Cloudflare Access. Enter a service token’s Client ID and Client Secret to reach it.")
         static let refused = String(localized: "Cloudflare Access didn’t take this service token. Check the Client ID and Client Secret, and that the token is allowed for this address.")
     }
@@ -263,17 +263,17 @@ nonisolated enum SignInCopy {
             case "auth-rejected": authRejected
             case "session-ended", "signed-out": sessionEnded
             case "bootstrap-token-invalid": bootstrapTokenInvalid
-            case "invalid-url", "missing-fields": "Enter a gateway address such as \(addressPlaceholder)."
-            case "insecure-url", "tailscale-ip": "Use wss:// for a public gateway. An unencrypted ws:// address only works on a private network."
-            case "unreachable", "timeout", "unavailable": "Can’t reach OpenClaw. Check that the gateway is running and that the address and port match your setup."
-            case "network": "You’re offline. Connect to a network and try again."
-            case "tls": "This \(DeviceWord.name) couldn’t verify the gateway’s certificate. Check that the address matches its secure hostname."
-            case "tailscale-off": "Turn on Tailscale to reach your OpenClaw gateway, then try again."
-            case "blocked": "A proxy or firewall blocked the connection. If the gateway uses Cloudflare Access, enter its service token."
-            case "rate-limited": "OpenClaw is limiting connection attempts. Wait a minute, then try again."
+            case "invalid-url", "missing-fields": String(localized: "Enter a gateway address such as \(addressPlaceholder).")
+            case "insecure-url", "tailscale-ip": String(localized: "Use wss:// for a public gateway. An unencrypted ws:// address only works on a private network.")
+            case "unreachable", "timeout", "unavailable": String(localized: "Can’t reach OpenClaw. Check that the gateway is running and that the address and port match your setup.")
+            case "network": String(localized: "You’re offline. Connect to a network and try again.")
+            case "tls": String(localized: "This \(DeviceWord.name) couldn’t verify the gateway’s certificate. Check that the address matches its secure hostname.")
+            case "tailscale-off": String(localized: "Turn on Tailscale to reach your OpenClaw gateway, then try again.")
+            case "blocked": String(localized: "A proxy or firewall blocked the connection. If the gateway uses Cloudflare Access, enter its service token.")
+            case "rate-limited": String(localized: "OpenClaw is limiting connection attempts. Wait a minute, then try again.")
             case "keychain-locked", "keychain-unavailable", "keychain-unreadable", "not-openclaw":
-                SignInCopy.messages[code] ?? "Couldn’t connect to OpenClaw."
-            default: "Couldn’t connect to OpenClaw. Check your gateway address and authentication settings."
+                SignInCopy.messages[code] ?? String(localized: "Couldn’t connect to OpenClaw.")
+            default: String(localized: "Couldn’t connect to OpenClaw. Check your gateway address and authentication settings.")
             }
         }
     }
@@ -292,9 +292,9 @@ nonisolated enum SignInCopy {
         static let subtitleBoth = String(localized: "This Hermes has its own sign-in page, and a username and password.")
         static let footnote = String(localized: "You sign in on your own sign-in page, in a secure sheet; HQ never sees that password. Your session stays in \(DeviceWord.system) Keychain to reconnect.")
         static let messages: [String: String] = [
-            "nous-failed": "The sign-in didn’t finish. Try again.",
-            "not-owner": "This account isn’t allowed in. Sign in with the one this Hermes was set up for.",
-            "nous-unavailable": "This Hermes doesn’t offer a browser sign-in to apps. Sign in with its username and password.",
+            "nous-failed": String(localized: "The sign-in didn’t finish. Try again."),
+            "not-owner": String(localized: "This account isn’t allowed in. Sign in with the one this Hermes was set up for."),
+            "nous-unavailable": String(localized: "This Hermes doesn’t offer a browser sign-in to apps. Sign in with its username and password."),
         ]
     }
 

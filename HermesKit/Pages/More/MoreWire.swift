@@ -47,15 +47,15 @@ nonisolated enum MoreWire {
 
     /// A page or action the connected Hermes doesn't have (a 404 for the route, or an empty answer): not a failure, so
     /// it never says "couldn't" (Mac UX stress test #10).
-    static let olderHermes = "Not available on this Hermes. Updating Hermes may add it."
+    static let olderHermes = String(localized: "Not available on this Hermes. Updating Hermes may add it.")
     /// The title over `olderHermes` where a page would otherwise say "Couldn't Load …".
-    static let notAvailableTitle = "Not Available on This Hermes"
+    static let notAvailableTitle = String(localized: "Not Available on This Hermes")
 
     /// [mac] Stress test 2026-10-28 #10: the line under `notAvailableTitle` on a page's own state. It names the page so it
     /// doesn't repeat the title ("This Hermes doesn't have Messaging. Updating Hermes may add it.").
     static func notAvailableBody(_ page: String?) -> String {
         guard let page, !page.isEmpty else { return olderHermes }
-        return "This Hermes doesn’t have \(page). Updating Hermes may add it."
+        return String(localized: "This Hermes doesn’t have \(page). Updating Hermes may add it.")
     }
 
     /// The page a "Couldn't Load <Page>" title names, for `notAvailableBody` ("Couldn't Load Star Map" → "Star Map").

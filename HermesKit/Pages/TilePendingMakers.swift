@@ -85,41 +85,41 @@ nonisolated enum TileIdeaMatcher {
     }
 
     static let catalog: [Idea] = [
-        Idea(words: "Revenue this week, with a chart by day", symbol: "chart.bar.fill",
+        Idea(words: String(localized: "Revenue this week, with a chart by day"), symbol: "chart.bar.fill",
              keywords: ["revenue", "sales", "stripe", "finance", "billing", "business", "money", "metrics"]),
-        Idea(words: "Today’s calendar and the next meeting", symbol: "calendar",
+        Idea(words: String(localized: "Today’s calendar and the next meeting"), symbol: "calendar",
              keywords: ["calendar", "schedule", "meeting", "assistant", "agenda", "google", "outlook"]),
-        Idea(words: "Unread emails that need a reply", symbol: "envelope.badge",
+        Idea(words: String(localized: "Unread emails that need a reply"), symbol: "envelope.badge",
              keywords: ["mail", "email", "gmail", "inbox", "outlook", "assistant"]),
-        Idea(words: "Weather here for the next 12 hours", symbol: "cloud.sun.fill",
+        Idea(words: String(localized: "Weather here for the next 12 hours"), symbol: "cloud.sun.fill",
              keywords: ["weather", "home", "daily", "assistant", "morning"]),
-        Idea(words: "My open tasks, due soonest first", symbol: "checklist",
+        Idea(words: String(localized: "My open tasks, due soonest first"), symbol: "checklist",
              keywords: ["task", "todo", "kanban", "project", "linear", "jira", "assistant"]),
-        Idea(words: "Jobs that ran today, and any that failed", symbol: "clock.badge.checkmark",
+        Idea(words: String(localized: "Jobs that ran today, and any that failed"), symbol: "clock.badge.checkmark",
              keywords: ["ops", "devops", "job", "cron", "monitor", "infra", "hermes"]),
-        Idea(words: "Deals closing this month and their total", symbol: "target",
+        Idea(words: String(localized: "Deals closing this month and their total"), symbol: "target",
              keywords: ["sales", "crm", "hubspot", "deal", "revenue", "finance"]),
-        Idea(words: "Spending this month against last month", symbol: "dollarsign.circle",
+        Idea(words: String(localized: "Spending this month against last month"), symbol: "dollarsign.circle",
              keywords: ["finance", "budget", "spend", "expense", "money", "bank"]),
-        Idea(words: "My stocks and crypto, today’s change", symbol: "chart.line.uptrend.xyaxis",
+        Idea(words: String(localized: "My stocks and crypto, today’s change"), symbol: "chart.line.uptrend.xyaxis",
              keywords: ["finance", "stock", "crypto", "market", "portfolio", "trading"]),
-        Idea(words: "Messages that mention me in Slack", symbol: "bubble.left.and.exclamationmark.bubble.right",
+        Idea(words: String(localized: "Messages that mention me in Slack"), symbol: "bubble.left.and.exclamationmark.bubble.right",
              keywords: ["slack", "discord", "chat", "comms", "team"]),
-        Idea(words: "GitHub pull requests waiting on me", symbol: "arrow.triangle.pull",
+        Idea(words: String(localized: "GitHub pull requests waiting on me"), symbol: "arrow.triangle.pull",
              keywords: ["github", "git", "code", "dev", "engineer", "pr", "repo", "coding"]),
-        Idea(words: "Website and server status", symbol: "server.rack",
+        Idea(words: String(localized: "Website and server status"), symbol: "server.rack",
              keywords: ["ops", "devops", "server", "infra", "uptime", "site", "cloud", "monitor"]),
-        Idea(words: "My next trip: flights, hotel and times", symbol: "airplane",
+        Idea(words: String(localized: "My next trip: flights, hotel and times"), symbol: "airplane",
              keywords: ["travel", "flight", "trip", "calendar", "mail", "assistant"]),
-        Idea(words: "Birthdays and follow-ups due this week", symbol: "person.2",
+        Idea(words: String(localized: "Birthdays and follow-ups due this week"), symbol: "person.2",
              keywords: ["crm", "contact", "people", "calendar", "assistant", "social"]),
-        Idea(words: "Steps, sleep and workouts this week", symbol: "figure.run",
+        Idea(words: String(localized: "Steps, sleep and workouts this week"), symbol: "figure.run",
              keywords: ["health", "fitness", "workout", "sleep", "meal", "nutrition", "whoop", "oura"]),
-        Idea(words: "Top headlines in my industry today", symbol: "newspaper",
+        Idea(words: String(localized: "Top headlines in my industry today"), symbol: "newspaper",
              keywords: ["news", "research", "brief", "digest", "media", "web"]),
-        Idea(words: "A countdown to a date that matters", symbol: "hourglass",
+        Idea(words: String(localized: "A countdown to a date that matters"), symbol: "hourglass",
              keywords: ["launch", "event", "calendar", "goal", "milestone"]),
-        Idea(words: "Quote or word of the day", symbol: "quote.bubble",
+        Idea(words: String(localized: "Quote or word of the day"), symbol: "quote.bubble",
              keywords: ["daily", "quote", "journal", "morning"]),
     ]
 
@@ -172,23 +172,23 @@ nonisolated struct TileActivitySummary: Equatable, Sendable {
 
     /// Concise primary summary line ("4 active tiles · ~64 model runs/day").
     var headline: String {
-        guard totalJobs > 0 else { return "No scheduled tiles yet" }
-        let activeWord = activeJobs == 1 ? "1 active tile" : "\(activeJobs) active tiles"
+        guard totalJobs > 0 else { return String(localized: "No scheduled tiles yet") }
+        let activeWord = activeJobs == 1 ? String(localized: "1 active tile") : String(localized: "\(activeJobs) active tiles")
         if activeJobs == 0 {
-            return pausedJobs == 1 ? "1 tile paused" : "\(pausedJobs) tiles paused"
+            return pausedJobs == 1 ? String(localized: "1 tile paused") : String(localized: "\(pausedJobs) tiles paused")
         }
         if estimatedModelRunsPerDay > 0 {
-            return "\(activeWord) · ~\(estimatedModelRunsPerDay) model runs/day"
+            return String(localized: "\(activeWord) · ~\(estimatedModelRunsPerDay) model runs/day")
         }
-        return scriptJobs == activeJobs ? "\(activeWord) (scripts only)" : activeWord
+        return scriptJobs == activeJobs ? String(localized: "\(activeWord) (scripts only)") : activeWord
     }
 
     /// Optional secondary detail line for paused/failing/script breakdown.
     var detail: String? {
         var parts: [String] = []
-        if failingJobs > 0 { parts.append(failingJobs == 1 ? "1 failing" : "\(failingJobs) failing") }
-        if pausedJobs > 0 && activeJobs > 0 { parts.append("\(pausedJobs) paused") }
-        if scriptJobs > 0 && scriptJobs < activeJobs { parts.append("\(scriptJobs) script-only") }
+        if failingJobs > 0 { parts.append(failingJobs == 1 ? String(localized: "1 failing") : String(localized: "\(failingJobs) failing")) }
+        if pausedJobs > 0 && activeJobs > 0 { parts.append(String(localized: "\(pausedJobs) paused")) }
+        if scriptJobs > 0 && scriptJobs < activeJobs { parts.append(String(localized: "\(scriptJobs) script-only")) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }

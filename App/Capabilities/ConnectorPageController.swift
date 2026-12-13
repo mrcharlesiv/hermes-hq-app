@@ -163,10 +163,10 @@ final class ConnectorPageModel {
     var reason: String? {
         guard let server else { return nil }
         switch status {
-        case .off: return "Turn it on to read the tools it brings."
-        case .needsAuth: return "Sign in to let this server answer."
+        case .off: return String(localized: "Turn it on to read the tools it brings.")
+        case .needsAuth: return String(localized: "Sign in to let this server answer.")
         case .ok where needsOptionalSignIn:
-            return "Catalog search works without signing in. Sign in to your Shop account for saved addresses, Shop Pay checkout, and order tracking."
+            return String(localized: "Catalog search works without signing in. Sign in to your Shop account for saved addresses, Shop Pay checkout, and order tracking.")
         case .error: return ConnectorTitle.failureDetail(probeError ?? "", hasCommand: server.command != nil || server.transport == "stdio",
                                                          hasURL: server.url != nil || server.transport == "http")
         default: return nil
@@ -395,7 +395,7 @@ final class ConnectorPageModel {
                 AppLog.trace("connect", "connector \(name) sign-in cancelled after \(AppLog.ms(since: start)) ms")
             case .failed(let reason):
                 AppLog.note("connect", "connector \(name) sign-in failed after \(AppLog.ms(since: start)) ms: \(reason)")
-                FailureAlert.present(title: "Couldn’t Sign In to \(name)", reason: reason, from: presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Sign In to \(name)"), reason: reason, from: presenter)
             }
         }
     }
@@ -434,7 +434,7 @@ final class ConnectorPageModel {
         let blocked = draftOff.count
         guard levels else {
             let back = savedOff.subtracting(draftOff).count
-            return "\(CapabilitiesModel.plural(blocked, "tool", "tools")) off, \(back == 0 ? "none" : String(back)) back on"
+            return String(localized: "\(CapabilitiesModel.plural(blocked, String(localized: "tool"), String(localized: "tools"))) off, \(back == 0 ? String(localized: "none") : String(back)) back on")
         }
         let approval = count(for: .needsApproval), auto = count(for: .autoReview)
         var parts: [String] = []
@@ -536,13 +536,13 @@ final class ConnectorPageModel {
                     onGone?()
                 case .rolledBack(let reason):
                     AppLog.note("connect", "connector \(name) tool rules save rolled back: \(McpEntryMask.phone.text(reason))")
-                    FailureAlert.present(title: String(localized: "Couldn’t Save"), reason: "Those tool rules were not saved. \(McpEntryMask.phone.text(reason))", from: presenter)
+                    FailureAlert.present(title: String(localized: "Couldn’t Save"), reason: String(localized: "Those tool rules were not saved. \(McpEntryMask.phone.text(reason))"), from: presenter)
                     await parent.reloadServers()
                 case .lost(let reason):
                     lostEntry = before
                     AppLog.note("connect", "connector \(name) tool rules save lost the entry: \(McpEntryMask.phone.text(reason))")
                     FailureAlert.present(title: String(localized: "Couldn’t Save"),
-                                         reason: "\(name) was taken off \(bot) while saving and could not be put back. Add it again under Connectors.",
+                                         reason: String(localized: "\(name) was taken off \(bot) while saving and could not be put back. Add it again under Connectors."),
                                          detail: McpEntryMask.phone.text(reason), from: presenter)
                     await parent.reloadServers()
                 }
@@ -553,7 +553,7 @@ final class ConnectorPageModel {
             } catch {
                 let reason = McpEntryMask.phone.text(CapabilitiesStore.detail(error))
                 AppLog.note("connect", "connector \(name) tool rules save failed after \(AppLog.ms(since: start)) ms: \(reason)")
-                FailureAlert.present(title: String(localized: "Couldn’t Save"), reason: "Those tool rules were not saved. \(reason)",
+                FailureAlert.present(title: String(localized: "Couldn’t Save"), reason: String(localized: "Those tool rules were not saved. \(reason)"),
                                      from: presenter)
             }
         }
@@ -574,7 +574,7 @@ final class ConnectorPageModel {
             } catch {
                 let reason = McpEntryMask.phone.text(CapabilitiesStore.detail(error))
                 AppLog.note("connect", "connector \(name) remove failed after \(AppLog.ms(since: start)) ms: \(reason)")
-                FailureAlert.present(title: "Couldn’t Remove \(name)", reason: reason, from: presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Remove \(name)"), reason: reason, from: presenter)
             }
         }
     }
@@ -613,7 +613,7 @@ final class ConnectorPageController: UIHostingController<HQScaledRoot<ConnectorP
         if page.saving { page.leaveAfterSave = true; return }
         guard page.dirty, page.canEditTools else { pop(); return }
         guard presentedViewController == nil else { return }
-        let alert = UIAlertController(title: String(localized: "Discard Changes?"), message: "Your changes to \(page.name)’s tools haven’t been saved.", preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "Discard Changes?"), message: String(localized: "Your changes to \(page.name)’s tools haven’t been saved."), preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "Discard Changes"), style: .destructive) { [weak self] _ in
             guard let self, !self.page.saving else { return }
             self.page.discard()
@@ -715,7 +715,7 @@ struct ConnectorPageView: View {
                         .accessibilityIdentifier("mcp-tools-summary")
                     Button("Discard") { page.discard() }.hqBorderedButtonStyle().disabled(page.saving)
                         .accessibilityIdentifier("mcp-tools-discard")
-                    Button(page.saving ? "Saving…" : "Save") { page.save() }.hqProminentButtonStyle().disabled(page.saving)
+                    Button(page.saving ? String(localized: "Saving…") : String(localized: "Save")) { page.save() }.hqProminentButtonStyle().disabled(page.saving)
                         .accessibilityIdentifier("mcp-tools-save")
                 }
                 .padding(.horizontal, dp(16)).padding(.vertical, dp(10))
@@ -751,12 +751,12 @@ struct ConnectorPageView: View {
                         .accessibilityIdentifier("connector-page-reason")
                 }
                 if signIn {
-                    Button(page.signingIn ? "Signing in…" : (optionalAuth ? "Sign In to Shop Account" : "Sign In")) { page.startSignIn() }
+                    Button(page.signingIn ? "Signing in…" : (optionalAuth ? String(localized: "Sign In to Shop Account") : String(localized: "Sign In"))) { page.startSignIn() }
                         .disabled(page.signingIn)
                         .accessibilityIdentifier("connector-signin")
                 }
                 if retry {
-                    Button(page.checking ? "Checking…" : (state == .error ? "Try Again" : "Check Now")) { page.check() }
+                    Button(page.checking ? "Checking…" : (state == .error ? String(localized: "Try Again") : String(localized: "Check Now"))) { page.check() }
                         .disabled(page.checking)
                         .accessibilityIdentifier("connector-retry")
                 }
@@ -776,12 +776,12 @@ struct ConnectorPageView: View {
 
     private func words(_ state: ConnectorPageModel.Status, _ server: McpServer) -> String {
         switch state {
-        case .ok: "Connected · \(CapabilitiesModel.plural(server.tools ?? page.tools.count, "tool", "tools"))"
-        case .probing: "Connecting…"
-        case .off: "Off"
-        case .needsAuth: "Needs sign-in"
-        case .error: "Couldn’t connect"
-        case .unknown: "Starts when needed"
+        case .ok: String(localized: "Connected · \(CapabilitiesModel.plural(server.tools ?? page.tools.count, String(localized: "tool"), String(localized: "tools")))")
+        case .probing: String(localized: "Connecting…")
+        case .off: String(localized: "Off")
+        case .needsAuth: String(localized: "Needs sign-in")
+        case .error: String(localized: "Couldn’t connect")
+        case .unknown: String(localized: "Starts when needed")
         }
     }
 
@@ -798,7 +798,7 @@ struct ConnectorPageView: View {
             } else {
                 switch page.toolsState {
                 case .idle, .reading:
-                    HQDelayedProgressView(label: "Reading the tool list", labelFont: Font.hq(.body))
+                    HQDelayedProgressView(label: String(localized: "Reading the tool list"), labelFont: Font.hq(.body))
                 case .failed:
                     VStack(alignment: .leading, spacing: dp(8)) {
                         Text("Tool list unavailable.").foregroundStyle(Color.hqLabel2)
@@ -833,7 +833,7 @@ struct ConnectorPageView: View {
         }
         if levels, page.tools.count > 3 || page.tools.contains(where: { page.permission(for: $0.name) != .alwaysAllow }) {
             let filterChips = Group {
-                filterChip(title: "All (\(page.tools.count))", active: page.permissionFilter == nil, id: "mcp-filter-all") {
+                filterChip(title: String(localized: "All (\(page.tools.count))"), active: page.permissionFilter == nil, id: "mcp-filter-all") {
                     page.permissionFilter = nil
                 }
                 ForEach(McpToolPermission.allCases, id: \.self) { level in
@@ -904,7 +904,7 @@ struct ConnectorPageView: View {
             }
         }
         if page.shownTools.isEmpty {
-            Text(page.tools.isEmpty ? "This connector brings no tools." : "No tool matches these filters.").foregroundStyle(Color.hqLabel2)
+            Text(page.tools.isEmpty ? String(localized: "This connector brings no tools.") : String(localized: "No tool matches these filters.")).foregroundStyle(Color.hqLabel2)
         }
         ForEach(page.shownTools) { tool in
             let current = page.permission(for: tool.name)

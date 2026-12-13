@@ -84,24 +84,24 @@ import UIKit
         codeField.returnKeyType = .send
         codeField.clearButtonMode = .never
         codeField.attributedPlaceholder = NSAttributedString(
-            string: "Verification code",
+            string: String(localized: "Verification code"),
             attributes: [.foregroundColor: ChatPalette.label2]
         )
-        codeField.accessibilityLabel = "Verification code"
+        codeField.accessibilityLabel = String(localized: "Verification code")
         codeField.accessibilityIdentifier = "\(Self.identifier).field"
         codeField.delegate = self
         codeField.addTarget(self, action: #selector(editingChanged), for: .editingChanged)
         codeField.setContentHuggingPriority(UILayoutPriority(1), for: .horizontal)
         codeField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        sendButton.accessibilityLabel = "Send Verification Code"
+        sendButton.accessibilityLabel = String(localized: "Send Verification Code")
         sendButton.accessibilityIdentifier = "\(Self.identifier).send"
         sendButton.isEnabled = false
         sendButton.setContentHuggingPriority(.required, for: .horizontal)
         sendButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         sendButton.addAction(UIAction { [weak self] _ in self?.submit() }, for: .primaryActionTriggered)
 
-        dismissButton.accessibilityLabel = "Dismiss Verification Code"
+        dismissButton.accessibilityLabel = String(localized: "Dismiss Verification Code")
         dismissButton.accessibilityIdentifier = "\(Self.identifier).dismiss"
         dismissButton.setContentHuggingPriority(.required, for: .horizontal)
         dismissButton.setContentCompressionResistancePriority(.required, for: .horizontal)

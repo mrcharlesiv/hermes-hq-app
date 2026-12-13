@@ -101,7 +101,7 @@ import UIKit
             let dismiss = UIButton(configuration: close).hqPad()
             dismiss.accessibilityLabel = String(localized: "Dismiss preview for \(item.label)")
             dismiss.accessibilityIdentifier = "composer.preview.dismiss.\(index)"
-            dismiss.toolTip = "Dismiss Preview"
+            dismiss.toolTip = String(localized: "Dismiss Preview")
             dismiss.addAction(UIAction { [weak self] _ in self?.onDismiss?(item) }, for: .primaryActionTriggered)
             row.addArrangedSubview(open)
             row.addArrangedSubview(dismiss)

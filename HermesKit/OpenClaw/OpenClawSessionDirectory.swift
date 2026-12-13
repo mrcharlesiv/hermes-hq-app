@@ -15,23 +15,23 @@ nonisolated struct OpenClawManagedSession: Identifiable, Equatable, Sendable {
     var overrides: [String: JSONValue]
 
     var id: String { row.key }
-    var title: String { row.isMain ? "Main chat" : row.displayTitle }
+    var title: String { row.isMain ? String(localized: "Main chat") : row.displayTitle }
     var working: Bool { row.isActiveWork || row.isQueued || state == "Running" || state == "Queued" }
     var status: String {
-        if row.isArchived { return "Archived" }
-        if row.attention != nil { return "Needs you" }
-        if row.isActiveWork { return "Running" }
-        if row.isQueued { return "Queued" }
-        if row.isSnoozed() { return "Snoozed" }
+        if row.isArchived { return String(localized: "Archived") }
+        if row.attention != nil { return String(localized: "Needs you") }
+        if row.isActiveWork { return String(localized: "Running") }
+        if row.isQueued { return String(localized: "Queued") }
+        if row.isSnoozed() { return String(localized: "Snoozed") }
         return state
     }
 
     init(row: OpenClawSessionRow, raw: JSONValue, defaults: JSONValue?) {
         self.row = row
         sessionId = RosterText.trimmed(raw["sessionId"])
-        kind = row.isMain ? "Main" : row.isSubagent ? "Subagent" : row.isCron ? "Automation"
+        kind = row.isMain ? String(localized: "Main") : row.isSubagent ? String(localized: "Subagent") : row.isCron ? String(localized: "Automation")
             : RosterText.trimmed(raw["kind"])?.capitalized ?? row.zone.title
-        state = RosterText.trimmed(raw["status"])?.capitalized ?? "Idle"
+        state = RosterText.trimmed(raw["status"])?.capitalized ?? String(localized: "Idle")
         tokens = raw["totalTokens"]?.int.flatMap { $0 >= 0 ? $0 : nil }
         capacity = (raw["contextTokens"] ?? defaults?["contextTokens"])?.int.flatMap { $0 > 0 ? $0 : nil }
         estimated = raw["totalTokensFresh"]?.bool == false
@@ -57,11 +57,11 @@ nonisolated enum OpenClawSessionOption: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .thinkingLevel: "Thinking"
-        case .fastMode: "Fast mode"
-        case .verboseLevel: "Verbose output"
-        case .reasoningLevel: "Show reasoning"
-        case .responseUsage: "Usage footer"
+        case .thinkingLevel: String(localized: "Thinking")
+        case .fastMode: String(localized: "Fast mode")
+        case .verboseLevel: String(localized: "Verbose output")
+        case .reasoningLevel: String(localized: "Show reasoning")
+        case .responseUsage: String(localized: "Usage footer")
         }
     }
 
@@ -69,12 +69,27 @@ nonisolated enum OpenClawSessionOption: String, CaseIterable {
         let strings: [String]
         switch self {
         case .thinkingLevel: strings = ["off", "minimal", "low", "medium", "high", "xhigh", "adaptive"]
-        case .fastMode: return [("Default", .null), ("Auto", "auto"), ("Off", false), ("On", true), ("Ultrafast", "ultrafast")]
+        case .fastMode: return [(String(localized: "Default"), .null), (String(localized: "Auto"), "auto"), (String(localized: "Off"), false), (String(localized: "On"), true), (String(localized: "Ultrafast"), "ultrafast")]
         case .verboseLevel: strings = ["off", "on", "full"]
         case .reasoningLevel: strings = ["off", "on", "stream"]
         case .responseUsage: strings = ["off", "tokens", "full"]
         }
-        return [("Default", .null)] + strings.map { ($0 == "xhigh" ? "Extra high" : $0.capitalized, .string($0)) }
+        return [(String(localized: "Default"), .null)] + strings.map { value in
+            (switch value {
+            case "off": String(localized: "Off")
+            case "on": String(localized: "On")
+            case "minimal": String(localized: "Minimal")
+            case "low": String(localized: "Low")
+            case "medium": String(localized: "Medium")
+            case "high": String(localized: "High")
+            case "xhigh": String(localized: "Extra high")
+            case "adaptive": String(localized: "Adaptive")
+            case "full": String(localized: "Full")
+            case "stream": String(localized: "Stream")
+            case "tokens": String(localized: "Tokens")
+            default: value.capitalized
+            }, .string(value))
+        }
     }
 
     func permitted(by handshake: OpenClawHandshakeInfo) -> Bool {
@@ -88,8 +103,27 @@ nonisolated enum OpenClawSessionOption: String, CaseIterable {
 
 @MainActor @Observable
 final class OpenClawSessionDirectory {
-    enum Scope: String, CaseIterable { case all = "All", open = "Open", working = "Working", archived = "Archived" }
-    enum Sort: String, CaseIterable { case updated = "Recent", tokens = "Tokens", name = "Name" }
+    enum Scope: String, CaseIterable {
+        case all = "All", open = "Open", working = "Working", archived = "Archived"
+        var displayLabel: String {
+            switch self {
+            case .all: String(localized: "All")
+            case .open: String(localized: "Open")
+            case .working: String(localized: "Working")
+            case .archived: String(localized: "Archived")
+            }
+        }
+    }
+    enum Sort: String, CaseIterable {
+        case updated = "Recent", tokens = "Tokens", name = "Name"
+        var displayLabel: String {
+            switch self {
+            case .updated: String(localized: "Recent")
+            case .tokens: String(localized: "Tokens")
+            case .name: String(localized: "Name")
+            }
+        }
+    }
 
     @ObservationIgnored let client: any GatewayClient
     @ObservationIgnored private let readOnly: Bool
@@ -167,7 +201,7 @@ final class OpenClawSessionDirectory {
                     "includeGlobal": true, "includeUnknown": true, "includeDerivedTitles": true,
                 ]), timeout: .seconds(25))
                 try Task.checkCancellation()
-                guard let raw = result["sessions"]?.array else { throw MenusError("OpenClaw didn’t return a session list.") }
+                guard let raw = result["sessions"]?.array else { throw MenusError(String(localized: "OpenClaw didn’t return a session list.")) }
                 let main = client.openClawDefaultSessionKey
                 let parsed = OpenClawWorkspaceParser.parseSessions(from: result,
                     defaultAgentId: OpenClawTranslation.agentId(fromSessionKey: main),
@@ -252,7 +286,7 @@ final class OpenClawSessionDirectory {
                 "targets": .array(identities), "patch": ["archived": .bool(archived)],
             ], timeout: .seconds(30))
             guard let outcomes = response["outcomes"]?.array else {
-                throw MenusError("OpenClaw didn’t confirm the changes. Refresh to check the sessions.")
+                throw MenusError(String(localized: "OpenClaw didn’t confirm the changes. Refresh to check the sessions."))
             }
             let successes = Set(outcomes.compactMap { $0["ok"]?.bool == true ? $0["key"]?.string : nil }).intersection(selected)
             if !successes.isEmpty {
@@ -266,7 +300,7 @@ final class OpenClawSessionDirectory {
                 selecting = false
             } else {
                 let message = outcomes.first { $0["ok"]?.bool == false }?["error"]?["message"]?.string
-                selectionError = message ?? "Some changes weren’t confirmed. Review the remaining selection and try again."
+                selectionError = message ?? String(localized: "Some changes weren’t confirmed. Review the remaining selection and try again.")
             }
         } catch {
             selectionError = OpenClawErrors.message(for: error)

@@ -48,9 +48,9 @@ nonisolated struct CloudWebappStatus: Equatable, Sendable {
     var rowDetail: String {
         switch state {
         case .ready: CloudDesktopWeb.rowDetail
-        case .starting: "Hermes Desktop is starting on this agent. Try again in a moment."
-        case .down: "Hermes Desktop is currently offline on this agent."
-        case .notAvailable: "Hermes Desktop isn’t enabled on this agent yet."
+        case .starting: String(localized: "Hermes Desktop is starting on this agent. Try again in a moment.")
+        case .down: String(localized: "Hermes Desktop is currently offline on this agent.")
+        case .notAvailable: String(localized: "Hermes Desktop isn’t enabled on this agent yet.")
         }
     }
 }

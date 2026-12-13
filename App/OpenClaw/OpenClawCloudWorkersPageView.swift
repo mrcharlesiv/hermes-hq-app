@@ -24,7 +24,7 @@ struct OCCloudWorkersPage: View {
                        learnMore: Self.docs) { EmptyView() }
             // The page's own three views: the full width, as the web's pill (OCSeg hugs its labels for a choice
             // inside a card).
-            OCSeg("View", options: views, selection: $model.workersView, fills: true)
+            OCSeg(String(localized: "View"), options: views, selection: $model.workersView, fills: true)
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("openclaw.cloud-workers.view")
             if !model.firstLoad {
@@ -118,7 +118,7 @@ private struct OCCloudProfilesView: View {
 
     var body: some View {
         if !model.isAdmin {
-            OCNotice("Administrator access is required to manage cloud worker profiles.")
+            OCNotice(String(localized: "Administrator access is required to manage cloud worker profiles."))
         }
         profiles
         pool
@@ -128,7 +128,7 @@ private struct OCCloudProfilesView: View {
     private var profiles: some View {
         let rows = model.profileRows
         return VStack(alignment: .leading, spacing: dp(8)) {
-            OCCloudSectionHead(title: "Profiles", count: rows.count,
+            OCCloudSectionHead(title: String(localized: "Profiles"), count: rows.count,
                                sentence: wide ? "Each profile defines how its provider provisions and retires a worker." : nil) {
                 Button("Add profile") { model.profileEditor = OpenClawSystemsWorktreesModel.ProfileDraft() }
                     .ocButton(.primary)
@@ -137,7 +137,7 @@ private struct OCCloudProfilesView: View {
             }
             OCRows {
                 if rows.isEmpty && model.errorMessage == nil {
-                    OCHint("No cloud worker profiles yet.").ocSystemsRowRoom()
+                    OCHint(String(localized: "No cloud worker profiles yet.")).ocSystemsRowRoom()
                 }
                 ForEach(rows) { row in
                     profileRow(row)
@@ -151,9 +151,9 @@ private struct OCCloudProfilesView: View {
         let editable = row.config.map { ($0.providerId.isEmpty || $0.providerId == "crabbox") && !$0.machineClass.isEmpty } ?? false
         return OCCloudRow(title: row.id, facts: facts(row), wide: wide, chips: {
             if row.advertised {
-                OCChip("Advertised", tone: .ok)
+                OCChip(String(localized: "Advertised"), tone: .ok)
             } else {
-                OCChip("Unavailable")
+                OCChip(String(localized: "Unavailable"))
             }
         }, buttons: {
             Button("Launch") { Task { await model.createWorker(profileId: row.id) } }
@@ -183,10 +183,10 @@ private struct OCCloudProfilesView: View {
             parts.append("Provider: \(config.providerId.isEmpty ? "crabbox" : config.providerId)")
             if !config.backend.isEmpty { parts.append("Crabbox backend: \(config.backend)") }
             if !config.machineClass.isEmpty { parts.append("Class: \(config.machineClass)") }
-            parts.append("Operating system: \(config.target.isEmpty ? "Provider default" : config.target)")
-            parts.append("Max lifetime: \(config.ttl.isEmpty ? "Unknown" : config.ttl)")
-            parts.append("Idle stop: \(config.idleTimeout.isEmpty ? "Unknown" : config.idleTimeout)")
-            parts.append("Desktop: \(config.desktop ? "on" : "off")")
+            parts.append("Operating system: \(config.target.isEmpty ? String(localized: "Provider default") : config.target)")
+            parts.append("Max lifetime: \(config.ttl.isEmpty ? String(localized: "Unknown") : config.ttl)")
+            parts.append("Idle stop: \(config.idleTimeout.isEmpty ? String(localized: "Unknown") : config.idleTimeout)")
+            parts.append("Desktop: \(config.desktop ? String(localized: "on") : String(localized: "off"))")
         }
         if let ready = row.readyWorkers { parts.append("Ready workers: \(ready)") }
         if row.config == nil && model.canManageCloud {
@@ -214,7 +214,7 @@ private struct OCCloudProfilesView: View {
     private var poolWords: some View {
         VStack(alignment: .leading, spacing: dp(4)) {
             Text("Prepared pool").font(Font.hq(.subheadline, weight: .semibold)).foregroundStyle(Color.hqLabel)
-            OCHint("The pool keeps workers running and incurs charges. Leave blank for 4 workers or enter 0 to release unused workers and stop refills.")
+            OCHint(String(localized: "The pool keeps workers running and incurs charges. Leave blank for 4 workers or enter 0 to release unused workers and stop refills."))
         }
     }
 
@@ -235,7 +235,7 @@ private struct OCCloudProfilesView: View {
 
     private var repositories: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            OCCloudSectionHead(title: "Repositories", count: model.repoDefaults.count,
+            OCCloudSectionHead(title: String(localized: "Repositories"), count: model.repoDefaults.count,
                                sentence: wide ? "Choose the default cloud worker profile for each repository. Explicit session profile choices take precedence." : nil) {
                 Button("Add repository") {
                     model.repoEditor = OpenClawSystemsWorktreesModel.RepoDraft(profileId: model.configProfiles.first?.id ?? "")
@@ -246,7 +246,7 @@ private struct OCCloudProfilesView: View {
             }
             OCRows {
                 if model.repoDefaults.isEmpty {
-                    OCHint("No repository has a default profile.").ocSystemsRowRoom()
+                    OCHint(String(localized: "No repository has a default profile.")).ocSystemsRowRoom()
                 }
                 ForEach(model.repoDefaults) { repo in
                     OCCloudRow(title: repo.repository, mono: true, facts: "Default profile: \(repo.profileId)", wide: wide, chips: {
@@ -302,22 +302,22 @@ private struct OCCloudPoolView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: dp(4)) {
-            OCLabel("Ready pool")
-            OCHint("Workers preparing for upcoming sessions and spares already running. Refreshes every 10 seconds while this view is visible.")
+            OCLabel(String(localized: "Ready pool"))
+            OCHint(String(localized: "Workers preparing for upcoming sessions and spares already running. Refreshes every 10 seconds while this view is visible."))
         }
         if !model.isAdmin {
-            OCNotice("Administrator access is required to view the ready pool.")
+            OCNotice(String(localized: "Administrator access is required to view the ready pool."))
         }
         OCGrid(minimum: 72, spacing: 8) {
-            OCStat("Ready", value: "\(count("ready"))", tone: count("ready") > 0 ? .ok : .neutral)
-            OCStat("Preparing", value: "\(count("preparing"))")
-            OCStat("Releasing", value: "\(count("releasing"))")
-            OCStat("Attention", value: "\(count("attention"))", tone: count("attention") > 0 ? .warn : .neutral)
+            OCStat(String(localized: "Ready"), value: "\(count("ready"))", tone: count("ready") > 0 ? .ok : .neutral)
+            OCStat(String(localized: "Preparing"), value: "\(count("preparing"))")
+            OCStat(String(localized: "Releasing"), value: "\(count("releasing"))")
+            OCStat(String(localized: "Attention"), value: "\(count("attention"))", tone: count("attention") > 0 ? .warn : .neutral)
         }
         OCHint(capacity)
         if model.poolWorkers.isEmpty {
             OCCard {
-                OCHint("No unassigned prepared workers. Eligible sessions prepare a reserve after activation; Profiles controls the target and pool limit.")
+                OCHint(String(localized: "No unassigned prepared workers. Eligible sessions prepare a reserve after activation; Profiles controls the target and pool limit."))
             }
         } else {
             OCRows {
@@ -327,10 +327,10 @@ private struct OCCloudPoolView: View {
             }
         }
         VStack(alignment: .leading, spacing: dp(8)) {
-            OCSystemsSectionHead("Running workers", count: workers.count) { EmptyView() }
+            OCSystemsSectionHead(String(localized: "Running workers"), count: workers.count) { EmptyView() }
             OCRows {
                 if workers.isEmpty {
-                    OCHint("No worker environments reported.").ocSystemsRowRoom()
+                    OCHint(String(localized: "No worker environments reported.")).ocSystemsRowRoom()
                 }
                 ForEach(workers) { env in
                     workerRow(env)
@@ -342,10 +342,10 @@ private struct OCCloudPoolView: View {
     private func count(_ state: String) -> Int { model.poolWorkers.filter { $0.state == state }.count }
 
     private var capacity: String {
-        guard model.poolKnown else { return "Pool inventory unavailable" }
-        guard let limit = model.poolMaxTotal else { return "\(model.poolReservedCount) reserve slots in use" }
-        if limit == 0 { return "Unused workers awaiting release: \(model.poolReservedCount)" }
-        return "\(model.poolReservedCount) of \(limit) reserve slots in use"
+        guard model.poolKnown else { return String(localized: "Pool inventory unavailable") }
+        guard let limit = model.poolMaxTotal else { return String(localized: "\(model.poolReservedCount) reserve slots in use") }
+        if limit == 0 { return String(localized: "Unused workers awaiting release: \(model.poolReservedCount)") }
+        return String(localized: "\(model.poolReservedCount) of \(limit) reserve slots in use")
     }
 
     private func poolRow(_ worker: OpenClawSystemsWorktreesModel.PoolWorker) -> some View {
@@ -426,25 +426,25 @@ private struct OCCloudSnapshotsView: View {
 
     var body: some View {
         if !model.isAdmin {
-            OCNotice("Administrator access is required to inspect and manage snapshots.")
+            OCNotice(String(localized: "Administrator access is required to inspect and manage snapshots."))
         } else if !model.supports("crabbox.images.list") {
-            OCNotice("Snapshots are available when the Crabbox worker provider is enabled and the Gateway advertises them.")
+            OCNotice(String(localized: "Snapshots are available when the Crabbox worker provider is enabled and the Gateway advertises them."))
         } else {
             actions
             OCGrid(minimum: wide ? 72 : 130, spacing: 8) {
-                OCStat("Images", value: "\(model.crabboxImages.filter { !$0.checkpointId.isEmpty }.count)")
-                OCStat("Building", value: "\(model.crabboxImages.filter { building($0) }.count)")
-                OCStat("Held by sessions", value: "\(model.crabboxImages.filter { $0.held || $0.allocationCount > 0 }.count)")
-                OCStat("Needs attention", value: "\(attention)", tone: attention > 0 ? .warn : .neutral)
+                OCStat(String(localized: "Images"), value: "\(model.crabboxImages.filter { !$0.checkpointId.isEmpty }.count)")
+                OCStat(String(localized: "Building"), value: "\(model.crabboxImages.filter { building($0) }.count)")
+                OCStat(String(localized: "Held by sessions"), value: "\(model.crabboxImages.filter { $0.held || $0.allocationCount > 0 }.count)")
+                OCStat(String(localized: "Needs attention"), value: "\(attention)", tone: attention > 0 ? .warn : .neutral)
             }
             let shown = self.groups
             if shown.isEmpty {
-                OCCard { OCHint("No snapshots are recorded locally.") }
+                OCCard { OCHint(String(localized: "No snapshots are recorded locally.")) }
             }
             ForEach(shown) { group in
                 OCSection(group.id.isEmpty ? "Unlabeled profile" : group.id, hint: policyLine(group.id)) {
                     if group.images.isEmpty {
-                        OCCard { OCHint("No snapshots are recorded for this profile.") }
+                        OCCard { OCHint(String(localized: "No snapshots are recorded for this profile.")) }
                     } else {
                         OCRows {
                             ForEach(group.images) { image in
@@ -455,7 +455,7 @@ private struct OCCloudSnapshotsView: View {
                 }
             }
             ForEach(model.crabboxLegacyLeases, id: \.self) { selector in
-                OCNotice("Paused: uncertain · Stuck capture for \(selector). Recover clears the stuck state so the next worker can capture again.",
+                OCNotice(String(localized: "Paused: uncertain · Stuck capture for \(selector). Recover clears the stuck state so the next worker can capture again."),
                          tone: .warn) {
                     Button("Recover") { Task { await model.recoverCrabboxCapture(selector: selector) } }
                         .ocButton(.secondary)   // system-ink-ok: a button kind from the look kit, not an ink
@@ -549,10 +549,10 @@ private struct OCCloudSnapshotsView: View {
         return OCCloudRow(title: image.isProject ? (image.projectLabel ?? "Project image") : "Machine image",
                           facts: facts(image), wide: wide, chips: {
                               OCChip(shownState.text, tone: shownState.tone)
-                              if image.pinned { OCChip("Pinned", tone: .accent) }
+                              if image.pinned { OCChip(String(localized: "Pinned"), tone: .accent) }
                           }, buttons: {
                               if !image.checkpointId.isEmpty {
-                                  Button(image.pinned ? "Unpin" : "Pin") { Task { await model.pinCrabboxImage(image, pinned: !image.pinned) } }
+                                  Button(image.pinned ? String(localized: "Unpin") : String(localized: "Pin")) { Task { await model.pinCrabboxImage(image, pinned: !image.pinned) } }
                                       .ocButton(.secondary)   // system-ink-ok: a button kind from the look kit, not an ink
                                       .disabled(locked || model.busy)
                                   if image.previousCheckpointId != nil {
@@ -594,29 +594,29 @@ private struct OCCloudProfileEditor: View {
             OCPage {
                 OCSystemsSheetError(message: model.errorMessage)
                 OCCard(spacing: 14) {
-                    OCFieldGroup("Profile ID", hint: draft.originalId == nil ? nil : "A saved profile keeps its ID.") {
+                    OCFieldGroup(String(localized: "Profile ID"), hint: draft.originalId == nil ? nil : "A saved profile keeps its ID.") {
                         field("linux-standard", text: $draft.profileId, mono: true).disabled(draft.originalId != nil)
                     }
-                    OCFieldGroup("Crabbox backend") { field("hetzner", text: $draft.backend, mono: true) }
-                    OCFieldGroup("Operating system") { field("Provider default", text: $draft.target, mono: true) }
-                    OCFieldGroup("Machine class") { field("standard", text: $draft.machineClass, mono: true) }
+                    OCFieldGroup(String(localized: "Crabbox backend")) { field("hetzner", text: $draft.backend, mono: true) }
+                    OCFieldGroup(String(localized: "Operating system")) { field(String(localized: "Provider default"), text: $draft.target, mono: true) }
+                    OCFieldGroup(String(localized: "Machine class")) { field("standard", text: $draft.machineClass, mono: true) }
                 }
                 OCCard(spacing: 14) {
-                    OCFieldGroup("Max lifetime") { field("8h", text: $draft.ttl, mono: true) }
-                    OCFieldGroup("Idle stop") { field("45m", text: $draft.idleTimeout, mono: true) }
-                    OCFieldGroup("Setup command") { field("Optional", text: $draft.setup, mono: true) }
+                    OCFieldGroup(String(localized: "Max lifetime")) { field("8h", text: $draft.ttl, mono: true) }
+                    OCFieldGroup(String(localized: "Idle stop")) { field("45m", text: $draft.idleTimeout, mono: true) }
+                    OCFieldGroup(String(localized: "Setup command")) { field(String(localized: "Optional"), text: $draft.setup, mono: true) }
                 }
                 OCRows {
-                    OCToggleRow("Desktop", isOn: $draft.desktop)
-                    OCRow("Warm images", trailing: {
-                        OCSeg("Warm images", options: warmOptions, selection: $draft.warmImage)
+                    OCToggleRow(String(localized: "Desktop"), isOn: $draft.desktop)
+                    OCRow(String(localized: "Warm images"), trailing: {
+                        OCSeg(String(localized: "Warm images"), options: warmOptions, selection: $draft.warmImage)
                     })
                 }
                 OCCard(spacing: 14) {
-                    OCFieldGroup("Ready workers") {
+                    OCFieldGroup(String(localized: "Ready workers")) {
                         field("Default", text: $draft.readyWorkers, mono: true).keyboardType(.numberPad)
                     }
-                    OCFieldGroup("Suspend after") { field("Never", text: $draft.suspendAfter, mono: true) }
+                    OCFieldGroup(String(localized: "Suspend after")) { field(String(localized: "Never"), text: $draft.suspendAfter, mono: true) }
                 }
             }
             .navigationTitle(draft.originalId == nil ? "Add profile" : "Edit profile")
@@ -648,14 +648,14 @@ private struct OCCloudRepoEditor: View {
             OCPage {
                 OCSystemsSheetError(message: model.errorMessage)
                 OCCard(spacing: 14) {
-                    OCFieldGroup("Repository", hint: "The host and path, such as github.com/example/storefront.") {
+                    OCFieldGroup(String(localized: "Repository"), hint: String(localized: "The host and path, such as github.com/example/storefront.")) {
                         TextField("github.com/example/storefront", text: $draft.repository)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(.URL)
                             .ocField(mono: true)
                     }
-                    OCFieldGroup("Default profile") {
+                    OCFieldGroup(String(localized: "Default profile")) {
                         Menu {
                             ForEach(model.configProfiles) { profile in
                                 Button(profile.id) { draft.profileId = profile.id }
@@ -703,7 +703,7 @@ private struct OCCloudPrepareSheet: View {
             OCPage {
                 OCSystemsSheetError(message: model.errorMessage)
                 OCCard(spacing: 14) {
-                    OCFieldGroup("Profile") {
+                    OCFieldGroup(String(localized: "Profile")) {
                         Menu {
                             ForEach(model.workerProfiles) { profile in
                                 Button(profile.label) { model.prepareProfileId = profile.id }
@@ -712,7 +712,7 @@ private struct OCCloudPrepareSheet: View {
                             OCMenuLabel(text: model.workerProfiles.first { $0.id == model.prepareProfileId }?.label ?? "Choose a profile")
                         }
                     }
-                    OCFieldGroup("Project path", hint: "The repository's folder on the gateway's machine.") {
+                    OCFieldGroup(String(localized: "Project path"), hint: String(localized: "The repository's folder on the gateway's machine.")) {
                         TextField("/Users/me/app", text: $model.prepareProjectPath)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -742,13 +742,13 @@ private struct OCCloudRetentionSheet: View {
             OCPage {
                 OCSystemsSheetError(message: model.errorMessage)
                 OCCard(spacing: 14) {
-                    OCFieldGroup("Refresh after", hint: "A snapshot older than this is rebuilt, such as 24h.") {
+                    OCFieldGroup(String(localized: "Refresh after"), hint: String(localized: "A snapshot older than this is rebuilt, such as 24h.")) {
                         TextField("24h", text: $model.retentionDraft.refreshAfter)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .ocField(mono: true)
                     }
-                    OCFieldGroup("Retain unused", hint: "An unused snapshot is kept this long, such as 14d.") {
+                    OCFieldGroup(String(localized: "Retain unused"), hint: String(localized: "An unused snapshot is kept this long, such as 14d.")) {
                         TextField("14d", text: $model.retentionDraft.retainUnused)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -756,7 +756,7 @@ private struct OCCloudRetentionSheet: View {
                     }
                 }
                 OCRows {
-                    OCToggleRow("Keep the previous snapshot", subtitle: "Pinned snapshots are always kept.",
+                    OCToggleRow(String(localized: "Keep the previous snapshot"), subtitle: String(localized: "Pinned snapshots are always kept."),
                                 isOn: $model.retentionDraft.keepPrevious)
                 }
             }

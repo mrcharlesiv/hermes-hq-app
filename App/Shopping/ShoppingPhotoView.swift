@@ -118,7 +118,7 @@ final class ShoppingPhotoView: UIView {
     }
 
     private static func attachment(for url: URL) -> MessageAttachment {
-        MessageAttachment(kind: .image, source: .remote(url), name: url.lastPathComponent.isEmpty ? "Photo" : url.lastPathComponent)
+        MessageAttachment(kind: .image, source: .remote(url), name: url.lastPathComponent.isEmpty ? String(localized: "Photo") : url.lastPathComponent)
     }
 
     private func show(_ image: UIImage) {

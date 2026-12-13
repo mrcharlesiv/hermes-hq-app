@@ -168,7 +168,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
                 shieldButton.accessibilityValue = shield.words
                 #if targetEnvironment(macCatalyst)
                 // The glass button is a UIVisualEffectView, which has no `toolTip`; one interaction carries the words.
-                let tip = "Approvals · \(shield.words)"
+                let tip = String(localized: "Approvals · \(shield.words)")
                 if let held = shieldButton.interactions.compactMap({ $0 as? UIToolTipInteraction }).first {
                     held.defaultToolTip = tip
                 } else {
@@ -659,7 +659,7 @@ final class ComposerView: UIView, UITextViewDelegate, HoldsOwnGlass, KeepsKeyboa
         }
     }
     /// [composer-expand] While typing in the iOS bar the mic stays, as Dictate (the words go in at the cursor).
-    let dictateButton = ComposerGlassButton(symbol: "mic", label: "Dictate", identifier: "composer.dictate")
+    let dictateButton = ComposerGlassButton(symbol: "mic", label: String(localized: "Dictate"), identifier: "composer.dictate")
     var onDictate: (() -> Void)? { didSet { dictateButton.onTap = onDictate; setNeedsLayout() } }
     private var dictateShown: Bool {
         (barAcceptsDictate && onDictate != nil && !micShown && !dictating && !memoActive && isEnabled) || cardDictateShown
@@ -2606,7 +2606,7 @@ final class PrimaryButton: UIControl {
         largeContentTitle = accessibilityLabel
         largeContentImage = UIImage(systemName: showsSaveCheck ? "checkmark" : Self.largeSymbol(kind))
         if kind == .talk && onOptions != nil {
-            accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Voice options") { [weak self] _ in self?.onOptions?(); return true }]
+            accessibilityCustomActions = [UIAccessibilityCustomAction(name: String(localized: "Voice options")) { [weak self] _ in self?.onOptions?(); return true }]
         } else if kind == .send && offersSendOptions, let menu = sendMenuProvider?() {
             // VoiceOver exposes the same choices as the hold menu.
             accessibilityCustomActions = menu.children.compactMap { $0 as? UIAction }.map { action in
@@ -3039,7 +3039,7 @@ final class ComposerInlineReplyView: UIView {
     private let cancelButton = UIButton(type: .custom).hqPad()
 
     static func replying(to sender: String, excerpt: String) -> ComposerInlineReplyView {
-        ComposerInlineReplyView(title: "Replying to \(sender)", excerpt: excerpt,
+        ComposerInlineReplyView(title: String(localized: "Replying to \(sender)"), excerpt: excerpt,
                                 cancelLabel: "Cancel Reply", identifier: "composer.replying")
     }
 

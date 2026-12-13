@@ -113,7 +113,7 @@ nonisolated enum PhoneOutcome: Codable, Equatable, Sendable {
 /// How the call ended here, if it did.
 nonisolated enum PhoneLocalEnd: String, Codable, Sendable {
     case youHungUp, safetyStop
-    var note: String { self == .youHungUp ? "You Hung Up" : PhoneLimits.safetyStopNote }
+    var note: String { self == .youHungUp ? String(localized: "You Hung Up") : PhoneLimits.safetyStopNote }
 }
 
 /// What the app knows about a call from everything it can read.
@@ -161,7 +161,7 @@ nonisolated struct PhoneVerdict: Equatable, Sendable {
         let startFailureOutcome: PhoneOutcome? = startFailed.flatMap { failed in
             guard theirLines.isEmpty else { return nil }
             let detail = failed.detail?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return .couldNotConnect(detail.flatMap { $0.isEmpty ? nil : $0 } ?? "the voice assistant couldn't start")
+            return .couldNotConnect(detail.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "the voice assistant couldn't start"))
         }
         if let hangup {
             verdict.settled = true
@@ -190,16 +190,16 @@ nonisolated struct PhoneVerdict: Equatable, Sendable {
     /// A hangup cause in plain words.
     static func plainCause(_ cause: String) -> String {
         switch cause {
-        case "destination_out_of_order": return "the other phone is out of service"
-        case "normal_temporary_failure", "temporary_failure": return "a temporary network problem"
-        case "network_out_of_order": return "the network is out of order"
-        case "service_unavailable": return "the phone service was unavailable"
-        case "incompatible_destination": return "the other side can't take this kind of call"
-        case "recovery_on_timer_expire": return "the network timed out"
-        case "call_awarded_delivered", "normal_unspecified": return "the network ended the call"
+        case "destination_out_of_order": return String(localized: "the other phone is out of service")
+        case "normal_temporary_failure", "temporary_failure": return String(localized: "a temporary network problem")
+        case "network_out_of_order": return String(localized: "the network is out of order")
+        case "service_unavailable": return String(localized: "the phone service was unavailable")
+        case "incompatible_destination": return String(localized: "the other side can't take this kind of call")
+        case "recovery_on_timer_expire": return String(localized: "the network timed out")
+        case "call_awarded_delivered", "normal_unspecified": return String(localized: "the network ended the call")
         default:
             let words = cause.replacingOccurrences(of: "_", with: " ").trimmingCharacters(in: .whitespaces)
-            return words.isEmpty ? "unknown reason" : words
+            return words.isEmpty ? String(localized: "unknown reason") : words
         }
     }
 }
@@ -217,14 +217,14 @@ nonisolated func phoneDuration(_ seconds: Int) -> String {
 /// The outcome as the call sheet says it ("Finished · 1m 32s").
 nonisolated func phoneOutcomeTitle(_ outcome: PhoneOutcome, duration: Int?) -> String {
     switch outcome {
-    case .finished: return duration.map { "Finished · \(phoneDuration($0))" } ?? "Finished"
-    case .voicemail: return duration.map { "Went to Voicemail · \(phoneDuration($0))" } ?? "Went to Voicemail"
-    case .noAnswer: return "No Answer"
-    case .busy: return "Busy"
-    case .declined: return "Declined"
-    case .noSuchNumber: return "Couldn't Connect: that number doesn't exist"
-    case .couldNotConnect(let reason): return "Couldn't Connect: \(reason)"
-    case .unknown: return "Ended"
+    case .finished: return duration.map { String(localized: "Finished · \(phoneDuration($0))") } ?? String(localized: "Finished")
+    case .voicemail: return duration.map { String(localized: "Went to Voicemail · \(phoneDuration($0))") } ?? String(localized: "Went to Voicemail")
+    case .noAnswer: return String(localized: "No Answer")
+    case .busy: return String(localized: "Busy")
+    case .declined: return String(localized: "Declined")
+    case .noSuchNumber: return String(localized: "Couldn't Connect: that number doesn't exist")
+    case .couldNotConnect(let reason): return String(localized: "Couldn't Connect: \(reason)")
+    case .unknown: return String(localized: "Ended")
     }
 }
 
@@ -246,8 +246,7 @@ nonisolated func phoneOutcomeWords(_ outcome: PhoneOutcome?, duration: Int?) -> 
 nonisolated func phoneStraightToVoicemailNote(voicemail: Bool, ringSeconds: Double?) -> String? {
     guard voicemail, let ring = ringSeconds, (0..<3).contains(ring) else { return nil }
     let n = max(1, Int(ring.rounded()))
-    return "Voicemail picked up in \(n) second\(n == 1 ? "" : "s"). The phone may not have rung. "
-        + "Focus, call filtering or carrier settings can send calls straight to voicemail."
+    return String(localized: "Voicemail picked up in \(n) seconds. The phone may not have rung. Focus, call filtering or carrier settings can send calls straight to voicemail.")
 }
 
 /// "+1 212 555 0142" for a North American number; others as dialed.

@@ -57,7 +57,7 @@ struct PluginsSections: View {
             } } footer: {
                 if !noMatches {
                     HQSectionFooter {
-                        Text(plugins.isEmpty ? "Plugins add tools, memory, models and more. Changes take effect after your gateway restarts." : "Plugin changes take effect after your gateway restarts.")
+                        Text(plugins.isEmpty ? String(localized: "Plugins add tools, memory, models and more. Changes take effect after your gateway restarts.") : String(localized: "Plugin changes take effect after your gateway restarts."))
                     }
                 }
             }
@@ -113,8 +113,8 @@ struct PluginsSections: View {
 
     private var noticeActionTitle: String? {
         switch model.pluginNoticeAction {
-        case .openKeys: "Open Keys"
-        case .setUp: "Set It Up"
+        case .openKeys: String(localized: "Open Keys")
+        case .setUp: String(localized: "Set It Up")
         case nil: model.pluginNeedsKeys ? "Open Keys" : nil
         }
     }
@@ -141,7 +141,7 @@ struct PluginsSections: View {
         return Toggle(isOn: Binding(get: { on }, set: { model.setKanbanShown($0) })) {
             VStack(alignment: .leading, spacing: dp(4)) {
                 Text("Show in HQ").foregroundStyle(Color.hqLabel)
-                Text(on ? "A task board your bots work from. It’s the Kanban tab." : "A task board your bots work from. Turn it on to add a Kanban tab.")
+                Text(on ? String(localized: "A task board your bots work from. It’s the Kanban tab.") : String(localized: "A task board your bots work from. Turn it on to add a Kanban tab."))
                     .font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -285,13 +285,13 @@ final class PluginPageModel {
             case "number":
                 let now = (texts[field.key] ?? "").trimmingCharacters(in: .whitespaces)
                 guard now != Self.text(field) else { continue }
-                guard let number = Double(now), number.isFinite else { return .failure(BotWriteError(title: "", reason: "\(field.label): expected a number")) }
+                guard let number = Double(now), number.isFinite else { return .failure(BotWriteError(title: "", reason: String(localized: "\(field.label): expected a number"))) }
                 out[field.key] = .number(number)
             case "json":
                 let now = texts[field.key] ?? ""
                 guard now != Self.text(field) else { continue }
                 guard let data = now.data(using: .utf8), let value = try? JSONValue.parse(data) else {
-                    return .failure(BotWriteError(title: "", reason: "\(field.label): not valid JSON"))
+                    return .failure(BotWriteError(title: "", reason: String(localized: "\(field.label): not valid JSON")))
                 }
                 out[field.key] = value
             default: continue
@@ -335,11 +335,11 @@ final class PluginPageModel {
                 await parent.reloadPlugins()
                 if let fresh = self.plugin { reset(fresh) }
                 Haptics.play(.success)
-                flash("\(name) settings saved.")
+                flash(String(localized: "\(name) settings saved."))
                 AppLog.trace("capabilities", "plugin \(name) settings saved in \(AppLog.ms(since: start)) ms, \(values.count) field(s), \(typed.count) secret(s)")
             } catch {
                 AppLog.note("capabilities", "plugin \(name) settings save failed after \(AppLog.ms(since: start)) ms: \(type(of: error))")
-                FailureAlert.present(title: "Couldn’t Save \(name) Settings", reason: McpEntryMask.phone.text(CapabilitiesStore.detail(error)), from: presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Save \(name) Settings"), reason: McpEntryMask.phone.text(CapabilitiesStore.detail(error)), from: presenter)
             }
         }
     }
@@ -368,7 +368,7 @@ final class PluginPageModel {
         if AddOnChanges.isHQPlugin(plugin.name),
            let known = AddOnChanges.defaultTargetVersion(for: plugin.name),
            !AddOnChanges.versionAtLeast(plugin.version, known) { return known }
-        return "the Latest Version"
+        return String(localized: "the Latest Version")
     }
 
     /// [plugin-updates] The same update sheet the app's own add-on gets (AddOnUpdate, run by PluginUpdateFlow), for this
@@ -389,7 +389,7 @@ final class PluginPageModel {
 
     func uninstall() {
         guard let store, !busy else { return }
-        TextPrompt.confirm(title: "Uninstall \(name)?", message: "This deletes the plugin’s files from \(bot) on \(HostWord.phrase). You can install it again later.",
+        TextPrompt.confirm(title: String(localized: "Uninstall \(name)?"), message: String(localized: "This deletes the plugin’s files from \(bot) on \(HostWord.phrase). You can install it again later."),
                            action: String(localized: "Uninstall"), from: presenter) { [self] in
             busy = true
             let start = ContinuousClock.now
@@ -406,7 +406,7 @@ final class PluginPageModel {
                     pop?()
                 } catch {
                     AppLog.note("capabilities", "plugin \(name) uninstall failed after \(AppLog.ms(since: start)) ms: \(CapabilitiesStore.detail(error))")
-                    FailureAlert.present(title: "Couldn’t Uninstall \(name)", reason: McpEntryMask.phone.text(CapabilitiesStore.detail(error)), from: presenter)
+                    FailureAlert.present(title: String(localized: "Couldn’t Uninstall \(name)"), reason: McpEntryMask.phone.text(CapabilitiesStore.detail(error)), from: presenter)
                 }
             }
         }
@@ -516,7 +516,7 @@ struct PluginPageView: View {
                 Text(error).font(Font.hq(.subheadline)).foregroundStyle(Color.hqRed).accessibilityIdentifier("plugin.settings.error")
             }
             if editable {
-                Button(page.saving ? "Saving…" : "Save Settings") { page.saveSettings() }
+                Button(page.saving ? String(localized: "Saving…") : String(localized: "Save Settings")) { page.saveSettings() }
                     .disabled(page.saving || !page.dirty)
                     .accessibilityIdentifier("plugin.settings.save")
             }
@@ -580,7 +580,7 @@ struct PluginPageView: View {
     }
 
     private func label(_ field: PluginField) -> some View {
-        Text("\(Text(field.label).foregroundStyle(Color.hqLabel))\(Text(field.required ? "" : " (optional)").foregroundStyle(Color.hqLabel2))")
+        Text("\(Text(field.label).foregroundStyle(Color.hqLabel))\(Text(field.required ? "" : String(localized: " (optional)")).foregroundStyle(Color.hqLabel2))")
     }
 }
 
@@ -638,7 +638,7 @@ final class PluginInstallState {
     }
 
     static func refusal(_ result: PluginResult) -> String? {
-        if result.consentRequired { return "Hermes needs your approval on the gateway before it can turn on this plugin." }
+        if result.consentRequired { return String(localized: "Hermes needs your approval on the gateway before it can turn on this plugin.") }
         guard !result.ok || result.scanBlocked else { return nil }
         let fallback = result.scanBlocked ? "The gateway’s security scan blocked this plugin." : "Hermes couldn’t complete this request. Try again."
         return PageStates.scrubbed(result.error ?? result.warnings.first ?? fallback)
@@ -677,10 +677,10 @@ final class PluginInstallState {
 
     private func presentConfirm(identifier: String, inspectedSha: String?, disclosure: PluginCapabilityDisclosure?, consent: PluginCapabilityConsent?) {
         let profile = model.profile
-        var message = "Hermes will download \(identifier) and run its code on \(HostWord.phrase) for \(model.botName)."
+        var message = String(localized: "Hermes will download \(identifier) and run its code on \(HostWord.phrase) for \(model.botName).")
         if let disclosure, !disclosure.isEmpty {
             let lines = disclosure.summaryLines().map { "• \($0)" }.joined(separator: "\n")
-            message += "\n\nDeclared host capabilities:\n\(lines)"
+            message += String(localized: "\n\nDeclared host capabilities:\n\(lines)")
         }
         TextPrompt.confirmPlain(title: String(localized: "Install This Plugin?"),
                                 message: message,
@@ -711,7 +711,7 @@ final class PluginInstallState {
             do {
                 let result = try await store.plugin(action, profile: profile)
                 if let reason = Self.refusal(result) {
-                    FailureAlert.present(title: "Couldn’t Install Plugin", reason: reason, from: presenter)
+                    FailureAlert.present(title: String(localized: "Couldn’t Install Plugin"), reason: reason, from: presenter)
                     return
                 }
                 model.noteInstalled(result, name: result.name ?? identifier)
@@ -742,7 +742,7 @@ final class PluginInstallController: UIHostingController<HQScaledRoot<PluginInst
     init(model: CapabilitiesModel, router: SettingsRouter) {
         let state = PluginInstallState(model: model)
         super.init(rootView: HQScaledRoot(PluginInstallView(state: state)))
-        title = "Install Plugin"
+        title = String(localized: "Install Plugin")
         navigationItem.largeTitleDisplayMode = .never
         state.presenter = self
         state.pop = { [weak self] in
@@ -800,7 +800,7 @@ struct PluginInstallView: View {
             } }
             if state.uncertain {
                 Section {
-                    NoticeRow(text: "Hermes stopped waiting for the install result, but the plugin may still be installing. Go back and \(DeviceWord.refresh) Plugins before trying Install again.",
+                    NoticeRow(text: String(localized: "Hermes stopped waiting for the install result, but the plugin may still be installing. Go back and \(DeviceWord.refresh) Plugins before trying Install again."),
                               symbol: "exclamationmark.triangle.fill", tint: .orange)
                         .accessibilityIdentifier("plugins.install.uncertain")
                 }
@@ -811,7 +811,7 @@ struct PluginInstallView: View {
                 } label: {
                     HStack(spacing: dp(8)) {
                         if state.installing || state.inspecting { ProgressView() }
-                        Text(state.installing ? "Installing…" : state.inspecting ? "Checking…" : "Install")
+                        Text(state.installing ? "Installing…" : state.inspecting ? String(localized: "Checking…") : String(localized: "Install"))
                     }
                     .frame(maxWidth: .infinity)
                 }

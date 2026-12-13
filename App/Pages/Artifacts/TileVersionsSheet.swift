@@ -143,14 +143,14 @@ final class TileVersionsModel {
     }
 
     /// "Roll Back" to an earlier version; a later one than shows is put back with "Restore".
-    func verb(_ version: TileVersion) -> String { asksFirst(version) ? "Roll Back" : "Restore" }
+    func verb(_ version: TileVersion) -> String { asksFirst(version) ? String(localized: "Roll Back") : String(localized: "Restore") }
 
     /// [Mac UI check 2026-11-13] Owner: Roll Back asks first; Restore (which undoes a roll back) doesn't.
     func asksFirst(_ version: TileVersion) -> Bool { version.number < (list?.current ?? 0) }
-    static let rollBackQuestion = "Roll Back to This Version?"
+    static let rollBackQuestion = String(localized: "Roll Back to This Version?")
     /// What a roll back does, in one plain sentence.
     func rollBackWords(_ version: TileVersion) -> String {
-        "\(name) goes back to how \(version.title) looked. The newer versions stay here, so you can restore them."
+        String(localized: "\(name) goes back to how \(version.title) looked. The newer versions stay here, so you can restore them.")
     }
 
     /// Roll Back's question, pointing at `anchor` (the row's button); an alert where there is no button left to point
@@ -204,7 +204,7 @@ final class TileVersionsModel {
                 self.onRolledBack?(version)
             case .failure(let error):
                 PagesHaptics.error()
-                self.alert("Couldn’t Put \(version.title) Back", TileVersionError.words(error))
+                self.alert(String(localized: "Couldn’t Put \(version.title) Back"), TileVersionError.words(error))
             }
         }
     }
@@ -271,11 +271,11 @@ struct TileVersionsView: View {
     private func footer(_ list: TileVersionList) -> String {
         var words = list.versions.count == 1
             ? "This is the only version so far. Each change makes a new one, and the ones before stay here."
-            : "\(DeviceWord.isMac ? "Click" : "Tap") a version to see it full size. Rolling back puts that version on the tile; the others stay here."
+            : String(localized: "\(DeviceWord.isMac ? "Click" : "Tap") a version to see it full size. Rolling back puts that version on the tile; the others stay here.")
         if model.writable, list.versions.count > 1, let bot = model.botName {
             words += " If a job keeps this tile up to date, \(bot) makes sure it keeps the version you chose."
         }
-        if !model.writable { words += " This gateway is read-only, so versions can’t be rolled back from here." }
+        if !model.writable { words += String(localized: " This gateway is read-only, so versions can’t be rolled back from here.") }
         return words
     }
 }

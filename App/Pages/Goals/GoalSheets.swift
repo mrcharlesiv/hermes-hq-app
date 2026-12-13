@@ -89,7 +89,7 @@ struct GoalUpdateView: View {
                             .frame(width: dp(24), height: dp(24)).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .hqIconLabel("Close")
+                    .hqIconLabel(String(localized: "Close"))
                     .accessibilityIdentifier("sheet.close")
                 }
             }
@@ -130,7 +130,7 @@ struct GoalUpdateView: View {
 
     /// "Was 340 of 1,000 testers, Nov 16."
     private var wasLine: String {
-        "Was \(GoalViews.measureWords(model.measure, unit: true))\(model.measure.at.flatMap(TodoDates.moment).map { ", " + TodoWords.monthDay($0, now: Date()) } ?? "")."
+        String(localized: "Was \(GoalViews.measureWords(model.measure, unit: true))\(model.measure.at.flatMap(TodoDates.moment).map { ", " + TodoWords.monthDay($0, now: Date()) } ?? "").")
     }
 }
 
@@ -200,11 +200,11 @@ struct GoalNumberView: View {
     var body: some View {
         Form {
             Section {
-                field("Unit", text: $model.unit, prompt: "testers, lbs, $", field: .unit, id: "goal.number.unit", numeric: false)
-                field("From", text: $model.start, prompt: "0", field: .start, id: "goal.number.start", numeric: true)
+                field(String(localized: "Unit"), text: $model.unit, prompt: "testers, lbs, $", field: .unit, id: "goal.number.unit", numeric: false)
+                field(String(localized: "From"), text: $model.start, prompt: "0", field: .start, id: "goal.number.start", numeric: true)
                 field("To", text: $model.target, prompt: "1,000", field: .target, id: "goal.number.target", numeric: true)
                 if model.editing {
-                    field("Now", text: $model.now, prompt: model.start, field: .now, id: "goal.number.now", numeric: true)
+                    field(String(localized: "Now"), text: $model.now, prompt: model.start, field: .now, id: "goal.number.now", numeric: true)
                 }
             } footer: {
                 HQSectionFooter {
@@ -268,7 +268,7 @@ final class GoalEditModel {
     }
 
     func botName(_ id: String?) -> String {
-        guard let id else { return "No One" }
+        guard let id else { return String(localized: "No One") }
         return bots.first { $0.id == id }?.name ?? PagesNames.botName(id, bots: [])
     }
 
@@ -297,8 +297,8 @@ final class GoalEditModel {
             return
         }
         guard let controller else { return }
-        let alert = UIAlertController(title: "Where Does \(botName(bot)) Read It?",
-                                      message: "Name the place it checks, like TestFlight or your bank. It never guesses: if it can’t check, it asks you.",
+        let alert = UIAlertController(title: String(localized: "Where Does \(botName(bot)) Read It?"),
+                                      message: String(localized: "Name the place it checks, like TestFlight or your bank. It never guesses: if it can’t check, it asks you."),
                                       preferredStyle: .alert)
         alert.addTextField { field in
             field.placeholder = "TestFlight"
@@ -307,7 +307,7 @@ final class GoalEditModel {
             field.accessibilityIdentifier = "goal.edit.source.what"
         }
         alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
-        alert.addAction(UIAlertAction(title: "Set", style: .default) { [weak self, weak alert] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Set"), style: .default) { [weak self, weak alert] _ in
             let what = String((alert?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
             PagesHaptics.selection()
             self?.patch(["measure": .object(["source": GoalSource.bot(bot, what: what).json])])
@@ -418,7 +418,7 @@ struct GoalEditView: View {
                     .accessibilityIdentifier("goal.edit.pause")
                 } footer: { HQSectionFooter {
                     Text(goal.state == .paused ? "It goes back under your active goals."
-                                               : "A paused goal waits under Someday, and its tasks stay out of Today’s next tasks.")
+                                               : String(localized: "A paused goal waits under Someday, and its tasks stay out of Today’s next tasks."))
                 } }
                 .hqSheetRows()
             }
@@ -453,7 +453,7 @@ struct GoalTeamRows: View {
                     ForEach(goal.team.prefix(3), id: \.self) { face in
                         HeadImage(raw: model.bots.first { $0.id == face }?.head, profile: face, size: dp(20)).frame(width: dp(20), height: dp(20)).accessibilityHidden(true)
                     }
-                    Text(goal.team.isEmpty ? "Add Bots" : who)
+                    Text(goal.team.isEmpty ? String(localized: "Add Bots") : who)
                         .foregroundStyle(goal.team.isEmpty ? Color.hqTintText : Color.hqLabel2).lineLimit(1)
                     Image(systemName: "chevron.right").font(Font.hq(.caption, weight: .semibold)).foregroundStyle(Color.hqLabel3).accessibilityHidden(true)
                 }
@@ -491,7 +491,7 @@ struct GoalTeamRows: View {
                     Text("Add Without Asking").tag(true)
                 }
             } label: {
-                row("New Tasks", value: goal.adds == "auto" ? "Add Without Asking" : "Ask First", face: nil)
+                row(String(localized: "New Tasks"), value: goal.adds == "auto" ? "Add Without Asking" : "Ask First", face: nil)
             }
             .accessibilityLabel("New Tasks, \(goal.adds == "auto" ? "Add Without Asking" : "Ask First")")
             .accessibilityIdentifier("goal.edit.adds")
@@ -502,7 +502,7 @@ struct GoalTeamRows: View {
                         Button(bot.name + "…") { model.setSource(bot.id) }
                     }
                 } label: {
-                    row("Number From", value: GoalBots.numberFromWords(measure, botName: model.botName), face: nil)
+                    row(String(localized: "Number From"), value: GoalBots.numberFromWords(measure, botName: model.botName), face: nil)
                 }
                 .accessibilityLabel("Number From, \(GoalBots.numberFromWords(measure, botName: model.botName))")
                 .accessibilityIdentifier("goal.edit.source")

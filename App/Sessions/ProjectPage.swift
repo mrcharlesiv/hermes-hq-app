@@ -110,10 +110,10 @@ struct ProjectPageHeader: View {
 
     /// "~/site · main · Hermes, Otto": each part only when there is one; past three bots, "and N more".
     static func meta(folder: String, branch: String?, bots: [String]) -> String {
-        let who = bots.count > 3 ? bots.prefix(2).joined(separator: ", ") + " and \(bots.count - 2) more" : bots.joined(separator: ", ")
+        let who = bots.count > 3 ? bots.prefix(2).joined(separator: ", ") + String(localized: " and \(bots.count - 2) more") : bots.joined(separator: ", ")
         // [bot-home] Home has no folder: its key ("home") read as one, beside the branch of whichever folder its newest
         // chat ran in. It says what Home is, then whose chats.
-        if folder == SessionProjects.homeKey { return ["No project", who].filter { !$0.isEmpty }.joined(separator: " · ") }
+        if folder == SessionProjects.homeKey { return [String(localized: "No project"), who].filter { !$0.isEmpty }.joined(separator: " · ") }
         return [shortFolder(folder), branch ?? "", who].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -255,8 +255,8 @@ struct ProjectPageHeader: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help(actions.favorite ? "Remove from Favorites" : "Add to Favorites")
-                    .accessibilityLabel(actions.favorite ? "Remove from Favorites" : "Add to Favorites")
+                    .help(actions.favorite ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"))
+                    .accessibilityLabel(actions.favorite ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"))
                     .accessibilityIdentifier("sessions.projectPage.favorite")
                 }
                 moreButton(menu)
@@ -269,10 +269,10 @@ struct ProjectPageHeader: View {
         let short = Self.workingFolder(folder).map { Self.shortFolder($0) } ?? ""
         let suffix = switcherProjects.first { $0.key == folder }?.pathSuffix
         let path = suffix.map { short.hasSuffix($0) ? short : $0 } ?? short
-        let working = path.isEmpty ? "Working folder unavailable" : path
+        let working = path.isEmpty ? String(localized: "Working folder unavailable") : path
         let title = home ? Self.meta(folder: folder, branch: nil, bots: bots) : working
         // Done stays available below, but the header counts only the open chats.
-        let chatTotal = "\(total) open \(total == 1 ? "chat" : "chats")"
+        let chatTotal = String(localized: "\(total) open \(total == 1 ? "chat" : "chats")")
         let stacked = typeSize.isAccessibilitySize
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: dp(8)))
         return layout {
@@ -306,7 +306,7 @@ struct ProjectPageHeader: View {
 
     /// The count doubles as a filter. Only a selected filter needs a label in the header.
     private func statusMenu(_ chatTotal: String) -> some View {
-        let choices = [("needs", "Needs You", needs), ("ready", "New", ready), ("working", "Working", working)]
+        let choices = [("needs", String(localized: "Needs You"), needs), ("ready", String(localized: "New"), ready), ("working", String(localized: "Working"), working)]
         let selected = choices.first { lit.contains($0.0) }
         let title = selected.map { "\($0.1) (\($0.2))" } ?? chatTotal
         return Menu {
@@ -368,7 +368,7 @@ struct ProjectPageHeader: View {
                 .frame(minHeight: controlHeight)
                 .contentShape(Rectangle())
             }
-            .accessibilityLabel(menu.active == nil ? "New Chat in \(name), choose a bot" : "New Chat in \(name) with \(menu.activeName)")
+            .accessibilityLabel(menu.active == nil ? String(localized: "New Chat in \(name), choose a bot") : String(localized: "New Chat in \(name) with \(menu.activeName)"))
             .accessibilityIdentifier("sessions.projectPage.newChat")
             if menu.bots.count > 1 {
                 Color.hqLabel3.frame(width: 1, height: dp(18))
@@ -497,7 +497,7 @@ struct ProjectPageHeader: View {
             }
             if total == 0, actions?.onRestore == nil {
                 VStack(alignment: .leading, spacing: dp(4)) {
-                    Text(verifiedEmpty ? "No chats yet" : "No recent chats")
+                    Text(verifiedEmpty ? String(localized: "No chats yet") : String(localized: "No recent chats"))
                         .font(Font.hq(.subheadline, weight: .semibold))
                         .foregroundStyle(Color.hqLabel)
                     if verifiedEmpty, menu?.canStart == true {
@@ -536,7 +536,7 @@ struct ProjectPageHeader: View {
     private func projectSwitcherMenu(onPick: @escaping (String) -> Void) -> some View {
         Menu {
             ForEach(switcherProjects.filter { !$0.archived }) { project in
-                let label = project.pathSuffix.map { "\(project.label) · \($0)" } ?? project.label
+                let label = project.pathSuffix.map { String(localized: "\(project.label) · \($0)") } ?? project.label
                 Button { onPick(project.key) } label: {
                     if project.key == folder { Label(label, systemImage: "checkmark") }
                     else { Text(label) }
@@ -562,7 +562,7 @@ struct ProjectPageHeader: View {
     /// the ⓘ stood: its glyph on the card's inner edge, its touch 44 pt on the iPhone (the Mac's smaller frame, as the
     /// ⓘ had). This replaces the 2026-11-19 placement ("information icon on the right, three dots to the left").
     private func moreButton(_ menu: BotMenu?) -> some View {
-        HeaderMoreButton(label: "Actions for \(name)", identifier: "sessions.projectPage.more", glyph: Theme.isDesktop ? 14 : 17,
+        HeaderMoreButton(label: String(localized: "Actions for \(name)"), identifier: "sessions.projectPage.more", glyph: Theme.isDesktop ? 14 : 17,
                          cap: 22, width: DeviceWord.isMac ? dp(28) : 44, height: DeviceWord.isMac ? dp(24) : 44) {
             if !DeviceWord.isMac, let actions, actions.onRestore == nil, let onFiles = actions.onFiles {
                 Button(action: onFiles) { Label("Files", systemImage: "folder") }
@@ -635,7 +635,7 @@ struct ProjectPageHeader: View {
     }
 
     static func prWord(_ state: SessionPRStatus.State) -> String {
-        ["none": "No PR", "draft": "Draft", "open": "Open", "merged": "Merged", "closed": "Closed", "unknown": "Unknown"][state.rawValue] ?? ""
+        ["none": String(localized: "No PR"), "draft": String(localized: "Draft"), "open": String(localized: "Open"), "merged": String(localized: "Merged"), "closed": String(localized: "Closed"), "unknown": String(localized: "Unknown")][state.rawValue] ?? ""
     }
 
     /// The count line's states, in order: [coding-pr-review] owner 2026-11-21 (option B), a state at zero is not drawn,
@@ -652,11 +652,11 @@ struct ProjectPageHeader: View {
             ForEach(Self.shownPRStates(prCounts, selected: selectedPR), id: \.self) { state in
                 let count = prCounts[state, default: 0]
                 let status: String = switch state {
-                case .none: "No PR yet"
-                case .unknown: "PR status unknown"
-                default: "\(SessionPRStatus(state: state).label) PR"
+                case .none: String(localized: "No PR yet")
+                case .unknown: String(localized: "PR status unknown")
+                default: String(localized: "\(SessionPRStatus(state: state).label) PR")
                 }
-                let label = "\(status), \(count) loaded \(count == 1 ? "chat" : "chats")"
+                let label = String(localized: "\(status), \(count) loaded \(count == 1 ? "chat" : "chats")")
                 let picked = selectedPR == state
                 Button { onPRPick(state) } label: {
                 HStack(spacing: dp(4)) {
@@ -674,7 +674,7 @@ struct ProjectPageHeader: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(label)
-                .accessibilityHint(selectedPR == state ? "Clear pull request filter" : "Filter chats by pull request state")
+                .accessibilityHint(selectedPR == state ? String(localized: "Clear pull request filter") : String(localized: "Filter chats by pull request state"))
                 .accessibilityAddTraits(selectedPR == state ? .isSelected : [])
                 .accessibilityIdentifier("sessions.projectPage.pr.\(state.rawValue)")
                 .help(label)
@@ -698,7 +698,7 @@ struct ProjectPageHeader: View {
         let picked = selectedBucket == bucket
         let dim = count == 0 && !picked
         let shape = RoundedRectangle(cornerRadius: HQShape.radius(9, .control), style: .continuous)
-        let spoken = "\(bucket.sectionTitle), \(count) \(count == 1 ? "chat" : "chats")"
+        let spoken = String(localized: "\(bucket.sectionTitle), \(count) \(count == 1 ? "chat" : "chats")")
 
         return Button { onBucketPick(bucket) } label: {
             VStack(spacing: dp(2)) {
@@ -729,7 +729,7 @@ struct ProjectPageHeader: View {
         .buttonStyle(.plain)
         .disabled(dim)
         .accessibilityLabel(spoken)
-        .accessibilityHint(picked ? "Show all chats" : "Filter chats to \(bucket.sectionTitle)")
+        .accessibilityHint(picked ? String(localized: "Show all chats") : String(localized: "Filter chats to \(bucket.sectionTitle)"))
         .accessibilityAddTraits(picked ? .isSelected : [])
         .accessibilityIdentifier("sessions.projectPage.pipeline.\(bucket.rawValue)")
         .help(spoken)
@@ -795,15 +795,15 @@ private struct ProjectFolderDetails: View {
 
     var body: some View {
         List {
-            field("Gateway", gateway)
+            field(String(localized: "Gateway"), gateway)
             if folder == SessionProjects.homeKey {
-                field("Home", "Chats with no project")
+                field(String(localized: "Home"), String(localized: "Chats with no project"))
             } else {
-                field("Working folder", ProjectPageHeader.workingFolder(folder) ?? "Unavailable")
+                field(String(localized: "Working folder"), ProjectPageHeader.workingFolder(folder) ?? String(localized: "Unavailable"))
             }
-            if let linked { field("Linked repository", linked) }
-            field("Default bot", defaultBot)
-            if !bots.isEmpty { field("Bots in this project", bots.joined(separator: ", ")) }
+            if let linked { field(String(localized: "Linked repository"), linked) }
+            field(String(localized: "Default bot"), defaultBot)
+            if !bots.isEmpty { field(String(localized: "Bots in this project"), bots.joined(separator: ", ")) }
         }
         .settingsList()
         .hqMacSettingsRows()
@@ -860,7 +860,7 @@ extension SessionsViewController {
         guard let store else { return }
         let repository = linked ?? store.prRepo(forProject: key)?.path
         let details = ProjectFolderDetails(folder: key, gateway: store.account.label, linked: repository,
-                                           defaultBot: usual.map { projectBotName($0) } ?? "Ask Every Time", bots: bots)
+                                           defaultBot: usual.map { projectBotName($0) } ?? String(localized: "Ask Every Time"), bots: bots)
         let host = UIHostingController(rootView: HQScaledRoot(details))
         presentProjectSheet(ChatSheet.wrap(host, title: name, detents: [.medium(), .large()]))
     }
@@ -987,7 +987,7 @@ extension SessionsViewController {
 
         if CodingPipeline.isReadyToMerge(session),
            let mergeWords = card.actions.compactMap({ if case .askToMerge(let w) = $0 { return w }; return nil }).first {
-            let action = UIContextualAction(style: .normal, title: "Merge") { [weak self] _, _, done in
+            let action = UIContextualAction(style: .normal, title: String(localized: "Merge")) { [weak self] _, _, done in
                 done(true)
                 guard let self else { return }
                 PullRequestCardSheet.confirm(mergeWords, title: card.mergeConfirmTitle(chatWorking: chat.isWorking), from: self) {
@@ -996,12 +996,12 @@ extension SessionsViewController {
             }
             action.image = UIImage(systemName: "checkmark.circle.fill")
             action.backgroundColor = .systemGreen
-            action.accessibilityLabel = "Ask \(botName) to Merge"
+            action.accessibilityLabel = String(localized: "Ask \(botName) to Merge")
             return action
         }
 
         if CodingPipeline.hasFailingChecks(session), let fixWords = card.fixChecksWords {
-            let action = UIContextualAction(style: .normal, title: "Fix CI") { [weak self] _, _, done in
+            let action = UIContextualAction(style: .normal, title: String(localized: "Fix CI")) { [weak self] _, _, done in
                 done(true)
                 guard let self else { return }
                 PullRequestCardSheet.confirm(fixWords, title: card.fixChecksTitle, from: self) {
@@ -1010,7 +1010,7 @@ extension SessionsViewController {
             }
             action.image = UIImage(systemName: "wrench.and.screwdriver.fill")
             action.backgroundColor = .systemRed
-            action.accessibilityLabel = "Ask \(botName) to Fix Checks"
+            action.accessibilityLabel = String(localized: "Ask \(botName) to Fix Checks")
             return action
         }
 
@@ -1090,7 +1090,7 @@ extension SessionsViewController {
     func projectCodingHealth(_ key: String) -> ProjectPageHeader.CodingHealth? {
         guard let store, store.isCodingProject(key) else { return nil }
         if store.isPRRouteUnsupported {
-            return .init(kind: .unsupported, message: "Pull request tracking needs the HQ add-on.", actionTitle: nil)
+            return .init(kind: .unsupported, message: String(localized: "Pull request tracking needs the HQ add-on."), actionTitle: nil)
         }
         let rows = projectCodingRows(key)
         let unavailable = rows.filter { $0.pullRequest?.state == .unknown && $0.pullRequest?.unknownReason == .unavailable }.count
@@ -1098,17 +1098,17 @@ extension SessionsViewController {
         let matched = rows.filter { $0.pullRequest.map { $0.state != .unknown } == true }.count
         let linked = store.prRepo(forProject: key)
         if store.prReposState == .failed && linked == nil && (matched == 0 || unmatched > 0 || unavailable > 0) {
-            return .init(kind: .unavailable, message: "Couldn’t check repository link.", actionTitle: "Retry")
+            return .init(kind: .unavailable, message: String(localized: "Couldn’t check repository link."), actionTitle: String(localized: "Retry"))
         }
         if store.prManage && linked == nil && matched == 0 && (store.prAutoLinkFailed.contains(key) || unmatched > 0) {
-            return .init(kind: .needsRepo, message: "Link a git repository to track pull requests.", actionTitle: "Link…")
+            return .init(kind: .needsRepo, message: String(localized: "Link a git repository to track pull requests."), actionTitle: String(localized: "Link…"))
         }
         if unavailable > 0 && unavailable == rows.count {
-            return .init(kind: .unavailable, message: "Couldn’t reach the gateway for pull request status.", actionTitle: "Retry")
+            return .init(kind: .unavailable, message: String(localized: "Couldn’t reach the gateway for pull request status."), actionTitle: String(localized: "Retry"))
         }
         if matched == 0 && unmatched > 0 && store.prManageAvailable && linked != nil {
-            return .init(kind: .unmatched(unmatched), message: "No chats matched \(SessionStore.folderName(linked!.path)).",
-                         actionTitle: "Repository…")
+            return .init(kind: .unmatched(unmatched), message: String(localized: "No chats matched \(SessionStore.folderName(linked!.path))."),
+                         actionTitle: String(localized: "Repository…"))
         }
         return nil
     }

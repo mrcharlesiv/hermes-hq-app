@@ -84,7 +84,7 @@ extension TodoRowModel {
     static func make(_ task: TodoTask, kind: TodoGroupKind, now: Date, botName: @escaping (String?) -> String, head: JSONValue?,
                      ticking: Bool = false, listIcon: String? = nil, listName: String? = nil, wide: Bool = false) -> TodoRowModel {
         TodoRowModel(
-            id: task.id, title: task.title.isEmpty ? "Untitled Task" : task.title,
+            id: task.id, title: task.title.isEmpty ? String(localized: "Untitled Task") : task.title,
             words: TodoViews.row(task, in: kind, now: now, botName: botName),
             line: wide ? TodoWords.rowLine(task, section: TodoSections.section(task, now: now), now: now, botName: botName)
                        : TodoRowLine(lead: nil, tone: .plain, rest: []),
@@ -153,7 +153,7 @@ struct TodoRowView: View {
         .accessibilityValue(row.done ? "Done" : "")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { open() }   // [lists] Mac pass round 6
-        .accessibilityAction(named: row.done ? "Mark Not Done" : "Mark Done") { toggle() }
+        .accessibilityAction(named: row.done ? String(localized: "Mark Not Done") : String(localized: "Mark Done")) { toggle() }
     }
 
     /// [tasks-calm] Quiet ink (owner 2026-11-19, pick A of hermes-hq/workspace/mockups/tasks-calm: the page read busy):
@@ -245,7 +245,7 @@ struct TodoRowView: View {
         .accessibilityValue(row.done ? "Done" : "")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { open() }   // [lists] Mac pass round 6
-        .accessibilityAction(named: row.done ? "Mark Not Done" : "Mark Done") { toggle() }
+        .accessibilityAction(named: row.done ? String(localized: "Mark Not Done") : String(localized: "Mark Done")) { toggle() }
     }
 
     /// The list row's words for VoiceOver: the name, then what is drawn beside and under it.
@@ -569,9 +569,9 @@ struct TodoWeekStrip: View {
                         }
                     }
                     .accessibilityLabel("\(day.weekday) \(day.number)\(day.today ? ", today" : "")")
-                    .accessibilityValue(day.busy ? "Has tasks" : "No tasks")
+                    .accessibilityValue(day.busy ? String(localized: "Has tasks") : "No tasks")
                     .accessibilityAddTraits(day.picked ? .isSelected : [])
-                    .accessibilityHint(day.picked ? "Shows every coming day again" : "Shows this day alone")
+                    .accessibilityHint(day.picked ? String(localized: "Shows every coming day again") : String(localized: "Shows this day alone"))
                     .accessibilityIdentifier("tasks.week.\(day.key)")
                 }
             }
@@ -600,7 +600,7 @@ struct TaskActiveFilter: Identifiable, Equatable {
             let name = scope == PagesScope.me ? "Just Me" : PagesNames.botName(scope, bots: bots)
             filters.append(Self(id: .bot, text: name))
         }
-        if let priority { filters.append(Self(id: .priority, text: "\(TodoViews.priorityWord(priority)) priority")) }
+        if let priority { filters.append(Self(id: .priority, text: String(localized: "\(TodoViews.priorityWord(priority)) priority"))) }
         if let tag { filters.append(Self(id: .tag, text: "#\(tag)")) }
         return filters
     }

@@ -38,7 +38,7 @@ import UIKit
         case back
 
         var symbol: String { self == .close ? "xmark" : "chevron.left" }
-        var label: String { self == .close ? "Close" : "Back" }
+        var label: String { self == .close ? String(localized: "Close") : String(localized: "Back") }
     }
 
     static func image(_ glyph: Glyph) -> UIImage? {

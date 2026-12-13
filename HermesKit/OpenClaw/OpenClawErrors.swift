@@ -11,7 +11,7 @@ nonisolated enum OpenClawErrors {
             let trimmed = rpc.message.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty { return trimmed }
             if let code = rpc.openClaw?.code, !code.isEmpty { return code }
-            return "OpenClaw request failed (code \(rpc.code))."
+            return String(localized: "OpenClaw request failed (code \(rpc.code)).")
         }
         if let failure = error as? GatewayFailure {
             return failure.errorDescription ?? failure.code
@@ -128,13 +128,13 @@ nonisolated enum OpenClawConfigPatcher {
         } else {
             let snap = try await fetch(client: client, timeout: min(timeout, .seconds(15)))
             guard let fresh = snap.hash, !fresh.isEmpty else {
-                throw RPCError(code: -32602, message: "Gateway config hash unavailable; refresh before saving.", data: nil)
+                throw RPCError(code: -32602, message: String(localized: "Gateway config hash unavailable; refresh before saving."), data: nil)
             }
             resolvedHash = fresh
         }
 
         guard replacePaths.count <= maxReplacePaths else {
-            throw RPCError(code: -32602, message: "Too many replacePaths (\(replacePaths.count) > \(maxReplacePaths)).", data: nil)
+            throw RPCError(code: -32602, message: String(localized: "Too many replacePaths (\(replacePaths.count) > \(maxReplacePaths))."), data: nil)
         }
 
         let rawData = try patchObject.encoded()

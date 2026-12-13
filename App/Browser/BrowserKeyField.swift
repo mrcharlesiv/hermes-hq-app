@@ -31,17 +31,17 @@ final class BrowserKeyField: UITextField, UITextFieldDelegate {
         returnKeyType = .default
         switch slot {
         case .text:
-            accessibilityLabel = "Type in \(name)’s browser"
+            accessibilityLabel = String(localized: "Type in \(name)’s browser")
             textContentType = nil
         case .username:
             accessibilityLabel = "Sign-in name for \(name)’s page"
             textContentType = .username
         case .password:
-            accessibilityLabel = "Password for \(name)’s page"
+            accessibilityLabel = String(localized: "Password for \(name)’s page")
             textContentType = .password
             isSecureTextEntry = true
         case .code:
-            accessibilityLabel = "Code for \(name)’s page"
+            accessibilityLabel = String(localized: "Code for \(name)’s page")
             textContentType = .oneTimeCode
             autocorrectionType = .default
             keyboardType = .asciiCapable

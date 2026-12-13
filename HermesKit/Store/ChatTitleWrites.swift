@@ -44,7 +44,7 @@ import Foundation
             guard let chat = ref.value else { return nil }
             return (ref, chat.title)
         }
-        for (ref, _) in previousTitles { ref.value?.applyTitle(typed.isEmpty ? "Untitled Chat" : typed, rowTitle: typed) }
+        for (ref, _) in previousTitles { ref.value?.applyTitle(typed.isEmpty ? String(localized: "Untitled Chat") : typed, rowTitle: typed) }
         let previous = tail
         let request = Task { @MainActor in
             await previous?.value
@@ -57,7 +57,7 @@ import Foundation
                 for ref in self.chats {
                     ref.value?.pendingAutomaticTitle = nil
                     if self.revision == thisRevision {
-                        ref.value?.applyTitle(stored.isEmpty ? "Untitled Chat" : stored, rowTitle: stored)
+                        ref.value?.applyTitle(stored.isEmpty ? String(localized: "Untitled Chat") : stored, rowTitle: stored)
                     }
                 }
             case .failure:

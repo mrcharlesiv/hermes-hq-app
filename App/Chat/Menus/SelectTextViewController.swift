@@ -119,7 +119,7 @@ final class SelectTextViewController: UIViewController, UITextViewDelegate {
     private func copyAll() {
         UIPasteboard.general.string = text
         guard UIPasteboard.general.hasStrings else {
-            errorLabel.text = "Couldn’t copy this message."
+            errorLabel.text = String(localized: "Couldn’t copy this message.")
             errorLabel.isHidden = false
             return
         }

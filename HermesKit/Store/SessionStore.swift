@@ -1070,7 +1070,7 @@ final class SessionStore {
     /// The second line: "<Owner> · <preview>", "<Owner> · Working…" (or its step), or the owner alone.
     func detailLine(for session: SessionSummary) -> String {
         let owner = ownerName(for: session)
-        if session.isRunning { return "\(owner) · \(session.step.map(LiveSteps.line) ?? "Working…")" }
+        if session.isRunning { return "\(owner) · \(session.step.map(LiveSteps.line) ?? String(localized: "Working…"))" }
         return session.preview.map { "\(owner) · \($0)" } ?? owner
     }
 
@@ -1079,7 +1079,7 @@ final class SessionStore {
         let pinned = sessions.filter { rowsById[$0.id]?.pinned == true }
         let rest = sessions.filter { rowsById[$0.id]?.pinned != true }
         var out: [SessionListSection] = []
-        if !pinned.isEmpty { out.append(SessionListSection(id: "pinned", title: "Pinned", sessions: pinned)) }
+        if !pinned.isEmpty { out.append(SessionListSection(id: "pinned", title: String(localized: "Pinned"), sessions: pinned)) }
         let groups = SessionDateGroups.group(rest, seconds: { $0.lastActive?.timeIntervalSince1970 ?? 0 },
                                              now: now, calendar: calendar, locale: locale)
         out += groups.map { SessionListSection(id: $0.bucket.key, title: $0.bucket.label, sessions: $0.items) }
@@ -2440,10 +2440,10 @@ final class SessionStore {
         }
         if account.isOpenClaw, !isMain, let parentId = summary.openClawParentId {
             if let parent = rowsById[parentId] {
-                summary.openClawParentTitle = Self.isOpenClawMainRow(parent) ? "Main chat"
+                summary.openClawParentTitle = Self.isOpenClawMainRow(parent) ? String(localized: "Main chat")
                     : parent.title.flatMap { RosterText.nonBlank($0) }
             } else if OpenClawWorkspaceParser.isMainSessionKey(parentId) {
-                summary.openClawParentTitle = "Main chat"
+                summary.openClawParentTitle = String(localized: "Main chat")
             }
         }
         if row.openClawSubagentsWorking == true, summary.status != .needsInput {
@@ -2452,7 +2452,7 @@ final class SessionStore {
             let helpers = row.openClawHelpersWorking ?? 0
             summary.openClawHelpers = helpers
             if helpers > 0, summary.step == nil {
-                summary.step = helpers == 1 ? "1 helper working" : "\(helpers) helpers working"
+                summary.step = String(localized: "\(helpers) helpers working")
             }
         }
         // [openclaw-snooze] A snooze that ended brings the chat back to the top (its dot is the wake's marker).
@@ -2513,7 +2513,7 @@ final class SessionStore {
            (message.count == nil || row.messageCount == nil || message.count == row.messageCount || confirmedReplyRecency[key] == message.at),
            !TimelineNotes.isTaskSnapshot(message.text) {
             summary.lastResult = message.codingResult
-        } else if row.messageCount == 0 { summary.lastResult = "No activity yet" }
+        } else if row.messageCount == 0 { summary.lastResult = String(localized: "No activity yet") }
         summary.pullRequest = isCodingSession(profile: row.profile, cwd: row.cwd)
             ? (pullRequests[key] ?? SessionPRStatus(state: .unknown, unknownReason: prRouteMissing ? .unsupported : .checking)) : nil
         summary.branch = row.gitBranch.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }

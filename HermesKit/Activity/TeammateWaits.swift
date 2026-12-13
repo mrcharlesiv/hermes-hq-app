@@ -87,24 +87,24 @@ nonisolated struct BotDeliveryRow: Sendable, Equatable, Identifiable {
             return words
         }
         let trimmed = error?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? "Unknown error" : trimmed
+        return trimmed.isEmpty ? String(localized: "Unknown error") : trimmed
     }
 
     var statusLine: String {
         switch state {
         case .queued:
-            return "Queued"
+            return String(localized: "Queued")
         case .claimed:
-            return "Picked up"
+            return String(localized: "Picked up")
         case .working:
-            return "Working"
+            return String(localized: "Working")
         case .waitingOnYou:
             return waitingOn == "clarify"
-                ? "Waiting on you — answer question"
-                : "Waiting on you — approve or deny"
+                ? String(localized: "Waiting on you — answer question")
+                : String(localized: "Waiting on you — approve or deny")
         case .failed:
-            if isCancelled { return "Cancelled" }
-            return isUnknownOutcome ? "Outcome unknown" : "Failed: \(failureReasonText)"
+            if isCancelled { return String(localized: "Cancelled") }
+            return isUnknownOutcome ? String(localized: "Outcome unknown") : String(localized: "Failed: \(failureReasonText)")
         }
     }
 
@@ -114,23 +114,23 @@ nonisolated struct BotDeliveryRow: Sendable, Equatable, Identifiable {
         return RosterRules.titleCase(trimmed)
     }
 
-    static let neverResentNotice = "Items here are never resent automatically. Outcome unknown means the teammate may already have acted — open its chat before asking again."
+    static var neverResentNotice: String { String(localized: "Items here are never resent automatically. Outcome unknown means the teammate may already have acted — open its chat before asking again.") }
 
-    static let reasonWords: [String: String] = [
-        "provider_auth_or_access": "Model provider rejected the key",
-        "provider_quota_limit": "Provider is out of credits",
-        "provider_rate_limit": "Provider rate limit",
-        "provider_server_error": "Provider couldn’t be reached",
-        "missing_config": "No model configured",
-        "model_unavailable": "Model unavailable",
-        "context_overflow": "Context limit reached",
-        "runtime_offline": "Teammate offline",
-        "queued_expired": "Never picked up",
-        "delivery_timeout": "Timed out",
-        "agent_blocked": "Blocked",
-        "cancelled": "Cancelled",
-        "unknown_outcome": "Outcome unknown",
-    ]
+    static var reasonWords: [String: String] { [
+        "provider_auth_or_access": String(localized: "Model provider rejected the key"),
+        "provider_quota_limit": String(localized: "Provider is out of credits"),
+        "provider_rate_limit": String(localized: "Provider rate limit"),
+        "provider_server_error": String(localized: "Provider couldn’t be reached"),
+        "missing_config": String(localized: "No model configured"),
+        "model_unavailable": String(localized: "Model unavailable"),
+        "context_overflow": String(localized: "Context limit reached"),
+        "runtime_offline": String(localized: "Teammate offline"),
+        "queued_expired": String(localized: "Never picked up"),
+        "delivery_timeout": String(localized: "Timed out"),
+        "agent_blocked": String(localized: "Blocked"),
+        "cancelled": String(localized: "Cancelled"),
+        "unknown_outcome": String(localized: "Outcome unknown"),
+    ] }
 
     /// Compact elapsed age ("<1m", "5m", "2h", "3d").
     static func compactAge(since: Double, now: Double) -> String {
@@ -169,38 +169,38 @@ nonisolated struct TeammateWaitsSummary: Sendable, Equatable {
 
     var pillWords: String {
         if waitingCount > 0 {
-            return waitingCount == 1 ? "Teammate needs you" : "\(waitingCount) teammates need you"
+            return waitingCount == 1 ? String(localized: "Teammate needs you") : String(localized: "\(waitingCount) teammates need you")
         }
         if failedCount > 0 {
-            return failedCount == 1 ? "Teammate failed" : "\(failedCount) teammates failed"
+            return failedCount == 1 ? String(localized: "Teammate failed") : String(localized: "\(failedCount) teammates failed")
         }
         if cancelledCount == total && total > 0 {
-            return total == 1 ? "Teammate cancelled" : "\(total) teammates cancelled"
+            return total == 1 ? String(localized: "Teammate cancelled") : String(localized: "\(total) teammates cancelled")
         }
         return "\(total) \(total == 1 ? "teammate" : "teammates")"
     }
 
     var overviewValue: String {
         if waitingCount > 0 {
-            return waitingCount == 1 ? "1 needs you" : "\(waitingCount) need you"
+            return waitingCount == 1 ? String(localized: "1 needs you") : String(localized: "\(waitingCount) need you")
         }
         if failedCount > 0 {
-            return "\(failedCount) failed"
+            return String(localized: "\(failedCount) failed")
         }
         if cancelledCount == total && total > 0 {
-            return "\(total) cancelled"
+            return String(localized: "\(total) cancelled")
         }
         if workingCount > 0 {
-            return "\(workingCount) working"
+            return String(localized: "\(workingCount) working")
         }
-        return "\(total) waiting"
+        return String(localized: "\(total) waiting")
     }
 
     var accessibilityWords: String {
         if waitingCount > 0 || failedCount > 0 || (cancelledCount == total && total > 0) {
             return pillWords
         }
-        return "Waiting on \(total) \(total == 1 ? "teammate" : "teammates")"
+        return total == 1 ? String(localized: "Waiting on 1 teammate") : String(localized: "Waiting on \(total) teammates")
     }
 }
 

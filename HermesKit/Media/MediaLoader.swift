@@ -19,10 +19,10 @@ nonisolated enum MediaLoadError: Error, Equatable, Sendable {
 
     var fileMessage: String {
         switch self {
-        case .notFound: return "This file isn’t on your gateway anymore."
-        case .forbidden: return "Your gateway keeps this file private."
-        case .tooLarge: return "This file is larger than 512 MB, the most \(AppIdentity.current.displayName) can open."
-        default: return "Couldn’t reach your gateway. Try again."
+        case .notFound: return String(localized: "This file isn’t on your gateway anymore.")
+        case .forbidden: return String(localized: "Your gateway keeps this file private.")
+        case .tooLarge: return String(localized: "This file is larger than 512 MB, the most \(AppIdentity.current.displayName) can open.")
+        default: return String(localized: "Couldn’t reach your gateway. Try again.")
         }
     }
 }

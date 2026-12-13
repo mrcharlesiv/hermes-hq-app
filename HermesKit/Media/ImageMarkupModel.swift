@@ -14,11 +14,11 @@ nonisolated enum ImageMarkupTool: String, CaseIterable, Hashable, Sendable {
 
     var title: String {
         switch self {
-        case .pen: "Pen"
-        case .highlighter: "Highlighter"
-        case .arrow: "Arrow"
-        case .box: "Box"
-        case .pin: "Pin Note"
+        case .pen: String(localized: "Pen")
+        case .highlighter: String(localized: "Highlighter")
+        case .arrow: String(localized: "Arrow")
+        case .box: String(localized: "Box")
+        case .pin: String(localized: "Pin Note")
         }
     }
 
@@ -43,12 +43,12 @@ nonisolated enum ImageMarkupColor: String, CaseIterable, Hashable, Sendable {
 
     var title: String {
         switch self {
-        case .red: "Red"
-        case .yellow: "Yellow"
-        case .blue: "Blue"
-        case .green: "Green"
-        case .white: "White"
-        case .black: "Black"
+        case .red: String(localized: "Red")
+        case .yellow: String(localized: "Yellow")
+        case .blue: String(localized: "Blue")
+        case .green: String(localized: "Green")
+        case .white: String(localized: "White")
+        case .black: String(localized: "Black")
         }
     }
 

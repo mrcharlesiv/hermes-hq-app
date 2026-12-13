@@ -148,7 +148,7 @@ import UIKit
     var otherNews: Int { switcher.otherNews }
 
     /// A gateway whose last news check got no answer (its Gateway page row and the title menu).
-    static let cantReach = "Can’t Reach"
+    static var cantReach: String { String(localized: "Can’t Reach") }
 
     var currentTitle: String {
         accounts.first(where: \.isCurrent)?.title ?? model?.account.map { GatewayNaming.title(url: $0.baseURL, label: nil) } ?? ""
@@ -335,11 +335,11 @@ import UIKit
 enum GatewaySwitchError: Error, LocalizedError {
     /// The gateway's session ended: sign in again (prefilled) before switching.
     case needsSignIn(GatewayAccount)
-    var errorDescription: String? { "Sign in to this gateway again to switch to it." }
+    var errorDescription: String? { String(localized: "Sign in to this gateway again to switch to it.") }
 
     /// Any other switch failure, in the same words wherever it is said (the title menu's alert, the Gateway page's
     /// footer): the app stays on the gateway it was using.
-    static func reason(switchingTo name: String) -> String { "HQ couldn’t switch to \(name). Nothing changed. Try again." }
+    static func reason(switchingTo name: String) -> String { String(localized: "HQ couldn’t switch to \(name). Nothing changed. Try again.") }
 }
 
 // MARK: - The adapter the screens edit bots through
@@ -481,11 +481,11 @@ extension AppModel: SettingsServices {
             try? await Task.sleep(for: .milliseconds(400))
             guard let chat else { return }
             if result.needsModel {
-                let text = "Bot “\(result.displayName)” created. No model provider is ready for it yet, so it skipped its introduction. "
-                    + "Pick a provider and model for it on \(HostWord.phrase)."
+                let text = String(localized: "Bot “\(result.displayName)” created. No model provider is ready for it yet, so it skipped its introduction. ")
+                    + String(localized: "Pick a provider and model for it on \(HostWord.phrase).")
                 (MainTabController.current?.topChatScreen)?.showLongNotice(text)
             } else {
-                chat.send("Hey, tell me about yourself!")
+                chat.send(String(localized: "Hey, tell me about yourself!"))
             }
         }
     }

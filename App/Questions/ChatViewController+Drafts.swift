@@ -166,7 +166,7 @@ extension ChatViewController {
         // One strip at a time: a message edit, a queued edit or a reply in progress gives way first.
         endEditStrip()
         let typed = composer.text
-        let banner = ComposerEditBanner(title: "Editing Draft", symbol: "pencil", note: nil, cancelLabel: "Cancel",
+        let banner = ComposerEditBanner(title: String(localized: "Editing Draft"), symbol: "pencil", note: nil, cancelLabel: "Cancel",
                                         identifier: Self.draftEditIdentifier, saves: true)
         let close: (ChatViewController) -> Void = { screen in
             screen.sendOverride = nil

@@ -6,7 +6,7 @@ nonisolated enum PhoneChatCardContent {
 
     var title: String {
         switch self {
-        case .proposal(let call): call.name ?? "Call " + phoneShown(call.to)
+        case .proposal(let call): call.name ?? String(localized: "Call ") + phoneShown(call.to)
         case .result(let call): call.title
         }
     }
@@ -48,7 +48,7 @@ nonisolated enum PhoneChatCardLayout {
         HQFont.scaled(14, like: .subheadline, category: style.category)
     }
     static func reviewWidth(_ style: ChatStyle) -> CGFloat {
-        ceil(("Review" as NSString).size(withAttributes: [.font: titleFont(style)]).width) + dp(24)
+        ceil((String(localized: "Review") as NSString).size(withAttributes: [.font: titleFont(style)]).width) + dp(24)
     }
 
     static func stacks(_ card: PhoneChatCardContent, width: CGFloat, style: ChatStyle) -> Bool {
@@ -102,7 +102,7 @@ final class PhoneChatCardControl: UIButton {
         icon.contentMode = .center
         chevron.contentMode = .center
         review.textAlignment = .center
-        review.text = "Review"
+        review.text = String(localized: "Review")
         isAccessibilityElement = true
         accessibilityTraits = .button
         addAction(UIAction { [weak self] _ in self?.open?() }, for: .primaryActionTriggered)
@@ -151,7 +151,7 @@ final class PhoneChatCardControl: UIButton {
         review.layer.cornerRadius = HQShape.radius(16, .card)
         review.clipsToBounds = true
         accessibilityLabel = card.spoken
-        accessibilityHint = card.isProposal ? nil : "Opens the call"
+        accessibilityHint = card.isProposal ? nil : String(localized: "Opens the call")
         accessibilityIdentifier = card.isProposal ? "phone.chat.proposal" : "phone.chat.result"
         setNeedsLayout()
     }
@@ -219,13 +219,13 @@ final class PhoneResultCell: ChatBaseCell, UIContextMenuInteractionDelegate {
                                 configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
         guard let result else { return nil }
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            let open = UIAction(title: "Open", image: UIImage(systemName: "phone")) { _ in self?.card.open?() }
-            let summary = UIAction(title: "Copy Summary", image: UIImage(systemName: "doc.on.doc")) { _ in
+            let open = UIAction(title: String(localized: "Open"), image: UIImage(systemName: "phone")) { _ in self?.card.open?() }
+            let summary = UIAction(title: String(localized: "Copy Summary"), image: UIImage(systemName: "doc.on.doc")) { _ in
                 UIPasteboard.general.string = result.summary.flatMap { $0.isEmpty ? nil : $0 } ?? result.display
                 Haptics.play(.success)
                 HQToast.copied(over: self)   // [toast] the one "Copied"
             }
-            let number = UIAction(title: "Copy Number", image: UIImage(systemName: "number")) { _ in
+            let number = UIAction(title: String(localized: "Copy Number"), image: UIImage(systemName: "number")) { _ in
                 UIPasteboard.general.string = result.number   // the full number, ready to dial
                 Haptics.play(.success)
                 HQToast.copied(over: self)

@@ -74,22 +74,22 @@ nonisolated enum samplehostError: Error, Equatable, Sendable, CustomStringConver
 /// What the screen shows for a failure. Never a raw body and never the key.
 nonisolated func phoneMessage(_ error: Error) -> String {
     switch error as? samplehostError {
-    case .badKey: return "samplehost didn't accept this API key. Check it in the samplehost portal and try again."
-    case .forbidden: return "samplehost denied access. Check the permissions for this key and account in the samplehost portal."
-    case .rateLimited: return "samplehost is receiving too many requests. Wait a moment and try again."
+    case .badKey: return String(localized: "samplehost didn't accept this API key. Check it in the samplehost portal and try again.")
+    case .forbidden: return String(localized: "samplehost denied access. Check the permissions for this key and account in the samplehost portal.")
+    case .rateLimited: return String(localized: "samplehost is receiving too many requests. Wait a moment and try again.")
     case .provider(let detail): return friendlysamplehostProviderMessage(detail)
     case .notFound(let detail):
         if let detail, !detail.isEmpty { return friendlysamplehostProviderMessage(detail) }
-        return "samplehost answered with an unexpected error (404). Try again."
-    case .callEnded: return "This call has already ended."
-    case .network: return "Couldn't reach samplehost. Check your connection and try again."
-    case .unexpected(200): return "samplehost returned an incomplete response. Refresh and try again."
-    case .unexpected(let status): return "samplehost answered with an unexpected error (\(status)). Try again."
-    case .refusedURL: return "Phone Calls only talks to api.samplehost.invalid over HTTPS."
+        return String(localized: "samplehost answered with an unexpected error (404). Try again.")
+    case .callEnded: return String(localized: "This call has already ended.")
+    case .network: return String(localized: "Couldn't reach samplehost. Check your connection and try again.")
+    case .unexpected(200): return String(localized: "samplehost returned an incomplete response. Refresh and try again.")
+    case .unexpected(let status): return String(localized: "samplehost answered with an unexpected error (\(status)). Try again.")
+    case .refusedURL: return String(localized: "Phone Calls only talks to api.samplehost.invalid over HTTPS.")
     case .refused(let words): return words
     case nil:
-        if error is PhoneKeyStoreError { return "Couldn’t update the Keychain. Unlock this device and try again." }
-        return "The phone request couldn’t be completed. Try again."
+        if error is PhoneKeyStoreError { return String(localized: "Couldn’t update the Keychain. Unlock this device and try again.") }
+        return String(localized: "The phone request couldn’t be completed. Try again.")
     }
 }
 
@@ -97,12 +97,12 @@ nonisolated func phoneMessage(_ error: Error) -> String {
 nonisolated func friendlysamplehostProviderMessage(_ detail: String) -> String {
     let lower = detail.lowercased()
     if lower.contains("connection_id") && (lower.contains("call control") || lower.contains("webhook") || lower.contains("invalid") || lower.contains("does not exist")) {
-        return "samplehost: \(detail) Open Settings › Voice & Calls › Phone Calls (Beta) to choose or create a Voice API (Call Control) connection — TeXML applications created for AI Assistants can't place calls here."
+        return String(localized: "samplehost: \(detail) Open Settings › Voice & Calls › Phone Calls (Beta) to choose or create a Voice API (Call Control) connection — TeXML applications created for AI Assistants can't place calls here.")
     }
     if lower.contains("verified") && (lower.contains("level") || lower.contains("destination") || lower.contains("unverified")) {
-        return "samplehost: \(detail) Check the destination and your account’s verification status in the samplehost portal."
+        return String(localized: "samplehost: \(detail) Check the destination and your account’s verification status in the samplehost portal.")
     }
-    return "samplehost: \(detail)"
+    return String(localized: "samplehost: \(detail)")
 }
 
 /// True when `raw` is an `https://` URL with a dotted host, as samplehost requires on Call Control `webhook_event_url`.
@@ -271,22 +271,22 @@ nonisolated struct samplehostAssistantDetail: Sendable, Equatable {
     var callQualityIssues: [String] {
         var issues: [String] = []
         if let stt = transcriptionModel, !stt.isEmpty, stt != "deepgram/flux" {
-            issues.append("speech recognition uses \(stt) instead of deepgram/flux")
+            issues.append(String(localized: "speech recognition uses \(stt) instead of deepgram/flux"))
         }
         if interruptionEnabled == false {
-            issues.append("interruptions are turned off")
+            issues.append(String(localized: "interruptions are turned off"))
         }
         if let timeout = userIdleTimeoutSecs, timeout < 60 {
-            issues.append("silence timeout is only \(timeout)s")
+            issues.append(String(localized: "silence timeout is only \(timeout)s"))
         }
         if let reply = userIdleReplySecs, reply > 6 {
-            issues.append("silent-pickup wait is \(reply)s")
+            issues.append(String(localized: "silent-pickup wait is \(reply)s"))
         }
         if let delay = greetingDelayMs, delay > 1000 {
-            issues.append("greeting delay is \(delay)ms")
+            issues.append(String(localized: "greeting delay is \(delay)ms"))
         }
         if let noise = noiseSuppression, !noise.isEmpty, noise != "aicoustics" {
-            issues.append("noise suppression uses \(noise) instead of aicoustics")
+            issues.append(String(localized: "noise suppression uses \(noise) instead of aicoustics"))
         }
         return issues
     }
@@ -356,7 +356,7 @@ nonisolated enum PhoneConnectionResolver {
         return apps.compactMap { app in
             guard !app.id.isEmpty, seen.insert(app.id).inserted else { return nil }
             let label = app.application_name.flatMap { $0.isEmpty ? nil : $0 } ?? app.id
-            return Option(id: app.id, name: app.active == false ? label + " (off)" : label)
+            return Option(id: app.id, name: app.active == false ? label + String(localized: " (off)") : label)
         }
     }
 
@@ -391,12 +391,12 @@ nonisolated enum PhoneConnectionResolver {
         guard let apps else { return nil }
         let validIDs = Set(apps.map(\.id))
         if !connectionID.isEmpty, !validIDs.contains(connectionID) {
-            return "Choose a Voice API (Call Control) connection. TeXML and SIP connections can’t place these calls."
+            return String(localized: "Choose a Voice API (Call Control) connection. TeXML and SIP connections can’t place these calls.")
         }
         if let selectedNumber, let numConn = selectedNumber.connection_id, !numConn.isEmpty, !validIDs.contains(numConn),
            connectionID.isEmpty {
-            let label = selectedNumber.connection_name.flatMap { $0.isEmpty ? nil : "“\($0)”" } ?? "another connection"
-            return "\(phoneShown(selectedNumber.phone_number)) uses \(label). It may be a TeXML or SIP connection. Choose or create a Voice API connection for these calls."
+            let label = selectedNumber.connection_name.flatMap { $0.isEmpty ? nil : "“\($0)”" } ?? String(localized: "another connection")
+            return String(localized: "\(phoneShown(selectedNumber.phone_number)) uses \(label). It may be a TeXML or SIP connection. Choose or create a Voice API connection for these calls.")
         }
         return nil
     }
@@ -434,7 +434,7 @@ nonisolated struct PhoneDialRequest: Sendable, Equatable {
 nonisolated enum PhoneVoicemailChoice: String, Codable, Sendable, CaseIterable {
     case hangUp = "hangup"
     case leaveMessage = "leave"
-    var title: String { self == .hangUp ? "Hang up" : "Leave a short message" }
+    var title: String { self == .hangUp ? String(localized: "Hang up") : String(localized: "Leave a short message") }
 }
 
 nonisolated enum PhoneLimits {
@@ -444,8 +444,8 @@ nonisolated enum PhoneLimits {
     /// dial `timeout_secs`: how long it may ring before samplehost gives up (default 30).
     static let ringSeconds = 45
     /// The words for the safety stop wherever it shows.
-    static let safetyStopNote = "30-minute safety stop"
-    static let stayCopy = "The assistant stays on until the job is done. Safety stop at 30 minutes."
+    static let safetyStopNote = String(localized: "30-minute safety stop")
+    static let stayCopy = String(localized: "The assistant stays on until the job is done. Safety stop at 30 minutes.")
     /// Never resolves (RFC 2606 `.invalid`), so the ask_owner webhook sends nothing anywhere. See PhoneAskOwner.
     static let askOwnerURL = "https://ask-owner.invalid/hermes-hq"
     /// Default webhook URL for a Voice API (Call Control) application created by Hermes HQ. Never resolves (RFC 2606
@@ -1022,7 +1022,7 @@ nonisolated struct samplehostAPI: Sendable, CustomStringConvertible, CustomDebug
 
     private func matchRecording(detail: samplehostAssistantDetail, on: Bool) async throws -> Bool {
         guard detail.enabledFeatures.contains("telephony"), var telephony = detail.telephony else {
-            throw samplehostError.provider("The assistant has no telephony settings. Turn on telephony for it in the samplehost portal.")
+            throw samplehostError.provider(String(localized: "The assistant has no telephony settings. Turn on telephony for it in the samplehost portal."))
         }
         guard detail.recordingOn != on else { return false }
         var recording = telephony["recording_settings"] as? [String: Any] ?? [:]
@@ -1042,7 +1042,7 @@ nonisolated struct samplehostAPI: Sendable, CustomStringConvertible, CustomDebug
         if try await matchRecording(detail: detail, on: recording) {
             let confirmed = try await assistant(id: detail.id)
             guard confirmed.enabledFeatures.contains("telephony"), confirmed.recordingOn == recording else {
-                throw samplehostError.refused("samplehost didn’t confirm the recording setting. Check the assistant and try again.")
+                throw samplehostError.refused(String(localized: "samplehost didn’t confirm the recording setting. Check the assistant and try again."))
             }
         }
     }
@@ -1116,7 +1116,7 @@ nonisolated struct samplehostAPI: Sendable, CustomStringConvertible, CustomDebug
         }
         let created = try await createVoiceProfile(country: target.isEmpty ? "US" : target)
         if let id = created.id, !id.isEmpty, created.enabled != false { return id }
-        throw samplehostError.provider("Couldn't create an outbound voice profile in samplehost.")
+        throw samplehostError.provider(String(localized: "Couldn't create an outbound voice profile in samplehost."))
     }
 
     /// create-a-call-control-application: `POST /v2/call_control_applications` (Voice API application).
@@ -1159,7 +1159,7 @@ nonisolated struct samplehostAPI: Sendable, CustomStringConvertible, CustomDebug
         let live = try decode(DataOne<samplehostNumber>.self, try await send("GET", ["phone_numbers", numberID])).data
         guard live.id == numberID, live.phone_number == expected.phone_number, live.status == "active",
               live.connection_id == expected.connection_id || live.connection_id == connectionID else {
-            throw samplehostError.refused("This number or its routing changed in samplehost. Refresh your numbers before linking it.")
+            throw samplehostError.refused(String(localized: "This number or its routing changed in samplehost. Refresh your numbers before linking it."))
         }
         if live.connection_id == connectionID { return live }
         let body: [String: Any] = ["connection_id": connectionID]
@@ -1169,7 +1169,7 @@ nonisolated struct samplehostAPI: Sendable, CustomStringConvertible, CustomDebug
             ?? decode(samplehostNumber.self, data)
         guard updated.id == numberID, updated.phone_number == expected.phone_number,
               updated.connection_id == connectionID, updated.status == nil || updated.status == "active" else {
-            throw samplehostError.refused("samplehost didn’t confirm the number link. Refresh your numbers and try again.")
+            throw samplehostError.refused(String(localized: "samplehost didn’t confirm the number link. Refresh your numbers and try again."))
         }
         return updated
     }
@@ -1182,7 +1182,7 @@ nonisolated struct samplehostAPI: Sendable, CustomStringConvertible, CustomDebug
 
     private func validateWebhook(_ url: String) throws {
         guard samplehostHasValidWebhookURL(url) else {
-            throw samplehostError.refused("Enter an HTTPS webhook URL you control, without sign-in details or a fragment.")
+            throw samplehostError.refused(String(localized: "Enter an HTTPS webhook URL you control, without sign-in details or a fragment."))
         }
     }
 
@@ -1246,7 +1246,7 @@ nonisolated struct samplehostAPI: Sendable, CustomStringConvertible, CustomDebug
             return (ready.id, ready.application_name ?? ready.id, updatedNumber)
         }
         guard apps.isEmpty else {
-            throw samplehostError.refused("Choose a Voice API connection in Phone Calls settings before trying again.")
+            throw samplehostError.refused(String(localized: "Choose a Voice API connection in Phone Calls settings before trying again."))
         }
         let provisioned = try await provisionVoiceConnection(for: number, webhookURL: webhookURL)
         return (provisioned.app.id, provisioned.app.application_name ?? provisioned.app.id, provisioned.updatedNumber)
@@ -1289,7 +1289,7 @@ nonisolated struct samplehostAPI: Sendable, CustomStringConvertible, CustomDebug
             items.append(contentsOf: response.data)
             guard page < (response.meta?.total_pages ?? 1) else { return items }
             guard !response.data.isEmpty, page < 100 else {
-                throw samplehostError.refused("Couldn’t load the full samplehost list. Refresh before changing setup.")
+                throw samplehostError.refused(String(localized: "Couldn’t load the full samplehost list. Refresh before changing setup."))
             }
             page += 1
         } while true

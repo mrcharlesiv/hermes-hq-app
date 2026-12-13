@@ -18,20 +18,20 @@ nonisolated enum SlashResults {
         }
         if let status = r["status"]?.string, status == "queued" || status == "rejected" {
             let text = r["text"]?.string ?? ""
-            if status == "queued" { return text.isEmpty ? "Steered next tool call" : "Steered · \"\(text)\" queued for next tool call" }
-            return "Steer rejected — agent declined input"
+            if status == "queued" { return text.isEmpty ? String(localized: "Steered next tool call") : String(localized: "Steered · \"\(text)\" queued for next tool call") }
+            return String(localized: "Steer rejected — agent declined input")
         }
         if case .number(let killed)? = r["killed"] {
             let n = Int(killed)
-            return n > 0 ? "Stopped \(n) background process\(n == 1 ? "" : "es")." : "No background processes to stop."
+            return n == 1 ? String(localized: "Stopped 1 background process.") : n > 0 ? String(localized: "Stopped \(n) background processes.") : String(localized: "No background processes to stop.")
         }
-        if let file = r["file"]?.string, !file.isEmpty { return "Saved transcript to \(file)" }
+        if let file = r["file"]?.string, !file.isEmpty { return String(localized: "Saved transcript to \(file)") }
         if let output = r["output"]?.string, !output.isEmpty { return output }
         if r["total"] != nil || r["input"] != nil || r["output"] != nil || r["calls"] != nil {
             let f = NumberFormatter()
             f.numberStyle = .decimal
             func n(_ key: String) -> String { f.string(from: NSNumber(value: r[key]?.double ?? 0)) ?? "0" }
-            var lines = ["Usage: \(n("calls")) calls · \(n("input")) in / \(n("output")) out · \(n("total")) total"]
+            var lines = [String(localized: "Usage: \(n("calls")) calls · \(n("input")) in / \(n("output")) out · \(n("total")) total")]
             for extra in [r["account_lines"], r["credits_lines"]] {
                 for line in extra?.array ?? [] { if let s = line.string?.trimmingCharacters(in: .whitespaces), !s.isEmpty { lines.append(s) } }
             }
@@ -69,15 +69,15 @@ nonisolated enum SlashResults {
     static func isMissingMethod(_ error: any Error) -> Bool { (error as? RPCError)?.code == -32601 }
 
     static let notACommand = try! NSRegularExpression(pattern: #"not a quick/plugin/(?:bundle/)?skill command"#, options: [.caseInsensitive])
-    static let queuedLine = "session busy — message queued to send when the current turn finishes"
-    static let botChatTitle = "A bot's own chat keeps its name. Rename the bot instead."
+    static var queuedLine: String { String(localized: "session busy — message queued to send when the current turn finishes") }
+    static var botChatTitle: String { String(localized: "A bot's own chat keeps its name. Rename the bot instead.") }
 
     // MARK: /new, /compress (docs/spec/3x-composer.md §8.2, §8.3)
 
-    static let newChatFailed = "Couldn’t start a new chat with this bot."
-    static let compressWait = "Wait for this reply to finish, then compress."
-    static let compressPending = "Compression is still running in the background."
-    static let compressTimedOut = "Couldn’t compress: your gateway didn’t answer in time."
+    static var newChatFailed: String { String(localized: "Couldn’t start a new chat with this bot.") }
+    static var compressWait: String { String(localized: "Wait for this reply to finish, then compress.") }
+    static var compressPending: String { String(localized: "Compression is still running in the background.") }
+    static var compressTimedOut: String { String(localized: "Couldn’t compress: your gateway didn’t answer in time.") }
     /// Above the gateway's own wait for a compute host's compress (its ceiling + 30 s, capped at 630 s), after which it
     /// answers `pending` rather than an error; the desktop waits as long (V:…/use-prompt-actions/slash.ts:88-95).
     static let compressTimeout: Duration = .seconds(660)
@@ -85,7 +85,7 @@ nonisolated enum SlashResults {
     /// The running row: "Compressing context…" or "Compressing context for: <topic>…".
     static func compressing(topic: String) -> String {
         let topic = topic.trimmingCharacters(in: .whitespacesAndNewlines)
-        return topic.isEmpty ? "Compressing context…" : "Compressing context for: \(topic)…"
+        return topic.isEmpty ? String(localized: "Compressing context…") : String(localized: "Compressing context for: \(topic)…")
     }
 
     /// `session.compress`'s answer as the result row (H:tui_gateway/methods_session.py `_compress_live`,
@@ -94,18 +94,18 @@ nonisolated enum SlashResults {
         let r = result.object ?? [:]
         let status = r["status"]?.string
         if status == "pending" { return compressPending }
-        if r["lock_held"]?.bool == true { return r["message"]?.nonEmptyString ?? "Another compression is already running for this chat." }
+        if r["lock_held"]?.bool == true { return r["message"]?.nonEmptyString ?? String(localized: "Another compression is already running for this chat.") }
         let summary = r["summary"]?.object
         let headline = summary?["headline"]?.nonEmptyString
-        if status == "aborted" || summary?["aborted"]?.bool == true { return headline ?? "Compression was stopped." }
+        if status == "aborted" || summary?["aborted"]?.bool == true { return headline ?? String(localized: "Compression was stopped.") }
         let removed = r["removed"]?.int
-        if summary?["noop"]?.bool == true || (headline == nil && removed == 0) { return headline ?? "Nothing to compress." }
+        if summary?["noop"]?.bool == true || (headline == nil && removed == 0) { return headline ?? String(localized: "Nothing to compress.") }
         if let headline {
             return [headline, summary?["token_line"]?.nonEmptyString, summary?["note"]?.nonEmptyString].compactMap { $0 }.joined(separator: "\n")
         }
         if let output = r["host_ack"]?["output"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !output.isEmpty { return output }
         let n = removed ?? 0
-        return n > 0 ? "Compressed \(n) message\(n == 1 ? "" : "s")." : "Nothing to compress."
+        return n == 1 ? String(localized: "Compressed 1 message.") : n > 0 ? String(localized: "Compressed \(n) messages.") : String(localized: "Nothing to compress.")
     }
 
     /// A failed `session.compress` (−32601 goes to the exec path before this).
@@ -115,7 +115,7 @@ nonisolated enum SlashResults {
             if rpc.isTimeout { return compressTimedOut }
         }
         let message = MenusError.text(error)
-        return "Couldn’t compress: \(message.count > 160 ? String(message.prefix(159)) + "…" : message)"
+        return String(localized: "Couldn’t compress: \(message.count > 160 ? String(message.prefix(159)) + "…" : message)")
     }
 }
 
@@ -139,7 +139,7 @@ extension LiveChatSession: ChatSlashRunning {
             if !command.drop(while: { $0 == "/" }).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 menus.hooks.prefill?(command)
             }
-            appendSlashRow(command: nil, output: "empty slash command")
+            appendSlashRow(command: nil, output: String(localized: "empty slash command"))
             return
         }
         let shown: String? = recordInput ? "/\(name)" : nil
@@ -162,7 +162,7 @@ extension LiveChatSession: ChatSlashRunning {
             return
         }
         if SlashCatalog.nativeUnsupported.contains(name) {
-            appendSlashRow(command: shown, output: "/\(name) isn't available in \(AppIdentity.current.displayName) yet.")
+            appendSlashRow(command: shown, output: String(localized: "/\(name) isn't available in \(AppIdentity.current.displayName) yet."))
             return
         }
         // A bot's own chat keeps its "Bot Chat" title: renaming it would start the bot over in a new, empty chat (the
@@ -219,7 +219,7 @@ extension LiveChatSession: ChatSlashRunning {
             return
         case .picker?, .action("branch")?, .action("profile")?, .action("skin")?,
              .action("wake")?, .action("handoff")?, .action("browser")?, .action("journey")?, .action("pet")?, .action("hatch")?:
-            appendSlashRow(command: shown, output: "/\(name) isn't available in \(AppIdentity.current.displayName) yet.")
+            appendSlashRow(command: shown, output: String(localized: "/\(name) isn't available in \(AppIdentity.current.displayName) yet."))
             return
         default:
             break
@@ -236,7 +236,7 @@ extension LiveChatSession: ChatSlashRunning {
         if runtimeSessionId == nil {
             do { try await resumeNow() } catch {
                 AppLog.note("chat", "slash \(label): resume failed (\(LiveChatSession.logError(error)))")
-                out.finish("error: Couldn’t reach this chat.")
+                out.finish(String(localized: "error: Couldn’t reach this chat."))
                 return
             }
         }
@@ -274,9 +274,9 @@ extension LiveChatSession: ChatSlashRunning {
         }
 
         let count = serverQueuedMessages.count + queueCardMessages.count
-        let summary = count == 0 ? "The queue is empty." : QueueWords.spokenHeader(count: count, paused: showsPausedQueue, running: isRunning) + "."
+        let summary = count == 0 ? String(localized: "The queue is empty.") : QueueWords.spokenHeader(count: count, paused: showsPausedQueue, running: isRunning) + "."
         if status {
-            appendSlashRow(command: shown, output: summary + " Type /queue followed by a message.")
+            appendSlashRow(command: shown, output: summary + String(localized: " Type /queue followed by a message."))
         } else {
             appendSlashRow(command: shown, output: count == 0 ? summary : String(localized: "Manage queued messages above the message field."))
         }
@@ -296,7 +296,7 @@ extension LiveChatSession: ChatSlashRunning {
                 await handleDirective(directive, name: name, arg: arg, out)
                 return
             }
-            let output = result["output"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? "/\(name): no output"
+            let output = result["output"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "/\(name): no output")
             if let warning = result["warning"]?.string, !warning.isEmpty {
                 out.finish("warning: \(warning)\n\(output)")
             } else {
@@ -313,16 +313,16 @@ extension LiveChatSession: ChatSlashRunning {
                 ["name": .string(name), "arg": .string(arg)]
             }
             guard let directive = SlashResults.directive(raw) else {
-                out.finish("error: invalid response: command.dispatch")
+                out.finish(String(localized: "error: invalid response: command.dispatch"))
                 return
             }
             await handleDirective(directive, name: name, arg: arg, out)
         } catch {
             let message = MenusError.text(error)
             if let execError, Rx.matches(SlashResults.notACommand, message) {
-                out.finish("error: /\(name) failed: \(MenusError.text(execError))")
+                out.finish(String(localized: "error: /\(name) failed: \(MenusError.text(execError))"))
             } else {
-                out.finish("error: \(message)")
+                out.finish(String(localized: "error: \(message)"))
             }
         }
     }
@@ -332,7 +332,7 @@ extension LiveChatSession: ChatSlashRunning {
         AppLog.trace("chat", "slash directive: \(type.isEmpty ? "-" : type)")
         switch type {
         case "exec", "plugin":
-            out.finish(d["output"]?.string ?? "(no output)")
+            out.finish(d["output"]?.string ?? String(localized: "(no output)"))
             return
         case "alias":
             out.cancel()
@@ -377,13 +377,13 @@ extension LiveChatSession: ChatSlashRunning {
         do {
             let result = try await sessionCall(method, timeout: .seconds(30), runtime: .resumeFirst) { _ in [:] }
             let body = SlashResults.render(result)
-            out.finish(body.isEmpty ? "/\(name): no output" : body)
+            out.finish(body.isEmpty ? String(localized: "/\(name): no output") : body)
         } catch {
             if SlashResults.isMissingMethod(error) {
                 await runExec(name: name, arg: arg, command: command, out)
                 return
             }
-            out.finish("error: \(MenusError.text(error))")
+            out.finish(String(localized: "error: \(MenusError.text(error))"))
         }
     }
 
@@ -392,20 +392,20 @@ extension LiveChatSession: ChatSlashRunning {
     /// The Stop button's own path for the turn, then `process.stop` (spec 1x §8.2).
     private func slashStop(_ out: SlashOutput) async {
         if client.account.isOpenClaw {
-            if isRunning { stop(); out.finish("Stop requested.") }
-            else { out.finish("There’s no reply to stop.") }
+            if isRunning { stop(); out.finish(String(localized: "Stop requested.")) }
+            else { out.finish(String(localized: "There’s no reply to stop.")) }
             return
         }
         var lines: [String] = []
         if isRunning {
             stop()
-            lines.append("Stopped the active turn.")
+            lines.append(String(localized: "Stopped the active turn."))
         } else {
             do {
                 _ = try await sessionCall("session.interrupt", timeout: interruptTimeout, runtime: .resumeFirst) { _ in [:] }
-                lines.append("Stopped the active turn.")
+                lines.append(String(localized: "Stopped the active turn."))
             } catch {
-                lines.append("Couldn’t stop the active turn: \(MenusError.text(error))")
+                lines.append(String(localized: "Couldn’t stop the active turn: \(MenusError.text(error))"))
             }
         }
         do {
@@ -413,7 +413,7 @@ extension LiveChatSession: ChatSlashRunning {
             let text = SlashResults.render(result)
             if !text.isEmpty { lines.append(text) }
         } catch {
-            lines.append("Couldn’t stop background processes: \(MenusError.text(error))")
+            lines.append(String(localized: "Couldn’t stop background processes: \(MenusError.text(error))"))
         }
         out.finish(lines.joined(separator: "\n"))
     }
@@ -430,10 +430,10 @@ extension LiveChatSession: ChatSlashRunning {
                 return (result["title"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? arg).trimmingCharacters(in: .whitespacesAndNewlines)
             }
             if !final.isEmpty { menus.hooks.titleApplied?(final) }
-            out.finish(final.isEmpty ? "Session title cleared."
-                       : "Session title set: \(final)\(queued ? " (queued while session initializes)" : "")")
+            out.finish(final.isEmpty ? String(localized: "Session title cleared.")
+                       : queued ? String(localized: "Session title set: \(final) (queued while session initializes)") : String(localized: "Session title set: \(final)"))
         } catch {
-            out.finish("error: \(MenusError.text(error))")
+            out.finish(String(localized: "error: \(MenusError.text(error))"))
         }
     }
 
@@ -444,7 +444,7 @@ extension LiveChatSession: ChatSlashRunning {
                 let current = try await sessionCall("config.get", timeout: .seconds(15), runtime: .resumeFirst) { _ in ["key": "reasoning"] }
                 let value = current["value"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? "medium"
                 let display = current["display"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? "hide"
-                out.finish("reasoning: \(value) · display \(display)")
+                out.finish(String(localized: "reasoning: \(value) · display \(display)"))
                 return
             }
             let result = try await sessionCall("config.set", timeout: .seconds(15), runtime: .resumeFirst) { _ in
@@ -454,13 +454,13 @@ extension LiveChatSession: ChatSlashRunning {
             }
             let value = result["value"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? params.value
             if ModelNames.reasoningEffortValues.contains(value.lowercased()) { modelState.reasoningEffort = value.lowercased() }
-            out.finish("reasoning: \(value)")
+            out.finish(String(localized: "reasoning: \(value)"))
         } catch {
             if SlashResults.isMissingMethod(error) {
                 await runExec(name: name, arg: arg, command: command, out)
                 return
             }
-            out.finish("error: \(MenusError.text(error))")
+            out.finish(String(localized: "error: \(MenusError.text(error))"))
         }
     }
 
@@ -531,10 +531,10 @@ extension LiveChatSession: ChatSlashRunning {
             }
             let active = result["value"]?.string == "1"
             modelState.yolo = active
-            out.finish("YOLO \(active ? "on" : "off") for this session")
+            out.finish(active ? String(localized: "YOLO on for this session") : String(localized: "YOLO off for this session"))
         } catch {
             out.cancel()
-            menus.hooks.alert?("YOLO", "Couldn’t turn YOLO on or off.")
+            menus.hooks.alert?("YOLO", String(localized: "Couldn’t turn YOLO on or off."))
         }
     }
 }

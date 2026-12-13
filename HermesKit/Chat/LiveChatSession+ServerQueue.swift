@@ -274,7 +274,7 @@ extension LiveChatSession {
         do {
             let result = try await client.call(steer ? "prompt.steer_queued" : "prompt.cancel", .object(params), timeout: .seconds(15))
             guard result["admission_id"]?.string == id else {
-                onNotice?("Couldn’t confirm this change. Check the queue.")
+                onNotice?(String(localized: "Couldn’t confirm this change. Check the queue."))
                 return false
             }
             if revision == serverQueueRevision, runtimeSessionId == rid {
@@ -287,7 +287,7 @@ extension LiveChatSession {
             }
             return true
         } catch {
-            onNotice?(steer ? "Couldn’t confirm the change to this reply. Check the queue." : "Couldn’t confirm deletion. Check the queue.")
+            onNotice?(steer ? String(localized: "Couldn’t confirm the change to this reply. Check the queue.") : String(localized: "Couldn’t confirm deletion. Check the queue."))
             return false
         }
     }
@@ -307,7 +307,7 @@ extension LiveChatSession {
                 unparkQueue()
                 scheduleQueueDrain(after: .zero)
             } catch {
-                if serverQueueHeld { onNotice?("Couldn’t resume the queue. Try again.") }
+                if serverQueueHeld { onNotice?(String(localized: "Couldn’t resume the queue. Try again.")) }
             }
         }
     }

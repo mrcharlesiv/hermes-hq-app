@@ -168,17 +168,17 @@ nonisolated enum ComposerDrawerModel {
     /// The hold and right-click menus' wording for a command row (title, SF Symbol), as Sessions' project headers say
     /// it (owner 2026-10-31: "Need to be able to favorite the / commands"). `short` is the swipe button's word.
     static func favoriteAction(favorited: Bool) -> (title: String, image: String, short: String) {
-        favorited ? ("Remove from Favorites", "star.slash", "Unfavorite") : ("Add to Favorites", "star", "Favorite")
+        favorited ? (String(localized: "Remove from Favorites"), "star.slash", String(localized: "Unfavorite")) : (String(localized: "Add to Favorites"), "star", String(localized: "Favorite"))
     }
 
-    static let loadingCommands = "Loading commands…"
-    static let commandsFailed = "Couldn’t load commands. Type / again to retry."
-    static let looking = "Looking…"
-    static let noMatches = "No matches."
-    static let noCommands = "No Commands Available"   // [mac-ui-issues] the Commands pop-up's own words (`CommandsSheetViewController.emptyTitle`)
-    static let noCommandsText = "Hermes sent no commands or skills for this chat. Skills added on \(HostWord.phrase) show up here."
-    static let checkAgain = "Check Again"
-    static let folderMissing = "This chat’s folder isn’t on \(HostWord.phrase)."
+    static var loadingCommands: String { String(localized: "Loading commands…") }
+    static var commandsFailed: String { String(localized: "Couldn’t load commands. Type / again to retry.") }
+    static var looking: String { String(localized: "Looking…") }
+    static var noMatches: String { String(localized: "No matches.") }
+    static var noCommands: String { String(localized: "No Commands Available") }   // [mac-ui-issues] the Commands pop-up's own words (`CommandsSheetViewController.emptyTitle`)
+    static var noCommandsText: String { String(localized: "Hermes sent no commands or skills for this chat. Skills added on \(HostWord.phrase) show up here.") }
+    static var checkAgain: String { String(localized: "Check Again") }
+    static var folderMissing: String { String(localized: "This chat’s folder isn’t on \(HostWord.phrase).") }
 
     static func note(_ text: String, spinner: Bool = false) -> [Section] {
         [Section(title: nil, rows: [Row(id: "note", title: text, detail: "", action: .none, spinner: spinner)])]
@@ -253,7 +253,7 @@ nonisolated enum ComposerDrawerModel {
                 let query = afterSlash[space...].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 let rows = recent().lazy.filter { query.isEmpty || $0.title.lowercased().contains(query) }.prefix(8)
                     .map { Row(id: "chat.\($0.id)", title: $0.title, detail: "", action: .openChat($0.id)) }
-                return rows.isEmpty ? nil : [Section(title: "Chats", rows: Array(rows))]
+                return rows.isEmpty ? nil : [Section(title: String(localized: "Chats"), rows: Array(rows))]
             }
             return optionSections(text: text, remote: catalog?.openClaw?.options(for: text) ?? remote)
         }
@@ -346,7 +346,7 @@ nonisolated enum ComposerDrawerModel {
         let unique = rows.filter { seen.insert($0.command.lowercased()).inserted }
         let commands = unique.filter { !$0.skill }.map(commandRow)
         let skills = unique.filter(\.skill).map(commandRow)
-        return [Section(title: "Commands", rows: commands), Section(title: "Skills", rows: skills)].filter { !$0.rows.isEmpty }
+        return [Section(title: String(localized: "Commands"), rows: commands), Section(title: String(localized: "Skills"), rows: skills)].filter { !$0.rows.isEmpty }
     }
 
     /// A `complete.slash` item's command: its display when that is "/name", else "/" + its text.
@@ -383,7 +383,7 @@ nonisolated enum ComposerDrawerModel {
         let rows = remote.items.filter { seen.insert($0.text).inserted }.map { item in
             Row(id: "opt.\(item.text)", title: item.display ?? item.text, detail: item.meta, action: .option(prefix: prefix, text: item.text))
         }
-        return [Section(title: "Options", rows: rows)]
+        return [Section(title: String(localized: "Options"), rows: rows)]
     }
 
     /// The field up to `replace_from` (code points, as Python counts); without a usable offset, up to the last space.
@@ -404,7 +404,7 @@ nonisolated enum ComposerDrawerModel {
         let skills = SlashCatalog.sections(catalog, isBotChat: isBotChat, forDrawer: true).flatMap(\.rows).filter(\.skill)
         let ranked = rank(skills, query: String(word.dropFirst()))
         guard !ranked.isEmpty else { return nil }
-        return [Section(title: "Skills", rows: ranked.map {
+        return [Section(title: String(localized: "Skills"), rows: ranked.map {
             Row(id: "skill.\($0.command)", title: $0.command, detail: $0.description, action: .skill($0.command, range: range))
         })]
     }
@@ -416,19 +416,19 @@ nonisolated enum ComposerDrawerModel {
         var name: String             // display name
     }
 
-    static let starters: [(text: String, detail: String)] = [
-        ("@file:", "Attach a file from the chat’s folder"), ("@folder:", "Attach a folder from the chat’s folder"),
-        ("@url:", "Attach a web page"), ("@diff", "Changes not yet committed"), ("@staged", "Changes staged for commit"),
-    ]
+    static var starters: [(text: String, detail: String)] { [
+        ("@file:", String(localized: "Attach a file from the chat’s folder")), ("@folder:", String(localized: "Attach a folder from the chat’s folder")),
+        ("@url:", String(localized: "Attach a web page")), ("@diff", String(localized: "Changes not yet committed")), ("@staged", String(localized: "Changes staged for commit")),
+    ] }
 
-    static let metaWords: [String: String] = [
-        "git diff": "Changes not yet committed", "staged diff": "Changes staged for commit",
-        "attach file": "Attach a file from the chat’s folder", "attach folder": "Attach a folder from the chat’s folder",
-        "fetch url": "Attach a web page", "git log": "Recent commits", "dir": "Folder",
-    ]
+    static var metaWords: [String: String] { [
+        "git diff": String(localized: "Changes not yet committed"), "staged diff": String(localized: "Changes staged for commit"),
+        "attach file": String(localized: "Attach a file from the chat’s folder"), "attach folder": String(localized: "Attach a folder from the chat’s folder"),
+        "fetch url": String(localized: "Attach a web page"), "git log": String(localized: "Recent commits"), "dir": String(localized: "Folder"),
+    ] }
 
-    static let mainBot = "Your main bot"
-    static let anotherBot = "Another bot"
+    static var mainBot: String { String(localized: "Your main bot") }
+    static var anotherBot: String { String(localized: "Another bot") }
 
     /// A gateway meta in plain words (`atDescription`); profile metas are named by `profileRow` instead.
     static func plainMeta(_ meta: String) -> String { metaWords[meta.trimmingCharacters(in: .whitespaces).lowercased()] ?? meta }
@@ -490,7 +490,7 @@ nonisolated enum ComposerDrawerModel {
             let starts = starters.map { Row(id: "start.\($0.text)", title: $0.text, detail: $0.detail, action: .mention($0.text, range: range)) }
             var out = [Section(title: nil, rows: starts)]
             let botRows = botRows(word: "", bots: bots, own: own, range: range)
-            if !botRows.isEmpty { out.append(Section(title: "Bots", rows: botRows)) }
+            if !botRows.isEmpty { out.append(Section(title: String(localized: "Bots"), rows: botRows)) }
             return out
         }
         if isFolderQuery(word), folderMissing { return note(Self.folderMissing) }
@@ -528,7 +528,7 @@ nonisolated enum ComposerDrawerModel {
             }
         }
         var out: [Section] = []
-        if !botRows.isEmpty { out.append(Section(title: "Bots", rows: botRows)) }
+        if !botRows.isEmpty { out.append(Section(title: String(localized: "Bots"), rows: botRows)) }
         if !other.isEmpty { out.append(Section(title: nil, rows: other)) }
         if !out.isEmpty { return out }
         if remote == nil, waiting, !failed { return previous.flatMap { $0.isEmpty ? nil : $0 } ?? note(looking, spinner: true) }

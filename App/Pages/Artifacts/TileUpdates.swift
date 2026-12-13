@@ -210,7 +210,7 @@ final class TileUpdates {
         guard known else {
             let unread = UIAction(title: String(localized: "Couldn’t Read Updates"), image: UIImage(systemName: "clock"),
                                   attributes: .disabled) { _ in }
-            unread.accessibilityHint = "Can’t reach your gateway"
+            unread.accessibilityHint = String(localized: "Can’t reach your gateway")
             unread.accessibilityIdentifier = "tile.updates.unread"
             return UIMenu(options: .displayInline, children: [unread])
         }
@@ -226,7 +226,7 @@ final class TileUpdates {
                 }
                 let attach = UIMenu(title: String(localized: "Keep Updated…"),
                                     image: UIImage(systemName: "clock.badge.plus"), children: choices)
-                attach.accessibilityHint = "Ask \(botName) to schedule refreshes"
+                attach.accessibilityHint = String(localized: "Ask \(botName) to schedule refreshes")
                 attach.accessibilityIdentifier = "tile.updates.attach"
                 return UIMenu(options: .displayInline, children: [attach])
             }
@@ -260,11 +260,11 @@ final class TileUpdates {
         } else {
             isFailed = false; failureReason = nil
         }
-        let now = UIAction(title: isFailed ? "Retry Now" : "Update Now", image: UIImage(systemName: "arrow.clockwise")) { [weak self, weak host] _ in
+        let now = UIAction(title: isFailed ? String(localized: "Retry Now") : String(localized: "Update Now"), image: UIImage(systemName: "arrow.clockwise")) { [weak self, weak host] _ in
             self?.updateNow(job, pin: pin, accountId: accountId, client: client, host: host, redraw: redraw)
         }
         now.accessibilityIdentifier = "tile.updates.now"
-        let pause = UIAction(title: paused ? "Resume Updates" : "Pause Updates", image: UIImage(systemName: paused ? "play" : "pause")) {
+        let pause = UIAction(title: paused ? String(localized: "Resume Updates") : String(localized: "Pause Updates"), image: UIImage(systemName: paused ? "play" : "pause")) {
             [weak self, weak host] _ in
             self?.setPaused(!paused, job: job, pin: pin, accountId: accountId, host: host)
         }
@@ -275,7 +275,7 @@ final class TileUpdates {
         if TileModels.isScriptOnly(job) {
             let model = UIAction(title: TileJobs.modelWords(job, botName: botName, botModel: models.botModel),
                                  image: UIImage(systemName: "terminal"), attributes: .disabled) { _ in }
-            model.accessibilityHint = "Updates this tile"
+            model.accessibilityHint = String(localized: "Updates this tile")
             model.accessibilityIdentifier = "tile.updates.model"
             about.append(model)
         } else {
@@ -289,7 +289,7 @@ final class TileUpdates {
             failed.accessibilityIdentifier = "tile.updates.failed"
             about.append(failed)
             if writable, let onFixFailed {
-                let fix = UIAction(title: "Fix with \(botName)…", image: UIImage(systemName: "wrench.and.screwdriver")) { _ in
+                let fix = UIAction(title: String(localized: "Fix with \(botName)…"), image: UIImage(systemName: "wrench.and.screwdriver")) { _ in
                     onFixFailed(failureReason)
                 }
                 fix.accessibilityIdentifier = "tile.updates.fix"
@@ -373,7 +373,7 @@ final class TileUpdates {
             switch outcome {
             case .failed:
                 PagesHaptics.error()
-                PagesHUD.show("Couldn’t Change the Model", symbol: "exclamationmark.triangle", from: host)
+                PagesHUD.show(String(localized: "Couldn’t Change the Model"), symbol: "exclamationmark.triangle", from: host)
             case .changed, .unchanged:
                 AppLog.trace("pages", "tile model \(pick == nil ? "follows the default" : "set for this tile")")
                 PagesHUD.show(pick.map { TileModels.name($0) } ?? "Tile Default", symbol: "cpu", from: host)
@@ -391,11 +391,11 @@ final class TileUpdates {
             if case .done = result {
                 AppLog.trace("pages", "tile updates every \(frequency.minutes) min")
                 NotificationCenter.default.post(name: Self.changed, object: pin.id)
-                PagesHUD.show("Updates \(frequency.title)", symbol: "clock.arrow.circlepath", from: host)
+                PagesHUD.show(String(localized: "Updates \(frequency.title)"), symbol: "clock.arrow.circlepath", from: host)
             } else {
                 AppLog.note("pages", "tile updates change failed: \(result)")
                 PagesHaptics.error()
-                PagesHUD.show("Couldn’t Change Updates", symbol: "exclamationmark.triangle", from: host)
+                PagesHUD.show(String(localized: "Couldn’t Change Updates"), symbol: "exclamationmark.triangle", from: host)
             }
         }
     }
@@ -409,10 +409,10 @@ final class TileUpdates {
             guard let host else { return }
             if result == .done {
                 NotificationCenter.default.post(name: Self.changed, object: pin.id)
-                PagesHUD.show(pause ? "Updates Paused" : "Updates Resumed", symbol: pause ? "pause.fill" : "play.fill", from: host)
+                PagesHUD.show(pause ? String(localized: "Updates Paused") : String(localized: "Updates Resumed"), symbol: pause ? "pause.fill" : "play.fill", from: host)
             } else {
                 PagesHaptics.error()
-                PagesHUD.show("Couldn’t Change Updates", symbol: "exclamationmark.triangle", from: host)
+                PagesHUD.show(String(localized: "Couldn’t Change Updates"), symbol: "exclamationmark.triangle", from: host)
             }
         }
     }
@@ -423,7 +423,7 @@ final class TileUpdates {
                            host: UIViewController?, redraw: @escaping () -> Void) {
         guard let store = store(for: accountId) else { return }
         Haptics.play(.soft)
-        if let host { PagesHUD.show("Updating…", symbol: "arrow.clockwise", from: host) }
+        if let host { PagesHUD.show(String(localized: "Updating…"), symbol: "arrow.clockwise", from: host) }
         let priorRun = job.lastRunAt ?? ""
         let token = UUID()
         activePolls[pin.id]?.task.cancel()
@@ -461,7 +461,7 @@ final class TileUpdates {
             default:
                 AppLog.note("pages", "tile update now failed: \(result)")
                 PagesHaptics.error()
-                if let host { PagesHUD.show("Couldn’t Update", symbol: "exclamationmark.triangle", from: host) }
+                if let host { PagesHUD.show(String(localized: "Couldn’t Update"), symbol: "exclamationmark.triangle", from: host) }
             }
         }
         activePolls[pin.id] = (token, task)
@@ -485,7 +485,7 @@ final class TileUpdates {
                 }
             }
             guard !matched.isEmpty else {
-                if let host { PagesHUD.show("No Active Tile Jobs", symbol: "clock", from: host) }
+                if let host { PagesHUD.show(String(localized: "No Active Tile Jobs"), symbol: "clock", from: host) }
                 return
             }
             if let host {
@@ -522,7 +522,7 @@ final class TileUpdates {
                                  : (changed == 1 ? "Resumed 1 Tile" : "Resumed \(changed) Tiles")
                 PagesHUD.show(word, symbol: pause ? "pause.fill" : "play.fill", from: host)
             } else {
-                PagesHUD.show(pause ? "Already Paused" : "Already Running", symbol: "clock", from: host)
+                PagesHUD.show(pause ? String(localized: "Already Paused") : String(localized: "Already Running"), symbol: "clock", from: host)
             }
         }
         return changed
@@ -534,7 +534,7 @@ final class TileUpdates {
             guard let host, let pins else { return }
             // Audit 863 (08b-12): the words for what the tile is (a picture, a file or a link has no page).
             let own = pin.isPage ? "page’s" : pin.kind == .image ? "picture’s" : pin.kind == .link ? "link’s" : "file’s"
-            let alert = UIAlertController(title: String(localized: "Rename Tile"), message: "Leave it empty to use the \(own) own name.", preferredStyle: .alert)
+            let alert = UIAlertController(title: String(localized: "Rename Tile"), message: String(localized: "Leave it empty to use the \(own) own name."), preferredStyle: .alert)
             // Mac polish #45: its name as the tiles show it ("Index.md" beside another "Index"), and that name typed
             // back is no rename either.
             let automatic = pin.namedByFile ? pins.name(pin) : pin.automaticName
@@ -546,7 +546,7 @@ final class TileUpdates {
                 field.accessibilityIdentifier = "tile.rename.field"
             }
             alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
-            let save = UIAlertAction(title: "Rename", style: .default) { [weak alert, weak pins] _ in
+            let save = UIAlertAction(title: String(localized: "Rename"), style: .default) { [weak alert, weak pins] _ in
                 let words = alert?.textFields?.first?.text ?? ""
                 let typed = words.trimmingCharacters(in: .whitespaces)
                 // The automatic name typed back is no rename.

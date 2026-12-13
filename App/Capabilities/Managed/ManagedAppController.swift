@@ -76,7 +76,7 @@ final class ManagedAppPage {
             let failure = ConnectorFailure(error)
             if refresh, !tools.isEmpty {
                 AppLog.note("connect", "managed app \(slug) tools refresh failed after \(AppLog.ms(since: start)) ms: \(failure.reason?.rawValue ?? "unknown")")
-                FailureAlert.present(title: String(localized: "Couldn’t Refresh"), reason: "The tool list was not refreshed. \(failure.words())", from: presenter, whole: true)
+                FailureAlert.present(title: String(localized: "Couldn’t Refresh"), reason: String(localized: "The tool list was not refreshed. \(failure.words())"), from: presenter, whole: true)
                 return
             }
             switch failure.reason {
@@ -151,7 +151,7 @@ final class ManagedAppPage {
                 let failure = ConnectorFailure(error)
                 guard failure.reason == .policyConflict else {
                     AppLog.note("connect", "managed app \(slug) tool rules save failed after \(AppLog.ms(since: start)) ms: \(failure.reason?.rawValue ?? "unknown")")
-                    FailureAlert.present(title: String(localized: "Couldn’t Save"), reason: "Those tool rules were not saved. \(failure.words())", detail: failure.message,
+                    FailureAlert.present(title: String(localized: "Couldn’t Save"), reason: String(localized: "Those tool rules were not saved. \(failure.words())"), detail: failure.message,
                                          from: presenter, whole: true)
                     return
                 }
@@ -282,7 +282,7 @@ final class ManagedAppController: UIHostingController<HQScaledRoot<ManagedAppVie
 
     func leave() {
         guard page.dirty, page.editable, !page.saving else { pop(); return }
-        let alert = UIAlertController(title: String(localized: "Discard Changes?"), message: "Your changes to \(page.name)’s tools haven’t been saved.", preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "Discard Changes?"), message: String(localized: "Your changes to \(page.name)’s tools haven’t been saved."), preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "Discard Changes"), style: .destructive) { [weak self] _ in self?.page.discard(); self?.pop() })
         alert.addAction(UIAlertAction(title: String(localized: "Keep Editing"), style: .cancel))
         present(alert, animated: true)
@@ -350,7 +350,7 @@ struct ManagedAppView: View {
                         .accessibilityIdentifier("managed-tools-summary")
                     Button("Discard") { page.discard() }.hqBorderedButtonStyle().disabled(page.saving)
                         .accessibilityIdentifier("managed-tools-discard")
-                    Button(page.saving ? "Saving…" : "Save") { page.save() }.hqProminentButtonStyle().disabled(page.saving)
+                    Button(page.saving ? String(localized: "Saving…") : String(localized: "Save")) { page.save() }.hqProminentButtonStyle().disabled(page.saving)
                         .accessibilityIdentifier("managed-tools-save")
                 }
                 .padding(.horizontal, dp(16)).padding(.vertical, dp(10))
@@ -394,16 +394,16 @@ struct ManagedAppView: View {
         } else if let operation, operation.stillOpen, let target = operation.target(app.slug), target.state != .connected, app.state != .connected {
             Section {
                 VStack(alignment: .leading, spacing: dp(4)) {
-                    Text(target.state == .expired ? "The sign-in link expired." : "The sign-in did not finish.")
+                    Text(target.state == .expired ? String(localized: "The sign-in link expired.") : String(localized: "The sign-in did not finish."))
                         .font(Font.hq(.body, weight: .semibold)).foregroundStyle(Color.hqLabel)
-                    Text(target.detail.isEmpty ? (target.state == .expired ? "Links stay open for a short while. Start again to get a new one." : "Nothing was connected.") : target.detail)
+                    Text(target.detail.isEmpty ? (target.state == .expired ? String(localized: "Links stay open for a short while. Start again to get a new one.") : String(localized: "Nothing was connected.")) : target.detail)
                         .font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.vertical, dp(4))
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("managed-connect-ended")
                 if !managed.readOnly {
-                    Button(busy ? "Starting…" : "Try Again") { managed.connect(app.slug, reconnect: true) }.disabled(busy)
+                    Button(busy ? String(localized: "Starting…") : String(localized: "Try Again")) { managed.connect(app.slug, reconnect: true) }.disabled(busy)
                         .accessibilityIdentifier("managed-try-again")
                 }
             }
@@ -543,7 +543,7 @@ struct ManagedAppView: View {
                 .disabled(busy || waiting)
                 .accessibilityIdentifier("managed-account-add")
             }
-        } header: { HQSectionLabel { Text(app.accounts.count == 1 ? "Account" : "Accounts") } }
+        } header: { HQSectionLabel { Text(app.accounts.count == 1 ? String(localized: "Account") : String(localized: "Accounts")) } }
     }
 
     static func date(_ raw: String?) -> String? {

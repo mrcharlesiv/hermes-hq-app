@@ -310,7 +310,7 @@ nonisolated extension DeviceAccess.Settings {
     func healthSummary(_ category: HealthCatalog.Category) -> String {
         let keys = Self.healthKeys(category)
         let on = keys.filter { has(.health, $0) }.count
-        if on == 0 { return "Off" }
-        return on == keys.count ? "On" : "\(on) of \(keys.count)"
+        if on == 0 { return String(localized: "Off") }
+        return on == keys.count ? String(localized: "On") : String(localized: "\(on) of \(keys.count)")
     }
 }

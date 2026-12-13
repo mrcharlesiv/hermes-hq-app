@@ -170,7 +170,7 @@ extension AppModel {
                     self?.gatewayPool.wakeAndConnect(accountId: meta.accountId)
                 })
             } else if status == "Offline" {
-                actions.append(UIAction(title: "Reconnect", image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
+                actions.append(UIAction(title: String(localized: "Reconnect"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
                     if meta.isPrimary {
                         self?.client?.reconnectNow()
                         self?.refreshBots()
@@ -192,7 +192,7 @@ extension AppModel {
         var reorderActions: [UIAction] = []
         if let index, orderedIds.count > 1 {
             reorderActions.append(UIAction(
-                title: "Move Up",
+                title: String(localized: "Move Up"),
                 image: UIImage(systemName: "arrow.up"),
                 attributes: index > 0 ? [] : .disabled
             ) { _ in
@@ -200,7 +200,7 @@ extension AppModel {
                 GatewayGroupPrefs.move(meta.accountId, by: -1, among: orderedIds)
             })
             reorderActions.append(UIAction(
-                title: "Move Down",
+                title: String(localized: "Move Down"),
                 image: UIImage(systemName: "arrow.down"),
                 attributes: index < orderedIds.count - 1 ? [] : .disabled
             ) { _ in

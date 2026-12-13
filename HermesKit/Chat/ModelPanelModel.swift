@@ -25,8 +25,8 @@ nonisolated struct ModelPanelState: Sendable, Equatable {
         /// [session-context] How full a window reads as almost full: the bar turns orange and the card says so.
         static let nearlyFull = 0.9
         /// The context window's fact, which opens Context Window.
-        static let contextTitle = "Context window"
-        static let usedTitle = "Context used"
+        static var contextTitle: String { String(localized: "Context window") }
+        static var usedTitle: String { String(localized: "Context used") }
     }
 
     struct Row: Sendable, Equatable {
@@ -73,11 +73,11 @@ nonisolated enum ModelPanelModel {
 
     /// The approval modes in the order the menu lists them, each with its name and what it does
     /// (V:i18n/en.ts approvalMode).
-    static let approvalModes: [(mode: String, name: String, line: String)] = [
-        ("manual", "Manual", "Ask before actions that require approval"),
-        ("smart", "Smart", "Automatically assess actions and ask when needed"),
-        ("off", "Off", "Run without approval prompts"),
-    ]
+    static var approvalModes: [(mode: String, name: String, line: String)] { [
+        ("manual", String(localized: "Manual"), String(localized: "Ask before actions that require approval")),
+        ("smart", String(localized: "Smart"), String(localized: "Automatically assess actions and ask when needed")),
+        ("off", String(localized: "Off"), String(localized: "Run without approval prompts")),
+    ] }
 
     /// What the Approvals row says: the bot's mode by name, nil when not known yet. This chat's skip is its own row.
     static func approvalValue(mode: String) -> String? {
@@ -88,8 +88,8 @@ nonisolated enum ModelPanelModel {
     /// `config.set model` on this chat's own session, which Hermes keeps to that chat (its config can say to save
     /// switches; this app never asks it to); the bot's default is changed in its Bot Info. `bot`: the chat's bot's name.
     static func switchScope(bot: String?) -> String {
-        guard let bot = bot?.trimmingCharacters(in: .whitespacesAndNewlines), !bot.isEmpty else { return "Applies to this chat only." }
-        return "Applies to this chat only. Change \(bot)’s default in Bot Info › Brain."
+        guard let bot = bot?.trimmingCharacters(in: .whitespacesAndNewlines), !bot.isEmpty else { return String(localized: "Applies to this chat only.") }
+        return String(localized: "Applies to this chat only. Change \(bot)’s default in Bot Info › Brain.")
     }
 
     /// [model-scope] The Switch Model menu's title: the scope line, and none at the accessibility text sizes, where the
@@ -104,21 +104,21 @@ nonisolated enum ModelPanelModel {
     /// so a model is starred where it is picked. With nothing starred yet it is the section's only row, and says where
     /// every other model is starred.
     static func starRow(name: String, favorite: Bool, noFavorites: Bool) -> (title: String, subtitle: String?, image: String) {
-        favorite ? ("Remove from Favorites", nil, "star.slash") : ("Add to Favorites", nil, "star")
+        favorite ? (String(localized: "Remove from Favorites"), nil, "star.slash") : (String(localized: "Add to Favorites"), nil, "star")
     }
 
     /// What a thinking level means, under the ring.
     static func effortLine(_ level: String) -> String {
         switch level {
-        case "none": "Answers straight away"
-        case "minimal": "A moment's thought"
-        case "low": "Thinks briefly"
-        case "medium": "Thinks it through"
-        case "high": "Thinks hard"
-        case "xhigh": "Thinks very hard"
-        case "max": "As hard as it can"
-        case "ultra": "Goes all out"
-        default: "Thinks at \(ModelNames.effortLabel(level))"
+        case "none": String(localized: "Answers straight away")
+        case "minimal": String(localized: "A moment's thought")
+        case "low": String(localized: "Thinks briefly")
+        case "medium": String(localized: "Thinks it through")
+        case "high": String(localized: "Thinks hard")
+        case "xhigh": String(localized: "Thinks very hard")
+        case "max": String(localized: "As hard as it can")
+        case "ultra": String(localized: "Goes all out")
+        default: String(localized: "Thinks at \(ModelNames.effortLabel(level))")
         }
     }
 
@@ -140,11 +140,11 @@ nonisolated enum ModelPanelModel {
         var facts: [ModelPanelState.Fact] = []
         let window = contextMax.flatMap { $0 > 0 ? SessionInfoRows.count($0) : nil } ?? windowTag
             ?? listedContext.flatMap { $0 > 0 ? SessionInfoRows.count($0) : nil }
-        if let window { facts.append(ModelPanelState.Fact(title: ModelPanelState.Fact.contextTitle, value: window, caption: "Context")) }
+        if let window { facts.append(ModelPanelState.Fact(title: ModelPanelState.Fact.contextTitle, value: window, caption: String(localized: "Context"))) }
         if let max = contextMax, max > 0, let used = contextUsed, used > 0 {
             let fill = Double(min(max, used)) / Double(max)
             let share = Int((fill * 100).rounded())
-            facts.append(ModelPanelState.Fact(title: ModelPanelState.Fact.usedTitle, value: "\(share)%", caption: "Used", fill: fill,
+            facts.append(ModelPanelState.Fact(title: ModelPanelState.Fact.usedTitle, value: "\(share)%", caption: String(localized: "Used"), fill: fill,
                                               amount: "\(SessionInfoRows.count(min(max, used))) of \(SessionInfoRows.count(max))",
                                               summaries: compressions.flatMap { $0 > 0 ? $0 : nil }))
         }
@@ -152,7 +152,7 @@ nonisolated enum ModelPanelModel {
         if let limit, !limit.isEmpty {
             facts.append(planFact(limit))
         } else {
-            facts.append(ModelPanelState.Fact(title: "Status", value: input.offline ? "Offline" : "Available", caption: "Status"))
+            facts.append(ModelPanelState.Fact(title: String(localized: "Status"), value: input.offline ? String(localized: "Offline") : String(localized: "Available"), caption: String(localized: "Status")))
         }
 
         var efforts: [String] = []
@@ -207,10 +207,10 @@ nonisolated extension ModelPanelModel {
         let parts = price.components(separatedBy: " · ")
         let ins = parts.first { $0.hasSuffix(" in") }.map { String($0.dropLast(3)) }
         let outs = parts.first { $0.hasSuffix(" out") }.map { String($0.dropLast(4)) }
-        guard ins != nil || outs != nil else { return ModelPanelState.Fact(title: "Price", value: price, caption: "Price") }
-        let caption = ins != nil && outs != nil ? "In · out per 1M" : ins != nil ? "In per 1M" : "Out per 1M"
-        return ModelPanelState.Fact(title: "Price", value: [ins, outs].compactMap { $0 }.joined(separator: " · "),
-                                    caption: caption, spoken: price + " per 1M")
+        guard ins != nil || outs != nil else { return ModelPanelState.Fact(title: String(localized: "Price"), value: price, caption: String(localized: "Price")) }
+        let caption = ins != nil && outs != nil ? String(localized: "In · out per 1M") : ins != nil ? String(localized: "In per 1M") : String(localized: "Out per 1M")
+        return ModelPanelState.Fact(title: String(localized: "Price"), value: [ins, outs].compactMap { $0 }.joined(separator: " · "),
+                                    caption: caption, spoken: String(localized: "\(price) per 1M"))
     }
 
     // MARK: [model-facts] The Models sheet's row fact (owner 2026-11-10, design pick 3)
@@ -227,19 +227,19 @@ nonisolated extension ModelPanelModel {
         if let chip = PlanUsageMultiplier.chip(row, model: model.id) {
             let parts = [window, chip.label].compactMap { $0 }.filter { !$0.isEmpty }
             let spokenChip: String = switch chip {
-            case .free: "Free"
+            case .free: String(localized: "Free")
             case .multiplier(let v):
                 PlanUsageMultiplier.tooltip(chip: chip, basisName: PlanUsageMultiplier.providerBasis(row)?.name)
-                    ?? "\(PlanUsageMultiplier.format(v)) usage multiplier"
+                    ?? String(localized: "\(PlanUsageMultiplier.format(v)) usage multiplier")
             }
-            let spoken = [window.map { "\($0) context" }, spokenChip].compactMap { $0 }.joined(separator: ", ")
+            let spoken = [window.map { String(localized: "\($0) context") }, spokenChip].compactMap { $0 }.joined(separator: ", ")
             return (parts.joined(separator: " · "), spoken)
         }
         let price = ModelPricesModel.menuSubtitle(options, model: model.id, provider: model.provider, fallback: listed)
         let short = price.map(shortPrice)
         let parts = [window, short].compactMap { $0 }.filter { !$0.isEmpty }
         guard !parts.isEmpty else { return nil }
-        let spoken = [window.map { "\($0) context" }, price.map { $0.contains(" in") || $0.contains(" out") ? "\($0) per 1M" : $0 }]
+        let spoken = [window.map { String(localized: "\($0) context") }, price.map { $0.contains(" in") || $0.contains(" out") ? String(localized: "\($0) per 1M") : $0 }]
             .compactMap { $0 }.joined(separator: ", ")
         return (parts.joined(separator: " · "), spoken)
     }
@@ -255,7 +255,7 @@ nonisolated extension ModelPanelModel {
     }
 
     /// Under the list while any row shows a price: what the two figures are.
-    static let rowFactLegend = "Prices are in / out per 1M tokens."
+    static var rowFactLegend: String { String(localized: "Prices are in / out per 1M tokens.") }
 
     // MARK: The Mac's model selector (owner 2026-11-17, design B)
 
@@ -272,24 +272,26 @@ nonisolated extension ModelPanelModel {
     /// sentence would say it: the window "1M context", the share "18% used", the price ("Included", "$5 / $25 per 1M"),
     /// what is left ("62% left", "Rate limited, back in 2h"), else "Available" or "Offline".
     static func factParts(_ facts: [ModelPanelState.Fact]) -> [FactPart] {
-        facts.map { fact in
+        let priceTitle = String(localized: "Price"), planTitle = String(localized: "Plan")
+        return facts.map { fact in
             switch fact.title {
             case ModelPanelState.Fact.contextTitle:
-                return FactPart(title: fact.title, figure: fact.value, words: " context", spoken: "\(fact.value) context window")
-            case "Context used":
-                return FactPart(title: fact.title, figure: fact.value, words: " used", spoken: "\(fact.value) of the context used")
-            case "Price":
-                guard let spoken = fact.spoken, spoken.hasSuffix(" per 1M") else {
-                    return FactPart(title: fact.title, figure: "", words: fact.value, spoken: "Price: \(fact.value)")
+                return FactPart(title: fact.title, figure: fact.value, words: String(localized: " context"), spoken: String(localized: "\(fact.value) context window"))
+            case ModelPanelState.Fact.usedTitle:
+                return FactPart(title: fact.title, figure: fact.value, words: String(localized: " used"), spoken: String(localized: "\(fact.value) of the context used"))
+            case priceTitle:
+                let perMillion = String(localized: " per 1M")
+                guard let spoken = fact.spoken, spoken.hasSuffix(perMillion) else {
+                    return FactPart(title: fact.title, figure: "", words: fact.value, spoken: String(localized: "Price: \(fact.value)"))
                 }
-                let price = String(spoken.dropLast(" per 1M".count))
-                return FactPart(title: fact.title, figure: "", words: shortPrice(price) + " per 1M", spoken: spoken)
-            case "Plan":
+                let price = String(spoken.dropLast(perMillion.count))
+                return FactPart(title: fact.title, figure: "", words: shortPrice(price) + perMillion, spoken: spoken)
+            case planTitle:
                 let spoken = fact.spoken ?? fact.value
                 if fact.value.hasSuffix(" left"), let space = fact.value.firstIndex(of: " ") {
                     return FactPart(title: fact.title, figure: String(fact.value[..<space]), words: String(fact.value[space...]), spoken: spoken)
                 }
-                guard fact.caption != "Plan" else { return FactPart(title: fact.title, figure: "", words: fact.value, spoken: spoken) }
+                guard fact.caption != planTitle else { return FactPart(title: fact.title, figure: "", words: fact.value, spoken: spoken) }
                 let caption = fact.caption.prefix(1).lowercased() + fact.caption.dropFirst()
                 return FactPart(title: fact.title, figure: "", words: "\(fact.value), \(caption)", spoken: spoken)
             default:
@@ -302,8 +304,8 @@ nonisolated extension ModelPanelModel {
     /// bot's own default lives ("Otto’s default", nil when the chat has no bot to name), the card's `switchScope` in
     /// two short pieces.
     static func macScope(bot: String?) -> (scope: String, link: String?) {
-        guard let bot = bot?.trimmingCharacters(in: .whitespacesAndNewlines), !bot.isEmpty else { return ("For this chat only", nil) }
-        return ("For this chat only", "\(bot)’s default")
+        guard let bot = bot?.trimmingCharacters(in: .whitespacesAndNewlines), !bot.isEmpty else { return (String(localized: "For this chat only"), nil) }
+        return (String(localized: "For this chat only"), String(localized: "\(bot)’s default"))
     }
 
     /// [session-context] The chat's context on the card, a card of its own under Thinking and in its grammar: "Context"
@@ -326,8 +328,8 @@ nonisolated extension ModelPanelModel {
               let amount = fact.amount, let of = amount.range(of: " of ") else { return nil }
         let used = String(amount[..<of.lowerBound]), window = String(amount[of.upperBound...])
         let warn = fill >= ModelPanelState.Fact.nearlyFull
-        let note: String? = warn ? "Almost full" : nil
-        var spoken = "\(used) of \(window) tokens, \(fact.value) used"
+        let note: String? = warn ? String(localized: "Almost full") : nil
+        var spoken = String(localized: "\(used) of \(window) tokens, \(fact.value) used")
         if let note { spoken += ". " + note.replacingOccurrences(of: " · ", with: ". ") }
         return Context(used: used, window: window, fill: min(1, max(0, fill)), note: note, warn: warn, spoken: spoken)
     }
@@ -344,11 +346,11 @@ nonisolated extension ModelPanelModel {
     static func planFact(_ limit: String) -> ModelPanelState.Fact {
         let parts = limit.components(separatedBy: " · ")
         guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else {
-            return ModelPanelState.Fact(title: "Plan", value: limit, caption: "Plan")
+            return ModelPanelState.Fact(title: String(localized: "Plan"), value: limit, caption: String(localized: "Plan"))
         }
-        if parts[1].hasSuffix(" left") { return ModelPanelState.Fact(title: "Plan", value: parts[1], caption: parts[0], spoken: limit) }
+        if parts[1].contains("%") { return ModelPanelState.Fact(title: String(localized: "Plan"), value: parts[1], caption: parts[0], spoken: limit) }
         let caption = parts[1].prefix(1).uppercased() + parts[1].dropFirst()
-        return ModelPanelState.Fact(title: "Plan", value: parts[0], caption: caption, spoken: limit)
+        return ModelPanelState.Fact(title: String(localized: "Plan"), value: parts[0], caption: caption, spoken: limit)
     }
 }
 

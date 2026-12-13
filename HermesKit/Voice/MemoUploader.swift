@@ -109,7 +109,7 @@ nonisolated final class MemoUploader: Sendable {
         }
         let file = URL(fileURLWithPath: memo.path)
         guard FileManager.default.fileExists(atPath: file.path) else {
-            throw MemoSendError(reason: "The voice memo’s recording is no longer on this \(DeviceWord.name).")
+            throw MemoSendError(reason: String(localized: "The voice memo’s recording is no longer on this \(DeviceWord.name)."))
         }
         // [live words] Words this phone heard while recording go as the transcript: no speech-to-text check, no paid call.
         let phoneWords = memo.words.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
@@ -130,7 +130,7 @@ nonisolated final class MemoUploader: Sendable {
             if Task.isCancelled { throw CancellationError() }
             Self.roots.withLock { $0["\(accountId)|\(profile ?? "")"] = nil }
             AppLog.note("transfer", "voice memo upload failed")
-            throw MemoSendError(reason: Self.words(error, doing: "upload the voice memo"))
+            throw MemoSendError(reason: Self.words(error, doing: String(localized: "upload the voice memo")))
         }
         if Task.isCancelled {
             stt.cancel()
@@ -152,7 +152,7 @@ nonisolated final class MemoUploader: Sendable {
             Task.detached { [self] in await self.cleanup(folder: folder, profile: profile) }
             if Task.isCancelled || error is CancellationError { throw CancellationError() }
             AppLog.note("transfer", "voice memo attach failed")
-            throw MemoSendError(reason: Self.words(error, doing: "attach the voice memo"))
+            throw MemoSendError(reason: Self.words(error, doing: String(localized: "attach the voice memo")))
         }
         let stored = result["path"]?.string
         // (d) The staged copy goes once the gateway stored its own copy elsewhere (fire-and-forget).
@@ -240,7 +240,7 @@ nonisolated final class MemoUploader: Sendable {
         if let known = Self.roots.withLock({ $0[key] }) { return known }
         let data = try await client.rest("GET", "/api/files", query: Self.profileQuery(profile), body: nil)
         guard let root = (try? JSONValue.parse(data))?["path"]?.string, !root.isEmpty else {
-            throw MemoSendError(reason: "Your gateway didn’t say where to put uploads.")
+            throw MemoSendError(reason: String(localized: "Your gateway didn’t say where to put uploads."))
         }
         Self.roots.withLock { $0[key] = root }
         return root
@@ -249,7 +249,7 @@ nonisolated final class MemoUploader: Sendable {
     // MARK: (b) Upload
 
     func upload(_ file: URL, root: String, profile: String?) async throws -> (path: String, folder: String) {
-        guard let transfers = client as? any GatewayTransfers else { throw MemoSendError(reason: "This gateway can’t take uploads.") }
+        guard let transfers = client as? any GatewayTransfers else { throw MemoSendError(reason: String(localized: "This gateway can’t take uploads.")) }
         let filename = file.lastPathComponent
         let trimmedRoot = root.hasSuffix("/") ? String(root.dropLast()) : root
         let folder = "\(trimmedRoot)/\(Self.stagingFolder)/\(UUID().uuidString)"
@@ -259,7 +259,7 @@ nonisolated final class MemoUploader: Sendable {
         let data = try await transfers.transfer("POST", "/api/files/upload-stream", query: Self.profileQuery(profile), body: body,
                                                 contentType: "multipart/form-data; boundary=\(boundary)", timeout: 120)
         let answer = try? JSONValue.parse(data)
-        guard let path = answer?["path"]?.string, !path.isEmpty else { throw MemoSendError(reason: "The upload didn’t finish on your gateway.") }
+        guard let path = answer?["path"]?.string, !path.isEmpty else { throw MemoSendError(reason: String(localized: "The upload didn’t finish on your gateway.")) }
         return (path, folder)
     }
 
@@ -269,7 +269,7 @@ nonisolated final class MemoUploader: Sendable {
     static func multipartBody(file: URL, destination: String, filename: String, boundary: String) async throws -> Data {
         try Task.checkCancellation()
         let bytes = try Data(contentsOf: file, options: .mappedIfSafe)
-        guard bytes.count <= MemoPolicy.defaultLimitBytes else { throw MemoSendError(reason: "The voice memo is too large to upload.") }
+        guard bytes.count <= MemoPolicy.defaultLimitBytes else { throw MemoSendError(reason: String(localized: "The voice memo is too large to upload.")) }
         var body = Data(capacity: bytes.count + destination.utf8.count + filename.utf8.count + 512)
         body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"path\"\r\n\r\n\(destination)\r\n".utf8))
         body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"overwrite\"\r\n\r\nfalse\r\n".utf8))
@@ -296,7 +296,7 @@ nonisolated final class MemoUploader: Sendable {
 
     /// One call. `ok == false` or any error → `.failed` with the gateway's reason (the memo still goes).
     func transcribe(_ file: URL, mime: String, profile: String?) async -> (said: MemoText.Said, failure: String?) {
-        guard let transfers = client as? any GatewayTransfers else { return (.failed, "This gateway can’t transcribe.") }
+        guard let transfers = client as? any GatewayTransfers else { return (.failed, String(localized: "This gateway can’t transcribe.")) }
         do {
             let (body, length) = try await Self.transcribeBody(file: file, mime: Self.mime(for: file, fallback: mime))
             // Stop while the body was encoded: the paid call never goes out.
@@ -306,13 +306,13 @@ nonisolated final class MemoUploader: Sendable {
                                                     contentType: "application/json", timeout: timeout)
             let answer = try JSONValue.parse(data)
             if answer["ok"]?.bool == false {
-                return (.failed, answer["detail"]?.string ?? answer["error"]?.string ?? "The gateway could not transcribe the memo.")
+                return (.failed, answer["detail"]?.string ?? answer["error"]?.string ?? String(localized: "The gateway could not transcribe the memo."))
             }
             let words = (answer["transcript"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return (words.isEmpty ? .empty : .text(words), nil)
         } catch {
             AppLog.note("voice", "memo transcribe failed")
-            return (.failed, Self.words(error, doing: "transcribe the voice memo"))
+            return (.failed, Self.words(error, doing: String(localized: "transcribe the voice memo")))
         }
     }
 
@@ -347,15 +347,16 @@ nonisolated final class MemoUploader: Sendable {
         if let http = error as? HTTPError {
             let detail = http.body.flatMap { try? JSONValue.parse(Data($0.utf8)) }.flatMap { $0["detail"]?.string ?? $0["error"]?.string }
             switch http.status {
-            case 403: return "Couldn’t \(what): your gateway’s files folder isn’t writable\(detail.map { " (\($0))" } ?? "")."
-            case 413: return "Couldn’t \(what): it’s too large for your gateway."
+            case 403: return detail.map { String(localized: "Couldn’t \(what): your gateway’s files folder isn’t writable (\($0)).") }
+                ?? String(localized: "Couldn’t \(what): your gateway’s files folder isn’t writable.")
+            case 413: return String(localized: "Couldn’t \(what): it’s too large for your gateway.")
             default:
-                if let detail { return "Couldn’t \(what): \(detail)" }
-                return "Couldn’t \(what). \(http.plainWords)"
+                if let detail { return String(localized: "Couldn’t \(what): \(detail)") }
+                return String(localized: "Couldn’t \(what). \(http.plainWords)")
             }
         }
-        if let rpc = error as? RPCError { return "Couldn’t \(what): \(rpc.message)" }
-        if let localized = error as? LocalizedError, let text = localized.errorDescription { return "Couldn’t \(what): \(text)" }
-        return "Couldn’t \(what). Try again."
+        if let rpc = error as? RPCError { return String(localized: "Couldn’t \(what): \(rpc.message)") }
+        if let localized = error as? LocalizedError, let text = localized.errorDescription { return String(localized: "Couldn’t \(what): \(text)") }
+        return String(localized: "Couldn’t \(what). Try again.")
     }
 }

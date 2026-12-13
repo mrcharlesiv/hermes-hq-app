@@ -20,11 +20,11 @@ struct QuickActionChoice: Identifiable {
     var pin: ArtifactPin? = nil
 
     static let chats: [QuickActionChoice] = [
-        choice(.newChat, String(localized: "New Chat"), "bot · project · words"),
-        choice(.memo, "Voice Memo", "bot"),
+        choice(.newChat, String(localized: "New Chat"), String(localized: "bot · project · words")),
+        choice(.memo, String(localized: "Voice Memo"), "bot"),
         choice(.talk, String(localized: "Talk"), "bot"),
-        choice(.send, "Send a Message", "bot · words"),
-        choice(.openChat, "Open a Chat", "bot"),
+        choice(.send, String(localized: "Send a Message"), "bot · words"),
+        choice(.openChat, String(localized: "Open a Chat"), "bot"),
     ]
 
     static let work: [QuickActionChoice] = [
@@ -33,35 +33,35 @@ struct QuickActionChoice: Identifiable {
     ]
 
     static let liveWidgets: [QuickActionChoice] = [
-        choice(.tasks, String(localized: "Tasks List"), "live checklist with check-off"),
-        choice(.goal, String(localized: "Goal Progress"), "ring, pace, and next step"),
-        choice(.needsYou, String(localized: "Needs You"), "approvals, waiting tasks, active bots"),
-        choice(.proactivity, String(localized: "Proactivity"), "check-ins, offered tasks & open items"),
-        choice(.approvals, "Approvals & Questions", "one-tap Allow / Deny & answers"),
-        choice(.activeRuns, String(localized: "Active Now"), "running bots & helpers"),
-        choice(.inlineAsk, String(localized: "Inline Ask"), "ask a bot right on Favorites"),
-        choice(.livePeek, String(localized: "Browser & Screen"), "watch bots browse or use screen"),
-        choice(.botCard, "Live Bot Card", "avatar, status, Memo & Talk"),
-        choice(.groupChat, String(localized: "Group Chat"), "live room card"),
-        choice(.chatSession, "Specific Chat", "pin an ongoing thread"),
-        choice(.jobCard, "Job Status / Upcoming", "live status and Run Now"),
-        choice(.kanban, "Kanban Board", "live column counts & cards"),
-        choice(.gatewayStatus, "Gateway Status", "health, sessions, platforms"),
-        choice(.usage, "Usage Overview", "tokens, cost & sparkline"),
+        choice(.tasks, String(localized: "Tasks List"), String(localized: "live checklist with check-off")),
+        choice(.goal, String(localized: "Goal Progress"), String(localized: "ring, pace, and next step")),
+        choice(.needsYou, String(localized: "Needs You"), String(localized: "approvals, waiting tasks, active bots")),
+        choice(.proactivity, String(localized: "Proactivity"), String(localized: "check-ins, offered tasks & open items")),
+        choice(.approvals, String(localized: "Approvals & Questions"), String(localized: "one-tap Allow / Deny & answers")),
+        choice(.activeRuns, String(localized: "Active Now"), String(localized: "running bots & helpers")),
+        choice(.inlineAsk, String(localized: "Inline Ask"), String(localized: "ask a bot right on Favorites")),
+        choice(.livePeek, String(localized: "Browser & Screen"), String(localized: "watch bots browse or use screen")),
+        choice(.botCard, String(localized: "Live Bot Card"), String(localized: "avatar, status, Memo & Talk")),
+        choice(.groupChat, String(localized: "Group Chat"), String(localized: "live room card")),
+        choice(.chatSession, String(localized: "Specific Chat"), "pin an ongoing thread"),
+        choice(.jobCard, String(localized: "Job Status / Upcoming"), String(localized: "live status and Run Now")),
+        choice(.kanban, String(localized: "Kanban Board"), "live column counts & cards"),
+        choice(.gatewayStatus, String(localized: "Gateway Status"), "health, sessions, platforms"),
+        choice(.usage, String(localized: "Usage Overview"), "tokens, cost & sparkline"),
     ]
 
     static let shortcuts: [QuickActionChoice] = [
-        choice(.quickAsk, "Quick Ask…", "prompt right on Favorites"),
-        choice(.prompt, "Saved Prompt", "from your prompt library"),
-        choice(.slashCommand, "Slash Command", "run a favorite command"),
-        choice(.routine, "Routine", "run several steps at once"),
-        choice(.dashboardPage, String(localized: "Dashboard Page"), "jump to a Tiles page"),
-        choice(.filesFolder, "Files Folder", "open a specific folder"),
-        choice(.link, "Web Link", "open any URL"),
+        choice(.quickAsk, String(localized: "Quick Ask…"), String(localized: "prompt right on Favorites")),
+        choice(.prompt, String(localized: "Saved Prompt"), "from your prompt library"),
+        choice(.slashCommand, String(localized: "Slash Command"), "run a favorite command"),
+        choice(.routine, String(localized: "Routine"), "run several steps at once"),
+        choice(.dashboardPage, String(localized: "Dashboard Page"), String(localized: "jump to a Tiles page")),
+        choice(.filesFolder, String(localized: "Files Folder"), "open a specific folder"),
+        choice(.link, String(localized: "Web Link"), "open any URL"),
     ]
 
     static let organize: [QuickActionChoice] = [
-        choice(.section, "Section Header", "collapsible group divider"),
+        choice(.section, String(localized: "Section Header"), "collapsible group divider"),
     ]
 
     private static func choice(_ kind: QuickTileKind, _ title: String, _ detail: String) -> QuickActionChoice {
@@ -116,7 +116,7 @@ struct QuickActionChoice: Identifiable {
             tile.bot = first.id
             tile.botName = first.name
             if kind == .openChat || kind == .botCard { tile.name = first.name }
-            if kind == .quickAsk || kind == .inlineAsk { tile.name = "Ask \(first.name)" }
+            if kind == .quickAsk || kind == .inlineAsk { tile.name = String(localized: "Ask \(first.name)") }
         }
         if kind == .runJob, let job = JobShortcutCatalog.jobs().first {
             tile.job = job.key
@@ -125,8 +125,8 @@ struct QuickActionChoice: Identifiable {
         }
         if kind == .tasks {
             tile.taskView = "today"
-            tile.taskViewName = "Today"
-            tile.name = "Today"
+            tile.taskViewName = String(localized: "Today")
+            tile.name = String(localized: "Today")
             tile.wide = true
         }
         if kind == .goal, let firstGoal = TasksHub.current?.goals.first(where: { $0.state == .active }) ?? TasksHub.current?.goals.first {
@@ -176,11 +176,11 @@ struct QuickActionChoice: Identifiable {
             tile.name = proj.name
         }
         if kind == .routine {
-            tile.name = "Morning Routine"
+            tile.name = String(localized: "Morning Routine")
             tile.steps = []
         }
         if kind == .section {
-            tile.name = "My Section"
+            tile.name = String(localized: "My Section")
         }
         return tile
     }
@@ -246,13 +246,13 @@ struct QuickActionAddView: View {
         let allGroups = [QuickActionChoice.chats, QuickActionChoice.work, tiles,
                          QuickActionChoice.liveWidgets, QuickActionChoice.shortcuts, pages, QuickActionChoice.organize]
         List {
-            group("Chats", QuickActionChoice.chats)
-            group("Work", QuickActionChoice.work)
-            group("Dashboard Tiles", tiles)
-            group("Live Widgets", QuickActionChoice.liveWidgets)
-            group("Smart Actions & Shortcuts", QuickActionChoice.shortcuts)
-            group("Pages", pages)
-            group("Organize", QuickActionChoice.organize)
+            group(String(localized: "Chats"), QuickActionChoice.chats)
+            group(String(localized: "Work"), QuickActionChoice.work)
+            group(String(localized: "Dashboard Tiles"), tiles)
+            group(String(localized: "Live Widgets"), QuickActionChoice.liveWidgets)
+            group(String(localized: "Smart Actions & Shortcuts"), QuickActionChoice.shortcuts)
+            group(String(localized: "Pages"), pages)
+            group(String(localized: "Organize"), QuickActionChoice.organize)
             if allGroups.allSatisfy({ $0.allSatisfy { !$0.matches(words) } }) {
                 Text("No actions or pages match “\(words)”.")
                     .font(Font.hq(.body))
@@ -260,7 +260,7 @@ struct QuickActionAddView: View {
                     .listRowBackground(Color.clear)
             }
         }
-        .searchable(text: $words, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search actions and pages")
+        .searchable(text: $words, placement: .navigationBarDrawer(displayMode: .always), prompt: String(localized: "Search actions and pages"))
         .hqGroupedPage()
     }
 
@@ -353,10 +353,10 @@ final class QuickActionDraft {
 
         // Tasks views
         var views: [(key: String, name: String)] = [
-            ("today", "Today"),
-            ("upcoming", "Upcoming"),
-            ("inbox", "Inbox"),
-            ("bots", "Bots’ Tasks"),
+            ("today", String(localized: "Today")),
+            ("upcoming", String(localized: "Upcoming")),
+            ("inbox", String(localized: "Inbox")),
+            ("bots", String(localized: "Bots’ Tasks")),
         ]
         if let store = TasksHub.current {
             store.prepare()
@@ -425,7 +425,7 @@ final class QuickActionDraft {
             tile.botName = bots.first { $0.id == newValue }?.name
             if !nameTouched {
                 if kind == .openChat || kind == .botCard { tile.name = tile.botName ?? tile.name }
-                if kind == .quickAsk || kind == .inlineAsk, let b = tile.botName { tile.name = "Ask \(b)" }
+                if kind == .quickAsk || kind == .inlineAsk, let b = tile.botName { tile.name = String(localized: "Ask \(b)") }
             }
             if let project = tile.project, !projects.contains(where: { $0.key == project }) {
                 tile.project = nil
@@ -449,7 +449,7 @@ final class QuickActionDraft {
             tile.jobName = jobs.first { $0.key == newValue }?.name
             if !nameTouched {
                 if let name = tile.jobName { tile.name = name }
-                else if kind == .jobCard { tile.name = "Upcoming Jobs" }
+                else if kind == .jobCard { tile.name = String(localized: "Upcoming Jobs") }
             }
         }
     }
@@ -500,7 +500,7 @@ final class QuickActionDraft {
         set {
             tile.boardSlug = newValue.isEmpty ? nil : newValue
             tile.boardName = boards.first { $0.slug == newValue }?.title
-            if !nameTouched { tile.name = tile.boardName ?? "Kanban" }
+            if !nameTouched { tile.name = tile.boardName ?? String(localized: "Kanban") }
         }
     }
 
@@ -678,9 +678,9 @@ final class QuickActionSetupHost: UIHostingController<HQScaledRoot<QuickActionSe
         self.draft = draft
         self.onSave = onSave
         super.init(rootView: HQScaledRoot(QuickActionSetupView(draft: draft)))
-        title = draft.isNew ? "Set Up" : "Edit Action"
+        title = draft.isNew ? String(localized: "Set Up") : String(localized: "Edit Action")
         navigationItem.largeTitleDisplayMode = .never
-        saveItem = UIBarButtonItem(title: draft.isNew ? "Add" : "Save", primaryAction: UIAction { [weak self] _ in self?.save() })
+        saveItem = UIBarButtonItem(title: draft.isNew ? String(localized: "Add") : String(localized: "Save"), primaryAction: UIAction { [weak self] _ in self?.save() })
         saveItem.style = .prominent
         saveItem.accessibilityIdentifier = "quick.setup.save"
         navigationItem.rightBarButtonItem = saveItem
@@ -692,7 +692,7 @@ final class QuickActionSetupHost: UIHostingController<HQScaledRoot<QuickActionSe
     var hasChanges: Bool { !draft.isNew && draft.hasChanges }
 
     override var keyCommands: [UIKeyCommand]? {
-        (super.keyCommands ?? []) + (draft.canSave && !didSave ? [.save(draft.isNew ? "Add" : "Save", #selector(saveFromKeyboard))] : [])
+        (super.keyCommands ?? []) + (draft.canSave && !didSave ? [.save(draft.isNew ? String(localized: "Add") : String(localized: "Save"), #selector(saveFromKeyboard))] : [])
     }
     override var canBecomeFirstResponder: Bool { true }
     @objc private func saveFromKeyboard() { save() }
@@ -1032,7 +1032,7 @@ struct QuickActionSetupView: View {
         if kind == .usage {
             Section {
                 LabeledContent("Period") {
-                    HQSegmentedPicker("Period", options: [("7d", 7), ("30d", 30), ("90d", 90)], selection: $draft.days, wholeLabels: true)
+                    HQSegmentedPicker(String(localized: "Period"), options: [("7d", 7), ("30d", 30), ("90d", 90)], selection: $draft.days, wholeLabels: true)
                         .fixedSize()
                 }
             } header: { HQSectionLabel { Text("Usage") } }
@@ -1254,7 +1254,7 @@ struct QuickActionSetupView: View {
                 if draft.kind != .section {
                     if draft.kind?.isWidget == true {
                         LabeledContent("Size") {
-                            HQSegmentedPicker("Size", options: [("Small", QuickTileSize.small), ("Wide", .wide), ("Large", .large)],
+                            HQSegmentedPicker(String(localized: "Size"), options: [(String(localized: "Small"), QuickTileSize.small), (String(localized: "Wide"), .wide), (String(localized: "Large"), .large)],
                                               selection: $draft.tileSize, wholeLabels: true)
                                 .fixedSize()
                                 .accessibilityIdentifier("quick.setup.size")
@@ -1267,14 +1267,14 @@ struct QuickActionSetupView: View {
                         .hqMenuPicker()
                     } else {
                         LabeledContent("Size") {
-                            HQSegmentedPicker("Size", options: [("Mini", QuickTileSize.mini), ("Small", .small), ("Wide", .wide)],
+                            HQSegmentedPicker(String(localized: "Size"), options: [(String(localized: "Mini"), QuickTileSize.mini), (String(localized: "Small"), .small), (String(localized: "Wide"), .wide)],
                                               selection: $draft.tileSize, wholeLabels: true)
                                 .fixedSize()
                                 .accessibilityIdentifier("quick.setup.size")
                         }
                         if draft.tileSize != .mini {
                             LabeledContent("Height") {
-                                HQSegmentedPicker("Height", options: [("Tall", false), ("Short", true)], selection: $draft.tile.short,
+                                HQSegmentedPicker(String(localized: "Height"), options: [(String(localized: "Tall"), false), (String(localized: "Short"), true)], selection: $draft.tile.short,
                                                   wholeLabels: true)
                                     .fixedSize()
                                     .accessibilityIdentifier("quick.setup.height")

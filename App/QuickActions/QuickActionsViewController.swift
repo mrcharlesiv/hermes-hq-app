@@ -197,7 +197,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
                 QuickTileStore.save(self.list)
                 self.reload()
             }
-            HQAnnounce.say("Moved")
+            HQAnnounce.say(String(localized: "Moved"))
         }
         liveModel.onChange = { [weak self] in
             guard let self, self.isViewLoaded, !self.moving else { return }
@@ -732,7 +732,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
                 }
                 for tile in tiles { list.add(tile) }
             }
-            self.say(.done("Added preset"))
+            self.say(.done(String(localized: "Added preset")))
         }
         present(sheet, animated: true)
     }
@@ -767,7 +767,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
 
     override func setEditing(_ editing: Bool, animated: Bool) {
         super.setEditing(editing, animated: animated)
-        editItem.title = editing ? "Done" : "Edit"
+        editItem.title = editing ? String(localized: "Done") : String(localized: "Edit")
         editItem.style = editing ? .done : .plain
         moveHold.isEnabled = editing
         reload()
@@ -785,7 +785,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
     private func duplicate(_ id: String) {
         PagesHaptics.selection()
         change { _ = $0.duplicate(id) }
-        HQAnnounce.say("Duplicated")
+        HQAnnounce.say(String(localized: "Duplicated"))
     }
 
     private func setWide(_ id: String, _ wide: Bool) {
@@ -975,11 +975,11 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
             cell.accessibilityIdentifier = "quick-tile-\(tile.id)"
             cell.isAccessibilityElement = true
             cell.accessibilityLabel = "\(tile.name), section"
-            cell.accessibilityValue = collapsed ? "Collapsed, \(itemCount) items" : "Expanded"
+            cell.accessibilityValue = collapsed ? String(localized: "Collapsed, \(itemCount) items") : String(localized: "Expanded")
             cell.accessibilityTraits = .header
             cell.accessibilityCustomActions = accessibilityActions(tile)
             cell.onRemove = isEditing ? { [weak self] in self?.remove(tile.id) } : nil
-            cell.badgeLabel = "Remove \(tile.name)"
+            cell.badgeLabel = String(localized: "Remove \(tile.name)")
             cell.onResize = nil
             cell.onResizeDrag = nil
             cell.setWiggling(false)
@@ -1023,12 +1023,12 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
         let hasInlineControls = kind == .tasks || kind == .goal || kind == .needsYou || kind == .botCard || kind == .jobCard
             || kind == .approvals || kind == .activeRuns || kind == .inlineAsk || kind == .livePeek || kind == .proactivity
         cell.isAccessibilityElement = !(kind?.isLiveCard == true && !isEditing && hasInlineControls)
-        cell.accessibilityLabel = isPicture(tile) ? "\(name), Dashboard tile" : "\(tile.name), \(subtitle)"
+        cell.accessibilityLabel = isPicture(tile) ? String(localized: "\(name), Dashboard tile") : "\(tile.name), \(subtitle)"
         cell.accessibilityValue = missing == nil ? dashboardHealthWords(tile) : "Unavailable"
         cell.accessibilityTraits = .button
         cell.accessibilityCustomActions = liveButtonActions(tile) + accessibilityActions(tile)
         cell.onRemove = isEditing ? { [weak self] in self?.remove(tile.id) } : nil
-        cell.badgeLabel = "Remove \(name)"
+        cell.badgeLabel = String(localized: "Remove \(name)")
         cell.onResize = isEditing && !stacked ? { [weak self] in self?.cycleResize(tile.id) } : nil
         cell.onResizeDrag = isEditing && !stacked ? { [weak self, weak cell] moved, state in
             guard let self, let cell else { return }
@@ -1433,32 +1433,32 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
     private func accessibilityActions(_ tile: QuickTile) -> [UIAccessibilityCustomAction] {
         let id = tile.id
         var actions = [
-            UIAccessibilityCustomAction(name: "Edit") { [weak self] _ in self?.showSetup(editing: id); return true },
-            UIAccessibilityCustomAction(name: "Duplicate") { [weak self] _ in self?.duplicate(id); return true },
-            UIAccessibilityCustomAction(name: "Remove") { [weak self] _ in self?.remove(id); return true },
+            UIAccessibilityCustomAction(name: String(localized: "Edit")) { [weak self] _ in self?.showSetup(editing: id); return true },
+            UIAccessibilityCustomAction(name: String(localized: "Duplicate")) { [weak self] _ in self?.duplicate(id); return true },
+            UIAccessibilityCustomAction(name: String(localized: "Remove")) { [weak self] _ in self?.remove(id); return true },
         ]
         let index = list.tiles.firstIndex { $0.id == id } ?? 0
         if index > 0 {
-            actions.append(UIAccessibilityCustomAction(name: "Move Up") { [weak self] _ in
+            actions.append(UIAccessibilityCustomAction(name: String(localized: "Move Up")) { [weak self] _ in
                 guard self?.step(id, by: -1) == true else { return false }
                 HQAnnounce.say("Moved up")
                 return true
             })
         }
         if index < list.tiles.count - 1 {
-            actions.append(UIAccessibilityCustomAction(name: "Move Down") { [weak self] _ in
+            actions.append(UIAccessibilityCustomAction(name: String(localized: "Move Down")) { [weak self] _ in
                 guard self?.step(id, by: 1) == true else { return false }
                 HQAnnounce.say("Moved down")
                 return true
             })
         }
         if tile.known != .section {
-            actions.append(UIAccessibilityCustomAction(name: tile.wide ? "Make Small" : "Make Wide") { [weak self] _ in
+            actions.append(UIAccessibilityCustomAction(name: tile.wide ? String(localized: "Make Small") : String(localized: "Make Wide")) { [weak self] _ in
                 self?.setWide(id, !tile.wide)
                 return true
             })
             if tile.known?.supportsShort == true {
-                actions.append(UIAccessibilityCustomAction(name: tile.short ? "Make Tall" : "Make Short") { [weak self] _ in
+                actions.append(UIAccessibilityCustomAction(name: tile.short ? String(localized: "Make Tall") : String(localized: "Make Short")) { [weak self] _ in
                     self?.setShort(id, !tile.short)
                     return true
                 })
@@ -1505,11 +1505,11 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
     /// catalog), then "First check-in tomorrow at 8:00 AM." with Check In Now.
     private func confirmTurnOnProactivity(profile: String) {
         let name = liveModel.botName(profile)
-        let alert = UIAlertController(title: "Turn On Proactivity for \(name)?",
+        let alert = UIAlertController(title: String(localized: "Turn On Proactivity for \(name)?"),
                                       message: "\(ProactivityBeta.featureSentence)\n\n\(ProactivityBeta.disclosure)",
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        let turnOn = UIAlertAction(title: "Turn On", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        let turnOn = UIAlertAction(title: String(localized: "Turn On"), style: .default) { [weak self] _ in
             self?.liveModel.enableProactivity(profile: profile) { [weak self] ok, words in
                 guard let self else { return }
                 guard ok else { return self.say(.failed(words)) }
@@ -1549,7 +1549,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
             guard let self else { return nil }
             let edit = UIAction(title: String(localized: "Edit…"), image: UIImage(systemName: "slider.horizontal.3")) { _ in self.showSetup(editing: id) }
             let dup = UIAction(title: String(localized: "Duplicate"), image: UIImage(systemName: "plus.square.on.square")) { _ in self.duplicate(id) }
-            let remove = UIAction(title: self.isPicture(tile) ? String(localized: "Remove from Favorites") : "Remove",
+            let remove = UIAction(title: self.isPicture(tile) ? String(localized: "Remove from Favorites") : String(localized: "Remove"),
                                   image: UIImage(systemName: "minus.circle"), attributes: .destructive) { _ in self.remove(id) }
 
             if tile.known == .section {
@@ -1666,7 +1666,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
                 var stamped = tile
                 if targetPageId != FavoritePage.mainId { stamped.pageId = targetPageId }
                 self?.change { $0.add(stamped) }
-                HQAnnounce.say("Added \(stamped.name)")
+                HQAnnounce.say(String(localized: "Added \(stamped.name)"))
             },
             onApplyPreset: { [weak self] presetTiles, replace in
                 guard let self else { return }
@@ -1676,7 +1676,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
                     }
                     for tile in presetTiles { list.add(tile) }
                 }
-                self.say(.done("Added layout"))
+                self.say(.done(String(localized: "Added layout")))
             },
             onCreateCustomTile: { [weak self] in
                 self?.createCustomTile()
@@ -1688,7 +1688,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
     func createCustomTile() {
         guard let services = MainTabController.current?.pages?.services,
               let store = FavoriteTiles.store() else {
-            say(.failed("Sign in to build a custom tile."))
+            say(.failed(String(localized: "Sign in to build a custom tile.")))
             return
         }
         PagesHaptics.selection()
@@ -1730,7 +1730,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
                         list.add(tile)
                     }
                 }
-                self.say(.done("Added “\(name)” to Favorites"))
+                self.say(.done(String(localized: "Added “\(name)” to Favorites")))
             }
             self.syncTopBanner()
         }
@@ -1746,7 +1746,7 @@ final class QuickActionsViewController: UIViewController, UICollectionViewDelega
             var tile = tile
             if targetPageId != FavoritePage.mainId { tile.pageId = targetPageId }
             self?.change { $0.add(tile) }
-            HQAnnounce.say("Added \(tile.name)")
+            HQAnnounce.say(String(localized: "Added \(tile.name)"))
         }
         present(add, animated: true)
     }
@@ -1829,7 +1829,7 @@ final class QuickTileCell: UICollectionViewCell {
     func setResize(wide: Bool, name: String) {
         resize.configuration?.image = UIImage(systemName: "arrow.up.left.and.arrow.down.right",
                                               withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(10), weight: .bold))
-        resize.accessibilityLabel = wide ? "Make \(name) Small" : "Make \(name) Wide"
+        resize.accessibilityLabel = wide ? String(localized: "Make \(name) Small") : String(localized: "Make \(name) Wide")
     }
 
     @objc private func resizeDragged(_ pan: UIPanGestureRecognizer) {

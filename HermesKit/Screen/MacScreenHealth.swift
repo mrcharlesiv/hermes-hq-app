@@ -82,33 +82,33 @@ nonisolated enum ScreenTimeout {
 
 /// "Check setup": the first line that applies (the web's macScreenReadiness, in its order).
 nonisolated enum MacScreenReadiness {
-    static let ready = "Viewing and control are ready. Open Screen, then \(DeviceWord.tap) Take Control to use the pointer and keyboard."
+    static let ready = String(localized: "Viewing and control are ready. Open Screen, then \(DeviceWord.tap) Take Control to use the pointer and keyboard.")
 
     static func message(health: JSONValue?, status: ScreenStatus?) -> String {
         func text(_ value: JSONValue?) -> String? {
             guard let text = value?.string.map(ScreenWire.plain), !text.isEmpty else { return nil }
             return text
         }
-        if health?["installed"]?.bool != true { return "The Mac screen plugin is not loaded in this gateway yet." }
-        if health?["platform"]?.string != "darwin" { return "Live Mac screen sharing needs a Mac gateway." }
+        if health?["installed"]?.bool != true { return String(localized: "The Mac screen plugin is not loaded in this gateway yet.") }
+        if health?["platform"]?.string != "darwin" { return String(localized: "Live Mac screen sharing needs a Mac gateway.") }
         if health?["ok"]?.bool != true || health?["drift"]?.array?.isEmpty != true {
-            return "The screen plugin could not verify compatibility with this Hermes version."
+            return String(localized: "The screen plugin could not verify compatibility with this Hermes version.")
         }
-        if health?["enabled"]?.bool != true { return "Screen sharing is not enabled on the Mac yet." }
+        if health?["enabled"]?.bool != true { return String(localized: "Screen sharing is not enabled on the Mac yet.") }
         if let blocker = text(health?["blocker"]) ?? status?.blocker.flatMap({ $0.isEmpty ? nil : $0 }) { return blocker }
-        if status?.supported != true { return "This bot does not have access to the Mac’s screen." }
+        if status?.supported != true { return String(localized: "This bot does not have access to the Mac’s screen.") }
         if status?.installed != true || status?.missing.isEmpty == false || status?.isMac != true {
-            return "This gateway has not finished loading the Mac screen setup."
+            return String(localized: "This gateway has not finished loading the Mac screen setup.")
         }
         let helper = health?["helper"]
-        if (helper?.object ?? [:]).isEmpty { return "The Mac screen helper has not answered yet. Open Screen to start it." }
-        if helper?["ok"]?.bool != true { return "The Mac screen helper has not reported a healthy status yet." }
-        if helper?["tcc"]?["screen"]?.bool != true { return "Allow Screen Recording for Hermes HQ Screen on the Mac." }
-        if health?["control"]?.bool != true { return "Viewing is ready. Finish setup with Hermes to enable pointer, clicks, and typing." }
-        if helper?["tcc"]?["events"]?.bool != true { return "Allow Accessibility for Hermes HQ Screen on the Mac to use control." }
-        if helper?["paused"]?.bool == true { return "Resume sharing from Hermes HQ Screen’s menu on the Mac." }
+        if (helper?.object ?? [:]).isEmpty { return String(localized: "The Mac screen helper has not answered yet. Open Screen to start it.") }
+        if helper?["ok"]?.bool != true { return String(localized: "The Mac screen helper has not reported a healthy status yet.") }
+        if helper?["tcc"]?["screen"]?.bool != true { return String(localized: "Allow Screen Recording for Hermes HQ Screen on the Mac.") }
+        if health?["control"]?.bool != true { return String(localized: "Viewing is ready. Finish setup with Hermes to enable pointer, clicks, and typing.") }
+        if helper?["tcc"]?["events"]?.bool != true { return String(localized: "Allow Accessibility for Hermes HQ Screen on the Mac to use control.") }
+        if helper?["paused"]?.bool == true { return String(localized: "Resume sharing from Hermes HQ Screen’s menu on the Mac.") }
         if let capture = text(helper?["capture_error"]) { return capture }
-        if status?.running != true { return "The Mac screen helper is ready. Open Screen to start sharing." }
+        if status?.running != true { return String(localized: "The Mac screen helper is ready. Open Screen to start sharing.") }
         return ready
     }
 }

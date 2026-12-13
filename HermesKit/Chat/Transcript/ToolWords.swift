@@ -9,7 +9,7 @@ nonisolated enum ToolWords {
     // MARK: Sizes in words (r1-47)
 
     /// "10 KB output", as iOS counts file sizes (1000-based).
-    static func byteCountLabel(_ bytes: Double, what: String = "output") -> String {
+    static func byteCountLabel(_ bytes: Double, what: String? = nil) -> String {
         guard bytes.isFinite, bytes >= 0 else { return "" }
         let units = ["bytes", "KB", "MB", "GB"]
         var value = bytes
@@ -21,7 +21,7 @@ nonisolated enum ToolWords {
             let one = String(format: "%.1f", value)
             shown = one.hasSuffix(".0") ? String(one.dropLast(2)) : one
         } else { shown = String(Int(value.rounded())) }
-        return "\(shown) \(units[unit]) \(what)"
+        return String(localized: "\(shown) \(units[unit]) \(what ?? String(localized: "output"))")
     }
 
     /// The trailing detail of a finished tool row that returned text: its size in words; nil under 1 KB (a short
@@ -29,7 +29,7 @@ nonisolated enum ToolWords {
     static func outputSize(stdout: String?, stderr: String?) -> String? {
         let out = stdout?.utf8.count ?? 0
         let err = stderr?.utf8.count ?? 0
-        if out == 0 && err >= 1000 { return byteCountLabel(Double(err), what: "error output") }
+        if out == 0 && err >= 1000 { return byteCountLabel(Double(err), what: String(localized: "error output")) }
         guard out >= 1000 else { return nil }
         return byteCountLabel(Double(out))
     }
@@ -63,13 +63,13 @@ nonisolated enum ToolWords {
 
     // MARK: Checked how to use <tool>, background processes (r5-98)
 
-    static let process: [String: String] = [
-        "log": "Checked a background process’s log", "kill": "Stopped a background process", "stop": "Stopped a background process",
-        "poll": "Checked a background process", "status": "Checked a background process", "wait": "Waited for a background process",
-        "list": "Listed background processes", "write": "Sent input to a background process", "submit": "Sent input to a background process",
-        "input": "Sent input to a background process", "close": "Closed a background process’s input",
-        "handoff": "Handed off a background process", "spawn": "Started a background process", "start": "Started a background process",
-    ]
+    static var process: [String: String] { [
+        "log": String(localized: "Checked a background process’s log"), "kill": String(localized: "Stopped a background process"), "stop": String(localized: "Stopped a background process"),
+        "poll": String(localized: "Checked a background process"), "status": String(localized: "Checked a background process"), "wait": String(localized: "Waited for a background process"),
+        "list": String(localized: "Listed background processes"), "write": String(localized: "Sent input to a background process"), "submit": String(localized: "Sent input to a background process"),
+        "input": String(localized: "Sent input to a background process"), "close": String(localized: "Closed a background process’s input"),
+        "handoff": String(localized: "Handed off a background process"), "spawn": String(localized: "Started a background process"), "start": String(localized: "Started a background process"),
+    ] }
 
     private static let mcpPrefix = TRx(#"^mcp__([^_]+(?:_[^_]+)*)__"#)
     private static let connectorPrefix = TRx(#"^connectors__[^_]+__"#)
@@ -92,13 +92,13 @@ nonisolated enum ToolWords {
             if let list = raw?.array { names = list.compactMap(\.string) } else if let one = raw?.string { names = [one] }
             names = names.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
             // "Looked up web search" read as if a web search ran: it is the bot reading how to use the tool.
-            if names.isEmpty { return "Checked how to use a tool" }
-            return names.count == 1 ? "Checked how to use \(toolWords(names[0]))" : "Checked how to use \(names.count) tools"
+            if names.isEmpty { return String(localized: "Checked how to use a tool") }
+            return names.count == 1 ? String(localized: "Checked how to use \(toolWords(names[0]))") : String(localized: "Checked how to use \(names.count) tools")
         }
         if tool == "process_manage" || tool == "process" {
             let action = (args["action"]?.string ?? preview.trimmingCharacters(in: .whitespaces).split(separator: " ").first.map(String.init) ?? "")
                 .lowercased()
-            return process[action] ?? "Managed a background process"
+            return process[action] ?? String(localized: "Managed a background process")
         }
         return nil
     }
@@ -125,14 +125,14 @@ nonisolated enum ToolWords {
 
     /// "Failed: Scheduling create", unless the title already says so.
     static func failedToolTitle(_ title: String) -> String {
-        alreadyFailed.test(title.trimmingCharacters(in: .whitespaces)) ? title : "Failed: \(title)"
+        alreadyFailed.test(title.trimmingCharacters(in: .whitespaces)) ? title : String(localized: "Failed: \(title)")
     }
 
     /// A failed tool as prose: the error's own words (a JSON `error` / `message` value, or the text without its
     /// status-key lines); "This step didn’t finish." when nothing is left (DECISION, spec §5.1).
     static func failedProse(errorText: String?, summary: String = "") -> String {
         let raw = (errorText ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if raw.isEmpty { return "This step didn’t finish." }
+        if raw.isEmpty { return String(localized: "This step didn’t finish.") }
         if raw.hasPrefix("{"), let data = raw.data(using: .utf8),
            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             for key in ["error", "message", "detail", "stderr"] {
@@ -140,14 +140,14 @@ nonisolated enum ToolWords {
                     return words.trimmingCharacters(in: .whitespacesAndNewlines)
                 }
             }
-            return "This step didn’t finish."
+            return String(localized: "This step didn’t finish.")
         }
         // "error: No such file" keeps its words; "status: error" is only a key.
         let lines = raw.split(separator: "\n").map(String.init).filter { !statusOnly.test($0) }
             .map { errorKey.replace($0, with: "") }
             .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty && plain($0) != plain(summary) }
         let body = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        return body.isEmpty ? "This step didn’t finish." : body
+        return body.isEmpty ? String(localized: "This step didn’t finish.") : body
     }
 
     // MARK: One-line shell output (r5-99)
@@ -190,7 +190,7 @@ nonisolated enum ToolWords {
             var at = 0
             while at < words.count, assignment.test(words[at]) { at += 1 }
             let head = at < words.count ? (words[at].split(separator: "/").last.map(String.init) ?? "") : ""
-            out.append(interpreters.contains(head) ? "\(head) script" : rest)
+            out.append(interpreters.contains(head) ? String(localized: "\(head) script") : rest)
         }
         return out.joined(separator: "\n")
     }

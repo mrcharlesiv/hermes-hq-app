@@ -422,7 +422,7 @@ final class OpenClawDashboardsModel {
 
     func grantWidget(_ widget: WidgetItem, allow: Bool) async {
         guard canApproveWidgets else {
-            errorMessage = "Granting widget capabilities requires operator.approvals scope."
+            errorMessage = String(localized: "Granting widget capabilities requires operator.approvals scope.")
             return
         }
         let built = OpenClawDashboardsSupport.buildGrantParams(
@@ -488,7 +488,7 @@ final class OpenClawDashboardsModel {
             "title": .string(String(title.prefix(80))),
         ])
         let key = selectedSessionKey
-        await applyBoardOps([op], successMessage: "Created tab \"\(title)\".")
+        await applyBoardOps([op], successMessage: String(localized: "Created tab \"\(title)\"."))
         if key == selectedSessionKey && errorMessage == nil && tabs.contains(where: { $0.tabId == tabId }) {
             draftTabTitle = ""
             showNewTabSheet = false
@@ -505,7 +505,7 @@ final class OpenClawDashboardsModel {
             "title": .string(String(trimmed.prefix(80))),
         ])
         let key = selectedSessionKey
-        await applyBoardOps([op], successMessage: "Renamed tab to \"\(trimmed)\".")
+        await applyBoardOps([op], successMessage: String(localized: "Renamed tab to \"\(trimmed)\"."))
         if key == selectedSessionKey && errorMessage == nil { renamingTab = nil }
     }
 
@@ -514,7 +514,7 @@ final class OpenClawDashboardsModel {
             "kind": .string("tab_delete"),
             "tabId": .string(tab.tabId),
         ])
-        await applyBoardOps([op], successMessage: "Deleted tab \"\(tab.title)\".")
+        await applyBoardOps([op], successMessage: String(localized: "Deleted tab \"\(tab.title)\"."))
     }
 
     func moveWidget(_ widget: WidgetItem, toTab tabId: String) async {
@@ -523,7 +523,7 @@ final class OpenClawDashboardsModel {
             "name": .string(widget.name),
             "tabId": .string(tabId),
         ])
-        await applyBoardOps([op], successMessage: "Moved \"\(widget.title)\" to tab.")
+        await applyBoardOps([op], successMessage: String(localized: "Moved \"\(widget.title)\" to tab."))
     }
 
     func resizeWidget(_ widget: WidgetItem, sizeW: Int, sizeH: Int) async {
@@ -533,7 +533,7 @@ final class OpenClawDashboardsModel {
             "sizeW": .number(Double(min(12, max(1, sizeW)))),
             "sizeH": .number(Double(min(20, max(1, sizeH)))),
         ])
-        await applyBoardOps([op], successMessage: "Resized \"\(widget.title)\".")
+        await applyBoardOps([op], successMessage: String(localized: "Resized \"\(widget.title)\"."))
     }
 
     func removeWidget(_ widget: WidgetItem) async {
@@ -541,7 +541,7 @@ final class OpenClawDashboardsModel {
             "kind": .string("widget_remove"),
             "name": .string(widget.name),
         ])
-        await applyBoardOps([op], successMessage: "Removed widget \"\(widget.title)\".")
+        await applyBoardOps([op], successMessage: String(localized: "Removed widget \"\(widget.title)\"."))
     }
 
     func putHTMLWidget() async {
@@ -802,7 +802,7 @@ struct OpenClawDashboardsView: View {
                 if model.loading {
                     HQDelayedProgressView(label: String(localized: "Loading dashboards…"))
                 } else if model.galleryError == nil {
-                    OCEmpty("No dashboards yet", message: "Dashboards created in your tasks will appear here.",
+                    OCEmpty(String(localized: "No dashboards yet"), message: String(localized: "Dashboards created in your tasks will appear here."),
                             systemImage: "square.grid.2x2")
                 }
             } else {
@@ -836,7 +836,7 @@ struct OpenClawDashboardsView: View {
     private var authorTitle: String { model.authorFilter == "all" ? "All authors" : model.authorFilter }
 
     private var authorMenu: some View {
-        OCFieldGroup("Author") {
+        OCFieldGroup(String(localized: "Author")) {
             Menu {
                 Picker("Author", selection: $model.authorFilter) {
                     Text("All authors").tag("all")
@@ -853,11 +853,11 @@ struct OpenClawDashboardsView: View {
     }
 
     private var sortMenu: some View {
-        OCFieldGroup("Sort") {
+        OCFieldGroup(String(localized: "Sort")) {
             Menu {
                 Picker("Sort", selection: $model.sortMode) {
                     ForEach(OpenClawDashboardsModel.SortMode.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
+                        Text(String(localized: LocalizedStringResource(stringLiteral: mode.rawValue))).tag(mode)
                     }
                 }
             } label: {
@@ -873,14 +873,14 @@ struct OpenClawDashboardsView: View {
         ViewThatFits(in: .horizontal) {
             if !typeSize.isAccessibilitySize {
                 HStack(alignment: .bottom, spacing: dp(12)) {
-                    OCSearchField("Search dashboards…", text: $model.gallerySearch)
+                    OCSearchField(String(localized: "Search dashboards…"), text: $model.gallerySearch)
                         .frame(minWidth: dp(216), maxWidth: .infinity)
                     authorMenu.frame(width: dp(180))
                     sortMenu.frame(width: dp(180))
                 }
             }
             VStack(alignment: .leading, spacing: dp(12)) {
-                OCSearchField("Search dashboards…", text: $model.gallerySearch)
+                OCSearchField(String(localized: "Search dashboards…"), text: $model.gallerySearch)
                 let layout = typeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(spacing: dp(10))) : AnyLayout(HStackLayout(alignment: .bottom, spacing: dp(10)))
                 layout {
@@ -894,7 +894,7 @@ struct OpenClawDashboardsView: View {
     @ViewBuilder private var gallery: some View {
         let shown = model.filteredSessions
         if shown.isEmpty {
-            OCEmpty("No matching dashboards", systemImage: "magnifyingglass") {
+            OCEmpty(String(localized: "No matching dashboards"), systemImage: "magnifyingglass") {
                 Button("Clear filters") {
                     model.gallerySearch = ""
                     model.authorFilter = "all"
@@ -927,7 +927,7 @@ struct OpenClawDashboardsView: View {
         if model.hasMoreSessions && model.nextOffset != nil {
             HStack {
                 Spacer(minLength: 0)
-                Button(model.loadingMore ? "Loading…" : "Load more") {
+                Button(model.loadingMore ? String(localized: "Loading…") : String(localized: "Load more")) {
                     Task { await model.load(appendSessions: true) }
                 }
                 .ocButton(.ghost)
@@ -996,10 +996,10 @@ private struct OpenClawDashboardGalleryCard: View {
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if session.status == "running" {
-                        OCChip("Live", tone: .ok, dot: true)
+                        OCChip(String(localized: "Live"), tone: .ok, dot: true)
                     }
                     if session.archived {
-                        OCChip("Archived")
+                        OCChip(String(localized: "Archived"))
                     }
                 }
                 HStack(spacing: dp(6)) {
@@ -1211,7 +1211,7 @@ struct OpenClawDashboardBoardView: View {
 
     @ViewBuilder private var liveChip: some View {
         if session?.status == "running" {
-            OCChip("Live", tone: .ok, dot: true)
+            OCChip(String(localized: "Live"), tone: .ok, dot: true)
         }
     }
 
@@ -1300,14 +1300,14 @@ struct OpenClawDashboardBoardView: View {
             if model.busy || model.loading {
                 HQDelayedProgressView(label: String(localized: "Loading dashboard…"))
             } else if model.boardError == nil {
-                OCEmpty("No dashboard yet", systemImage: "square.grid.2x2") {
+                OCEmpty(String(localized: "No dashboard yet"), systemImage: "square.grid.2x2") {
                     if model.canWriteBoard {
                         Button("Add tab") { model.showNewTabSheet = true }.ocButton(.primary)
                     }
                 }
             }
         } else if shown.isEmpty {
-            OCEmpty("No widgets on this tab", systemImage: "rectangle.grid.2x2") {
+            OCEmpty(String(localized: "No widgets on this tab"), systemImage: "rectangle.grid.2x2") {
                 if model.canWriteBoard {
                     Button("Add widget") { model.showAddWidgetSheet = true }
                         .ocButton(.primary)
@@ -1332,7 +1332,7 @@ struct OpenClawDashboardBoardView: View {
     private var sidePanel: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: dp(8)) {
-                OCSeg("Side panel", options: [("Chat", "chat"), ("Progress", "progress")], selection: $panelTab)
+                OCSeg(String(localized: "Side panel"), options: [("Chat", "chat"), ("Progress", "progress")], selection: $panelTab)
                 Spacer(minLength: 0)
                 Button { showPanel = false } label: { Image(systemName: "minus") }
                     .ocButton(.ghost, iconOnly: true)
@@ -1347,7 +1347,7 @@ struct OpenClawDashboardBoardView: View {
                         if model.progressCardSupported {
                             OpenClawDashboardProgressCard(model: model)
                         } else {
-                            OCEmpty("No progress card", message: "This gateway does not keep progress cards.")
+                            OCEmpty(String(localized: "No progress card"), message: String(localized: "This gateway does not keep progress cards."))
                         }
                     } else {
                         chatPanel
@@ -1370,7 +1370,7 @@ struct OpenClawDashboardBoardView: View {
                     .foregroundStyle(Color.hqLabel2)
             }
         }
-        OCEmpty("Chat", message: "Talk to \(name) about this dashboard in the task's chat.",
+        OCEmpty(String(localized: "Chat"), message: String(localized: "Talk to \(name) about this dashboard in the task's chat."),
                 systemImage: "bubble.left.and.bubble.right") {
             Button("Open chat") { model.openSelectedSessionInChat() }
                 .ocButton(.primary)
@@ -1554,9 +1554,9 @@ private struct OpenClawDashboardWidgetCard: View {
     private var sizeWords: String {
         let size = "\(widget.sizeW)×\(widget.sizeH)"
         switch (widget.sizeW, widget.sizeH) {
-        case (6, 4): return "Compact · \(size)"
-        case (12, 6): return "Wide · \(size)"
-        case (12, 12): return "Tall · \(size)"
+        case (6, 4): return String(localized: "Compact · \(size)")
+        case (12, 6): return String(localized: "Wide · \(size)")
+        case (12, 12): return String(localized: "Tall · \(size)")
         default: return size
         }
     }
@@ -1583,7 +1583,7 @@ private struct OpenClawDashboardWidgetCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)
                 if !authorized {
-                    OCChip(widget.grantState == "rejected" ? "Rejected" : "Restricted", tone: .bad)
+                    OCChip(widget.grantState == "rejected" ? String(localized: "Rejected") : String(localized: "Restricted"), tone: .bad)
                 }
                 menu
             }
@@ -1621,7 +1621,7 @@ private struct OpenClawDashboardWidgetCard: View {
             )
         } else {
             declared
-            OCHint("This widget has no displayable content. Refresh to check for updates.")
+            OCHint(String(localized: "This widget has no displayable content. Refresh to check for updates."))
             Button("Refresh") { Task { await model.reloadBoard() } }
                 .ocButton()
                 .disabled(model.busy)
@@ -1667,14 +1667,14 @@ private struct OpenClawDashboardWidgetCard: View {
                     .font(Font.hq(.subheadline, weight: .semibold))
                     .foregroundStyle(Color.hqLabel)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                OCChip("Waiting", tone: .warn)
+                OCChip(String(localized: "Waiting"), tone: .warn)
                 menu
             }
             declared
             if !model.canApproveWidgets {
-                OCHint("Requires operator.approvals scope to grant.")
+                OCHint(String(localized: "Requires operator.approvals scope to grant."))
             } else if widget.instanceId?.isEmpty != false {
-                OCHint("This widget has no instance id yet. Pull to refresh.")
+                OCHint(String(localized: "This widget has no instance id yet. Pull to refresh."))
             } else {
                 HStack(spacing: dp(8)) {
                     Button("Grant capabilities") {
@@ -1688,7 +1688,7 @@ private struct OpenClawDashboardWidgetCard: View {
                     .ocButton(.secondary, fullWidth: true)
                     .disabled(model.busy)
                 }
-                OCHint("Requires operator.approvals scope to grant.")
+                OCHint(String(localized: "Requires operator.approvals scope to grant."))
             }
         }
         .padding(.horizontal, dp(16))
@@ -1781,8 +1781,8 @@ private struct OpenClawDashboardProgressCard: View {
     /// The chip's word, worked out from the steps (the gateway's own health word is not read here).
     private var health: (text: String, tone: OCTone)? {
         guard let steps = card?.steps, !steps.isEmpty else { return nil }
-        if steps.allSatisfy({ $0.status == "completed" }) { return (text: "Done", tone: .ok) }
-        if steps.contains(where: { $0.status == "in_progress" }) { return (text: "Working", tone: .accent) }
+        if steps.allSatisfy({ $0.status == "completed" }) { return (text: String(localized: "Done"), tone: .ok) }
+        if steps.contains(where: { $0.status == "in_progress" }) { return (text: String(localized: "Working"), tone: .accent) }
         return nil
     }
 
@@ -1807,7 +1807,7 @@ private struct OpenClawDashboardProgressCard: View {
 
     @ViewBuilder private var details: some View {
         if linked == nil && !model.progressCardSupported {
-            OCHint("This gateway does not keep progress cards.")
+            OCHint(String(localized: "This gateway does not keep progress cards."))
         } else {
             if let error = progressError {
                 OCNotice(error, tone: .bad) {

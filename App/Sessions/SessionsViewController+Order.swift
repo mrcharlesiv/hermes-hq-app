@@ -48,7 +48,7 @@ extension SessionsViewController {
                 self?.store?.setArchivedProject(key, !archived)
                 self?.reload(animated: true)
             } : nil,
-            reorderTitle: bots ? "Reorder Bots…" : "Reorder Projects…",
+            reorderTitle: bots ? String(localized: "Reorder Bots…") : String(localized: "Reorder Projects…"),
             onReorder: { [weak self] in self?.openGroupOrder(bots: bots) })
     }
 

@@ -57,8 +57,8 @@ nonisolated struct GatewayStatusReport: Sendable, Equatable {
     }
 
     /// "Hermes 0.21.5", as Settings › About names the gateway's Hermes.
-    var versionWords: String { version.map { "Hermes \($0)" } ?? "—" }
-    var gatewayWords: String { gatewayRunning.map { $0 ? "Running" : "Stopped" } ?? "—" }
+    var versionWords: String { version.map { String(localized: "Hermes \($0)") } ?? "—" }
+    var gatewayWords: String { gatewayRunning.map { $0 ? String(localized: "Running") : String(localized: "Stopped") } ?? "—" }
     var sessionsWords: String { activeSessions.map(String.init) ?? "—" }
 
     static func platformName(_ id: String) -> String {
@@ -70,10 +70,10 @@ nonisolated struct GatewayStatusReport: Sendable, Equatable {
 
     static func stateWords(_ state: String) -> String {
         switch state.lowercased() {
-        case "connected", "running", "ready", "ok": return "Connected"
-        case "connecting", "starting", "retrying", "reconnecting": return "Connecting…"
-        case "disconnected", "stopped", "disabled": return "Disconnected"
-        case "error", "fatal", "failed", "crashed": return "Error"
+        case "connected", "running", "ready", "ok": return String(localized: "Connected")
+        case "connecting", "starting", "retrying", "reconnecting": return String(localized: "Connecting…")
+        case "disconnected", "stopped", "disabled": return String(localized: "Disconnected")
+        case "error", "fatal", "failed", "crashed": return String(localized: "Error")
         case "", "unknown": return "—"
         default: return state.prefix(1).uppercased() + state.dropFirst().replacingOccurrences(of: "_", with: " ")
         }
@@ -91,9 +91,9 @@ nonisolated enum HermesUpdateChannel: String, CaseIterable, Sendable, Identifiab
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .stable: "Stable"
-        case .canary: "Canary"
-        case .main: "Main"
+        case .stable: String(localized: "Stable")
+        case .canary: String(localized: "Canary")
+        case .main: String(localized: "Main")
         }
     }
 
@@ -145,10 +145,10 @@ nonisolated struct HermesUpdateCheck: Sendable, Equatable {
 
     /// The row's value: "Up to Date", "3 Updates Available", "Update Available", "Couldn’t Check".
     var words: String {
-        guard let behind else { return updateAvailable ? "Update Available" : "Couldn’t Check" }
-        if behind == 0, !updateAvailable { return "Up to Date" }
-        if behind > 0 { return behind == 1 ? "1 Update Available" : "\(behind) Updates Available" }
-        return "Update Available"
+        guard let behind else { return updateAvailable ? String(localized: "Update Available") : String(localized: "Couldn’t Check") }
+        if behind == 0, !updateAvailable { return String(localized: "Up to Date") }
+        if behind > 0 { return behind == 1 ? String(localized: "1 Update Available") : String(localized: "\(behind) Updates Available") }
+        return String(localized: "Update Available")
     }
 
     var canUpdateNow: Bool { canApply && updateAvailable }
@@ -164,7 +164,7 @@ nonisolated enum LogLevelFilter: String, CaseIterable, Sendable, Identifiable {
     case all, errors, warnings
     var id: String { rawValue }
     var title: String {
-        switch self { case .all: "All"; case .errors: "Errors"; case .warnings: "Warnings" }
+        switch self { case .all: String(localized: "All"); case .errors: String(localized: "Errors"); case .warnings: String(localized: "Warnings") }
     }
     /// `level=` on `GET /api/logs` (a minimum: WARNING also lists errors); left out for All.
     var query: String? {
@@ -281,10 +281,10 @@ nonisolated struct UsageReport: Sendable, Equatable {
 
     /// VoiceOver's summary of the chart: "Daily tokens, 30 days. Most on October 3: 1.2M."
     func chartSummary(calendar: Calendar = .current) -> String {
-        let head = "Daily tokens, \(daily.count) \(daily.count == 1 ? "day" : "days")"
+        let head = daily.count == 1 ? String(localized: "Daily tokens, \(daily.count) day") : String(localized: "Daily tokens, \(daily.count) days")
         guard let peak = daily.max(by: { $0.tokens < $1.tokens }), peak.tokens > 0 else { return head }
         let format = Date.FormatStyle(date: .long, time: .omitted, calendar: calendar).month(.wide).day().year(.omitted)
-        return "\(head). Most on \(peak.date.formatted(format)): \(UsageFormat.compact(peak.tokens))."
+        return String(localized: "\(head). Most on \(peak.date.formatted(format)): \(UsageFormat.compact(peak.tokens)).")
     }
 
     static func date(_ day: String) -> Date? {
@@ -321,10 +321,10 @@ nonisolated enum UsageFormat {
 
     static func sessions(_ count: Int?) -> String {
         guard let count else { return "—" }
-        return count == 1 ? "1 session" : "\(count.formatted(.number.grouping(.automatic))) sessions"
+        return count == 1 ? String(localized: "1 session") : String(localized: "\(count.formatted(.number.grouping(.automatic))) sessions")
     }
 
-    static func actions(_ count: Int) -> String { count == 1 ? "1 action" : "\(count) actions" }
+    static func actions(_ count: Int) -> String { count == 1 ? String(localized: "1 action") : String(localized: "\(count) actions") }
 }
 
 // MARK: - API
@@ -380,17 +380,17 @@ nonisolated enum MaintenanceAction: String, CaseIterable, Sendable, Identifiable
     var id: String { rawValue }
 
     var title: String {
-        switch self { case .doctor: "Run Doctor"; case .securityAudit: "Security Audit"; case .backup: "Create Backup" }
+        switch self { case .doctor: String(localized: "Run Doctor"); case .securityAudit: String(localized: "Security Audit"); case .backup: String(localized: "Create Backup") }
     }
     var detail: String {
         switch self {
-        case .doctor: "Health-check the install, config, and providers"
-        case .securityAudit: "Scan config and skills for risky settings"
-        case .backup: "Zip config, memories, skills, and sessions on \(HostWord.phrase)"
+        case .doctor: String(localized: "Health-check the install, config, and providers")
+        case .securityAudit: String(localized: "Scan config and skills for risky settings")
+        case .backup: String(localized: "Zip config, memories, skills, and sessions on \(HostWord.phrase)")
         }
     }
     var outputTitle: String {
-        switch self { case .doctor: "Doctor"; case .securityAudit: "Security Audit"; case .backup: "Backup" }
+        switch self { case .doctor: String(localized: "Doctor"); case .securityAudit: String(localized: "Security Audit"); case .backup: String(localized: "Backup") }
     }
     var path: String {
         switch self { case .doctor: "/api/ops/doctor"; case .securityAudit: "/api/ops/security-audit"; case .backup: "/api/ops/backup" }
@@ -418,11 +418,11 @@ nonisolated struct ActionWords: Sendable, Equatable {
     @MainActor static func update(_ phase: GatewayActionRun.Phase) -> ActionWords? {
         switch phase {
         case .idle: return nil
-        case .running: return ActionWords(text: "Updating…", isBusy: true)
-        case .stalled: return ActionWords(text: "Still updating. This page updates when your gateway is back.", isBusy: true)
-        case .untracked: return ActionWords(text: "Update started. This Hermes doesn’t report an update’s progress, so it can’t be followed here.")
-        case .finished(true, _): return ActionWords(text: "Hermes Updated")
-        case .finished(false, _): return ActionWords(text: "The update didn’t finish.", isError: true)
+        case .running: return ActionWords(text: String(localized: "Updating…"), isBusy: true)
+        case .stalled: return ActionWords(text: String(localized: "Still updating. This page updates when your gateway is back."), isBusy: true)
+        case .untracked: return ActionWords(text: String(localized: "Update started. This Hermes doesn’t report an update’s progress, so it can’t be followed here."))
+        case .finished(true, _): return ActionWords(text: String(localized: "Hermes Updated"))
+        case .finished(false, _): return ActionWords(text: String(localized: "The update didn’t finish."), isError: true)
         case .failed(let reason): return ActionWords(text: reason, isError: true)
         }
     }
@@ -430,11 +430,11 @@ nonisolated struct ActionWords: Sendable, Equatable {
     @MainActor static func maintenance(_ phase: GatewayActionRun.Phase) -> ActionWords? {
         switch phase {
         case .idle: return nil
-        case .running: return ActionWords(text: "Running…", isBusy: true)
-        case .stalled: return ActionWords(text: "Still running. This page updates when your gateway answers.", isBusy: true)
-        case .untracked: return ActionWords(text: "Started. This Hermes doesn’t report its progress, so it can’t be followed here.")
-        case .finished(true, _): return ActionWords(text: "Finished")
-        case .finished(false, _): return ActionWords(text: "Finished with Problems", isError: true)
+        case .running: return ActionWords(text: String(localized: "Running…"), isBusy: true)
+        case .stalled: return ActionWords(text: String(localized: "Still running. This page updates when your gateway answers."), isBusy: true)
+        case .untracked: return ActionWords(text: String(localized: "Started. This Hermes doesn’t report its progress, so it can’t be followed here."))
+        case .finished(true, _): return ActionWords(text: String(localized: "Finished"))
+        case .finished(false, _): return ActionWords(text: String(localized: "Finished with Problems"), isError: true)
         case .failed(let reason): return ActionWords(text: reason, isError: true)
         }
     }

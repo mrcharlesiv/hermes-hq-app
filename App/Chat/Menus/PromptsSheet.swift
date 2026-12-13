@@ -42,7 +42,7 @@ enum PromptsSheet {
 
     static func look(_ edit: UIBarButtonItem, model: PromptsPageModel) {
         edit.isHidden = !model.showsEdit
-        edit.title = model.editing ? "Done" : "Edit"
+        edit.title = model.editing ? String(localized: "Done") : String(localized: "Edit")
         edit.style = model.editing ? .prominent : .plain
     }
 }
@@ -74,7 +74,7 @@ final class PromptsPageModel {
     func saveDraft() {
         library.add(text: draft)
         Haptics.play(.success)
-        MenusHUD.show("Saved to Prompts", in: host?.view)   // the hold menu's words for the same save
+        MenusHUD.show(String(localized: "Saved to Prompts"), in: host?.view)   // the hold menu's words for the same save
     }
 
     /// The editor, for `prompt` or (nil) a new one.
@@ -113,7 +113,7 @@ final class PromptsPageModel {
     }
 
     static func deletedLabel(_ gone: [DeletedPrompt]) -> String {
-        gone.count == 1 ? "Deleted “\(gone[0].prompt.displayTitle)”" : "Deleted \(gone.count) Prompts"
+        gone.count == 1 ? String(localized: "Deleted “\(gone[0].prompt.displayTitle)”") : String(localized: "Deleted \(gone.count) Prompts")
     }
     func move(from: IndexSet, to: Int) { library.move(from: from, to: to) }
 }
@@ -197,7 +197,7 @@ struct PromptsView: View {
 
     private var emptyWords: String {
         // [empty-tidy] Owner 2026-11-10 (design pick 9): what the page is for, in a line; New Prompt is the button under it.
-        "Keep the prompts you use often here. A \(DeviceWord.tap) puts one in the message box."
+        String(localized: "Keep the prompts you use often here. A \(DeviceWord.tap) puts one in the message box.")
     }
 
     /// [design-study step 2] The one empty state (`HQEmptyStateView`) in every look: symbol, title, line and New Prompt
@@ -250,7 +250,7 @@ final class PromptEditorViewController: UIViewController, UITextViewDelegate {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = prompt == nil ? "New Prompt" : "Edit Prompt"
+        title = prompt == nil ? String(localized: "New Prompt") : String(localized: "Edit Prompt")
         view.backgroundColor = HQPalette.sheetPage   // [glass-design] the glass shows around the card at half height
         navigationItem.hidesBackButton = true
         let cancel = UIBarButtonItem.hqClose(.cancel, action: UIAction { [weak self] _ in self?.cancel() })
@@ -278,7 +278,7 @@ final class PromptEditorViewController: UIViewController, UITextViewDelegate {
         card.hqGlassEdge()
         #endif
         // [glass-design] Placeholders in the card's faintest readable ink (label 3 read 2.5:1 on the card).
-        titleField.attributedPlaceholder = NSAttributedString(string: "Title (optional)", attributes: [.foregroundColor: HQPalette.cardNote])
+        titleField.attributedPlaceholder = NSAttributedString(string: String(localized: "Title (optional)"), attributes: [.foregroundColor: HQPalette.cardNote])
         titleField.text = prompt?.title
         titleField.font = HQFont.preferred(.body)
         titleField.adjustsFontForContentSizeCategory = true
@@ -300,7 +300,7 @@ final class PromptEditorViewController: UIViewController, UITextViewDelegate {
         textView.delegate = self
         textView.accessibilityIdentifier = "prompt.text"
         textView.accessibilityLabel = String(localized: "Prompt")
-        placeholder.text = "Write the prompt…"
+        placeholder.text = String(localized: "Write the prompt…")
         placeholder.font = HQFont.preferred(.body)
         placeholder.adjustsFontForContentSizeCategory = true
         placeholder.textColor = HQPalette.cardNote

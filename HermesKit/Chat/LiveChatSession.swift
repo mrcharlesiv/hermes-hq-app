@@ -86,10 +86,10 @@ nonisolated enum OwnerWait: Equatable, Sendable {
 
     var status: String {
         switch self {
-        case .backgroundTask: "Waiting for a background task…"
-        case .messagingTurn(let app): "Waiting while Hermes answers \(app ?? "another app")…"
-        case .otherWindow: "Waiting for this chat to free up…"
-        case .runningReply: "Waiting for the current reply…"
+        case .backgroundTask: String(localized: "Waiting for a background task…")
+        case .messagingTurn(let app): String(localized: "Waiting while Hermes answers \(app ?? String(localized: "another app"))…")
+        case .otherWindow: String(localized: "Waiting for this chat to free up…")
+        case .runningReply: String(localized: "Waiting for the current reply…")
         }
     }
     /// [diagnostics] The holder in a send's trace line.
@@ -101,20 +101,20 @@ nonisolated enum OwnerWait: Equatable, Sendable {
         case .messagingTurn(let app): "messaging turn \(app ?? "?")"
         }
     }
-    static let cardTitle = "Your message is waiting"
+    static var cardTitle: String { String(localized: "Your message is waiting") }
     var cardBody: String {
         switch self {
         case .backgroundTask:
-            "Hermes is running a scheduled job or a message from another bot in this chat. Yours sends as soon as it’s done. You can keep typing."
+            String(localized: "Hermes is running a scheduled job or a message from another bot in this chat. Yours sends as soon as it’s done. You can keep typing.")
         case .otherWindow:
-            "Hermes has this chat open somewhere else, like the Hermes desktop app or an earlier connection. Yours sends if it frees up in the next few seconds."
+            String(localized: "Hermes has this chat open somewhere else, like the Hermes desktop app or an earlier connection. Yours sends if it frees up in the next few seconds.")
         case .runningReply:
-            "Hermes is still running a reply in this chat. Yours sends as soon as it’s done. You can keep typing."
+            String(localized: "Hermes is still running a reply in this chat. Yours sends as soon as it’s done. You can keep typing.")
         case .messagingTurn(let app):
-            "Hermes is answering a message from \(app ?? "another app") in this chat. Yours sends as soon as it’s done. You can keep typing."
+            String(localized: "Hermes is answering a message from \(app ?? String(localized: "another app")) in this chat. Yours sends as soon as it’s done. You can keep typing.")
         }
     }
-    static let cancelTitle = "Cancel Message"
+    static var cancelTitle: String { String(localized: "Cancel Message") }
 }
 
 /// A message waiting for the running reply to finish (04 §6.2 M1: a local FIFO shown as a queue card, never as
@@ -1008,7 +1008,7 @@ final class LiveChatSession: ChatSessionModel {
             AppLog.note("chat", "open: no stored id for this chat (profile \(profile)); shows \"isn't available\"")
             parking = false
             parked = []
-            openError = openError ?? "This chat isn't available right now."
+            openError = openError ?? String(localized: "This chat isn't available right now.")
             changes.markState(); scheduleFlush()
             return
         }
@@ -1097,7 +1097,7 @@ final class LiveChatSession: ChatSessionModel {
         releaseParked()
         LeftChatProbe.chatOpened(self)   // [diagnostics] a reply the screen that left a moment ago never showed
         if messages.isEmpty && restFailed && (snapshot == nil || chatGone) {
-            openError = chatGone ? "This chat is no longer on your gateway." : "Couldn't load this chat."
+            openError = chatGone ? String(localized: "This chat is no longer on your gateway.") : String(localized: "Couldn't load this chat.")
             AppLog.note("chat", "open \(AppLog.tag(stored)) failed, error screen shown (gone=\(chatGone))")
             changes.markState()
         } else if restFailed && !chatGone {
@@ -1165,7 +1165,7 @@ final class LiveChatSession: ChatSessionModel {
             if storedIdFlight == flight { storedIdFlight = nil }
             AppLog.note("chat", "stored id could not be resolved (profile \(profile)): \(AppLog.scrub(String(describing: error)))")
             if let rpc = error as? RPCError, SessionCreate.isInvalidParams(rpc) { createRefusal = rpc }
-            openError = (error as? RPCError)?.message ?? "This chat isn't available right now."
+            openError = (error as? RPCError)?.message ?? String(localized: "This chat isn't available right now.")
             return nil
         }
     }
@@ -1463,7 +1463,7 @@ final class LiveChatSession: ChatSessionModel {
         guard !ChatText.trimmed(text).isEmpty || !attachments.isEmpty else { return }
         // An authoritative deletion can arrive while a pre-open send is suspended.
         guard !chatGone else {
-            let reason = "This chat is no longer on your gateway."
+            let reason = String(localized: "This chat is no longer on your gateway.")
             let draft = CardWire.isAnswer(text) ? nil : (display ?? text)
             if !attachments.isEmpty { returnAttachments(attachments, text: draft, refused: true) }
             else if let draft { returnWordsToDraft(draft) }
@@ -1518,7 +1518,7 @@ final class LiveChatSession: ChatSessionModel {
             if serverQueueHeld && !defersForLink { resumeServerQueue() }
             drainQueueHead()
             // Explain when sending a message automatically falls back to the queue.
-            if !toQueue, queuedMessages.contains(where: { $0.id == qid }) { onNotice?("Queued") }
+            if !toQueue, queuedMessages.contains(where: { $0.id == qid }) { onNotice?(String(localized: "Queued")) }
             return
         }
         // [threads] §9 context reconciliation: carry a compact hidden summary of settled auto-threads onto the next
@@ -1606,7 +1606,7 @@ final class LiveChatSession: ChatSessionModel {
         changes.markState()
         scheduleFlush()
         let epoch = stopEpoch
-        if holdForStop { onNotice?("Waiting for stop") }
+        if holdForStop { onNotice?(String(localized: "Waiting for stop")) }
         if memo != nil {
             // VOICE: held strongly until prompt.submit answers (a chat left mid-send finishes into its own chat); Stop
             // cancels the task while it stages.
@@ -1710,7 +1710,7 @@ final class LiveChatSession: ChatSessionModel {
                 if stopEpoch != epoch { withdrawStoppedSend(localId: localId, text: draft, attachments: attachments); return }
                 if let retryItem, defersSendUntilReady || (error as? RPCError).map(Self.linkAwayForNow) == true,
                    requeueUnsent(retryItem, localId: localId, epoch: epoch) { return }
-                refuse((error as? RPCError)?.message ?? "Couldn’t reach this chat.")
+                refuse((error as? RPCError)?.message ?? String(localized: "Couldn’t reach this chat."))
                 return
             }
         }
@@ -1766,7 +1766,7 @@ final class LiveChatSession: ChatSessionModel {
             guard let rid = runtimeSessionId else {
                 AppLog.note("send", "send \(lid): no runtime to send to, refused \"Couldn’t reach this chat.\"")
                 endOwnerWait()
-                refuse("Couldn’t reach this chat.")
+                refuse(String(localized: "Couldn’t reach this chat."))
                 return
             }
             var params: [String: JSONValue] = ["session_id": .string(rid), "text": .string(promptText),
@@ -1945,7 +1945,7 @@ final class LiveChatSession: ChatSessionModel {
                         if let retryItem, defersSendUntilReady || (error as? RPCError).map(Self.linkAwayForNow) == true,
                            requeueUnsent(retryItem, localId: localId, epoch: epoch) { return }
                         // Inside 4001 recovery, report the original error (04 §2.4.1).
-                        refuse(firstError?.message ?? "Couldn’t reach this chat.")
+                        refuse(firstError?.message ?? String(localized: "Couldn’t reach this chat."))
                         return
                     }
                     if stopEpoch != epoch { withdrawStoppedSend(localId: localId, text: draft, attachments: attachments); return }
@@ -2039,7 +2039,7 @@ final class LiveChatSession: ChatSessionModel {
             PhoneChatDelivery.rejected(phoneResult, by: self)
             return
         }
-        onDraftReturned?(text, "Stopped before sending")
+        onDraftReturned?(text, String(localized: "Stopped before sending"))
     }
 
     /// Returns a text send to the head only when the client knows no prompt was admitted.
@@ -2234,7 +2234,7 @@ final class LiveChatSession: ChatSessionModel {
         if !attachments.isEmpty { returnAttachments(attachments, text: isCard ? nil : text, refused: true) }   // [attachments]
         else if !isCard { returnWordsToDraft(text) }   // verify round 3: refused off screen (a queue drained away)
         if isCard { onDraftReturned?("", CardWire.refusedNotice(reason)); return }
-        onDraftReturned?(text, reason.isEmpty ? "Your message wasn’t sent." : reason)
+        onDraftReturned?(text, reason.isEmpty ? String(localized: "Your message wasn’t sent.") : reason)
     }
 
     /// `4090` with reason `SESSION_NOT_OWNED` (hermes_cli/active_sessions.py): another live process holds this chat.
@@ -2301,7 +2301,7 @@ final class LiveChatSession: ChatSessionModel {
     }
 
     /// The mark on your message whose `prompt.submit` may or may not have reached the gateway (04 §2.5).
-    static let unconfirmedMark = "Delivery unconfirmed"
+    static var unconfirmedMark: String { String(localized: "Delivery unconfirmed") }
 
     private func markUnconfirmed(localId: String, queued: Bool, epoch: Int) {
         let memo = memoSends[localId] != nil            // [sessions-m9]
@@ -2388,7 +2388,7 @@ final class LiveChatSession: ChatSessionModel {
                 updateMessage(sid) { msg in
                     msg.isStreaming = false
                     msg.interrupted = true
-                    LiveChatSession.sealTools(&msg, summary: "Stopped")
+                    LiveChatSession.sealTools(&msg, summary: String(localized: "Stopped"))
                 }
             } else {
                 updateMessage(sid) { msg in msg.isStreaming = false; msg.interrupted = true; msg.parts = [] }
@@ -2478,7 +2478,7 @@ final class LiveChatSession: ChatSessionModel {
             }
         } catch let error as RPCError {
             AppLog.note("turn", "stop failed on rt \(AppLog.tag(rid)): \(Self.logError(error)); \"Stop failed\" shown")
-            onNotice?("Stop failed")
+            onNotice?(String(localized: "Stop failed"))
         } catch {
             AppLog.note("turn", "stop: interrupt \(Self.logError(error)); stop pending")
             turn.stopPending = true      // timeout: the stop did not reach the turn
@@ -2526,7 +2526,7 @@ final class LiveChatSession: ChatSessionModel {
                 guard let self else { return }
                 self.turn.interrupted = false
                 self.turn.stopPending = false
-                self.onNotice?("Couldn't stop — Hermes finished the reply.")
+                self.onNotice?(String(localized: "Couldn't stop — Hermes finished the reply."))
                 self.scheduleTurnEndRead(force: true)
             }
         }
@@ -2673,7 +2673,7 @@ final class LiveChatSession: ChatSessionModel {
         guard let sid = turn.streamId, let index = indexById[sid] else { return }
         AppLog.trace("turn", "leftover live row \(AppLog.tag(sid)) \(messages[index].hasVisibleContent ? "sealed" : "removed (empty)") before the next send")
         if messages[index].hasVisibleContent || messages[index].interrupted || messages[index].error != nil {
-            updateMessage(sid) { m in m.isStreaming = false; LiveChatSession.sealTools(&m, summary: "Result unavailable") }
+            updateMessage(sid) { m in m.isStreaming = false; LiveChatSession.sealTools(&m, summary: String(localized: "Result unavailable")) }
         } else {
             removeMessage(sid)
         }
@@ -2768,9 +2768,9 @@ final class LiveChatSession: ChatSessionModel {
     /// Header words (spec 06 §4.1, R:src/ui-kit/bot-status.ts): link state first, then what the turn is doing.
     func computeStatus() -> String? {
         switch connection {
-        case .offline: return "Offline"
-        case .reconnecting: return "Reconnecting…"
-        case .connecting where everReady: return "Reconnecting…"
+        case .offline: return String(localized: "Offline")
+        case .reconnecting: return String(localized: "Reconnecting…")
+        case .connecting where everReady: return String(localized: "Reconnecting…")
         default: break
         }
         if let waiting = promptStatusText { return waiting }   // [questions] "Waiting for your approval / reply"
@@ -2778,15 +2778,15 @@ final class LiveChatSession: ChatSessionModel {
         // yet. A chat already bound to its runtime (a re-resume before a send or a menu action) and a turn known to be
         // running keep their own words, so an ordinary busy chat never reads "Waking up…".
         if let since = resumeStartedAt, case .ready = connection, runtimeSessionId == nil, !turn.busy {
-            return since.duration(to: .now) >= stillWakingAfter ? "Still waking up…" : "Waking up…"
+            return since.duration(to: .now) >= stillWakingAfter ? String(localized: "Still waking up…") : String(localized: "Waking up…")
         }
         // [external-turn] Another process's turn (a bot's message, Telegram, a job's hand-off): the same word as ours.
-        if !turn.busy, externalWork != nil { return "Working…" }
+        if !turn.busy, externalWork != nil { return String(localized: "Working…") }
         guard turn.busy else { return nil }
         if let wait = turn.waitingForOwner { return wait.status }
-        if turn.compacting { return "Summarizing…" }
+        if turn.compacting { return String(localized: "Summarizing…") }
         if let step = activityHeaderStatus() { return step }      // [activity] In Header: the step running now
-        if !turn.turnLive && turn.awaitingResponse { return "Thinking…" }
+        if !turn.turnLive && turn.awaitingResponse { return String(localized: "Thinking…") }
         if let sid = turn.streamId, let index = indexById[sid] {
             let parts = messages[index].parts
             if let running = parts.last(where: { if case .tool(let c) = $0 { return c.state == .running } else { return false } }),
@@ -2795,11 +2795,11 @@ final class LiveChatSession: ChatSessionModel {
             }
         }
         if let tool = turn.generatingTool { return ToolPresentation.presentVerb(tool) + "…" }
-        guard let sid = turn.streamId, let index = indexById[sid], let last = messages[index].parts.last else { return "Thinking…" }
+        guard let sid = turn.streamId, let index = indexById[sid], let last = messages[index].parts.last else { return String(localized: "Thinking…") }
         switch last {
-        case .reasoning: return "Thinking…"
-        case .tool: return "Thinking…"
-        case .text: return "Writing…"
+        case .reasoning: return String(localized: "Thinking…")
+        case .tool: return String(localized: "Thinking…")
+        case .text: return String(localized: "Writing…")
         }
     }
 
@@ -2853,7 +2853,7 @@ extension LiveChatSession: ChatToolDetails {}
 extension LiveChatSession: ChatOpenStatus {
     var openPhase: ChatOpenPhase {
         if let openError, messages.isEmpty { return .failed(openError) }
-        if chatGone && messages.isEmpty { return .failed("This chat is no longer on your gateway.") }
+        if chatGone && messages.isEmpty { return .failed(String(localized: "This chat is no longer on your gateway.")) }
         // History is still owed: nothing shown is not "no messages yet".
         if firstPageOwed && messages.isEmpty { return .opening }
         // A chat just started shows the bot's intro while its session is made (the error above still wins).

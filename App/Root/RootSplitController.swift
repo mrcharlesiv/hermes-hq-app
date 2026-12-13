@@ -985,7 +985,7 @@ final class RootSplitController: UIViewController {
                 host.navigationItem.leftBarButtonItems = items + [listToggle]   // [bot-chat-back] after a chat's Back to its bot's chat
             }
         }
-        listToggle.accessibilityLabel = listHidden ? "Show List" : "Hide List"
+        listToggle.accessibilityLabel = listHidden ? String(localized: "Show List") : String(localized: "Hide List")
         listToggle.isSelected = false
     }
     #else

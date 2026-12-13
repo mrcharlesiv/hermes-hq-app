@@ -109,7 +109,7 @@ import UIKit
         job = nil
         run = Task { [weak self] in
             guard let self, let call = self.call else {
-                self?.phase = .failed("Hermes’s add-on didn’t answer.", code: "failed")
+                self?.phase = .failed(String(localized: "Hermes’s add-on didn’t answer."), code: "failed")
                 return
             }
             let started = await call(LinkWalletWire.route + "/connect", "POST", ["client_name": "Hermes Agent"])
@@ -117,7 +117,7 @@ import UIKit
             guard started.status == 200, let first = LinkWalletWire.job(started.body) else {
                 AppLog.note("vault", "Link connect didn't start (\(started.status))")
                 let why = started.status == 0
-                    ? "Hermes didn’t answer. Check your connection and try again."
+                    ? String(localized: "Hermes didn’t answer. Check your connection and try again.")
                     : LinkWalletWire.failure(started.body)
                 self.phase = .failed(why, code: started.body?["code"] as? String ?? "failed")
                 return
@@ -163,7 +163,7 @@ import UIKit
             let answer = await call(LinkWalletWire.route + "/connect/" + job, "GET", nil)
             guard !Task.isCancelled else { return }
             if answer.status == 404 {
-                phase = .failed("Hermes restarted before setup finished. Try again.", code: "gone")
+                phase = .failed(String(localized: "Hermes restarted before setup finished. Try again."), code: "gone")
                 return
             }
             guard answer.status == 200, let now = LinkWalletWire.job(answer.body) else { continue }
@@ -172,7 +172,7 @@ import UIKit
             if Self.settled(now.job) { return }
         }
         if !Task.isCancelled {
-            phase = .failed("Link didn’t confirm in time. Try again for a fresh phrase.", code: "timeout")
+            phase = .failed(String(localized: "Link didn’t confirm in time. Try again for a fresh phrase."), code: "timeout")
         }
     }
 
@@ -209,11 +209,11 @@ struct LinkWalletSetupView: View {
         List { Group {
             switch model.phase {
             case .starting:
-                LoadingSection(text: "Starting Stripe Link setup…")
+                LoadingSection(text: String(localized: "Starting Stripe Link setup…"))
             case .installing:
-                LoadingSection(text: "Installing Stripe Link CLI on \(HostWord.phrase)…")
+                LoadingSection(text: String(localized: "Installing Stripe Link CLI on \(HostWord.localizedPhrase)…"))
             case .configuring:
-                LoadingSection(text: "Configuring Link for your bots…")
+                LoadingSection(text: String(localized: "Configuring Link for your bots…"))
             case .authorize(let url, let phrase):
                 authorizeSection(url: url, phrase: phrase)
             case .done(let cards, let manageURL):
@@ -253,7 +253,7 @@ struct LinkWalletSetupView: View {
                         Haptics.play(.selection)
                         copied = true
                     } label: {
-                        Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        Label(copied ? String(localized: "Copied") : String(localized: "Copy"), systemImage: copied ? "checkmark" : "doc.on.doc")
                             .font(Font.hq(.subheadline, weight: .medium))
                     }
                     .buttonStyle(.borderless)

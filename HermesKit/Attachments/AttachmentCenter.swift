@@ -621,7 +621,7 @@ import UIKit
         while true {
             if stopRequested.contains(id) { return .failure(.stopped) }
             guard let a = items[id], !shutDown else {
-                return .failure(AttachmentUploadError(kind: .final, reason: "This attachment is no longer on this \(DeviceWord.name)."))
+                return .failure(AttachmentUploadError(kind: .final, reason: String(localized: "This attachment is no longer on this \(DeviceWord.name).")))
             }
             switch a.upload {
             case .uploaded(let path, let folder):

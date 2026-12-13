@@ -140,7 +140,7 @@ nonisolated enum SessionListPipeline {
     static let projectFirstRows = 5
     /// [sessions-layout] "New for You": its group id, and the chats it draws before "Show More".
     static let newId = "new"
-    static let newTitle = "New for You"
+    static var newTitle: String { String(localized: "New for You") }
     static let newFirstRows = 3
     /// [sessions-fresh] Group By Recent: triage-first sections lifted above Pinned and dated buckets.
     static let triageNeedsId = "triage-needs"
@@ -156,7 +156,7 @@ nonisolated enum SessionListPipeline {
     static func isRecent(_ groupId: String) -> Bool { groupId == recentId || groupId.hasPrefix(recentId + "-") }
     /// [sessions-shape] The live chats a closed project draws under its row.
     static let projectLiveRows = 3
-    static let recentTitle = "Recent"
+    static var recentTitle: String { String(localized: "Recent") }
     static let freshPinnedRows = 3
     static let freshProjectRows = 2
     static let projectsId = "projects"
@@ -174,8 +174,8 @@ nonisolated enum SessionListPipeline {
     static let openClawAutomationsId = "oc-automations"
     /// [openclaw-chats] The side chats' caption (they were "Sessions"; "Side chats" pairs with "Main chat"), and the
     /// caption over the gateway's own groups ("Groups" stays the channel rooms).
-    static let openClawSideChatsTitle = "Side chats"
-    static let openClawYourGroupsTitle = "Your groups"
+    static var openClawSideChatsTitle: String { String(localized: "Side chats") }
+    static var openClawYourGroupsTitle: String { String(localized: "Your groups") }
     /// [openclaw-chats] "Your groups" closed (its caption tapped): the gateway's groups as one closed header.
     static let openClawYourGroupsId = "oc-your-groups"
 
@@ -200,7 +200,7 @@ nonisolated enum SessionListPipeline {
 
     /// "1 automation session", "3 automation sessions": the job runs' one line.
     static func automationWords(_ count: Int) -> String {
-        count == 1 ? "1 automation session" : "\(count) automation sessions"
+        String(localized: "\(count) automation sessions")
     }
 
     /// A row's identity in the saved orders: its profile and stored id (as the list's item ids).
@@ -483,10 +483,10 @@ nonisolated enum SessionListPipeline {
         // [project-keep] Every list below but a project's own leaves the kept projects' chats out.
         let listedRest = kept.isEmpty ? rest : rest.filter { !keptAway($0) }
         var out: [SessionGroup] = []
-        if !triageNeeds.isEmpty { out.append(SessionGroup(id: triageNeedsId, title: "Needs You", sessions: triageNeeds)) }
-        if !triageWorking.isEmpty { out.append(SessionGroup(id: triageWorkingId, title: "Working", sessions: triageWorking)) }
+        if !triageNeeds.isEmpty { out.append(SessionGroup(id: triageNeedsId, title: String(localized: "Needs You"), sessions: triageNeeds)) }
+        if !triageWorking.isEmpty { out.append(SessionGroup(id: triageWorkingId, title: String(localized: "Working"), sessions: triageWorking)) }
         if !fresh.isEmpty { out.append(SessionGroup(id: newId, title: newTitle, sessions: fresh)) }
-        if !pinned.isEmpty { out.append(SessionGroup(id: "pinned", title: "Pinned", sessions: pinned)) }
+        if !pinned.isEmpty { out.append(SessionGroup(id: "pinned", title: String(localized: "Pinned"), sessions: pinned)) }
         if isFlat(prefs) {
             return out + (listedRest.isEmpty ? [] : [SessionGroup(id: flatId, title: "", sessions: listedRest)]) + folders
         }
@@ -609,8 +609,8 @@ nonisolated enum SessionListPipeline {
         case .status:
             let working = ranked(listedRest.filter { $0.status == .working || $0.status == .needsInput })
             let done = ranked(listedRest.filter { $0.status != .working && $0.status != .needsInput })
-            if !working.isEmpty { out.append(SessionGroup(id: "status-working", title: "Working", sessions: working)) }
-            if !done.isEmpty { out.append(SessionGroup(id: "status-done", title: "Done", sessions: done)) }
+            if !working.isEmpty { out.append(SessionGroup(id: "status-working", title: String(localized: "Working"), sessions: working)) }
+            if !done.isEmpty { out.append(SessionGroup(id: "status-done", title: String(localized: "Done"), sessions: done)) }
         case .project:
             // [three-piles] The Projects side is the projects alone: no New for You and no Pinned above them (a project's
             // row counts its new replies, the New pill lists them all, and a pinned chat is on its project's page).
@@ -805,16 +805,16 @@ nonisolated enum SessionListPipeline {
         // since the page was last left stays under New until the page is left, as in Needs Me First). Needs You and
         // New show every chat (the ones he acts on); Working and Earlier fold past the first rows as Active does.
         let middle: [(id: String, title: String, chats: [SessionSummary], capped: Bool)] = byStatus
-            ? [(statusSectionNeeds, "Needs You", activeChats.filter { rank($0) == SessionProjectState.needsYou.rawValue }, false),
-               (statusSectionNew, "New", activeChats.filter { rank($0) == SessionProjectState.ready.rawValue }, false),
-               (statusSectionWorking, "Working", activeChats.filter { rank($0) == SessionProjectState.working.rawValue }, true),
-               (statusSectionEarlier, "Earlier", activeChats.filter { rank($0) == SessionProjectState.quiet.rawValue }, true)]
-            : [("active", "Active", activeChats, true)]
+            ? [(statusSectionNeeds, String(localized: "Needs You"), activeChats.filter { rank($0) == SessionProjectState.needsYou.rawValue }, false),
+               (statusSectionNew, String(localized: "New"), activeChats.filter { rank($0) == SessionProjectState.ready.rawValue }, false),
+               (statusSectionWorking, String(localized: "Working"), activeChats.filter { rank($0) == SessionProjectState.working.rawValue }, true),
+               (statusSectionEarlier, String(localized: "Earlier"), activeChats.filter { rank($0) == SessionProjectState.quiet.rawValue }, true)]
+            : [("active", String(localized: "Active"), activeChats, true)]
         let sections: [(id: String, title: String, chats: [SessionSummary], capped: Bool)] =
             [(statusSectionNeeds, "", decisions, false),
-             ("pinned", "Pinned", input.statusChip == .done ? [] : pinnedChats, false)]
+             ("pinned", String(localized: "Pinned"), input.statusChip == .done ? [] : pinnedChats, false)]
             + (input.statusChip == .done ? [] : middle)
-            + [("done", "Done", (input.statusChip == nil || input.statusChip == .done) ? sort(shownDone, by: .updated) : [], true)]
+            + [("done", String(localized: "Done"), (input.statusChip == nil || input.statusChip == .done) ? sort(shownDone, by: .updated) : [], true)]
         // A status filter or pill shows every match (a closed section would hide what it was set to find).
         let filtered = !input.prefs.statusFilter.isEmpty || input.statusChip != nil || input.projectPRState != nil || input.projectPipelineBucket != nil
         for section in sections where !section.chats.isEmpty {
@@ -1002,7 +1002,7 @@ nonisolated enum SessionListPipeline {
     }
 
     /// [sessions-collapse] The projects' caption, and the closed "Projects" header's title.
-    static let projectsTitle = "Projects"
+    static var projectsTitle: String { String(localized: "Projects") }
 
     /// A project group's id: "project-" + its key ("project-home").
     static let projectPrefix = "project-"
@@ -1107,13 +1107,13 @@ nonisolated enum SessionListPipeline {
 
         var out: [SessionGroup] = []
         if !triageNeeds.isEmpty {
-            out.append(SessionGroup(id: triageNeedsId, title: "Needs You", sessions: triageNeeds))
+            out.append(SessionGroup(id: triageNeedsId, title: String(localized: "Needs You"), sessions: triageNeeds))
         }
         if !mainChats.isEmpty {
             out.append(SessionGroup(id: openClawMainId, title: "", sessions: mainChats))
         }
         if !pinned.isEmpty {
-            out.append(SessionGroup(id: "pinned", title: "Pinned", sessions: pinned))
+            out.append(SessionGroup(id: "pinned", title: String(localized: "Pinned"), sessions: pinned))
         }
         if isFlat(prefs) {
             if !rest.isEmpty {
@@ -1141,13 +1141,13 @@ nonisolated enum SessionListPipeline {
                 }
                 // [openclaw-messages] Chats with people on Telegram, WhatsApp, iMessage…, only when there are some.
                 if !messageRows.isEmpty {
-                    out.append(SessionGroup(id: openClawMessagesId, title: "Messages", sessions: messageRows))
+                    out.append(SessionGroup(id: openClawMessagesId, title: String(localized: "Messages"), sessions: messageRows))
                 }
                 if !groupRows.isEmpty {
-                    out.append(SessionGroup(id: openClawGroupsId, title: "Groups", sessions: groupRows))
+                    out.append(SessionGroup(id: openClawGroupsId, title: String(localized: "Groups"), sessions: groupRows))
                 }
                 if !codingRows.isEmpty {
-                    out.append(SessionGroup(id: openClawCodingId, title: "Coding", sessions: codingRows))
+                    out.append(SessionGroup(id: openClawCodingId, title: String(localized: "Coding"), sessions: codingRows))
                 }
             case .flat:
                 out.append(SessionGroup(id: openClawSessionsId, title: openClawSideChatsTitle, sessions: rest))
@@ -1203,7 +1203,7 @@ nonisolated enum SessionListPipeline {
         // [openclaw-chats] Snoozed is always there while something is snoozed: one folded line at the foot (it showed
         // only with Show › Snoozed). The job runs' line comes last.
         if !snoozed.isEmpty {
-            out.append(SessionGroup(id: openClawSnoozedId, title: "Snoozed", sessions: snoozed))
+            out.append(SessionGroup(id: openClawSnoozedId, title: String(localized: "Snoozed"), sessions: snoozed))
         }
         return out + automations
     }
@@ -1232,11 +1232,11 @@ nonisolated enum SessionListPipeline {
             let probe = (rawTitle.isEmpty ? rawPreview : rawTitle).lowercased()
             let audioExts = [".m4a", ".ogg", ".mp3", ".wav", ".aac", ".opus"]
             if probe.contains("/voice") || audioExts.contains(where: { probe.contains($0) }) {
-                return "Voice Memo"
+                return String(localized: "Voice Memo")
             }
-            return "Attachment"
+            return String(localized: "Attachment")
         }
-        return "Untitled Chat"
+        return String(localized: "Untitled Chat")
     }
 
     /// A chat's title as its row draws it (the summary row's newest chat).
@@ -1331,7 +1331,7 @@ nonisolated enum SessionListPipeline {
 nonisolated enum SessionRowWords {
     /// VoiceOver for a group's Show More / Show Less row: "Show 1 more chat", "Show 4 more chats" (audit 05-20).
     static func showMoreLabel(_ more: Int) -> String {
-        more > 0 ? "Show \(more) more \(more == 1 ? "chat" : "chats")" : "Show fewer chats"
+        more > 0 ? String(localized: "Show \(more) more chats") : String(localized: "Show fewer chats")
     }
 
     /// `compactNumber` (`@hermes/shared` format.ts): nothing for zero; 999 → "999"; 1,000 → "1k"; 1,230 → "1.2k";
@@ -1376,16 +1376,16 @@ nonisolated enum SessionRowWords {
             let last = model.split(separator: "/").last.map(String.init) ?? model
             if !last.isEmpty { parts.append(last) }
         }
-        if let messages, messages > 0 { parts.append(messages == 1 ? "1 message" : "\(messages) messages") }
-        if let toolCalls, toolCalls > 0 { parts.append(toolCalls == 1 ? "1 tool call" : "\(toolCalls) tool calls") }
+        if let messages, messages > 0 { parts.append(String(localized: "\(messages) messages")) }
+        if let toolCalls, toolCalls > 0 { parts.append(String(localized: "\(toolCalls) tool calls")) }
         return parts.joined(separator: " · ")
     }
 
     /// The live status words, when the chat has a live turn: the step it is on ("Reading package.json…"), if known.
     static func statusWords(_ status: SessionStatus, step: String? = nil) -> String? {
         switch status {
-        case .needsInput: "Needs Your Input"
-        case .working: step.map(LiveSteps.line) ?? "Working…"
+        case .needsInput: String(localized: "Needs Your Input")
+        case .working: step.map(LiveSteps.line) ?? String(localized: "Working…")
         default: nil
         }
     }
@@ -1414,17 +1414,17 @@ nonisolated enum SessionRowWords {
         let body: String?
         if let snippet, !snippet.isEmpty { body = snippet } else if status != nil { body = nil } else { body = detailText(session, detail: detail) }
         parts.append(body.map { "\(ownerName): \($0)" } ?? ownerName)
-        if detail.contains(.tokens), let tokens = compactTokens(session.tokens) { parts.append("\(tokens) tokens") }
+        if detail.contains(.tokens), let tokens = compactTokens(session.tokens) { parts.append(String(localized: "\(tokens) tokens")) }
         if detail.contains(.cost), let cost = cost(session.cost) { parts.append(cost) }
         if detail.contains(.time), !time.isEmpty { parts.append(time) }
-        if session.unread { parts.append("Unread") }
-        if session.pinned { parts.append("Pinned") } else if session.projectPinned { parts.append("Pinned in project") }   // [project-pins]
-        if session.archived { parts.append("Archived") }
-        if showPR, let pr = session.pullRequest { parts.append("Pull request: " + pr.summary) }
+        if session.unread { parts.append(String(localized: "Unread")) }
+        if session.pinned { parts.append(String(localized: "Pinned")) } else if session.projectPinned { parts.append(String(localized: "Pinned in project")) }   // [project-pins]
+        if session.archived { parts.append(String(localized: "Archived")) }
+        if showPR, let pr = session.pullRequest { parts.append(String(localized: "Pull request: \(pr.summary)")) }
         if showPR, let verdict = PRVerdict.of(session.pullRequest) { parts.append(verdict.spoken) }   // [pr-verdict]
-        if muted { parts.append("Muted") }              // UX study #248: the bot is muted on this iPhone
-        if let colorName, !colorName.isEmpty { parts.append("Color: \(colorName)") }
-        if busy { parts.append("Deleting") }
+        if muted { parts.append(String(localized: "Muted")) }              // UX study #248: the bot is muted on this iPhone
+        if let colorName, !colorName.isEmpty { parts.append(String(localized: "Color: \(colorName)")) }
+        if busy { parts.append(String(localized: "Deleting")) }
         return parts.joined(separator: ". ")
     }
 }

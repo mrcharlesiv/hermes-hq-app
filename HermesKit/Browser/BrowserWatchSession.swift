@@ -274,8 +274,8 @@ nonisolated struct BrowserPacing: Sendable, Equatable {
         guard mine, let epoch = control?.epoch else { return }
         if !pending.isEmpty || link != .live || socket == nil {
             switch pending.add(input) {
-            case .first: onNotice?("Reconnecting… What you type is sent when it’s back.", false)
-            case .full: onNotice?("That’s too much to keep while reconnecting. Type the rest once it’s back.", true)
+            case .first: onNotice?(String(localized: "Reconnecting… What you type is sent when it’s back."), false)
+            case .full: onNotice?(String(localized: "That’s too much to keep while reconnecting. Type the rest once it’s back."), true)
             default: break
             }
             return
@@ -289,7 +289,7 @@ nonisolated struct BrowserPacing: Sendable, Equatable {
         let typed = pending.take()
         guard !typed.isEmpty else { return }
         guard state.control.mine, state.control.state == .person, let epoch = state.control.epoch else {
-            onNotice?("What you typed while reconnecting wasn’t sent: \(name) has its browser back.", true)
+            onNotice?(String(localized: "What you typed while reconnecting wasn’t sent: \(name) has its browser back."), true)
             return
         }
         for input in typed { send(.input(input), epoch: epoch) }
@@ -342,7 +342,7 @@ nonisolated struct BrowserPacing: Sendable, Equatable {
                 guard dial == self.dials, !Task.isCancelled else { return }
                 if BrowserService.isMissing(error) { AppLog.note("browser", "watch ended: plugin missing"); self.finish(); return }
                 AppLog.swallowed("browser", "open the watch socket", error)
-                self.onNotice?((error as? LocalizedError)?.errorDescription ?? "Check your connection, then try again.", false)
+                self.onNotice?((error as? LocalizedError)?.errorDescription ?? String(localized: "Check your connection, then try again."), false)
                 self.scheduleRetry()
             }
         }

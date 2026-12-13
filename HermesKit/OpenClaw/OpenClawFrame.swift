@@ -184,7 +184,7 @@ nonisolated enum OpenClawFrame {
             let errObj = root["error"]
             let err = OpenClawErrorPayload(
                 code: errObj?["code"]?.string ?? "ERROR",
-                message: errObj?["message"]?.string ?? "OpenClaw request failed",
+                message: errObj?["message"]?.string ?? String(localized: "OpenClaw request failed"),
                 details: errObj?["details"],
                 retryable: errObj?["retryable"]?.bool ?? false,
                 retryAfterMs: errObj?["retryAfterMs"]?.int

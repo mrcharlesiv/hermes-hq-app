@@ -43,10 +43,10 @@ struct OpenClawGatewayStatusTab: View {
     private var hostName: String { model.account.baseURL.host ?? model.account.baseURL.absoluteString }
 
     private var connectionSection: some View {
-        OpenClawGatewaySection("Connection", hint: hostName) {
+        OpenClawGatewaySection(String(localized: "Connection"), hint: hostName) {
             HStack(spacing: dp(6)) {
                 OCDot(model.healthOk ? .ok : .warn)
-                Text(model.healthOk ? "Connected" : (model.loading ? "Checking…" : "Unavailable"))
+                Text(model.healthOk ? "Connected" : (model.loading ? String(localized: "Checking…") : String(localized: "Unavailable")))
                     .font(Font.hq(.footnote))
                     .foregroundStyle(Color.hqLabel)
             }
@@ -66,7 +66,7 @@ struct OpenClawGatewayStatusTab: View {
             Button {
                 if HQMotion.reduced { detailsOpen.toggle() } else { withAnimation(.easeOut(duration: HQMotion.fade)) { detailsOpen.toggle() } }
             } label: {
-                OCRow("Connection details", subtitle: String(localized: "Protocol, sign-in and permissions"), leading: {
+                OCRow(String(localized: "Connection details"), subtitle: String(localized: "Protocol, sign-in and permissions"), leading: {
                     Image(systemName: "arrowtriangle.right.fill")
                         .font(Font.hq(.caption2))
                         .foregroundStyle(Color.hqLabel2)
@@ -78,17 +78,17 @@ struct OpenClawGatewayStatusTab: View {
             .accessibilityValue(detailsOpen ? "Open" : "Closed")
             .accessibilityIdentifier("openclaw.status.connection.details")
             if detailsOpen {
-                OCRow("Protocol", value: "v\(OpenClawFrame.protocolVersion)", monoValue: true)
+                OCRow(String(localized: "Protocol"), value: "v\(OpenClawFrame.protocolVersion)", monoValue: true)
                 if let handshake = model.handshake {
                     if !handshake.serverVersion.isEmpty {
-                        OCRow("Server version", value: handshake.serverVersion, monoValue: true)
+                        OCRow(String(localized: "Server version"), value: handshake.serverVersion, monoValue: true)
                     }
                     if !handshake.authMethod.isEmpty {
-                        OCRow("Sign-in method", value: handshake.authMethod, monoValue: true)
+                        OCRow(String(localized: "Sign-in method"), value: handshake.authMethod, monoValue: true)
                     }
-                    OCRow("Role", value: handshake.authRole, monoValue: true)
+                    OCRow(String(localized: "Role"), value: handshake.authRole, monoValue: true)
                     if let tick = handshake.tickIntervalMs {
-                        OCRow("Tick interval", value: "\(tick) ms", monoValue: true)
+                        OCRow(String(localized: "Tick interval"), value: String(localized: "\(tick) ms"), monoValue: true)
                     }
                     if !handshake.grantedScopes.isEmpty {
                         VStack(alignment: .leading, spacing: dp(6)) {
@@ -108,7 +108,7 @@ struct OpenClawGatewayStatusTab: View {
     }
 
     private var healthRow: some View {
-        OCRow("Health", trailing: {
+        OCRow(String(localized: "Health"), trailing: {
             OCChip(
                 model.healthOk ? "Healthy" : (model.loading ? "Checking…" : "Unavailable"),
                 tone: model.healthOk ? .ok : .warn,
@@ -126,23 +126,23 @@ struct OpenClawGatewayStatusTab: View {
     @ViewBuilder
     private var versionRows: some View {
         if let server = model.handshake?.serverVersion, !server.isEmpty {
-            OCRow("Gateway version", value: server, monoValue: true)
+            OCRow(String(localized: "Gateway version"), value: server, monoValue: true)
         }
         if !model.runtimeVersion.isEmpty {
-            OCRow("Runtime version", value: model.runtimeVersion, monoValue: true)
+            OCRow(String(localized: "Runtime version"), value: model.runtimeVersion, monoValue: true)
         }
         if let auth = model.handshake?.authMethod, !auth.isEmpty {
-            OCRow("Auth method", value: auth, monoValue: true)
+            OCRow(String(localized: "Auth method"), value: auth, monoValue: true)
         }
-        OCRow("Sessions", value: model.sessionCount.map { $0.formatted() } ?? "—", monoValue: true)
+        OCRow(String(localized: "Sessions"), value: model.sessionCount.map { $0.formatted() } ?? "—", monoValue: true)
         if let chosen = model.defaultModel, !chosen.isEmpty {
-            OCRow("Default model", value: chosen, monoValue: true)
+            OCRow(String(localized: "Default model"), value: chosen, monoValue: true)
         }
         if let loop = model.eventLoopSummary {
-            OCRow("Event loop", value: loop, monoValue: true)
+            OCRow(String(localized: "Event loop"), value: loop, monoValue: true)
         }
         if let memory = model.processMemorySummary {
-            OCRow("Process memory", value: memory, monoValue: true)
+            OCRow(String(localized: "Process memory"), value: memory, monoValue: true)
         }
     }
 
@@ -151,7 +151,7 @@ struct OpenClawGatewayStatusTab: View {
     @ViewBuilder
     private var activitySection: some View {
         if model.gatewayCpuRatio != nil || model.heapBytes != nil || model.delayP99Ms != nil {
-            OpenClawGatewaySection("Gateway activity", hint: "Process CPU, memory, and event-loop delay · every 5 s while visible") {
+            OpenClawGatewaySection(String(localized: "Gateway activity"), hint: String(localized: "Process CPU, memory, and event-loop delay · every 5 s while visible")) {
                 OCCard {
                     HStack(alignment: .top, spacing: dp(8)) {
                         if let cpu = model.gatewayCpuRatio {
@@ -201,7 +201,7 @@ struct OpenClawGatewayStatusTab: View {
     @ViewBuilder
     private var hostSection: some View {
         if let host = model.gatewayHost {
-            OCSection("Gateway host") {
+            OCSection(String(localized: "Gateway host")) {
                 if let uptime = host.uptimeMs {
                     HStack(spacing: dp(6)) {
                         OCDot(.ok)
@@ -262,7 +262,7 @@ struct OpenClawGatewayStatusTab: View {
                 if let share = stats.memoryFraction {
                     hostFigure(
                         "Memory", value: "\(SafeInt.clamped((share * 100).rounded(), min: 0, max: 100))%", unit: "used", fraction: share,
-                        detail: "\(OpenClawGatewayText.bytes(stats.memoryFree)) of \(OpenClawGatewayText.bytes(stats.memoryTotal)) free"
+                        detail: String(localized: "\(OpenClawGatewayText.bytes(stats.memoryFree)) of \(OpenClawGatewayText.bytes(stats.memoryTotal)) free")
                     )
                 }
             }
@@ -272,7 +272,7 @@ struct OpenClawGatewayStatusTab: View {
                     : 0
                 hostFigure(
                     disk.path.map { "Disk \($0)" } ?? "Disk", value: "\(SafeInt.clamped((share * 100).rounded(), min: 0, max: 100))%", unit: "used", fraction: share,
-                    detail: "\(OpenClawGatewayText.bytes(disk.available)) of \(OpenClawGatewayText.bytes(disk.total)) free"
+                    detail: String(localized: "\(OpenClawGatewayText.bytes(disk.available)) of \(OpenClawGatewayText.bytes(disk.total)) free")
                 )
             }
         }
@@ -303,15 +303,15 @@ struct OpenClawGatewayStatusTab: View {
     @ViewBuilder
     private var warningsSection: some View {
         if !model.statusWarnings.isEmpty || !model.degradedPlugins.isEmpty {
-            OpenClawGatewaySection("Warnings", hint: "Startup and runtime warnings, degraded plugins") {
+            OpenClawGatewaySection(String(localized: "Warnings"), hint: String(localized: "Startup and runtime warnings, degraded plugins")) {
                 OCRows {
                     ForEach(model.statusWarnings, id: \.self) { warning in
-                        OCRow(warning, subtitle: "Startup warning", leading: {
+                        OCRow(warning, subtitle: String(localized: "Startup warning"), leading: {
                             OCRowIcon(systemName: "exclamationmark.triangle", tone: .warn)
                         })
                     }
                     ForEach(model.degradedPlugins, id: \.self) { item in
-                        OCRow(item, subtitle: "Degraded plugin", leading: {
+                        OCRow(item, subtitle: String(localized: "Degraded plugin"), leading: {
                             OCRowIcon(systemName: "powerplug", tone: .warn)
                         })
                     }
@@ -325,7 +325,7 @@ struct OpenClawGatewayStatusTab: View {
     @ViewBuilder
     private var usageSection: some View {
         if model.usageRefreshing || !model.providerWindows.isEmpty {
-            OCSection("Provider usage windows") {
+            OCSection(String(localized: "Provider usage windows")) {
                 OCRows {
                     if model.usageRefreshing {
                         HStack(spacing: dp(8)) {
@@ -379,7 +379,7 @@ struct OpenClawGatewayStatusTab: View {
     @ViewBuilder
     private var channelSection: some View {
         if !model.channelSummary.isEmpty {
-            OCSection("Channel summary") {
+            OCSection(String(localized: "Channel summary")) {
                 OCRows {
                     ForEach(model.channelSummary, id: \.self) { line in
                         OCRow(line, leading: { OCDot(.neutral) })
@@ -411,14 +411,14 @@ private struct OpenClawPingBlock: View {
                 OCHint(String(format: "Latest ping %.1f ms", stats.latestMs) + " · \(model.latencySamplesMs.count)/\(OpenClawGatewayControlModel.pingSampleLimit) samples")
             } else {
                 Text("Latency").font(OCLook.rowTitle).foregroundStyle(Color.hqLabel)
-                OCHint("Check once or turn on Live to measure every 2 seconds while this page is open.")
+                OCHint(String(localized: "Check once or turn on Live to measure every 2 seconds while this page is open."))
             }
             if let error = model.pingError { OCNotice(error, tone: .bad) }
             HStack(spacing: dp(8)) {
                 Button {
                     Task { await model.pingLatencyOnce() }
                 } label: {
-                    Label(model.pingInProgress ? "Pinging…" : "Ping once", systemImage: "waveform.path.ecg")
+                    Label(model.pingInProgress ? String(localized: "Pinging…") : String(localized: "Ping once"), systemImage: "waveform.path.ecg")
                 }
                 .ocButton()
                 .disabled(model.pingInProgress)

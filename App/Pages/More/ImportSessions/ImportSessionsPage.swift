@@ -118,7 +118,7 @@ struct ImportSessionsView: View {
     let coordinator: ImportSessionsCoordinator
 
     private var sourcePicker: some View {
-        HQSegmentedPicker("Source", options: ForeignSessionsStore.Source.allCases.map { ($0.title, $0) },
+        HQSegmentedPicker(String(localized: "Source"), options: ForeignSessionsStore.Source.allCases.map { ($0.title, $0) },
                           selection: Binding(get: { store.source }, set: { store.setSource($0) }))   // [desktoplook3]
         .accessibilityIdentifier("import-sessions.source")
         .hqSegmentRow(otherwise: EdgeInsets())
@@ -130,7 +130,7 @@ struct ImportSessionsView: View {
             // The bot first, then the source and its list, as Capabilities and Star Map order theirs (UX study #93).
             if coordinator.bots.count > 1 {
                 Section {
-                    MoreBotPicker(title: "Import Into", bots: coordinator.bots,
+                    MoreBotPicker(title: String(localized: "Import Into"), bots: coordinator.bots,
                                   selection: Binding(get: { store.profile }, set: { coordinator.chooseBot($0) }))
                 }
             }
@@ -187,7 +187,7 @@ struct ImportSessionsView: View {
             } }
         case .failed(let help, let reason):
             Section {
-                MoreErrorState(title: ForeignSessions.scanErrorTitle, reason: help, page: "Import Sessions") { store.reload() }
+                MoreErrorState(title: ForeignSessions.scanErrorTitle, reason: help, page: String(localized: "Import Sessions")) { store.reload() }
                     .hqListedEmptyState(minHeight: dp(320), above: 250)   // [mac] Stress test 2026-10-28 #9: centred in the room left, no box
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
@@ -344,9 +344,9 @@ final class ImportPreviewModel {
         var title: String?
         var enabled = true
         if importedId != nil {
-            title = "Open in Hermes"
+            title = String(localized: "Open in Hermes")
         } else if case .loaded = phase, canImport {
-            title = importing ? "Importing…" : "Import"
+            title = importing ? String(localized: "Importing…") : String(localized: "Import")
             enabled = !importing && isOnline
         }
         if DeviceWord.isMac {
@@ -365,7 +365,7 @@ final class ImportPreviewModel {
                 button.accessibilityIdentifier = "import-sessions.import"
                 // One width that holds the longest words: in the Desktop Look the bar never re-measured it, and "Open in
                 // Hermes" wrapped in an "Import"-wide pill.
-                let sizes = ["Importing…", "Open in Hermes", "Import"].map { words -> CGSize in
+                let sizes = [String(localized: "Importing…"), String(localized: "Open in Hermes"), String(localized: "Import")].map { words -> CGSize in
                     button.configuration?.title = words
                     return button.sizeThatFits(CGSize(width: dp(1000), height: dp(100)))
                 }
@@ -375,7 +375,7 @@ final class ImportPreviewModel {
                 host.navigationItem.rightBarButtonItem = UIBarButtonItem(customView: button)
                 return button
             }()
-            let words = title ?? "Import"
+            let words = title ?? String(localized: "Import")
             if button.configuration?.title != words { button.configuration?.title = words }
             button.isEnabled = title != nil && enabled
             return
@@ -462,7 +462,7 @@ struct ImportPreviewView: View {
     var body: some View {
         switch model.phase {
         case .loading:
-            MoreSkeleton(rows: 6, label: "Opening Preview…")
+            MoreSkeleton(rows: 6, label: String(localized: "Opening Preview…"))
         case .failed(let reason):
             MoreErrorState(title: ForeignSessions.previewErrorTitle, reason: "\(ForeignSessions.previewErrorText)\n\(reason)") { model.load() }
         case .loaded(let preview):

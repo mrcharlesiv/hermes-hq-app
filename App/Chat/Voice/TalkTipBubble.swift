@@ -65,7 +65,7 @@ final class TalkTipBubble: UIView {
         words.addArrangedSubview(message)
         words.axis = .vertical
         words.spacing = dp(2)
-        close.accessibilityLabel = tip == .talk ? "Close Talk tip" : "Close tip"
+        close.accessibilityLabel = tip == .talk ? String(localized: "Close Talk tip") : String(localized: "Close tip")
         close.accessibilityIdentifier = "memo.tip.close"
         close.widthAnchor.constraint(equalToConstant: dp(44)).isActive = true
         spoken = "\(title.text ?? ""). \(message.text ?? "")"

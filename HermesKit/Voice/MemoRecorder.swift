@@ -203,7 +203,7 @@ import os
             Self.discardRecorder(box, file: file)
             if let grant = acquiredGrant { coordinator.releaseAbandoned(.memoRecording, grant: grant) }
             endStartInterval()
-            throw MemoBeginError.startFailed("the microphone did not start recording")
+            throw MemoBeginError.startFailed(String(localized: "the microphone did not start recording"))
         }
         return try finishStart(box, file: file, id: id, seconds: seconds, asked: asked, grant: acquiredGrant)
     }
@@ -262,7 +262,7 @@ import os
     // MARK: End
 
     func end(id: String, action: MemoEndAction) async throws -> MemoFile? {
-        guard token == id else { throw Self.saveError("that voice memo already ended") }
+        guard token == id else { throw Self.saveError(String(localized: "that voice memo already ended")) }
         let elapsed = stop()
         guard action != .cancel else {
             discard()
@@ -450,9 +450,9 @@ import os
                 try fixtureWave.write(to: target, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                 if let source { try? FileManager.default.removeItem(at: source) }
             } else {
-                guard let source else { throw MemoRecorder.saveError("the recording is empty") }
+                guard let source else { throw MemoRecorder.saveError(String(localized: "the recording is empty")) }
                 let size = (try? source.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-                guard size > 0 else { throw MemoRecorder.saveError("the recording is empty") }
+                guard size > 0 else { throw MemoRecorder.saveError(String(localized: "the recording is empty")) }
                 try FileManager.default.moveItem(at: source, to: target)
                 try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
                                                        ofItemAtPath: target.path)
@@ -487,8 +487,8 @@ import os
         switch code {
         // '!pri' (insufficient priority), '!int' (can't interrupt others), '!rec' (can't start recording): a call, Siri
         // or another app holds the microphone.
-        case 561_017_449, 560_557_684, 561_145_187: "a call or another app is using the microphone"
-        default: "the microphone didn’t start"
+        case 561_017_449, 560_557_684, 561_145_187: String(localized: "a call or another app is using the microphone")
+        default: String(localized: "the microphone didn’t start")
         }
     }
 

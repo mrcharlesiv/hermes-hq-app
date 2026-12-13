@@ -7,7 +7,7 @@ import AVFAudio
 import SwiftUI
 
 struct PhoneVoicePage: View {
-    static var title: String { "\(DeviceWord.name) Voice" }
+    static var title: String { String(localized: "\(DeviceWord.name) Voice") }
 
     @State private var chosen = PhoneVoicePreference.current()
     @State private var groups: [PhoneVoiceGroup] = []

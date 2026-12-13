@@ -6,10 +6,10 @@
 import Foundation
 
 nonisolated enum GatewayNaming {
-    static let unnamed = "Your Gateway"
-    static let nousAccountName = "Nous account"
+    static let unnamed = String(localized: "Your Gateway")
+    static let nousAccountName = String(localized: "Nous account")
     /// [own-login] Signed in on the gateway's own sign-in page (self-hosted OIDC), not with Nous.
-    static let ownLoginAccountName = "Single sign-on"
+    static let ownLoginAccountName = String(localized: "Single sign-on")
     /// [ssh] A Hermes reached through an SSH tunnel has no account of its own to name.
     static let sshAccountName = "SSH"
 
@@ -87,7 +87,7 @@ nonisolated enum GatewayNaming {
         let named = friendly != unnamed
         // [ssh] The address of a gateway reached over SSH is this device's own loopback: it says nothing to a person.
         let shown = named && accountName != sshAccountName
-        let subtitle = [shown ? address : "", accountName, hasSession ? "" : "Signed Out"].filter { !$0.isEmpty }
+        let subtitle = [shown ? address : "", accountName, hasSession ? "" : String(localized: "Signed Out")].filter { !$0.isEmpty }
             .joined(separator: " · ")
         return (named ? friendly : address, subtitle)
     }

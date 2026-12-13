@@ -73,5 +73,5 @@ nonisolated enum BotRowOrder {
         return [-1, 1].filter { (0..<count).contains(index + $0) }
     }
 
-    static func moveTitle(_ delta: Int) -> String { delta < 0 ? "Move Up" : "Move Down" }
+    static func moveTitle(_ delta: Int) -> String { delta < 0 ? String(localized: "Move Up") : String(localized: "Move Down") }
 }

@@ -122,13 +122,13 @@ nonisolated struct ApprovalReceiptRow: Sendable, Equatable, Hashable {
     /// The line's lead, in Title Case.
     static func title(_ outcome: Outcome) -> String {
         switch outcome {
-        case .once: "Allowed Once"
-        case .session: "Allowed for This Chat"
-        case .always: "Always Allowed"
-        case .denied: "Denied"
-        case .expired: "Approval Expired"
-        case .elsewhere: "Answered Elsewhere"
-        case .closed: "Approval Closed"
+        case .once: String(localized: "Allowed Once")
+        case .session: String(localized: "Allowed for This Chat")
+        case .always: String(localized: "Always Allowed")
+        case .denied: String(localized: "Denied")
+        case .expired: String(localized: "Approval Expired")
+        case .elsewhere: String(localized: "Answered Elsewhere")
+        case .closed: String(localized: "Approval Closed")
         }
     }
 
@@ -627,7 +627,7 @@ nonisolated enum PromptLayout {
     /// Under an expired card: whom to ask names the bot (or, in a room, the member whose turn asked).
     static func expiredNote(_ a: ApprovalCardRow) -> String {
         let who = [a.asker, a.botName].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
-        return "This request expired. Ask \(who ?? "the bot") to try again."
+        return String(localized: "This request expired. Ask \(who ?? String(localized: "the bot")) to try again.")
     }
 
     static func buttonTitle(_ button: ApprovalButton, approvalKind: ApprovalKind = .command) -> String {
@@ -683,7 +683,7 @@ nonisolated enum PromptLayout {
         texts.append(PromptPlacedText(text: label, frame: labelFrame.offsetBy(dx: side, dy: cardTop)))
         var trailing = innerX + innerW
         let expiryFont = PromptFonts.tabular(.footnote, category, cap: 24)
-        let expiryW = ceil(("Expires within 99 min" as NSString).size(withAttributes: [.font: expiryFont]).width)
+        let expiryW = ceil((String(localized: "Expires within 99 min") as NSString).size(withAttributes: [.font: expiryFont]).width)
         let pos = a.total > 1
             ? TextKitLayout(text("\(a.position) / \(a.total)", PromptFonts.tabular(.caption2, category), ChatPalette.label3), width: nil) : nil
         let posW = pos.map { $0.size.width + dp(8) } ?? 0
@@ -716,7 +716,7 @@ nonisolated enum PromptLayout {
             texts.append(PromptPlacedText(text: body, frame: CGRect(x: wordsX, y: cy, width: wordsW, height: body.size.height).offsetBy(dx: side, dy: cardTop)))
             cy += body.size.height
             if cut {
-                let more = TextKitLayout(text("Show All", footnote, ChatPalette.tintText), width: nil)
+                let more = TextKitLayout(text(String(localized: "Show All"), footnote, ChatPalette.tintText), width: nil)
                 let frame = CGRect(x: wordsX, y: cy + 4, width: more.size.width, height: more.size.height)
                 texts.append(PromptPlacedText(text: more, frame: frame.offsetBy(dx: side, dy: cardTop)))
                 showAllFrame = frame.insetBy(dx: -dp(8), dy: -(44 - frame.height) / 2).offsetBy(dx: side, dy: cardTop)
@@ -787,15 +787,15 @@ nonisolated enum PromptLayout {
     static func note(_ note: ClarifyNote, gap: CGFloat, width: CGFloat, category: UIContentSizeCategory) -> RowLayout {
         switch note {
         case .asked(let count, let first, let asker, let questions):
-            var title = count > 1 ? "\(count) questions for you" : "A question for you"
-            if let asker, !asker.isEmpty { title = count > 1 ? "\(asker) has \(count) questions for you" : "\(asker) asks" }   // [groups]
+            var title = count > 1 ? String(localized: "\(count) questions for you") : String(localized: "A question for you")
+            if let asker, !asker.isEmpty { title = count > 1 ? String(localized: "\(asker) has \(count) questions for you") : "\(asker) asks" }   // [groups]
             let full = questions.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             let detail = full.isEmpty ? first : full.joined(separator: "\n\n")
             return noteCard(title: title, glyph: "questionmark.circle.fill", detail: detail, detailColor: ChatPalette.label,
                             gap: gap, width: width, category: category, detailLines: 8)
         case .undelivered:
             return noteCard(title: String(localized: "A question for you"), glyph: "exclamationmark.circle.fill",
-                            detail: "This question didn’t reach the app, so it can’t be answered here. Press Stop to end the turn, then reply in chat.",
+                            detail: String(localized: "This question didn’t reach the app, so it can’t be answered here. Press Stop to end the turn, then reply in chat."),
                             detailColor: ChatPalette.label2, gap: gap, width: width, category: category, detailLines: 0)
         case .sent(let rows):
             return qa(rows.map { ($0.question, $0.answer.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? "", $0.answer == nil) },
@@ -833,7 +833,7 @@ nonisolated enum PromptLayout {
     }
 
     static func settled(_ card: SettledClarifyCard, gap: CGFloat, width: CGFloat, category: UIContentSizeCategory) -> RowLayout {
-        let title = card.answeredLater ? (card.rows.count == 1 ? "Answered later" : "Your answers, some later") : nil
+        let title = card.answeredLater ? (card.rows.count == 1 ? String(localized: "Answered later") : String(localized: "Your answers, some later")) : nil
         if card.folded {
             if card.expanded {
                 return qa(card.rows.map { ($0.question, $0.answer.trimmingCharacters(in: .whitespacesAndNewlines), $0.unanswered) },
@@ -874,7 +874,7 @@ nonisolated enum PromptLayout {
             let qFlat = ClarifyLate.flat(r.question)
             let ans = r.answer.trimmingCharacters(in: .whitespacesAndNewlines)
             let isBlank = ans.isEmpty
-            let ansWords = isBlank ? (r.unanswered ? "No answer" : "Skipped") : ans
+            let ansWords = isBlank ? (r.unanswered ? String(localized: "No answer") : String(localized: "Skipped")) : ans
             let ansColor = isBlank ? ChatPalette.label2 : ChatPalette.label
 
             if !category.isAccessibilityCategory {
@@ -955,7 +955,7 @@ nonisolated enum PromptLayout {
             if allSkipped {
                 return answersTitle(card.rows.map { ($0.question, "", $0.unanswered) }).title
             }
-            return card.rows.count == 1 ? "Answered question" : "Answered \(answeredRows.count) questions"
+            return card.rows.count == 1 ? String(localized: "Answered question") : String(localized: "Answered \(answeredRows.count) questions")
         }()
         let spoken = card.rows.map { r -> String in
             let ans = r.answer.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -970,7 +970,7 @@ nonisolated enum PromptLayout {
         return RowLayout(height: ceil(top + rowH + dp(2)), content: .prompt(layout))
     }
 
-    static let answerNowTitle = "Answer Now"
+    static let answerNowTitle = String(localized: "Answer Now")
 
     // The chat's cards (owner 2026-11-09: an outline on the page colour looked bare, and every card of this kind is to
     // look the same): a reply bubble's fill with no edge, a header of a round mark and a semibold title, then the
@@ -1010,11 +1010,11 @@ nonisolated enum PromptLayout {
     static func answersTitle(_ rows: [(question: String, answer: String, unanswered: Bool)]) -> (title: String, glyph: String) {
         if !rows.isEmpty, rows.allSatisfy({ $0.answer.isEmpty }) {
             if rows.allSatisfy({ $0.unanswered }) {
-                return (rows.count == 1 ? "No answer" : "\(rows.count) questions not answered", "minus.circle.fill")
+                return (rows.count == 1 ? String(localized: "No answer") : String(localized: "\(rows.count) questions not answered"), "minus.circle.fill")
             }
-            return (rows.count == 1 ? "Question skipped" : "\(rows.count) questions skipped", "minus.circle.fill")
+            return (rows.count == 1 ? String(localized: "Question skipped") : String(localized: "\(rows.count) questions skipped"), "minus.circle.fill")
         }
-        return (rows.count == 1 ? "Your answer" : "Your answers", "questionmark.circle.fill")
+        return (rows.count == 1 ? String(localized: "Your answer") : String(localized: "Your answers"), "questionmark.circle.fill")
     }
 
     /// Each question in Subheadline label-2, its answer under it in Body semibold beside the dock's picked mark; a blank
@@ -1057,7 +1057,7 @@ nonisolated enum PromptLayout {
             texts.append(PromptPlacedText(text: q, frame: CGRect(x: x, y: y, width: innerW, height: q.size.height)))
             y += q.size.height + dp(6)
             let blank = row.answer.isEmpty
-            let words = blank ? (row.unanswered ? "No answer" : "Skipped") : row.answer
+            let words = blank ? (row.unanswered ? String(localized: "No answer") : String(localized: "Skipped")) : row.answer
             let font = blank ? blankFont : answerFont
             let a = TextKitLayout(text(words, font, blank ? ChatPalette.label3 : ChatPalette.label), width: innerW - (answerX - x))
             let lineH = ceil(font.lineHeight)
@@ -1235,8 +1235,8 @@ nonisolated enum DraftThreadText {
 nonisolated extension PromptLayout {
     static func draftButtonTitle(_ button: DraftButton) -> String {
         switch button {
-        case .skip: "Don’t Send"
-        case .edit: "Edit"
+        case .skip: String(localized: "Don’t Send")
+        case .edit: String(localized: "Edit")
         case .send: String(localized: "Send")
         }
     }
@@ -1245,9 +1245,9 @@ nonisolated extension PromptLayout {
     static func draftStatus(_ d: DraftCardRow) -> String? {
         switch d.state {
         case .waiting: nil
-        case .sent: d.edited ? "Approved to send, with your edits" : "Approved to send"
-        case .skipped: "Not sent"
-        case .superseded: "Revised below"
+        case .sent: d.edited ? String(localized: "Approved to send, with your edits") : String(localized: "Approved to send")
+        case .skipped: String(localized: "Not sent")
+        case .superseded: String(localized: "Revised below")
         case .stale: nil   // [drafts] it just sits unsent: the fold names the draft, nothing more
         }
     }
@@ -1284,8 +1284,8 @@ nonisolated extension PromptLayout {
 
         let label = NSMutableAttributedString(attributedString: text(DraftCards.heading(d.draft), strongFont, ChatPalette.label2))
         var tail = ""
-        if !d.draft.to.isEmpty { tail += " to \(d.draft.to)" }
-        if let status { tail += " · \(status)" }
+        if !d.draft.to.isEmpty { tail += String(localized: " to \(d.draft.to)") }
+        if let status { tail += String(localized: " · \(status)") }
         label.append(text(tail, font, ChatPalette.label2))
 
         let textX = side + iconSide + dp(7)
@@ -1310,10 +1310,10 @@ nonisolated extension PromptLayout {
         let backingFrame = CGRect(x: side - dp(8), y: top + ((rowH - pillH) / 2).rounded(), width: rowWidth + dp(16), height: pillH)
 
         var spoken = [DraftCards.heading(d.draft)]
-        if !d.draft.to.isEmpty { spoken.append("To: \(d.draft.to)") }
+        if !d.draft.to.isEmpty { spoken.append(String(localized: "To: \(d.draft.to)")) }
         if d.expanded { spoken.append(d.body) }
         if let status { spoken.append(status) }
-        if d.state == .stale { spoken.append("Not sent") }   // [drafts] drawn quietly, but VoiceOver hears it went nowhere
+        if d.state == .stale { spoken.append(String(localized: "Not sent")) }   // [drafts] drawn quietly, but VoiceOver hears it went nowhere
         let accessibility = spoken.joined(separator: ". ")
 
         guard d.expanded else {
@@ -1374,7 +1374,7 @@ nonisolated extension PromptLayout {
         let cardW = cardWidth(for: width), innerW = cardW - 2 * notePadH
         let padV: CGFloat = dp(11)
         let top = max(0, gap) + dp(4), x = side + notePadH
-        let status = draftStatus(d) ?? "Approved to send"
+        let status = draftStatus(d) ?? String(localized: "Approved to send")
         let headFont = PromptFonts.font(.subheadline, category, weight: .semibold, cap: 24)
         let subFont = PromptFonts.font(.subheadline, category, cap: 24)
         let mark = ceil(min(24, max(17, headFont.pointSize * 1.15)))
@@ -1382,12 +1382,12 @@ nonisolated extension PromptLayout {
 
         let headingLead: String = {
             if !d.draft.to.isEmpty {
-                return d.edited ? "Approved to send (edited) · \(d.draft.to)" : "Approved to send to \(d.draft.to)"
+                return d.edited ? String(localized: "Approved to send (edited) · \(d.draft.to)") : String(localized: "Approved to send to \(d.draft.to)")
             }
             return status
         }()
         let headAttr = NSMutableAttributedString(attributedString: text(headingLead, headFont, ChatPalette.label))
-        headAttr.append(text("  ·  \(DraftCards.name(d.draft))", subFont, ChatPalette.label2))
+        headAttr.append(text(String(localized: "  ·  \(DraftCards.name(d.draft))"), subFont, ChatPalette.label2))
 
         let titleX = x + mark + 8
         let titleW = max(60, innerW - mark - 8 - chevW - 8)
@@ -1499,7 +1499,7 @@ nonisolated extension PromptLayout {
         let side = cardSide
         let cardW = cardWidth(for: width), innerW = cardW - 2 * notePadH
         let top = max(0, gap) + dp(8), x = side + notePadH
-        let title = DraftCards.heading(d.draft) + (d.edited ? " · Edited" : "") + (draftStatus(d).map { " · \($0)" } ?? "")
+        let title = DraftCards.heading(d.draft) + (d.edited ? String(localized: " · Edited") : "") + (draftStatus(d).map { " · \($0)" } ?? "")
         let fields = DraftCards.fields(d.draft)
         // [drafts] An unsent draft opened from its fold: whole, with Show Less to fold it again.
         let reopened = d.state != .waiting
@@ -1521,7 +1521,7 @@ nonisolated extension PromptLayout {
         // Simple single-recipient draft: combine kind and "To <recipient>" on one calm header line.
         if fields.count == 1, fields[0].label == "To", !category.isAccessibilityCategory {
             let line = NSMutableAttributedString(attributedString: text(title, headFont, ChatPalette.label))
-            line.append(text("  ·  To ", PromptFonts.font(.subheadline, category, cap: 26), ChatPalette.label2))
+            line.append(text(String(localized: "  ·  To "), PromptFonts.font(.subheadline, category, cap: 26), ChatPalette.label2))
             // [drafts] People show whole here too (`shownPeople` keeps the list short enough to lay out whole).
             line.append(text(DraftCards.shownPeople(fields[0].value), PromptFonts.font(.subheadline, category, weight: .medium, cap: 26), ChatPalette.label))
             let headLayout = TextKitLayout(line, width: max(60, innerW - (textX - x)))
@@ -1616,7 +1616,7 @@ nonisolated extension PromptLayout {
         y += body.size.height
         spoken.append(d.body)
         var showAllFrame: CGRect?
-        let showAllTitle = d.expanded ? "Show Less" : "Show All"
+        let showAllTitle = d.expanded ? String(localized: "Show Less") : String(localized: "Show All")
         if cut || reopened || d.expanded && lineCount(body) > PromptRows.draftClampLines {
             let more = TextKitLayout(text(showAllTitle, PromptFonts.font(.footnote, category), ChatPalette.tintText), width: nil)
             let frame = CGRect(x: wx, y: y + 6, width: more.size.width, height: more.size.height)

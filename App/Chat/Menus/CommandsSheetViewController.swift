@@ -128,8 +128,8 @@ final class CommandsSheetViewController: UIViewController, UITableViewDataSource
         applyState()
     }
 
-    static let emptyTitle = "No Commands Available"
-    static let emptyText = "Hermes sent no commands or skills for this chat. Skills added on \(HostWord.phrase) show up here."
+    static let emptyTitle = String(localized: "No Commands Available")
+    static let emptyText = String(localized: "Hermes sent no commands or skills for this chat. Skills added on \(HostWord.phrase) show up here.")
 
     private func applyState() {
         switch state {
@@ -164,7 +164,7 @@ final class CommandsSheetViewController: UIViewController, UITableViewDataSource
                 #endif
             } else if shown.isEmpty {
                 var config = UIContentUnavailableConfiguration.search().hqScaled()
-                config.text = "No Results for “\(query)”"
+                config.text = String(localized: "No Results for “\(query)”")
                 contentUnavailableConfiguration = config
             } else {
                 contentUnavailableConfiguration = nil
@@ -395,7 +395,7 @@ final class CommandRowCell: UITableViewCell {
         star.setImage(UIImage(systemName: starred ? "star.fill" : "star",
                               withConfiguration: UIImage.SymbolConfiguration(textStyle: .body, scale: .medium)), for: .normal)
         star.tintColor = starred ? ChatPalette.tint : ChatPalette.label3   // the theme's colour, as ModelRowCell
-        star.accessibilityLabel = "Favorite \(command)"
+        star.accessibilityLabel = String(localized: "Favorite \(command)")
         star.accessibilityTraits = starred ? [.button, .selected] : .button
         star.accessibilityIdentifier = "commands.star.\(inFavorites ? "fav." : "")\(command)"
     }

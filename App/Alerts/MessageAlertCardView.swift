@@ -235,7 +235,7 @@ nonisolated enum MessageAlertCardLayout {
         }
         let spokenHead = ([a.app, a.workspace, a.place] + (showBadge ? [a.badge] : [])).filter { !$0.isEmpty }.joined(separator: ", ")
         if !spokenHead.isEmpty { spoken.append(spokenHead) }
-        let spokenFrom = [a.from.isEmpty ? nil : "From \(a.from)", a.when.isEmpty ? nil : a.when]
+        let spokenFrom = [a.from.isEmpty ? nil : String(localized: "From \(a.from)"), a.when.isEmpty ? nil : a.when]
             .compactMap { $0 }.joined(separator: ", ")
         if !spokenFrom.isEmpty { spoken.append(spokenFrom) }
         y += headH
@@ -325,7 +325,7 @@ nonisolated enum MessageAlertCardLayout {
             y += footLayout.size.height
             spoken.append(contentsOf: a.meta.map(\.displayText))
             spoken.append(contentsOf: a.attachments.map { ["Attachment", $0.name, $0.note].filter { !$0.isEmpty }.joined(separator: ", ") })
-            if !a.reactions.isEmpty { spoken.append("Reactions: " + a.reactions.map(\.label).joined(separator: ", ")) }
+            if !a.reactions.isEmpty { spoken.append(String(localized: "Reactions: ") + a.reactions.map(\.label).joined(separator: ", ")) }
         }
 
         // 5. Replied / handled delivery status line when the user acted from this card.
@@ -374,7 +374,7 @@ nonisolated enum MessageAlertCardLayout {
         let showReply = a.action != .none && !actionTitle.isEmpty
         let showOpen = a.link != nil
         let threadTitle = a.thread.isEmpty ? "" : threadActionTitle(a)
-        let moreTitle = (wordsCut || (card.bodyExpanded && wordsLong)) ? (card.bodyExpanded ? "Less" : "More") : ""
+        let moreTitle = (wordsCut || (card.bodyExpanded && wordsLong)) ? (card.bodyExpanded ? String(localized: "Less") : String(localized: "More")) : ""
 
         func textW(_ s: String) -> CGFloat { ceil((s as NSString).size(withAttributes: [.font: actionFont]).width) + 1 }
         let linkIconSide = ceil(actionFont.pointSize * (a.isMeetingLink ? 1.15 : 0.72))
@@ -405,7 +405,7 @@ nonisolated enum MessageAlertCardLayout {
             if ax {
                 stacked = true
             } else if !fits(linkTitle) {
-                if showOpen && !a.isMeetingLink && fits("Open") { linkTitle = "Open" } else { stacked = true }
+                if showOpen && !a.isMeetingLink && fits(String(localized: "Open")) { linkTitle = String(localized: "Open") } else { stacked = true }
             }
 
             func hit(_ minX: CGFloat, _ lineY: CGFloat, _ w: CGFloat) -> CGRect {
@@ -489,7 +489,7 @@ nonisolated enum MessageAlertCardLayout {
             accentBar: accentBar,
             foot: foot,
             bodyToggle: bodyToggle,
-            bodyToggleTitle: moreTitle.isEmpty ? "" : (card.bodyExpanded ? "Show less" : "More"),
+            bodyToggleTitle: moreTitle.isEmpty ? "" : (card.bodyExpanded ? String(localized: "Show less") : String(localized: "More")),
             threadToggle: threadToggle,
             threadToggleTitle: a.thread.isEmpty ? "" : MessageAlertCards.threadTitle(a),
             threadWord: threadTitle,
@@ -557,8 +557,8 @@ final class MessageAlertCardView: UIView {
         addSubview(linkIcon)
 
         for (control, id, label) in [
-            (bodyToggle, "alert.bodyToggle", "More"),
-            (threadToggle, "alert.thread", "Show Thread"),
+            (bodyToggle, "alert.bodyToggle", String(localized: "More")),
+            (threadToggle, "alert.thread", String(localized: "Show Thread")),
         ] {
             control.isHidden = true
             control.isAccessibilityElement = true

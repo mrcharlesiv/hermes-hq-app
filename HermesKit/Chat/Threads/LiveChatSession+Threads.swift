@@ -90,7 +90,7 @@ extension LiveChatSession {
         changes.markState()
         scheduleFlush()
         returnWordsToDraft(text)
-        onDraftReturned?(text, reason.isEmpty ? "Your message wasn’t sent." : reason)
+        onDraftReturned?(text, reason.isEmpty ? String(localized: "Your message wasn’t sent.") : reason)
     }
 
     /// §9: lightweight probe while an auto-thread is latched on screen and `externalWorking` is false.

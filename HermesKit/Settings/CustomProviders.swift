@@ -22,10 +22,10 @@ nonisolated enum CustomProviderMode: String, CaseIterable, Sendable, Hashable {
 
     var title: String {
         switch self {
-        case .automatic: "Automatic"
-        case .chatCompletions: "Chat Completions"
-        case .responses: "Responses API"
-        case .anthropic: "Anthropic Messages"
+        case .automatic: String(localized: "Automatic")
+        case .chatCompletions: String(localized: "Chat Completions")
+        case .responses: String(localized: "Responses API")
+        case .anthropic: String(localized: "Anthropic Messages")
         }
     }
 }
@@ -115,13 +115,13 @@ nonisolated struct CustomProviderTest: Sendable, Equatable {
     var summary: String {
         guard ok else {
             if !message.isEmpty { return message }
-            return reachable ? "The service answered, but not as expected." : "Couldn’t reach this address."
+            return reachable ? String(localized: "The service answered, but not as expected.") : String(localized: "Couldn’t reach this address.")
         }
-        let via = transport.map { $0 == .automatic ? "" : " using \($0.title)" } ?? ""
+        let via = transport.map { $0 == .automatic ? "" : String(localized: " using \($0.title)") } ?? ""
         switch models.count {
-        case 0: return "Connected\(via)."
-        case 1: return "Connected\(via). Found 1 model."
-        default: return "Connected\(via). Found \(models.count) models."
+        case 0: return String(localized: "Connected\(via).")
+        case 1: return String(localized: "Connected\(via). Found 1 model.")
+        default: return String(localized: "Connected\(via). Found \(models.count) models.")
         }
     }
 }
@@ -176,7 +176,7 @@ nonisolated struct CustomProviderDraft: Sendable, Equatable {
         guard !text.isEmpty else { return nil }
         guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = url.host(percentEncoded: false), !host.isEmpty else {
-            return "Enter the whole address, starting with http:// or https://."
+            return String(localized: "Enter the whole address, starting with http:// or https://.")
         }
         return nil
     }
@@ -185,7 +185,7 @@ nonisolated struct CustomProviderDraft: Sendable, Equatable {
     var contextValue: Int? { Int(Self.trim(contextLength)).flatMap { $0 > 0 ? $0 : nil } }
 
     var contextProblem: String? {
-        Self.trim(contextLength).isEmpty || contextValue != nil ? nil : "Enter a whole number of tokens, like 128000."
+        Self.trim(contextLength).isEmpty || contextValue != nil ? nil : String(localized: "Enter a whole number of tokens, like 128000.")
     }
 
     var canSave: Bool {

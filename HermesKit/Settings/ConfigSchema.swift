@@ -185,7 +185,7 @@ nonisolated struct ConfigSection: Sendable, Hashable, Identifiable {
 
 nonisolated enum ConfigCatalog {
     /// `constants.ts` SECTIONS (Voice and Appearance are other streams'), with the pages of `config-subpages.ts`.
-    static let sections: [ConfigSection] = [
+    static var sections: [ConfigSection] { [
         ConfigSection(id: "model", title: String(localized: "Model"), symbol: "cube", keys: [
             "model_context_length", "fallback_providers", "agent.reasoning_effort", "agent.service_tier",
         ], pages: [
@@ -260,7 +260,7 @@ nonisolated enum ConfigCatalog {
             ConfigPage(section: "advanced", id: "output", title: String(localized: "Output Limits"), symbol: "doc.plaintext", prefixes: ["tool_output.", "checkpoints."]),
             ConfigPage(section: "advanced", id: "delegation", title: String(localized: "Subagents"), symbol: "person.crop.rectangle.stack", prefixes: ["delegation."]),
         ]),
-    ]
+    ] }
 
     static func section(_ id: String) -> ConfigSection? { sections.first { $0.id == id } }
 
@@ -299,9 +299,9 @@ nonisolated enum ConfigCatalog {
     /// What a held field's help adds when its switch is on another page (Checkpoint Limit is on Advanced › Output
     /// Limits, File Checkpoints on Safety › Checkpoints), so a dimmed row says why. Workspace's folders sit under their
     /// switch, so they need none.
-    static let heldHelp: [String: String] = [
-        "checkpoints.max_snapshots": "Turn on File Checkpoints in Safety to change it.",
-    ]
+    static var heldHelp: [String: String] { [
+        "checkpoints.max_snapshots": String(localized: "Turn on File Checkpoints in Safety to change it."),
+    ] }
 
     /// The fields held now (`parentSwitch`): their switch is in the record and off. A record without it holds nothing.
     static func heldNow(config: JSONValue?) -> Set<String> {
@@ -488,17 +488,17 @@ nonisolated enum ConfigRenderer {
         if let voiceRefusal = VoiceSettingsCatalog.numberProblem(key: key, value: value) {
             return voiceRefusal
         }
-        guard value.isFinite else { return "Type a number." }
+        guard value.isFinite else { return String(localized: "Type a number.") }
         let whole = value.rounded(.towardZero)
         switch key {
         case "delegation.max_iterations":
-            guard value == whole, value >= 1, value <= 1000 else { return "Type a whole number from 1 to 1,000." }
+            guard value == whole, value >= 1, value <= 1000 else { return String(localized: "Type a whole number from 1 to 1,000.") }
             return nil
         case "delegation.max_concurrent_children":
-            guard value == whole, value >= 1, value <= 50 else { return "Type a whole number from 1 to 50." }
+            guard value == whole, value >= 1, value <= 50 else { return String(localized: "Type a whole number from 1 to 50.") }
             return nil
         case "delegation.child_timeout_seconds":
-            guard value == whole, value >= 1, value <= 86_400 else { return "Type a whole number from 1 to 86,400." }
+            guard value == whole, value >= 1, value <= 86_400 else { return String(localized: "Type a whole number from 1 to 86,400.") }
             return nil
         default:
             return nil
@@ -508,7 +508,7 @@ nonisolated enum ConfigRenderer {
     /// The summary a page row shows for a value (pickers' labels, On/Off, counts).
     static func summary(_ field: ConfigFieldModel) -> String {
         switch field.control {
-        case .toggle: return field.value?.bool == true ? "On" : "Off"
+        case .toggle: return field.value?.bool == true ? String(localized: "On") : String(localized: "Off")
         case .choice:
             let raw = field.key == "delegation.reasoning_effort"
                 ? DelegationMode.normalizedReasoningEffort(field.value)
@@ -517,14 +517,14 @@ nonisolated enum ConfigRenderer {
         case .list, .fallbackModels:
             // Mac polish #132: lower case, with what the list holds ("3 toolsets"), not "3 Items".
             let count = field.value?.array?.count ?? 0
-            let noun = ConfigCopy.listNouns[field.key] ?? ("item", "items")
+            let noun = ConfigCopy.listNouns[field.key] ?? (String(localized: "item"), String(localized: "items"))
             return count == 0 ? String(localized: "None") : "\(count) \(count == 1 ? noun.one : noun.many)"
         default:
             let text = ConfigText.text(field.value)
             // [talk] An empty language is detected ("Automatic"); Max Dictation Length reads "120 s".
             if text.isEmpty { return VoiceSettingsCatalog.emptyLabels[field.key] ?? String(localized: "Not Set") }
             // Mac UX stress test #59: a 0 that means "use what the model says" reads "Automatic", not "0".
-            if ConfigCopy.zeroMeansAutomatic.contains(field.key), field.value?.double == 0 { return "Automatic" }
+            if ConfigCopy.zeroMeansAutomatic.contains(field.key), field.value?.double == 0 { return String(localized: "Automatic") }
             if let unit = VoiceSettingsCatalog.units[field.key] { return "\(text) \(unit)" }
             if field.key.hasPrefix("delegation."), field.control == .number, let number = field.value?.double {
                 return ConfigUnits.display(key: field.key, value: number)

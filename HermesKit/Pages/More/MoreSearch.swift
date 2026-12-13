@@ -11,7 +11,7 @@ nonisolated enum MoreSearch {
         case commands
         var title: String {
             switch self {
-            case .goTo: "Go To"
+            case .goTo: String(localized: "Go To")
             case .bots: "Bots"
             case .sessions: "Sessions"
             case .settings: "Settings"
@@ -44,7 +44,7 @@ nonisolated enum MoreSearch {
         var rows: [Item]
         /// How many matched in all (Sessions offers "Show All N" when it is more than the rows shown).
         var total: Int
-        var showAll: String? { kind == .sessions && total > rows.count ? "Show All \(total)" : nil }
+        var showAll: String? { kind == .sessions && total > rows.count ? String(localized: "Show All \(total)") : nil }
     }
 
     /// Each consumer owns one flight. A rejected result clears Return only for its own generation.
@@ -70,7 +70,7 @@ nonisolated enum MoreSearch {
     static let limit = 6
     static let placeholder = String(localized: "Search Pages, Settings, Sessions and Actions")
     /// In the field itself: the full sentence does not fit an iPhone's search field beside its magnifier glyph.
-    static let fieldPlaceholder = "Pages, Settings and Sessions"
+    static let fieldPlaceholder = String(localized: "Pages, Settings and Sessions")
 
     /// The web's extra words for More's pages (`S/settings-ios-list.tsx:327-331`), by More row id. [status-page] The web's
     /// Command Center words split between Status & Maintenance (its old name still finds it) and Usage.
@@ -204,7 +204,7 @@ nonisolated enum MoreSearch {
             }
             guard !matches.isEmpty else { return nil }
             let rows = matches.map {
-                Item(id: $0.id, title: $0.label, detail: $0.context.isEmpty ? "Settings" : "Settings › " + $0.context)
+                Item(id: $0.id, title: $0.label, detail: $0.context.isEmpty ? String(localized: "Settings") : String(localized: "Settings › \($0.context)"))
             }
             return Group(kind: .settings, rows: rows, total: rows.count)
         }
@@ -320,7 +320,7 @@ nonisolated enum MoreSearch {
         var out: [Item] = []
         if facts.writable {
             out.append(Item(id: "new-chat", title: "New Chat", keywords: ["chat", "message", "start", "compose"], symbol: "square.and.pencil"))
-            out.append(Item(id: "new-bot", title: facts.openClaw ? "New Agent" : "New Bot",
+            out.append(Item(id: "new-bot", title: facts.openClaw ? String(localized: "New Agent") : String(localized: "New Bot"),
                             keywords: ["bot", "agent", "profile", "create", "add"], symbol: "plus.circle"))
             if !facts.openClaw {
                 if facts.kanban {
@@ -330,13 +330,13 @@ nonisolated enum MoreSearch {
                     out.append(Item(id: "restart-gateway", title: "Restart Gateway", keywords: ["restart", "reboot", "gateway"],
                                     symbol: "arrow.clockwise"))
                     let version = facts.version.map(shortVersion).flatMap { $0.isEmpty ? nil : "Hermes " + $0 } ?? ""
-                    out.append(Item(id: "update-hermes", title: "Update Hermes", detail: version,
+                    out.append(Item(id: "update-hermes", title: String(localized: "Update Hermes"), detail: version,
                                     keywords: ["update", "upgrade", "version"], symbol: "arrow.down.circle"))
                 }
             }
         }
         if !facts.openClaw {
-            out.append(Item(id: "perf-logs", title: "Send Performance Logs", detail: "Settings › About",
+            out.append(Item(id: "perf-logs", title: String(localized: "Send Performance Logs"), detail: String(localized: "Settings › About"),
                             keywords: ["performance", "logs", "diagnostics", "janky"], symbol: "waveform.path.ecg"))
         }
         return out

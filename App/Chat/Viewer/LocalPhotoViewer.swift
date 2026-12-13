@@ -60,7 +60,7 @@ final class LocalPhotoViewer: UIViewController, UIScrollViewDelegate {
         view.addSubview(scroll)
         imageView.contentMode = .scaleAspectFit
         imageView.isAccessibilityElement = true
-        imageView.accessibilityLabel = "Photo, \(url.lastPathComponent)"
+        imageView.accessibilityLabel = String(localized: "Photo, \(url.lastPathComponent)")
         imageView.accessibilityIdentifier = "file.photo.image"
         scroll.addSubview(imageView)
         taps.install(on: view, preview: { [weak self] in self?.singleTapped() },
@@ -92,7 +92,7 @@ final class LocalPhotoViewer: UIViewController, UIScrollViewDelegate {
 
     private func openMarkup() {
         guard let image = imageView.image else { return }
-        ImageMarkupController.present(image: image, mode: .apply(confirmTitle: "Share…"), from: self) { [weak self] edited, note in
+        ImageMarkupController.present(image: image, mode: .apply(confirmTitle: String(localized: "Share…")), from: self) { [weak self] edited, note in
             guard let self else { return }
             let items: [Any] = note.isEmpty ? [edited] : [edited, note]
             let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)

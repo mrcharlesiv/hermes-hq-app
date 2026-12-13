@@ -33,21 +33,21 @@ nonisolated struct ProviderPreset: Sendable, Hashable, Identifiable {
     /// Checked 2026-11-04 against each service's own docs for its OpenAI-compatible base URL.
     static let all: [ProviderPreset] = [
         .init(id: "openrouter", name: "OpenRouter", baseURL: "https://openrouter.ai/api/v1",
-              detail: "Hundreds of models with one key", place: .online, envKey: "OPENROUTER_API_KEY"),
+              detail: String(localized: "Hundreds of models with one key"), place: .online, envKey: "OPENROUTER_API_KEY"),
         .init(id: "together", name: "Together AI", baseURL: "https://api.together.xyz/v1",
-              detail: "Open models, hosted", place: .online),
+              detail: String(localized: "Open models, hosted"), place: .online),
         .init(id: "groq", name: "Groq", baseURL: "https://api.groq.com/openai/v1",
-              detail: "Very fast open models", place: .online),
+              detail: String(localized: "Very fast open models"), place: .online),
         .init(id: "deepseek", name: "DeepSeek", baseURL: "https://api.deepseek.com/v1",
-              detail: "DeepSeek’s own models", place: .online, envKey: "DEEPSEEK_API_KEY"),
+              detail: String(localized: "DeepSeek’s own models"), place: .online, envKey: "DEEPSEEK_API_KEY"),
         .init(id: "fireworks", name: "Fireworks AI", baseURL: "https://api.fireworks.ai/inference/v1",
-              detail: "Open models, hosted", place: .online, envKey: "FIREWORKS_API_KEY"),
+              detail: String(localized: "Open models, hosted"), place: .online, envKey: "FIREWORKS_API_KEY"),
         .init(id: "mistral", name: "Mistral", baseURL: "https://api.mistral.ai/v1",
-              detail: "Mistral’s own models", place: .online),
+              detail: String(localized: "Mistral’s own models"), place: .online),
         .init(id: "ollama", name: "Ollama", baseURL: "http://127.0.0.1:11434/v1",
-              detail: "Models you run with Ollama", place: .local),
+              detail: String(localized: "Models you run with Ollama"), place: .local),
         .init(id: "lmstudio", name: "LM Studio", baseURL: "http://127.0.0.1:1234/v1",
-              detail: "Models you run with LM Studio", place: .local),
+              detail: String(localized: "Models you run with LM Studio"), place: .local),
     ]
 
     static var online: [ProviderPreset] { all.filter { $0.place == .online } }

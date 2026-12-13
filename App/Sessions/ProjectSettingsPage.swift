@@ -133,7 +133,7 @@ struct ProjectSettingsPage: View {
                     HStack(spacing: dp(8)) {
                         Text("Repository").foregroundStyle(Color.hqLabel)
                         Spacer(minLength: 12)
-                        Text(repo.map { SessionStore.folderName($0.path) } ?? "Not Linked")
+                        Text(repo.map { SessionStore.folderName($0.path) } ?? String(localized: "Not Linked"))
                             .foregroundStyle(needsLink ? Color.hqOrange : Color.hqLabel2)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -238,10 +238,10 @@ struct ProjectSettingsPage: View {
     }
 
     nonisolated static func newChatsFooter(bot: String?, loaded: Bool, any: Bool) -> String {
-        let start = "New chats you start in this project use these."
+        let start = String(localized: "New chats you start in this project use these.")
         guard let bot else { return start }
-        if loaded, !any { return start + " \(bot)’s models couldn’t be listed." }
-        return start + " The models are \(bot)’s."
+        if loaded, !any { return start + String(localized: " \(bot)’s models couldn’t be listed.") }
+        return start + String(localized: " The models are \(bot)’s.")
     }
 
     // MARK: Icon Guide

@@ -9,8 +9,8 @@ import UIKit
 enum GatewayRestart {
     /// "Restart Your Gateway?" · "Bots stop for a moment and running replies are interrupted." · Restart / Cancel.
     static func confirm(from presenter: UIViewController?, then run: @escaping () -> Void) {
-        TextPrompt.confirm(title: "Restart Your Gateway?", message: "Bots stop for a moment and running replies are interrupted.",
-                           action: "Restart", from: presenter, done: run)
+        TextPrompt.confirm(title: String(localized: "Restart Your Gateway?"), message: String(localized: "Bots stop for a moment and running replies are interrupted."),
+                           action: String(localized: "Restart"), from: presenter, done: run)
     }
 
     /// Stress test 2026-10-28 #10: this Hermes has no status route for the restart.
@@ -32,7 +32,7 @@ enum GatewayRestart {
 
 /// The notice with its Restart Gateway button, as a list section.
 struct GatewayRestartNotice: View {
-    var text = "Restart your gateway to use this change."
+    var text = String(localized: "Restart your gateway to use this change.")
     var run: GatewayActionRun
     var canWrite: Bool
     var restart: () -> Void
@@ -52,7 +52,7 @@ struct GatewayRestartNotice: View {
             .accessibilityIdentifier("gateway-restart.notice")
             if canWrite, !run.isBusy {
                 // [mac] Stress test 2026-10-28 #51: a push button at the row's trailing edge on the Mac.
-                Button(DeviceWord.isMac ? "Restart Gateway…" : "Restart Gateway", action: restart)
+                Button(DeviceWord.isMac ? String(localized: "Restart Gateway…") : String(localized: "Restart Gateway"), action: restart)
                     .accessibilityIdentifier("gateway-restart.button")
                     .hqMacPushButton()
             }

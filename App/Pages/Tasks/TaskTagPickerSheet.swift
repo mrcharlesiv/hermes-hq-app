@@ -149,7 +149,7 @@ struct TaskTagPickerView: View {
                 }
             } footer: {
                 HQSectionFooter {
-                    Text(model.slots == 0 ? "No slots left. Remove a selected tag to add another, or clear the field to save." : "\(model.slots) of 10 slots left. Separate new tags with commas.")
+                    Text(model.slots == 0 ? String(localized: "No slots left. Remove a selected tag to add another, or clear the field to save.") : String(localized: "\(model.slots) of 10 slots left. Separate new tags with commas."))
                 }
             }
             .hqSheetRows()
@@ -183,7 +183,7 @@ struct TaskTagPickerView: View {
                     }
                     .padding(.vertical, dp(4))
                 } header: {
-                    HQSectionLabel { Text(model.selected.isEmpty ? "Existing Tags" : "Tags (\(model.selected.count)/10)") }
+                    HQSectionLabel { Text(model.selected.isEmpty ? String(localized: "Existing Tags") : String(localized: "Tags (\(model.selected.count)/10)")) }
                 }
                 .hqSheetRows()
             }

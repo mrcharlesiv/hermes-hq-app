@@ -98,7 +98,7 @@ final class GBrainHomeController: UIViewController, KeyRefreshing {
         self.context = context
         requested = profile
         super.init(nibName: nil, bundle: nil)
-        title = "GBrain"
+        title = String(localized: "GBrain")
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -123,7 +123,7 @@ final class GBrainHomeController: UIViewController, KeyRefreshing {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         if context.bots.isEmpty, let app = context.services as? AppModel, !app.botsLoaded {
-            show(MorePageController(title: "GBrain", MoreSkeleton(rows: 3, label: String(localized: "Loading bots…"))))
+            show(MorePageController(title: String(localized: "GBrain"), MoreSkeleton(rows: 3, label: String(localized: "Loading bots…"))))
             readTask?.cancel()
             readTask = Task { [weak self] in
                 await app.waitForDiscoveryRoster()
@@ -158,7 +158,7 @@ final class GBrainHomeController: UIViewController, KeyRefreshing {
         guard let profile, context.services.account?.id == context.account.id else {
             model = nil
             resetBar()
-            show(MorePageController(title: "GBrain", MoreEmptyState(symbol: "brain", title: String(localized: "No Bots Available"),
+            show(MorePageController(title: String(localized: "GBrain"), MoreEmptyState(symbol: "brain", title: String(localized: "No Bots Available"),
                 text: String(localized: "Connect to a gateway with a visible bot to use GBrain.")) { [weak self] in
                 Button("Try Again") { self?.select(self?.bots.first?.id) }.hqEmptyActionButtonStyle()
             }))
@@ -179,7 +179,7 @@ final class GBrainHomeController: UIViewController, KeyRefreshing {
     }
 
     private func showStart(_ next: GBrainHomeModel) {
-        show(MorePageController(title: "GBrain", identifier: "gbrain.home",
+        show(MorePageController(title: String(localized: "GBrain"), identifier: "gbrain.home",
                                 GBrainStartView(model: next, retry: { [weak self] in self?.refresh() },
                                                 enable: { [weak self] in self?.refresh(turnOn: true) },
                                                 guide: { [weak self] in
@@ -228,7 +228,7 @@ final class GBrainHomeController: UIViewController, KeyRefreshing {
         navigationItem.rightBarButtonItems = nil
         navigationItem.subtitle = nil
         #if targetEnvironment(macCatalyst)
-        navigationItem.leftBarButtonItem = MacToolBar.lead(title: "GBrain", popUp: nil)
+        navigationItem.leftBarButtonItem = MacToolBar.lead(title: String(localized: "GBrain"), popUp: nil)
         navigationItem.leftItemsSupplementBackButton = true
         navigationItem.titleView = UIView()
         #endif
@@ -248,8 +248,8 @@ final class GBrainHomeController: UIViewController, KeyRefreshing {
                     self.select(bot.id)
                 }
             }
-            PluginWebPageController.addBotMenu(UIMenu(title: "Show For", children: choices), to: navigationItem,
-                                                title: "GBrain", bot: model.botName, identifier: "gbrain.bot")
+            PluginWebPageController.addBotMenu(UIMenu(title: String(localized: "Show For"), children: choices), to: navigationItem,
+                                                title: String(localized: "GBrain"), bot: model.botName, identifier: "gbrain.bot")
         }
     }
 
@@ -295,7 +295,7 @@ private struct GBrainStartView: View {
                         Label("GBrain Setup Guide", systemImage: "arrow.up.right.square")
                     }.accessibilityIdentifier("gbrain.guide")
                 }
-            } header: { HQSectionLabel { Text(installing ? "Connect Your Knowledge Base" : "Plugin Off") } }
+            } header: { HQSectionLabel { Text(installing ? String(localized: "Connect Your Knowledge Base") : String(localized: "Plugin Off")) } }
             Section {
                 Text(PluginCatalogEntry.gbrainDisclosure).fixedSize(horizontal: false, vertical: true)
             } header: { HQSectionLabel { Text("Bot Access") } }

@@ -67,12 +67,12 @@ enum MacBotsRail {
             case .tiles: title = BotList.pinnedSectionName
             // [pinned-rows] Pinned Bots › Rows: the pins lead with no heading, as in the list.
             case .pinned: title = titles[block].flatMap { $0.isEmpty ? nil : $0 } == nil ? "" : BotList.pinnedSectionName
-            case .groups, .groupSection: title = titles[block].flatMap { $0.isEmpty ? nil : $0 } ?? "Group Chats"
-            case .unassigned: title = titles[block].flatMap { $0.isEmpty ? nil : $0 } ?? "Bots"
+            case .groups, .groupSection: title = titles[block].flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Group Chats")
+            case .unassigned: title = titles[block].flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Bots")
             // Mac polish #130: Group By › None's one block holds the group chats too: no "Bots" heading over them.
             case .everything: title = ""
             case .hidden: title = "Hidden"
-            default: title = titles[block].flatMap { $0.isEmpty ? nil : $0 } ?? "Bots"
+            default: title = titles[block].flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Bots")
             }
             return (title, block, group.items)
         }
@@ -431,7 +431,7 @@ final class MacRailHead: UIControl {
             // nothing of it (a tester, 2026-11-15: "a bot waiting for an action approval sometimes has no attention dot").
             case .bot, .scopedBot:
                 if let bot = item.bot {
-                    nextStatus = bot.needsInput?.statusText ?? (bot.isWorking ? (bot.step.flatMap { $0.isEmpty ? nil : $0 } ?? "Working…") : nil)
+                    nextStatus = bot.needsInput?.statusText ?? (bot.isWorking ? (bot.step.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Working…")) : nil)
                 } else {
                     nextStatus = nil
                 }
@@ -628,7 +628,7 @@ final class MacRailAdd: UIButton {
         if titled {
             layer.cornerCurve = .continuous
             plus.contentMode = .center
-            words.text = "New Bot"
+            words.text = String(localized: "New Bot")
             words.lineBreakMode = .byTruncatingTail
             for view in [plus, words] as [UIView] {
                 view.translatesAutoresizingMaskIntoConstraints = false
@@ -971,7 +971,7 @@ final class MacSidebarHeading: UIControl {
     /// The chevron and the spoken state follow the fold; `animated` turns the chevron (a click on the heading).
     func showFold(animated: Bool) {
         let folded = isFolded
-        accessibilityValue = folded ? "Folded" : "Open"
+        accessibilityValue = folded ? String(localized: "Folded") : String(localized: "Open")
         let rightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
         let turn: CGAffineTransform = folded ? CGAffineTransform(rotationAngle: rightToLeft ? .pi / 2 : -.pi / 2) : .identity
         guard chevron.transform != turn else { return }
@@ -1132,7 +1132,7 @@ final class MacSidebarChat: UIControl {
         case .more(let count):
             accessibilityIdentifier = "mac-rail.more.\(bot)"
             accessibilityLabel = "\(count) more chats with \(look.botName)"
-            accessibilityHint = "Opens Sessions with \(look.botName) picked"
+            accessibilityHint = String(localized: "Opens Sessions with \(look.botName) picked")
             toolTip = nil
         }
     }

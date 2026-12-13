@@ -208,7 +208,7 @@ enum TextPrompt {
             fieldContainer.heightAnchor.constraint(greaterThanOrEqualToConstant: 36),
         ])
 
-        cancelButton.accessibilityLabel = "Cancel"
+        cancelButton.accessibilityLabel = String(localized: "Cancel")
         cancelButton.accessibilityIdentifier = "prompt.cancel"
         cancelButton.addAction(UIAction { [weak self] _ in self?.cancelTapped() }, for: .touchUpInside)
 
@@ -315,7 +315,7 @@ enum TextPrompt {
                 btn.alpha = btn.isEnabled ? 1 : 0.42
             }
         }
-        style(cancelButton, title: "Cancel", kind: .plain)
+        style(cancelButton, title: String(localized: "Cancel"), kind: .plain)
         style(confirmButton, title: actionTitle, kind: .prominent)
         if let secondary { style(secondaryButton, title: secondary.title, kind: .plain) }
     }

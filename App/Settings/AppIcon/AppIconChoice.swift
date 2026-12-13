@@ -36,35 +36,35 @@ nonisolated struct AppIconChoice: Identifiable, Hashable, Sendable {
     var alternateName: String? { id == Self.primary ? nil : id }
 
     /// Every icon, in the picker's order. Add or remove one here and in the asset catalog, nowhere else.
-    static let all: [AppIconChoice] = [
+    static var all: [AppIconChoice] { [
         // Halo, the flat feather inside an outline of itself (artifacts/hq-icons-finalists pick 48, owner 2026-11-23:
         // "I want to change the default icon to the feather with the outline around it"). It was the "AppIcon-Halo"
         // alternate; a phone that had picked that falls back to the app's own icon, the same picture.
-        AppIconChoice(id: primary, title: "Halo", art: .picture),
+        AppIconChoice(id: primary, title: String(localized: "Halo"), art: .picture),
         // Hermes in profile, winged cap, black-and-white ink (the owner's own picture, 2026-11-01), the app's own icon
         // until Halo took its place.
-        AppIconChoice(id: "AppIcon-Hermes", title: "Hermes", art: .picture),
+        AppIconChoice(id: "AppIcon-Hermes", title: String(localized: "Hermes"), art: .picture),
         // The ink feather, the app's own icon until Hermes took its place.
-        AppIconChoice(id: "AppIcon-Feather", title: "Feather", art: .picture),
+        AppIconChoice(id: "AppIcon-Feather", title: String(localized: "Feather"), art: .picture),
         // The first feather (hermes-ios 653ef6c1, 2026-10-04): three pearl blades on near-black (owner: "the OG
         // feather icon we had").
-        AppIconChoice(id: "AppIcon-Pearl", title: "Original", art: .picture),
+        AppIconChoice(id: "AppIcon-Pearl", title: String(localized: "Original"), art: .picture),
         // The black-and-white feather the owner is choosing between (artifacts/manga-feather v2.py, draft D): kept or
         // dropped with that pick.
-        AppIconChoice(id: "AppIcon-BlackWhite", title: "Black & White", art: .picture),
-        AppIconChoice(id: "AppIcon-Shapes", title: "Shapes", art: .shapes),
-        AppIconChoice(id: "AppIcon-Matrix", title: "Matrix", art: .matrix),
-        AppIconChoice(id: "AppIcon-Robot", title: "Robot", art: .robot),
-        AppIconChoice(id: "AppIcon-Flux", title: "Flux", art: .picture),
-        AppIconChoice(id: "AppIcon-Afterimage", title: "Afterimage", art: .picture),
-        AppIconChoice(id: "AppIcon-ReplyCut", title: "Reply Cut", art: .picture),
-        AppIconChoice(id: "AppIcon-Turntaking", title: "Turntaking", art: .picture),
-        AppIconChoice(id: "AppIcon-Swoop", title: "Swoop", art: .picture),
+        AppIconChoice(id: "AppIcon-BlackWhite", title: String(localized: "Black & White"), art: .picture),
+        AppIconChoice(id: "AppIcon-Shapes", title: String(localized: "Shapes"), art: .shapes),
+        AppIconChoice(id: "AppIcon-Matrix", title: String(localized: "Matrix"), art: .matrix),
+        AppIconChoice(id: "AppIcon-Robot", title: String(localized: "Robot"), art: .robot),
+        AppIconChoice(id: "AppIcon-Flux", title: String(localized: "Flux"), art: .picture),
+        AppIconChoice(id: "AppIcon-Afterimage", title: String(localized: "Afterimage"), art: .picture),
+        AppIconChoice(id: "AppIcon-ReplyCut", title: String(localized: "Reply Cut"), art: .picture),
+        AppIconChoice(id: "AppIcon-Turntaking", title: String(localized: "Turntaking"), art: .picture),
+        AppIconChoice(id: "AppIcon-Swoop", title: String(localized: "Swoop"), art: .picture),
         // Two flat feathers from the owner's 50-icon flat round (artifacts/hq-icons-finalists, picks 02 and 48,
         // 2026-11-21: "Add 02 and 48 to the app as additional icon options"): a solid feather, and the same feather
         // inside an outline of itself (Halo, now the app's own icon, first above).
-        AppIconChoice(id: "AppIcon-Silhouette", title: "Silhouette", art: .picture),
-    ]
+        AppIconChoice(id: "AppIcon-Silhouette", title: String(localized: "Silhouette"), art: .picture),
+    ] }
 
     /// The name iOS knows the icon by in `look`: "AppIcon-Feather-Dark" for the feather pinned dark.
     func alternateName(_ look: AppIconLook) -> String? { look == .automatic ? alternateName : id + look.suffix }
@@ -96,9 +96,9 @@ nonisolated enum AppIconLook: String, CaseIterable, Identifiable, Hashable, Send
 
     var title: String {
         switch self {
-        case .automatic: "System"   // as Appearance calls following the phone (it said Automatic)
-        case .light: "Light"
-        case .dark: "Dark"
+        case .automatic: String(localized: "System")   // as Appearance calls following the phone (it said Automatic)
+        case .light: String(localized: "Light Look")
+        case .dark: String(localized: "Dark Look")
         }
     }
 
@@ -140,7 +140,7 @@ nonisolated enum AppIconLook: String, CaseIterable, Identifiable, Hashable, Send
     /// Settings' App Icon row: "Hermes", or "Hermes, Dark" when pinned.
     static var wornTitle: String {
         let (choice, look) = worn
-        return look == .automatic ? choice.title : "\(choice.title), \(look.title)"
+        return look == .automatic ? choice.title : String(localized: "\(choice.title), \(look.title)")
     }
 
     private static var wornName: String? {

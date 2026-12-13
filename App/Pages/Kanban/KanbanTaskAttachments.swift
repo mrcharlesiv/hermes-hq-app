@@ -70,7 +70,7 @@ extension KanbanTaskModel {
                 self.finishUpload()
                 await self.read()
                 PagesHaptics.success()
-                if let controller = self.controller { PagesHUD.show("Attachment Added", symbol: "checkmark", from: controller) }
+                if let controller = self.controller { PagesHUD.show(String(localized: "Attachment Added"), symbol: "checkmark", from: controller) }
             } catch {
                 guard let self else { return }
                 self.finishUpload()

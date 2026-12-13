@@ -220,7 +220,7 @@ struct GoalTeamView: View {
                                 .frame(width: dp(24), height: dp(24)).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .hqIconLabel("Close")
+                        .hqIconLabel(String(localized: "Close"))
                         .accessibilityIdentifier("sheet.close")
                     }
                 }
@@ -287,10 +287,10 @@ struct GoalTeamView: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(model.pick.spoken(bot.id, name: bot.name))
-            .accessibilityHint(on ? "Takes it off this goal" : "Puts it on this goal")
+            .accessibilityHint(on ? String(localized: "Takes it off this goal") : String(localized: "Puts it on this goal"))
             .accessibilityAddTraits(.isButton)
             .accessibilityAddTraits(on ? .isSelected : [])
-            .accessibilityAction(named: "Make Lead") { if on && !leads { model.makeLead(bot.id) } }
+            .accessibilityAction(named: String(localized: "Make Lead")) { if on && !leads { model.makeLead(bot.id) } }
             .accessibilityIdentifier("goal.team.row.\(bot.id)")
             if on && !leads {
                 Button { model.makeLead(bot.id) } label: {

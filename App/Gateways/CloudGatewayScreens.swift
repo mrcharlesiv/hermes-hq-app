@@ -259,8 +259,8 @@ private struct CloudAgentRow: View {
         #if APP_STORE
         return nil
         #else
-        if let spent = model.spend[agent.id]?.toDate { return "\(CloudPrices.dollars(spent)) so far" }
-        if let month = model.spend[agent.id]?.monthly { return "about \(CloudPrices.dollars(month)) a month" }
+        if let spent = model.spend[agent.id]?.toDate { return String(localized: "\(CloudPrices.dollars(spent)) so far") }
+        if let month = model.spend[agent.id]?.monthly { return String(localized: "about \(CloudPrices.dollars(month)) a month") }
         return nil
         #endif
     }
@@ -575,9 +575,9 @@ private struct CloudFieldRow: View {
             case .toggle:
                 Toggle(field.title, isOn: Binding(get: { value == "true" }, set: { value = $0 ? "true" : "false" }))
             case .number:
-                TextField(field.title, text: $value, prompt: Text(field.required ? field.title : "\(field.title) (optional)")).keyboardType(.numberPad)
+                TextField(field.title, text: $value, prompt: Text(field.required ? field.title : String(localized: "\(field.title) (optional)"))).keyboardType(.numberPad)
             case .text:
-                TextField(field.title, text: $value, prompt: Text(field.required ? field.title : "\(field.title) (optional)"))
+                TextField(field.title, text: $value, prompt: Text(field.required ? field.title : String(localized: "\(field.title) (optional)")))
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             }

@@ -254,7 +254,7 @@ private struct CloudAgentDetail: View {
     private var sizeValue: String {
         guard !agent.size.isEmpty else { return "" }
         // The row's own memory first (Portal's MCP rows say it); the price table's for a row that doesn't.
-        if let mb = agent.memoryMB, mb > 0 { return "\(CloudCopy.sizeWord(agent.size)) · \(mb / 1024) GB" }
+        if let mb = agent.memoryMB, mb > 0 { return String(localized: "\(CloudCopy.sizeWord(agent.size)) · \(mb / 1024) GB") }
         return CloudPrices.size(agent.size).map { "\(CloudCopy.sizeWord(agent.size)) · \($0.memory)" } ?? CloudCopy.sizeWord(agent.size)
     }
 
@@ -385,7 +385,7 @@ private struct CloudCostCard: View {
                     .font(Font.hq(.title2, weight: .semibold))
                     .foregroundStyle(Color.hqLabel)
                     .monospacedDigit()
-                Text("\(price) \(up ? "a day while it runs" : "a day while stopped")")
+                Text("\(price) \(up ? String(localized: "a day while it runs") : String(localized: "a day while stopped"))")
                     .font(Font.hq(.subheadline))
                     .foregroundStyle(Color.hqLabel2)
                 if !up {
@@ -540,7 +540,7 @@ struct CloudResizePage: View {
                             }
                         }
                         #endif
-                        Text(up ? "It restarts to change, which takes a minute or two." : "It takes the new size when it next starts.")
+                        Text(up ? String(localized: "It restarts to change, which takes a minute or two.") : String(localized: "It takes the new size when it next starts."))
                             .font(Font.hq(.footnote))
                             .foregroundStyle(Color.hqLabel2)
                             .fixedSize(horizontal: false, vertical: true)

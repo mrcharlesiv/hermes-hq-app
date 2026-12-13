@@ -29,13 +29,13 @@ enum OpenClawDebugScreen {
             let refresh = UIBarButtonItem(image: UIImage(systemName: "arrow.clockwise"), primaryAction: UIAction { [weak model] _ in
                 Task { await model?.refresh() }
             })
-            refresh.accessibilityLabel = "Refresh"
+            refresh.accessibilityLabel = String(localized: "Refresh")
             refresh.accessibilityIdentifier = "openclaw.debug.refresh"
             let jumps = OpenClawDebugModel.Part.allCases.map { part in
-                UIAction(title: part.rawValue) { [weak model] _ in model?.jump(to: part) }
+                UIAction(title: String(localized: LocalizedStringResource(stringLiteral: part.rawValue))) { [weak model] _ in model?.jump(to: part) }
             }
-            let parts = UIBarButtonItem(image: UIImage(systemName: "list.bullet"), menu: UIMenu(title: "Jump to", children: jumps))
-            parts.accessibilityLabel = "Sections"
+            let parts = UIBarButtonItem(image: UIImage(systemName: "list.bullet"), menu: UIMenu(title: String(localized: "Jump to"), children: jumps))
+            parts.accessibilityLabel = String(localized: "Sections")
             parts.accessibilityIdentifier = "openclaw.debug.sections"
             page.navigationItem.rightBarButtonItems = [parts, refresh]
         }
@@ -171,7 +171,7 @@ final class OpenClawDebugModel {
     var heartbeatAgo: String? {
         guard let heartbeatAt else { return nil }
         let seconds = max(0, Int(Date().timeIntervalSince(heartbeatAt)))
-        if seconds < 60 { return "\(seconds)s ago" }
+        if seconds < 60 { return String(localized: "\(seconds)s ago") }
         if seconds < 3600 { return "\(seconds / 60)m ago" }
         return "\(seconds / 3600)h ago"
     }
@@ -367,7 +367,7 @@ final class OpenClawDebugModel {
         if let data = rpcParamsText.data(using: .utf8), let parsed = try? JSONValue.parse(data) {
             params = parsed
         } else {
-            errorMessage = "Invalid JSON in params."
+            errorMessage = String(localized: "Invalid JSON in params.")
             return
         }
         do {
@@ -402,7 +402,7 @@ final class OpenClawDebugModel {
             let res = try await client.openClawNativeRequest("diagnostics.cpuProfile", params: .object([:]), timeout: .seconds(25))
             cpuProfileJSON = Self.prettyJSON(res)
             let ms = res["actualDurationMs"]?.int ?? 5000
-            noticeMessage = "Captured \(ms) ms CPU profile."
+            noticeMessage = String(localized: "Captured \(ms) ms CPU profile.")
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
 
@@ -420,7 +420,7 @@ final class OpenClawDebugModel {
                 return "\(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .memory)) · \(frame)"
             }
             heapProfileSummary = top.isEmpty ? "Heap profile captured." : top.joined(separator: "\n")
-            noticeMessage = "Captured 5s heap allocation profile."
+            noticeMessage = String(localized: "Captured 5s heap allocation profile.")
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
 
@@ -434,7 +434,7 @@ final class OpenClawDebugModel {
             let path = RosterText.trimmed(res["path"]) ?? "saved on gateway"
             let bytes = res["bytes"]?.int.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) } ?? ""
             heapSnapshotResult = bytes.isEmpty ? path : "\(path) (\(bytes))"
-            noticeMessage = "Heap snapshot written on gateway host."
+            noticeMessage = String(localized: "Heap snapshot written on gateway host.")
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
 
@@ -458,7 +458,7 @@ final class OpenClawDebugModel {
                 "idempotencyKey": .string(UUID().uuidString),
             ]), timeout: .seconds(15))
             systemEventText = ""
-            noticeMessage = "Enqueued system event."
+            noticeMessage = String(localized: "Enqueued system event.")
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
 
@@ -472,7 +472,7 @@ final class OpenClawDebugModel {
                 "text": .string(text),
             ]), timeout: .seconds(15))
             wakeText = ""
-            noticeMessage = "Sent wake trigger (\(wakeMode))."
+            noticeMessage = String(localized: "Sent wake trigger (\(wakeMode)).")
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
 
@@ -513,7 +513,7 @@ struct OpenClawDebugView: View {
         ScrollViewReader { proxy in
             OCPage(maxWidth: 1280) {
                 HStack(spacing: dp(12)) {
-                    OCTabs(OpenClawDebugModel.Tab.allCases, selection: $model.tab, identifier: "openclaw.debug.tabs") { $0.rawValue }
+                    OCTabs(OpenClawDebugModel.Tab.allCases, selection: $model.tab, identifier: "openclaw.debug.tabs") { String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)) }
                     headActions
                 }
                 switch model.tab {
@@ -631,11 +631,11 @@ struct OpenClawDebugView: View {
 
     private var snapshots: some View {
         part(.snapshots) {
-            OpenClawDebugSectionHead("Snapshots", hint: "Refresh to update status and health snapshots. Heartbeat data updates live.")
+            OpenClawDebugSectionHead(String(localized: "Snapshots"), hint: String(localized: "Refresh to update status and health snapshots. Heartbeat data updates live."))
             OCCard(spacing: 12) {
-                OpenClawDebugJSONBlock(title: "Status", text: model.statusJSON)
-                OpenClawDebugJSONBlock(title: "Health", text: model.healthJSON)
-                OpenClawDebugJSONBlock(title: "Last heartbeat", text: model.heartbeatJSON)
+                OpenClawDebugJSONBlock(title: String(localized: "Status"), text: model.statusJSON)
+                OpenClawDebugJSONBlock(title: String(localized: "Health"), text: model.healthJSON)
+                OpenClawDebugJSONBlock(title: String(localized: "Last heartbeat"), text: model.heartbeatJSON)
             }
         }
     }
@@ -644,7 +644,7 @@ struct OpenClawDebugView: View {
 
     private var lanes: some View {
         part(.lanes) {
-            OpenClawDebugSectionHead("Lanes", hint: wide ? "Live command-lane capacity and queue pressure · every 3 s"
+            OpenClawDebugSectionHead(String(localized: "Lanes"), hint: wide ? "Live command-lane capacity and queue pressure · every 3 s"
                                                          : "Live command-lane capacity and queue pressure.")
             OCGrid(minimum: wide ? 140 : 96) {
                 OCStat(wide ? "Last heartbeat" : "Heartbeat", value: model.heartbeatAgo ?? (model.heartbeatSummary.isEmpty ? "—" : model.heartbeatSummary),
@@ -658,7 +658,7 @@ struct OpenClawDebugView: View {
                 }
             }
             if model.lanes.isEmpty && model.dynamicLaneCount == nil {
-                OCEmpty("No command lanes reported.").ocCardBack()
+                OCEmpty(String(localized: "No command lanes reported.")).ocCardBack()
             } else {
                 OpenClawDebugLanesTable(model: model, wide: wide)
             }
@@ -669,9 +669,9 @@ struct OpenClawDebugView: View {
 
     private var rpc: some View {
         part(.rpc) {
-            OpenClawDebugSectionHead("Manual RPC", hint: "Send a raw gateway method with JSON params.")
+            OpenClawDebugSectionHead(String(localized: "Manual RPC"), hint: String(localized: "Send a raw gateway method with JSON params."))
             OCCard(spacing: 12) {
-                OCFieldGroup("Method") {
+                OCFieldGroup(String(localized: "Method")) {
                     HStack(spacing: dp(8)) {
                         TextField("health, status, config.get…", text: $model.rpcMethod)
                             .ocField(mono: true)
@@ -691,7 +691,7 @@ struct OpenClawDebugView: View {
                     }
                     methodChips
                 }
-                OCFieldGroup("Params (JSON)") {
+                OCFieldGroup(String(localized: "Params (JSON)")) {
                     TextEditor(text: $model.rpcParamsText)
                         .font(OCLook.mono)
                         .foregroundStyle(Color.hqLabel)
@@ -708,7 +708,7 @@ struct OpenClawDebugView: View {
                     Text("Call").font(Font.hq(.footnote, weight: .medium)).foregroundStyle(Color.hqLabel)
                         .accessibilityHidden(true)
                     Spacer(minLength: 0)
-                    Button(model.running ? "Calling…" : "Call") {
+                    Button(model.running ? String(localized: "Calling…") : String(localized: "Call")) {
                         Task { await model.invokeRPC() }
                     }
                     .ocButton(.primary)
@@ -718,7 +718,7 @@ struct OpenClawDebugView: View {
                     OCDivider()
                     HStack(spacing: dp(6)) {
                         Text("Response").font(Font.hq(.footnote, weight: .medium)).foregroundStyle(Color.hqLabel)
-                        OCHint("· secrets hidden")
+                        OCHint(String(localized: "· secrets hidden"))
                         Spacer(minLength: 0)
                         Button("Copy response") { UIPasteboard.general.string = model.rpcOutput }
                             .ocButton()
@@ -747,7 +747,7 @@ struct OpenClawDebugView: View {
 
     private var models: some View {
         part(.models) {
-            OpenClawDebugSectionHead("Models", hint: "Model catalog captured by the latest diagnostic refresh.")
+            OpenClawDebugSectionHead(String(localized: "Models"), hint: String(localized: "Model catalog captured by the latest diagnostic refresh."))
             OCCard {
                 OpenClawDebugJSONBlock(title: "models.list", text: model.modelsJSON)
             }
@@ -758,8 +758,8 @@ struct OpenClawDebugView: View {
 
     private var events: some View {
         part(.events) {
-            OpenClawDebugSectionHead("Event Log", hint: "Latest gateway events.") {
-                Button(model.eventsPaused ? "Resume" : "Pause") { model.eventsPaused.toggle() }
+            OpenClawDebugSectionHead(String(localized: "Event Log"), hint: String(localized: "Latest gateway events.")) {
+                Button(model.eventsPaused ? String(localized: "Resume") : String(localized: "Pause")) { model.eventsPaused.toggle() }
                     .ocButton()
                 Button("Clear") {
                     model.events = []
@@ -768,15 +768,15 @@ struct OpenClawDebugView: View {
                 .ocButton()
                 .disabled(model.events.isEmpty)
             }
-            OCSearchField("Filter events by name or payload…", text: $model.eventNameFilter)
+            OCSearchField(String(localized: "Filter events by name or payload…"), text: $model.eventNameFilter)
             let shown = model.filteredEvents
             if model.events.isEmpty {
-                OCEmpty(model.eventsPaused ? "Event stream paused" : "No events yet",
+                OCEmpty(model.eventsPaused ? String(localized: "Event stream paused") : String(localized: "No events yet"),
                         message: model.eventsPaused ? "Resume to receive new events." : "New gateway events will appear here.",
                         systemImage: model.eventsPaused ? "pause.circle" : "waveform.path.ecg")
                     .ocCardBack()
             } else if shown.isEmpty {
-                OCEmpty("No matching events", systemImage: "magnifyingglass") {
+                OCEmpty(String(localized: "No matching events"), systemImage: "magnifyingglass") {
                     Button("Clear Search") { model.eventNameFilter = "" }.ocButton()
                 }
                 .ocCardBack()
@@ -796,10 +796,10 @@ struct OpenClawDebugView: View {
 
     private var diagnostics: some View {
         part(.diagnostics) {
-            OpenClawDebugSectionHead("Diagnostics", hint: wide ? "Admin tools for a slow or stuck gateway. Needs operator.admin."
+            OpenClawDebugSectionHead(String(localized: "Diagnostics"), hint: wide ? "Admin tools for a slow or stuck gateway. Needs operator.admin."
                                                                : "Admin tools for a slow or stuck gateway.")
             if !model.isAdmin {
-                OCNotice("Profiling, heartbeats, system event and wake need the operator.admin scope.", tone: .warn, systemImage: "lock.shield")
+                OCNotice(String(localized: "Profiling, heartbeats, system event and wake need the operator.admin scope."), tone: .warn, systemImage: "lock.shield")
             }
             profilingCard.disabled(!model.isAdmin)
             signalsCard.disabled(!model.isAdmin)
@@ -808,8 +808,8 @@ struct OpenClawDebugView: View {
 
     private var profilingCard: some View {
         OCRows {
-            OpenClawDebugToolRow(title: "CPU profile", help: "Capture 5 s of gateway CPU, then export the JSON.") {
-                Button(model.running ? "Capturing…" : "Capture") { Task { await model.captureCPUProfile() } }
+            OpenClawDebugToolRow(title: String(localized: "CPU profile"), help: String(localized: "Capture 5 s of gateway CPU, then export the JSON.")) {
+                Button(model.running ? String(localized: "Capturing…") : String(localized: "Capture")) { Task { await model.captureCPUProfile() } }
                     .ocButton()
                     .disabled(model.running)
                     .accessibilityLabel(model.running ? "Capturing" : "Capture CPU profile")
@@ -819,9 +819,9 @@ struct OpenClawDebugView: View {
                         .accessibilityLabel("Export CPU profile JSON")
                 }
             }
-            OpenClawDebugToolRow(title: "Heap profile", help: "Capture 5 s of memory allocations, then export the JSON.",
+            OpenClawDebugToolRow(title: String(localized: "Heap profile"), help: String(localized: "Capture 5 s of memory allocations, then export the JSON."),
                                  result: model.heapProfileSummary) {
-                Button(model.running ? "Capturing…" : "Capture") { Task { await model.captureHeapProfile() } }
+                Button(model.running ? String(localized: "Capturing…") : String(localized: "Capture")) { Task { await model.captureHeapProfile() } }
                     .ocButton()
                     .disabled(model.running)
                     .accessibilityLabel(model.running ? "Capturing" : "Capture heap profile")
@@ -831,7 +831,7 @@ struct OpenClawDebugView: View {
                         .accessibilityLabel("Export heap profile JSON")
                 }
             }
-            OpenClawDebugToolRow(title: "Heap snapshot", help: "Pauses the gateway briefly and writes a large file on its disk.",
+            OpenClawDebugToolRow(title: String(localized: "Heap snapshot"), help: String(localized: "Pauses the gateway briefly and writes a large file on its disk."),
                                  result: model.heapSnapshotResult,
                                  warning: OpenClawLiveSupport.heapSnapshotPayloadWarning(maxPayloadBytes: model.handshake?.maxPayload)) {
                 Button("Write…") { model.confirmHeapSnapshot = true }
@@ -844,7 +844,7 @@ struct OpenClawDebugView: View {
 
     private var signalsCard: some View {
         OCRows {
-            OCToggleRow("Gateway heartbeats", subtitle: "Turn the regular heartbeat on or off.", isOn: Binding(
+            OCToggleRow(String(localized: "Gateway heartbeats"), subtitle: String(localized: "Turn the regular heartbeat on or off."), isOn: Binding(
                 get: { model.heartbeatsEnabled },
                 set: { next in Task { await model.setHeartbeats(next) } }
             ))
@@ -868,7 +868,7 @@ struct OpenClawDebugView: View {
                 HStack(spacing: dp(10)) {
                     Text("Wake").font(OCLook.rowTitle).foregroundStyle(Color.hqLabel)
                     Spacer(minLength: 0)
-                    OCSeg("Wake mode", options: [(title: "Now", value: "now"), (title: "Next heartbeat", value: "next-heartbeat")],
+                    OCSeg(String(localized: "Wake mode"), options: [(title: String(localized: "Now"), value: "now"), (title: String(localized: "Next heartbeat"), value: "next-heartbeat")],
                           selection: $model.wakeMode)
                 }
                 HStack(spacing: dp(8)) {
@@ -889,14 +889,14 @@ struct OpenClawDebugView: View {
 
     private var stability: some View {
         VStack(alignment: .leading, spacing: dp(10)) {
-            OpenClawDebugSectionHead("Stability", hint: "Recent events from the gateway’s stability ring.") {
+            OpenClawDebugSectionHead(String(localized: "Stability"), hint: String(localized: "Recent events from the gateway’s stability ring.")) {
                 Button("Load") { Task { await model.loadStabilityEvents() } }
                     .ocButton()
                     .disabled(model.running)
                     .accessibilityLabel("Load stability events")
             }
             if model.stabilityEvents.isEmpty {
-                OCCard { OCHint("Load reads the latest events from the stability ring.") }
+                OCCard { OCHint(String(localized: "Load reads the latest events from the stability ring.")) }
             } else {
                 OCRows {
                     ForEach(model.stabilityEvents) { event in
@@ -925,8 +925,8 @@ struct OpenClawDebugView: View {
     private var commands: some View {
         part(.commands) {
             let shown = model.filteredCommands
-            OpenClawDebugSectionHead("Commands", hint: "Slash commands this gateway offers · \(shown.count)")
-            OCSearchField("Search commands…", text: $model.commandSearch)
+            OpenClawDebugSectionHead(String(localized: "Commands"), hint: String(localized: "Slash commands this gateway offers · \(shown.count)"))
+            OCSearchField(String(localized: "Search commands…"), text: $model.commandSearch)
             if let error = model.commandError {
                 OCNotice(error, tone: .bad) {
                     Button("Try Again") { Task { await model.loadCommands() } }.ocButton().disabled(model.readingCommands)
@@ -936,10 +936,10 @@ struct OpenClawDebugView: View {
                 if model.readingCommands {
                     ProgressView("Loading commands…").frame(maxWidth: .infinity)
                 } else if model.commandError == nil {
-                    OCEmpty("No slash commands advertised.").ocCardBack()
+                    OCEmpty(String(localized: "No slash commands advertised.")).ocCardBack()
                 }
             } else if shown.isEmpty {
-                OCEmpty("No matching commands", systemImage: "magnifyingglass") {
+                OCEmpty(String(localized: "No matching commands"), systemImage: "magnifyingglass") {
                     Button("Clear Search") { model.commandSearch = "" }.ocButton()
                 }
                 .ocCardBack()
@@ -1046,7 +1046,7 @@ private struct OpenClawDebugJSONBlock: View {
     @ViewBuilder private var box: some View {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         if text.isEmpty {
-            OCHint("Nothing loaded yet.")
+            OCHint(String(localized: "Nothing loaded yet."))
         } else if lines.count <= Self.cappedLines {
             code(lines[...], limit: nil).ocCardBack(.control, fill: OCColor.inset)
         } else if sizeClass == .regular {
@@ -1127,11 +1127,11 @@ private struct OpenClawDebugLanesTable: View {
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: dp(12), verticalSpacing: 0) {
             GridRow {
-                head("Lane").frame(maxWidth: .infinity, alignment: .leading)
-                head("Active")
-                head("Queued")
-                if wide { head("Group") }
-                head("Blocked")
+                head(String(localized: "Lane")).frame(maxWidth: .infinity, alignment: .leading)
+                head(String(localized: "Active"))
+                head(String(localized: "Queued"))
+                if wide { head(String(localized: "Group")) }
+                head(String(localized: "Blocked"))
             }
             ForEach(model.lanes) { lane in
                 OCDivider()
@@ -1290,7 +1290,7 @@ struct OpenClawLogStreamView: View {
                     emptyStream.ocCardBack()
                 }
             } else if shown.isEmpty {
-                OCEmpty("No matching log entries", message: String(localized: "Try a different search or include more levels."), systemImage: "line.3.horizontal.decrease") {
+                OCEmpty(String(localized: "No matching log entries"), message: String(localized: "Try a different search or include more levels."), systemImage: "line.3.horizontal.decrease") {
                     Button("Clear Filters") { clearFilters() }.ocButton()
                 }
                 .ocCardBack()
@@ -1309,13 +1309,13 @@ struct OpenClawLogStreamView: View {
 
     @ViewBuilder private var emptyStream: some View {
         if logs.readingLogs && logs.logFile.isEmpty {
-            OCEmpty("Loading gateway logs…") { ProgressView() }
+            OCEmpty(String(localized: "Loading gateway logs…")) { ProgressView() }
         } else if logs.logTailPaused {
-            OCEmpty("Log updates paused", systemImage: "pause.circle") {
+            OCEmpty(String(localized: "Log updates paused"), systemImage: "pause.circle") {
                 Button("Resume") { logs.logTailPaused = false }.ocButton()
             }
         } else {
-            OCEmpty("No log entries yet", message: String(localized: "New entries will appear here, newest first."), systemImage: "text.alignleft")
+            OCEmpty(String(localized: "No log entries yet"), message: String(localized: "New entries will appear here, newest first."), systemImage: "text.alignleft")
         }
     }
 
@@ -1346,7 +1346,7 @@ struct OpenClawLogStreamView: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            OCSearchField("Search logs", text: $logs.logSearch)
+            OCSearchField(String(localized: "Search logs"), text: $logs.logSearch)
                 .accessibilityIdentifier("openclaw.logs.search")
             OCChipFlow {
                 ForEach(OpenClawLogSupport.Level.allCases) { level in
@@ -1363,9 +1363,9 @@ struct OpenClawLogStreamView: View {
                 }
             }
             if visible.count > Self.shownLines {
-                OCHint("Showing the newest \(Self.shownLines) of \(visible.count.formatted()) matches. Export includes all matches.")
+                OCHint(String(localized: "Showing the newest \(Self.shownLines) of \(visible.count.formatted()) matches. Export includes all matches."))
             } else {
-                OCHint("\(visible.count.formatted()) of \(logs.logEntries.count.formatted()) buffered · \(logs.logTailPaused ? "Paused" : "Updates every 2 seconds")")
+                OCHint(String(localized: "\(visible.count.formatted()) of \(logs.logEntries.count.formatted()) buffered · \(logs.logTailPaused ? String(localized: "Paused") : String(localized: "Updates every 2 seconds"))"))
             }
         }
     }
@@ -1450,14 +1450,14 @@ enum OpenClawLiveWorkspaceScreen {
                 model?.tab = .terminal
                 model?.showingSessions = true
             })
-            sessions.accessibilityLabel = "Terminal sessions"
+            sessions.accessibilityLabel = String(localized: "Terminal sessions")
             sessions.accessibilityIdentifier = "openclaw.live.sessions"
             let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [
                 UIDeferredMenuElement.uncached { [weak model] done in
                     MainActor.assumeIsolated { done(model?.moreMenu() ?? []) }
                 },
             ]))
-            more.accessibilityLabel = "More"
+            more.accessibilityLabel = String(localized: "More")
             more.accessibilityIdentifier = "openclaw.live.more"
             page.navigationItem.rightBarButtonItems = [more, sessions]
         }
@@ -1608,7 +1608,7 @@ final class OpenClawLiveWorkspaceModel {
                 "rows": .number(24),
             ]), timeout: .seconds(20))
             guard let sid = RosterText.trimmed(res["sessionId"]) else {
-                errorMessage = "Gateway did not return a terminal sessionId."
+                errorMessage = String(localized: "Gateway did not return a terminal sessionId.")
                 return
             }
             let title = RosterText.trimmed(res["title"]) ?? RosterText.trimmed(res["shell"]) ?? "Terminal"
@@ -1717,15 +1717,15 @@ final class OpenClawLiveWorkspaceModel {
                 items.append(UIAction(title: session.needsKeyboard ? "Hide Keys" : "Keyboard", image: UIImage(systemName: "keyboard")) { _ in
                     session.needsKeyboard.toggle()
                 })
-                items.append(UIAction(title: "Add files to terminal", image: UIImage(systemName: "paperclip")) { [weak self] _ in
+                items.append(UIAction(title: String(localized: "Add files to terminal"), image: UIImage(systemName: "paperclip")) { [weak self] _ in
                     self?.showingFilePicker = true
                 })
             }
-            items.append(UIAction(title: "New terminal session", image: UIImage(systemName: "plus")) { [weak self] _ in
+            items.append(UIAction(title: String(localized: "New terminal session"), image: UIImage(systemName: "plus")) { [weak self] _ in
                 Task { await self?.openNewTerminal() }
             })
         }
-        items.append(UIAction(title: "Refresh", image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
+        items.append(UIAction(title: String(localized: "Refresh"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
             Task { await self?.loadAll() }
         })
         return items
@@ -1737,7 +1737,7 @@ final class OpenClawLiveWorkspaceModel {
         do {
             _ = try await client.openClawNativeRequest("terminal.close", params: .object(["sessionId": .string(t.id)]), timeout: .seconds(15))
             removeOpenTerminal(t.id)
-            noticeMessage = "Closed terminal \(t.title)."
+            noticeMessage = String(localized: "Closed terminal \(t.title).")
             await loadAll()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -1805,7 +1805,7 @@ final class OpenClawLiveWorkspaceModel {
             username: desktopUsernameDraft,
             password: desktopPasswordDraft
         ) else {
-            errorMessage = "Select a valid desktop target before connecting."
+            errorMessage = String(localized: "Select a valid desktop target before connecting.")
             return
         }
 
@@ -1817,7 +1817,7 @@ final class OpenClawLiveWorkspaceModel {
         do {
             let res = try await client.openClawNativeRequest("desktop.observe", params: params, timeout: .seconds(25))
             guard let path = RosterText.trimmed(res["wsPath"]) else {
-                if attempt == desktopAttempt { errorMessage = "The gateway didn’t return a desktop stream." }
+                if attempt == desktopAttempt { errorMessage = String(localized: "The gateway didn’t return a desktop stream.") }
                 return
             }
             guard attempt == desktopAttempt, !Task.isCancelled else {
@@ -1826,7 +1826,7 @@ final class OpenClawLiveWorkspaceModel {
             }
             guard res["transport"]?.string == "rfb",
                   let url = OpenClawDesktopDisplay.observerURL(base: account.baseURL, path: path) else {
-                errorMessage = "The gateway returned an unsupported desktop stream."
+                errorMessage = String(localized: "The gateway returned an unsupported desktop stream.")
                 await releaseObserver(path)
                 return
             }
@@ -1846,7 +1846,7 @@ final class OpenClawLiveWorkspaceModel {
             if req.required {
                 desktopNeedsCredentials = true
                 desktopAuthHint = req.authHint
-                errorMessage = "Remote desktop requires credentials (\(req.authHint ?? "VNC / ARD"))."
+                errorMessage = String(localized: "Remote desktop requires credentials (\(req.authHint ?? "VNC / ARD")).")
             } else {
                 errorMessage = OpenClawErrors.message(for: error)
             }
@@ -1861,7 +1861,7 @@ final class OpenClawLiveWorkspaceModel {
                 "source": .object(["kind": .string("environment"), "environmentId": .string(selectedWorkerId)]),
                 "app": .string(app),
             ]), timeout: .seconds(20))
-            noticeMessage = "Launched \(app) on cloud worker desktop."
+            noticeMessage = String(localized: "Launched \(app) on cloud worker desktop.")
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
 
@@ -1891,7 +1891,7 @@ final class OpenClawLiveWorkspaceModel {
         busy = true
         defer { busy = false }
         await releaseDesktopIfActive()
-        noticeMessage = "Desktop disconnected."
+        noticeMessage = String(localized: "Desktop disconnected.")
     }
 }
 
@@ -1908,7 +1908,7 @@ struct OpenClawLiveWorkspaceView: View {
                 if wide {
                     OCPageHead(subtitle: String(localized: "A terminal, browser and desktop on the gateway that you and your agents share.")) { EmptyView() }
                 }
-                OCTabs(OpenClawLiveWorkspaceModel.Tab.allCases, selection: $model.tab, identifier: "openclaw.live.tabs") { $0.rawValue }
+                OCTabs(OpenClawLiveWorkspaceModel.Tab.allCases, selection: $model.tab, identifier: "openclaw.live.tabs") { String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)) }
                 if let notice = model.noticeMessage {
                     OCNotice(notice, tone: .ok)
                 }
@@ -1922,8 +1922,8 @@ struct OpenClawLiveWorkspaceView: View {
 
             if !model.isAdmin {
                 // Without operator.admin the page shows the lock note instead of the terminal.
-                OpenClawScopeGateView(symbol: "lock.shield", title: "Admin access needed",
-                                      message: "The terminal, browser and desktop need the operator.admin scope.")
+                OpenClawScopeGateView(symbol: "lock.shield", title: String(localized: "Admin access needed"),
+                                      message: String(localized: "The terminal, browser and desktop need the operator.admin scope."))
             } else {
                 switch model.tab {
                 case .terminal: OpenClawLiveTerminalTab(model: model, wide: wide)
@@ -2031,7 +2031,7 @@ private struct OpenClawLiveTerminalTab: View {
                         badge: tab.agentOwned ? "agent" : nil,
                         status: tab.status,
                         selected: tab.id == model.currentTerminalId,
-                        closeLabel: "Close terminal session: \(tab.title)",
+                        closeLabel: String(localized: "Close terminal session: \(tab.title)"),
                         onSelect: { model.selectTab(tab) },
                         onClose: { model.closeTab(tab) }
                     )
@@ -2067,10 +2067,10 @@ private struct OpenClawLiveTerminalTab: View {
     }
 
     private var nothingOpen: some View {
-        OCEmpty(model.terminals.isEmpty ? "No live terminal sessions" : "No terminal open here",
+        OCEmpty(model.terminals.isEmpty ? String(localized: "No live terminal sessions") : String(localized: "No terminal open here"),
                 message: model.terminals.isEmpty ? "Start a shell on the gateway." : "Pick a session above, or start a new one.",
                 systemImage: "apple.terminal") {
-            Button(model.busy ? "Starting…" : "New terminal session") { Task { await model.openNewTerminal() } }
+            Button(model.busy ? String(localized: "Starting…") : String(localized: "New terminal session")) { Task { await model.openNewTerminal() } }
                 .ocButton(.primary)
                 .disabled(model.busy)
         }
@@ -2089,20 +2089,20 @@ private struct OpenClawLiveSessionsList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: dp(10)) {
             HStack(alignment: .firstTextBaseline) {
-                OCLabel("Terminal sessions", count: model.terminals.count)
+                OCLabel(String(localized: "Terminal sessions"), count: model.terminals.count)
                 Spacer(minLength: 0)
                 Button("Refresh") { Task { await model.loadAll() } }
                     .ocButton(.ghost)
                     .accessibilityLabel("Refresh terminal sessions")
             }
             if model.terminals.isEmpty {
-                OCEmpty("No live terminal sessions").ocCardBack()
+                OCEmpty(String(localized: "No live terminal sessions")).ocCardBack()
             } else {
                 OCRows {
                     ForEach(model.terminals) { row in sessionRow(row) }
                 }
             }
-            OCHint("Attaching to a session someone else has open detaches their view. HQ asks first.")
+            OCHint(String(localized: "Attaching to a session someone else has open detaches their view. HQ asks first."))
         }
         .confirmationDialog(
             "Take over terminal \"\(takeover?.title ?? "")\"?",
@@ -2141,9 +2141,9 @@ private struct OpenClawLiveSessionsList: View {
             VStack(alignment: .leading, spacing: dp(2)) {
                 HStack(spacing: dp(6)) {
                     Text(row.title).font(OCLook.rowTitle).foregroundStyle(Color.hqLabel).lineLimit(1)
-                    if current { OCChip("current") }
-                    if row.agentOwned { OCChip("agent", tone: .ok) }
-                    if row.attached && !current { OCChip("attached", tone: .warn) }
+                    if current { OCChip(String(localized: "current")) }
+                    if row.agentOwned { OCChip(String(localized: "agent"), tone: .ok) }
+                    if row.attached && !current { OCChip(String(localized: "attached"), tone: .warn) }
                 }
                 Text("\(row.agentId ?? row.shell) · \(row.cwd)")
                     .font(Font.hqSystem(.caption, design: .monospaced))
@@ -2237,7 +2237,7 @@ private struct OpenClawLiveDesktopTab: View {
 
     @ViewBuilder private var phoneLayout: some View {
         if !connected {
-            OCSeg("Source", options: sourceOptions, selection: $model.desktopSourceKind, fills: true)
+            OCSeg(String(localized: "Source"), options: sourceOptions, selection: $model.desktopSourceKind, fills: true)
                 .labelsHidden()
                 .disabled(model.busy)
             OCRows {
@@ -2257,7 +2257,7 @@ private struct OpenClawLiveDesktopTab: View {
             .disabled(model.busy)
         }
         if let status = model.computerStatusSummary {
-            OCRows { OCRow("Computer control", value: status) }
+            OCRows { OCRow(String(localized: "Computer control"), value: status) }
         }
         if connected {
             Button("Release") { Task { await model.releaseDesktopExplicit() } }
@@ -2265,7 +2265,7 @@ private struct OpenClawLiveDesktopTab: View {
                 .disabled(model.busy)
                 .accessibilityLabel("Release desktop session")
         }
-        OCHint("Leaving Desktop or putting HQ in the background disconnects the session.")
+        OCHint(String(localized: "Leaving Desktop or putting HQ in the background disconnects the session."))
             .frame(maxWidth: .infinity, alignment: .center)
             .multilineTextAlignment(.center)
     }
@@ -2276,7 +2276,7 @@ private struct OpenClawLiveDesktopTab: View {
         HStack(spacing: dp(10)) {
             if !connected {
                 Group {
-                    OCSeg("Source", options: sourceOptions, selection: $model.desktopSourceKind)
+                    OCSeg(String(localized: "Source"), options: sourceOptions, selection: $model.desktopSourceKind)
                     machineMenu(bare: false)
                     Spacer(minLength: 0)
                     HStack(spacing: dp(8)) {
@@ -2316,7 +2316,7 @@ private struct OpenClawLiveDesktopTab: View {
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            OCHint("Released when you leave this page.")
+            OCHint(String(localized: "Released when you leave this page."))
         }
     }
 
@@ -2327,28 +2327,28 @@ private struct OpenClawLiveDesktopTab: View {
     // MARK: Shared pieces
 
     private var sourceOptions: [(title: String, value: String)] {
-        var options: [(title: String, value: String)] = [(title: "Gateway host", value: "host")]
-        if !model.desktopNodes.isEmpty { options.append((title: "Paired node", value: "node")) }
-        if !model.desktopWorkers.isEmpty { options.append((title: "Cloud worker", value: "environment")) }
+        var options: [(title: String, value: String)] = [(title: String(localized: "Gateway host"), value: "host")]
+        if !model.desktopNodes.isEmpty { options.append((title: String(localized: "Paired node"), value: "node")) }
+        if !model.desktopWorkers.isEmpty { options.append((title: String(localized: "Cloud worker"), value: "environment")) }
         return options
     }
 
     @ViewBuilder private var machineRow: some View {
         switch model.desktopSourceKind {
         case "node" where !model.desktopNodes.isEmpty:
-            OCRow("Node", trailing: { machineMenu(bare: true) })
+            OCRow(String(localized: "Node"), trailing: { machineMenu(bare: true) })
         case "environment" where !model.desktopWorkers.isEmpty:
-            OCRow("Worker", trailing: { machineMenu(bare: true) })
+            OCRow(String(localized: "Worker"), trailing: { machineMenu(bare: true) })
         default:
-            OCRow("Machine", value: "Gateway host")
+            OCRow(String(localized: "Machine"), value: String(localized: "Gateway host"))
         }
     }
 
     @ViewBuilder private func machineMenu(bare: Bool) -> some View {
         if model.desktopSourceKind == "node" && !model.desktopNodes.isEmpty {
-            targetMenu(model.desktopNodes, selection: $model.selectedNodeId, name: "Node", bare: bare)
+            targetMenu(model.desktopNodes, selection: $model.selectedNodeId, name: String(localized: "Node"), bare: bare)
         } else if onWorker && !model.desktopWorkers.isEmpty {
-            targetMenu(model.desktopWorkers, selection: $model.selectedWorkerId, name: "Worker", bare: bare)
+            targetMenu(model.desktopWorkers, selection: $model.selectedWorkerId, name: String(localized: "Worker"), bare: bare)
         }
     }
 
@@ -2390,24 +2390,24 @@ private struct OpenClawLiveDesktopTab: View {
                         .font(Font.hq(.footnote))
                         .foregroundStyle(Color.hqLabel2)
                         .fixedSize(horizontal: false, vertical: true)
-                    OCFieldGroup("macOS username") {
+                    OCFieldGroup(String(localized: "macOS username")) {
                         TextField("macOS username", text: $model.desktopUsernameDraft)
                             .ocField()
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
                     }
-                    OCFieldGroup("macOS password") {
+                    OCFieldGroup(String(localized: "macOS password")) {
                         SecureField("macOS password", text: $model.desktopPasswordDraft)
                             .ocField()
                     }
                 } else {
-                    OCFieldGroup("Desktop password") {
+                    OCFieldGroup(String(localized: "Desktop password")) {
                         SecureField("Desktop password", text: $model.desktopPasswordDraft)
                             .ocField()
                     }
                 }
             }
-            Button(model.busy ? "Connecting…" : "Connect") {
+            Button(model.busy ? String(localized: "Connecting…") : String(localized: "Connect")) {
                 Task { await model.observeDesktop() }
             }
             .ocButton(.outline, fullWidth: true)
@@ -2508,7 +2508,7 @@ private struct OpenClawDesktopPicture: View {
                     }
                 }
             if display.ready && display.control {
-                OCHint("Drag to move the pointer. Tap to click or scroll with two fingers.")
+                OCHint(String(localized: "Drag to move the pointer. Tap to click or scroll with two fingers."))
                 HStack(spacing: dp(8)) {
                     TextField("Type on desktop", text: $typing)
                         .ocField()
@@ -2519,9 +2519,9 @@ private struct OpenClawDesktopPicture: View {
                     Button("Send", action: send).ocButton().disabled(!canSend)
                     Button("Enter") { display.send(ScreenKeys.chord(ScreenKeys.Named.enter.keysym)) }.ocButton()
                 }
-                if !typing.isEmpty && !canSend { OCHint("Send up to \(ScreenKeys.typingSlice) characters at a time.") }
+                if !typing.isEmpty && !canSend { OCHint(String(localized: "Send up to \(ScreenKeys.typingSlice) characters at a time.")) }
             } else if display.ready {
-                OCHint("Pinch to zoom. Drag to pan around the desktop.")
+                OCHint(String(localized: "Pinch to zoom. Drag to pan around the desktop."))
             }
         }
     }

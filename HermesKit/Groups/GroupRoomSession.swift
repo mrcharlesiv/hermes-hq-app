@@ -31,8 +31,8 @@ import Foundation
     /// The room came on screen or left it (AppModel: focus, unread, the lists' refresh cadence).
     var onObservingChange: ((Bool) -> Void)?
 
-    static let earlierNotice = "Earlier messages are on the device that sent them."
-    static let slashNotice = "Slash commands are not supported in group chats. Open an individual bot chat to use them."
+    static let earlierNotice = String(localized: "Earlier messages are on the device that sent them.")
+    static let slashNotice = String(localized: "Slash commands are not supported in group chats. Open an individual bot chat to use them.")
 
     init?(key: String, store: GroupStore, engine: GroupEngine, accountId: String) {
         guard let room = store.room(key) else { return nil }
@@ -68,8 +68,8 @@ import Foundation
     var connection: ConnectionState { connectionProvider() }
     var statusText: String? {
         switch connection {
-        case .reconnecting: return "Reconnecting…"
-        case .offline: return "Offline"
+        case .reconnecting: return String(localized: "Reconnecting…")
+        case .offline: return String(localized: "Offline")
         default: return prompts.needsInput?.statusText
         }
     }
@@ -143,22 +143,22 @@ import Foundation
 
     var typing: [RoomTyping] {
         guard let room, room.running else { return [] }
-        guard let turn = room.turn else { return [RoomTyping(sender: nil, label: "Replying…")] }
-        guard let seat = seats.first(where: { $0.key == turn.name }) else { return [RoomTyping(sender: nil, label: "Replying…")] }
-        return [RoomTyping(sender: sender(seat), label: turn.waitingOnUser ? "Waiting for your answer" : "\(seat.display) is replying…")]
+        guard let turn = room.turn else { return [RoomTyping(sender: nil, label: String(localized: "Replying…"))] }
+        guard let seat = seats.first(where: { $0.key == turn.name }) else { return [RoomTyping(sender: nil, label: String(localized: "Replying…"))] }
+        return [RoomTyping(sender: sender(seat), label: turn.waitingOnUser ? String(localized: "Waiting for your answer") : String(localized: "\(seat.display) is replying…"))]
     }
 
     var roomStatusLine: String {
         switch connection {
-        case .offline, .signedOut: return "Offline"
+        case .offline, .signedOut: return String(localized: "Offline")
         default: break
         }
         if let room, room.running, let turn = room.turn {
-            if turn.waitingOnUser { return "Waiting for your reply" }
+            if turn.waitingOnUser { return String(localized: "Waiting for your reply") }
             if let seat = seats.first(where: { $0.key == turn.name }) { return GroupRowWords.replying([seat.display]) }
         }
         let names = memberNames
-        if names.isEmpty { return "No bots yet" }
+        if names.isEmpty { return String(localized: "No bots yet") }
         let joined = names.joined(separator: ", ")
         return joined.count > 32 ? GroupRowWords.bots(names.count) : joined
     }
@@ -200,8 +200,8 @@ import Foundation
     }
 
     func replyHeader(_ entry: GroupMessage) -> String {
-        let who = entry.from.kind == .user ? "You" : (store.labels(seats)[entry.from.name] ?? entry.from.name)
-        return "Replying in thread · \(who)"
+        let who = entry.from.kind == .user ? String(localized: "You") : (store.labels(seats)[entry.from.name] ?? entry.from.name)
+        return String(localized: "Replying in thread · \(who)")
     }
 
     var hostedApprovals: [HostedPendingAction] {
@@ -533,9 +533,9 @@ import Foundation
     /// Why the room didn't take a staged memo, in the card's words.
     static func memoRefusal(_ outcome: GroupEngine.SendOutcome, room: String) -> String {
         switch outcome {
-        case .refused(.noMembers): "\(room) has no members to send to."
-        case .refused(.slashCommand), .sent: "The group chat didn’t take it."
-        case .ignored: "The group chat closed before it went."
+        case .refused(.noMembers): String(localized: "\(room) has no members to send to.")
+        case .refused(.slashCommand), .sent: String(localized: "The group chat didn’t take it.")
+        case .ignored: String(localized: "The group chat closed before it went.")
         }
     }
 

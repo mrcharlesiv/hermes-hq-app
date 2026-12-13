@@ -140,7 +140,7 @@ import UniformTypeIdentifiers
         if let card {
             let allModelsAction = UIAction(title: String(localized: "All Models…"),
                                            image: UIImage(systemName: "magnifyingglass")) { _ in openAllModels() }
-            allModelsAction.accessibilityHint = "Browse & search every provider"
+            allModelsAction.accessibilityHint = String(localized: "Browse & search every provider")
             allModelsAction.accessibilityIdentifier = "chat.title.allModels"
             if let favoritesSection = favoriteSectionMenu(card: card, inlineLimit: inlineLimit, traits: traits, pick: pick) {
                 sections.append(UIMenu(title: favoritesSection.title, options: .displayInline,
@@ -216,7 +216,7 @@ import UniformTypeIdentifiers
     }
 
     /// Under a source the tray is full for: the limit itself (removing a tile frees a place).
-    static var limitNote: String { "Up to \(AttachmentStaging.maxPerMessage) per message" }
+    static var limitNote: String { String(localized: "Up to \(AttachmentStaging.maxPerMessage) per message") }
 
     /// Paste Image, present only when the pasteboard holds an image (checked without a paste prompt). Read as the menu
     /// opens (the + button's menu is itself made on open), never as a deferred element of its own: [Mac full pass
@@ -264,26 +264,26 @@ struct ComposerModelCard: Equatable {
     var showsThinkingSlider: Bool { efforts.count > 1 }
 
     var subtitleText: String {
-        if offline { return "Offline" }
+        if offline { return String(localized: "Offline") }
         return [provider, contextSummary, weeklySummary].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
     }
 
     /// Short status line used under "All Models & Thinking…" in the Mac + menu ("Opus 5.5 · High · Fast · YOLO").
     var compactStatusSummary: String {
-        if offline { return "Offline" }
+        if offline { return String(localized: "Offline") }
         var parts = [name]
         if let thinkingLabel, !thinkingLabel.isEmpty { parts.append(thinkingLabel) }
-        if fastOn { parts.append("Fast") }
+        if fastOn { parts.append(String(localized: "Fast")) }
         if yoloOn { parts.append("YOLO") }
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// Short controls status line used under "Thinking & Controls…" in the top pill menu ("High · YOLO · 18% context").
     var controlsSummary: String {
-        if offline { return "Offline" }
+        if offline { return String(localized: "Offline") }
         var parts: [String] = []
         if let thinkingLabel, !thinkingLabel.isEmpty { parts.append(thinkingLabel) }
-        if fastOn { parts.append("Fast") }
+        if fastOn { parts.append(String(localized: "Fast")) }
         if yoloOn { parts.append("YOLO") }
         if let contextSummary, !contextSummary.isEmpty { parts.append(contextSummary) }
         return parts.isEmpty ? name : parts.joined(separator: " · ")
@@ -318,11 +318,11 @@ struct ComposerModelCard: Equatable {
     }
 
     var spokenLabel: String {
-        var parts = ["Model", name]
+        var parts = [String(localized: "Model"), name]
         if let thinkingLabel, !thinkingLabel.isEmpty { parts.append(thinkingLabel) }
-        if fastOn { parts.append("Fast") }
+        if fastOn { parts.append(String(localized: "Fast")) }
         if yoloOn { parts.append("YOLO") }
-        if offline { parts.append("Offline") }
+        if offline { parts.append(String(localized: "Offline")) }
         return parts.joined(separator: ", ")
     }
 }
@@ -684,7 +684,7 @@ struct ComposerModelCard: Equatable {
                                     modelBadge(thinking, ink: .hqTint)
                                 }
                                 if model.fastOn, !model.offline {
-                                    modelBadge("Fast", ink: .hqTint)
+                                    modelBadge(String(localized: "Fast"), ink: .hqTint)
                                 }
                                 if model.yoloOn, !model.offline {
                                     modelBadge("YOLO", ink: .hqOrange)
@@ -798,7 +798,7 @@ struct ComposerModelCard: Equatable {
             case "composer.plus.files": return (String(localized: "Files"), .hqGreen)
             case "composer.plus.link": return (String(localized: "Link"), .cyan)
             case "composer.plus.commands": return (String(localized: "Commands"), .hqOrange)
-            case "composer.plus.memo": return ("Memo", .hqOrange)
+            case "composer.plus.memo": return (String(localized: "Memo"), .hqOrange)
             case "composer.plus.talk": return (String(localized: "Talk"), .purple)
             default: return (title, .hqLabel)
             }

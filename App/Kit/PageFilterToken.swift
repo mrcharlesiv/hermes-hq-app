@@ -8,7 +8,7 @@ struct PageFilterToken: View {
     /// [sessions-m9] The page's own identifier for the token (Sessions: `sessions.filter-strip`).
     var identifier = "page.filter-token"
     /// [sessions-m9] The end of the VoiceOver name (the web's Sessions strip says "Clear Filters").
-    var clearWords = "Clear filters"
+    var clearWords = String(localized: "Clear filters")
     var clear: () -> Void
 
     var body: some View {

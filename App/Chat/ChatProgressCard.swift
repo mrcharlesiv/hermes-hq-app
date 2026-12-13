@@ -269,7 +269,7 @@ final class ChatProgressStore: ObservableObject {
                 guard refreshID == request, card?.revision == baseline else { return }
                 await load()
             }
-            if refreshID == request, card?.revision == baseline { refreshError = "No update yet. Try again in a moment." }
+            if refreshID == request, card?.revision == baseline { refreshError = String(localized: "No update yet. Try again in a moment.") }
         } catch {
             if refreshID == request, !Task.isCancelled { refreshError = OpenClawErrors.message(for: error) }
         }

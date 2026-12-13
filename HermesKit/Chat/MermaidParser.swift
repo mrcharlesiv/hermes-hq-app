@@ -73,10 +73,10 @@ nonisolated struct MermaidDiagram: Hashable, Sendable {
 
     var kindLabel: String {
         switch kind {
-        case .flowchart: "Flowchart"
-        case .sequence: "Sequence Diagram"
-        case .state: "State Diagram"
-        case .pie: "Pie Chart"
+        case .flowchart: String(localized: "Flowchart")
+        case .sequence: String(localized: "Sequence Diagram")
+        case .state: String(localized: "State Diagram")
+        case .pie: String(localized: "Pie Chart")
         }
     }
 }
@@ -706,8 +706,8 @@ nonisolated enum MermaidParser {
                     let lbl = m.range(at: 3).location != NSNotFound ? cleanLabel(ns.substring(with: m.range(at: 3))).replacingOccurrences(of: "\n", with: " ") : ""
                     let fromId = from == "[*]" ? "__start__" : from
                     let toId = to == "[*]" ? "__end__" : to
-                    upsert(fromId, label: from == "[*]" ? "Start" : from, shape: from == "[*]" ? .circle : .rounded, rename: false)
-                    upsert(toId, label: to == "[*]" ? "End" : to, shape: to == "[*]" ? .circle : .rounded, rename: false)
+                    upsert(fromId, label: from == "[*]" ? String(localized: "Start") : from, shape: from == "[*]" ? .circle : .rounded, rename: false)
+                    upsert(toId, label: to == "[*]" ? String(localized: "End") : to, shape: to == "[*]" ? .circle : .rounded, rename: false)
                     edges.append(MermaidDiagram.FlowEdge(from: fromId, to: toId, label: lbl, style: .solid, directed: true))
                     continue
                 }

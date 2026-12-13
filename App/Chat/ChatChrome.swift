@@ -71,22 +71,22 @@ final class JumpButton: UIView {
         var title: String {
             switch self {
             case .latest: ""
-            case .approval: "Approval needed"
-            case .ask(let up): up ? "↑ Question waiting" : "↓ Question waiting"
+            case .approval: String(localized: "Approval needed")
+            case .ask(let up): up ? String(localized: String(localized: "↑ Question waiting")) : String(localized: String(localized: "↓ Question waiting"))
             }
         }
         var accessibilityLabel: String {
             switch self {
-            case .latest: "Jump to Latest"
-            case .approval: "Approval needed"
-            case .ask: "Question waiting"
+            case .latest: String(localized: "Jump to Latest")
+            case .approval: String(localized: "Approval needed")
+            case .ask: String(localized: "Question waiting")
             }
         }
         var accessibilityHint: String? {
             switch self {
             case .latest: nil
-            case .approval: "Scrolls to the request."
-            case .ask: "Scrolls to the waiting question."
+            case .approval: String(localized: "Scrolls to the request.")
+            case .ask: String(localized: "Scrolls to the waiting question.")
             }
         }
         var identifier: String {
@@ -215,14 +215,14 @@ final class JumpButton: UIView {
         chevron.tintColor = ChatPalette.label2
         chevron.contentMode = .center
         glass.contentView.addSubview(chevron)
-        approvalLabel.text = "Approval needed"
+        approvalLabel.text = String(localized: "Approval needed")
         approvalLabel.font = HQFont.preferred(.subheadline).withSize(min(HQFont.preferred(.subheadline).pointSize, 20))
         approvalLabel.adjustsFontForContentSizeCategory = true
         approvalLabel.textColor = ChatPalette.onTint
         approvalLabel.textAlignment = .center
         approvalLabel.isHidden = true
         glass.contentView.addSubview(approvalLabel)
-        flatLabel.text = "Approval needed"
+        flatLabel.text = String(localized: "Approval needed")
         flatLabel.font = approvalLabel.font
         flatLabel.adjustsFontForContentSizeCategory = true
         flatLabel.textColor = ChatPalette.tint
@@ -253,7 +253,7 @@ final class JumpButton: UIView {
         addSubview(flat)
         isAccessibilityElement = true
         accessibilityTraits = .button
-        accessibilityLabel = "Jump to Latest"
+        accessibilityLabel = String(localized: "Jump to Latest")
         accessibilityIdentifier = "chat.jump"
         alpha = 0
         isHidden = true
@@ -688,7 +688,7 @@ final class ChatTitleView: UIView {
         didSet {
             syncMenuButton()
             guard (menu == nil) != (oldValue == nil) else { return }
-            accessibilityHint = menu == nil ? nil : "Shows a menu"
+            accessibilityHint = menu == nil ? nil : String(localized: "Shows a menu")
             setName()
             invalidateIntrinsicContentSize()
             setNeedsLayout()
@@ -822,11 +822,11 @@ final class ChatTitleView: UIView {
 
     private func updateLabel() {
         if let crumb {
-            accessibilityLabel = (crumb.spoken + [pullRequest.map { "Pull request: " + $0.summary }, muted ? "Muted" : nil].compactMap { $0 })
+            accessibilityLabel = (crumb.spoken + [pullRequest.map { String(localized: "Pull request: \($0.summary)") }, muted ? String(localized: "Muted") : nil].compactMap { $0 })
                 .joined(separator: ", ")
             return
         }
-        accessibilityLabel = [title, pullRequest.map { "Pull request: " + $0.summary }, muted ? "Muted" : nil,
+        accessibilityLabel = [title, pullRequest.map { String(localized: "Pull request: \($0.summary)") }, muted ? String(localized: "Muted") : nil,
                               subtitleProject.map { "Project: \($0.name)" }, subtitle, subtitleModel?.name].compactMap { $0 }.joined(separator: ", ")
     }
 
@@ -1263,7 +1263,7 @@ final class ChatStatusPill: UIView {
         let on = offersSignIn
         isUserInteractionEnabled = on
         accessibilityTraits = on ? [.button, .updatesFrequently] : .updatesFrequently
-        accessibilityHint = on ? "Signs in again." : nil
+        accessibilityHint = on ? String(localized: "Signs in again.") : nil
     }
 
     @objc private func tapped() {
@@ -1513,7 +1513,7 @@ final class ChatNoticeToast: UIView {
         let sticky = dismissOnTap && action == nil
         isUserInteractionEnabled = action != nil || sticky
         isAccessibilityElement = sticky
-        accessibilityHint = sticky ? "Dismisses it." : nil   // [macpass-chat] what it does, not a touch gesture (the Mac has none)
+        accessibilityHint = sticky ? String(localized: "Dismisses it.") : nil   // [macpass-chat] what it does, not a touch gesture (the Mac has none)
         if dismissOnTap, tapToDismiss == nil {
             let tap = UITapGestureRecognizer(target: self, action: #selector(dismissTapped))
             tap.delegate = self

@@ -44,8 +44,8 @@ nonisolated enum AttachmentLimit {
     /// way to change it.
     static func refusal(name: String, megabytes: Int = AttachmentLimit.megabytes, app: String = AppIdentity.current.displayName) -> String {
         megabytes >= defaultMB
-            ? "“\(name)” is larger than \(defaultMB) MB, the most \(app) can send."
-            : "“\(name)” is larger than \(megabytes) MB, the largest attachment this \(DeviceWord.name) is set to send. To change it, search Settings for “Largest Attachment”."   // [mac] Stress test 2026-10-28 #81, round 2
+            ? String(localized: "“\(name)” is larger than \(defaultMB) MB, the most \(app) can send.")
+            : String(localized: "“\(name)” is larger than \(megabytes) MB, the largest attachment this \(DeviceWord.name) is set to send. To change it, search Settings for “Largest Attachment”.")   // [mac] Stress test 2026-10-28 #81, round 2
     }
 
     /// The Settings page's footer (the web phone's wording, `build/fe-platform-gates.ts`), with this build's name.
@@ -53,13 +53,13 @@ nonisolated enum AttachmentLimit {
         // [mac] Stress test 2026-10-28 round 6: the Mac's row has its own "MB" beside the number, so its help says only
         // what the field doesn't (the web phone's "in MB" and "which is the default" said it twice).
         if DeviceWord.isMac { return macFooter(app: app) }
-        return "The largest file \(app) attaches or previews, in MB. Up to \(defaultMB), which is the default. Set on this \(DeviceWord.name) only, for every bot."
+        return String(localized: "The largest file \(app) attaches or previews, in MB. Up to \(defaultMB), which is the default. Set on this \(DeviceWord.name) only, for every bot.")
     }
 
     /// [mac] The Mac row's help, beside a field that shows "MB".
     /// [mac] Stress test 2026-10-28 round 7: "…up to 32 (the default)…" read as a maximum with no unit; now plainly what
     /// the number does and the default with its unit. `app` is kept for callers; the sentence no longer needs it.
     static func macFooter(app: String = AppIdentity.current.displayName) -> String {
-        "Files larger than this aren’t attached or previewed. Default: \(defaultMB) MB. Set on this Mac for every bot."
+        String(localized: "Files larger than this aren’t attached or previewed. Default: \(defaultMB) MB. Set on this Mac for every bot.")
     }
 }

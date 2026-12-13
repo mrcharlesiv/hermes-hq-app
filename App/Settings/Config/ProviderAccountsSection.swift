@@ -7,6 +7,46 @@
 import SwiftUI
 import UIKit
 
+
+/// Display words for labels the gateway sends with an OAuth provider row: the known ones are shown in the
+/// person's language, anything else (a provider's own wording, a name) is shown as sent.
+enum ProviderServerWords {
+    static func label(_ text: String) -> String {
+        switch text {
+        case "Sign In": return String(localized: "Sign In")
+        case "Sign Out": return String(localized: "Sign Out")
+        case "Disconnect": return String(localized: "Disconnect")
+        case "Connect": return String(localized: "Connect")
+        case "Reconnect": return String(localized: "Reconnect")
+        case "Connected": return String(localized: "Connected")
+        case "Signed In": return String(localized: "Signed In")
+        case "Not Signed In": return String(localized: "Not Signed In")
+        case "Manage Connections": return String(localized: "Manage Connections")
+        case "Sign Out Locally": return String(localized: "Sign Out Locally")
+        case "Revoke & Disconnect": return String(localized: "Revoke & Disconnect")
+        case "Pro plan active": return String(localized: "Pro plan active")
+        default:
+            if text.hasPrefix("Sign In with ") {
+                let name = String(text.dropFirst("Sign In with ".count))
+                return String(localized: "Sign In with \(name)")
+            }
+            if text.hasPrefix("Sign in with ") {
+                let name = String(text.dropFirst("Sign in with ".count))
+                return String(localized: "Sign in with \(name)")
+            }
+            if text.hasPrefix("Keep grant on "), text.hasSuffix("?") {
+                let name = String(text.dropFirst("Keep grant on ".count).dropLast())
+                return String(localized: "Keep grant on \(name)?")
+            }
+            if text.hasPrefix("Revoke grant on "), text.hasSuffix("?") {
+                let name = String(text.dropFirst("Revoke grant on ".count).dropLast())
+                return String(localized: "Revoke grant on \(name)?")
+            }
+            return text
+        }
+    }
+}
+
 // MARK: - Accounts section inside ProviderPageView
 
 struct ProviderAccountsSection: View {
@@ -67,7 +107,7 @@ struct ProviderAccountsSection: View {
                 Button {
                     openPKCESignIn(account)
                 } label: {
-                    Label(account.effectiveSignInLabel, systemImage: "safari")
+                    Label(ProviderServerWords.label(account.effectiveSignInLabel), systemImage: "safari")
                 }
                 .hqRowPadding(4)
                 .accessibilityIdentifier("provider-accounts.pkce-signin")
@@ -111,7 +151,7 @@ struct ProviderAccountsSection: View {
             }
         } footer: {
             HQSectionFooter {
-                Text(CredentialPoolSupport.sectionFooter(providerName: providerTitle, count: views.count, hostPhrase: HostWord.phrase))
+                Text(CredentialPoolSupport.sectionFooter(providerName: providerTitle, count: views.count, hostPhrase: HostWord.localizedPhrase))
                     .accessibilityIdentifier("provider-accounts.footer")
             }
         }
@@ -122,9 +162,9 @@ struct ProviderAccountsSection: View {
 
     private func addButtonTitle(count: Int) -> String {
         switch count {
-        case 0: return "Add Account…"
-        case 1: return "Add Backup Account…"
-        default: return "Add Another Account…"
+        case 0: return String(localized: "Add Account…")
+        case 1: return String(localized: "Add Backup Account…")
+        default: return String(localized: "Add Another Account…")
         }
     }
 
@@ -136,7 +176,7 @@ struct ProviderAccountsSection: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: dp(2)) {
                 HStack(spacing: dp(6)) {
-                    Text(account.detail ?? "Signed In")
+                    Text(account.detail.map(ProviderServerWords.label) ?? String(localized: "Signed In"))
                         .foregroundStyle(Color.hqLabel)
                     if account.inherited {
                         Text("Inherited")
@@ -149,8 +189,8 @@ struct ProviderAccountsSection: View {
                     }
                 }
                 Text(account.inherited
-                     ? "Inherited from the default profile on \(HostWord.phrase)"
-                     : (account.subtitle ?? "Connected on \(HostWord.phrase)"))
+                     ? String(localized: "Inherited from the default profile on \(HostWord.localizedPhrase)")
+                     : (account.subtitle.map(ProviderServerWords.label) ?? String(localized: "Connected on \(HostWord.localizedPhrase)")))
                     .font(Font.hq(.footnote))
                     .foregroundStyle(Color.hqLabel2)
             }
@@ -163,7 +203,7 @@ struct ProviderAccountsSection: View {
     @ViewBuilder
     private func oauthCardMetadataRows(_ account: OAuthProviderRow) -> some View {
         if let notice = account.planNotice {
-            Text(notice)
+            Text(ProviderServerWords.label(notice))
                 .font(Font.hq(.footnote))
                 .foregroundStyle(Color.hqLabel2)
                 .hqRowPadding(4)
@@ -177,7 +217,7 @@ struct ProviderAccountsSection: View {
                 .accessibilityIdentifier("provider-accounts.saved-model-notice")
         }
         if !account.canSignOut, account.connected, let hint = account.disconnectHint {
-            Text(hint)
+            Text(ProviderServerWords.label(hint))
                 .font(Font.hq(.footnote))
                 .foregroundStyle(Color.hqLabel2)
                 .hqRowPadding(4)
@@ -188,7 +228,7 @@ struct ProviderAccountsSection: View {
                 guard let safe = OAuthURLPolicy.validatedURL(url.absoluteString) else { return }
                 UIApplication.shared.open(safe)
             } label: {
-                Label(account.connectionsLabel ?? "Manage Connections", systemImage: "arrow.up.right.square")
+                Label(ProviderServerWords.label(account.connectionsLabel ?? "Manage Connections"), systemImage: "arrow.up.right.square")
             }
             .hqRowPadding(4)
             .accessibilityIdentifier("provider-accounts.connections-url")
@@ -199,7 +239,7 @@ struct ProviderAccountsSection: View {
                     guard let safe = OAuthURLPolicy.validatedURL(url.absoluteString) else { return }
                     UIApplication.shared.open(safe)
                 } label: {
-                    Label(link.label, systemImage: "link")
+                    Label(ProviderServerWords.label(link.label), systemImage: "link")
                 }
                 .hqRowPadding(4)
             }
@@ -207,11 +247,11 @@ struct ProviderAccountsSection: View {
         if !model.readOnly, account.connected, account.canSignOut, account.splitSignOut {
             Button {
                 confirmSplitDisconnect(account, mode: "sign_out",
-                                       title: "\(account.effectiveSignOutLabel)?",
-                                       message: account.signOutConfirm ?? "Sign out on \(HostWord.phrase) without revoking the provider grant.",
-                                       action: account.effectiveSignOutLabel)
+                                       title: String(localized: "\(ProviderServerWords.label(account.effectiveSignOutLabel))?"),
+                                       message: account.signOutConfirm.map(ProviderServerWords.label) ?? String(localized: "Sign out on \(HostWord.localizedPhrase) without revoking the provider grant."),
+                                       action: ProviderServerWords.label(account.effectiveSignOutLabel))
             } label: {
-                Text(account.effectiveSignOutLabel)
+                Text(ProviderServerWords.label(account.effectiveSignOutLabel))
                     .foregroundStyle(Color.hqLabel)
             }
             .hqRowPadding(4)
@@ -219,11 +259,11 @@ struct ProviderAccountsSection: View {
 
             Button(role: .destructive) {
                 confirmSplitDisconnect(account, mode: "disconnect",
-                                       title: "\(account.effectiveDisconnectLabel)?",
-                                       message: account.disconnectConfirm ?? "Sign out and revoke the OAuth grant for \(account.name).",
-                                       action: account.effectiveDisconnectLabel)
+                                       title: String(localized: "\(ProviderServerWords.label(account.effectiveDisconnectLabel))?"),
+                                       message: account.disconnectConfirm.map(ProviderServerWords.label) ?? String(localized: "Sign out and revoke the OAuth grant for \(account.name)."),
+                                       action: ProviderServerWords.label(account.effectiveDisconnectLabel))
             } label: {
-                Text(account.effectiveDisconnectLabel)
+                Text(ProviderServerWords.label(account.effectiveDisconnectLabel))
             }
             .hqRowPadding(4)
             .accessibilityIdentifier("provider-accounts.split-disconnect")
@@ -253,9 +293,9 @@ struct ProviderAccountsSection: View {
     private func strategyRow(store: GatewayConfigStore) -> some View {
         let strategy = currentStrategy
         if DeviceWord.isMac {
-            MacFormRow(label: "When an Account Runs Out", trailing: true) {
+            MacFormRow(label: String(localized: "When an Account Runs Out"), trailing: true) {
                 MacPopUp(
-                    label: "When an Account Runs Out",
+                    label: String(localized: "When an Account Runs Out"),
                     selection: Binding(
                         get: { currentStrategy },
                         set: { setStrategy($0, store: store) }
@@ -266,9 +306,9 @@ struct ProviderAccountsSection: View {
             .disabled(model.readOnly)
             .accessibilityIdentifier("provider-accounts.strategy")
         } else {
-            ValueRow(title: "When an Account Runs Out", value: strategy.title) {
+            ValueRow(title: String(localized: "When an Account Runs Out"), value: strategy.title) {
                 router.push(
-                    "When an Account Runs Out",
+                    String(localized: "When an Account Runs Out"),
                     ProviderPoolStrategyPicker(
                         providerId: row.id,
                         providerName: providerTitle,
@@ -309,7 +349,7 @@ struct ProviderAccountsSection: View {
     private func confirmRemove(_ item: CredentialPoolAccountView) {
         TextPrompt.confirm(
             title: String(localized: "Remove \(item.displayName)?"),
-            message: "Hermes removes this credential from \(providerTitle)’s rotation on \(HostWord.phrase).",
+            message: String(localized: "Hermes removes this credential from \(providerTitle)’s rotation on \(HostWord.localizedPhrase)."),
             action: String(localized: "Remove"),
             from: router.presenter
         ) {
@@ -365,7 +405,7 @@ private struct ProviderAccountRow: View {
                     Spacer(minLength: 0)
                 }
 
-                Text(removing ? "Removing…" : item.detailLine)
+                Text(removing ? String(localized: "Removing…") : item.detailLine)
                     .font(Font.hq(.footnote))
                     .monospacedDigit()
                     .foregroundStyle(item.tone == .limited || item.tone == .expired ? dotColor : Color.hqLabel2)
@@ -440,7 +480,7 @@ struct ProviderPoolStrategyPicker: View {
                     }
                 } footer: {
                     HQSectionFooter {
-                        Text("Hermes uses this rule whenever \(providerName) has two or more accounts. Saved on \(HostWord.phrase).")
+                        Text("Hermes uses this rule whenever \(providerName) has two or more accounts. Saved on \(HostWord.localizedPhrase).")
                     }
                 }
             }.hqMacSettingsRowInsets()
@@ -461,7 +501,7 @@ enum AddProviderAccountSheet {
                      model: ProvidersModel,
                      onOpenTerminal: ((String) -> Void)?) -> UIViewController {
         var dismissAndRun: ((@escaping () -> Void) -> Void)?
-        let title = existingCount == 0 ? "Add \(providerName) Account" : "Add Backup Account"
+        let title = existingCount == 0 ? String(localized: "Add \(providerName) Account") : String(localized: "Add Backup Account")
         let view = AddProviderAccountView(
             providerId: providerId,
             providerName: providerName,
@@ -533,7 +573,7 @@ private struct AddProviderAccountView: View {
         case "anthropic": "sk-ant-api03-..."
         case "openrouter": "sk-or-v1-..."
         case "openai": "sk-..."
-        default: "Paste API key"
+        default: String(localized: "Paste API key")
         }
     }
 
@@ -546,9 +586,9 @@ private struct AddProviderAccountView: View {
 
                 if canOAuth && canApiKey {
                     Section {
-                        HQSegmentedPicker("Account Type", options: [
+                        HQSegmentedPicker(String(localized: "Account Type"), options: [
                             (title: CredentialPoolSupport.oauthAccountTitle(for: providerId), value: Mode.oauth),
-                            (title: "API Key", value: Mode.apiKey),
+                            (title: String(localized: "API Key"), value: Mode.apiKey),
                         ], selection: $mode)
                         .hqRowPadding(4)
                         .accessibilityIdentifier("add-account.mode")
@@ -621,8 +661,8 @@ private struct AddProviderAccountView: View {
         } footer: {
             HQSectionFooter {
                 Text(onOpenTerminal != nil
-                     ? "Opens HQ’s Terminal and runs the sign-in flow automatically. When you finish and close Terminal, the new account appears here right away."
-                     : "Run this command on \(HostWord.phrase), complete the browser sign-in, then pull to refresh.")
+                     ? String(localized: "Opens HQ’s Terminal and runs the sign-in flow automatically. When you finish and close Terminal, the new account appears here right away.")
+                     : String(localized: "Run this command on \(HostWord.localizedPhrase), complete the browser sign-in, then pull to refresh."))
             }
         }
     }
@@ -644,7 +684,7 @@ private struct AddProviderAccountView: View {
             HQSectionLabel { Text("\(providerName) API Key") }
         } footer: {
             HQSectionFooter {
-                Text("Saved directly in \(providerName)’s rotation on \(HostWord.phrase), never stored in HQ.")
+                Text("Saved directly in \(providerName)’s rotation on \(HostWord.localizedPhrase), never stored in HQ.")
             }
         }
 
@@ -654,7 +694,7 @@ private struct AddProviderAccountView: View {
             } label: {
                 HStack(spacing: dp(8)) {
                     if saving { ProgressView().controlSize(.small) }
-                    Text(saving ? "Adding Key…" : "Add API Key")
+                    Text(saving ? String(localized: "Adding Key…") : String(localized: "Add API Key"))
                         .hqWeight(.semibold)
                 }
                 .frame(maxWidth: .infinity)
@@ -693,7 +733,7 @@ enum OAuthPKCESignInSheet {
         let view = OAuthPKCESignInView(account: account, api: api) {
             dismissAndRun? { onSignedIn() }
         }
-        let host = SettingsPageController(title: "\(account.effectiveSignInLabel) — \(account.name)", view)
+        let host = SettingsPageController(title: String(localized: "\(ProviderServerWords.label(account.effectiveSignInLabel)) — \(account.name)"), view)
         let nav = UINavigationController(rootViewController: host)
         let close = UIBarButtonItem.hqClose(action: UIAction { [weak nav] _ in nav?.dismiss(animated: true) })
         close.accessibilityIdentifier = "pkce-signin.close"
@@ -784,7 +824,7 @@ private struct OAuthPKCESignInView: View {
                     } label: {
                         HStack(spacing: dp(8)) {
                             if submitting { ProgressView().controlSize(.small) }
-                            Text(submitting ? "Completing Sign-In…" : "Complete Sign-In")
+                            Text(submitting ? String(localized: "Completing Sign-In…") : String(localized: "Complete Sign-In"))
                                 .hqWeight(.semibold)
                         }
                         .frame(maxWidth: .infinity)
@@ -797,7 +837,7 @@ private struct OAuthPKCESignInView: View {
                     HQSectionLabel { Text("Step 2 · Finish Sign-In") }
                 } footer: {
                     HQSectionFooter {
-                        Text("If the browser redirects back to \(HostWord.phrase) automatically, this sheet finishes on its own. Otherwise paste the callback URL or authorization code above.")
+                        Text("If the browser redirects back to \(HostWord.localizedPhrase) automatically, this sheet finishes on its own. Otherwise paste the callback URL or authorization code above.")
                     }
                 }
             }
@@ -834,7 +874,7 @@ private struct OAuthPKCESignInView: View {
                         return
                     }
                     if !poll.isPending {
-                        failure = poll.message ?? poll.error ?? "Sign-in did not complete (\(poll.status))."
+                        failure = poll.message ?? poll.error ?? String(localized: "Sign-in did not complete (\(poll.status)).")
                         return
                     }
                 }
@@ -859,7 +899,7 @@ private struct OAuthPKCESignInView: View {
                     Haptics.play(.success)
                     onDone()
                 } else {
-                    failure = res.message ?? res.error ?? "Sign-in was not accepted (\(res.status))."
+                    failure = res.message ?? res.error ?? String(localized: "Sign-in was not accepted (\(res.status)).")
                     Haptics.play(.error)
                 }
             } catch {

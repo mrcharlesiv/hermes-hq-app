@@ -200,7 +200,7 @@ struct CapabilitiesView: View {
                             .font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
                             .fixedSize(horizontal: false, vertical: true)
                     } trailing: {
-                        HQAsyncButton("Try Again", role: .secondary, loadingTitle: "Refreshing…") { await model.refresh() }
+                        HQAsyncButton(String(localized: "Try Again"), role: .secondary, loadingTitle: String(localized: "Refreshing…")) { await model.refresh() }
                     }
                     .padding(.vertical, dp(4))
                     .accessibilityIdentifier("capabilities.refresh-failed")
@@ -468,7 +468,7 @@ struct LoadErrorSection: View {
     var body: some View {
         Section {
             HQBanner(tone: .warning, title: title, message: reason, recordError: false,
-                     actionTitle: "Try Again", onAction: retry)
+                     actionTitle: String(localized: "Try Again"), onAction: retry)
                 .listRowInsets(EdgeInsets(top: dp(4), leading: dp(4), bottom: dp(4), trailing: dp(4)))
                 .listRowBackground(Color.clear)
                 .hqDesktopBareRow()

@@ -229,8 +229,8 @@ struct TaskOfferCard: View {
 struct TaskCloseOfferCard: View {
     var line: String
     var enabled: Bool
-    var yes = "Mark Done"
-    var no = "Keep Open"
+    var yes = String(localized: "Mark Done")
+    var no = String(localized: "Keep Open")
     var identifier = "task.close-offer"
     var done: () -> Void
     var keep: () -> Void

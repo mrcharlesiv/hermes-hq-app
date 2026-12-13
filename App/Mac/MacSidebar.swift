@@ -590,14 +590,14 @@ final class MacSidebar: UIView {
         footOutline(addButton)
         addButton.accessibilityIdentifier = "mac-sidebar.add"
         addButton.accessibilityLabel = "New Bot or Add to Sidebar"
-        addButton.toolTip = "New Bot or Add to Sidebar"
+        addButton.toolTip = String(localized: "New Bot or Add to Sidebar")
         addButton.showsMenuAsPrimaryAction = true
         addButton.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
             var groups: [UIMenuElement] = []
             if let compose = self?.tabs?.botsViewController.organizer?.composeMenu(), !compose.isEmpty {
                 groups.append(UIMenu(options: .displayInline, children: compose))
             }
-            groups.append(UIMenu(title: "Add to Sidebar", options: .displayInline, children: SidebarEditing.addMenuItems()))
+            groups.append(UIMenu(title: String(localized: "Add to Sidebar"), options: .displayInline, children: SidebarEditing.addMenuItems()))
             done(groups)
         }])
         addSubview(addButton)
@@ -636,7 +636,7 @@ final class MacSidebar: UIView {
         gatewayButton.showsMenuAsPrimaryAction = true
         gatewayButton.accessibilityIdentifier = "mac-sidebar.gateway-switcher"
         gatewayButton.accessibilityHint = "Shows your gateways."
-        gatewayButton.menu = UIMenu(title: "Gateways", children: [UIDeferredMenuElement.uncached { [weak self] done in
+        gatewayButton.menu = UIMenu(title: String(localized: "Gateways"), children: [UIDeferredMenuElement.uncached { [weak self] done in
             done(self?.tabs?.botsViewController.gatewaySwitcher?.menu([]).children ?? [])
         }])
         gatewayButton.isHidden = true
@@ -654,7 +654,7 @@ final class MacSidebar: UIView {
         railGatewayButton.showsMenuAsPrimaryAction = true
         railGatewayButton.accessibilityIdentifier = "mac-sidebar.rail-gateway"
         railGatewayButton.addInteraction(railGatewayTip)
-        railGatewayButton.menu = UIMenu(title: "Gateways", children: [UIDeferredMenuElement.uncached { [weak self] done in
+        railGatewayButton.menu = UIMenu(title: String(localized: "Gateways"), children: [UIDeferredMenuElement.uncached { [weak self] done in
             done(self?.tabs?.botsViewController.gatewaySwitcher?.menu([]).children ?? [])
         }])
         PointerEffects.outline(railGatewayButton) { [weak railGatewayButton] in
@@ -975,7 +975,7 @@ final class MacSidebar: UIView {
                     }
                 )
                 if let tip = row.toolTip, !tip.isEmpty {
-                    row.toolTip = "\(tip) — Double-click for new window"
+                    row.toolTip = String(localized: "\(tip) — Double-click for new window")
                 }
             } else {
                 row.addAction(UIAction { _ in activate() }, for: .touchUpInside)
@@ -1227,8 +1227,8 @@ final class MacSidebar: UIView {
 
     private func makeMoreToolsButton(overflowCount: Int, expanded: Bool) -> UIButton {
         var config = UIButton.Configuration.plain()
-        config.title = expanded ? "Show Less" : "\(overflowCount) more"
-        config.attributedTitle = AttributedString(expanded ? "Show Less" : "\(overflowCount) more",
+        config.title = expanded ? String(localized: "Show Less") : "\(overflowCount) more"
+        config.attributedTitle = AttributedString(expanded ? String(localized: "Show Less") : "\(overflowCount) more",
                                                   attributes: AttributeContainer([.font: Self.font(Self.sized(13.5, Self.scheme.heading), weight: .medium)]))
         config.image = UIImage(systemName: expanded ? "chevron.up" : "chevron.down",
                                withConfiguration: MacGlyph.close(weight: .semibold))
@@ -1282,7 +1282,7 @@ final class MacSidebar: UIView {
             more.isHidden = hide
             let overflowCount = max(0, tools.count - Self.pinnedToolsCount)
             var config = more.configuration ?? .plain()
-            let label = expanded ? "Show Less" : "\(overflowCount) more"
+            let label = expanded ? String(localized: "Show Less") : "\(overflowCount) more"
             config.attributedTitle = AttributedString(label,
                                                       attributes: AttributeContainer([.font: Self.font(Self.sized(13.5, Self.scheme.heading), weight: .medium)]))
             config.image = UIImage(systemName: expanded ? "chevron.up" : "chevron.down",
@@ -1901,7 +1901,7 @@ final class MacSidebar: UIView {
             railGatewayDot.layer.cornerRadius = square ? 1.5 : dp(4)
             railGatewayTip.defaultToolTip = tip
             railGatewayButton.toolTip = tip
-            railGatewayButton.accessibilityLabel = "Gateway \(title), \(AccountView.status(state))"
+            railGatewayButton.accessibilityLabel = String(localized: "Gateway \(title), \(AccountView.status(state))")
             railGatewayButton.showsMenuAsPrimaryAction = switcher
             railGatewayButton.isEnabled = switching == nil
             return
@@ -1919,7 +1919,7 @@ final class MacSidebar: UIView {
         gatewayDot.layer.borderWidth = ring ? HQShape.line(1.5) : 0
         gatewayDot.layer.cornerRadius = square ? 1.5 : 3.5
         gatewayTip.defaultToolTip = tip
-        gatewayName.accessibilityLabel = "Gateway \(title), \(AccountView.status(state))"
+        gatewayName.accessibilityLabel = String(localized: "Gateway \(title), \(AccountView.status(state))")
         gatewayName.alpha = switching == nil ? 1 : 0.6
         gatewayArrows.isHidden = !switcher
         gatewayNews.isHidden = !news
@@ -1932,7 +1932,7 @@ final class MacSidebar: UIView {
         gatewayNews.backgroundColor = HQPalette.tint
         gatewayButton.isEnabled = switching == nil
         gatewayButton.toolTip = gatewayTip.defaultToolTip
-        gatewayButton.accessibilityLabel = "Gateway \(title), \(AccountView.status(state))" + (news ? ", news on another gateway" : "")
+        gatewayButton.accessibilityLabel = String(localized: "Gateway \(title), \(AccountView.status(state))") + (news ? ", news on another gateway" : "")
     }
 
     private func gatewaysChanged() {
@@ -2215,8 +2215,8 @@ final class MacSidebar: UIView {
         toggle.setImage(UIImage(systemName: "sidebar.left"), for: .normal)
         // [mac-polish-1209] Symbol sizes on whole points (15 × 0.77 was 11.55 pt: soft strokes).
         toggle.setPreferredSymbolConfiguration(UIImage.SymbolConfiguration(pointSize: Self.glyphPoints((folded ? 19 : 15) * Self.chrome), weight: .regular), forImageIn: .normal)
-        toggle.accessibilityLabel = folded ? "Show Sidebar" : "Hide Sidebar"
-        toggle.toolTip = KeyCommands.tooltip(folded ? "Show Sidebar" : "Hide Sidebar", for: KeyCommands.toggleSidebar)
+        toggle.accessibilityLabel = folded ? String(localized: "Show Sidebar") : String(localized: "Hide Sidebar")
+        toggle.toolTip = KeyCommands.tooltip(folded ? String(localized: "Show Sidebar") : String(localized: "Hide Sidebar"), for: KeyCommands.toggleSidebar)
         NSLayoutConstraint.deactivate(toggleSize + [toggleLeading, toggleCentre])
         toggleSize = [toggle.widthAnchor.constraint(equalToConstant: size), toggle.heightAnchor.constraint(equalToConstant: size)]
         NSLayoutConstraint.activate(toggleSize + [folded ? toggleCentre : toggleLeading])
@@ -2683,7 +2683,7 @@ final class MacSidebar: UIView {
             sessionsProjectRows.append(row)
         }
 
-        let newRow = MacSidebarProjectRow(kind: .newProject, title: "New Project", projectKey: nil, look: ProjectLook(),
+        let newRow = MacSidebarProjectRow(kind: .newProject, title: String(localized: "New Project"), projectKey: nil, look: ProjectLook(),
                                           total: 0, needs: 0, busy: 0, ready: 0)
         newRow.addAction(UIAction { [weak self] _ in
             guard let self, let tabs = self.tabs else { return }
@@ -2761,7 +2761,7 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
                     return tabs?.botsViewController.organizer?.contextMenu(for: scoped.bot)
                 }
                 return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-                    let open = UIAction(title: "Open Chat", image: UIImage(systemName: "bubble.left")) { [weak self] _ in
+                    let open = UIAction(title: String(localized: "Open Chat"), image: UIImage(systemName: "bubble.left")) { [weak self] _ in
                         self?.openScopedBotChat(scoped)
                     }
                     return UIMenu(title: "\(scoped.bot.name) · \(scoped.gatewayTitle)", children: [open])
@@ -2795,11 +2795,11 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
             return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
                 var items: [UIMenuElement] = []
                 if choice == .page("tasks") {
-                    items.append(UIAction(title: "Open in New Window", image: UIImage(systemName: "macwindow.badge.plus")) { _ in
+                    items.append(UIAction(title: String(localized: "Open in New Window"), image: UIImage(systemName: "macwindow.badge.plus")) { _ in
                         MacTasksWindow.open()
                     })
                 }
-                items.append(UIAction(title: "Move to Places", image: UIImage(systemName: "arrow.up.to.line")) { _ in
+                items.append(UIAction(title: String(localized: "Move to Places"), image: UIImage(systemName: "arrow.up.to.line")) { _ in
                     SidebarEditing.add(choice)
                 })
                 return UIMenu(children: items)
@@ -2813,7 +2813,7 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self, weak bots] _ in
             if let hit { return SidebarEditing.rowMenu(for: hit.choice) }
             var lead: [UIMenuElement] = []
-            if let gateways { lead.append(UIMenu(title: "Gateways", image: UIImage(systemName: "network"), children: gateways.menu([]).children)) }
+            if let gateways { lead.append(UIMenu(title: String(localized: "Gateways"), image: UIImage(systemName: "network"), children: gateways.menu([]).children)) }
             if let bots, case let arrange = bots.arrangeMenus(changed: { self?.botsChanged() }), !arrange.isEmpty {
                 // [chats-under] And Chats Under Bots, from the same Filter menu.
                 lead.append(UIMenu(options: .displayInline, children: arrange + [bots.chatsUnderMenu()]))
@@ -3364,7 +3364,7 @@ private final class Row: UIControl {
         let button: UIButton = disclosureButton ?? {
             let b = UIButton(type: .system)
             b.translatesAutoresizingMaskIntoConstraints = false
-            b.accessibilityLabel = "Toggle Projects"
+            b.accessibilityLabel = String(localized: "Toggle Projects")
             b.accessibilityIdentifier = "mac-sidebar.sessions.disclosure"
             b.addAction(UIAction { [weak self] _ in self?.disclosureAction?() }, for: .touchUpInside)
             addSubview(b)
@@ -3632,7 +3632,7 @@ private final class MacSidebarProjectRow: UIControl {
         let signal: String? = if isMarked || kind == .allChats { nil }
         else if needs > 0 { needs == 1 ? "Needs you" : "\(needs) need you" }
         else if ready > 0 { "\(ready) new" }
-        else if busy > 0 && hovered { "Working" }
+        else if busy > 0 && hovered { String(localized: "Working") }
         else { nil }
         badgeLabel.text = signal
         badgeLabel.isHidden = signal == nil

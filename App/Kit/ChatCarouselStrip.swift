@@ -173,7 +173,7 @@ nonisolated struct ChatCarouselMetrics: Sendable, Equatable {
     private var metrics: ChatCarouselMetrics?
     private weak var scrollView: UIScrollView?
 
-    init(in host: UIView, identifier: String, itemNoun: String = "items", onStep: @escaping (Bool) -> Void) {
+    init(in host: UIView, identifier: String, itemNoun: String = String(localized: "items"), onStep: @escaping (Bool) -> Void) {
         #if targetEnvironment(macCatalyst)
         let prev = Self.makeButton(forward: false, identifier: "\(identifier).previous", itemNoun: itemNoun) { onStep(false) }
         let next = Self.makeButton(forward: true, identifier: "\(identifier).next", itemNoun: itemNoun) { onStep(true) }
@@ -266,7 +266,7 @@ nonisolated struct ChatCarouselMetrics: Sendable, Equatable {
         button.layer.shadowOpacity = Theme.isDesktop ? 0 : 0.18
         button.layer.shadowRadius = 6
         button.layer.shadowOffset = CGSize(width: 0, height: dp(2))
-        button.accessibilityLabel = forward ? "Next \(itemNoun)" : "Previous \(itemNoun)"
+        button.accessibilityLabel = forward ? String(localized: "Next \(itemNoun)") : String(localized: "Previous \(itemNoun)")
         button.accessibilityIdentifier = identifier
         button.toolTip = button.accessibilityLabel
         button.isHidden = true

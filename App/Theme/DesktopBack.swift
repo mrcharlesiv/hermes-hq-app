@@ -304,7 +304,7 @@ import UIKit
     /// A page's name as the system's Back and history menu say it: its own title, not the look's capitals.
     static func name(of item: UINavigationItem, page: UIViewController?) -> String {
         for candidate in [page?.title, item.title] { if let candidate, !candidate.isEmpty { return candidate } }
-        return "Back"
+        return String(localized: "Back")
     }
 
     /// The list's count as the title (as the system Back shows it) and the page's own `backAction` for a tap.
@@ -314,7 +314,7 @@ import UIKit
         // [mac] Stress test 2026-10-28 #104: on the Mac Back names the page under it (a bare chevron said nothing).
         let title = previous?.backButtonTitle ?? (DeviceWord.isMac ? previous.map { name(of: $0, page: under) } : nil)
         if back.title != title { back.title = title }
-        let label = title.map { "Back, \($0)" } ?? previous.map { name(of: $0, page: under) } ?? "Back"
+        let label = title.map { String(localized: "Back, \($0)") } ?? previous.map { name(of: $0, page: under) } ?? String(localized: "Back")
         if back.accessibilityLabel != label { back.accessibilityLabel = label }
         #if targetEnvironment(macCatalyst)
         if let button = back.customView as? UIButton {

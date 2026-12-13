@@ -352,7 +352,7 @@ struct GuideDisclosure<Content: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityValue(open ? "Expanded" : "Collapsed")
+            .accessibilityValue(open ? String(localized: "Expanded") : String(localized: "Collapsed"))
             .accessibilityIdentifier(id)
             if open { content.transition(.opacity) }
         }

@@ -110,7 +110,7 @@ final class MoreToolsHeader: UICollectionReusableView {
         name.text = title
         name.font = HQSectionHeaderStyle.uiFont
         hint.font = HQFont.preferred(.footnote)
-        hint.text = pinHint ? "Hold to pin" : nil
+        hint.text = pinHint ? String(localized: "Hold to pin") : nil
     }
 }
 

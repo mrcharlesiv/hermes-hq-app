@@ -260,9 +260,9 @@ nonisolated struct CloudToolSchema: Sendable, Equatable {
 
     /// Fly's region codes in the Portal's create schema.
     static let regionNames: [String: String] = [
-        "iad": "Virginia, US", "sjc": "California, US", "ord": "Chicago, US", "dfw": "Dallas, US", "lhr": "London",
-        "ams": "Amsterdam", "fra": "Frankfurt", "cdg": "Paris", "nrt": "Tokyo", "sin": "Singapore", "syd": "Sydney",
-        "gru": "São Paulo", "yyz": "Toronto",
+        "iad": String(localized: "Virginia, US"), "sjc": String(localized: "California, US"), "ord": String(localized: "Chicago, US"), "dfw": String(localized: "Dallas, US"), "lhr": String(localized: "London"),
+        "ams": String(localized: "Amsterdam"), "fra": String(localized: "Frankfurt"), "cdg": String(localized: "Paris"), "nrt": String(localized: "Tokyo"), "sin": String(localized: "Singapore"), "syd": String(localized: "Sydney"),
+        "gru": String(localized: "São Paulo"), "yyz": String(localized: "Toronto"),
     ]
 
     /// Whether a shared field's description lets it apply to `action`: no actions named = applies to all.
@@ -455,7 +455,7 @@ actor HermesCloudClient {
 
     func schema(_ tool: String) async throws -> CloudToolSchema {
         if tools.isEmpty { try await loadTools() }
-        guard let found = tools[tool] else { throw CloudToolError(message: "Nous Portal doesn’t offer \(tool) to this app.") }
+        guard let found = tools[tool] else { throw CloudToolError(message: String(localized: "Nous Portal doesn’t offer \(tool) to this app.")) }
         return CloudToolSchema.read(found["inputSchema"])
     }
 
@@ -478,7 +478,7 @@ actor HermesCloudClient {
         if let data = text.data(using: .utf8), let value = try? JSONValue.parse(data) {
             return RosterText.trimmed(value["error"]?["message"]) ?? RosterText.trimmed(value["message"]) ?? RosterText.trimmed(value["error"]) ?? text
         }
-        return text.isEmpty ? "Nous Portal refused that." : text
+        return text.isEmpty ? String(localized: "Nous Portal refused that.") : text
     }
 
     private func loadTools() async throws {
@@ -520,7 +520,7 @@ actor HermesCloudClient {
             answer = try await post(["jsonrpc": "2.0", "id": .number(Double(takeId())), "method": .string(method), "params": params], timeout: timeout)
         }
         if let error = answer["error"], !error.isNull {
-            throw CloudToolError(message: RosterText.trimmed(error["message"]) ?? "Nous Portal refused that.")
+            throw CloudToolError(message: RosterText.trimmed(error["message"]) ?? String(localized: "Nous Portal refused that."))
         }
         return answer["result"] ?? .null
     }
@@ -554,8 +554,8 @@ actor HermesCloudClient {
         case 401 where !retried: return try await post(message, retried: true, refused: token, timeout: timeout)
         case 401: await login.signOutIfMatching(token); throw PortalError.signedOut
         case 404 where sessionId != nil: throw CloudSessionLost()
-        case 403: throw PortalError(kind: .refused, message: "Your Nous account can’t manage Hermes Cloud agents.")
-        case 429: throw PortalError(kind: .server, message: "Nous Portal is busy. Try again in a minute.")
+        case 403: throw PortalError(kind: .refused, message: String(localized: "Your Nous account can’t manage Hermes Cloud agents."))
+        case 429: throw PortalError(kind: .server, message: String(localized: "Nous Portal is busy. Try again in a minute."))
         default:
             AppLog.note("auth", "hermes cloud mcp HTTP \(http.statusCode)")
             throw PortalError.problem

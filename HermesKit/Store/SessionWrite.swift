@@ -108,7 +108,7 @@ nonisolated enum SessionWrite {
     // MARK: - A chat still working
 
     /// What a refusal of a chat still working says when stopping it wasn't enough.
-    static let busyWords = "This chat is still working. Stop it, wait a moment, then try again."
+    static let busyWords = String(localized: "This chat is still working. Stop it, wait a moment, then try again.")
 
     /// The gateway's "this chat is working" refusal, from the dashboard (`409 session_busy`) or the socket.
     static func isBusy(_ error: any Error) -> Bool {

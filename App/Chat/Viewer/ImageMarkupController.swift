@@ -332,8 +332,8 @@ final class ImageMarkupCanvasView: UIView {
             let frame = CGRect(x: target.minX + pt.x - diameter / 2, y: target.minY + pt.y - diameter / 2,
                                width: diameter, height: diameter)
             el.accessibilityFrameInContainerSpace = frame
-            el.accessibilityLabel = pin.note.isEmpty ? "Pin \(pin.number)" : "Pin \(pin.number): \(pin.note)"
-            el.accessibilityHint = "Double-tap to edit or remove pin"
+            el.accessibilityLabel = pin.note.isEmpty ? String(localized: "Pin \(pin.number)") : String(localized: "Pin \(pin.number): \(pin.note)")
+            el.accessibilityHint = String(localized: "Double-tap to edit or remove pin")
             el.accessibilityTraits = .button
             el.accessibilityIdentifier = "markup.pin.\(pin.number)"
             return el
@@ -432,14 +432,14 @@ final class ImageMarkupController: UIViewController, UITextFieldDelegate {
             self?.canvas.document.redo()
             Haptics.play(.selection)
         })
-        redoItem.accessibilityLabel = "Redo"
+        redoItem.accessibilityLabel = String(localized: "Redo")
         redoItem.accessibilityIdentifier = "markup.redo"
 
         clearItem = UIBarButtonItem(image: UIImage(systemName: "trash"), primaryAction: UIAction { [weak self] _ in
             self?.canvas.document.clear()
             Haptics.play(.selection)
         })
-        clearItem.accessibilityLabel = "Clear Markup"
+        clearItem.accessibilityLabel = String(localized: "Clear Markup")
         clearItem.accessibilityIdentifier = "markup.clear"
 
         navigationItem.rightBarButtonItems = [clearItem, redoItem, undoItem]
@@ -448,7 +448,7 @@ final class ImageMarkupController: UIViewController, UITextFieldDelegate {
         photo.contentMode = .scaleAspectFit
         photo.translatesAutoresizingMaskIntoConstraints = false
         photo.isAccessibilityElement = true
-        photo.accessibilityLabel = "Photo to mark up"
+        photo.accessibilityLabel = String(localized: "Photo to mark up")
         view.addSubview(photo)
         canvas.translatesAutoresizingMaskIntoConstraints = false
         canvas.onChange = { [weak self] in self?.refreshControls() }
@@ -560,7 +560,7 @@ final class ImageMarkupController: UIViewController, UITextFieldDelegate {
         noteField.adjustsFontForContentSizeCategory = true
         noteField.textColor = .white
         noteField.attributedPlaceholder = NSAttributedString(
-            string: "Add edit note (optional)…",
+            string: String(localized: "Add edit note (optional)…"),
             attributes: [.foregroundColor: UIColor.white.withAlphaComponent(0.56)]
         )
         noteField.backgroundColor = UIColor.white.withAlphaComponent(0.12)
@@ -584,7 +584,7 @@ final class ImageMarkupController: UIViewController, UITextFieldDelegate {
         noteRow.addArrangedSubview(pinsBadge)
 
         let submitTitle: String = switch mode {
-        case .sendToChat: "Use Markup"
+        case .sendToChat: String(localized: "Use Markup")
         case .apply(let title): title
         }
         var subCfg = UIButton.Configuration.filled()
@@ -639,20 +639,20 @@ final class ImageMarkupController: UIViewController, UITextFieldDelegate {
         submitButton.isEnabled = !canvas.document.isEmpty || !note.isEmpty
         let pinCount = canvas.document.pins.count
         pinsBadge.isHidden = pinCount == 0
-        pinsBadge.text = pinCount == 1 ? "1 pin" : "\(pinCount) pins"
+        pinsBadge.text = pinCount == 1 ? String(localized: "1 pin") : String(localized: "\(pinCount) pins")
     }
 
     private func handlePinTap(point: ImageMarkupPoint, existing: ImageMarkupPin?) {
-        let title = existing != nil ? "Edit Pin \(existing!.number)" : "Add Pin Note"
-        let alert = UIAlertController(title: title, message: "Describe what should change at this spot.", preferredStyle: .alert)
+        let title = existing != nil ? String(localized: "Edit Pin \(existing!.number)") : String(localized: "Add Pin Note")
+        let alert = UIAlertController(title: title, message: String(localized: "Describe what should change at this spot."), preferredStyle: .alert)
         alert.addTextField { field in
-            field.placeholder = "e.g., Remove the background lamp"
+            field.placeholder = String(localized: "e.g., Remove the background lamp")
             field.text = existing?.note ?? ""
             field.accessibilityIdentifier = "markup.pin.field"
         }
         alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         if let existing {
-            alert.addAction(UIAlertAction(title: "Remove Pin", style: .destructive) { [weak self] _ in
+            alert.addAction(UIAlertAction(title: String(localized: "Remove Pin"), style: .destructive) { [weak self] _ in
                 self?.canvas.document.removePin(id: existing.id)
                 Haptics.play(.selection)
             })
@@ -688,8 +688,8 @@ final class ImageMarkupController: UIViewController, UITextFieldDelegate {
     private func cancelTapped() {
         let hasNote = !(noteField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         guard !canvas.document.isEmpty || hasNote else { dismiss(animated: true); return }
-        let sheet = UIAlertController(title: nil, message: "Discard your markup?", preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "Discard Markup", style: .destructive) { [weak self] _ in self?.dismiss(animated: true) })
+        let sheet = UIAlertController(title: nil, message: String(localized: "Discard your markup?"), preferredStyle: .actionSheet)
+        sheet.addAction(UIAlertAction(title: String(localized: "Discard Markup"), style: .destructive) { [weak self] _ in self?.dismiss(animated: true) })
         sheet.addAction(UIAlertAction(title: String(localized: "Keep Editing"), style: .cancel))
         sheet.popoverPresentationController?.barButtonItem = navigationItem.leftBarButtonItem
         present(sheet, animated: true)

@@ -25,9 +25,9 @@ nonisolated enum PrivacySettingsLink {
     }
 
     /// Where a message sends the person: "in System Settings" on the Mac, "in Settings" on the iPhone and iPad.
-    static var place: String { DeviceWord.isMac ? DeviceWord.settingsApp : "Settings" }
+    static var place: String { DeviceWord.isMac ? DeviceWord.settingsApp : String(localized: "Settings") }
     /// The button that goes there: "Open System Settings" / "Open Settings".
-    static var openTitle: String { "Open \(place)" }
+    static var openTitle: String { String(localized: "Open \(place)") }
 
     /// The Mac's link to a pane. System Settings still takes the old Security pane's name with an anchor (its Privacy
     /// extension says so: `legacyBundleIdentifier` com.apple.preference.security).

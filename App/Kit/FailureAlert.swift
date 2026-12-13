@@ -14,19 +14,19 @@ enum FailureAlert {
         Haptics.play(.error)
         let alert = UIAlertController(title: title, message: whole ? reason : twoLines(reason), preferredStyle: .alert)
         if let details = details(reason: reason, detail: detail, whole: whole) {
-            alert.addAction(UIAlertAction(title: "Show Details", style: .default) { [weak host] _ in
+            alert.addAction(UIAlertAction(title: String(localized: "Show Details"), style: .default) { [weak host] _ in
                 guard let host else { return }
                 // The shared sheet frame (✕ leading, no grabber, opaque grouped page; verify round 1).
                 let page = UIHostingController(rootView: HQScaledRoot(FailureDetailsView(title: title, text: details)))
-                host.present(ChatSheet.wrap(page, title: "Details"), animated: true)
+                host.present(ChatSheet.wrap(page, title: String(localized: "Details")), animated: true)
             })
         }
         if let retry, !SessionActionText.isRefusal(reason) {
-            let again = UIAlertAction(title: "Try Again", style: .default) { _ in retry() }
+            let again = UIAlertAction(title: String(localized: "Try Again"), style: .default) { _ in retry() }
             alert.addAction(again)
             alert.preferredAction = again
         }
-        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
         host.present(alert, animated: true)
     }
 

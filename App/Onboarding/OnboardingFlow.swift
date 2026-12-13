@@ -213,8 +213,8 @@ final class OnboardingNavigationController: UINavigationController {
                 switchTo(gateway.id)
             }
         }
-        let item = UIBarButtonItem(title: "Gateways", image: UIImage(systemName: "server.rack"),
-                                   menu: UIMenu(title: "Other Gateways", children: actions))
+        let item = UIBarButtonItem(title: String(localized: "Gateways"), image: UIImage(systemName: "server.rack"),
+                                   menu: UIMenu(title: String(localized: "Other Gateways"), children: actions))
         item.accessibilityIdentifier = "sign-in.other-gateways"
         makeForm().navigationItem.rightBarButtonItem = item
     }

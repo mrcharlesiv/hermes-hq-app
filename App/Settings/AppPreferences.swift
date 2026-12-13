@@ -230,7 +230,7 @@ enum NewChatKeyBot {
     enum Mode: String, CaseIterable, Identifiable {
         case session, botChat
         var id: String { rawValue }
-        var title: String { self == .session ? "New Chat" : "Bot Chat" }
+        var title: String { self == .session ? String(localized: "New Chat") : String(localized: "Bot Chat") }
     }
 
     static let modeKey = "hqn.newChatKeyMode"
@@ -430,10 +430,10 @@ enum ChatSwipeLeft: String, CaseIterable, Identifiable {
     /// The edge tab's VoiceOver hint.
     var hint: String {
         switch self {
-        case .chats: "Shows this bot’s chats and projects."
-        case .sideQuestion: "Asks a side question without interrupting this chat."
-        case .threads: "Shows this chat's threads."
-        case .browser: "Opens this chat's browser."
+        case .chats: String(localized: "Shows this bot’s chats and projects.")
+        case .sideQuestion: String(localized: "Asks a side question without interrupting this chat.")
+        case .threads: String(localized: "Shows this chat's threads.")
+        case .browser: String(localized: "Opens this chat's browser.")
         case .off: ""
         }
     }

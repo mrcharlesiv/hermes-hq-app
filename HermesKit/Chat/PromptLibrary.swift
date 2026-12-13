@@ -22,7 +22,7 @@ nonisolated struct SavedPrompt: Codable, Hashable, Sendable, Identifiable {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if !title.isEmpty { return title }
         let line = text.split(whereSeparator: \.isNewline).lazy.map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
-        return line.map { String($0.prefix(80)) } ?? "Untitled Prompt"
+        return line.map { String($0.prefix(80)) } ?? String(localized: "Untitled Prompt")
     }
 
     /// Under the title: the text, on one line (the first line drops when it is the title already).

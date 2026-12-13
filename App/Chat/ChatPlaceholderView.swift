@@ -222,17 +222,17 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
         nameField.autocorrectionType = .yes
         nameField.returnKeyType = .done
         nameField.delegate = self
-        nameField.accessibilityLabel = "Chat Name"
+        nameField.accessibilityLabel = String(localized: "Chat Name")
         nameField.accessibilityIdentifier = "rename.field"
         nameField.addAction(UIAction { [weak self] _ in self?.updateNameSaveState() }, for: .editingChanged)
 
         nameSaveButton.translatesAutoresizingMaskIntoConstraints = false
-        nameSaveButton.accessibilityLabel = "Save"
+        nameSaveButton.accessibilityLabel = String(localized: "Save")
         nameSaveButton.accessibilityIdentifier = "chat.intro.name.save"
         nameSaveButton.addAction(UIAction { [weak self] _ in self?.commitNamingChat() }, for: .touchUpInside)
 
         nameCancelButton.translatesAutoresizingMaskIntoConstraints = false
-        nameCancelButton.accessibilityLabel = "Cancel"
+        nameCancelButton.accessibilityLabel = String(localized: "Cancel")
         nameCancelButton.accessibilityIdentifier = "chat.intro.name.cancel"
         nameCancelButton.addAction(UIAction { [weak self] _ in self?.cancelNamingChat() }, for: .touchUpInside)
 
@@ -278,7 +278,7 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
         botButton.showsMenuAsPrimaryAction = true
         botButton.isHidden = true
         botButton.accessibilityIdentifier = "chat.start.bot"
-        botButton.accessibilityHint = "Chooses another bot"
+        botButton.accessibilityHint = String(localized: "Chooses another bot")
         botButton.layer.cornerRadius = dp(14)
         botButton.layer.cornerCurve = .continuous
         botButton.addInteraction(UIPointerInteraction())
@@ -518,7 +518,7 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
             bodyLabel.numberOfLines = lines.about == nil ? 0 : 4
             stack.setCustomSpacing(lines.role == nil ? 10 : 4, after: titleLabel)
             if !intro.starters.isEmpty, !intro.start {
-                titleLabel.text = "Where should we start?"
+                titleLabel.text = String(localized: "Where should we start?")
                 titleLabel.font = HQFont.preferred(.title2).pagesWeight(.semibold)
                 roleLabel.text = [name, lines.role].compactMap { $0 }.joined(separator: " · ")
                 roleLabel.isHidden = false
@@ -659,7 +659,7 @@ final class ChatPlaceholderView: UIView, UITextFieldDelegate {
         if let starterList, starterList.isHidden, !isNamingChat, case .empty(_, _, _, let intro) = mode {
             if titleLabel.accessibilityCustomActions == nil {
                 titleLabel.accessibilityCustomActions = intro.starters.map { starter in
-                    UIAccessibilityCustomAction(name: "Insert draft for \(starter.title)") { [weak self] _ in
+                    UIAccessibilityCustomAction(name: String(localized: "Insert draft for \(starter.title)")) { [weak self] _ in
                         guard let self, let onStarter = self.onStarter else { return false }
                         onStarter(starter)
                         return true

@@ -240,7 +240,7 @@ final class AudioPreviewController: UIHostingController<HQScaledRoot<AudioPrevie
         self.model = model
         super.init(rootView: HQScaledRoot(AudioPreviewView(model: model)))
         // The ✕ leads and the bar has a title, as on the chat's other sheets (ChatSheet.wrap).
-        title = model.item.isMemo ? "Voice Memo" : "Audio"
+        title = model.item.isMemo ? String(localized: "Voice Memo") : String(localized: "Audio")
         navigationItem.largeTitleDisplayMode = .never
         let close = UIBarButtonItem.hqClose(action: UIAction { [weak self] _ in
             self?.dismiss(animated: true)

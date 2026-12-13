@@ -87,7 +87,7 @@ import UIKit
     var subtitleText: String {
         let rows = gateways.accounts
         if let switching = gateways.switchingTo, let row = rows.first(where: { $0.id == switching }) {
-            return "Switching to \(row.title)…"
+            return String(localized: "Switching to \(row.title)…")
         }
         let title = isAllGatewaysActive(in: rows)
             ? allGatewaysLabel(in: rows)
@@ -135,7 +135,7 @@ import UIKit
         // The switch landed: say where we are now (once, from the page on screen).
         if let was = announcedSwitch, switching == nil {
             announcedSwitch = nil
-            if was == rowsCurrentTitle, host?.viewIfLoaded?.window != nil { HQAnnounce.say("Now on \(was)") }
+            if was == rowsCurrentTitle, host?.viewIfLoaded?.window != nil { HQAnnounce.say(String(localized: "Now on \(was)")) }
         } else if let switching {
             announcedSwitch = switching
         }
@@ -293,7 +293,7 @@ import UIKit
             desktop.accessibilityIdentifier = "gateway-menu-cloud-desktop"
             openDesktop = desktop
         }
-        let manage = UIAction(title: "Manage Gateways…", image: UIImage(systemName: "gearshape")) { [weak self] _ in
+        let manage = UIAction(title: String(localized: "Manage Gateways…"), image: UIImage(systemName: "gearshape")) { [weak self] _ in
             guard let self, let host = self.host else { return }
             SettingsScreens.presentGateways(from: host, services: self.services)
         }
@@ -330,10 +330,10 @@ import UIKit
             } catch GatewaySwitchError.needsSignIn(let account) {
                 AddGatewayFlow.present(from: self.host, services: self.services, prefill: account)
             } catch let error as AccountStorageError {      // [offline] §3.4: the storage sentence, in the same alert
-                FailureAlert.present(title: "Couldn’t Switch to \(row.title)", reason: StartupProblems.storage,
+                FailureAlert.present(title: String(localized: "Couldn’t Switch to \(row.title)"), reason: StartupProblems.storage,
                                      detail: "\(error)", from: self.host, whole: true) { [weak self] in self?.switchTo(row) }
             } catch {
-                FailureAlert.present(title: "Couldn’t Switch to \(row.title)",
+                FailureAlert.present(title: String(localized: "Couldn’t Switch to \(row.title)"),
                                      reason: GatewaySwitchError.reason(switchingTo: row.title),
                                      detail: "\(error)", from: self.host) { [weak self] in self?.switchTo(row) }
             }

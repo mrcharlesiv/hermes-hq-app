@@ -30,16 +30,16 @@ nonisolated struct PhoneStartIntent: Equatable, Sendable {
         let person = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let opening = (greeting ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let context = (chatContext ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard setup.ready else { throw samplehostError.refused("Finish setting up Phone Calls first.") }
-        guard phoneIsE164(destination) else { throw samplehostError.refused("Enter a valid phone number with its country code.") }
+        guard setup.ready else { throw samplehostError.refused(String(localized: "Finish setting up Phone Calls first.")) }
+        guard phoneIsE164(destination) else { throw samplehostError.refused(String(localized: "Enter a valid phone number with its country code.")) }
         guard !goal.isEmpty, goal.count <= PhoneProposal.maxGoal else {
-            throw samplehostError.refused("Enter a purpose of up to \(PhoneProposal.maxGoal) characters.")
+            throw samplehostError.refused(String(localized: "Enter a purpose of up to \(PhoneProposal.maxGoal) characters."))
         }
         guard person.count <= PhoneProposal.maxName, !person.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else {
-            throw samplehostError.refused("Use a name of up to \(PhoneProposal.maxName) characters on one line.")
+            throw samplehostError.refused(String(localized: "Use a name of up to \(PhoneProposal.maxName) characters on one line."))
         }
         guard opening.count <= PhoneProposal.maxGreeting else {
-            throw samplehostError.refused("Keep your opening line to \(PhoneProposal.maxGreeting) characters.")
+            throw samplehostError.refused(String(localized: "Keep your opening line to \(PhoneProposal.maxGreeting) characters."))
         }
         let isSelf = callingOwner ?? PhoneAskOwner.infersCallingOwner(ownerName: setup.name, calleeName: person, purpose: goal)
         return Self(session: session, destination: destination, goal: goal, voicemail: voicemail,
@@ -202,10 +202,10 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
     var active: Bool { state != .ended }
     var statusText: String {
         switch state {
-        case .calling: return "Ringing…"
-        case .live: return voicemail ? "Voicemail Answered" : "On the Call"
-        case .ending: return "Ending…"
-        case .ended: return outcome.map { phoneOutcomeTitle($0, duration: duration) } ?? "Ended"
+        case .calling: return String(localized: "Ringing…")
+        case .live: return voicemail ? String(localized: "Voicemail Answered") : String(localized: "On the Call")
+        case .ending: return String(localized: "Ending…")
+        case .ended: return outcome.map { phoneOutcomeTitle($0, duration: duration) } ?? String(localized: "Ended")
         }
     }
     /// Match only the visible record and its summary. Search never indexes a transcript or contacts.
@@ -345,7 +345,7 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
     /// An operation suspended during sign-out must never recreate the deleted Keychain item.
     func changeSetup(from expected: PhoneSetup?, _ work: () async throws -> Void) async throws {
         guard !changingSetup, !hasActiveCall else {
-            throw samplehostError.refused("Finish the current call or setup change first.")
+            throw samplehostError.refused(String(localized: "Finish the current call or setup change first."))
         }
         try checkSetup(expected)
         changingSetup = true
@@ -355,7 +355,7 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
 
     func checkSetup(_ expected: PhoneSetup?) throws {
         guard !signedOut, try readSetup() == expected else {
-            throw samplehostError.refused("Phone settings changed. Reopen Phone Calls and try again.")
+            throw samplehostError.refused(String(localized: "Phone settings changed. Reopen Phone Calls and try again."))
         }
     }
 
@@ -366,7 +366,7 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
 
     func saveSetup(_ next: PhoneSetup, replacing expected: PhoneSetup?) throws {
         try checkSetup(expected)
-        guard !hasActiveCall else { throw samplehostError.refused("Finish the current call first.") }
+        guard !hasActiveCall else { throw samplehostError.refused(String(localized: "Finish the current call first.")) }
         try store.save(next, for: accountID)
         setupNeedsAttention = false
         if !next.sendsResults { cancelPendingResults() }
@@ -380,7 +380,7 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
     /// is offline or a call is in progress. Re-enabling never requeues a previous result.
     func setSharing(_ enabled: Bool, replacing expected: PhoneSetup) throws -> PhoneSetup {
         try checkSetup(expected)
-        guard !changingSetup, !placing else { throw samplehostError.refused("Wait for the current change to finish.") }
+        guard !changingSetup, !placing else { throw samplehostError.refused(String(localized: "Wait for the current change to finish.")) }
         var next = expected
         next.sendResults = enabled
         try store.save(next, for: accountID)
@@ -399,7 +399,7 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
     func disconnectUnreadableSetup() throws {
         do {
             _ = try readSetup()
-            throw samplehostError.refused("Phone settings changed. Refresh before disconnecting.")
+            throw samplehostError.refused(String(localized: "Phone settings changed. Refresh before disconnecting."))
         } catch PhoneKeyStoreError.unreadable {
             try eraseDisconnectedAccount()
         }
@@ -407,10 +407,10 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
 
     private func eraseDisconnectedAccount() throws {
         guard !signedOut, !hasActiveCall, !changingSetup else {
-            throw samplehostError.refused("Finish the current call or setup change before disconnecting.")
+            throw samplehostError.refused(String(localized: "Finish the current call or setup change before disconnecting."))
         }
         guard store.delete(for: accountID) else {
-            throw samplehostError.refused("Couldn’t remove the key from this device. Try again.")
+            throw samplehostError.refused(String(localized: "Couldn’t remove the key from this device. Try again."))
         }
         setupRevision += 1
         stopAndClear()
@@ -467,7 +467,7 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
                voicemail: PhoneVoicemailChoice = .hangUp, suggested: Bool = false, name: String? = nil,
                botName: String? = nil, callingOwner: Bool? = nil, greeting: String? = nil,
                chatContext: String? = nil) async throws -> String {
-        guard let setup else { throw samplehostError.refused("Finish setting up Phone Calls first.") }
+        guard let setup else { throw samplehostError.refused(String(localized: "Finish setting up Phone Calls first.")) }
         let intent = try PhoneStartIntent.review(setup: setup, session: sessionID, profile: profile, to: to, purpose: purpose,
                                                  voicemail: voicemail, name: name, botName: botName, callingOwner: callingOwner,
                                                  greeting: greeting, chatContext: chatContext, sendResult: setup.sendsResults)
@@ -477,26 +477,26 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
     /// Never dial with settings that were changed in another window after the user reviewed the call.
     @discardableResult
     func place(_ intent: PhoneStartIntent, suggested: Bool) async throws -> String {
-        guard !changingSetup else { throw samplehostError.refused("Wait for Phone Calls settings to finish saving.") }
+        guard !changingSetup else { throw samplehostError.refused(String(localized: "Wait for Phone Calls settings to finish saving.")) }
         guard !signedOut, !setupNeedsAttention, let setup, setup.ready,
               intent.setupRevision == nil || intent.setupRevision == setupRevision,
               intent.settings == PhoneSettingsDraft(setup) else {
-            throw samplehostError.refused("Phone settings changed. Go back and review the call again.")
+            throw samplehostError.refused(String(localized: "Phone settings changed. Go back and review the call again."))
         }
-        guard !hasActiveCall else { throw samplehostError.refused("Another call is still going. Hang it up first.") }
+        guard !hasActiveCall else { throw samplehostError.refused(String(localized: "Another call is still going. Hang it up first.")) }
         let checked = try PhoneStartIntent.review(setup: setup, session: intent.session, profile: intent.profile,
                                                   to: intent.destination, purpose: intent.goal, voicemail: intent.voicemail,
                                                   name: intent.name, botName: intent.botName, callingOwner: intent.callingOwner,
                                                   greeting: intent.greeting, chatContext: intent.chatContext, sendResult: intent.sendResult,
                                                   setupRevision: intent.setupRevision)
-        guard checked == intent else { throw samplehostError.refused("Review the call again before dialing.") }
+        guard checked == intent else { throw samplehostError.refused(String(localized: "Review the call again before dialing.")) }
         let api = makeAPI(setup.apiKey)
         placing = true
         defer { placing = false }
         do {
             try await api.prepareAssistantForCall(assistantID: intent.settings.assistant, recording: setup.records)
         } catch {
-            throw samplehostError.refused("The call wasn't placed. Couldn’t verify the assistant and recording preference. " + phoneMessage(error))
+            throw samplehostError.refused(String(localized: "The call wasn't placed. Couldn’t verify the assistant and recording preference. ") + phoneMessage(error))
         }
         try checkSetup(setup)
         try Task.checkCancellation()
@@ -506,7 +506,7 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
         guard !signedOut else {
             // A sign-out racing the POST must not leave a newly billed call unattended.
             try? await api.hangup(callControlID: id, commandID: UUID().uuidString)
-            throw samplehostError.refused("Signed out.")
+            throw samplehostError.refused(String(localized: "Signed out."))
         }
         dialRetry.completed()
         if index(id) == nil {
@@ -701,12 +701,12 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
         } catch {
             guard let j = index(id), calls[j].state == .ending else { return }
             calls[j].state = before
-            calls[j].issue = "Couldn’t end the call. It may still be billed. " + phoneMessage(error)
+            calls[j].issue = String(localized: "Couldn’t end the call. It may still be billed. ") + phoneMessage(error)
             calls[j].failedAction = .hangUp
             return
         }
         guard let j = index(id) else { return }
-        if startFailed, calls[j].endNote == nil { calls[j].endNote = "Voice Assistant Couldn't Start" }
+        if startFailed, calls[j].endNote == nil { calls[j].endNote = String(localized: "Voice Assistant Couldn't Start") }
         markOver(id, local: nil)
         judge(id)
     }
@@ -1017,7 +1017,7 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
         case .failure(let error):
             if case samplehostError.callEnded = error { markOver(id, local: nil) }
             else if calls[j].question?.id == question.id {
-                calls[j].issue = "Answer didn’t send. " + phoneMessage(error)
+                calls[j].issue = String(localized: "Answer didn’t send. ") + phoneMessage(error)
                 calls[j].failedAction = .answer(question, answer)
             }
         }
@@ -1052,7 +1052,7 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
             }
             if case samplehostError.callEnded = error { markOver(id, local: nil) }
             else if calls[j].active {
-                calls[j].issue = "Message didn’t send. " + phoneMessage(error)
+                calls[j].issue = String(localized: "Message didn’t send. ") + phoneMessage(error)
                 calls[j].failedAction = .tell(words)
             }
             return false
@@ -1072,7 +1072,7 @@ nonisolated struct PhoneCallRecord: Identifiable, Equatable, Codable, Sendable {
         case .failure(let error):
             guard calls[j].state == .ending else { return }
             calls[j].state = before
-            calls[j].issue = "Couldn’t end the call. It may still be billed. " + phoneMessage(error)
+            calls[j].issue = String(localized: "Couldn’t end the call. It may still be billed. ") + phoneMessage(error)
             calls[j].failedAction = .hangUp
         }
     }

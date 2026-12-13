@@ -145,7 +145,7 @@ enum GoalChoices {
                 set(taskID, goal: nil, milestone: nil, store: store)
             })
             if let goal = task.goal {
-                rows.append(UIAction(title: "Open Goal", image: UIImage(systemName: "arrow.up.forward.square")) { _ in
+                rows.append(UIAction(title: String(localized: "Open Goal"), image: UIImage(systemName: "arrow.up.forward.square")) { _ in
                     PagesHaptics.selection()
                     open(goal)
                 })

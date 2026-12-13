@@ -106,7 +106,7 @@ final class LinkChipView: UIControl {
             icon.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(DeviceWord.isMac ? 15 : 13), weight: .regular))
             icon.accessibilityIdentifier = "chat.link-chip.globe"
         }
-        accessibilityLabel = hostLabel.isHidden ? "Link, \(title)" : "Link, \(title), \(hostLabel.text ?? url.map(LinkPreviewParsing.displayHost) ?? "")"
+        accessibilityLabel = hostLabel.isHidden ? String(localized: "Link, \(title)") : String(localized: "Link, \(title), \(hostLabel.text ?? url.map(LinkPreviewParsing.displayHost) ?? "")")
         setNeedsLayout()
     }
 

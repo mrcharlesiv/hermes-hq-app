@@ -69,7 +69,7 @@ nonisolated struct PluginCatalogEntry: Sendable, Hashable, Identifiable {
     var isVerified: Bool { tier == "verified" }
 
     /// "Official" / "Certified" (the site's word for a verified partner since 2026-11); nil for community plugins (most of the list).
-    var tierWord: String? { isOfficial ? "Official" : isVerified ? "Certified" : beta ? "Beta" : nil }
+    var tierWord: String? { isOfficial ? String(localized: "Official") : isVerified ? String(localized: "Certified") : beta ? String(localized: "Beta") : nil }
 
     /// What it does, without the "Disclosure — …" paragraph most entries end with.
     var about: String { Self.split(description).about }
@@ -93,9 +93,9 @@ nonisolated struct PluginCatalogEntry: Sendable, Hashable, Identifiable {
     var hermesWords: String? {
         let parts = requiresHermes.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let words: [String] = parts.compactMap { part in
-            if part.hasPrefix(">=") { return "\(part.dropFirst(2).trimmingCharacters(in: .whitespaces)) or newer" }
-            if part.hasPrefix("<") && !part.hasPrefix("<=") { return "before \(part.dropFirst(1).trimmingCharacters(in: .whitespaces))" }
-            if part.hasPrefix("==") { return "exactly \(part.dropFirst(2).trimmingCharacters(in: .whitespaces))" }
+            if part.hasPrefix(">=") { return String(localized: "\(part.dropFirst(2).trimmingCharacters(in: .whitespaces)) or newer") }
+            if part.hasPrefix("<") && !part.hasPrefix("<=") { return String(localized: "before \(part.dropFirst(1).trimmingCharacters(in: .whitespaces))") }
+            if part.hasPrefix("==") { return String(localized: "exactly \(part.dropFirst(2).trimmingCharacters(in: .whitespaces))") }
             return part
         }
         return words.isEmpty ? nil : words.joined(separator: ", ")
@@ -276,29 +276,29 @@ nonisolated enum PluginCatalogCategory: String, Sendable, Hashable, CaseIterable
 
     var title: String {
         switch self {
-        case .memory: "Memory"
-        case .tools: "Tools"
-        case .models: "Models"
-        case .web: "Web & Browser"
-        case .voice: "Voice"
-        case .platform: "Messaging"
-        case .automation: "Automation"
-        case .general: "General"
-        case .desktop: "Hermes Desktop"
+        case .memory: String(localized: "Memory")
+        case .tools: String(localized: "Tools")
+        case .models: String(localized: "Models")
+        case .web: String(localized: "Web & Browser")
+        case .voice: String(localized: "Voice")
+        case .platform: String(localized: "Messaging")
+        case .automation: String(localized: "Automation")
+        case .general: String(localized: "General")
+        case .desktop: String(localized: "Hermes Desktop")
         }
     }
 
     var blurb: String {
         switch self {
-        case .memory: "Long-term memory and context for your bots."
-        case .tools: "New tools your bots can use."
-        case .models: "More model and inference providers."
-        case .web: "Search, reading pages and browser control."
-        case .voice: "Speech, voices and live audio."
-        case .platform: "Reach your bots from more chat apps."
-        case .automation: "Hooks, wake-ups and work that runs on its own."
-        case .general: "Plugins that do a bit of everything."
-        case .desktop: "Panes and views for the Hermes desktop app. They show only in Hermes on a computer, not in HQ."
+        case .memory: String(localized: "Long-term memory and context for your bots.")
+        case .tools: String(localized: "New tools your bots can use.")
+        case .models: String(localized: "More model and inference providers.")
+        case .web: String(localized: "Search, reading pages and browser control.")
+        case .voice: String(localized: "Speech, voices and live audio.")
+        case .platform: String(localized: "Reach your bots from more chat apps.")
+        case .automation: String(localized: "Hooks, wake-ups and work that runs on its own.")
+        case .general: String(localized: "Plugins that do a bit of everything.")
+        case .desktop: String(localized: "Panes and views for the Hermes desktop app. They show only in Hermes on a computer, not in HQ.")
         }
     }
 

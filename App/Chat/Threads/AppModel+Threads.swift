@@ -82,7 +82,7 @@ extension AppModel {
     /// iPhone and iPad, it is pushed over the chat and Back returns to it.
     func openThread(_ key: String, from screen: ChatViewController) {
         guard let model = threadStore.chatModel(for: key) else {
-            screen.showNotice("This thread is still starting. Try again in a moment.")
+            screen.showNotice(String(localized: "This thread is still starting. Try again in a moment."))
             return
         }
         let next = makeChatScreen(model)

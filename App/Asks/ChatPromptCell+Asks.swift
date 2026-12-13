@@ -41,9 +41,9 @@ extension ChatPromptCell {
     func askContextMenu() -> UIMenu? {
         guard let row = askViews.row else { return nil }
         let ask = row.ask
-        var actions: [UIAction] = [copyAction("Copy Question", ask.question, id: "ask.copyQuestion")]
+        var actions: [UIAction] = [copyAction(String(localized: "Copy Question"), ask.question, id: "ask.copyQuestion")]
         if !ask.quote.isEmpty {
-            actions.append(copyAction("Copy Quote", ask.quote, id: "ask.copyQuote", image: "text.quote"))
+            actions.append(copyAction(String(localized: "Copy Quote"), ask.quote, id: "ask.copyQuote", image: "text.quote"))
         }
         let copyableReply: String? = {
             if let r = row.reply, !r.isEmpty { return r }
@@ -51,7 +51,7 @@ extension ChatPromptCell {
             return nil
         }()
         if let reply = copyableReply {
-            actions.append(copyAction("Copy Reply", reply, id: "ask.copyReply", image: "arrowshape.turn.up.left"))
+            actions.append(copyAction(String(localized: "Copy Reply"), reply, id: "ask.copyReply", image: "arrowshape.turn.up.left"))
         }
         if let link = ask.link {
             actions.append(UIAction(title: link.title, image: UIImage(systemName: "arrow.up.right")) { [weak self] _ in

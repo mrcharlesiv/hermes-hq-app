@@ -129,12 +129,12 @@ final class StepDetailViewController: UIViewController {
 
     /// "Terminal" for a command; else the step's own title ("Edited app.ts", "Ran 1 command").
     static func title(_ call: ToolCall) -> String {
-        isTerminal(call) ? "Terminal" : ChatRunSummary.summarize([call], live: call.state == .running)
+        isTerminal(call) ? String(localized: "Terminal") : ChatRunSummary.summarize([call], live: call.state == .running)
     }
 
     static func meta(_ call: ToolCall, detail: ToolDetail?) -> String? {
-        if isTerminal(call), let code = detail?.exitCode, code != 0 { return "Exit \(code)" }
-        if call.state == .failed { return "Failed" }
+        if isTerminal(call), let code = detail?.exitCode, code != 0 { return String(localized: "Exit \(code)") }
+        if call.state == .failed { return String(localized: "Failed") }
         return nil
     }
 
@@ -217,24 +217,24 @@ final class StepDetailViewController: UIViewController {
         let diff = detail?.inlineDiff.map(StepRules.stripChrome) ?? ""
         let isEdit = ChatRunSummary.isFileEdit(call.name)
         if !diff.isEmpty, diff.count <= StepRules.pageSize {
-            addLabel("Changes")
+            addLabel(String(localized: "Changes"))
             stack.addArrangedSubview(DiffPanel(lines: StepRules.diffLines(diff)))
             stack.setCustomSpacing(dp(20), after: stack.arrangedSubviews.last!)
         } else if !diff.isEmpty {
-            addSection("Changes", diff)
+            addSection(String(localized: "Changes"), diff)
         }
         // Command or Input.
         if Self.isTerminal(call) {
-            addSection("Command", detail?.command ?? ChatRunSummary.firstString(args, ["command", "code"]))
+            addSection(String(localized: "Command"), detail?.command ?? ChatRunSummary.firstString(args, ["command", "code"]))
         } else if let tools = Self.describedTools(call, args: args) {
-            addSection("Tools", tools)
+            addSection(String(localized: "Tools"), tools)
         } else if !isEdit {
-            addSection("Input", detail?.input ?? call.argsText)
+            addSection(String(localized: "Input"), detail?.input ?? call.argsText)
         }
         // Output: the server's pages, else the detail's sections.
         if detail?.payloadRef != nil, source != nil {
-            addLabel("Output")
-            let block = PagedTextBlock(text: serverText ?? "Loading output…", mono: serverText != nil)
+            addLabel(String(localized: "Output"))
+            let block = PagedTextBlock(text: serverText ?? String(localized: "Loading output…"), mono: serverText != nil)
             block.onPrevious = { [weak self] in self?.serverPrevious() }
             block.onNext = { [weak self] in self?.serverNextPage() }
             block.onRetry = { [weak self] in self?.loadServerPage(offset: self?.serverPages.last ?? 0) }
@@ -244,26 +244,26 @@ final class StepDetailViewController: UIViewController {
             updateServerPager()
         } else if let detail {
             if detail.stdout != nil || detail.stderr != nil {
-                addSection("Output", detail.stdout)
-                addSection("Error Output", detail.stderr)
+                addSection(String(localized: "Output"), detail.stdout)
+                addSection(String(localized: "Error Output"), detail.stderr)
             } else if !(isEdit && !diff.isEmpty) {
                 let text = detail.errorText ?? detail.detail ?? call.summary
-                addSection(call.state == .failed ? "Error" : "Output", gone ? ToolScreenshots.expiredOutput(text) : text)   // [screen]
+                addSection(call.state == .failed ? String(localized: "Error") : String(localized: "Output"), gone ? ToolScreenshots.expiredOutput(text) : text)   // [screen]
             }
-            if Self.isTerminal(call), let code = detail.exitCode, code != 0 { addSection("Exit Code", String(code), mono: false) }
+            if Self.isTerminal(call), let code = detail.exitCode, code != 0 { addSection(String(localized: "Exit Code"), String(code), mono: false) }
         } else {
-            addSection(call.state == .failed ? "Error" : "Output", call.summary)
+            addSection(call.state == .failed ? String(localized: "Error") : String(localized: "Output"), call.summary)
         }
         // The tool cards' words ("12m 34s"), not "754.3 s".
         if let d = call.durationSeconds, !ToolCards.formatDurationSeconds(d).isEmpty {
-            addSection("Duration", ToolCards.formatDurationSeconds(d), mono: false)
+            addSection(String(localized: "Duration"), ToolCards.formatDurationSeconds(d), mono: false)
         }
         if !stack.arrangedSubviews.contains(where: { $0 is PagedTextBlock || $0 is DiffPanel }) {
-            addSection("Details", "No details for this step.", mono: false)
+            addSection(String(localized: "Details"), String(localized: "No details for this step."), mono: false)
         }
         if detail?.isCacheCopy == true {
             let note = ShelfText.label(HQFont.preferred(.footnote), color: ChatPalette.label2)
-            note.text = "Showing the start. The rest loads when the chat finishes opening."
+            note.text = String(localized: "Showing the start. The rest loads when the chat finishes opening.")
             stack.addArrangedSubview(note)
         }
         // Copy.
@@ -319,13 +319,13 @@ final class StepDetailViewController: UIViewController {
             } catch let failure as StepOutputSource.Failure {
                 guard let self else { return }
                 switch failure {
-                case .gone: self.serverBlock?.setText("This output is no longer available.", mono: false)
-                case .unavailable: self.serverBlock?.setText("This version of Hermes can’t page the output. Copy gets all of it.", mono: false)
+                case .gone: self.serverBlock?.setText(String(localized: "This output is no longer available."), mono: false)
+                case .unavailable: self.serverBlock?.setText(String(localized: "This version of Hermes can’t page the output. Copy gets all of it."), mono: false)
                 case .refused(let words): self.serverBlock?.setText(words, mono: false)
-                default: self.serverBlock?.showRetry("Couldn’t load this page. \(DeviceWord.Tap) to retry.")
+                default: self.serverBlock?.showRetry(String(localized: "Couldn’t load this page. \(DeviceWord.Tap) to retry."))
                 }
             } catch {
-                self?.serverBlock?.showRetry("Couldn’t load this page. \(DeviceWord.Tap) to retry.")
+                self?.serverBlock?.showRetry(String(localized: "Couldn’t load this page. \(DeviceWord.Tap) to retry."))
             }
         }
     }
@@ -358,17 +358,17 @@ final class StepDetailViewController: UIViewController {
             if let extra { all.append(extra) }
             UIPasteboard.general.string = all.joined(separator: "\n\n")
             Haptics.play(.success)
-            HQToast.copied(note ?? "Copied", over: button ?? view)   // [toast] the one "Copied" (with what it held back)
+            HQToast.copied(note ?? String(localized: "Copied"), over: button ?? view)   // [toast] the one "Copied" (with what it held back)
         }
         guard detail?.payloadRef != nil, let source else { finish(nil, note: nil); return }
         Task {
             do {
                 finish(try await source.full(), note: nil)
             } catch StepOutputSource.Failure.tooLarge {
-                finish(serverText, note: "Output too large to copy in full")
+                finish(serverText, note: String(localized: "Output too large to copy in full"))
             } catch {
                 // The complete output wouldn't come: say that only the shown page went to the pasteboard.
-                finish(serverText, note: "Copied what is shown")
+                finish(serverText, note: String(localized: "Copied what is shown"))
             }
         }
     }
@@ -403,8 +403,8 @@ final class PagedTextBlock: UIView {
         body.textContainer.lineFragmentPadding = 0
         body.adjustsFontForContentSizeCategory = true
         body.textColor = ChatPalette.label
-        previousButton.setTitle("Previous", for: .normal)
-        nextButton.setTitle("Next", for: .normal)
+        previousButton.setTitle(String(localized: "Previous"), for: .normal)
+        nextButton.setTitle(String(localized: "Next"), for: .normal)
         position.font = HQFont.preferred(.footnote)
         position.textColor = ChatPalette.label2
         position.textAlignment = .center
@@ -459,7 +459,7 @@ final class PagedTextBlock: UIView {
         setBusy(false)
         guard let state else { pager.isHidden = true; return }
         pager.isHidden = false
-        position.text = "\(state.current) of \(state.count)"
+        position.text = String(localized: "\(state.current) of \(state.count)")
         previousButton.isEnabled = state.previous
         nextButton.isEnabled = state.next
     }
@@ -468,7 +468,7 @@ final class PagedTextBlock: UIView {
         let pages = StepRules.pages(fullText)
         body.text = pages > 1 ? StepRules.page(fullText, page) : fullText
         pager.isHidden = pages <= 1
-        position.text = "\(page + 1) of \(pages)"
+        position.text = String(localized: "\(page + 1) of \(pages)")
         previousButton.isEnabled = page > 0
         nextButton.isEnabled = page < pages - 1
     }
@@ -507,10 +507,10 @@ final class DiffPanel: UIView {
             switch line.kind {
             case .added:
                 label.backgroundColor = ChatPalette.green.withAlphaComponent(0.12)
-                label.accessibilityLabel = "Added: \(line.text)"
+                label.accessibilityLabel = String(localized: "Added: \(line.text)")
             case .removed:
                 label.backgroundColor = ChatPalette.red.withAlphaComponent(0.12)
-                label.accessibilityLabel = "Removed: \(line.text)"
+                label.accessibilityLabel = String(localized: "Removed: \(line.text)")
             case .context:
                 label.backgroundColor = .clear
             }
@@ -612,9 +612,9 @@ final class StepsListViewController: UITableViewController {
             // [macpass-chat] By design the panel follows the latest reply only (`turnSteps(endingAt: nil)`): a chat whose
             // earlier reply had a failed step still said "No Steps Yet", as if nothing had ever run. The words say whose
             // steps these are and where the earlier ones are.
-            ? InspectorEmptyView(symbol: "checklist", title: "No Steps in the Latest Reply",
-                                 hint: "The tools a bot runs for its latest reply are listed here as it works. An earlier reply’s steps stay with that reply in the chat.")
-            : InspectorEmptyView(symbol: "checklist", title: "No Steps", hint: "This reply ran no tools.")
+            ? InspectorEmptyView(symbol: "checklist", title: String(localized: "No Steps in the Latest Reply"),
+                                 hint: String(localized: "The tools a bot runs for its latest reply are listed here as it works. An earlier reply’s steps stay with that reply in the chat."))
+            : InspectorEmptyView(symbol: "checklist", title: String(localized: "No Steps"), hint: String(localized: "This reply ran no tools."))
         label.translatesAutoresizingMaskIntoConstraints = false
         let host = UIView()
         host.addSubview(label)
@@ -629,11 +629,11 @@ final class StepsListViewController: UITableViewController {
 
     /// "3 steps · 12s", "4 steps · 1 running", "2 steps · 1 failed · 8.4s".
     static func subtitle(_ calls: [ToolCall]) -> String {
-        var parts = [calls.count == 1 ? "1 step" : "\(calls.count) steps"]
+        var parts = [calls.count == 1 ? String(localized: "1 step") : String(localized: "\(calls.count) steps")]
         let running = calls.filter { $0.state == .running }.count
         let failed = calls.filter { $0.state == .failed }.count
-        if running > 0 { parts.append("\(running) running") }
-        if failed > 0 { parts.append("\(failed) failed") }
+        if running > 0 { parts.append(String(localized: "\(running) running")) }
+        if failed > 0 { parts.append(String(localized: "\(failed) failed")) }
         let seconds = calls.compactMap(\.durationSeconds).reduce(0, +)
         if running == 0, seconds > 0 { parts.append(ToolCards.formatDurationSeconds(seconds)) }
         return parts.joined(separator: " · ")
@@ -699,7 +699,7 @@ final class StepsListViewController: UITableViewController {
         guard steps.isEmpty, !compact else { return nil }   // the inspector's: `updateEmptyLine`
         // [glass-design] On the glass itself: the primary label there (label 2 measured 3.2:1 over the blurred chat).
         let label = ShelfText.label(HQFont.preferred(.subheadline), color: HQPalette.glassInk2)
-        label.text = live ? "No steps yet." : "This reply ran no tools."
+        label.text = live ? String(localized: "No steps yet.") : String(localized: "This reply ran no tools.")
         label.textAlignment = .center
         let host = UIView()
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -916,7 +916,7 @@ final class StepLineCell: UITableViewCell {
     static func words(_ call: ToolCall, line: ToolLine) -> String {
         let failed = call.state == .failed, done = call.state == .done
         if !failed, let plain = ToolWords.plainLabel(name: call.name, args: ChatRunSummary.args(call), preview: call.title) { return plain }
-        if call.name == "terminal" && line.text == "terminal" { return call.state == .running ? "Running a command" : "Ran a command" }
+        if call.name == "terminal" && line.text == "terminal" { return call.state == .running ? String(localized: "Running a command") : String(localized: "Ran a command") }
         return done ? ToolLines.done(line.text) : line.text
     }
 
@@ -933,7 +933,7 @@ final class StepLineCell: UITableViewCell {
         text.text = Self.words(call, line: line)
         text.textColor = ChatPalette.label
         let time = call.durationSeconds.map(ToolCards.formatDurationSeconds)
-        meta.text = failed ? "Failed" : time
+        meta.text = failed ? String(localized: "Failed") : time
         meta.textColor = failed ? ChatPalette.red : HQPalette.cardNote   // [glass-design] label 2 on the card
         meta.isHidden = running || meta.text?.isEmpty != false
         spinner.isHidden = !running
@@ -946,7 +946,7 @@ final class StepLineCell: UITableViewCell {
                 label.textColor = ChatPalette.codeText
                 label.isHidden = i >= preview.lines.count
             } else {
-                label.text = preview.more == 1 ? "+1 more line" : "+\(preview.more) more lines"
+                label.text = preview.more == 1 ? String(localized: "+1 more line") : String(localized: "+\(preview.more) more lines")
                 label.textColor = HQPalette.cardNote   // [glass-design] label 2 on the card
                 label.isHidden = preview.more == 0
             }
@@ -954,7 +954,7 @@ final class StepLineCell: UITableViewCell {
         let words = call.note?.trimmingCharacters(in: .whitespacesAndNewlines)
         note.text = words
         note.isHidden = running || words?.isEmpty != false
-        accessibilityLabel = [text.text, line.code, failed ? "Failed" : nil, running ? "running" : time, note.isHidden ? nil : words]
+        accessibilityLabel = [text.text, line.code, failed ? String(localized: "Failed") : nil, running ? String(localized: "running") : time, note.isHidden ? nil : words]
             .compactMap { $0 }.joined(separator: ", ")
         accessibilityTraits = .button
         paint()

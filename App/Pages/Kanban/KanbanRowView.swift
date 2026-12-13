@@ -66,10 +66,10 @@ struct KanbanRowModel: Hashable {
         var bits = [Bit(text: botName(who), alert: false)]
         if task.status == "blocked" { bits.append(Bit(text: KanbanModel.blockReason(task.blockKind), alert: true)) }
         if task.status == "ready" && task.assignee == nil && fallback.isEmpty {
-            bits.append(Bit(text: "No one assigned, won’t run", alert: true))
+            bits.append(Bit(text: String(localized: "No one assigned, won’t run"), alert: true))
         }
         if task.status == "running" {
-            bits.append(Bit(text: "Running \(KanbanModel.shortAge(task.currentRunStartedAt ?? task.startedAt, now: now))".pgTrim, alert: false))
+            bits.append(Bit(text: String(localized: "Running \(KanbanModel.shortAge(task.currentRunStartedAt ?? task.startedAt, now: now))").pgTrim, alert: false))
         }
         let age = KanbanModel.shortAge(task.status == "done" ? (task.completedAt ?? task.createdAt) : task.createdAt, now: now)
         if !age.isEmpty && task.status != "running" { bits.append(Bit(text: age, alert: false, edge: .age)) }
@@ -453,7 +453,7 @@ struct KanbanStatusView: View {
                             Image(systemName: "arrow.clockwise")
                                 .font(Font.hq(.footnote, weight: .semibold))
                         }
-                        Text(retrying ? "Trying…" : "Try Again")
+                        Text(retrying ? String(localized: "Trying…") : String(localized: "Try Again"))
                             .font(Font.hq(.subheadline, weight: .semibold))
                     }
                     .foregroundStyle(Color.hqTintText)

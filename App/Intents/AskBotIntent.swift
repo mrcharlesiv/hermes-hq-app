@@ -92,7 +92,7 @@ struct AskBotIntent: AppIntent {
         case .stillWorking:
             throw AskBotError.message("\(target.name) got your message and is still working on it. The reply will be in the chat.")
         case .failed(let said):
-            throw AskBotError.message(said.isEmpty ? "\(target.name) couldn’t finish replying. Open the chat in HQ to see why." : said)
+            throw AskBotError.message(said.isEmpty ? String(localized: "\(target.name) couldn’t finish replying. Open the chat in HQ to see why.") : said)
         }
     }
 

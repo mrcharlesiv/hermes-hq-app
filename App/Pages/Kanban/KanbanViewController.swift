@@ -116,7 +116,7 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
         let refresh = UIRefreshControl()
         refresh.addAction(UIAction { [weak self] _ in self?.pulled() }, for: .valueChanged)
         collectionView.hqInstallRefresh(refresh)
-        let capsule = PageBarCapsule.search(on: self, page: "kanban", placeholder: "Search Tasks", updater: self)   // [morepages] §5
+        let capsule = PageBarCapsule.search(on: self, page: "kanban", placeholder: String(localized: "Search Tasks"), updater: self)   // [morepages] §5
         searchCapsule = capsule
         let about = UIBarButtonItem(image: UIImage(systemName: "info.circle"), primaryAction: UIAction { [weak self] _ in self?.showAbout() })
         about.accessibilityLabel = String(localized: "How Kanban Works")
@@ -661,7 +661,7 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
             button.setNeedsUpdateConfiguration()
         } else if DeviceWord.isMac {
             // [mac] Stress test 2026-10-28 #91: a pop-up button ("Board: Default Board ⇕"), not a heading.
-            var words = AttributedString("Board: ", attributes: AttributeContainer([.font: HQFont.preferred(.body), .foregroundColor: HQPalette.label2]))
+            var words = AttributedString(String(localized: "Board: "), attributes: AttributeContainer([.font: HQFont.preferred(.body), .foregroundColor: HQPalette.label2]))
             words += AttributedString(title, attributes: AttributeContainer([.font: HQFont.preferred(.body).pagesWeight(.medium), .foregroundColor: HQPalette.label]))
             button.configuration?.attributedTitle = words
             button.configuration?.image = UIImage(systemName: "chevron.up.chevron.down",
@@ -710,7 +710,7 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
     private func boardActionsMenu(includeManage: Bool) -> UIMenu {
         let slug = store.boardKey
         var actions: [UIMenuElement] = [
-            UIAction(title: "Rename Board…", image: UIImage(systemName: "pencil")) { [weak self] _ in self?.renameBoard(slug) },
+            UIAction(title: String(localized: "Rename Board…"), image: UIImage(systemName: "pencil")) { [weak self] _ in self?.renameBoard(slug) },
         ]
         if KanbanModel.canDelete(slug) {
             actions.append(UIAction(title: String(localized: "Delete Board…"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
@@ -729,13 +729,13 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
     func renameBoard(_ slug: String) {
         let meta = store.boards?.boards.first { $0.slug == slug }
         let current = KanbanModel.boardTitle(slug: slug, name: meta?.name)
-        TextPrompt.present(title: "Rename Board", text: current, placeholder: current, action: "Rename", maxLength: 80,
+        TextPrompt.present(title: String(localized: "Rename Board"), text: current, placeholder: current, action: String(localized: "Rename"), maxLength: 80,
                            requireChange: true, identifier: "kanban.board.rename.field", selectText: true, from: self) { [weak self] name in
             guard let self else { return }
             Task { [weak self] in
                 guard let self else { return }
                 guard let reason = await self.store.renameBoard(slug, to: name) else { PagesHaptics.success(); return }
-                self.boardWriteFailed("Couldn’t Rename Board", reason) { [weak self] in self?.renameBoard(slug) }
+                self.boardWriteFailed(String(localized: "Couldn’t Rename Board"), reason) { [weak self] in self?.renameBoard(slug) }
             }
         }
     }
@@ -745,13 +745,13 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
         let meta = store.boards?.boards.first { $0.slug == slug }
         let title = KanbanModel.boardTitle(slug: slug, name: meta?.name)
         guard KanbanModel.canDelete(slug) else { notices.show(KanbanModel.defaultBoardKept); return }
-        TextPrompt.confirm(title: "Delete “\(title)”?", message: KanbanModel.deleteBoardMessage(title: title, total: meta?.total),
-                           action: "Delete Board", from: self) { [weak self] in
+        TextPrompt.confirm(title: String(localized: "Delete “\(title)”?"), message: KanbanModel.deleteBoardMessage(title: title, total: meta?.total),
+                           action: String(localized: "Delete Board"), from: self) { [weak self] in
             guard let self else { return }
             Task { [weak self] in
                 guard let self else { return }
                 guard let reason = await self.store.deleteBoard(slug) else { PagesHaptics.success(); return }
-                self.boardWriteFailed("Couldn’t Delete Board", reason) { [weak self] in self?.deleteBoard(slug) }
+                self.boardWriteFailed(String(localized: "Couldn’t Delete Board"), reason) { [weak self] in self?.deleteBoard(slug) }
             }
         }
     }
@@ -943,7 +943,7 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
         Task { [weak self] in
             guard let store = self?.store, await store.pullToRefresh() != nil else { return }
             // The board stays as saved; without a word the pull looked like it worked.
-            self?.notices.show("Couldn’t refresh. Showing what was saved.")
+            self?.notices.show(String(localized: "Couldn’t refresh. Showing what was saved."))
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.collectionView.refreshControl?.endRefreshing() }
     }
@@ -1038,7 +1038,7 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
         // (Open Job, Edit Job…); it had only moves and Delete.
         if DeviceWord.isMac {
             children.append(UIMenu(options: .displayInline, children: [
-                UIAction(title: "Open Task", image: UIImage(systemName: "arrow.up.forward.square")) { [weak self] _ in self?.openTask(task.id) }
+                UIAction(title: String(localized: "Open Task"), image: UIImage(systemName: "arrow.up.forward.square")) { [weak self] _ in self?.openTask(task.id) }
             ]))
         }
         if let quick = KanbanModel.quickMove(task.status), !KanbanModel.isLocked(quick.to) {
@@ -1097,7 +1097,7 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
     private func confirmDelete(_ task: KanbanTask, source: UIView?) {
         if store.readOnlyGateway { KanbanFeedback.readOnly(from: self); return }
         let sheet = UIAlertController(title: String(localized: "Delete This Task?"),
-                                      message: "“\(task.title)” is deleted for every bot and device. This can’t be undone.",
+                                      message: String(localized: "“\(task.title)” is deleted for every bot and device. This can’t be undone."),
                                       preferredStyle: .actionSheet)
         sheet.addAction(UIAlertAction(title: String(localized: "Delete Task"), style: .destructive) { [weak self] _ in self?.delete(task) })
         sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
@@ -1204,7 +1204,7 @@ final class KanbanViewController: UIViewController, UICollectionViewDelegate, UI
             let name = PagesNames.botName(profile.name, bots: services?.bots ?? [])
             // The current bot is named and greyed out (a typed "✓" read as "check mark" and looked unfinished).
             let current = profile.name == task.assignee
-            let action = UIAlertAction(title: current ? "\(name) (Current)" : name, style: .default) { [weak self] _ in
+            let action = UIAlertAction(title: current ? String(localized: "\(name) (Current)") : name, style: .default) { [weak self] _ in
                 Task { await self?.store.assign(task, to: profile.name) }
             }
             action.isEnabled = !current
@@ -1286,7 +1286,7 @@ final class KanbanBoardListController: UITableViewController, UISearchResultsUpd
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         onRename == nil ? nil : (DeviceWord.isMac ? "Control\u{2011}click a board to rename or delete it."
-                                                  : "Swipe a board or hold it to rename or delete it.")
+                                                  : String(localized: "Swipe a board or hold it to rename or delete it."))
     }
 
     override func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
@@ -1301,7 +1301,7 @@ final class KanbanBoardListController: UITableViewController, UISearchResultsUpd
             delete.image = UIImage(systemName: "trash.fill")
             actions.append(delete)
         }
-        let rename = UIContextualAction(style: .normal, title: "Rename") { [weak self] _, _, done in
+        let rename = UIContextualAction(style: .normal, title: String(localized: "Rename")) { [weak self] _, _, done in
             self?.onRename?(slug); done(true)
         }
         rename.image = UIImage(systemName: "pencil")
@@ -1315,7 +1315,7 @@ final class KanbanBoardListController: UITableViewController, UISearchResultsUpd
         guard indexPath.row < shown.count, onRename != nil else { return nil }
         let slug = shown[indexPath.row].slug
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            var items: [UIMenuElement] = [UIAction(title: "Rename…", image: UIImage(systemName: "pencil")) { _ in self?.onRename?(slug) }]
+            var items: [UIMenuElement] = [UIAction(title: String(localized: "Rename…"), image: UIImage(systemName: "pencil")) { _ in self?.onRename?(slug) }]
             if KanbanModel.canDelete(slug) {
                 items.append(UIAction(title: String(localized: "Delete…"), image: UIImage(systemName: "trash"), attributes: .destructive) { _ in self?.onDelete?(slug) })
             }
@@ -1386,8 +1386,8 @@ struct KanbanAboutView: View {
                 }
             }
             Section {
-                Text(DeviceWord.isMac ? "Control\u{2011}click a task for Move To, Assign To and Delete."
-                     : "Hold a task for Move To, Assign To and Delete, or swipe it.").foregroundStyle(Color.hqLabel2)
+                Text(DeviceWord.isMac ? String(localized: "Control\u{2011}click a task for Move To, Assign To and Delete.")
+                     : String(localized: "Hold a task for Move To, Assign To and Delete, or swipe it.")).foregroundStyle(Color.hqLabel2)
             }
             // UX study #121: where the tab's switch lives (Settings › Appearance › Tabs, or Capabilities › Plugins).
             // [kanban-tab-one] It named Settings › Bots & Tools, which no longer has the row (owner 2026-11-03: one home per page).

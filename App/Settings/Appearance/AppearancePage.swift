@@ -36,7 +36,7 @@ enum AppearanceRows {
 }
 
 enum AppearancePage {
-    static let title = String(localized: "Appearance")
+    static var title: String { String(localized: "Appearance") }
 
     /// `reveal`: a row (`AppearanceRows`) the page scrolls to and marks a moment, as the Settings list marks its own.
     static func make(model: SettingsRootModel, router: SettingsRouter, reveal: String? = nil) -> UIViewController {
@@ -136,11 +136,11 @@ struct AppearanceSections: View {
     private func lookNote(_ state: ThemeState) -> String? {
         #if targetEnvironment(macCatalyst)
         let macTransparencyNote: String? = (systemReduceTransparency || HQAccessibility.overrides.reduceTransparency)
-            ? "Window Transparency is off while Reduce Transparency is enabled in System Settings."
+            ? String(localized: "Window Transparency is off while Reduce Transparency is enabled in System Settings.")
             : PortalChrome.solidFrame(state)
                 // [portal] The frame is the desktop app's solid canvas (`MacGlassShell.glassVeilColor`).
-                ? "Window Transparency lets your desktop show faintly through the chat. The window’s frame stays solid, as the Hermes desktop app’s."
-                : "Window Transparency lets your desktop show softly through the window."
+                ? String(localized: "Window Transparency lets your desktop show faintly through the chat. The window’s frame stays solid, as the Hermes desktop app’s.")
+                : String(localized: "Window Transparency lets your desktop show softly through the window.")
         #else
         let macTransparencyNote: String? = nil
         #endif
@@ -148,7 +148,7 @@ struct AppearanceSections: View {
         // Transparency's doing.
         let parts = [
             state.portalLookNote,
-            AppearanceSetting.forcedBySkin.map { "\(state.skin.label) has only a \($0 == .dark ? "dark" : "light") look." },
+            AppearanceSetting.forcedBySkin.map { $0 == .dark ? String(localized: "\(state.skin.label) has only a dark look.") : String(localized: "\(state.skin.label) has only a light look.") },
             state.desktopLook ? ThemeContrast.switchNote(state, increaseContrast: increaseContrast) ?? ThemeSettingsView.contrastNote : nil,
             state.desktopLook ? ThemeSettingsView.cornersNote(state) : nil,
             macTransparencyNote,
@@ -252,7 +252,7 @@ struct AppearanceSections: View {
             HStack(spacing: dp(12)) {
                 SettingsRowLabel(title: String(localized: "Light or Dark"), macSymbol: "circle.lefthalf.filled")
                 Spacer(minLength: 16)
-                MacPopUp(label: "Light or Dark", selection: appearanceSelection, options: AppearanceSetting.allCases) { $0.title }
+                MacPopUp(label: String(localized: "Light or Dark"), selection: appearanceSelection, options: AppearanceSetting.allCases) { $0.title }
                     .accessibilityIdentifier("settings.appearance")
                     .hqMacSettingsControl()
             }
@@ -299,17 +299,17 @@ struct AppearanceSections: View {
             thinkingBarRow
         } header: { header(.chats) }
         .hqFormGroup([
-            ("Chat Bubbles", state.desktopLook ? "\(state.appliedDesktopCorners) pt" : BubbleStyles.shown(state.bubbleStyle).title),
-            ("Backgrounds", state.desktopLook ? nil : (BackdropWords.summary ?? "None")),
+            (String(localized: "Chat Bubbles"), state.desktopLook ? String(localized: "\(state.appliedDesktopCorners) pt") : BubbleStyles.shown(state.bubbleStyle).title),
+            (String(localized: "Backgrounds"), state.desktopLook ? nil : (BackdropWords.summary ?? String(localized: "None"))),
             (BackdropWords.title(.chats), BackdropLines.offered ? BackdropLines.name(Backdrop.chats.lookLines) : nil),
-            ("Thinking Bar", model.thinkingDrive.title)
+            (String(localized: "Thinking Bar"), model.thinkingDrive.title)
         ])
     }
 
     /// In the Desktop Look the page holds that look's own Corners and Text Box.
     private func chatBubblesRow(_ state: ThemeState) -> some View {
         NavRow(title: String(localized: "Chat Bubbles"), systemImage: "bubble.left.and.bubble.right",
-               value: state.desktopLook ? "\(state.appliedDesktopCorners) pt" : BubbleStyles.shown(state.bubbleStyle).title) {
+               value: state.desktopLook ? String(localized: "\(state.appliedDesktopCorners) pt") : BubbleStyles.shown(state.bubbleStyle).title) {
             SettingsNavigator.openRoot("chat-bubbles", router: router)
         }
         .accessibilityIdentifier("settings.chat-bubbles-row")
@@ -317,7 +317,7 @@ struct AppearanceSections: View {
 
     /// Shown in the iOS look only: the Desktop Look keeps its plain pages.
     private func backgroundsRow(_ state: ThemeState) -> some View {
-        NavRow(title: String(localized: "Backgrounds"), systemImage: "photo.on.rectangle", value: BackdropWords.summary ?? "None") {
+        NavRow(title: String(localized: "Backgrounds"), systemImage: "photo.on.rectangle", value: BackdropWords.summary ?? String(localized: "None")) {
             SettingsNavigator.openRoot("backgrounds", router: router)
         }
         .accessibilityIdentifier("settings.backgrounds-row")
@@ -336,7 +336,7 @@ struct AppearanceSections: View {
                 HStack(spacing: dp(12)) {
                     SettingsRowLabel(title: String(localized: "Thinking Bar"), systemImage: "gauge.with.dots.needle.67percent")
                     Spacer(minLength: 16)
-                    MacPopUp(label: "Thinking Bar", selection: drive, options: ThinkingDrive.allCases) { $0.title }
+                    MacPopUp(label: String(localized: "Thinking Bar"), selection: drive, options: ThinkingDrive.allCases) { $0.title }
                         .accessibilityIdentifier("settings.thinking-drive")
                         .hqMacSettingsControl()
                 }
@@ -539,7 +539,7 @@ struct UIScaleRow: View {
 
     /// [segments] The one segmented control in both looks (the desktop strip draws the Desktop Look's presets).
     private var picker: some View {
-        HQSegmentedPicker("UI Scale", options: ThemeState.scalePresets.map { ("\($0)%", $0) },
+        HQSegmentedPicker(String(localized: "UI Scale"), options: ThemeState.scalePresets.map { ("\($0)%", $0) },
                           selection: Binding(get: { state.uiScalePercent }, set: { percent in
                               guard percent != state.uiScalePercent else { return }
                               Haptics.play(.selection)
@@ -592,7 +592,7 @@ struct DensityRow: View {
     /// What the name and the strip need side by side: the symbol's column, the name whole on one line, the strip.
     /// A row's label reports no width of its own to `ViewThatFits`, so the name is measured here.
     private var besideWidth: CGFloat {
-        let name = ("Density" as NSString).size(withAttributes: [.font: HQFont.preferred(.body)]).width.rounded(.up)
+        let name = (String(localized: "Density") as NSString).size(withAttributes: [.font: HQFont.preferred(.body)]).width.rounded(.up)
         return (symbol == nil ? 0 : HQFont.scaled(52) * max(1, HQFont.dynamicRatio(nil))) + name + dp(12) + stripWidth
     }
 
@@ -621,7 +621,7 @@ struct DensityRow: View {
     }
 
     private var picker: some View {
-        HQSegmentedPicker("Density", options: [(String(localized: "Standard"), ListDensity.standard), (String(localized: "Compact"), ListDensity.compact)],
+        HQSegmentedPicker(String(localized: "Density"), options: [(String(localized: "Standard"), ListDensity.standard), (String(localized: "Compact"), ListDensity.compact)],
                           selection: Binding(get: { state.appliedDensity }, set: { next in
                               guard next != state.appliedDensity else { return }
                               Haptics.play(.selection)
@@ -641,7 +641,7 @@ struct TopEdgeRow: View {
         HStack(spacing: dp(12)) {
             AppearanceControlTitle(title: String(localized: "Top Edge"), symbol: symbol)
             Spacer(minLength: dp(8))
-            HQSegmentedPicker("Top Edge", options: [(String(localized: "Soft"), TopEdge.soft), (String(localized: "Hard"), TopEdge.hard)],
+            HQSegmentedPicker(String(localized: "Top Edge"), options: [(String(localized: "Soft"), TopEdge.soft), (String(localized: "Hard"), TopEdge.hard)],
                               selection: Binding(get: { state.topEdge }, set: { next in
                                   guard next != state.topEdge else { return }
                                   Haptics.play(.selection)

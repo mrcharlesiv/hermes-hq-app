@@ -140,14 +140,14 @@ private struct PhoneNewCallView: View {
     private var callerBotName: String { PhoneAskOwner.normalizedBotName(botName) }
     private var fieldProblem: String? {
         if !to.isEmpty && !phoneIsE164(destination) {
-            return "Enter the full phone number, including the country code for international calls."
+            return String(localized: "Enter the full phone number, including the country code for international calls.")
         }
         if name.trimmingCharacters(in: .whitespacesAndNewlines).count > PhoneProposal.maxName {
-            return "Shorten the name to \(PhoneProposal.maxName) characters."
+            return String(localized: "Shorten the name to \(PhoneProposal.maxName) characters.")
         }
-        if purpose.count > PhoneProposal.maxGoal { return "Shorten the purpose to \(PhoneProposal.maxGoal) characters." }
+        if purpose.count > PhoneProposal.maxGoal { return String(localized: "Shorten the purpose to \(PhoneProposal.maxGoal) characters.") }
         if customGreeting.trimmingCharacters(in: .whitespacesAndNewlines).count > PhoneProposal.maxGreeting {
-            return "Shorten the opening line to \(PhoneProposal.maxGreeting) characters."
+            return String(localized: "Shorten the opening line to \(PhoneProposal.maxGreeting) characters.")
         }
         return nil
     }
@@ -162,7 +162,7 @@ private struct PhoneNewCallView: View {
                                                     callingOwner: callingOwner, greeting: customGreeting,
                                                     chatContext: activeChatContext, sendResult: sendResult && setup.sendsResults,
                                                     setupRevision: controller.setupRevision)
-            HQAnnounce.say("Review Call")
+            HQAnnounce.say(String(localized: "Review Call"))
         } catch { self.error = phoneMessage(error) }
     }
 
@@ -176,7 +176,7 @@ private struct PhoneNewCallView: View {
         VStack(spacing: dp(10)) {
             // [phone-review] Owner 2026-11-22: "That little pop up to confirm is awful ux." Review is a step of this
             // screen: the call laid out as it will be placed, a green Place call, and Edit to go back.
-            PhoneScreenHeader(title: confirming ? "Review Call" : "New Call",
+            PhoneScreenHeader(title: confirming ? String(localized: "Review Call") : String(localized: "New Call"),
                               back: confirming ? edit : back, close: confirming ? nil : close)
                 .disabled(busy)
             ScrollView {
@@ -188,7 +188,7 @@ private struct PhoneNewCallView: View {
                         let contextCopy = activeChatContext != nil
                             ? String(localized: "The next screen shows the excerpts samplehost will receive.")
                             : String(localized: "No recent chat excerpts will be shared.")
-                        Text("\(contextCopy) Calling from \(phoneShown(settings.number)). \(String(localized: "The assistant stays on until the job is done. Safety stop at 30 minutes.")) Calls are billed to your samplehost account.")
+                        Text(String(localized: "\(contextCopy) Calling from \(phoneShown(settings.number)). The assistant stays on until the job is done. Safety stop at 30 minutes. Calls are billed to your samplehost account."))
                             .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
                         if !callingOwner, settings.ownerName.isEmpty {
                             Text("Add your name in Phone Calls settings so \(callerBotName) can say who it's calling for.")
@@ -242,7 +242,7 @@ private struct PhoneNewCallView: View {
             settings = setup?.ready == true ? PhoneSettingsDraft(setup) : nil
             if reviewed != nil {
                 reviewed = nil
-                error = "Phone settings changed. Review the call again before dialing."
+                error = String(localized: "Phone settings changed. Review the call again before dialing.")
             }
         }
         .onChange(of: to) { _, _ in includeChatContext = false }
@@ -286,16 +286,16 @@ private struct PhoneNewCallView: View {
             .frame(maxWidth: .infinity, alignment: .leading).padding(dp(14)).phoneCard(radius: 18)
             .accessibilityElement(children: .combine).accessibilityIdentifier("phone.review.greeting")
             VStack(spacing: dp(8)) {
-                reviewRow("Calling As", PhoneAskOwner.normalizedBotName(intent.botName))
+                reviewRow(String(localized: "Calling As"), PhoneAskOwner.normalizedBotName(intent.botName))
                 if intent.callingOwner {
-                    reviewRow("Calling", "You Directly")
+                    reviewRow(String(localized: "Calling"), String(localized: "You Directly"))
                 } else if !intent.settings.ownerName.isEmpty {
-                    reviewRow("Calling For", intent.settings.ownerName)
+                    reviewRow(String(localized: "Calling For"), intent.settings.ownerName)
                 }
-                reviewRow("From", phoneShown(intent.settings.number))
-                reviewRow("If Voicemail Answers", intent.voicemail.title)
-                reviewRow("Recording", intent.settings.recordCalls ? "On" : "Off")
-                reviewRow("Billed To", "Your samplehost account")
+                reviewRow(String(localized: "From"), phoneShown(intent.settings.number))
+                reviewRow(String(localized: "If Voicemail Answers"), intent.voicemail.title)
+                reviewRow(String(localized: "Recording"), intent.settings.recordCalls ? String(localized: "On") : String(localized: "Off"))
+                reviewRow(String(localized: "Billed To"), String(localized: "Your samplehost account"))
             }
             .padding(dp(14)).phoneCard(radius: 18)
             if let context = intent.chatContext {
@@ -319,8 +319,8 @@ private struct PhoneNewCallView: View {
                         .accessibilityIdentifier("phone.review.results")
                 }
                 Text(intent.sendResult
-                     ? "Your bot will receive the outcome, answers and transcript."
-                     : "HQ won’t send this call’s results to chat. You can find them in Call History.")
+                     ? String(localized: "Your bot will receive the outcome, answers and transcript.")
+                     : String(localized: "HQ won’t send this call’s results to chat. You can find them in Call History."))
                     .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(dp(14)).phoneCard(radius: 18)
@@ -328,7 +328,7 @@ private struct PhoneNewCallView: View {
                 .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
             if let error { Text(error).foregroundStyle(Color.hqRed).accessibilityIdentifier("phone.error") }
             Button { start(intent) } label: {
-                Label(busy ? "Placing Call…" : "Place Call", systemImage: "phone.fill")
+                Label(busy ? String(localized: "Placing Call…") : String(localized: "Place Call"), systemImage: "phone.fill")
             }
             .buttonStyle(HQButtonStyle(.primary, size: .large, fullWidth: true, fill: .hqGreen,
                                        ink: Color(uiColor: PhoneCardColors.ink(on: PhoneMark.phone.uiColor, minimum: 3))))
@@ -367,8 +367,8 @@ private struct PhoneNewCallView: View {
                     .accessibilityIdentifier("phone.suggested")
             }
             HQSegmentedPicker(
-                "Who Is Being Called",
-                options: [("Someone Else", false), ("Myself", true)],
+                String(localized: "Who Is Being Called"),
+                options: [(String(localized: "Someone Else"), false), (String(localized: "Myself"), true)],
                 selection: whoBinding
             )
             .accessibilityIdentifier("phone.calling-who")
@@ -567,7 +567,7 @@ struct PhoneStoredResultView: View {
     var body: some View {
         let who = [result.name, phoneShown(result.number)].compactMap { $0 }.joined(separator: " · ")
         VStack(spacing: dp(10)) {
-            PhoneScreenHeader(title: typeSize.isAccessibilitySize ? "Summary" : "Call Summary", close: { dismiss() })
+            PhoneScreenHeader(title: typeSize.isAccessibilitySize ? String(localized: "Summary") : String(localized: "Call Summary"), close: { dismiss() })
             ScrollView {
                 VStack(spacing: dp(10)) {
                     VStack(spacing: dp(8)) {
@@ -581,17 +581,17 @@ struct PhoneStoredResultView: View {
                     .phoneCard(radius: 22)
 
                     if !result.goal.isEmpty {
-                        sectionCard("GOAL") {
+                        sectionCard(String(localized: "GOAL")) {
                             Text(result.goal).textSelection(.enabled)
                         }
                     }
                     if let summary = result.summary, !summary.isEmpty {
-                        sectionCard("WHAT HAPPENED") {
+                        sectionCard(String(localized: "WHAT HAPPENED")) {
                             Text(summary).textSelection(.enabled)
                         }
                     }
                     if !result.questions.isEmpty {
-                        sectionCard("YOU WERE ASKED") {
+                        sectionCard(String(localized: "YOU WERE ASKED")) {
                             VStack(alignment: .leading, spacing: dp(6)) {
                                 ForEach(Array(result.questions.enumerated()), id: \.offset) { _, line in
                                     Text(line).textSelection(.enabled)
@@ -599,7 +599,7 @@ struct PhoneStoredResultView: View {
                             }
                         }
                     }
-                    sectionCard("TRANSCRIPT") {
+                    sectionCard(String(localized: "TRANSCRIPT")) {
                         if result.transcriptLines.isEmpty {
                             Text("Nothing was said.").foregroundStyle(Color.hqLabel2)
                         } else {

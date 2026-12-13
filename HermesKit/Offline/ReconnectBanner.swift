@@ -7,37 +7,37 @@
 import Foundation
 
 nonisolated enum ReconnectNotice {
-    static let networkDown = "Network unavailable. Check your network or VPN connection."
+    static let networkDown = String(localized: "Network unavailable. Check your network or VPN connection.")
     // UX study #24: the computer running Hermes (HostWord), never "gateway". The VPN, dash and casing wording stays
     // the web's (#132, docs/spec/3x-offline.md §2 DECISION).
-    static let reconnecting = "Reconnecting to \(HostWord.phrase)…"
+    static let reconnecting = String(localized: "Reconnecting to \(HostWord.phrase)…")
 
     /// The sentence for the state. `failed == false`: no reconnect attempt has failed yet in this outage (no cause is
     /// named). `offline`: the header reads "Offline" (the notice then says "Hermes HQ keeps trying.").
     static func text(networkDown: Bool, reason: String? = nil, failed: Bool? = nil, offline: Bool = false,
                      engine: GatewayEngine = .hermes) -> String {
-        let phrase = engine == .openclaw ? "your OpenClaw gateway" : HostWord.phrase
-        let sentence = engine == .openclaw ? "Your OpenClaw gateway" : HostWord.sentence
+        let phrase = engine == .openclaw ? String(localized: "your OpenClaw gateway") : HostWord.phrase
+        let sentence = engine == .openclaw ? String(localized: "Your OpenClaw gateway") : HostWord.sentence
         if networkDown { return Self.networkDown }
-        if offline { return "\(offlineCause(reason: reason, failed: failed, phrase: phrase, sentence: sentence)) HQ keeps trying." }
-        if failed == false { return "Reconnecting to \(phrase)…" }
+        if offline { return String(localized: "\(offlineCause(reason: reason, failed: failed, phrase: phrase, sentence: sentence)) HQ keeps trying.") }
+        if failed == false { return String(localized: "Reconnecting to \(phrase)…") }
         switch reason {
-        case "tailscale-off": return "Turn on Tailscale to reach \(phrase). Reconnecting…"
-        case "timeout": return "\(sentence) is slow to answer — still trying…"
-        case "rate-limited": return "\(sentence) is busy — still trying…"
-        case nil, "", "unreachable": return "Can’t reach \(phrase). Check your network or VPN connection. Reconnecting…"
-        default: return "Can’t connect to \(phrase) right now. Reconnecting…"
+        case "tailscale-off": return String(localized: "Turn on Tailscale to reach \(phrase). Reconnecting…")
+        case "timeout": return String(localized: "\(sentence) is slow to answer — still trying…")
+        case "rate-limited": return String(localized: "\(sentence) is busy — still trying…")
+        case nil, "", "unreachable": return String(localized: "Can’t reach \(phrase). Check your network or VPN connection. Reconnecting…")
+        default: return String(localized: "Can’t connect to \(phrase) right now. Reconnecting…")
         }
     }
 
     private static func offlineCause(reason: String?, failed: Bool?, phrase: String, sentence: String) -> String {
-        if failed == false { return "\(sentence) is out of reach." }
+        if failed == false { return String(localized: "\(sentence) is out of reach.") }
         switch reason {
-        case "tailscale-off": return "Turn on Tailscale to reach \(phrase)."
-        case "timeout": return "\(sentence) is slow to answer."
-        case "rate-limited": return "\(sentence) is busy."
-        case nil, "", "unreachable": return "Can’t reach \(phrase). Check your network or VPN connection."
-        default: return "Can’t connect to \(phrase) right now."
+        case "tailscale-off": return String(localized: "Turn on Tailscale to reach \(phrase).")
+        case "timeout": return String(localized: "\(sentence) is slow to answer.")
+        case "rate-limited": return String(localized: "\(sentence) is busy.")
+        case nil, "", "unreachable": return String(localized: "Can’t reach \(phrase). Check your network or VPN connection.")
+        default: return String(localized: "Can’t connect to \(phrase) right now.")
         }
     }
 

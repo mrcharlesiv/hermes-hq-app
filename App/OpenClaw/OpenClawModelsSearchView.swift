@@ -35,12 +35,12 @@ enum OpenClawModelsScreen {
                 ])
             }
         ]))
-        more.accessibilityLabel = "More"
+        more.accessibilityLabel = String(localized: "More")
         more.accessibilityIdentifier = "openclaw.models.more"
         let refresh = UIBarButtonItem(image: UIImage(systemName: "arrow.clockwise"), primaryAction: UIAction { [weak model] _ in
             Task { @MainActor in await model?.load(refresh: true) }
         })
-        refresh.accessibilityLabel = "Refresh"
+        refresh.accessibilityLabel = String(localized: "Refresh")
         refresh.accessibilityIdentifier = "openclaw.models.refresh"
         page.navigationItem.rightBarButtonItems = [more, refresh]
         return page
@@ -144,7 +144,7 @@ final class OpenClawModelsModel {
     @ObservationIgnored let client: any GatewayClient
     @ObservationIgnored let account: GatewayAccount
 
-    var agentChoices: [AgentChoice] = [AgentChoice(id: "", label: "Gateway default")]
+    var agentChoices: [AgentChoice] = [AgentChoice(id: "", label: String(localized: "Gateway default"))]
     var selectedAgentId = "" // "" = default / omit agentId
     var searchQuery = ""
     @ObservationIgnored private var providerRequest = 0
@@ -258,7 +258,7 @@ final class OpenClawModelsModel {
     }
 
     var fallbackSummary: String {
-        guard let first = defaultFallbacks.first else { return "No fallback model" }
+        guard let first = defaultFallbacks.first else { return String(localized: "No fallback model") }
         let more = defaultFallbacks.count - 1
         return more > 0 ? "\(modelName(first)) + \(more) more" : modelName(first)
     }
@@ -290,7 +290,7 @@ final class OpenClawModelsModel {
         defer { if request == providerRequest { loading = false } }
 
         if let agentsRes = try? await client.openClawNativeRequest("agents.list", params: .object([:]), timeout: .seconds(10)) {
-            var list = [AgentChoice(id: "", label: "Gateway default")]
+            var list = [AgentChoice(id: "", label: String(localized: "Gateway default"))]
             for a in agentsRes["agents"]?.array ?? [] {
                 guard let id = a["id"]?.string, !id.isEmpty else { continue }
                 let name = RosterText.trimmed(a["identity"]?["name"]) ?? RosterText.trimmed(a["name"]) ?? id
@@ -462,7 +462,7 @@ final class OpenClawModelsModel {
                 baseHash: configBaseHash,
                 replacePaths: replacePaths
             )
-            noticeMessage = "Saved model defaults."
+            noticeMessage = String(localized: "Saved model defaults.")
             await load(refresh: false)
             return true
         } catch {
@@ -626,7 +626,7 @@ final class OpenClawModelsModel {
             editingProviderId = nil
             apiKeyDraft = ""
             let warn = RosterText.trimmed(res["warning"]).map { " Warning: \($0)" } ?? ""
-            noticeMessage = "Saved API key for \(label).\(warn)"
+            noticeMessage = String(localized: "Saved API key for \(label).\(warn)")
             await load(refresh: true)
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -755,7 +755,7 @@ final class OpenClawModelsModel {
                 replacePaths: replacePaths
             )
             showingDefaultsEditor = false
-            noticeMessage = "Saved default models configuration."
+            noticeMessage = String(localized: "Saved default models configuration.")
             await load(refresh: false)
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -957,18 +957,18 @@ struct OpenClawModelsView: View {
     /// No model works yet: the way to the first one.
     private var setupCard: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            OpenClawModelsSectionHead("AI setup")
+            OpenClawModelsSectionHead(String(localized: "AI setup"))
             OCCard {
                 if wide {
                     HStack(alignment: .center, spacing: dp(12)) {
                         setupWords.frame(maxWidth: .infinity, alignment: .leading)
-                        OCChip("Model required", tone: .warn, dot: true)
+                        OCChip(String(localized: "Model required"), tone: .warn, dot: true)
                         setupButton
                     }
                 } else {
                     setupWords
                     HStack(spacing: dp(10)) {
-                        OCChip("Model required", tone: .warn, dot: true)
+                        OCChip(String(localized: "Model required"), tone: .warn, dot: true)
                         Spacer(minLength: 0)
                         setupButton
                     }
@@ -1123,12 +1123,12 @@ private struct OpenClawModelsDefaultsCard: View {
         model.defaultPrimaryModel.isEmpty ? "Select a model" : model.modelName(model.defaultPrimaryModel)
     }
     private var decisionLabel: String {
-        model.defaultDecisionModel.isEmpty ? "Disabled" : model.modelName(model.defaultDecisionModel)
+        model.defaultDecisionModel.isEmpty ? String(localized: "Disabled") : model.modelName(model.defaultDecisionModel)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            OpenClawModelsSectionHead("Defaults for all agents")
+            OpenClawModelsSectionHead(String(localized: "Defaults for all agents"))
             OCRows {
                 if model.catalogModels.isEmpty && !model.loading { noModels }
                 primaryRow
@@ -1147,7 +1147,7 @@ private struct OpenClawModelsDefaultsCard: View {
             }
             .disabled(!model.isAdmin || model.savingDefaults)
             if !model.isAdmin {
-                OCHint("Browsing only. Model changes need admin access.").padding(.horizontal, dp(OCLook.on ? 2 : 16))
+                OCHint(String(localized: "Browsing only. Model changes need admin access.")).padding(.horizontal, dp(OCLook.on ? 2 : 16))
             }
         }
         .accessibilityElement(children: .contain)
@@ -1166,7 +1166,7 @@ private struct OpenClawModelsDefaultsCard: View {
     }
 
     private var primaryRow: some View {
-        OpenClawModelChoice(title: "Model", value: primaryLabel) {
+        OpenClawModelChoice(title: String(localized: "Model"), value: primaryLabel) {
             Menu {
                 OpenClawModelMenuItems(groups: groups, chosen: model.defaultPrimaryModel, name: model.modelName) { ref in
                     Task { await model.setPrimary(ref) }
@@ -1186,23 +1186,23 @@ private struct OpenClawModelsDefaultsCard: View {
     private var utilityLabel: String {
         switch model.defaultUtilityModel {
         case nil: return model.automaticUtilityModel.map { "Auto · \(model.modelName($0))" } ?? "Auto"
-        case ""?: return "Disabled"
+        case ""?: return String(localized: "Disabled")
         case let ref?: return model.modelName(ref)
         }
     }
 
     private var utilityRow: some View {
         OpenClawModelChoice(
-            title: "Utility Model",
+            title: String(localized: "Utility Model"),
             value: utilityLabel,
-            help: "Handles generated titles, progress narration and session summaries. Auto uses the main provider’s recommended small model when available. Otherwise, the main model generates titles."
+            help: String(localized: "Handles generated titles, progress narration and session summaries. Auto uses the main provider’s recommended small model when available. Otherwise, the main model generates titles.")
         ) {
             Menu {
                 OpenClawMenuChoice(title: model.automaticUtilityModel.map { "Auto · \(model.modelName($0))" } ?? "Auto",
                                    chosen: model.defaultUtilityModel == nil) {
                     Task { await model.setUtilityModel(nil) }
                 }
-                OpenClawMenuChoice(title: "Disabled", chosen: model.defaultUtilityModel == "") {
+                OpenClawMenuChoice(title: String(localized: "Disabled"), chosen: model.defaultUtilityModel == "") {
                     Task { await model.setUtilityModel("") }
                 }
                 OpenClawModelMenuItems(groups: groups, chosen: model.defaultUtilityModel, name: model.modelName) { ref in
@@ -1218,12 +1218,12 @@ private struct OpenClawModelsDefaultsCard: View {
 
     private var decisionRow: some View {
         OpenClawModelChoice(
-            title: "Decision Model",
+            title: String(localized: "Decision Model"),
             value: decisionLabel,
-            note: "Typed choices, scores and yes/no answers require a decision model. The chat model cannot take its place."
+            note: String(localized: "Typed choices, scores and yes/no answers require a decision model. The chat model cannot take its place.")
         ) {
             Menu {
-                OpenClawMenuChoice(title: "Disabled", chosen: model.defaultDecisionModel.isEmpty) {
+                OpenClawMenuChoice(title: String(localized: "Disabled"), chosen: model.defaultDecisionModel.isEmpty) {
                     Task { await model.setDecisionModel("") }
                 }
                 OpenClawModelMenuItems(groups: OpenClawModelsModel.groups(model.decisionCatalog),
@@ -1277,8 +1277,8 @@ private struct OpenClawModelsDefaultsCard: View {
 
     private var thinkingRow: some View {
         OpenClawSettingRow(
-            title: "Thinking",
-            help: "Sets the default thinking level for new sessions. OpenClaw uses the closest level supported by the chosen model. Default uses that model’s own policy.",
+            title: String(localized: "Thinking"),
+            help: String(localized: "Sets the default thinking level for new sessions. OpenClaw uses the closest level supported by the chosen model. Default uses that model’s own policy."),
             stacked: true
         ) {
             ViewThatFits(in: .horizontal) {
@@ -1286,7 +1286,7 @@ private struct OpenClawModelsDefaultsCard: View {
                     segments("Thinking", options: thinkingOptions, selection: thinking)
                     HStack(spacing: dp(8)) {
                         segments("Thinking", options: Self.thinkingShort, selection: thinking)
-                        levelMenu("More thinking levels", options: thinkingMore, selection: thinking, fallback: "More")
+                        levelMenu("More thinking levels", options: thinkingMore, selection: thinking, fallback: String(localized: "More"))
                             .fixedSize()
                     }
                 }
@@ -1343,8 +1343,8 @@ private struct OpenClawModelsDefaultsCard: View {
 
     private var fastRow: some View {
         OpenClawSettingRow(
-            title: "Fast Mode",
-            help: "Sets the global default for new sessions. Auto starts in fast mode and returns to standard mode after the model's configured interval; On and Off keep that behavior fixed. Default uses the selected model's fast-mode policy. Unlike Auto, Default does not enable fast mode by itself.",
+            title: String(localized: "Fast Mode"),
+            help: String(localized: "Sets the global default for new sessions. Auto starts in fast mode and returns to standard mode after the model's configured interval; On and Off keep that behavior fixed. Default uses the selected model's fast-mode policy. Unlike Auto, Default does not enable fast mode by itself."),
             stacked: true
         ) {
             ViewThatFits(in: .horizontal) {
@@ -1367,7 +1367,7 @@ private struct OpenClawModelsAccess: View {
         VStack(alignment: .leading, spacing: dp(10)) {
             OpenClawModelsSectionHead(
                 "Provider access", count: model.providers.count,
-                hint: "Manage connections for the selected agent. Global defaults above apply to all agents."
+                hint: String(localized: "Manage connections for the selected agent. Global defaults above apply to all agents.")
             ) {
                 if wide {
                     HStack(spacing: dp(8)) {
@@ -1385,11 +1385,11 @@ private struct OpenClawModelsAccess: View {
                 }
             }
             if !model.providers.isEmpty || !model.searchQuery.isEmpty {
-                OCSearchField("Search providers…", text: $model.searchQuery)
+                OCSearchField(String(localized: "Search providers…"), text: $model.searchQuery)
                     .accessibilityIdentifier("openclaw.models.search")
             }
             if let unavailable = model.unavailableBanner {
-                OCNotice("Provider credentials are currently unavailable. \(unavailable)", tone: .warn)
+                OCNotice(String(localized: "Provider credentials are currently unavailable. \(unavailable)"), tone: .warn)
             }
             list
             if !wide { updated }
@@ -1411,7 +1411,7 @@ private struct OpenClawModelsAccess: View {
                     }
                 }
             } label: {
-                OCMenuLabel(text: "Agent: \(model.agentLabel)")
+                OCMenuLabel(text: String(localized: "Agent: \(model.agentLabel)"))
             }
             .accessibilityIdentifier("openclaw.models.agent")
         }
@@ -1445,7 +1445,7 @@ private struct OpenClawModelsAccess: View {
                 Button("Retry") { Task { await model.load(refresh: true) } }.ocButton()
             } else {
                 OCCard {
-                    OCEmpty("No model providers configured", message: model.isAdmin
+                    OCEmpty(String(localized: "No model providers configured"), message: model.isAdmin
                             ? "Sign in to a provider or add an API key to get started."
                             : "A gateway administrator can connect a model provider.", systemImage: "key") {
                         if model.isAdmin && model.capabilities.isEmpty {
@@ -1455,7 +1455,7 @@ private struct OpenClawModelsAccess: View {
                 }
             }
         } else if model.filteredProviders.isEmpty {
-            OCEmpty("No matching providers", systemImage: "magnifyingglass") {
+            OCEmpty(String(localized: "No matching providers"), systemImage: "magnifyingglass") {
                 Button("Clear Search") { model.searchQuery = "" }.ocButton()
             }
         } else {
@@ -1536,11 +1536,11 @@ private struct OpenClawProviderCard: View {
 
     static func statusWords(_ status: String) -> String {
         switch status {
-        case "ok": "Signed in"
-        case "static": "Credentials configured"
-        case "expiring": "Expiring"
-        case "expired": "Expired"
-        case "missing": "Not signed in"
+        case "ok": String(localized: "Signed in")
+        case "static": String(localized: "Credentials configured")
+        case "expiring": String(localized: "Expiring")
+        case "expired": String(localized: "Expired")
+        case "missing": String(localized: "Not signed in")
         default: status.capitalized
         }
     }
@@ -1559,11 +1559,11 @@ private struct OpenClawProviderCard: View {
     private var credentialWords: String {
         switch provider.apiKeySource {
         case "env"?: return provider.apiKeyEnvVar.map { "API key from environment (\($0))" } ?? "API key from environment"
-        case "config"?: return "API key set in config"
-        case let source? where !source.isEmpty && source != "none": return "API key: \(source)"
+        case "config"?: return String(localized: "API key set in config")
+        case let source? where !source.isEmpty && source != "none": return String(localized: "API key: \(source)")
         default:
-            if let name = provider.apiKeyEnvVar { return "API key from environment (\(name))" }
-            return provider.profiles.isEmpty ? "Not configured" : "Accounts only"
+            if let name = provider.apiKeyEnvVar { return String(localized: "API key from environment (\(name))") }
+            return provider.profiles.isEmpty ? String(localized: "Not configured") : "Accounts only"
         }
     }
 
@@ -1619,7 +1619,7 @@ private struct OpenClawProviderCard: View {
                 Button("Set API key…") { editKey() }
             }
         } label: {
-            OCMenuLabel(text: "Add account")
+            OCMenuLabel(text: String(localized: "Add account"))
         }
         .disabled(busy)
         .accessibilityIdentifier("openclaw.models.provider.\(provider.id).add")
@@ -1636,17 +1636,17 @@ private struct OpenClawProviderCard: View {
 
     private func typeWords(_ profile: Profile) -> String {
         switch profile.type {
-        case "api_key": "API key"
-        case "oauth": "Sign-in"
-        case "token": "Token"
+        case "api_key": String(localized: "API key")
+        case "oauth": String(localized: "Sign-in")
+        case "token": String(localized: "Token")
         default: profile.type
         }
     }
 
     private func sourceWords(_ profile: Profile) -> String {
         switch profile.source {
-        case "env": "Gateway environment"
-        case "config": "Provider config"
+        case "env": String(localized: "Gateway environment")
+        case "config": String(localized: "Provider config")
         default: profile.source
         }
     }
@@ -1809,9 +1809,9 @@ private struct OpenClawProviderCard: View {
 
     private var usage: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            OCLabel("Global usage and cost")
+            OCLabel(String(localized: "Global usage and cost"))
             if provider.windows.isEmpty && provider.usageSummary == nil {
-                OCHint("No live usage data reported by this provider.")
+                OCHint(String(localized: "No live usage data reported by this provider."))
             }
             if let summary = provider.usageSummary {
                 Text(summary).font(OCLook.rowNote).foregroundStyle(Color.hqLabel2).fixedSize(horizontal: false, vertical: true)
@@ -1848,14 +1848,14 @@ private struct OpenClawProviderCard: View {
 
     static func probeWords(_ status: String) -> String {
         switch status {
-        case "ok": "Connected"
-        case "auth": "Authentication failed"
-        case "rate_limit": "Rate limited"
-        case "billing": "Billing problem"
-        case "timeout": "Timed out"
-        case "format": "Invalid response"
-        case "no_model": "No models available"
-        case "partial": "Connected with warnings"
+        case "ok": String(localized: "Connected")
+        case "auth": String(localized: "Authentication failed")
+        case "rate_limit": String(localized: "Rate limited")
+        case "billing": String(localized: "Billing problem")
+        case "timeout": String(localized: "Timed out")
+        case "format": String(localized: "Invalid response")
+        case "no_model": String(localized: "No models available")
+        case "partial": String(localized: "Connected with warnings")
         default: "Connection failed"
         }
     }
@@ -1894,7 +1894,7 @@ private struct OpenClawProviderCard: View {
     private var actions: some View {
         OCChipFlow {
             if provider.canProbe {
-                Button(model.busyProvider == provider.id ? "Testing…" : "Test connection") { Task { await model.probe(provider) } }
+                Button(model.busyProvider == provider.id ? String(localized: "Testing…") : String(localized: "Test connection")) { Task { await model.probe(provider) } }
                     .ocButton()
                     .disabled(busy)
             }
@@ -1957,13 +1957,13 @@ private struct OpenClawModelsKeySheet: View {
         NavigationStack {
             OCPage {
                 VStack(alignment: .leading, spacing: dp(8)) {
-                    OCLabel("\(model.editingProviderLabel) API key")
+                    OCLabel(String(localized: "\(model.editingProviderLabel) API key"))
                     SecureField("Enter provider API key", text: $model.apiKeyDraft)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .ocField(mono: true)
                         .accessibilityIdentifier("openclaw.models.key.field")
-                    OCHint("Saved to the gateway for \(model.agentLabel). The key is never shown again.")
+                    OCHint(String(localized: "Saved to the gateway for \(model.agentLabel). The key is never shown again."))
                 }
                 if let err = model.errorMessage { OCNotice(err, tone: .bad) }
             }
@@ -1972,7 +1972,7 @@ private struct OpenClawModelsKeySheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { close() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(model.busyProvider != nil ? "Saving…" : "Save") {
+                    Button(model.busyProvider != nil ? String(localized: "Saving…") : String(localized: "Save")) {
                         if let id = model.editingProviderId {
                             Task { await model.saveApiKey(for: id, label: model.editingProviderLabel, key: model.apiKeyDraft) }
                         }
@@ -1998,7 +1998,7 @@ private struct OpenClawModelsFallbackSheet: View {
         NavigationStack {
             OCPage {
                 if model.fallbackDraft.isEmpty {
-                    OCCard { OCEmpty("No fallback model") }
+                    OCCard { OCEmpty(String(localized: "No fallback model")) }
                 } else {
                     OCRows {
                         ForEach(Array(model.fallbackDraft.enumerated()), id: \.offset) { index, ref in row(ref, at: index) }
@@ -2037,8 +2037,8 @@ private struct OpenClawModelsFallbackSheet: View {
                     .fixedSize()
                 }
                 VStack(alignment: .leading, spacing: dp(6)) {
-                    OCHint("Tried top to bottom when the main model fails.")
-                    if model.fallbackDraft.count > 1 { OCHint("Drag to reorder.") }
+                    OCHint(String(localized: "Tried top to bottom when the main model fails."))
+                    if model.fallbackDraft.count > 1 { OCHint(String(localized: "Drag to reorder.")) }
                 }
                 if let err = model.errorMessage { OCNotice(err, tone: .bad) }
             }
@@ -2047,7 +2047,7 @@ private struct OpenClawModelsFallbackSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.showingDefaultsEditor = false } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(model.savingDefaults ? "Saving…" : "Save") { Task { await model.saveFallbacks() } }
+                    Button(model.savingDefaults ? String(localized: "Saving…") : String(localized: "Save")) { Task { await model.saveFallbacks() } }
                         .disabled(model.savingDefaults || !model.isAdmin)
                 }
             }
@@ -2126,13 +2126,13 @@ private struct OpenClawModelsConnectSheet: View {
     var body: some View {
         NavigationStack {
             OCPage {
-                OCHint("Save credentials for this agent. Choose the active model separately.")
-                OCSearchField("Search providers…", text: $model.addProviderQuery)
+                OCHint(String(localized: "Save credentials for this agent. Choose the active model separately."))
+                OCSearchField(String(localized: "Search providers…"), text: $model.addProviderQuery)
                     .accessibilityIdentifier("openclaw.models.connect.search")
                 if model.capabilities.isEmpty {
-                    OCEmpty("No providers are available to connect.")
+                    OCEmpty(String(localized: "No providers are available to connect."))
                 } else if model.filteredCapabilities.isEmpty {
-                    OCEmpty("No matching providers", systemImage: "magnifyingglass") {
+                    OCEmpty(String(localized: "No matching providers"), systemImage: "magnifyingglass") {
                         Button("Clear Search") { model.addProviderQuery = "" }.ocButton()
                     }
                 }
@@ -2234,19 +2234,19 @@ enum OpenClawWebSearchScreen {
         model.host = page
 
         let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [
-            UIAction(title: "Refresh search status", image: UIImage(systemName: "arrow.clockwise")) { [weak model] _ in
+            UIAction(title: String(localized: "Refresh search status"), image: UIImage(systemName: "arrow.clockwise")) { [weak model] _ in
                 Task { @MainActor in await model?.load() }
             },
-            UIAction(title: "Add search providers", image: UIImage(systemName: "puzzlepiece.extension")) { [weak model] _ in
+            UIAction(title: String(localized: "Add search providers"), image: UIImage(systemName: "puzzlepiece.extension")) { [weak model] _ in
                 Task { @MainActor in model?.openPlugins() }
             },
         ]))
-        more.accessibilityLabel = "More"
+        more.accessibilityLabel = String(localized: "More")
         more.accessibilityIdentifier = "openclaw.websearch.more"
         let refresh = UIBarButtonItem(image: UIImage(systemName: "arrow.clockwise"), primaryAction: UIAction { [weak model] _ in
             Task { @MainActor in await model?.load() }
         })
-        refresh.accessibilityLabel = "Refresh"
+        refresh.accessibilityLabel = String(localized: "Refresh")
         refresh.accessibilityIdentifier = "openclaw.websearch.refresh"
         page.navigationItem.rightBarButtonItems = [more, refresh]
         return page
@@ -2402,7 +2402,7 @@ final class OpenClawWebSearchModel {
     }
 
     var activeProviderLabel: String {
-        guard let id = activeProvider, !id.isEmpty else { return "Automatic" }
+        guard let id = activeProvider, !id.isEmpty else { return String(localized: "Automatic") }
         return providers.first(where: { $0.id == id })?.label ?? id
     }
 
@@ -2575,7 +2575,7 @@ final class OpenClawWebSearchModel {
         ])
         do {
             _ = try await OpenClawConfigPatcher.patch(client: client, patchObject: patchObj, note: "webSearch: select provider", baseHash: configBaseHash)
-            noticeMessage = "Updated search provider to \(providerId ?? "Automatic")."
+            noticeMessage = String(localized: "Updated search provider to \(providerId ?? "Automatic").")
             await load()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -2595,7 +2595,7 @@ final class OpenClawWebSearchModel {
         do {
             _ = try await OpenClawConfigPatcher.patch(client: client, patchObject: patchObj, note: "webSearch: configure \(p.id) credential", baseHash: configBaseHash)
             providerCredentialDraft = ""
-            noticeMessage = "Saved API credential for \(p.label)."
+            noticeMessage = String(localized: "Saved API credential for \(p.label).")
             await load()
         } catch {
             credentialError = OpenClawErrors.message(for: error)
@@ -2612,7 +2612,7 @@ final class OpenClawWebSearchModel {
         let patchObj: JSONValue = .object(["tools": .object(["web": .object(["search": .object(searchObj)])])])
         do {
             _ = try await OpenClawConfigPatcher.patch(client: client, patchObject: patchObj, note: "webSearch: update advanced options", baseHash: configBaseHash)
-            noticeMessage = "Saved web search options."
+            noticeMessage = String(localized: "Saved web search options.")
             await load()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -2732,7 +2732,7 @@ struct OpenClawWebSearchView: View {
             OCNotice(notice, tone: .ok)
         }
         if !model.isAdmin {
-            OCNotice("An administrator can change search settings and credentials.", systemImage: "lock")
+            OCNotice(String(localized: "An administrator can change search settings and credentials."), systemImage: "lock")
         }
     }
 }
@@ -2753,15 +2753,15 @@ private struct OpenClawSearchSettingsCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
             OCRows {
-                OCToggleRow("Web search", subtitle: "Allow agents to find up-to-date information on the web.", isOn: enabled)
+                OCToggleRow(String(localized: "Web search"), subtitle: String(localized: "Allow agents to find up-to-date information on the web."), isOn: enabled)
                     .accessibilityIdentifier("openclaw.websearch.enabled")
                 OpenClawSettingRow(
-                    title: "Search provider",
+                    title: String(localized: "Search provider"),
                     subtitle: String(localized: "Use the model’s own search when available, then the selected provider."),
                     stacked: !wide
                 ) {
                     Menu {
-                        OpenClawMenuChoice(title: "Automatic", chosen: (model.activeProvider ?? "").isEmpty) {
+                        OpenClawMenuChoice(title: String(localized: "Automatic"), chosen: (model.activeProvider ?? "").isEmpty) {
                             Task { await model.selectProvider(nil) }
                         }
                         ForEach(model.providers) { provider in
@@ -2796,12 +2796,12 @@ private struct OpenClawSearchRouteCard: View {
 
     static func routeWords(_ kind: String) -> String {
         switch kind {
-        case "native": "Native search"
-        case "external": "Check in chat"
-        case "managed", "provider": "Provider search"
-        case "disabled", "off": "Off"
-        case "unavailable": "Unavailable"
-        default: kind.isEmpty ? "Unknown" : kind.capitalized
+        case "native": String(localized: "Native search")
+        case "external": String(localized: "Check in chat")
+        case "managed", "provider": String(localized: "Provider search")
+        case "disabled", "off": String(localized: "Off")
+        case "unavailable": String(localized: "Unavailable")
+        default: kind.isEmpty ? String(localized: "Unknown") : kind.capitalized
         }
     }
 
@@ -2817,18 +2817,18 @@ private struct OpenClawSearchRouteCard: View {
     private var routeNote: String? {
         if let reason = model.routeReason, !reason.isEmpty { return reason }
         switch model.routeKind {
-        case "native": return "The model searches the web itself."
-        case "managed", "provider": return "The gateway runs the search with the chosen provider."
-        case "external": return "This model's search can only be checked in a chat."
-        case "disabled", "off": return "Web search is off for this agent and model."
-        case "unavailable": return "No search provider is ready for this agent and model."
+        case "native": return String(localized: "The model searches the web itself.")
+        case "managed", "provider": return String(localized: "The gateway runs the search with the chosen provider.")
+        case "external": return String(localized: "This model's search can only be checked in a chat.")
+        case "disabled", "off": return String(localized: "Web search is off for this agent and model.")
+        case "unavailable": return String(localized: "No search provider is ready for this agent and model.")
         default: return nil
         }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            OpenClawModelsSectionHead("Search for this model")
+            OpenClawModelsSectionHead(String(localized: "Search for this model"))
             OCRows {
                 OpenClawSettingRow(title: String(localized: "Agent")) {
                     Menu {
@@ -2843,7 +2843,7 @@ private struct OpenClawSearchRouteCard: View {
                     .disabled(model.agentChoices.count < 2)
                     .accessibilityIdentifier("openclaw.websearch.agent")
                 }
-                OpenClawSettingRow(title: "Model", subtitle: model.modelRuntimeLabel, stacked: !wide) {
+                OpenClawSettingRow(title: String(localized: "Model"), subtitle: model.modelRuntimeLabel, stacked: !wide) {
                     Menu {
                         OpenClawMenuChoice(title: model.agentDefaultModelRef.map { "Agent default · \($0)" } ?? "Agent default",
                                            chosen: model.previewModelRef.isEmpty) {
@@ -2885,10 +2885,10 @@ private struct OpenClawSearchHealthCard: View {
 
     private var healthWords: String {
         switch model.testState {
-        case .untested: "Not tested"
-        case .running: "Searching…"
-        case .succeeded: "Search succeeded"
-        case .failed: "Search failed"
+        case .untested: String(localized: "Not tested")
+        case .running: String(localized: "Searching…")
+        case .succeeded: String(localized: "Search succeeded")
+        case .failed: String(localized: "Search failed")
         }
     }
 
@@ -2912,17 +2912,17 @@ private struct OpenClawSearchHealthCard: View {
     }
 
     private var testTitle: String {
-        if model.testing { return "Searching…" }
-        if let label = model.testProviderLabel, !label.isEmpty { return "Test \(label)" }
-        return "Test search"
+        if model.testing { return String(localized: "Searching…") }
+        if let label = model.testProviderLabel, !label.isEmpty { return String(localized: "Test \(label)") }
+        return String(localized: "Test search")
     }
 
     /// Why the test button is off, in plain words.
     private var testNote: String? {
-        if !model.isAdmin { return "An administrator can run a test search." }
-        if !model.canRunTest { return "This route can't be tested from here. Test it in a chat." }
+        if !model.isAdmin { return String(localized: "An administrator can run a test search.") }
+        if !model.canRunTest { return String(localized: "This route can't be tested from here. Test it in a chat.") }
         if let label = model.testProviderLabel, !label.isEmpty, model.routeKind != "managed" {
-            return "Tests fallback provider: \(label)"
+            return String(localized: "Tests fallback provider: \(label)")
         }
         return nil
     }
@@ -2931,18 +2931,18 @@ private struct OpenClawSearchHealthCard: View {
         VStack(alignment: .leading, spacing: dp(8)) {
             OpenClawModelsSectionHead(
                 "Search health",
-                hint: "Configuration alone does not verify access. Run a search to check the current route."
+                hint: String(localized: "Configuration alone does not verify access. Run a search to check the current route.")
             ) {
                 if wide { refreshButton }
             }
             if !wide { refreshButton.padding(.horizontal, dp(OCLook.on ? 2 : 16)) }
             OCRows {
-                OpenClawSettingRow(title: "Search health", subtitle: healthDetail) {
+                OpenClawSettingRow(title: String(localized: "Search health"), subtitle: healthDetail) {
                     OCChip(healthWords, tone: healthTone, dot: true)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("openclaw.websearch.health")
-                OpenClawSettingRow(title: "Search query", stacked: !wide) {
+                OpenClawSettingRow(title: String(localized: "Search query"), stacked: !wide) {
                     TextField("What would you like to find?", text: $model.testQuery)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -2952,15 +2952,15 @@ private struct OpenClawSearchHealthCard: View {
                         .frame(maxWidth: wide ? dp(260) : .infinity)
                         .accessibilityIdentifier("openclaw.websearch.query")
                 }
-                OpenClawSettingRow(title: "Test search", subtitle: testNote, stacked: !wide) {
+                OpenClawSettingRow(title: String(localized: "Test search"), subtitle: testNote, stacked: !wide) {
                     Button(testTitle) { Task { await model.runTest() } }
                         .ocButton(.primary)
                         .disabled(!canTest)
                         .accessibilityIdentifier("openclaw.websearch.test")
                 }
                 OpenClawSettingRow(
-                    title: "Test in chat",
-                    subtitle: "Open a new chat with this agent and model selected. Nothing is sent automatically.",
+                    title: String(localized: "Test in chat"),
+                    subtitle: String(localized: "Open a new chat with this agent and model selected. Nothing is sent automatically."),
                     stacked: !wide
                 ) {
                     Button("Test in chat") { model.testInChat() }
@@ -2983,7 +2983,7 @@ private struct OpenClawSearchHealthCard: View {
     @ViewBuilder private var results: some View {
         if let answer = model.testContent, !answer.isEmpty {
             VStack(alignment: .leading, spacing: dp(6)) {
-                OCLabel("Answer")
+                OCLabel(String(localized: "Answer"))
                 Text(answer).font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
@@ -3002,7 +3002,7 @@ private struct OpenClawSearchHealthCard: View {
             }
         } else {
             VStack(alignment: .leading, spacing: dp(10)) {
-                OCLabel("Sources", count: model.testSources.count)
+                OCLabel(String(localized: "Sources"), count: model.testSources.count)
                 ForEach(model.testSources) { hit in source(hit) }
             }
             .padding(.horizontal, dp(16))
@@ -3039,8 +3039,8 @@ private struct OpenClawSearchSetupCard: View {
     private typealias Provider = OpenClawWebSearchModel.ProviderItem
 
     static func stateWords(_ provider: OpenClawWebSearchModel.ProviderItem) -> String {
-        if !provider.installed { return "Install plugin to use" }
-        if !provider.available { return "Enable plugin to use" }
+        if !provider.installed { return String(localized: "Install plugin to use") }
+        if !provider.available { return String(localized: "Enable plugin to use") }
         return provider.configured ? "Configured" : "Needs setup"
     }
 
@@ -3051,12 +3051,12 @@ private struct OpenClawSearchSetupCard: View {
 
     static func sourceWords(_ provider: OpenClawWebSearchModel.ProviderItem) -> String {
         switch provider.credentialSource {
-        case "config": "Saved credential"
-        case "secretRef": "Secret reference"
-        case "env": "Gateway environment"
-        case "auth-profile": "Connected account"
+        case "config": String(localized: "Saved credential")
+        case "secretRef": String(localized: "Secret reference")
+        case "env": String(localized: "Gateway environment")
+        case "auth-profile": String(localized: "Connected account")
         case "none": provider.requiresCredential ? "Credential missing" : "No separate API key required"
-        case "missing": "Credential missing"
+        case "missing": String(localized: "Credential missing")
         default: provider.credentialSource
         }
     }
@@ -3065,18 +3065,18 @@ private struct OpenClawSearchSetupCard: View {
         VStack(alignment: .leading, spacing: dp(8)) {
             OpenClawModelsSectionHead(
                 "Provider setup",
-                hint: "Configure a provider for OpenClaw web search. External harnesses may also supply their own search tools.")
+                hint: String(localized: "Configure a provider for OpenClaw web search. External harnesses may also supply their own search tools."))
             OCRows {
                 if model.providers.isEmpty {
-                    OCEmpty(model.loading ? "Loading search providers…" : "No search providers yet",
+                    OCEmpty(model.loading ? String(localized: "Loading search providers…") : String(localized: "No search providers yet"),
                             message: model.loading ? nil : "Install a search plugin to add one.")
                 } else {
                     pickerRow
                     if let provider = model.setupProvider { rows(provider) }
                 }
                 OpenClawSettingRow(
-                    title: "Add search providers",
-                    subtitle: "Install a search plugin, or configure a custom endpoint with a compatible provider.",
+                    title: String(localized: "Add search providers"),
+                    subtitle: String(localized: "Install a search plugin, or configure a custom endpoint with a compatible provider."),
                     stacked: !wide
                 ) {
                     Button("Plugins") { model.openPlugins() }
@@ -3089,7 +3089,7 @@ private struct OpenClawSearchSetupCard: View {
     }
 
     private var pickerRow: some View {
-        OpenClawSettingRow(title: "Configure provider", subtitle: model.setupProvider?.hint, stacked: !wide) {
+        OpenClawSettingRow(title: String(localized: "Configure provider"), subtitle: model.setupProvider?.hint, stacked: !wide) {
             Menu {
                 ForEach(model.providers) { provider in
                     Button {
@@ -3113,20 +3113,20 @@ private struct OpenClawSearchSetupCard: View {
     }
 
     @ViewBuilder private func rows(_ provider: Provider) -> some View {
-        OpenClawSettingRow(title: "Configuration", subtitle: Self.sourceWords(provider)) {
+        OpenClawSettingRow(title: String(localized: "Configuration"), subtitle: Self.sourceWords(provider)) {
             OCChip(Self.stateWords(provider), tone: Self.stateTone(provider), dot: true)
         }
         .accessibilityElement(children: .combine)
         if provider.credentialPath != nil {
-            OpenClawSettingRow(title: "\(provider.label) API key", subtitle: "Saved on the gateway. Never shown again.", stacked: true) {
+            OpenClawSettingRow(title: String(localized: "\(provider.label) API key"), subtitle: String(localized: "Saved on the gateway. Never shown again."), stacked: true) {
                 HStack(spacing: dp(8)) {
-                    SecureField(provider.configured ? "Enter a new key" : "Enter API key", text: $model.providerCredentialDraft)
+                    SecureField(provider.configured ? String(localized: "Enter a new key") : String(localized: "Enter API key"), text: $model.providerCredentialDraft)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .onSubmit { Task { await model.saveProviderCredential() } }
                         .ocField(mono: true)
                         .accessibilityIdentifier("openclaw.websearch.setup.key")
-                    Button(model.busy ? "Saving…" : "Save") { Task { await model.saveProviderCredential() } }
+                    Button(model.busy ? String(localized: "Saving…") : String(localized: "Save")) { Task { await model.saveProviderCredential() } }
                         .ocButton(.primary)
                         .disabled(model.busy || model.providerCredentialDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityIdentifier("openclaw.websearch.setup.save")
@@ -3137,8 +3137,8 @@ private struct OpenClawSearchSetupCard: View {
         }
         if provider.pluginId != nil {
             OpenClawSettingRow(
-                title: "All provider settings",
-                subtitle: "Open the plugin's complete configuration and access controls.",
+                title: String(localized: "All provider settings"),
+                subtitle: String(localized: "Open the plugin's complete configuration and access controls."),
                 stacked: !wide
             ) {
                 Button("Settings") { model.openPlugins() }
@@ -3148,7 +3148,7 @@ private struct OpenClawSearchSetupCard: View {
             }
         }
         if provider.signupUrl != nil || provider.docsUrl != nil {
-            OpenClawSettingRow(title: "Provider documentation", stacked: !wide) {
+            OpenClawSettingRow(title: String(localized: "Provider documentation"), stacked: !wide) {
                 HStack(spacing: dp(8)) {
                     if let signup = provider.signupUrl {
                         Button("Get API key") { model.openExternalURL(signup) }
@@ -3171,7 +3171,7 @@ private struct OpenClawSearchAdvancedCard: View {
     var wide: Bool
 
     var body: some View {
-        OCFold("Advanced search settings", isOpen: $model.showsAdvanced) {
+        OCFold(String(localized: "Advanced search settings"), isOpen: $model.showsAdvanced) {
             VStack(alignment: .leading, spacing: 0) {
                 number("Max results", text: $model.maxResultsDraft, id: "maxresults")
                 OCDivider()
@@ -3182,7 +3182,7 @@ private struct OpenClawSearchAdvancedCard: View {
                 HStack(spacing: dp(10)) {
                     Text("Blank = default").font(OCLook.rowNote).foregroundStyle(Color.hqLabel2)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Button(model.busy ? "Saving…" : "Save search options") { Task { await model.saveAdvancedSearchOptions() } }
+                    Button(model.busy ? String(localized: "Saving…") : String(localized: "Save search options")) { Task { await model.saveAdvancedSearchOptions() } }
                         .ocButton(.primary)
                         .disabled(model.busy)
                         .accessibilityIdentifier("openclaw.websearch.advanced.save")

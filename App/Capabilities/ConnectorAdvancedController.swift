@@ -84,7 +84,7 @@ struct ConnectorAdvancedView: View {
                     // push button under the form, as Delete Bot.
                     let shown = page.server.map { page.parent.title(of: $0) } ?? page.name
                     Button("Remove \(shown)", role: .destructive) {
-                        TextPrompt.confirm(title: String(localized: "Remove \(shown)?"), message: "\(page.bot) stops using it. Nothing else is deleted from \(HostWord.phrase).",
+                        TextPrompt.confirm(title: String(localized: "Remove \(shown)?"), message: String(localized: "\(page.bot) stops using it. Nothing else is deleted from \(HostWord.phrase)."),
                                            action: String(localized: "Remove"), style: .actionSheet, from: router.presenter) {
                             page.remove {
                                 guard let navigation = router.navigation,
@@ -229,7 +229,7 @@ final class ConnectorLogsController: UIHostingController<HQScaledRoot<ConnectorL
     init(page: ConnectorPageModel) {
         logs = ConnectorLogsModel(page: page)
         super.init(rootView: HQScaledRoot(ConnectorLogsView(logs: logs)))
-        title = "Logs"
+        title = String(localized: "Logs")
         navigationItem.largeTitleDisplayMode = .never
         let copy = UIBarButtonItem(title: String(localized: "Copy"), primaryAction: UIAction { [weak self] _ in
             guard let self, !self.logs.lines.isEmpty else { return }
@@ -256,9 +256,9 @@ struct ConnectorLogsView: View {
             case .loading:
                 HQDelayedProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .empty:
-                message("No output yet.")
+                message(String(localized: "No output yet."))
             case .unsupported:
-                message("This gateway doesn’t keep logs for connectors.")
+                message(String(localized: "This gateway doesn’t keep logs for connectors."))
             case .failed:
                 VStack(spacing: dp(12)) {
                     Text("Couldn’t load the logs.").foregroundStyle(Color.hqLabel2)

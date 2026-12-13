@@ -214,7 +214,7 @@ enum TaskPage {
         chat.menus?.isTaskChat = true
         if let live = chatModel as? LiveChatSession {
             live.slashHooks.newChat = { [weak chat] _ in
-                chat?.showNotice("A task keeps its one chat. Ask here, or start a new chat from Sessions.", duration: 4, spinner: false)
+                chat?.showNotice(String(localized: "A task keeps its one chat. Ask here, or start a new chat from Sessions."), duration: 4, spinner: false)
                 return true
             }
         }
@@ -244,7 +244,7 @@ enum TaskPage {
         chat.menus?.isTaskChat = true
         if let live = chatModel as? LiveChatSession {
             live.slashHooks.newChat = { [weak chat] _ in
-                chat?.showNotice("A task keeps its one chat. Ask here, or start a new chat from Sessions.", duration: 4, spinner: false)
+                chat?.showNotice(String(localized: "A task keeps its one chat. Ask here, or start a new chat from Sessions."), duration: 4, spinner: false)
                 return true
             }
         }

@@ -29,12 +29,12 @@ struct FramedPhoto {
 nonisolated enum PhotoPickError: Error, Equatable, Sendable {
     case tooBig, unreadable
 
-    static let title = "Couldn’t Use That Picture"
+    static let title = String(localized: "Couldn’t Use That Picture")
 
     var message: String {
         switch self {
-        case .tooBig: "That picture is too big. Choose one under 32 MB."
-        case .unreadable: "That file isn’t a picture this app can read. Choose a photo or an image file."
+        case .tooBig: String(localized: "That picture is too big. Choose one under 32 MB.")
+        case .unreadable: String(localized: "That file isn’t a picture this app can read. Choose a photo or an image file.")
         }
     }
 }
@@ -279,7 +279,7 @@ nonisolated final class PickedFile: Sendable {
         guard let top = FailureAlert.topmost(host) else { return }
         Haptics.play(.error)
         let alert = UIAlertController(title: PhotoPickError.title, message: error.message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
         top.present(alert, animated: true)
     }
 

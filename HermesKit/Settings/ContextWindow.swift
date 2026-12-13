@@ -32,7 +32,7 @@ nonisolated enum ContextWindow {
     static func label(_ tokens: Int) -> String { SessionInfoRows.count(tokens) }
 
     /// What a row naming the setting shows: "Automatic" or the size.
-    static func summary(_ value: JSONValue?) -> String { override(value).map(label) ?? "Automatic" }
+    static func summary(_ value: JSONValue?) -> String { override(value).map(label) ?? String(localized: "Automatic") }
 
     /// A typed size: "300000", "300,000", "300K", "300k tokens", "1M", "1.5m". Nil when it isn't a number of tokens.
     static func parse(_ text: String) -> Int? {
@@ -50,12 +50,12 @@ nonisolated enum ContextWindow {
     /// word that a chat the model can't hold fails. Nil when it fits or the model's own isn't known.
     static func caution(_ tokens: Int?, own: Int?) -> String? {
         guard let tokens, let own, own > 0, tokens > own else { return nil }
-        return "That’s more than the model’s own \(label(own)). If the model really can’t hold that much, long chats can fail before Hermes sums them up."
+        return String(localized: "That’s more than the model’s own \(label(own)). If the model really can’t hold that much, long chats can fail before Hermes sums them up.")
     }
 
     /// Why a typed size can't be saved, or nil when it can.
     static func problem(_ text: String) -> String? {
-        guard let tokens = parse(text) else { return "Type a size, such as 300K." }
-        return tokens < minimum ? "Hermes needs at least \(label(minimum))." : nil
+        guard let tokens = parse(text) else { return String(localized: "Type a size, such as 300K.") }
+        return tokens < minimum ? String(localized: "Hermes needs at least \(label(minimum)).") : nil
     }
 }

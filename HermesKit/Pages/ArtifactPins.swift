@@ -109,7 +109,7 @@ nonisolated struct DashboardPage: Codable, Sendable, Hashable, Identifiable {
     var symbol: String? = nil
 
     static let mainId = "main"
-    static let main = DashboardPage(id: mainId, name: "Main")
+    static let main = DashboardPage(id: mainId, name: String(localized: "Main"))
 
     /// Curated SF Symbols offered for Dashboard pages.
     static let symbolChoices: [(symbol: String, label: String)] = [
@@ -137,24 +137,24 @@ nonisolated enum PinTileSize: String, Codable, Sendable, CaseIterable {
 
     var title: String {
         switch self {
-        case .small: "Small"
-        case .medium: "Medium"
-        case .tall: "Tall"
-        case .banner: "Banner"
-        case .large: "Large"
-        case .extraLarge: "Extra Large"
+        case .small: String(localized: "Small")
+        case .medium: String(localized: "Medium")
+        case .tall: String(localized: "Tall")
+        case .banner: String(localized: "Banner")
+        case .large: String(localized: "Large")
+        case .extraLarge: String(localized: "Extra Large")
         }
     }
 
     /// Short description of the shape for prompts and accessibility.
     var shapeWords: String {
         switch self {
-        case .small: "Small (1×1 square)"
-        case .medium: "Medium (2×1 wide)"
-        case .tall: "Tall (1×2 vertical)"
-        case .banner: "Banner (full-width × 1 strip)"
-        case .large: "Large (2×2 big square)"
-        case .extraLarge: "Extra Large (full-width × 3)"
+        case .small: String(localized: "Small (1×1 square)")
+        case .medium: String(localized: "Medium (2×1 wide)")
+        case .tall: String(localized: "Tall (1×2 vertical)")
+        case .banner: String(localized: "Banner (full-width × 1 strip)")
+        case .large: String(localized: "Large (2×2 big square)")
+        case .extraLarge: String(localized: "Extra Large (full-width × 3)")
         }
     }
 
@@ -358,7 +358,7 @@ final class ArtifactPins {
     func addPage(named name: String, symbol: String? = nil) -> DashboardPage {
         let words = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanSymbol = symbol?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let page = DashboardPage(id: UUID().uuidString, name: words.isEmpty ? "Page \(pages.count + 1)" : words,
+        let page = DashboardPage(id: UUID().uuidString, name: words.isEmpty ? String(localized: "Page \(pages.count + 1)") : words,
                                  symbol: cleanSymbol?.isEmpty == false ? cleanSymbol : nil)
         pages.append(page)
         currentPage = page.id

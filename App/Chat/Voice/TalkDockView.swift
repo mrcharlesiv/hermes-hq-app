@@ -154,15 +154,15 @@ final class TalkBarView: UIView, ComposerRowDock, UIContextMenuInteractionDelega
         accessibilityIdentifier = "talk.dock"
         isAccessibilityElement = false
         accessibilityContainerType = .semanticGroup
-        accessibilityLabel = "Voice conversation with \(name)"
+        accessibilityLabel = String(localized: "Voice conversation with \(name)")
 
         noticeLabel.font = HQFont.preferred(.footnote)
         noticeLabel.adjustsFontForContentSizeCategory = true
         noticeLabel.lineBreakMode = .byTruncatingTail
         noticeLabel.accessibilityIdentifier = "talk.dock.problem"
         configureIcon(copyButton, id: "talk.dock.copy", action: #selector(copyTapped))
-        copyButton.accessibilityLabel = "Copy Details"
-        copyButton.largeContentTitle = "Copy Details"
+        copyButton.accessibilityLabel = String(localized: "Copy Details")
+        copyButton.largeContentTitle = String(localized: "Copy Details")
         strip.contentView.addSubview(noticeLabel)
         strip.contentView.addSubview(copyButton)
         strip.isHidden = true
@@ -172,10 +172,10 @@ final class TalkBarView: UIView, ComposerRowDock, UIContextMenuInteractionDelega
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.accessibilityIdentifier = "talk.dock.title"
         titleLabel.accessibilityCustomActions = [
-            UIAccessibilityCustomAction(name: "Audio Output") { [weak self] _ in self?.route.openPicker() ?? false },
+            UIAccessibilityCustomAction(name: String(localized: "Audio Output")) { [weak self] _ in self?.route.openPicker() ?? false },
             UIAccessibilityCustomAction(name: TalkDockState.speakRepliesLabel) { _ in
                 TalkController.speaksInConversation.toggle()
-                HQAnnounce.say("\(TalkDockState.speakRepliesLabel) \(TalkDockState.speakRepliesValue(TalkController.speaksInConversation))")
+                HQAnnounce.say(String(localized: "\(TalkDockState.speakRepliesLabel) \(TalkDockState.speakRepliesValue(TalkController.speaksInConversation))"))
                 return true
             },
         ]
@@ -189,7 +189,7 @@ final class TalkBarView: UIView, ComposerRowDock, UIContextMenuInteractionDelega
         configureIcon(muteButton, id: "talk.dock.mute", action: #selector(muteTapped))
         configureIcon(centerButton, id: "talk.dock.center", action: #selector(centerTapped))
         endButton.accessibilityIdentifier = "talk.dock.end"
-        endButton.accessibilityLabel = "End Voice Conversation"
+        endButton.accessibilityLabel = String(localized: "End Voice Conversation")
         endButton.maximumContentSizeCategory = .accessibilityMedium
         endButton.addTarget(self, action: #selector(endTapped), for: .touchUpInside)
         route.onChange = { [weak self] in self?.routeChanged() }
@@ -309,7 +309,7 @@ final class TalkBarView: UIView, ComposerRowDock, UIContextMenuInteractionDelega
         var end: UIButton.Configuration = .filled()
         end.baseBackgroundColor = ChatPalette.tintFill
         end.baseForegroundColor = ChatPalette.onTintFill
-        end.title = "End"
+        end.title = String(localized: "End")
         end.titleLineBreakMode = .byClipping
         end.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
@@ -716,7 +716,7 @@ final class TalkBarView: UIView, ComposerRowDock, UIContextMenuInteractionDelega
                 })
             }
         }
-        let more = UIAction(title: "Other Outputs…", image: UIImage(systemName: "airplayaudio")) { [weak self] _ in
+        let more = UIAction(title: String(localized: "Other Outputs…"), image: UIImage(systemName: "airplayaudio")) { [weak self] _ in
             self?.route.openPicker()
         }
         // Speak Replies left the row for the speaker button (owner, 2026-10-27). It is the conversation's own switch, on
@@ -727,7 +727,7 @@ final class TalkBarView: UIView, ComposerRowDock, UIContextMenuInteractionDelega
             Haptics.play(.selection)
             TalkController.speaksInConversation.toggle()
         }
-        return UIMenu(title: "Audio", children: [UIMenu(options: .displayInline, children: [speak]), routes,
+        return UIMenu(title: String(localized: "Audio"), children: [UIMenu(options: .displayInline, children: [speak]), routes,
                                                  UIMenu(options: .displayInline, children: [more])])
     }
 
@@ -741,7 +741,7 @@ final class TalkBarView: UIView, ComposerRowDock, UIContextMenuInteractionDelega
             let widthChanged = elapsedTime.count != time.count
             elapsedTime = time
             elapsedLabel.text = applied.name == nil ? time : "· \(time)"
-            elapsedLabel.accessibilityLabel = "Elapsed \(time)"
+            elapsedLabel.accessibilityLabel = String(localized: "Elapsed \(time)")
             if widthChanged { relayout() }
         }
         guard view != shown || muted != shownMuted || problem != shownProblem else { return }
@@ -846,7 +846,7 @@ final class TalkBarView: UIView, ComposerRowDock, UIContextMenuInteractionDelega
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled, let self else { return }
             self.copyButton.configuration = self.iconConfig("doc.on.doc", color: ChatPalette.tint)
-            self.copyButton.accessibilityLabel = "Copy Details"
+            self.copyButton.accessibilityLabel = String(localized: "Copy Details")
         }
     }
 
@@ -1000,15 +1000,15 @@ final class TalkNoticeDock: TalkGlassCard, UITextViewDelegate, ComposerRowDock {
     }
 
     private func setTitles(copied: Bool) {
-        primaryButton.configuration = pill(notice?.action.title ?? "Resume", prominent: true)
+        primaryButton.configuration = pill(notice?.action.title ?? String(localized: "Resume"), prominent: true)
         var copy = UIButton.Configuration.plain()
         copy.image = UIImage(systemName: copied ? "checkmark" : "doc.on.doc", withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(17), weight: .medium))
         copy.baseForegroundColor = ChatPalette.tint
         copy.contentInsets = .zero
         copyButton.configuration = copy
-        copyButton.accessibilityLabel = copied ? "Copied" : "Copy Details"
+        copyButton.accessibilityLabel = copied ? String(localized: "Copied") : String(localized: "Copy Details")
         copyButton.largeContentTitle = copyButton.accessibilityLabel
-        doneButton.configuration = pill("Done", prominent: false)
+        doneButton.configuration = pill(String(localized: "Done"), prominent: false)
     }
 
     func show(_ notice: TalkNotice) {

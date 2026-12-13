@@ -16,10 +16,10 @@ nonisolated enum Attention: String, Sendable, CaseIterable {
     /// chat's own error message says what failed.
     var words: String {
         switch self {
-        case .providerAuthOrAccess: "Sign in again for this bot"
-        case .providerQuotaLimit: "Quota or balance exhausted"
-        case .missingConfig: "Provider not set up"
-        case .agentBlocked: "Bot is blocked — see its last message"
+        case .providerAuthOrAccess: String(localized: "Sign in again for this bot")
+        case .providerQuotaLimit: String(localized: "Quota or balance exhausted")
+        case .missingConfig: String(localized: "Provider not set up")
+        case .agentBlocked: String(localized: "Bot is blocked — see its last message")
         }
     }
 

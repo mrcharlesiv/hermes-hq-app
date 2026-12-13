@@ -14,8 +14,8 @@
 import UIKit
 
 nonisolated enum BackdropLines {
-    static func name(_ lines: Bool) -> String { lines ? "Contour Lines" : "Plain" }
-    static let note = "Choose a plain background or faint contour lines for all OpenClaw chats on this device. Saved pictures appear in the Native look."
+    static func name(_ lines: Bool) -> String { lines ? String(localized: "Contour Lines") : String(localized: "Plain") }
+    static var note: String { String(localized: "Choose a plain background or faint contour lines for all OpenClaw chats on this device. Saved pictures appear in the Native look.") }
 
     /// Only the OpenClaw Look draws the lines.
     @MainActor static var offered: Bool { Theme.isDesktop && Theme.shared.state.side == .openClaw }

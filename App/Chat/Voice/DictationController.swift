@@ -62,24 +62,24 @@ import UIKit
     // MARK: Words (`V:app/chat/composer/hooks/use-voice-recorder.ts`)
 
     /// Try Again starts a new dictation, as after a failed transcription: recording again is the next step.
-    static let noSpeech = MemoNotice(tone: .warning, title: "No Speech Detected", message: "Try recording again.", action: .retryDictation)
+    static let noSpeech = MemoNotice(tone: .warning, title: String(localized: "No Speech Detected"), message: String(localized: "Try recording again."), action: .retryDictation)
     static let speechToTextOff = MemoNotice(
-        tone: .warning, title: "Voice Unavailable",
-        message: "Speech to Text is off on your gateway. Turn it on in Settings › Voice › Speech to Text, then try again.",
+        tone: .warning, title: String(localized: "Voice Unavailable"),
+        message: String(localized: "Speech to Text is off on your gateway. Turn it on in Settings › Voice › Speech to Text, then try again."),
         action: .voiceSettings)
 
     static func microphoneOff(app: String = MemoNotice.appName) -> MemoNotice {
-        MemoNotice(tone: .warning, title: "Microphone Access Is Off",
-                   message: "Turn on Microphone for \(app) in \(PrivacySettingsLink.place) to dictate.", action: .openSettings)
+        MemoNotice(tone: .warning, title: String(localized: "Microphone Access Is Off"),
+                   message: String(localized: "Turn on Microphone for \(app) in \(PrivacySettingsLink.place) to dictate."), action: .openSettings)
     }
 
     static func recordingFailed(_ reason: String) -> MemoNotice {
-        MemoNotice(tone: .error, title: "Voice Recording Failed", message: reason)
+        MemoNotice(tone: .error, title: String(localized: "Voice Recording Failed"), message: reason)
     }
 
     static func transcriptionFailed(_ raw: VoiceFailure) -> MemoNotice {
         let failure = VoicePlainWords.plain(raw, .transcription)
-        return MemoNotice(tone: .error, title: "Voice Transcription Failed", message: failure.reason, detail: failure.detail, action: .retryDictation)
+        return MemoNotice(tone: .error, title: String(localized: "Voice Transcription Failed"), message: failure.reason, detail: failure.detail, action: .retryDictation)
     }
 
     // MARK: What tests swap
@@ -245,10 +245,10 @@ import UIKit
 
     /// What VoiceOver reads for the row.
     nonisolated static func spoken(phase: Phase, elapsed: TimeInterval, limit: Double = 0) -> String {
-        if phase == .transcribing { return "Finishing" }
-        if phase == .starting { return "Starting dictation" }
-        guard let left = secondsLeft(elapsed: elapsed, limit: limit) else { return "Dictating, \(clock(elapsed))" }
-        return "Dictating, \(clock(elapsed)), \(left) \(left == 1 ? "second" : "seconds") left"
+        if phase == .transcribing { return String(localized: "Finishing") }
+        if phase == .starting { return String(localized: "Starting dictation") }
+        guard let left = secondsLeft(elapsed: elapsed, limit: limit) else { return String(localized: "Dictating, \(clock(elapsed))") }
+        return left == 1 ? String(localized: "Dictating, \(clock(elapsed)), 1 second left") : String(localized: "Dictating, \(clock(elapsed)), \(left) seconds left")
     }
 
     /// The last seconds before the limit (ten, or half of a shorter limit), whole and rounded up; nil before them. The
@@ -416,7 +416,7 @@ import UIKit
             result = .success(said)
         } else {
             guard let recorded else {
-                fail(take, Self.recordingFailed("Nothing was recorded."), why: "nothing was recorded")
+                fail(take, Self.recordingFailed(String(localized: "Nothing was recorded.")), why: "nothing was recorded")
                 return
             }
             if take.skippedConfigCheck {

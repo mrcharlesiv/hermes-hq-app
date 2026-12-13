@@ -36,5 +36,5 @@ struct TasksSwitchRow: View {
     /// Settings search's "row:tasks" mark (the row it scrolls to and flashes).
     func revealed(_ revealed: String?) -> some View { revealRow("row:tasks", revealed) }
 
-    static let footer = "Off hides Tasks, and your bots stop adding tasks or working on them. Your list is kept for when you turn it back on."
+    static let footer = String(localized: "Off hides Tasks, and your bots stop adding tasks or working on them. Your list is kept for when you turn it back on.")
 }

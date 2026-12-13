@@ -205,17 +205,17 @@ nonisolated enum TileModels {
 
     /// The Model submenu's line, what runs it now: "Sonnet 5", "Opus 5.5 · Otto’s model", "Otto’s own model".
     static func modelSubtitle(_ job: CronJob, botName: String, botModel: String?) -> String {
-        if isScriptOnly(job) { return "A script, no model" }
+        if isScriptOnly(job) { return String(localized: "A script, no model") }
         if let pin = pin(of: job) { return name(pin) }
-        if let botModel, !botModel.isEmpty { return "\(botModel) · \(botName)’s model" }
-        return "\(botName)’s own model"
+        if let botModel, !botModel.isEmpty { return String(localized: "\(botModel) · \(botName)’s model") }
+        return String(localized: "\(botName)’s own model")
     }
 
     /// "Use Tile Default (Sonnet 5)", "Use Tile Default (Opus 5.5)" (the bot's own), "Use Tile Default (Otto’s Model)".
     static func useDefaultTitle(default chosen: TileModelPick?, botName: String, botModel: String?) -> String {
-        if let chosen { return "Use Tile Default (\(name(chosen)))" }
-        if let botModel, !botModel.isEmpty { return "Use Tile Default (\(botModel))" }
-        return "Use Tile Default (\(botName)’s Model)"
+        if let chosen { return String(localized: "Use Tile Default (\(name(chosen)))") }
+        if let botModel, !botModel.isEmpty { return String(localized: "Use Tile Default (\(botModel))") }
+        return String(localized: "Use Tile Default (\(SettingsWords.possessive(botName)) Model)")
     }
 
     /// The short list under it: the account's starred models, then recent ones, then (when those are none) the catalog's
@@ -241,10 +241,10 @@ nonisolated enum TileModels {
 
     // MARK: Settings words
 
-    static let eachBotsModel = "Each Bot’s Own Model"
-    static let eachBotsFallback = "Each Bot’s Own Fallback"
+    static var eachBotsModel: String { String(localized: "Each Bot’s Own Model") }
+    static var eachBotsFallback: String { String(localized: "Each Bot’s Own Fallback") }
     /// Under Default Model: the tiles' model is apart from the model a bot chats with.
-    static let defaultFooter = "Separate from your bots’ chat model. A cheaper, faster model usually handles tile updates well."
+    static var defaultFooter: String { String(localized: "Separate from your bots’ chat model. A cheaper, faster model usually handles tile updates well.") }
 
     static func defaultValue(_ chosen: TileModelPick?) -> String { chosen.map(name) ?? eachBotsModel }
     static func fallbackValue(_ chosen: TileModelPick?) -> String { chosen.map(name) ?? eachBotsFallback }
@@ -252,14 +252,15 @@ nonisolated enum TileModels {
     /// How a change of Settings › Tile Model went on the tiles: "2 tiles now run it.", "Couldn’t change 1 tile: …".
     static func appliedWords(changed: Int, failed: [String]) -> String {
         if let first = failed.first {
-            let count = failed.count == 1 ? "1 tile" : "\(failed.count) tiles"
-            let done = changed == 0 ? "" : " \(changed == 1 ? "1 other tile was" : "\(changed) other tiles were") changed."
-            return "Couldn’t change \(count): \(first)\(done)"
+            let count = failed.count == 1 ? String(localized: "1 tile") : String(localized: "\(failed.count) tiles")
+            let done = changed == 0 ? "" : " " + (changed == 1 ? String(localized: "1 other tile was changed.")
+                                                                 : String(localized: "\(changed) other tiles were changed."))
+            return String(localized: "Couldn’t change \(count): \(first)\(done)")
         }
         switch changed {
-        case 0: return "No tile’s job needed a change."
-        case 1: return "1 tile’s job changed."
-        default: return "\(changed) tiles’ jobs changed."
+        case 0: return String(localized: "No tile’s job needed a change.")
+        case 1: return String(localized: "1 tile’s job changed.")
+        default: return String(localized: "\(changed) tiles’ jobs changed.")
         }
     }
 
@@ -267,17 +268,17 @@ nonisolated enum TileModels {
     static func footer(default chosen: TileModelPick?, fallback: TileModelPick?) -> String {
         var lines: [String] = []
         if chosen == nil {
-            lines.append("Each tile’s job runs its bot’s own model and falls back as that bot does. A tile’s own model (hold the tile › Updates › Model) still wins.")
+            lines.append(String(localized: "Each tile’s job runs its bot’s own model and falls back as that bot does. A tile’s own model (hold the tile › Updates › Model) still wins."))
         } else {
-            lines.append("Tiles run this model unless a tile has its own (hold the tile › Updates › Model). A model set on a job by hand or by its bot is kept.")
+            lines.append(String(localized: "Tiles run this model unless a tile has its own (hold the tile › Updates › Model). A model set on a job by hand or by its bot is kept."))
         }
         if fallback != nil, chosen == nil {
-            lines.append("This fallback goes only with a picked model: a tile given its own model falls back to it. Tiles on their bot’s own model use that bot’s fallbacks.")
+            lines.append(String(localized: "This fallback goes only with a picked model: a tile given its own model falls back to it. Tiles on their bot’s own model use that bot’s fallbacks."))
         }
         if fallback != nil {
-            lines.append("The fallback goes with a picked model. Until your gateway’s Hermes can carry a fallback for each job, a tile on a picked model won’t fall back: if its model fails, the update fails.")
+            lines.append(String(localized: "The fallback goes with a picked model. Until your gateway’s Hermes can carry a fallback for each job, a tile on a picked model won’t fall back: if its model fails, the update fails."))
         } else if chosen != nil {
-            lines.append("A tile on a picked model doesn’t use its bot’s fallbacks: if its model fails, the update fails. Pick a fallback to add one.")
+            lines.append(String(localized: "A tile on a picked model doesn’t use its bot’s fallbacks: if its model fails, the update fails. Pick a fallback to add one."))
         }
         return lines.joined(separator: "\n\n")
     }

@@ -228,7 +228,7 @@ final class GatewayConfigStore {
         } catch {
             AppLog.note("settings", "config save failed: \(type(of: error))")
             let text = SettingsErrorText.save(error)
-            let raw = (error as? HTTPError).map { "HTTP \($0.status)" } ?? (error as? RPCError)?.message
+            let raw = (error as? HTTPError).map { String(localized: "HTTP \($0.status)") } ?? (error as? RPCError)?.message
             fail(patch, text: text, detail: raw == text ? nil : raw)
         }
     }
@@ -253,7 +253,7 @@ final class GatewayConfigStore {
 
     /// Writes `patch` now (not debounced), then reads the record again so every page shows what was saved.
     func write(_ patch: JSONValue) async throws {
-        if readOnly { throw BotWriteError(title: "Couldn’t Save Settings", reason: BotWriteError.readOnlyReason) }
+        if readOnly { throw BotWriteError(title: String(localized: "Couldn’t Save Settings"), reason: BotWriteError.readOnlyReason) }
         flush()
         await chain?.value
         guard !(patch.object ?? [:]).isEmpty else { return }

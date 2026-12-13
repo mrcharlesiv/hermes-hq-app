@@ -34,10 +34,10 @@ import UIKit
         QuickTileStore.save(list)
         PagesHaptics.selection()
         if let host {
-            PagesHUD.show(added ? "Added to Favorites" : "Removed from Favorites",
+            PagesHUD.show(added ? String(localized: "Added to Favorites") : String(localized: "Removed from Favorites"),
                           symbol: added ? "star.fill" : "star.slash", from: host)
         }
-        HQAnnounce.say(added ? "Added to Favorites" : "Removed from Favorites")
+        HQAnnounce.say(added ? String(localized: "Added to Favorites") : String(localized: "Removed from Favorites"))
         return added
     }
 
@@ -84,7 +84,7 @@ import UIKit
 
     static func dashboardTileAction(_ pin: ArtifactPin, displayName: String, from host: UIViewController?) -> UIAction {
         let on = contains { $0.known == .dashboardTile && $0.pin == pin.id }
-        return UIAction(title: on ? "Remove from Favorites" : "Add to Favorites",
+        return UIAction(title: on ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"),
                         image: UIImage(systemName: on ? "star.slash" : "star")) { [weak host] _ in
             toggle(matching: { $0.known == .dashboardTile && $0.pin == pin.id }, make: {
                 var tile = QuickTile(kind: .dashboardTile, name: displayName)
@@ -97,10 +97,10 @@ import UIKit
 
     static func goalAction(_ goal: Goal, from host: UIViewController?) -> UIAction {
         let on = contains { $0.known == .goal && $0.goalId == goal.id }
-        return UIAction(title: on ? "Remove from Favorites" : "Add to Favorites",
+        return UIAction(title: on ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"),
                         image: UIImage(systemName: on ? "star.slash" : "star")) { [weak host] _ in
             toggle(matching: { $0.known == .goal && $0.goalId == goal.id }, make: {
-                let title = goal.title.isEmpty ? "Untitled Goal" : goal.title
+                let title = goal.title.isEmpty ? String(localized: "Untitled Goal") : goal.title
                 var tile = QuickTile(kind: .goal, name: title, wide: true)
                 tile.goalId = goal.id
                 tile.goalName = title
@@ -111,7 +111,7 @@ import UIKit
 
     static func jobAction(_ job: CronJob, title: String, from host: UIViewController?) -> UIAction {
         let on = contains { ($0.known == .jobCard || $0.known == .runJob) && $0.job == job.key }
-        return UIAction(title: on ? "Remove from Favorites" : "Add to Favorites",
+        return UIAction(title: on ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"),
                         image: UIImage(systemName: on ? "star.slash" : "star")) { [weak host] _ in
             toggle(matching: { ($0.known == .jobCard || $0.known == .runJob) && $0.job == job.key }, make: {
                 var tile = QuickTile(kind: .jobCard, name: title, wide: true)
@@ -124,7 +124,7 @@ import UIKit
 
     static func taskViewAction(viewKey: String, name: String, from host: UIViewController?) -> UIAction {
         let on = contains { $0.known == .tasks && ($0.taskView ?? "today") == viewKey }
-        return UIAction(title: on ? "Remove from Favorites" : "Add to Favorites",
+        return UIAction(title: on ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"),
                         image: UIImage(systemName: on ? "star.slash" : "star")) { [weak host] _ in
             toggle(matching: { $0.known == .tasks && ($0.taskView ?? "today") == viewKey }, make: {
                 var tile = QuickTile(kind: .tasks, name: name, wide: true)

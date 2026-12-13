@@ -29,56 +29,56 @@ nonisolated enum CompletionSoundVariant {
     private static let E5 = 659.25, E6 = 1318.51, G4 = 392.0, G5 = 783.99, C5 = 523.25, C6 = 1046.5
 
     static let presets: [Preset] = [
-        Preset(id: 1, name: "Two-Note Comfort", voices: [
+        Preset(id: 1, name: String(localized: "Two-Note Comfort"), voices: [
             .tone(freq: E4, dur: 0.22, gain: 0.05, attack: 0.03), .tone(freq: C4, start: 0.08, dur: 0.52, gain: 0.07, attack: 0.08),
             .tone(freq: C3, start: 0.08, dur: 0.46, gain: 0.02, attack: 0.1),
         ]),
-        Preset(id: 2, name: "Glass Ping", voices: [
+        Preset(id: 2, name: String(localized: "Glass Ping"), voices: [
             .tone(freq: C6, dur: 0.55, gain: 0.032, attack: 0.002), .tone(freq: E5, start: 0.01, dur: 0.42, gain: 0.018, attack: 0.004),
             .air(freq: 3200, gain: 0.004, decay: 0.1, q: 1.4),
         ]),
-        Preset(id: 3, name: "Soft Marimba", voices: [
+        Preset(id: 3, name: String(localized: "Soft Marimba"), voices: [
             .pluck(from: E5, to: G5, gain: 0.03, decay: 0.14, glide: 0.08),
             .bloom(freq: C5, start: 0.04, gain: 0.028, attack: 0.08, hold: 0.04, decay: 0.62),
             .bloom(freq: G4, start: 0.06, gain: 0.014, attack: 0.12, hold: 0.06, decay: 0.55),
         ]),
-        Preset(id: 4, name: "Tri-Tone Message", voices: [
+        Preset(id: 4, name: String(localized: "Tri-Tone Message"), voices: [
             .tone(freq: C6, dur: 0.14, gain: 0.045, attack: 0.004), .tone(freq: A5, start: 0.1, dur: 0.16, gain: 0.04, attack: 0.004),
             .tone(freq: G5, start: 0.2, dur: 0.22, gain: 0.035, attack: 0.006),
         ]),
-        Preset(id: 5, name: "Airy Whoosh", voices: [
+        Preset(id: 5, name: String(localized: "Airy Whoosh"), voices: [
             .whoosh(from: 4200, to: 900, gain: 0.022, decay: 0.28, q: 0.7), .tone(freq: A5, start: 0.12, dur: 0.35, gain: 0.02, attack: 0.02),
         ]),
-        Preset(id: 6, name: "Discovery Cluster", voices: [-14.0, -5, 0, 7, 12].enumerated().map { index, detune in
+        Preset(id: 6, name: String(localized: "Discovery Cluster"), voices: [-14.0, -5, 0, 7, 12].enumerated().map { index, detune in
             Voice.bloom(freq: A3, start: Double(index) * 0.03, gain: 0.012, attack: 0.38, hold: 0.12, decay: 1.05, detune: detune)
         } + [.bloom(freq: E4, start: 0.1, gain: 0.008, attack: 0.45, hold: 0.08, decay: 0.9, detune: 3)]),
-        Preset(id: 7, name: "Systems Online", voices: [
+        Preset(id: 7, name: String(localized: "Systems Online"), voices: [
             .tone(freq: C5, dur: 0.16, gain: 0.04, attack: 0.006), .tone(freq: G5, start: 0.09, dur: 0.28, gain: 0.042, attack: 0.008),
             .tone(freq: C4, start: 0.09, dur: 0.24, gain: 0.012, attack: 0.01),
         ]),
-        Preset(id: 8, name: "Retro Terminal", voices: [
+        Preset(id: 8, name: String(localized: "Retro Terminal"), voices: [
             .tone(freq: B5, dur: 0.12, gain: 0.038, attack: 0.002, wave: .square),
             .tone(freq: E5, start: 0.14, dur: 0.1, gain: 0.028, attack: 0.002, wave: .square),
         ]),
-        Preset(id: 9, name: "Modem Chirp", voices: [
+        Preset(id: 9, name: String(localized: "Modem Chirp"), voices: [
             .sweep(from: 320, to: 2200, gain: 0.024, decay: 0.16), .sweep(from: 480, to: 1400, start: 0.1, gain: 0.014, decay: 0.12, wave: .sine),
         ]),
-        Preset(id: 10, name: "Wind Chimes", voices: [G5, C6, E5, A5].enumerated().map { index, freq in
+        Preset(id: 10, name: String(localized: "Wind Chimes"), voices: [G5, C6, E5, A5].enumerated().map { index, freq in
             Voice.tone(freq: freq, start: Double(index) * 0.13, dur: 0.72, gain: 0.028 - Double(index) * 0.003, attack: 0.003)
         }),
-        Preset(id: 11, name: "Singing Bowl", voices: [
+        Preset(id: 11, name: String(localized: "Singing Bowl"), voices: [
             .bloom(freq: A3, gain: 0.022, attack: 0.58, hold: 0.16, decay: 1.35),
             .bloom(freq: E4, start: 0.08, gain: 0.01, attack: 0.62, hold: 0.12, decay: 1.2, detune: 4),
             .bloom(freq: A4, start: 0.14, gain: 0.006, attack: 0.68, hold: 0.08, decay: 1.05, detune: -3),
         ]),
-        Preset(id: 12, name: "Harp Lift", voices: [C5, E5, G5, C6].enumerated().map { index, freq in
+        Preset(id: 12, name: String(localized: "Harp Lift"), voices: [C5, E5, G5, C6].enumerated().map { index, freq in
             Voice.tone(freq: freq, start: Double(index) * 0.075, dur: 0.38, gain: 0.034 - Double(index) * 0.004, attack: 0.012)
         } + [.bloom(freq: C4, start: 0.2, gain: 0.01, attack: 0.18, hold: 0.06, decay: 0.7)]),
-        Preset(id: 13, name: "Sonar Ping", voices: [
+        Preset(id: 13, name: String(localized: "Sonar Ping"), voices: [
             .tone(freq: A2, dur: 0.95, gain: 0.036, attack: 0.008), .tone(freq: A3, start: 0.42, dur: 0.55, gain: 0.014, attack: 0.01),
             .air(freq: 600, gain: 0.005, decay: 0.2, q: 0.5),
         ]),
-        Preset(id: 14, name: "Music Box", voices: [E6, C6, G5, E5].enumerated().map { index, freq in
+        Preset(id: 14, name: String(localized: "Music Box"), voices: [E6, C6, G5, E5].enumerated().map { index, freq in
             Voice.pluck(from: freq, to: freq * 0.998, start: Double(index) * 0.09, gain: 0.02 - Double(index) * 0.002, decay: 0.2, glide: 0.06)
         }),
     ]

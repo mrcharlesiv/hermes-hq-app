@@ -26,8 +26,8 @@ nonisolated struct PortalError: Error, Equatable, Sendable {
     /// A network failure after the request went out (timed out, connection dropped): Portal may have acted on it.
     var mayHaveRun = false
 
-    static let signedOut = PortalError(kind: .signedOut, message: "Sign in to Nous Portal again.")
-    static let problem = PortalError(kind: .server, message: "Nous Portal had a problem. Try again.")
+    static let signedOut = PortalError(kind: .signedOut, message: String(localized: "Sign in to Nous Portal again."))
+    static let problem = PortalError(kind: .server, message: String(localized: "Nous Portal had a problem. Try again."))
     static let cancelled = PortalError(kind: .cancelled, message: "")
 }
 
@@ -195,7 +195,7 @@ nonisolated struct PortalAuth: Sendable {
                 throw PortalError.problem
             }
             AppLog.note("auth", "portal \(path) refused \(status) \(RosterText.text(value["error"]))")
-            throw PortalError(kind: .refused, message: RosterText.trimmed(value["error_description"]) ?? "Nous Portal refused the sign-in.")
+            throw PortalError(kind: .refused, message: RosterText.trimmed(value["error_description"]) ?? String(localized: "Nous Portal refused the sign-in."))
         default:
             AppLog.note("auth", "portal \(path) HTTP \(status)")
             throw PortalError.problem
@@ -224,13 +224,13 @@ nonisolated struct PortalAuth: Sendable {
         switch code {
         case .cancelled?: return .cancelled
         case .notConnectedToInternet?, .dataNotAllowed?:
-            return PortalError(kind: .network, message: "This \(DeviceWord.name) is offline.")
+            return PortalError(kind: .network, message: String(localized: "This \(DeviceWord.name) is offline."))
         case .timedOut?:
-            return PortalError(kind: .network, message: "Nous Portal took too long to answer.", mayHaveRun: true)
+            return PortalError(kind: .network, message: String(localized: "Nous Portal took too long to answer."), mayHaveRun: true)
         case .networkConnectionLost?:
-            return PortalError(kind: .network, message: "The connection to Nous Portal dropped.", mayHaveRun: true)
+            return PortalError(kind: .network, message: String(localized: "The connection to Nous Portal dropped."), mayHaveRun: true)
         default:
-            return PortalError(kind: .network, message: "Couldn’t reach Nous Portal.")
+            return PortalError(kind: .network, message: String(localized: "Couldn’t reach Nous Portal."))
         }
     }
 }

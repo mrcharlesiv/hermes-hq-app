@@ -58,11 +58,11 @@ final class StepPanelCell: UITableViewCell {
         detail.text = code
         detail.isHidden = code?.isEmpty != false
         let time = call.durationSeconds.map(ToolCards.formatDurationSeconds)
-        meta.text = failed ? "Failed" : time
+        meta.text = failed ? String(localized: "Failed") : time
         meta.textColor = failed ? ChatPalette.red : ChatPalette.label2
         meta.isHidden = running || meta.text?.isEmpty != false
         spinner.isHidden = !running
-        accessibilityLabel = [text.text, line.code, failed ? "Failed" : nil, running ? "running" : time]
+        accessibilityLabel = [text.text, line.code, failed ? String(localized: "Failed") : nil, running ? String(localized: "running") : time]
             .compactMap { $0 }.joined(separator: ", ")
         accessibilityTraits = .button
     }

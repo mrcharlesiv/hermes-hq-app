@@ -93,7 +93,7 @@ nonisolated extension PromptRowLayout {
 
 nonisolated enum AskCardLayout {
     static let side: CGFloat = 16, padH: CGFloat = 16, padV: CGFloat = 14
-    static let otherTitle = "Something else…"
+    static let otherTitle = String(localized: "Something else…")
     static let quoteLines = 4
 
     static func linkTitle(_ link: AskCards.Link) -> String { link.title + " ↗" }
@@ -248,7 +248,7 @@ nonisolated enum AskCardLayout {
             y += q.size.height
             spoken.append(a.quote)
             if cut || (card.quoteExpanded && PromptLayout.lineCount(q) > quoteLines) {
-                quoteToggleTitle = card.quoteExpanded ? "Show less" : "More"
+                quoteToggleTitle = card.quoteExpanded ? String(localized: "Show less") : String(localized: "More")
                 let moreFont = font(.footnote, category, weight: .medium, cap: 22)
                 let moreLayout = TextKitLayout(linkText(quoteToggleTitle, moreFont, ChatPalette.tintText), width: nil)
                 let moreFrame = CGRect(x: x + inset, y: y + 4, width: moreLayout.size.width, height: moreLayout.size.height)
@@ -285,7 +285,7 @@ nonisolated enum AskCardLayout {
                 ))
                 chips.append((chip, iconFrame))
                 y += h
-                spoken.append(["Attachment", file.name, file.note].filter { !$0.isEmpty }.joined(separator: ", "))
+                spoken.append([String(localized: "Attachment"), file.name, file.note].filter { !$0.isEmpty }.joined(separator: ", "))
             }
             hasContentAboveQuestion = true
         }
@@ -366,7 +366,7 @@ nonisolated enum AskCardLayout {
                 y += r.size.height
                 spoken.append(reply)
                 if cut || (card.replyExpanded && PromptLayout.lineCount(r) > PromptRows.askReplyLines) {
-                    sentShowAllTitle = card.replyExpanded ? "Show Less" : "Show All"
+                    sentShowAllTitle = card.replyExpanded ? String(localized: "Show Less") : String(localized: "Show All")
                     let moreFont = font(.footnote, category, weight: .medium, cap: 22)
                     let more = TextKitLayout(linkText(sentShowAllTitle, moreFont, ChatPalette.tintText), width: nil)
                     let frame = CGRect(x: x + m + 6, y: y + 6, width: more.size.width, height: more.size.height)
@@ -401,10 +401,10 @@ nonisolated enum AskCardLayout {
                 // Use one trailing slot. Give long choices the entire text column before wrapping.
                 let detail: TextKitLayout?
                 if recommended && !picked {
-                    detail = TextKitLayout(PromptLayout.text("Recommended", tagFont, ChatPalette.decisionTagFg, align: .left),
+                    detail = TextKitLayout(PromptLayout.text(String(localized: "Recommended"), tagFont, ChatPalette.decisionTagFg, align: .left),
                                            width: max(1, titleWidth - dp(16)))
                 } else if hasReply && !picked {
-                    detail = TextKitLayout(PromptLayout.text("Preview reply", detailFont, ChatPalette.askDetail, align: .left), width: titleWidth)
+                    detail = TextKitLayout(PromptLayout.text(String(localized: "Preview reply"), detailFont, ChatPalette.askDetail, align: .left), width: titleWidth)
                 } else {
                     detail = nil
                 }
@@ -455,7 +455,7 @@ nonisolated enum AskCardLayout {
                 }
             }
 
-            spoken.append("Choices: " + a.choices.map(AskCards.choiceTitle).joined(separator: ", "))
+            spoken.append(String(localized: "Choices: ") + a.choices.map(AskCards.choiceTitle).joined(separator: ", "))
             if let picked = card.picked, a.choices.indices.contains(picked) {
                 spoken.append("Picked: " + AskCards.choiceTitle(a.choices[picked]))
             }
@@ -708,7 +708,7 @@ nonisolated enum AskCardLayout {
     static func replyBlock(_ card: AskCardRow, reply: String, to: AskCards.ReplyTo, x: CGFloat, y: inout CGFloat, innerW: CGFloat,
                            category: UIContentSizeCategory, texts: inout [PromptPlacedText], spoken: inout [String]) -> ReplyBlock {
         let headFont = font(.footnote, category, weight: .semibold, cap: 22)
-        let heading = AskCards.replyHeading(to) + (card.edited ? " · Edited" : "")
+        let heading = AskCards.replyHeading(to) + (card.edited ? String(localized: " · Edited") : "")
         let (h, _) = PromptLayout.clamped(PromptLayout.text(heading, headFont, ChatPalette.askDetail), width: innerW, maxLines: 2)
         texts.append(PromptPlacedText(text: h, frame: CGRect(x: x, y: y, width: innerW, height: h.size.height)))
         y += h.size.height
@@ -716,7 +716,7 @@ nonisolated enum AskCardLayout {
         if !to.subject.isEmpty {
             y += 3
             let subjFont = font(.footnote, category, weight: .medium, cap: 22)
-            let (subj, _) = PromptLayout.clamped(PromptLayout.text("Subject: \(to.subject)", subjFont, ChatPalette.askDetail),
+            let (subj, _) = PromptLayout.clamped(PromptLayout.text(String(localized: "Subject: \(to.subject)"), subjFont, ChatPalette.askDetail),
                                                  width: innerW, maxLines: 2)
             texts.append(PromptPlacedText(text: subj, frame: CGRect(x: x, y: y, width: innerW, height: subj.size.height)))
             y += subj.size.height
@@ -735,7 +735,7 @@ nonisolated enum AskCardLayout {
         spoken.append(AskCards.replySpoken(to, reply) + (card.edited ? " (edited)" : ""))
 
         var showAll: CGRect?
-        let showAllTitle = card.replyExpanded ? "Show Less" : "Show All"
+        let showAllTitle = card.replyExpanded ? String(localized: "Show Less") : String(localized: "Show All")
         if cut || (card.replyExpanded && PromptLayout.lineCount(words) > PromptRows.askReplyLines) {
             let moreFont = font(.footnote, category, weight: .medium, cap: 22)
             let more = TextKitLayout(linkText(showAllTitle, moreFont, ChatPalette.tintText), width: nil)
@@ -894,7 +894,7 @@ final class AskCardView: UIView {
         otherRow.accessibilityIdentifier = "ask.other"
         otherRow.accessibilityLabel = AskCardLayout.otherTitle
         // Not "reply": on a v2 card that's the message to them, and these words go to the bot.
-        otherRow.accessibilityHint = "Answer in your own words"
+        otherRow.accessibilityHint = String(localized: "Answer in your own words")
         otherRow.addAction(UIAction { [weak self] _ in self?.onOther?() }, for: .touchUpInside)
         addSubview(otherRow)
 
@@ -905,8 +905,8 @@ final class AskCardView: UIView {
 
         for (control, id, label) in [
             (link, "ask.link", ""),
-            (quoteToggle, "ask.quoteToggle", "More"),
-            (showAll, "ask.showAll", "Show All")
+            (quoteToggle, "ask.quoteToggle", String(localized: "More")),
+            (showAll, "ask.showAll", String(localized: "Show All"))
         ] {
             control.isAccessibilityElement = true
             control.accessibilityTraits = .button
@@ -1025,7 +1025,7 @@ final class AskCardView: UIView {
             toggle.isHidden = false
             toggle.frame = tf
             toggle.accessibilityLabel = g.toggleLabel
-            toggle.accessibilityValue = g.toggleExpanded ? "Expanded" : "Collapsed"
+            toggle.accessibilityValue = g.toggleExpanded ? String(localized: "Expanded") : String(localized: "Collapsed")
             if let cardFrame {
                 let localCard = CGRect(x: cardFrame.minX - tf.minX, y: cardFrame.minY - tf.minY,
                                        width: cardFrame.width, height: cardFrame.height)
@@ -1107,14 +1107,14 @@ final class AskCardView: UIView {
             control.isHidden = false
             control.configure(frame: spec.frame, choice: spec)
             var labelParts = [spec.title]
-            if spec.isRecommended { labelParts.append("Recommended") }
+            if spec.isRecommended { labelParts.append(String(localized: "Recommended")) }
             if !spec.why.isEmpty { labelParts.append(spec.why) }
             control.accessibilityLabel = labelParts.joined(separator: ", ")
             control.accessibilityTraits = spec.isPicked ? [.button, .selected] : .button
             if spec.hasReply {
-                control.accessibilityHint = spec.isPicked ? "Hides reply preview" : "Shows reply before sending"
+                control.accessibilityHint = spec.isPicked ? String(localized: "Hides reply preview") : String(localized: "Shows reply before sending")
             } else {
-                control.accessibilityHint = "Sends your answer"
+                control.accessibilityHint = String(localized: "Sends your answer")
             }
             ordered.append(control)
 

@@ -17,7 +17,7 @@ struct OCPortalsPage: View {
             if model.firstLoad {
                 EmptyView()
             } else if model.portalsUnsupported {
-                OCCard { OCEmpty("This gateway does not support portals.", systemImage: "globe") }
+                OCCard { OCEmpty(String(localized: "This gateway does not support portals."), systemImage: "globe") }
             } else if model.portals.isEmpty {
                 if model.errorMessage == nil { emptyHint }
             } else if wide {
@@ -54,7 +54,7 @@ struct OCPortalsPage: View {
 
     /// With no portals the page is the web page's hint, and the Open portal button so it is not a dead end.
     private var emptyHint: some View {
-        OCEmpty("No active portals",
+        OCEmpty(String(localized: "No active portals"),
                 message: model.canWrite
                     ? "Open an app by port, or ask an agent to start a preview."
                     : "Ask an operator with write access to start a preview.",
@@ -74,7 +74,7 @@ private struct OCPortalsList: View {
     @Bindable var model: OpenClawSystemsWorktreesModel
 
     var body: some View {
-        OCSection("Active portals", count: model.portals.count, trailing: {
+        OCSection(String(localized: "Active portals"), count: model.portals.count, trailing: {
             Button {
                 model.showingOpenPortal = true
             } label: {
@@ -283,7 +283,7 @@ private struct OCPortalPreview: View {
             .id("\(portal.id)-\(model.portalReloadNonce)")
             .accessibilityLabel("\(portal.title) portal preview")
         case .blocked:
-            OCEmpty("Write access required", message: String(localized: "Ask a gateway administrator for access to this preview."),
+            OCEmpty(String(localized: "Write access required"), message: String(localized: "Ask a gateway administrator for access to this preview."),
                     systemImage: "lock")
         case .unavailable:
             OCEmpty(String(localized: "Preview unavailable"), message: String(localized: "The gateway didn’t provide a usable preview address."),
@@ -307,15 +307,15 @@ private struct OCPortalsOpenSheet: View {
             OCPage {
                 OCSystemsSheetError(message: model.errorMessage)
                 OCCard(spacing: 14) {
-                    OCFieldGroup("Port", hint: "The local port the application listens on.") {
+                    OCFieldGroup(String(localized: "Port"), hint: String(localized: "The local port the application listens on.")) {
                         TextField("3000", text: $model.portalPortDraft)
                             .keyboardType(.numberPad)
                             .ocField(mono: true)
                     }
-                    OCFieldGroup("Title (optional)") {
+                    OCFieldGroup(String(localized: "Title (optional)")) {
                         TextField("Title", text: $model.portalTitleDraft).ocField()
                     }
-                    OCFieldGroup("Path", hint: "Starts with /") {
+                    OCFieldGroup(String(localized: "Path"), hint: String(localized: "Starts with /")) {
                         TextField("/", text: $model.portalPathDraft)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()

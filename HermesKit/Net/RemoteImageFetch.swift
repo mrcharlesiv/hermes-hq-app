@@ -13,7 +13,7 @@ nonisolated enum RemoteImageFetch {
     /// Not fetched here (http, a private or unknown host, a refused redirect, not an image, too large, unreachable).
     struct Refused: Error, LocalizedError, Sendable {
         var reason: String
-        var errorDescription: String? { "This image is on another site and couldn’t be shown here. \(DeviceWord.Tap) Open to view it." }
+        var errorDescription: String? { String(localized: "This image is on another site and couldn’t be shown here. \(DeviceWord.Tap) Open to view it.") }
     }
 
     /// One pool for every hosted image: connections reused, nothing stored.

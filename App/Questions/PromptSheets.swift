@@ -34,7 +34,7 @@ nonisolated struct PromptSheetCopy: Sendable, Equatable {
         let p = prompt.params
         let named = botName.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
         // Mid-sentence, at the start of one, and in a title.
-        let bot = named ?? "the bot", botStart = named ?? "The bot", botTitle = named ?? "Your Bot"
+        let bot = named ?? String(localized: "the bot"), botStart = named ?? String(localized: "The bot"), botTitle = named ?? String(localized: "Your Bot")
         func nonEmpty(_ key: String) -> String? {
             p[key]?.string.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
         }
@@ -42,26 +42,26 @@ nonisolated struct PromptSheetCopy: Sendable, Equatable {
         case .sudo:
             let command = nonEmpty("command")
             return PromptSheetCopy(
-                title: "Administrator Password",
+                title: String(localized: "Administrator Password"),
                 // [v0.23.6] Clarify password never reaches the model while command output still does (upstream f6d6a7e57c).
-                text: "Your password is never shown to the model — it is used only by \(HostWord.phrase) for this session, though the command’s output still reaches \(bot).",
+                text: String(localized: "Your password is never shown to the model — it is used only by \(HostWord.phrase) for this session, though the command’s output still reaches \(bot)."),
                 command: command,
-                commandMissing: command == nil ? "\(botStart) didn’t say which command. Choose Don’t Send if you can’t check it in the conversation." : nil,
-                fields: [.secure(placeholder: "sudo password")], primary: "Send", decline: "Don’t Send", chip: "Password requested")
+                commandMissing: command == nil ? String(localized: "\(botStart) didn’t say which command. Choose Don’t Send if you can’t check it in the conversation.") : nil,
+                fields: [.secure(placeholder: String(localized: "sudo password"))], primary: String(localized: "Send"), decline: String(localized: "Don’t Send"), chip: String(localized: "Password requested"))
         case .secret:
             // The variable's name is a detail under the words, not the title (a raw "OPENWEATHER_API_KEY" read as one).
             let env = nonEmpty("env_var")
-            return PromptSheetCopy(title: "\(botTitle) Needs a Key", text: nonEmpty("prompt") ?? "\(botStart) needs a key to continue.",
-                                   command: nil, commandMissing: nil, key: env, fields: [.secure(placeholder: env ?? "secret value")],
-                                   primary: "Send", decline: "Don’t Send", chip: env.map { "\($0) requested" } ?? "Secret requested")
+            return PromptSheetCopy(title: String(localized: "\(botTitle) Needs a Key"), text: nonEmpty("prompt") ?? String(localized: "\(botStart) needs a key to continue."),
+                                   command: nil, commandMissing: nil, key: env, fields: [.secure(placeholder: env ?? String(localized: "secret value"))],
+                                   primary: String(localized: "Send"), decline: String(localized: "Don’t Send"), chip: env.map { String(localized: "\($0) requested") } ?? String(localized: "Secret requested"))
         case .vaultUnlock:
             let name = nonEmpty("display_name") ?? nonEmpty("backend")
-            let shown = name ?? "your password manager"
+            let shown = name ?? String(localized: "your password manager")
             return PromptSheetCopy(
-                title: "Unlock \(name ?? "Password Manager")",
-                text: "\(botStart) wants to sign into a site with a login saved in \(shown). Enter your master password to unlock it for this session — it goes straight to \(shown) on \(HostWord.phrase) and is never stored or shown to \(bot).",
-                command: nil, commandMissing: nil, fields: [.secure(placeholder: "Master password")], primary: "Unlock",
-                decline: "Keep Locked", chip: name.map { "Unlock \($0)" } ?? "Unlock password manager")
+                title: String(localized: "Unlock \(name ?? "Password Manager")"),
+                text: String(localized: "\(botStart) wants to sign into a site with a login saved in \(shown). Enter your master password to unlock it for this session — it goes straight to \(shown) on \(HostWord.phrase) and is never stored or shown to \(bot)."),
+                command: nil, commandMissing: nil, fields: [.secure(placeholder: String(localized: "Master password"))], primary: String(localized: "Unlock"),
+                decline: String(localized: "Keep Locked"), chip: name.map { String(localized: "Unlock \($0)") } ?? String(localized: "Unlock password manager"))
         case .vaultSaveLogin:
             // "bestbuy.com", not "www.bestbuy.com": the title was cut to "Save Your www.bestbuy.com Lo…" on a phone.
             let site = (nonEmpty("site") ?? nonEmpty("origin")).map { $0.lowercased().hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
@@ -69,27 +69,27 @@ nonisolated struct PromptSheetCopy: Sendable, Equatable {
             if prompt.late {
                 // The bot stopped waiting (timed out, Hermes restarted): Save stores it and messages the bot.
                 return PromptSheetCopy(
-                    title: "Save Your \(site ?? "Site") Login?",
-                    text: "\(botStart) stopped waiting for this login. Save it here and \(bot) gets a message to sign in to \(origin) with it. It is encrypted on \(HostWord.phrase) and \(bot) never sees the password.",
-                    command: nil, commandMissing: nil, fields: [.username, .password], primary: "Save and Tell \(named ?? "the Bot")", decline: "Don’t Save",
-                    chip: site.map { "Login for \($0) still needed" } ?? "Login still needed")
+                    title: String(localized: "Save Your \(site ?? String(localized: "Site")) Login?"),
+                    text: String(localized: "\(botStart) stopped waiting for this login. Save it here and \(bot) gets a message to sign in to \(origin) with it. It is encrypted on \(HostWord.phrase) and \(bot) never sees the password."),
+                    command: nil, commandMissing: nil, fields: [.username, .password], primary: String(localized: "Save and Tell \(named ?? String(localized: "the Bot"))"), decline: String(localized: "Don’t Save"),
+                    chip: site.map { String(localized: "Login for \($0) still needed") } ?? String(localized: "Login still needed"))
             }
             return PromptSheetCopy(
-                title: "Save Your \(site ?? "Site") Login?",
+                title: String(localized: "Save Your \(site ?? String(localized: "Site")) Login?"),
                 // [1password-allow] Owner 2026-11-16: a login the bots' key can't read (the Private vault) is given
                 // "one password at a time when the agent needed one": here, from the phone's own password manager.
                 text: DeviceWord.isMac
-                    ? "\(botStart) reached a sign-in page at \(origin) and has no login for it. Enter it once here; it is encrypted on \(HostWord.phrase) and filled into the page without \(bot) ever seeing the password."
-                    : "\(botStart) needs your \(OnePasswordAllowWire.site(origin)) login. Tap a box, then your login above the keyboard. It’s kept for this site and \(bot) never sees the password.",
-                command: nil, commandMissing: nil, fields: [.username, .password], primary: "Save and Sign In", decline: "Don’t Save",
-                chip: site.map { "Save login for \($0)?" } ?? "Save login?")
+                    ? String(localized: "\(botStart) reached a sign-in page at \(origin) and has no login for it. Enter it once here; it is encrypted on \(HostWord.phrase) and filled into the page without \(bot) ever seeing the password.")
+                    : String(localized: "\(botStart) needs your \(OnePasswordAllowWire.site(origin)) login. Tap a box, then your login above the keyboard. It’s kept for this site and \(bot) never sees the password."),
+                command: nil, commandMissing: nil, fields: [.username, .password], primary: String(localized: "Save and Sign In"), decline: String(localized: "Don’t Save"),
+                chip: site.map { String(localized: "Save login for \($0)?") } ?? String(localized: "Save login?"))
         case .vaultCode:
             let site = nonEmpty("site")
             return PromptSheetCopy(
-                title: "Verification Code for \(site ?? "This Site")",
-                text: "\(site ?? "The site") is asking for a one-time code (text message, email or authenticator app). Enter it here and it’s typed into the page; \(bot) never sees it.",
-                command: nil, commandMissing: nil, hint: nonEmpty("hint"), fields: [.code], primary: "Enter Code", decline: "Skip",
-                chip: site.map { "Code for \($0) requested" } ?? "Code requested")
+                title: String(localized: "Verification Code for \(site ?? String(localized: "This Site"))"),
+                text: String(localized: "\(site ?? String(localized: "The site")) is asking for a one-time code (text message, email or authenticator app). Enter it here and it’s typed into the page; \(bot) never sees it."),
+                command: nil, commandMissing: nil, hint: nonEmpty("hint"), fields: [.code], primary: String(localized: "Enter Code"), decline: String(localized: "Skip"),
+                chip: site.map { String(localized: "Code for \($0) requested") } ?? String(localized: "Code requested"))
         case .approval, .clarify:
             return PromptSheetCopy(title: "", text: "", command: nil, commandMissing: nil, fields: [], primary: "", decline: "", chip: "")
         }
@@ -142,7 +142,7 @@ final class PromptSheetController: UIViewController, UITextFieldDelegate, UIAdap
         self.prompt = prompt
         self.copy = PromptSheetCopy.make(prompt, botName: botName)
         let named = botName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        botLead = named.isEmpty ? "The bot" : named
+        botLead = named.isEmpty ? String(localized: "The bot") : named
         // Every close tucks (MEM:password-request-chip, build 85): the ✕ too.
         let close = UIBarButtonItem.hqClose(action: nil)   // [mac] #55: Done on the Mac
         close.accessibilityIdentifier = "sheet.close"
@@ -219,7 +219,7 @@ final class PromptSheetController: UIViewController, UITextFieldDelegate, UIAdap
         let wordsLast = paired && copy.command != nil
         if !wordsLast { stack.addArrangedSubview(words) }
         if let command = copy.command {
-            let heading = label(paired ? "\(botLead) wants to run" : "Command", style: .footnote, color: HQPalette.label2)
+            let heading = label(paired ? String(localized: "\(botLead) wants to run") : String(localized: "Command"), style: .footnote, color: HQPalette.label2)
             stack.addArrangedSubview(heading)
             stack.setCustomSpacing(dp(6), after: heading)
             let block = PromptCommandBlock(command: command)
@@ -361,7 +361,7 @@ final class PromptSheetController: UIViewController, UITextFieldDelegate, UIAdap
         // Owner 2026-11-16, on the first cut (plain words under Don't Save): "The move it button doesn't look like a
         // button." It is the sheets' own action capsule now, the same shape as Don't Save beside it in grey.
         var look = UIButton.Configuration.hqSheetAction()
-        look.title = "Move It in 1Password"
+        look.title = String(localized: "Move It in 1Password")
         look.image = UIImage(systemName: "arrow.right.arrow.left")
         look.imagePadding = 6
         look.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(scale: .small)
@@ -432,7 +432,7 @@ final class PromptSheetController: UIViewController, UITextFieldDelegate, UIAdap
         close.primaryAction = UIAction(title: close.title ?? "") { [weak self] _ in self?.tuck() }
         page.navigationItem.hqPlaceFormClose(close)
         let title = SheetTitleLabel()
-        title.text = byPassword ? "1Password" : "Allow in 1Password"
+        title.text = byPassword ? "1Password" : String(localized: "Allow in 1Password")
         title.textAlignment = .center
         title.accessibilityTraits = .header
         page.navigationItem.titleView = title
@@ -486,10 +486,10 @@ final class PromptSheetController: UIViewController, UITextFieldDelegate, UIAdap
             f.placeholder = "you@example.com"
             f.textContentType = .username
             f.keyboardType = .emailAddress
-            f.accessibilityLabel = "Email or username"
+            f.accessibilityLabel = String(localized: "Email or username")
             f.accessibilityIdentifier = "prompt.username"
         case .password:
-            f.placeholder = "Password"
+            f.placeholder = String(localized: "Password")
             f.isSecureTextEntry = true
             f.textContentType = .password
             f.accessibilityIdentifier = "prompt.password"
@@ -502,7 +502,7 @@ final class PromptSheetController: UIViewController, UITextFieldDelegate, UIAdap
             f.autocorrectionType = .default
             f.keyboardType = .asciiCapable
             f.returnKeyType = .send
-            f.accessibilityLabel = "Code"
+            f.accessibilityLabel = String(localized: "Code")
             f.accessibilityIdentifier = "prompt.code"
         }
         // [glass-design] The card's faintest words, as the New Prompt fields: the system placeholder grey read 1.7:1
@@ -646,14 +646,14 @@ final class PromptCommandBlock: UIView {
         body.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(body)
         var config = UIButton.Configuration.plain()
-        config.title = "Show All"
+        config.title = String(localized: "Show All")
         config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { a in
             var a = a; a.font = HQFont.preferred(.footnote); return a
         }
         if GlassSheetKit.designed {   // [glass-design] the sheets' solid action, not a link on the glass
             config = UIButton.Configuration.hqSheetAction()
-            config.title = "Show All"
+            config.title = String(localized: "Show All")
         }
         showAll.configuration = config
         showAll.accessibilityIdentifier = "prompt.command.showAll"
@@ -701,7 +701,7 @@ final class PromptCommandBlock: UIView {
     /// end (what decides what runs) with the count left out between them (`PromptText.headAndTail`).
     static func wholeCommandSheet(_ command: String) -> UIViewController {
         let text = PromptText.headAndTail(PromptText.revealingHidden(command))
-        return ChatSheet.wrap(ChatBlocksViewController(heading: nil, blocks: [.init(label: "Command", text: text)]), title: "Command")
+        return ChatSheet.wrap(ChatBlocksViewController(heading: nil, blocks: [.init(label: String(localized: "Command"), text: text)]), title: String(localized: "Command"))
     }
 }
 
@@ -738,7 +738,7 @@ nonisolated enum PromptText {
         let tailStart = ns.rangeOfComposedCharacterSequence(at: ns.length - tailUnits).location
         guard tailStart > headEnd else { return text }
         let hidden = tailStart - headEnd
-        return ns.substring(to: headEnd) + "\n\n— \(hidden.formatted()) characters not shown —\n\n" + ns.substring(from: tailStart)
+        return ns.substring(to: headEnd) + String(localized: "\n\n— \(hidden.formatted()) characters not shown —\n\n") + ns.substring(from: tailStart)
     }
 }
 
@@ -805,7 +805,7 @@ final class PromptChipView: UIView {
 
     func set(_ text: String) {
         label.text = text
-        accessibilityLabel = "\(text). Opens the request."
+        accessibilityLabel = String(localized: "\(text). Opens the request.")
     }
 
     var text: String? { label.text }

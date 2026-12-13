@@ -197,7 +197,7 @@ final class PluginWebPageController: UIViewController, WKNavigationDelegate, WKU
                 AppLog.note("plugin-pages", "\(page.name) bundle failed after \(AppLog.ms(since: started)) ms: \(status.map { "HTTP \($0)" } ?? "\(type(of: error))")")
                 if status == 404 {
                     self.state.phase = .failed(title: String(localized: "Couldn’t Open \(page.label)"),
-                                               words: "Hermes didn’t send this page’s files. Check that the plugin is on for \(self.botName) in Plugins. If it was just installed, Hermes may need a restart first.")
+                                               words: String(localized: "Hermes didn’t send this page’s files. Check that the plugin is on for \(self.botName) in Plugins. If it was just installed, Hermes may need a restart first."))
                 } else {
                     let words = (error as? HTTPError)?.plainWords ?? (error as? LocalizedError)?.errorDescription ?? "Hermes didn’t answer."
                     self.state.phase = .failed(title: String(localized: "Couldn’t Open \(page.label)"), words: words)

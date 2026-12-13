@@ -123,70 +123,70 @@ nonisolated enum GatewayFailure: Error, Sendable, Hashable, CustomStringConverti
     private static func sshMessage(_ failure: SSHFailure) -> String {
         let device = DeviceWord.name
         switch failure {
-        case .unreachable: return "Can’t reach that computer over SSH. Check its name, that it’s on, and that SSH (Remote Login) is turned on there."
-        case .timeout: return "That computer didn’t answer in time. Check that it’s on and that this \(device) can reach it."
-        case .hostKeyChanged: return "That computer’s identity isn’t the one HQ trusted when you added it, so it didn’t connect. If you reinstalled that computer, remove this Hermes and add it again."
+        case .unreachable: return String(localized: "Can’t reach that computer over SSH. Check its name, that it’s on, and that SSH (Remote Login) is turned on there.")
+        case .timeout: return String(localized: "That computer didn’t answer in time. Check that it’s on and that this \(device) can reach it.")
+        case .hostKeyChanged: return String(localized: "That computer’s identity isn’t the one HQ trusted when you added it, so it didn’t connect. If you reinstalled that computer, remove this Hermes and add it again.")
         case .keyRefused(let passwordAllowed):
             return passwordAllowed
-                ? "That computer doesn’t know this \(device) yet. Type its password once and HQ adds this \(device)’s key for you, or add the key there yourself."
-                : "That computer doesn’t know this \(device) yet, and it takes no passwords. Copy this \(device)’s key and add it to ~/.ssh/authorized_keys there, then try again."
-        case .passwordRefused: return "That computer didn’t accept the user name or password."
-        case .nothingListening: return "Signed in over SSH, but Hermes isn’t answering on that computer. Start it there with “hermes serve”, then try again. If it uses another port, set it under More Options."
-        case .portBusy: return "Another app on this \(device) is using the port this Hermes was saved with. Quit it and try again, or remove this Hermes and add it again."
-        case .keyNotInstalled: return "Signed in, but couldn’t add this \(device)’s key on that computer. Copy the key and add it to ~/.ssh/authorized_keys there yourself, then try again."
-        case .failed: return "Couldn’t set up the SSH connection to that computer. Try again."
+                ? String(localized: "That computer doesn’t know this \(device) yet. Type its password once and HQ adds this \(device)’s key for you, or add the key there yourself.")
+                : String(localized: "That computer doesn’t know this \(device) yet, and it takes no passwords. Copy this \(device)’s key and add it to ~/.ssh/authorized_keys there, then try again.")
+        case .passwordRefused: return String(localized: "That computer didn’t accept the user name or password.")
+        case .nothingListening: return String(localized: "Signed in over SSH, but Hermes isn’t answering on that computer. Start it there with “hermes serve”, then try again. If it uses another port, set it under More Options.")
+        case .portBusy: return String(localized: "Another app on this \(device) is using the port this Hermes was saved with. Quit it and try again, or remove this Hermes and add it again.")
+        case .keyNotInstalled: return String(localized: "Signed in, but couldn’t add this \(device)’s key on that computer. Copy the key and add it to ~/.ssh/authorized_keys there yourself, then try again.")
+        case .failed: return String(localized: "Couldn’t set up the SSH connection to that computer. Try again.")
         }
     }
 
     /// What the screen says. Never an address, a token or raw server text. Empty for a user cancel.
     var message: String {
         switch self {
-        case .authRejected: "Your gateway didn’t accept that username or password."
-        case .sessionEnded: "Your session on this gateway ended. Sign in again."
-        case .noPassword: "This gateway has no password sign-in. Try Sign in with Nous, or turn on a username and password on \(HostWord.phrase)."
-        case .signedOut: "Sign in to your gateway to continue."
-        case .invalidURL, .invalidDestination: "Enter the full address, like https://my-mac.tail1234.ts.net."
-        case .insecureURL: "Use an https:// address. Plain http:// works only for private addresses: your local network, a VPN such as Tailscale or WireGuard, and names ending in .local, .lan, .internal or .home.arpa."
-        case .missingFields: "Enter the address, username and password."
-        case .notHermes: "That address answered, but it isn’t Hermes. Check the address, including any :port at the end."
-        case .notOpenClaw: "That address answered, but it isn’t an OpenClaw gateway. Check the address, including :18789."
+        case .authRejected: String(localized: "Your gateway didn’t accept that username or password.")
+        case .sessionEnded: String(localized: "Your session on this gateway ended. Sign in again.")
+        case .noPassword: String(localized: "This gateway has no password sign-in. Try Sign in with Nous, or turn on a username and password on \(HostWord.phrase).")
+        case .signedOut: String(localized: "Sign in to your gateway to continue.")
+        case .invalidURL, .invalidDestination: String(localized: "Enter the full address, like https://my-mac.tail1234.ts.net.")
+        case .insecureURL: String(localized: "Use an https:// address. Plain http:// works only for private addresses: your local network, a VPN such as Tailscale or WireGuard, and names ending in .local, .lan, .internal or .home.arpa.")
+        case .missingFields: String(localized: "Enter the address, username and password.")
+        case .notHermes: String(localized: "That address answered, but it isn’t Hermes. Check the address, including any :port at the end.")
+        case .notOpenClaw: String(localized: "That address answered, but it isn’t an OpenClaw gateway. Check the address, including :18789.")
         case .pairingRequired(let requestId):
             if let requestId, !requestId.isEmpty {
-                "Approve this \(DeviceWord.name) on your OpenClaw gateway by running “openclaw devices approve \(requestId)”, then try again."
+                String(localized: "Approve this \(DeviceWord.name) on your OpenClaw gateway by running “openclaw devices approve \(requestId)”, then try again.")
             } else {
-                "Approve this \(DeviceWord.name) on your OpenClaw gateway (“openclaw devices approve”), then try again."
+                String(localized: "Approve this \(DeviceWord.name) on your OpenClaw gateway (“openclaw devices approve”), then try again.")
             }
         case .bootstrapTokenInvalid:
-            "This setup code has expired or was already used. Run /pair qr in your OpenClaw chat or openclaw qr in your terminal for a fresh code."
-        case .hostRejected: "Your gateway doesn’t accept connections at this address yet. On \(HostWord.phrase), set HERMES_DASHBOARD_PUBLIC_URL in ~/.hermes/.env to this exact address, restart the Hermes dashboard, then try again."
-        case .gatewayOutdated: "\(HostWord.sentence) has a version of Hermes that’s too old for HQ. Update Hermes there, then try again."
-        case .unreachable: "Can’t reach \(HostWord.phrase). Check that it’s on, and that Tailscale is on here too if you use it."
-        case .timeout: "Hermes didn’t answer in time. The computer running it may be busy, asleep or off."
-        case .tls: "This \(DeviceWord.name) doesn’t trust your gateway’s HTTPS certificate. Use a certificate from a public authority, such as Tailscale HTTPS."
-        case .tailscaleOff: "Turn on Tailscale to reach \(HostWord.phrase), then try again."   // UX study #24
-        case .offline: "You’re offline. HQ reconnects when the network is back."
-        case .rateLimited: "Your gateway is busy right now. Wait a minute, then try again."
-        case .unavailable: "Hermes isn’t answering right now. It may be restarting — try again in a moment."
-        case .blocked: "Something in front of Hermes turned this \(DeviceWord.name) away, such as a proxy or a firewall. You’re still signed in, and HQ keeps trying."
-        case .gatewayError: "Your gateway couldn’t complete that. Try again."
-        case .keychainLocked: "Unlock your \(DeviceWord.name), then try again."
-        case .keychainUnreadable: "Your saved sign-in couldn’t be read. Sign in again."
-        case .keychainUnavailable: "This \(DeviceWord.name) couldn’t open your saved sign-in. Try again."
-        case .keychainClearFailed: "This \(DeviceWord.name) couldn’t remove your saved sign-in. Try again."
-        case .nousUnavailable: "This Hermes doesn’t offer Sign in with Nous yet. Sign in with its username and password, or finish the Mac setup: \(DeviceWord.tap) Need help connecting? below."
+            String(localized: "This setup code has expired or was already used. Run /pair qr in your OpenClaw chat or openclaw qr in your terminal for a fresh code.")
+        case .hostRejected: String(localized: "Your gateway doesn’t accept connections at this address yet. On \(HostWord.phrase), set HERMES_DASHBOARD_PUBLIC_URL in ~/.hermes/.env to this exact address, restart the Hermes dashboard, then try again.")
+        case .gatewayOutdated: String(localized: "\(HostWord.sentence) has a version of Hermes that’s too old for HQ. Update Hermes there, then try again.")
+        case .unreachable: String(localized: "Can’t reach \(HostWord.phrase). Check that it’s on, and that Tailscale is on here too if you use it.")
+        case .timeout: String(localized: "Hermes didn’t answer in time. The computer running it may be busy, asleep or off.")
+        case .tls: String(localized: "This \(DeviceWord.name) doesn’t trust your gateway’s HTTPS certificate. Use a certificate from a public authority, such as Tailscale HTTPS.")
+        case .tailscaleOff: String(localized: "Turn on Tailscale to reach \(HostWord.phrase), then try again.")   // UX study #24
+        case .offline: String(localized: "You’re offline. HQ reconnects when the network is back.")
+        case .rateLimited: String(localized: "Your gateway is busy right now. Wait a minute, then try again.")
+        case .unavailable: String(localized: "Hermes isn’t answering right now. It may be restarting — try again in a moment.")
+        case .blocked: String(localized: "Something in front of Hermes turned this \(DeviceWord.name) away, such as a proxy or a firewall. You’re still signed in, and HQ keeps trying.")
+        case .gatewayError: String(localized: "Your gateway couldn’t complete that. Try again.")
+        case .keychainLocked: String(localized: "Unlock your \(DeviceWord.name), then try again.")
+        case .keychainUnreadable: String(localized: "Your saved sign-in couldn’t be read. Sign in again.")
+        case .keychainUnavailable: String(localized: "This \(DeviceWord.name) couldn’t open your saved sign-in. Try again.")
+        case .keychainClearFailed: String(localized: "This \(DeviceWord.name) couldn’t remove your saved sign-in. Try again.")
+        case .nousUnavailable: String(localized: "This Hermes doesn’t offer Sign in with Nous yet. Sign in with its username and password, or finish the Mac setup: \(DeviceWord.tap) Need help connecting? below.")
         case .nousCancelled: ""
-        case .nousFailed: "Nous sign-in didn’t finish. Try again."
-        case .notOwner: "This Nous account isn’t allowed in. \(DeviceWord.Tap) Use Another Nous Account and sign in with the one this Hermes was set up with."
-        case .paused: "Paused while HQ is in the background."
-        case .socketDead: "Your gateway stopped answering. Reconnecting…"
-        case .responseTooLarge: "That answer is too large to open on \(DeviceWord.name)."
-        case .connectionChanged: "The connection changed before your gateway answered. Try again."
-        case .accountMissing: "That gateway isn’t saved on this \(DeviceWord.name) any more."
-        case .accountCurrent: "Sign out of this gateway instead."
-        case .heldUnreachable: "Can’t reach \(HostWord.phrase) right now. Try again."                    // [offline]
-        case .heldTimeout: "\(HostWord.sentence) isn’t answering right now. Try again in a moment."        // [offline]
+        case .nousFailed: String(localized: "Nous sign-in didn’t finish. Try again.")
+        case .notOwner: String(localized: "This Nous account isn’t allowed in. \(DeviceWord.Tap) Use Another Nous Account and sign in with the one this Hermes was set up with.")
+        case .paused: String(localized: "Paused while HQ is in the background.")
+        case .socketDead: String(localized: "Your gateway stopped answering. Reconnecting…")
+        case .responseTooLarge: String(localized: "That answer is too large to open on \(DeviceWord.name).")
+        case .connectionChanged: String(localized: "The connection changed before your gateway answered. Try again.")
+        case .accountMissing: String(localized: "That gateway isn’t saved on this \(DeviceWord.name) any more.")
+        case .accountCurrent: String(localized: "Sign out of this gateway instead.")
+        case .heldUnreachable: String(localized: "Can’t reach \(HostWord.phrase) right now. Try again.")                    // [offline]
+        case .heldTimeout: String(localized: "\(HostWord.sentence) isn’t answering right now. Try again in a moment.")        // [offline]
         case .ssh(let failure): Self.sshMessage(failure)
-        case .sshGated: "That Hermes asks for a sign-in of its own, which doesn’t work through SSH. Go back, choose I Already Have an Address, and use the address it was set up with."
+        case .sshGated: String(localized: "That Hermes asks for a sign-in of its own, which doesn’t work through SSH. Go back, choose I Already Have an Address, and use the address it was set up with.")
         }
     }
 
@@ -315,12 +315,12 @@ nonisolated extension RPCError {
     /// ("request timed out after 30s: projects.create").
     var plainReason: String {
         if isTimeout { return GatewayFailure.timeout.message }
-        if isConnectionLost { return "The connection dropped before your gateway answered. Check that it went through, then try again." }
+        if isConnectionLost { return String(localized: "The connection dropped before your gateway answered. Check that it went through, then try again.") }
         if isNotConnected { return message }
         if code == -32601 || code == -32602 || code == -32600
             || message.range(of: #"^\s*(invalid[ _]params|method not found|unknown method)"#,
                              options: [.regularExpression, .caseInsensitive]) != nil {
-            return "Your gateway didn’t accept that request. Updating Hermes on \(HostWord.phrase) may help."
+            return String(localized: "Your gateway didn’t accept that request. Updating Hermes on \(HostWord.phrase) may help.")
         }
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
         if code == -32603 || code == -32700 || trimmed.isEmpty { return GatewayFailure.gatewayError(nil).message }
@@ -332,15 +332,15 @@ nonisolated extension HTTPError {
     /// A status that came without a readable reason, in plain words (audit 10-3): never a bare "answered 500".
     var plainWords: String {
         switch status {
-        case 400, 422: "Your gateway didn’t accept that request."
-        case 401, 403: "Your gateway didn’t allow that."
-        case 404: "Your gateway doesn’t have that."
-        case 408, 504, 524: "Your gateway took too long to answer. Try again in a moment."
-        case 409: "Something changed on your gateway at the same time. Try again."
-        case 413: "That’s too large for your gateway."
+        case 400, 422: String(localized: "Your gateway didn’t accept that request.")
+        case 401, 403: String(localized: "Your gateway didn’t allow that.")
+        case 404: String(localized: "Your gateway doesn’t have that.")
+        case 408, 504, 524: String(localized: "Your gateway took too long to answer. Try again in a moment.")
+        case 409: String(localized: "Something changed on your gateway at the same time. Try again.")
+        case 413: String(localized: "That’s too large for your gateway.")
         case 429: GatewayFailure.rateLimited.message
         case 502, 503, 520...523, 525, 526, 530: GatewayFailure.unavailable.message
-        default: "Your gateway ran into a problem (error \(status)). Try again."
+        default: String(localized: "Your gateway ran into a problem (error \(status)). Try again.")
         }
     }
 }
@@ -352,11 +352,11 @@ nonisolated extension ConnectionState {
     var userMessage: String? {
         switch self {
         case .ready: return nil
-        case .connecting: return "Connecting…"
-        case .reconnecting: return "Reconnecting…"
+        case .connecting: return String(localized: "Connecting…")
+        case .reconnecting: return String(localized: "Reconnecting…")
         case .offline(let reason):
             if reason == "paused" { return nil }
-            return GatewayFailure.forCode(reason)?.message ?? "Can’t reach \(HostWord.phrase) right now."
+            return GatewayFailure.forCode(reason)?.message ?? String(localized: "Can’t reach \(HostWord.phrase) right now.")
         case .signedOut(let reason):
             return GatewayFailure.forCode(reason)?.message ?? GatewayFailure.sessionEnded.message
         }

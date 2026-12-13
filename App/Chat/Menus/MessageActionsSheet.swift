@@ -5,7 +5,7 @@
 import UIKit
 
 enum MessageActionsSheet {
-    static let name = "Message actions"
+    static let name = String(localized: "Message actions")
 
     /// The menu's actions in order, submenus flattened ("More › Branch"), disabled and hidden items left out.
     static func actions(of menu: UIMenu, prefix: String = "") -> [(title: String, destructive: Bool, action: UIAction)] {

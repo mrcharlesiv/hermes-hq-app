@@ -53,7 +53,7 @@ final class ModelSwitcher {
     private func untilWritable() async throws {
         guard chat.runtimeSessionId == nil, !context.offline else { return try assertWritable() }
         AppLog.trace("menus", "model change waits for the chat to finish opening")
-        ui?.switchNotice("Waiting for the chat to load…", duration: nil, spinner: true)
+        ui?.switchNotice(String(localized: "Waiting for the chat to load…"), duration: nil, spinner: true)
         let until = ContinuousClock.now + openingWait
         while chat.runtimeSessionId == nil, !context.offline, ContinuousClock.now < until {
             try await Task.sleep(for: .milliseconds(100))
@@ -117,12 +117,12 @@ final class ModelSwitcher {
                 guard await ui?.confirmModelChange(message) == true else { AppLog.trace("menus", "model switch declined at the confirmation"); return false }
                 try assertWritable()
                 let now = context.current()
-                if now.id != before.id || now.provider != before.provider { throw MenusError("The model changed. Choose it again.") }
+                if now.id != before.id || now.provider != before.provider { throw MenusError(String(localized: "The model changed. Choose it again.")) }
                 result = try await sendSwitch(runtimeId: chat.runtimeSessionId ?? runtimeId, model: target.id, provider: target.provider,
                                               value: value, confirmed: true)
                 if result["confirm_required"]?.bool == true {
                     let text = result["confirm_message"]?.string ?? ""
-                    throw MenusError(text.isEmpty ? "The model switch still requires confirmation." : text)
+                    throw MenusError(text.isEmpty ? String(localized: "The model switch still requires confirmation.") : text)
                 }
             }
             // The gateway took it (live or deferred): paint again, so nothing that arrived meanwhile (a stale id's
@@ -163,7 +163,7 @@ final class ModelSwitcher {
     /// (`ModelMutation`), sent at once when the socket named the authority, else after the refusal.
     private func sendSwitch(runtimeId: String, model: String, provider: String, value: String, confirmed: Bool) async throws -> JSONValue {
         let trimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
-        let label = trimmed.isEmpty ? "the selected model" : ModelNames.formatModelPillLabel(trimmed)
+        let label = trimmed.isEmpty ? String(localized: "the selected model") : ModelNames.formatModelPillLabel(trimmed)
         let chatId = ObjectIdentifier(chat)
         Self.pending.insert(runtimeId)
         Self.pendingChats.insert(chatId)
@@ -171,7 +171,7 @@ final class ModelSwitcher {
             Self.pending.remove(runtimeId)
             Self.pendingChats.remove(chatId)
         }
-        ui?.switchNotice("Switching to \(label)…", duration: nil, spinner: true)
+        ui?.switchNotice(String(localized: "Switching to \(label)…"), duration: nil, spinner: true)
         let chat = chat
         func mutate() async throws -> JSONValue {
             try await ModelMutation.send(chat.client, session: chat.runtimeSessionId ?? runtimeId, profile: chat.profileParam,
@@ -196,14 +196,14 @@ final class ModelSwitcher {
             if result["confirm_required"]?.bool == true {
                 ui?.hideSwitchNotice()
             } else if result["deferred"]?.bool == true {
-                ui?.switchNotice("\(label) will be used for your next message.", duration: Self.noticeSeconds, spinner: false)
+                ui?.switchNotice(String(localized: "\(label) will be used for your next message."), duration: Self.noticeSeconds, spinner: false)
             } else {
-                ui?.switchNotice("Model changed to \(label).", duration: Self.noticeSeconds, spinner: false)
+                ui?.switchNotice(String(localized: "Model changed to \(label)."), duration: Self.noticeSeconds, spinner: false)
             }
             return result
         } catch {
             if Self.isBusySwitch(error) {
-                ui?.switchNotice("\(label) will be used for your next message.", duration: Self.noticeSeconds, spinner: false)
+                ui?.switchNotice(String(localized: "\(label) will be used for your next message."), duration: Self.noticeSeconds, spinner: false)
             } else {
                 ui?.hideSwitchNotice()
             }
@@ -294,7 +294,7 @@ final class ModelSwitcher {
             try await untilWritable()
             let control = context.fastControl()
             let model = context.current()
-            guard control.supported else { throw MenusError("Fast is unavailable for this model.") }
+            guard control.supported else { throw MenusError(String(localized: "Fast is unavailable for this model.")) }
             if let variant = control.variant {
                 let ok = await switchModel(context.describe(id: on ? variant.sibling : variant.base, provider: model.provider),
                                            restorePreset: false)

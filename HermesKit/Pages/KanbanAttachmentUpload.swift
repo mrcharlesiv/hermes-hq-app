@@ -55,7 +55,7 @@ nonisolated extension MultipartBody {
 nonisolated enum KanbanAttachmentUpload {
     /// The gateway's limit for one attachment.
     static let maxBytes: Int64 = 25 * 1024 * 1024
-    static let failureTitle = "Couldn’t Add Attachment"
+    static let failureTitle = String(localized: "Couldn’t Add Attachment")
     /// A row shows a progress bar past this size.
     static let progressFloor: Int64 = 1024 * 1024
 
@@ -64,7 +64,7 @@ nonisolated enum KanbanAttachmentUpload {
         return (ext.isEmpty ? nil : UTType(filenameExtension: ext)?.preferredMIMEType) ?? "application/octet-stream"
     }
 
-    static func tooLarge(megabytes: Int) -> String { "This file is larger than \(megabytes) MB, the most a task can hold." }
+    static func tooLarge(megabytes: Int) -> String { String(localized: "This file is larger than \(megabytes) MB, the most a task can hold.") }
 
     /// The name sent: the last path component, with the characters a multipart header can't hold replaced.
     static func sendName(_ name: String) -> String {
@@ -85,8 +85,8 @@ nonisolated enum KanbanAttachmentUpload {
         if let failure = error as? MultipartBody.Failure {
             switch failure {
             case .tooLarge: return (tooLarge(megabytes: Int(maxBytes / (1024 * 1024))), false)
-            case .unsafeName: return ("The gateway couldn’t use this file’s name.", false)
-            case .unreadable: return ("This file could not be read.", false)
+            case .unsafeName: return (String(localized: "The gateway couldn’t use this file’s name."), false)
+            case .unreadable: return (String(localized: "This file could not be read."), false)
             }
         }
         if let http = error as? HTTPError {
@@ -95,8 +95,8 @@ nonisolated enum KanbanAttachmentUpload {
             case 413:
                 let said = RX.c(#"(\d+)\s*MB"#, [.caseInsensitive]).exec(detail)?[1].flatMap(Int.init)
                 return (tooLarge(megabytes: said ?? Int(maxBytes / (1024 * 1024))), false)
-            case 400: return (detail.isEmpty ? "The gateway couldn’t use this file’s name." : detail, false)
-            case 404: return ("This task is no longer on the board.", true)
+            case 400: return (detail.isEmpty ? String(localized: "The gateway couldn’t use this file’s name.") : detail, false)
+            case 404: return (String(localized: "This task is no longer on the board."), true)
             default: break
             }
         }
@@ -111,7 +111,7 @@ nonisolated extension KanbanAPI {
     func addAttachment(_ id: String, file: URL, filename: String, board: String, scratch: URL = FileManager.default.temporaryDirectory,
                        limit: Int64 = KanbanAttachmentUpload.maxBytes,
                        progress: (@Sendable (_ sent: Int64, _ total: Int64) -> Void)? = nil) async throws -> KanbanAttachment? {
-        guard let transfers = client as? any GatewayFileTransfers else { throw PagesMessageError("This connection can’t send files.") }
+        guard let transfers = client as? any GatewayFileTransfers else { throw PagesMessageError(String(localized: "This connection can’t send files.")) }
         let ext = (filename as NSString).pathExtension
         let start = ContinuousClock.now
         do {

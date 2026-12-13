@@ -30,8 +30,16 @@ struct ToolCallsSettingsView: View {
 
     // UX study #110: one sentence ties "tool calls" to "steps". #111 (2026-10-21): what each style does is on its own
     // row (ToolCallStyle.detail), so the footer keeps only what they share.
-    static let styleFooter = "Each tool call shows as a step. \(DeviceWord.Tap) a line of steps to list them."
-    static let afterReplyFooter = "Hide shows each step while the bot works, then clears them when it replies (as in Telegram). A step that failed stays. To see a reply’s steps again, \(DeviceWord.hold) it and choose Show Steps."
+    static var styleFooter: String {
+        DeviceWord.isMac
+            ? String(localized: "Each tool call shows as a step. Click a line of steps to list them.")
+            : String(localized: "Each tool call shows as a step. Tap a line of steps to list them.")
+    }
+    static var afterReplyFooter: String {
+        DeviceWord.isMac
+            ? String(localized: "Hide shows each step while the bot works, then clears them when it replies (as in Telegram). A step that failed stays. To see a reply’s steps again, Control\u{2011}click it and choose Show Steps.")
+            : String(localized: "Hide shows each step while the bot works, then clears them when it replies (as in Telegram). A step that failed stays. To see a reply’s steps again, touch and hold it and choose Show Steps.")
+    }
 
     var body: some View {
         Form {
@@ -44,7 +52,7 @@ struct ToolCallsSettingsView: View {
             } }
             if style != .header {
                 Section {
-                    options("Tool Calls After Reply", ToolCallsAfterReply.allCases, selection: $afterReply, title: \.title,
+                    options(String(localized: "Tool Calls After Reply"), ToolCallsAfterReply.allCases, selection: $afterReply, title: \.title,
                             id: "settings.tool-calls-after-reply")
                 } header: { HQSectionLabel {
                     Text("Tool Calls After Reply")

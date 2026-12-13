@@ -143,7 +143,7 @@ nonisolated enum ClarifyStaging {
 
 nonisolated enum ApprovalExpiry {
     static let defaultTimeout: TimeInterval = 300
-    static let expired = "Expired"
+    static var expired: String { String(localized: "Expired") }
 
     /// "Expires within 0:42", "Expires within 4 min", or "Expired" (left > 90 s → minutes, rounded up). Past 99 minutes
     /// (an `approvals.timeout` set that long) it counts hours, "Expires within 2 h", so it fits the card's space for
@@ -154,9 +154,9 @@ nonisolated enum ApprovalExpiry {
         let capped = min(remaining, 365.0 * 100.0 * 86_400.0)
         let left = Int(capped.rounded(.up))
         if left <= 0 { return expired }
-        if left > 99 * 60 { return "Expires within \(Int((Double(left) / 3600).rounded(.up))) h" }
-        if left > 90 { return "Expires within \(Int((Double(left) / 60).rounded(.up))) min" }
-        return String(format: "Expires within %d:%02d", left / 60, left % 60)
+        if left > 99 * 60 { return String(localized: "Expires within \(Int((Double(left) / 3600).rounded(.up))) h") }
+        if left > 90 { return String(localized: "Expires within \(Int((Double(left) / 60).rounded(.up))) min") }
+        return String(format: String(localized: "Expires within %d:%02d"), left / 60, left % 60)
     }
 
     /// The countdown a card shows: `stale` (the estimate ran out on a timeout read before it was due) reads
@@ -166,7 +166,7 @@ nonisolated enum ApprovalExpiry {
         let due = seenAt.addingTimeInterval(timeout)
         let stale = now >= due && readAt < due
         let text = label(seenAt: seenAt, timeout: timeout, now: now)
-        return (stale && text == expired ? "Expires within 0:00" : text, stale)
+        return (stale && text == expired ? String(localized: "Expires within 0:00") : text, stale)
     }
 
     /// `approvals.timeout` from a `/api/config` answer: absent or non-positive → 300.
@@ -268,8 +268,8 @@ nonisolated enum ClarifyLate {
 
     /// What the card's Send sends: the mark, a line saying what it is, then each question and its answer.
     static func message(key: String, answers: [(question: String, answer: String)]) -> String {
-        let lead = answers.count == 1 ? "My answer to the question you asked earlier, which went unanswered:"
-            : "My answers to the questions you asked earlier, which went unanswered:"
+        let lead = answers.count == 1 ? String(localized: "My answer to the question you asked earlier, which went unanswered:")
+            : String(localized: "My answers to the questions you asked earlier, which went unanswered:")
         let body = answers.map { "Q: \(flat($0.question))\nA: \($0.answer.trimmingCharacters(in: .whitespacesAndNewlines))" }
         return "\(markLead)\(key): answer]\n\(lead)\n\n" + body.joined(separator: "\n\n")
     }

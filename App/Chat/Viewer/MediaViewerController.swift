@@ -205,7 +205,7 @@ final class MediaViewerController: UIViewController, UIPageViewControllerDataSou
                 }
             }
         } else {
-            ImageMarkupController.present(image: image, mode: .apply(confirmTitle: "Share"), from: self) { [weak self] edited, _ in
+            ImageMarkupController.present(image: image, mode: .apply(confirmTitle: String(localized: "Share")), from: self) { [weak self] edited, _ in
                 guard let self else { return }
                 let sheet = UIActivityViewController(activityItems: [edited], applicationActivities: nil)
                 sheet.popoverPresentationController?.barButtonItem = self.markupItem
@@ -218,7 +218,7 @@ final class MediaViewerController: UIViewController, UIPageViewControllerDataSou
     private func showSaved(_ saved: Bool) {
         let item = UIBarButtonItem(image: UIImage(systemName: saved ? "checkmark" : "square.and.arrow.down"),
                                    primaryAction: UIAction { [weak self] _ in self?.save() })
-        item.accessibilityLabel = saved ? "Saved" : "Save"
+        item.accessibilityLabel = saved ? String(localized: "Saved") : String(localized: "Save")
         item.accessibilityIdentifier = "viewer.save"
         saveItem = item
         rebuildToolbar()
@@ -245,7 +245,7 @@ final class MediaViewerController: UIViewController, UIPageViewControllerDataSou
             case .denied:
                 MediaActions.showSaveDenied(on: self)
             case .failed(let message):
-                MediaActions.showFailure("Couldn’t Save", message: message, on: self) { [weak self] in self?.save() }
+                MediaActions.showFailure(String(localized: "Couldn’t Save"), message: message, on: self) { [weak self] in self?.save() }
             }
         }
     }
@@ -380,7 +380,7 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate {
         }
         let retry = UIAction { [weak self] _ in self?.load() }
         if imageView.image == nil {
-            var config = HQEmptyState.configuration(symbol: "photo", title: "Couldn’t Load the Photo", text: message)
+            var config = HQEmptyState.configuration(symbol: "photo", title: String(localized: "Couldn’t Load the Photo"), text: message)
             if canRetry {
                 var button = UIButton.Configuration.hqGlass()
                 button.title = String(localized: "Try Again")
@@ -391,13 +391,13 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate {
             return
         }
         var config = UIButton.Configuration.hqGlass()   // [glass] the Desktop Look's outlined button, never glass, there
-        config.title = "Showing a Preview"
+        config.title = String(localized: "Showing a Preview")
         config.subtitle = message
         config.image = UIImage(systemName: "arrow.clockwise")
         config.imagePadding = 8
         config.titleAlignment = .leading
         let caption = UIButton(configuration: config, primaryAction: retry).hqPad()
-        caption.accessibilityHint = "Tries to load the full-size photo again"
+        caption.accessibilityHint = String(localized: "Tries to load the full-size photo again")
         caption.accessibilityIdentifier = "viewer.retry"
         caption.titleLabel?.numberOfLines = 0
         caption.translatesAutoresizingMaskIntoConstraints = false

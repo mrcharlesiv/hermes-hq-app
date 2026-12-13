@@ -33,7 +33,7 @@ final class LiveWordsView: UIView, UITextViewDelegate {
         didSet {
             guard editable != oldValue else { return }
             isUserInteractionEnabled = editable
-            accessibilityHint = editable ? "Lets you fix a word." : nil   // [macpass-chat] no touch gesture named (the Mac)
+            accessibilityHint = editable ? String(localized: "Lets you fix a word.") : nil   // [macpass-chat] no touch gesture named (the Mac)
             accessibilityTraits = editable ? [.staticText, .button] : [.staticText, .updatesFrequently]
             if !editable { endEditing() }
         }
@@ -75,7 +75,7 @@ final class LiveWordsView: UIView, UITextViewDelegate {
         editor.isScrollEnabled = false
         editor.delegate = self
         editor.accessibilityIdentifier = "voice.words.editor"
-        editor.accessibilityLabel = "What You Said"
+        editor.accessibilityLabel = String(localized: "What You Said")
         editor.frame = bounds
         addSubview(editor)
         self.editor = editor
@@ -149,7 +149,7 @@ final class LiveWordsView: UIView, UITextViewDelegate {
         isAccessibilityElement = true
         accessibilityTraits = [.staticText, .updatesFrequently]
         accessibilityIdentifier = "voice.words"
-        accessibilityLabel = "What You Said"
+        accessibilityLabel = String(localized: "What You Said")
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeGenerationTrait.self]) { (view: LiveWordsView, _) in view.render() }
     }
 
@@ -170,7 +170,7 @@ final class LiveWordsView: UIView, UITextViewDelegate {
         if editor != nil, words.whole == text.whole { return }
         text = words
         self.listening = listening
-        accessibilityValue = words.isEmpty ? (listening ? "Listening" : nil) : words.whole
+        accessibilityValue = words.isEmpty ? (listening ? String(localized: "Listening") : nil) : words.whole
         render()
     }
 
@@ -235,7 +235,7 @@ final class LiveWordsView: UIView, UITextViewDelegate {
         let firm = LiveWordsText.join(text.settled, unsure.dropLast(Self.freshWords).joined(separator: " "))
         if firm.isEmpty && fresh.isEmpty {
             guard listening else { return NSAttributedString() }
-            return styled(firm: "", fresh: "", waiting: "Listening…")
+            return styled(firm: "", fresh: "", waiting: String(localized: "Listening…"))
         }
         let whole = styled(firm: firm, fresh: fresh)
         guard width > 0 else { return whole }

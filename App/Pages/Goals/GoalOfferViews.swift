@@ -213,7 +213,7 @@ final class GoalOfferCell: ChatBaseCell {
                 v.face.frame = CGRect(x: v.trail.frame.minX - dp(5) - side, y: line.trailFrame.midY - side / 2, width: side, height: side)
                 v.face.layer.cornerRadius = side * 0.28
             } else {
-                trailText = line.line.milestone ? line.line.due : (line.line.due.isEmpty ? "You" : "You · \(line.line.due)")
+                trailText = line.line.milestone ? line.line.due : (line.line.due.isEmpty ? String(localized: "You") : String(localized: "You · \(line.line.due)"))
                 v.face.isHidden = true
                 v.trail.frame = line.trailFrame
             }
@@ -234,7 +234,7 @@ final class GoalOfferCell: ChatBaseCell {
             button.setAttributedTitle(NSAttributedString(string: g.mores[i].text, attributes: [
                 .font: g.detailFont, .foregroundColor: ChatPalette.label2]), for: .normal)
             button.accessibilityLabel = g.mores[i].text.replacingOccurrences(of: " ›", with: "")
-            button.accessibilityHint = "Shows the whole card"
+            button.accessibilityHint = String(localized: "Shows the whole card")
         }
         let mark = ceil(g.font.pointSize * 1.1)
         statusMark.frame = CGRect(x: g.buttonsFrame.minX, y: g.buttonsFrame.midY - mark / 2, width: mark, height: mark)
@@ -607,7 +607,7 @@ struct GoalOfferCard: View {
                 if foot.good {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(TodoInk.color(.ready)).accessibilityHidden(true)
                 }
-                Text(foot.line ?? "Answered")
+                Text(foot.line ?? String(localized: "Answered"))
                     .font(Font.hq(.subheadline, weight: foot.good ? .semibold : .regular))
                     .foregroundStyle(foot.good ? TodoInk.color(.ready) : Color.hqLabel2)
                     .lineLimit(2)
@@ -731,7 +731,7 @@ enum GoalCardButtons {
 enum GoalOfferAllSheet {
     @MainActor static func make(_ offer: TodoOffer, goal: Goal?, botName: @escaping (String?) -> String) -> UIViewController {
         let host = UIHostingController(rootView: HQScaledRoot(GoalOfferAllView(offer: offer, goal: goal, botName: botName)))
-        let title = offer.title.isEmpty ? (goal?.title ?? "Goal") : offer.title
+        let title = offer.title.isEmpty ? (goal?.title ?? String(localized: "Goal")) : offer.title
         let nav = ChatSheet.wrap(host, title: title, detents: [.medium(), .large()])
         return nav
     }

@@ -169,15 +169,15 @@ nonisolated struct ProfilesAPI: Sendable {
 
 nonisolated enum ProfilesFailure: Error, LocalizedError {
     case unreadable
-    var errorDescription: String? { "Your gateway’s answer couldn’t be read." }
+    var errorDescription: String? { String(localized: "Your gateway’s answer couldn’t be read.") }
 }
 
 // MARK: - Names
 
 nonisolated enum ProfileName {
     /// `V/i18n/en.ts` profiles.nameHint.
-    static let hint = "Lowercase letters, digits, hyphens, and underscores. Must start with a letter or digit."
-    static let taken = "A profile with that name already exists."
+    static let hint = String(localized: "Lowercase letters, digits, hyphens, and underscores. Must start with a letter or digit.")
+    static let taken = String(localized: "A profile with that name already exists.")
     static let maxLength = 64
 
     /// `^[a-z0-9][a-z0-9_-]*$` (ASCII only: "é" and "١" are not letters or digits here).
@@ -206,7 +206,7 @@ nonisolated enum ProfileName {
     }
 
     /// "1 profile" / "N profiles" (`V/i18n/en.ts` profiles.count).
-    static func count(_ n: Int) -> String { n == 1 ? "1 profile" : "\(n) profiles" }
+    static func count(_ n: Int) -> String { n == 1 ? String(localized: "1 profile") : String(localized: "\(n) profiles") }
 }
 
 // MARK: - The SOUL.md draft
@@ -319,18 +319,18 @@ nonisolated enum SoulRules {
         var saveTitle: String
     }
 
-    static func bar(dirty: Bool, saving: Bool, savingLabel: String = "Saving…") -> Bar {
-        Bar(cancelEnabled: !saving, saveEnabled: dirty && !saving, saveTitle: saving ? savingLabel : "Save")
+    static func bar(dirty: Bool, saving: Bool, savingLabel: String = String(localized: "Saving…")) -> Bar {
+        Bar(cancelEnabled: !saving, saveEnabled: dirty && !saving, saveTitle: saving ? savingLabel : String(localized: "Save"))
     }
 
     /// The Discard question (the web's own for SOUL.md, `B/fe-pages-gates.ts` `discardSoul`); shown to users as
     /// "Instructions".
-    static let discardTitle = "Discard Changes?"
-    static let discardMessage = "Your Instructions edits have not been saved."
-    static let discardConfirm = "Discard Changes"
-    static let discardCancel = "Keep Editing"
+    static let discardTitle = String(localized: "Discard Changes?")
+    static let discardMessage = String(localized: "Your Instructions edits have not been saved.")
+    static let discardConfirm = String(localized: "Discard Changes")
+    static let discardCancel = String(localized: "Keep Editing")
 
-    static let placeholder = "This bot has no instructions yet. What you write here tells the bot who it is."
+    static let placeholder = String(localized: "This bot has no instructions yet. What you write here tells the bot who it is.")
 
     /// "Couldn’t Save Instructions"'s reason.
     static func saveReason(_ error: Error) -> String { PagesREST.reason(error) }

@@ -13,17 +13,17 @@ import UIKit
     }
 
     /// What the bubble and the queue row say (QUEUE_TITLE).
-    nonisolated static let browserTitle = "Install the HQ browser add-on on this Hermes."
+    nonisolated static let browserTitle = String(localized: "Install the HQ browser add-on on this Hermes.")
     /// The same for Watch Browser's offer to update an add-on too old for popups.
-    nonisolated static let browserUpdateTitle = "Update the HQ browser add-on on this Hermes."
+    nonisolated static let browserUpdateTitle = String(localized: "Update the HQ browser add-on on this Hermes.")
 
     // The web's words, one per way it can fail.
-    nonisolated static let noMainBot = "Couldn’t find the main bot on \(HostWord.phrase). Open Bots and try again."
-    nonisolated static let couldNotOpen = "Couldn’t open the bot’s chat. Try again."
-    nonisolated static let notInTime = "The bot’s chat didn’t open in time. Try again."
-    nonisolated static let couldNotSend = "Couldn’t send the request to the bot. Try again."
+    nonisolated static let noMainBot = String(localized: "Couldn’t find the main bot on \(HostWord.phrase). Open Bots and try again.")
+    nonisolated static let couldNotOpen = String(localized: "Couldn’t open the bot’s chat. Try again.")
+    nonisolated static let notInTime = String(localized: "The bot’s chat didn’t open in time. Try again.")
+    nonisolated static let couldNotSend = String(localized: "Couldn’t send the request to the bot. Try again.")
     /// Native only (DECISION D30): the bot's chat cannot be shown without throwing away what the person is editing.
-    nonisolated static let editingFirst = "Save or discard what you’re editing, then try again."
+    nonisolated static let editingFirst = String(localized: "Save or discard what you’re editing, then try again.")
 
     /// The gateway's main bot, or the web's words for why there is none.
     nonisolated static func mainBot(_ bots: [Bot]) throws -> Bot {
@@ -89,12 +89,12 @@ import UIKit
     /// The bubble and the queue row show `title`. Throws the web's words. `linkReady`: the gateway is connected now.
     /// `retryHint`: how the three "Try again." endings finish (the notification offer sends people to Settings).
     /// `keeping`: a sheet left open over the chat when nothing else is (`closeWhatIsOver`).
-    static func queue(text: String, title: String, retryHint: String = "Try again.", keeping: UIViewController? = nil,
+    static func queue(text: String, title: String, retryHint: String = String(localized: "Try again."), keeping: UIViewController? = nil,
                       linkReady: () -> Bool = { true }) async throws {
         do {
             try await perform(text: text, title: title, keeping: keeping, linkReady: linkReady)
         } catch let failure as Failure where retryHint != "Try again." && failure.errorDescription?.hasSuffix(" Try again.") == true {
-            throw Failure(String(failure.errorDescription!.dropLast("Try again.".count)) + retryHint)
+            throw Failure(String(failure.errorDescription!.dropLast(String(localized: "Try again.").count)) + retryHint)
         }
     }
 

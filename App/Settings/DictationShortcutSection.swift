@@ -14,11 +14,11 @@ struct DictationShortcutEditor {
     mutating func accept(_ input: String, flags: UIKeyModifierFlags) -> Bool {
         guard recording else { return false }
         guard let candidate = DictationShortcut(input: input, modifiers: flags) else {
-            message = "Include Command, Control or Option with a letter, number or symbol."
+            message = String(localized: "Include Command, Control or Option with a letter, number or symbol.")
             return false
         }
         if let conflict = candidate.conflict {
-            message = "Already used for \(conflict). Choose another shortcut."
+            message = String(localized: "Already used for \(conflict). Choose another shortcut.")
             return false
         }
         value = candidate
@@ -40,7 +40,7 @@ struct DictationShortcutSection: View {
                     Spacer(minLength: 12)
                     HStack(spacing: dp(8)) {
                         if editor.recording {
-                            ShortcutRecorder(value: editor.value?.display ?? "Off", recording: Binding(
+                            ShortcutRecorder(value: editor.value?.display ?? String(localized: "Off"), recording: Binding(
                                 get: { editor.recording }, set: { if !$0 { editor.cancel() } }
                             )) { input, flags in
                                 let accepted = editor.accept(input, flags: flags)
@@ -68,10 +68,10 @@ struct DictationShortcutSection: View {
                                 Text("Off").foregroundStyle(Color.hqLabel2)
                                     .accessibilityIdentifier("settings.dictation-shortcut")
                             }
-                            ShortcutIconButton(symbol: "pencil", label: "Edit shortcut",
+                            ShortcutIconButton(symbol: "pencil", label: String(localized: "Edit shortcut"),
                                                identifier: "settings.dictation-shortcut.edit") { editor.begin() }
                             if editor.value != nil {
-                                ShortcutIconButton(symbol: "trash", label: "Turn off shortcut",
+                                ShortcutIconButton(symbol: "trash", label: String(localized: "Turn off shortcut"),
                                                    identifier: "settings.dictation-shortcut.off") {
                                     editor.turnOff(); persist()
                                 }
@@ -148,7 +148,7 @@ final class ShortcutRecorderControl: UIControl {
     var changed: ((Bool) -> Void)?
     var accept: ((String, UIKeyModifierFlags) -> Bool)?
     private var recording = false
-    private var value = "Off"
+    private var value = String(localized: "Off")
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -158,7 +158,7 @@ final class ShortcutRecorderControl: UIControl {
         label.textAlignment = .center
         label.adjustsFontForContentSizeCategory = true
         isAccessibilityElement = true
-        accessibilityLabel = "Dictation shortcut"
+        accessibilityLabel = String(localized: "Dictation shortcut")
         accessibilityTraits = .button
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -169,11 +169,11 @@ final class ShortcutRecorderControl: UIControl {
         self.value = value
         recording = on
         label.font = HQFont.preferred(.body)
-        label.text = on ? "Press shortcut" : value
+        label.text = on ? String(localized: "Press shortcut") : value
         label.textColor = on ? HQPalette.label2 : HQPalette.label
         backgroundColor = HQPalette.card
         layer.borderColor = (on ? tintColor : HQPalette.label3).cgColor
-        accessibilityValue = on ? "Recording. Press a key combination. Escape cancels." : value
+        accessibilityValue = on ? String(localized: "Recording. Press a key combination. Escape cancels.") : value
         if on && !isFirstResponder { becomeFirstResponder() }
         if !on && isFirstResponder { resignFirstResponder() }
     }

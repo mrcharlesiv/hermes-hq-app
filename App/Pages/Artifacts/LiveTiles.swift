@@ -557,15 +557,15 @@ final class LiveTiles: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
             botContext = "the bot"
         }
         let alert = UIAlertController(
-            title: "Send Message to \(botContext)?",
-            message: "“\(tileLabel)” wants to send this message:\n\n\(prompt)",
+            title: String(localized: "Send Message to \(botContext)?"),
+            message: String(localized: "“\(tileLabel)” wants to send this message:\n\n\(prompt)"),
             preferredStyle: .alert
         )
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak self] _ in
             self?.confirmingPrompt = false
             ack(false, "declined")
         })
-        alert.addAction(UIAlertAction(title: "Send", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Send"), style: .default) { [weak self] _ in
             guard let self else { ack(false, "undelivered"); return }
             self.confirmingPrompt = false
             guard self.tiles[id]?.web === web, self.accepts(id, document) else { ack(false, "undelivered"); return }

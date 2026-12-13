@@ -163,9 +163,9 @@ nonisolated enum StarMapFilter: String, CaseIterable, Identifiable, Sendable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .all: "All"
-        case .used: "Used"
-        case .learned: "Learned"
+        case .all: String(localized: "All")
+        case .used: String(localized: "Used")
+        case .learned: String(localized: "Learned")
         }
     }
 
@@ -210,7 +210,7 @@ nonisolated enum StarMapRules {
 
     /// "N skills across M categories" (`V/i18n/en.ts` starmap.subtitle).
     static func subtitle(skills: Int, categories: Int) -> String {
-        "\(skills) \(skills == 1 ? "skill" : "skills") across \(categories) \(categories == 1 ? "category" : "categories")"
+        String(localized: "\(skills) \(skills == 1 ? String(localized: "skill") : String(localized: "skills")) across \(categories) \(categories == 1 ? String(localized: "category") : String(localized: "categories"))")
     }
 
     static func subtitle(_ sections: [StarMapSection]) -> String {
@@ -218,20 +218,20 @@ nonisolated enum StarMapRules {
     }
 
     static func usedLine(_ count: Int) -> String {
-        count <= 0 ? "Not used yet" : count == 1 ? "Used 1 time" : "Used \(count) times"
+        count <= 0 ? String(localized: "Not used yet") : count == 1 ? String(localized: "Used 1 time") : String(localized: "Used \(count) times")
     }
 
     /// "software-development" → "Software Development"; a name that already has capitals or spaces is kept.
     static func categoryTitle(_ raw: String) -> String {
         let words = raw.split(whereSeparator: { $0 == "-" || $0 == "_" || $0 == " " || $0 == "/" })
-        guard !words.isEmpty else { return "General" }
+        guard !words.isEmpty else { return String(localized: "General") }
         return words.map { word in
             word.contains(where: \.isUppercase) ? String(word) : word.prefix(1).uppercased() + word.dropFirst()
         }.joined(separator: " ")
     }
 
     static func kindWord(_ node: StarMapNode) -> String {
-        node.kind == .memory ? (node.memorySource == "profile" ? "Profile Memory" : "Memory") : "Skill"
+        node.kind == .memory ? (node.memorySource == "profile" ? String(localized: "Profile Memory") : String(localized: "Memory")) : String(localized: "Skill")
     }
 
     static func stateWord(_ state: String) -> String { categoryTitle(state) }
@@ -241,9 +241,9 @@ nonisolated enum StarMapRules {
         switch createdBy {
         case nil, "": nil
         case "agent": "Hermes"
-        case "learn": "Taught by You"
-        case "user": "You"
-        case "memory": "Memory"
+        case "learn": String(localized: "Taught by You")
+        case "user": String(localized: "You")
+        case "memory": String(localized: "Memory")
         case let other?: categoryTitle(other)
         }
     }

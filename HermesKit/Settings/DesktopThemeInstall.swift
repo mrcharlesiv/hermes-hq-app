@@ -71,24 +71,24 @@ nonisolated enum DesktopThemeInstall {
     static func failureWords(_ status: Int) -> String {
         switch status {
         // Mac UX stress test #60: the Hermes host has one name; "this" is only ever the device the app runs on.
-        case notHermes: "Something answered, but it wasn’t Hermes. Check the address of \(HostWord.phrase) in Settings › Gateway, then try again."
-        case 0: "\(HostWord.sentence) didn’t answer. Check that it’s on and connected, then try again."
-        case 401, 403: "This \(DeviceWord.name) isn’t signed in to Hermes anymore. Sign in again in Settings › Gateway."
-        case 404: "This Hermes is too old to take files from the \(DeviceWord.name). Update Hermes on \(HostWord.updateTarget), then try again."
-        default: "Its Hermes refused the file (HTTP \(status))."
+        case notHermes: String(localized: "Something answered, but it wasn’t Hermes. Check the address of \(HostWord.phrase) in Settings › Gateway, then try again.")
+        case 0: String(localized: "\(HostWord.sentence) didn’t answer. Check that it’s on and connected, then try again.")
+        case 401, 403: String(localized: "This \(DeviceWord.name) isn’t signed in to Hermes anymore. Sign in again in Settings › Gateway.")
+        case 404: String(localized: "This Hermes is too old to take files from the \(DeviceWord.name). Update Hermes on \(HostWord.updateTarget), then try again.")
+        default: String(localized: "Its Hermes refused the file (HTTP \(status)).")
         }
     }
 
-    static let addedNote = "Added. In the desktop app, open Settings › Appearance › Theme and pick Hermes HQ or Nous High Contrast."
+    static let addedNote = String(localized: "Added. In the desktop app, open Settings › Appearance › Theme and pick Hermes HQ or Nous High Contrast.")
     // UX study #60: one short sentence each; the install steps show once the link is copied, or with the link if copying fails.
-    static let elsewhereNote = "Hermes app on another computer? Copy the link to add the themes there."
-    static let copiedNote = "Copied. In that Hermes app’s Settings, open Plugins › Manage plugins › Install from Git and paste the link."
-    static let copyFailedNote = "Couldn’t copy. The link is \(link). In that Hermes app’s Settings, open Plugins › Manage plugins › Install from Git and paste it."
+    static let elsewhereNote = String(localized: "Hermes app on another computer? Copy the link to add the themes there.")
+    static let copiedNote = String(localized: "Copied. In that Hermes app’s Settings, open Plugins › Manage plugins › Install from Git and paste the link.")
+    static let copyFailedNote = String(localized: "Couldn’t copy. The link is \(link). In that Hermes app’s Settings, open Plugins › Manage plugins › Install from Git and paste it.")
 
     /// `targets[0].title` is the computer's name on this phone (its address only when it has no name).
     static func description(targets: [GatewayAccountRow]) -> String {
-        let place = targets.count == 1 ? " on \(targets[0].title)" : ""
-        return "Adds two themes to the Hermes desktop app\(place): Hermes HQ, this app’s look, and Nous High Contrast."
+        let place = targets.count == 1 ? String(localized: " on \(targets[0].title)") : ""
+        return String(localized: "Adds two themes to the Hermes desktop app\(place): Hermes HQ, this app’s look, and Nous High Contrast.")
     }
 
     /// Only signed-in Hermes gateways can install the desktop plugin. Keep the one in use first.

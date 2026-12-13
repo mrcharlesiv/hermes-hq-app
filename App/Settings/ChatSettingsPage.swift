@@ -47,7 +47,7 @@ enum ChatSettingsRows {
 }
 
 enum ChatSettingsPage {
-    static let title = String(localized: "Chat")
+    static var title: String { String(localized: "Chat") }
 
     static func showsCameraSection(idiom: UIUserInterfaceIdiom) -> Bool {
         idiom == .phone
@@ -132,7 +132,7 @@ struct ChatSections: View {
                 }
             }
             if model.isOpenClaw {
-                let hint = DeviceWord.isMac ? "Show the task plan in the Info panel." : "Show active task progress above the message bar."
+                let hint = DeviceWord.isMac ? String(localized: "Show the task plan in the Info panel.") : String(localized: "Show active task progress above the message bar.")
                 Toggle(isOn: Binding(get: { showTaskProgress }, set: { ChatProgressPreference.isEnabled = $0 })) {
                     SettingsRowLabel(title: SettingsSearch.showTaskProgressLabel, systemImage: "checklist")
                 }
@@ -151,7 +151,7 @@ struct ChatSections: View {
                     HStack(spacing: dp(12)) {
                         SettingsRowLabel(title: String(localized: "File Changes"), systemImage: "doc.badge.ellipsis")
                         Spacer(minLength: 16)
-                        MacPopUp(label: "File Changes", selection: fileChanges, options: FileChangesLook.allCases) { $0.title }
+                        MacPopUp(label: String(localized: "File Changes"), selection: fileChanges, options: FileChangesLook.allCases) { $0.title }
                             .accessibilityIdentifier("settings.show-file-changes")
                             .hqMacSettingsControl()
                     }
@@ -194,7 +194,7 @@ struct ChatSections: View {
         } header: { HQSectionLabel { Text("Conversation Display") } }
         .hqFormGroup([
             (SettingsHooks.toolCallsTitle, model.toolCallsSummary),
-            ("File Changes", model.isOpenClaw ? nil : model.fileChanges.title)
+            (String(localized: "File Changes"), model.isOpenClaw ? nil : model.fileChanges.title)
         ])
     }
 
@@ -352,13 +352,13 @@ struct ChatSections: View {
                         MacIntField(value: Binding(get: { model.attachmentLimit }, set: { value in
                             AttachmentLimit.megabytes = value
                             model.attachmentLimit = value
-                        }), range: AttachmentLimit.range, unit: "MB", label: "Largest Attachment")
+                        }), range: AttachmentLimit.range, unit: "MB", label: String(localized: "Largest Attachment"))
                     }
                     .help(AttachmentLimit.footer())
                     .accessibilityIdentifier("settings.attachment-limit")
                     .revealRow(ChatSettingsRows.attachmentLimit, revealed)
                 } else {
-                    NavRow(title: String(localized: "Largest Attachment"), systemImage: "paperclip", value: "\(model.attachmentLimit) MB") {
+                    NavRow(title: String(localized: "Largest Attachment"), systemImage: "paperclip", value: String(localized: "\(model.attachmentLimit) MB")) {
                         router.push(String(localized: "Largest Attachment"), AttachmentLimitPage { model.attachmentLimit = $0 })
                     }
                     .accessibilityIdentifier("settings.attachment-limit")
@@ -367,9 +367,9 @@ struct ChatSections: View {
             }
             if DeviceWord.isMac {
                 HStack(spacing: dp(12)) {
-                    SettingsRowLabel(title: "⌘N Opens", systemImage: "command")
+                    SettingsRowLabel(title: String(localized: "⌘N Opens"), systemImage: "command")
                     Spacer(minLength: 16)
-                    MacPopUp(label: "⌘N Opens", selection: Binding(get: { model.newChatKeyMode }, set: { mode in
+                    MacPopUp(label: String(localized: "⌘N Opens"), selection: Binding(get: { model.newChatKeyMode }, set: { mode in
                         NewChatKeyBot.mode = mode
                         model.newChatKeyMode = mode
                     }), options: NewChatKeyBot.Mode.allCases) { $0.title }
@@ -379,9 +379,9 @@ struct ChatSections: View {
                 .help(ChatRowNotes.newChatMode(botChat: model.newChatKeyMode == .botChat))
                 .revealRow(ChatSettingsRows.newChatMode, revealed)
                 HStack(spacing: dp(12)) {
-                    SettingsRowLabel(title: "⌘N Bot", systemImage: "square.and.pencil")
+                    SettingsRowLabel(title: String(localized: "⌘N Bot"), systemImage: "square.and.pencil")
                     Spacer(minLength: 16)
-                    MacPopUp(label: "⌘N Bot", selection: Binding(get: { model.newChatKeyBot }, set: { id in
+                    MacPopUp(label: String(localized: "⌘N Bot"), selection: Binding(get: { model.newChatKeyBot }, set: { id in
                         NewChatKeyBot.chosen = id
                         model.newChatKeyBot = id
                     }), options: model.newChatKeyOptions, title: model.newChatKeyTitle)
@@ -391,9 +391,9 @@ struct ChatSections: View {
                 .revealRow(ChatSettingsRows.newChatKey, revealed)
                 if !model.isOpenClaw, model.newChatKeyMode == .session, model.newChatKeyProjects.count > 1 {
                     HStack(spacing: dp(12)) {
-                        SettingsRowLabel(title: "⌘N Project", systemImage: "folder.badge.plus")
+                        SettingsRowLabel(title: String(localized: "⌘N Project"), systemImage: "folder.badge.plus")
                         Spacer(minLength: 16)
-                        MacPopUp(label: "⌘N Project", selection: Binding(get: { model.newChatKeyProject }, set: { key in
+                        MacPopUp(label: String(localized: "⌘N Project"), selection: Binding(get: { model.newChatKeyProject }, set: { key in
                             NewChatKeyBot.project = key.isEmpty ? nil : key
                             model.newChatKeyProject = key
                         }), options: model.newChatKeyProjects, title: model.newChatKeyProjectTitle)
@@ -420,7 +420,7 @@ struct ChatSections: View {
             }
         } header: { HQSectionLabel { Text("Sending & New Chats") } }
         .hqFormGroup([
-            ("Largest Attachment", model.configStore == nil ? "\(model.attachmentLimit) MB" : nil)
+            (String(localized: "Largest Attachment"), model.configStore == nil ? String(localized: "\(model.attachmentLimit) MB") : nil)
         ])
     }
 
@@ -449,7 +449,7 @@ struct ChatSections: View {
                         model.launchStartPage = on
                         LaunchStartPage.chosen = on
                     })) {
-                        SettingsRowLabel(title: "Open on a New Chat", systemImage: "square.and.pencil")
+                        SettingsRowLabel(title: String(localized: "Open on a New Chat"), systemImage: "square.and.pencil")
                     }
                     .help("The app opens ready for a message. Off, it reopens the last chat if the switch below is on.")
                     .accessibilityIdentifier("settings.launch-start-page")
@@ -558,7 +558,7 @@ struct ChatSwipeLeftPicker: View {
 
     private func row(_ option: ChatSwipeLeft) -> some View {
         let selected = option == chosen
-        let subtitle = openClaw && option == .chats ? "Other chats with this bot" : option.subtitle
+        let subtitle = openClaw && option == .chats ? String(localized: "Other chats with this bot") : option.subtitle
         return ChatChoiceRow(title: option.title, symbol: option.symbol, subtitle: subtitle, selected: selected) {
             Haptics.play(.selection)
             chosen = option
@@ -597,7 +597,7 @@ private struct ChatChoiceRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityHint(subtitle)
-        .accessibilityValue(selected ? "Selected" : "")
+        .accessibilityValue(selected ? String(localized: "Selected") : "")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }

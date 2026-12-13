@@ -25,20 +25,20 @@ nonisolated enum CredentialPoolStrategy: String, CaseIterable, Sendable, Hashabl
     /// Short plain-English title for pickers and value rows.
     var title: String {
         switch self {
-        case .fillFirst: "Use one until it runs out"
-        case .roundRobin: "Alternate evenly"
-        case .leastUsed: "Least used first"
-        case .random: "Random"
+        case .fillFirst: String(localized: "Use one until it runs out")
+        case .roundRobin: String(localized: "Alternate evenly")
+        case .leastUsed: String(localized: "Least used first")
+        case .random: String(localized: "Random")
         }
     }
 
     /// Concise title for compact controls (Mac pop-up button / Windows ComboBox).
     var shortTitle: String {
         switch self {
-        case .fillFirst: "Use one until it runs out"
-        case .roundRobin: "Alternate evenly"
-        case .leastUsed: "Least used first"
-        case .random: "Random"
+        case .fillFirst: String(localized: "Use one until it runs out")
+        case .roundRobin: String(localized: "Alternate evenly")
+        case .leastUsed: String(localized: "Least used first")
+        case .random: String(localized: "Random")
         }
     }
 
@@ -46,13 +46,13 @@ nonisolated enum CredentialPoolStrategy: String, CaseIterable, Sendable, Hashabl
     var detail: String {
         switch self {
         case .fillFirst:
-            "Recommended. Stays on one account until it hits a limit, then jumps to the next automatically. Keeps prompt caching warm."
+            String(localized: "Recommended. Stays on one account until it hits a limit, then jumps to the next automatically. Keeps prompt caching warm.")
         case .roundRobin:
-            "Cycles through your accounts in order on each request."
+            String(localized: "Cycles through your accounts in order on each request.")
         case .leastUsed:
-            "Always picks the healthy account with the fewest requests so far."
+            String(localized: "Always picks the healthy account with the fewest requests so far.")
         case .random:
-            "Spreads requests randomly across your healthy accounts."
+            String(localized: "Spreads requests randomly across your healthy accounts.")
         }
     }
 
@@ -222,14 +222,14 @@ nonisolated enum CredentialPoolSupport {
     /// Plain-English name for an OAuth login on this provider.
     static func oauthAccountTitle(for providerId: String) -> String {
         switch poolKey(for: providerId) {
-        case "anthropic": "Claude Account"
-        case "openai-codex": "ChatGPT / Codex Account"
-        case "nous": "Nous Account"
-        case "xai-oauth": "xAI Grok Account"
-        case "qwen-oauth": "Qwen Account"
-        case "minimax-oauth": "MiniMax Account"
-        case "openrouter": "OpenRouter Browser Sign-In"
-        default: "Provider Account"
+        case "anthropic": String(localized: "Claude Account")
+        case "openai-codex": String(localized: "ChatGPT / Codex Account")
+        case "nous": String(localized: "Nous Account")
+        case "xai-oauth": String(localized: "xAI Grok Account")
+        case "qwen-oauth": String(localized: "Qwen Account")
+        case "minimax-oauth": String(localized: "MiniMax Account")
+        case "openrouter": String(localized: "OpenRouter Browser Sign-In")
+        default: String(localized: "Provider Account")
         }
     }
 
@@ -237,11 +237,11 @@ nonisolated enum CredentialPoolSupport {
     static func oauthSignInDetail(for providerId: String) -> String {
         switch poolKey(for: providerId) {
         case "anthropic":
-            "Signs in to another Claude Pro or Max subscription via Hermes’s built-in OAuth flow. When one account hits its 5-hour or weekly limit, Hermes jumps straight to the next."
+            String(localized: "Signs in to another Claude Pro or Max subscription via Hermes’s built-in OAuth flow. When one account hits its 5-hour or weekly limit, Hermes jumps straight to the next.")
         case "openai-codex":
-            "Signs in to another ChatGPT or Codex subscription. Hermes automatically switches when one hits a usage cap."
+            String(localized: "Signs in to another ChatGPT or Codex subscription. Hermes automatically switches when one hits a usage cap.")
         default:
-            "Signs in to another account in Hermes’s Terminal so it joins this provider’s automatic rotation."
+            String(localized: "Signs in to another account in Hermes’s Terminal so it joins this provider’s automatic rotation.")
         }
     }
 
@@ -289,17 +289,17 @@ nonisolated enum CredentialPoolSupport {
         let raw = entry.label.trimmingCharacters(in: .whitespacesAndNewlines)
         switch raw.lowercased() {
         case "", "hermes_pkce", "anthropic_oauth":
-            return key == "anthropic" ? "Claude Account \(index)" : "Account \(index)"
+            return key == "anthropic" ? String(localized: "Claude Account \(index)") : String(localized: "Account \(index)")
         case "claude_code":
             return "Claude Code"
         case "anthropic_api_key":
-            return "Anthropic API Key"
+            return String(localized: "Anthropic API Key")
         case "openrouter_api_key":
-            return "OpenRouter API Key"
+            return String(localized: "OpenRouter API Key")
         case "openai_api_key":
-            return "OpenAI API Key"
+            return String(localized: "OpenAI API Key")
         case "device_code":
-            return key == "openai-codex" ? "Codex Account \(index)" : "Account \(index)"
+            return key == "openai-codex" ? String(localized: "Codex Account \(index)") : String(localized: "Account \(index)")
         default:
             return raw
         }
@@ -309,14 +309,14 @@ nonisolated enum CredentialPoolSupport {
     static func sourceLabel(for entry: CredentialPoolEntry) -> String {
         let src = entry.source.lowercased()
         if src.hasPrefix("env:") {
-            return "Environment key (\(entry.source.dropFirst(4)))"
+            return String(localized: "Environment key (\(entry.source.dropFirst(4)))")
         }
-        if src.contains("claude_code") { return "Claude Code login" }
-        if src.contains("hermes_pkce") { return "Hermes sign-in" }
-        if src.contains("device_code") { return "Device sign-in" }
-        if src.contains("openrouter_pkce") { return "Browser sign-in" }
-        if src == "manual" { return entry.isOAuth ? "Added account" : "Added API key" }
-        return entry.isOAuth ? "Signed-in account" : "API key"
+        if src.contains("claude_code") { return String(localized: "Claude Code login") }
+        if src.contains("hermes_pkce") { return String(localized: "Hermes sign-in") }
+        if src.contains("device_code") { return String(localized: "Device sign-in") }
+        if src.contains("openrouter_pkce") { return String(localized: "Browser sign-in") }
+        if src == "manual" { return entry.isOAuth ? String(localized: "Added account") : String(localized: "Added API key") }
+        return entry.isOAuth ? String(localized: "Signed-in account") : String(localized: "API key")
     }
 
     /// Merges pool entries from `/api/credentials/pool` with live usage accounts from `/api/model/options`.
@@ -336,8 +336,8 @@ nonisolated enum CredentialPoolSupport {
 
             let name = displayName(for: entry, providerId: key, index: offset + 1)
             let kindBadge = entry.isOAuth
-                ? (key == "anthropic" ? "Claude" : "Account")
-                : "API Key"
+                ? (key == "anthropic" ? "Claude" : String(localized: "Account"))
+                : String(localized: "API Key")
 
             let tightestWindow = usage?.windows
                 .map { w -> (window: UsageWindow, left: Double) in
@@ -374,25 +374,25 @@ nonisolated enum CredentialPoolSupport {
 
             var parts: [String] = []
             if isExpired {
-                parts.append("Sign-in expired")
+                parts.append(String(localized: "Sign-in expired"))
             } else if isLimited {
                 if let reset = usage?.resetsAt, reset > now {
-                    parts.append("Cooling down · resets \(UsageDates.until(reset, now: now))")
+                    parts.append(String(localized: "Cooling down · resets \(UsageDates.until(reset, now: now))"))
                 } else if let reset = tightestWindow?.window.resetsAt, reset > now {
-                    parts.append("Used up · resets \(UsageDates.until(reset, now: now))")
+                    parts.append(String(localized: "Used up · resets \(UsageDates.until(reset, now: now))"))
                 } else {
-                    parts.append("Cooling down")
+                    parts.append(String(localized: "Cooling down"))
                 }
             } else if let tightest = tightestWindow {
                 let title = SidebarUsage.shortTitle(tightest.window.label)
                 let pct = UsageLimitsModel.percent(tightest.left)
-                var text = "\(title) \(pct) left"
+                var text = String(localized: "\(title) \(pct) left")
                 if let reset = tightest.window.resetsAt, reset > now {
-                    text += " · resets \(UsageDates.until(reset, now: now))"
+                    text += String(localized: " · resets \(UsageDates.until(reset, now: now))")
                 }
                 parts.append(text)
             } else {
-                parts.append(isPrimary && ordered.count > 1 ? "Active" : "Ready")
+                parts.append(isPrimary && ordered.count > 1 ? String(localized: "Active") : String(localized: "Ready"))
             }
 
             if !entry.tokenPreview.isEmpty {
@@ -416,18 +416,18 @@ nonisolated enum CredentialPoolSupport {
     /// Summary badge shown on a provider row in `Settings › Providers` when pooled.
     static func providerListBadge(accountCount: Int) -> String? {
         guard accountCount > 1 else { return nil }
-        return "\(accountCount) accounts · Auto-switch"
+        return String(localized: "\(accountCount) accounts · Auto-switch")
     }
 
     /// Footer copy under the provider's Accounts section.
     static func sectionFooter(providerName: String, count: Int, hostPhrase: String) -> String {
         switch count {
         case 0:
-            return "Add accounts or API keys for \(providerName). With two or more, Hermes jumps to the next one automatically when one hits a limit."
+            return String(localized: "Add accounts or API keys for \(providerName). With two or more, Hermes jumps to the next one automatically when one hits a limit.")
         case 1:
-            return "Add a second \(providerName) account and Hermes will automatically jump to it if this one runs out. Stored on \(hostPhrase)."
+            return String(localized: "Add a second \(providerName) account and Hermes will automatically jump to it if this one runs out. Stored on \(hostPhrase).")
         default:
-            return "Hermes automatically jumps to the next healthy account if one hits a rate limit or quota. Stored on \(hostPhrase)."
+            return String(localized: "Hermes automatically jumps to the next healthy account if one hits a rate limit or quota. Stored on \(hostPhrase).")
         }
     }
 }

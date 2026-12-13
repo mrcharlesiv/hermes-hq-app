@@ -40,30 +40,30 @@ nonisolated enum LiveVoices {
         }
     }
 
-    private static let gptLive: [LiveVoice] = [
-        .init(id: "delta", name: "Delta", feel: "Higher"),
-        .init(id: "bossa", name: "Bossa", feel: "Higher"),
-        .init(id: "quartz", name: "Quartz", feel: "Higher"),
-        .init(id: "marin", name: "Marin", feel: "Higher"),
-        .init(id: "willow", name: "Willow", feel: "Middle"),
-        .init(id: "gleam", name: "Gleam", feel: "Middle"),
-        .init(id: "cedar", name: "Cedar", feel: "Lower"),
-        .init(id: "beacon", name: "Beacon", feel: "Lower"),
-        .init(id: "cinder", name: "Cinder", feel: "Lower"),
-        .init(id: "stone", name: "Stone", feel: "Lower"),
-        .init(id: "vesper", name: "Vesper", feel: "Lower"),
-        .init(id: "tempo", name: "Tempo", feel: "Lower"),
-        .init(id: "ripple", name: "Ripple", feel: "Deep"),
-        .init(id: "meridian", name: "Meridian", feel: "Deep"),
-    ]
+    private static var gptLive: [LiveVoice] { [
+        .init(id: "delta", name: "Delta", feel: String(localized: "Higher")),
+        .init(id: "bossa", name: "Bossa", feel: String(localized: "Higher")),
+        .init(id: "quartz", name: "Quartz", feel: String(localized: "Higher")),
+        .init(id: "marin", name: "Marin", feel: String(localized: "Higher")),
+        .init(id: "willow", name: "Willow", feel: String(localized: "Middle")),
+        .init(id: "gleam", name: "Gleam", feel: String(localized: "Middle")),
+        .init(id: "cedar", name: "Cedar", feel: String(localized: "Lower")),
+        .init(id: "beacon", name: "Beacon", feel: String(localized: "Lower")),
+        .init(id: "cinder", name: "Cinder", feel: String(localized: "Lower")),
+        .init(id: "stone", name: "Stone", feel: String(localized: "Lower")),
+        .init(id: "vesper", name: "Vesper", feel: String(localized: "Lower")),
+        .init(id: "tempo", name: "Tempo", feel: String(localized: "Lower")),
+        .init(id: "ripple", name: "Ripple", feel: String(localized: "Deep")),
+        .init(id: "meridian", name: "Meridian", feel: String(localized: "Deep")),
+    ] }
 
-    private static let grokLive: [LiveVoice] = [
-        .init(id: "ara", name: "Ara", feel: "Higher · warm, friendly"),
-        .init(id: "eve", name: "Eve", feel: "Higher · energetic, upbeat"),
-        .init(id: "sal", name: "Sal", feel: "Middle · smooth, balanced"),
-        .init(id: "leo", name: "Leo", feel: "Lower"),
-        .init(id: "rex", name: "Rex", feel: "Lower · confident, clear"),
-    ]
+    private static var grokLive: [LiveVoice] { [
+        .init(id: "ara", name: "Ara", feel: String(localized: "Higher · warm, friendly")),
+        .init(id: "eve", name: "Eve", feel: String(localized: "Higher · energetic, upbeat")),
+        .init(id: "sal", name: "Sal", feel: String(localized: "Middle · smooth, balanced")),
+        .init(id: "leo", name: "Leo", feel: String(localized: "Lower")),
+        .init(id: "rex", name: "Rex", feel: String(localized: "Lower · confident, clear")),
+    ] }
 
     /// The voice a bot's config names, else the engine's default. A voice the list does not know is kept as written.
     static func current(_ engine: TalkEngine, config: JSONValue?) -> String {
@@ -141,17 +141,17 @@ nonisolated extension LiveVoices {
         let named = bots.prefix(3).map { "\($0.name) (\(name($0.voice ?? "", engine)))" }
         let rest = bots.count - named.count
         let list = ListFormatter.localizedString(byJoining: named + (rest > 0 ? ["\(rest) more"] : []))
-        return bots.count == 1 ? "\(list) has a voice of its own." : "\(list) have voices of their own."
+        return bots.count == 1 ? String(localized: "\(list) has a voice of its own.") : String(localized: "\(list) have voices of their own.")
     }
 
-    static func keepOwnTitle(_ count: Int) -> String { count == 1 ? "Keep Its Own Voice" : "Keep Their Own Voices" }
+    static func keepOwnTitle(_ count: Int) -> String { count == 1 ? String(localized: "Keep Its Own Voice") : String(localized: "Keep Their Own Voices") }
 
     /// Settings' footer under the list.
-    static let sharedFooter = "Heard the next time you talk. A bot can have a voice of its own: Bot Info › Settings › Voice."
+    static var sharedFooter: String { String(localized: "Heard the next time you talk. A bot can have a voice of its own: Bot Info › Settings › Voice.") }
 
     /// Bot Info's page footer under the list.
-    static func botFooter(_ bot: String) -> String { "Heard the next time you talk with \(bot). Your other bots keep their voices." }
+    static func botFooter(_ bot: String) -> String { String(localized: "Heard the next time you talk with \(bot). Your other bots keep their voices.") }
 
     /// Bot Info's row for a bot Talk would use Standard with: its voice is its Text to Speech voice.
-    static let standardValue = "Text to Speech"
+    static var standardValue: String { String(localized: "Text to Speech") }
 }

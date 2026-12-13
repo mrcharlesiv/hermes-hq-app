@@ -19,12 +19,12 @@ struct OCWorktreesPage: View {
                 // strips, so they show only on the page of its own.
                 OCTabs(OCWorktreesTab.allCases, selection: Binding<OCWorktreesTab>(get: { .worktrees }, set: { tab in
                     if tab == .sessions { openSessions() }
-                }), identifier: "openclaw.worktrees.tabs") { $0.rawValue }
+                }), identifier: "openclaw.worktrees.tabs") { String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)) }
             }
             OCSystemsFamilyHeader(model: model)
             OCPageHead(subtitle: String(localized: "Isolated agent task checkouts and recovery snapshots."), learnMore: Self.docs) { EmptyView() }
             if !model.firstLoad && !model.isAdmin {
-                OCNotice("Browsing only. Worktree changes require operator.admin access.", tone: .accent)
+                OCNotice(String(localized: "Browsing only. Worktree changes require operator.admin access."), tone: .accent)
             }
             if let summary = model.gcSummary {
                 OCNotice(summary).accessibilityIdentifier("openclaw.worktrees.cleanup")
@@ -51,12 +51,12 @@ struct OCWorktreesPage: View {
     @ViewBuilder
     private func managedHead(_ wide: Bool) -> some View {
         if wide {
-            OCSystemsSectionHead("Managed worktrees", hint: "Isolated repository checkouts owned by OpenClaw.") {
+            OCSystemsSectionHead(String(localized: "Managed worktrees"), hint: String(localized: "Isolated repository checkouts owned by OpenClaw.")) {
                 HStack(spacing: dp(8)) { buttons(fullWidth: false) }
             }
         } else {
             VStack(alignment: .leading, spacing: dp(10)) {
-                OCSystemsSectionHead("Managed worktrees", hint: "Isolated repository checkouts owned by OpenClaw.") { EmptyView() }
+                OCSystemsSectionHead(String(localized: "Managed worktrees"), hint: String(localized: "Isolated repository checkouts owned by OpenClaw.")) { EmptyView() }
                 HStack(spacing: dp(8)) { buttons(fullWidth: true) }
             }
         }
@@ -94,7 +94,7 @@ private struct OCWorktreesCard: View {
                 OCWorktreesCreateRows(model: model, wide: wide)
             }
             if records.isEmpty && model.errorMessage == nil {
-                OCHint("No managed worktrees.").ocSystemsRowRoom()
+                OCHint(String(localized: "No managed worktrees.")).ocSystemsRowRoom()
             }
             ForEach(records) { record in
                 OCWorktreeRow(model: model, record: record, wide: wide)
@@ -111,7 +111,7 @@ private struct OCWorktreesCreateRows: View {
     private var fieldWidth: CGFloat { dp(wide ? 330 : 190) }
 
     var body: some View {
-        OCRow("Repository", trailing: {
+        OCRow(String(localized: "Repository"), trailing: {
             HStack(spacing: dp(6)) {
                 TextField("/Users/me/Projects/app", text: $model.wtRepoRoot)
                     .textInputAutocapitalization(.never)
@@ -136,7 +136,7 @@ private struct OCWorktreesCreateRows: View {
             }
             .frame(width: fieldWidth)
         })
-        OCRow("Name", trailing: {
+        OCRow(String(localized: "Name"), trailing: {
             TextField("auto", text: $model.wtNameDraft)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -144,7 +144,7 @@ private struct OCWorktreesCreateRows: View {
                 .frame(width: fieldWidth)
                 .accessibilityLabel("Name")
         })
-        OCRow("Base branch", trailing: {
+        OCRow(String(localized: "Base branch"), trailing: {
             HStack(spacing: dp(6)) {
                 TextField("Remote default", text: $model.wtBaseRefDraft)
                     .textInputAutocapitalization(.never)
@@ -164,7 +164,7 @@ private struct OCWorktreesCreateRows: View {
             }
             .frame(width: fieldWidth)
         })
-        OCRow("New worktree", trailing: {
+        OCRow(String(localized: "New worktree"), trailing: {
             Button("Create") { Task { await model.createWorktree() } }
                 .ocButton(.secondary)   // system-ink-ok: a button kind from the look kit, not an ink
                 .disabled(model.wtRepoRoot.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.busy)
@@ -246,9 +246,9 @@ private struct OCWorktreeRow: View {
 
     @ViewBuilder private var chip: some View {
         if record.isRemoved {
-            OCChip("Restorable")
+            OCChip(String(localized: "Restorable"))
         } else {
-            OCChip("Active", tone: .ok, dot: true)
+            OCChip(String(localized: "Active"), tone: .ok, dot: true)
         }
     }
 
@@ -280,9 +280,9 @@ private struct OCWorktreeRow: View {
             if record.ownerId != nil { owner.link = Self.sessionLink }
             text += owner
         case "workboard":
-            text += AttributedString("Workboard")
+            text += AttributedString(String(localized: "Workboard"))
         default:
-            text += AttributedString("Manual")
+            text += AttributedString(String(localized: "Manual"))
         }
         if let when = OCSystemsText.ago(model.worktreeLastActive[record.id]) {
             text += AttributedString(" · \(when)")
@@ -319,7 +319,7 @@ private struct OCWorktreesProjects: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            OCSystemsSectionHead("Projects", count: model.projects.count,
+            OCSystemsSectionHead(String(localized: "Projects"), count: model.projects.count,
                                  hint: wide ? "Repositories worktrees are cut from. Observed checkouts can be registered." : nil) {
                 Button("Add project") { model.showingAddProject = true }
                     .ocButton()
@@ -327,7 +327,7 @@ private struct OCWorktreesProjects: View {
             }
             OCRows {
                 if model.projects.isEmpty && model.errorMessage == nil {
-                    OCHint("No registered repositories.").ocSystemsRowRoom()
+                    OCHint(String(localized: "No registered repositories.")).ocSystemsRowRoom()
                 }
                 ForEach(model.projects) { project in
                     row(project.displayName, subtitle: facts(project)) {
@@ -346,7 +346,7 @@ private struct OCWorktreesProjects: View {
                 }
                 if model.isAdmin {
                     ForEach(model.observedProjects) { observed in
-                        row(observed.displayName, subtitle: "Observed: \(observed.repoRoot ?? "")") {
+                        row(observed.displayName, subtitle: String(localized: "Observed: \(observed.repoRoot ?? "")")) {
                             Button("Register") {
                                 Task { await model.registerLocalProject(path: observed.repoRoot, name: observed.displayName) }
                             }
@@ -421,7 +421,7 @@ private struct OCWorktreesAddProjectSheet: View {
     var body: some View {
         NavigationStack {
             OCPage {
-                OCSeg("Source", options: sources, selection: $model.addProjectMode)
+                OCSeg(String(localized: "Source"), options: sources, selection: $model.addProjectMode)
                 OCSystemsSheetError(message: model.errorMessage)
                 switch model.addProjectMode {
                 case 0: gitURL
@@ -452,14 +452,14 @@ private struct OCWorktreesAddProjectSheet: View {
 
     @ViewBuilder private var gitURL: some View {
         OCCard(spacing: 14) {
-            OCFieldGroup("Git URL") {
+            OCFieldGroup(String(localized: "Git URL")) {
                 TextField("https://github.com/example/repo.git", text: $model.gitUrlDraft)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
                     .ocField(mono: true)
             }
-            OCFieldGroup("Display name (optional)") {
+            OCFieldGroup(String(localized: "Display name (optional)")) {
                 TextField("Display name", text: $model.projectNameDraft).ocField()
             }
         }
@@ -467,13 +467,13 @@ private struct OCWorktreesAddProjectSheet: View {
 
     @ViewBuilder private var localPath: some View {
         OCCard(spacing: 14) {
-            OCFieldGroup("Local path", hint: "An existing repository on the gateway's machine.") {
+            OCFieldGroup(String(localized: "Local path"), hint: String(localized: "An existing repository on the gateway's machine.")) {
                 TextField("/Users/me/Projects/repo", text: $model.localPathDraft)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .ocField(mono: true)
             }
-            OCFieldGroup("Display name (optional)") {
+            OCFieldGroup(String(localized: "Display name (optional)")) {
                 TextField("Display name", text: $model.projectNameDraft).ocField()
             }
         }
@@ -481,9 +481,9 @@ private struct OCWorktreesAddProjectSheet: View {
 
     @ViewBuilder private var search: some View {
         let query = model.remoteSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        OCLabel("Search remote repositories")
+        OCLabel(String(localized: "Search remote repositories"))
         HStack(spacing: dp(8)) {
-            OCSearchField("Repository name", text: $model.remoteSearchQuery)
+            OCSearchField(String(localized: "Repository name"), text: $model.remoteSearchQuery)
                 .submitLabel(.search)
                 .onSubmit { Task { await model.searchRemoteProjects() } }
             Button("Search") { Task { await model.searchRemoteProjects() } }
@@ -493,7 +493,7 @@ private struct OCWorktreesAddProjectSheet: View {
         if model.remoteSearching {
             HQDelayedProgressView(label: String(localized: "Searching repositories…"))
         } else if model.remoteSearchCompleted == query && model.remoteSearchResults.isEmpty {
-            OCEmpty("No matching repositories", systemImage: "magnifyingglass") {
+            OCEmpty(String(localized: "No matching repositories"), systemImage: "magnifyingglass") {
                 Button("Clear search") { model.remoteSearchQuery = "" }.ocButton()
             }
         } else if model.remoteSearchCompleted == query {
@@ -540,7 +540,7 @@ private struct OCWorktreesDialogs: ViewModifier {
                 }
                 Button("Keep worktree", role: .cancel) {}
             } message: {
-                Text("Snapshot failed: \(model.forceRemovePrompt?.snapshotError ?? "unknown error"). Delete without a snapshot? Uncommitted changes in “\(model.forceRemovePrompt?.worktree.name ?? "")” will be lost for good.")
+                Text("Snapshot failed: \(model.forceRemovePrompt?.snapshotError ?? String(localized: "unknown error")). Delete without a snapshot? Uncommitted changes in “\(model.forceRemovePrompt?.worktree.name ?? "")” will be lost for good.")
             }
             .confirmationDialog(
                 "Remove project \"\(model.confirmRemoveProject?.displayName ?? "")\"?",

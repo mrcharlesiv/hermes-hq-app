@@ -77,10 +77,10 @@ nonisolated enum MessageAlertCards {
 
         var buttonTitle: String {
             switch self {
-            case .reply: "Reply"
-            case .respond: "Respond"
-            case .investigate: "Investigate"
-            case .followUp: "Follow Up"
+            case .reply: String(localized: "Reply")
+            case .respond: String(localized: "Respond")
+            case .investigate: String(localized: "Investigate")
+            case .followUp: String(localized: "Follow Up")
             case .custom(let label): label
             case .none: ""
             }
@@ -107,10 +107,10 @@ nonisolated enum MessageAlertCards {
 
         var bannerLead: String {
             switch self {
-            case .reply: "Replying to"
-            case .respond: "Responding to"
-            case .investigate: "Investigating"
-            case .followUp: "Following up on"
+            case .reply: String(localized: "Replying to")
+            case .respond: String(localized: "Responding to")
+            case .investigate: String(localized: "Investigating")
+            case .followUp: String(localized: "Following up on")
             case .custom(let label): label
             case .none: ""
             }
@@ -120,36 +120,36 @@ nonisolated enum MessageAlertCards {
         /// action reads "Sent" too: its own label ("Refund") would look like a button still waiting (your bubble names it).
         var receiptLead: String {
             switch self {
-            case .reply, .respond, .custom, .none: "Sent"
-            case .investigate: "Asked to investigate"
-            case .followUp: "Asked to follow up"
+            case .reply, .respond, .custom, .none: String(localized: "Sent")
+            case .investigate: String(localized: "Asked to investigate")
+            case .followUp: String(localized: "Asked to follow up")
             }
         }
 
         /// [alerts] The bubble for a quick action sent with no words of its own.
         var emptyWord: String {
             switch self {
-            case .reply, .none: "Reply"
-            case .respond: "Respond"
-            case .investigate: "Investigate"
-            case .followUp: "Follow up"
+            case .reply, .none: String(localized: "Reply")
+            case .respond: String(localized: "Respond")
+            case .investigate: String(localized: "Investigate")
+            case .followUp: String(localized: "Follow up")
             case .custom(let label): label
             }
         }
 
         var sendingLead: String {
             switch self {
-            case .reply: "Sending reply…"
-            case .respond: "Sending response…"
-            case .investigate, .followUp, .custom, .none: "Sending…"
+            case .reply: String(localized: "Sending reply…")
+            case .respond: String(localized: "Sending response…")
+            case .investigate, .followUp, .custom, .none: String(localized: "Sending…")
             }
         }
 
         var queuedLead: String {
             switch self {
-            case .reply: "Reply queued"
-            case .respond: "Response queued"
-            case .investigate, .followUp, .custom, .none: "Queued"
+            case .reply: String(localized: "Reply queued")
+            case .respond: String(localized: "Response queued")
+            case .investigate, .followUp, .custom, .none: String(localized: "Queued")
             }
         }
 
@@ -279,6 +279,64 @@ nonisolated enum MessageAlertCards {
                 return "alert"
             }
             return parts.joined(separator: " · ")
+        }
+
+        /// Localized badge for display; `badge` itself stays canonical English for severity and comparisons.
+        var displayBadge: String {
+            switch badge {
+            case "DM": String(localized: "DM")
+            case "Reply": String(localized: "Reply")
+            case "Mention": String(localized: "Mention")
+            case "Thread": String(localized: "Thread")
+            case "Urgent": String(localized: "Urgent")
+            case "Critical": String(localized: "Critical")
+            case "Alert": String(localized: "Alert")
+            case "CI Failed": String(localized: "CI Failed")
+            case "Deploy Failed": String(localized: "Deploy Failed")
+            case "Payment Failed": String(localized: "Payment Failed")
+            case "Missed Call": String(localized: "Missed Call")
+            case "Review": String(localized: "Review")
+            case "In Review": String(localized: "In Review")
+            case "In Progress": String(localized: "In Progress")
+            case "Dispute": String(localized: "Dispute")
+            case "Incident": String(localized: "Incident")
+            case "Assigned": String(localized: "Assigned")
+            case "Reminder": String(localized: "Reminder")
+            case "Meeting": String(localized: "Meeting")
+            case "Invite": String(localized: "Invite")
+            case "Comment": String(localized: "Comment")
+            case "Merged": String(localized: "Merged")
+            case "Approved": String(localized: "Approved")
+            case "Closed": String(localized: "Closed")
+            case "Issue": String(localized: "Issue")
+            case "Release": String(localized: "Release")
+            case "Shared": String(localized: "Shared")
+            case "Warning": String(localized: "Warning")
+            case "Outage": String(localized: "Outage")
+            case "Resolved": String(localized: "Resolved")
+            case "Deployed": String(localized: "Deployed")
+            case "CI Passed": String(localized: "CI Passed")
+            case "Payment": String(localized: "Payment")
+            case "Refund": String(localized: "Refund")
+            case "Order": String(localized: "Order")
+            case "Invoice": String(localized: "Invoice")
+            default: badge
+            }
+        }
+
+        /// Localized source-app name for display when it is a generic word; brand names pass through.
+        var displayApp: String {
+            switch app {
+            case "Email": String(localized: "Email")
+            case "Calendar": String(localized: "Calendar")
+            case "Messages": String(localized: "Messages")
+            case "Phone": String(localized: "Phone")
+            case "Voicemail": String(localized: "Voicemail")
+            case "Missed Call": String(localized: "Missed Call")
+            case "Notification": String(localized: "Notification")
+            case "Incident": String(localized: "Incident")
+            default: app
+            }
         }
     }
 
@@ -1583,7 +1641,7 @@ nonisolated enum MessageAlertCards {
                     if key == "service", !app.isEmpty, service(named: app)?.category == .ops {
                         if place.isEmpty { place = cleanPlace(value) }
                         else if meta.count < maxMeta && !value.isEmpty {
-                            meta.append(MetaField(label: "Service", value: String(value.prefix(48))))
+                            meta.append(MetaField(label: String(localized: "Service"), value: String(value.prefix(48))))
                         } else if !value.isEmpty && value.lowercased() != place.lowercased() {
                             overflow.append("Service: \(value)")
                         }
@@ -1625,7 +1683,7 @@ nonisolated enum MessageAlertCards {
                 case "badge", "kind", "type":
                     if badge.isEmpty { badge = normalizeBadge(value) }
                 case "status", "priority", "severity", "branch", "environment", "env", "amount", "due", "duration", "attendees", "events", "assignee", "order", "invoice", "reason":
-                    let label = key == "env" ? "Env" : key.prefix(1).uppercased() + key.dropFirst()
+                    let label = key == "env" ? String(localized: "Env") : key.prefix(1).uppercased() + key.dropFirst()
                     if !value.isEmpty {
                         let lowerVal = value.lowercased()
                         let isDup = lowerVal == badge.lowercased() || lowerVal == place.lowercased() || lowerVal == when.lowercased()
@@ -2456,7 +2514,7 @@ nonisolated enum MessageAlertCards {
         case "payment": return "Payment"
         case "dispute", "chargeback": return "Dispute"
         case "refund": return "Refund"
-        case "order": return "Order"
+        case "order": return String(localized: "Order")
         case "invoice": return "Invoice"
         case "lead", "deal": return k.prefix(1).uppercased() + k.dropFirst()
         case "invite", "invitation": return "Invite"
@@ -2643,10 +2701,10 @@ nonisolated enum MessageAlertCards {
 
         // Top-level structured convenience keys.
         let topKeys: [(String, String)] = [
-            ("status", "Status"), ("priority", "Priority"), ("branch", "Branch"),
-            ("environment", "Env"), ("env", "Env"), ("amount", "Amount"),
-            ("due", "Due"), ("duration", "Duration"), ("attendees", "Attendees"),
-            ("events", "Events"), ("assignee", "Assignee"), ("order", "Order"), ("reason", "Reason"),
+            ("status", String(localized: "Status")), ("priority", String(localized: "Priority")), ("branch", String(localized: "Branch")),
+            ("environment", String(localized: "Env")), ("env", String(localized: "Env")), ("amount", String(localized: "Amount")),
+            ("due", String(localized: "Due")), ("duration", String(localized: "Duration")), ("attendees", String(localized: "Attendees")),
+            ("events", String(localized: "Events")), ("assignee", String(localized: "Assignee")), ("order", String(localized: "Order")), ("reason", String(localized: "Reason")),
         ]
         for (key, label) in topKeys {
             guard out.count < maxMeta else { break }
@@ -2700,31 +2758,31 @@ nonisolated enum MessageAlertCards {
 
     static func defaultLinkTitle(_ app: String, url: URL? = nil) -> String {
         if let url, let host = url.host?.lowercased() {
-            if host == "zoom.us" || host.hasSuffix(".zoom.us") { return "Join Zoom" }
-            if host == "meet.google.com" { return "Join Meet" }
+            if host == "zoom.us" || host.hasSuffix(".zoom.us") { return String(localized: "Join Zoom") }
+            if host == "meet.google.com" { return String(localized: "Join Meet") }
             if (host == "teams.microsoft.com" || host.hasSuffix(".teams.microsoft.com")),
-               url.path.lowercased().contains("meetup") { return "Join Meeting" }
+               url.path.lowercased().contains("meetup") { return String(localized: "Join Meeting") }
         }
         let clean = app.trimmingCharacters(in: .whitespacesAndNewlines)
         // [alerts] "Open in <App>" only when the link goes to that app; anywhere else the button names the host.
         if let url {
             let appService = service(named: clean)?.canonical ?? clean
             if !clean.isEmpty, let hostService = service(for: url), hostService.canonical == appService {
-                return "Open in \(clean)"
+                return String(localized: "Open in \(clean)")
             }
             return openHostTitle(url)
         }
         if clean.isEmpty || clean.lowercased() == "notification" || clean.lowercased() == "incident" {
-            return "Open"
+            return String(localized: "Open")
         }
-        return "Open in \(clean)"
+        return String(localized: "Open in \(clean)")
     }
 
     /// "Open example.net": the link's own host, without `www.`.
     static func openHostTitle(_ url: URL) -> String {
-        guard var host = url.host?.lowercased(), !host.isEmpty else { return "Open" }
+        guard var host = url.host?.lowercased(), !host.isEmpty else { return String(localized: "Open") }
         if host.hasPrefix("www.") { host.removeFirst(4) }
-        return "Open \(host)"
+        return String(localized: "Open \(host)")
     }
 
     /// [alerts] The bot's own link title, unless it names a service the link doesn't go to ("Open in Gmail" on a
@@ -2763,7 +2821,7 @@ nonisolated enum MessageAlertCards {
     }
 
     static func threadTitle(_ alert: Alert) -> String {
-        alert.thread.count == 1 ? "Show Earlier Message" : "Show Thread (\(alert.thread.count))"
+        alert.thread.count == 1 ? String(localized: "Show Earlier Message") : String(localized: "Show Thread (\(alert.thread.count))")
     }
 
     private static let readyBoilerplate = TRx(
@@ -2793,7 +2851,13 @@ nonisolated enum MessageAlertCards {
         let dest = alert.replyDestination
         let action = alert.action == .none ? ActionKind.reply : alert.action
         let verb = action.wireVerb
-        let lead = contextFooterLeads.first { $0.dropFirst().hasPrefix(action.bannerLead) } ?? "(Acting on "
+        let lead: String = switch action {
+        case .reply: "(Replying to "
+        case .respond: "(Responding to "
+        case .investigate: "(Investigating "
+        case .followUp: "(Following up on "
+        case .custom, .none: "(Acting on "
+        }
         // [alerts] The Slack thread (or other thread ref) the reply belongs in, so the bot can post it there.
         let threadRef = (alert.replyTo?.threadRef ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let thread = threadRef.isEmpty ? "" : ", thread \(threadRef)"
@@ -2833,7 +2897,7 @@ nonisolated enum MessageAlertCards {
         case "follow_up": return ActionKind.followUp.emptyWord
         case "action":
             let label = customLabelRx.groups(text)?[1]?.trimmingCharacters(in: .whitespaces) ?? ""
-            return label.isEmpty ? "Sent" : label
+            return label.isEmpty ? String(localized: "Sent") : label
         default: return ActionKind.reply.emptyWord
         }
     }

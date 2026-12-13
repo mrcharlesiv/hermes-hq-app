@@ -167,7 +167,7 @@ nonisolated enum FlightsCardLayout {
     }
 
     /// The wishes the search let go of, said as that (not as a filter the list is under).
-    static func relaxedWords(_ flights: TravelCards.Flights) -> String { "No exact match. Dropped: \(flights.relaxedFilters.joined(separator: ", "))" }
+    static func relaxedWords(_ flights: TravelCards.Flights) -> String { String(localized: "No exact match. Dropped: \(flights.relaxedFilters.joined(separator: ", "))") }
 
     /// One flight's row: three lines beside the price; at accessibility sizes the times, the route, two lines of
     /// details and the price each on their own line.
@@ -304,7 +304,7 @@ final class FlightsCardView: UIView {
             let more = UIButton(type: .system).hqPad()
             let hidden = f.flights.count - FlightsCardLayout.shown
             var cfg = UIButton.Configuration.plain()
-            cfg.title = card.expanded ? "Show Less" : "\(hidden) more ›"
+            cfg.title = card.expanded ? String(localized: "Show Less") : "\(hidden) more ›"
             cfg.baseForegroundColor = ChatPalette.tintText
             let font = type.bodyStrong
             cfg.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { a in
@@ -402,7 +402,7 @@ final class FlightsCardView: UIView {
             statusLabel.text = flight.badge
             statusLabel.textColor = ChatPalette.tintText
         } else {
-            statusLabel.text = "Details ›"
+            statusLabel.text = String(localized: "Details ›")
             statusLabel.textColor = ChatPalette.tintText
         }
         statusLabel.lineBreakMode = .byTruncatingTail
@@ -533,7 +533,7 @@ nonisolated enum HotelsCardLayout {
         else if let stars = hotel.stars { base = "\(stars)-star" }
         else if !hotel.cancellation.isEmpty { return hotel.cancellation }
         else { return hotel.breakfast }
-        return TravelCards.freeCancellation(hotel) ? base + " · Free cancellation" : base
+        return TravelCards.freeCancellation(hotel) ? base + String(localized: " · Free cancellation") : base
     }
 
     /// Actual lines needed for hotel names in this strip (1 when all names fit on 1 line, up to `nameLines(type)`).
@@ -752,14 +752,14 @@ private final class HotelTileView: TravelCardControl {
         } else if let total = hotel.totalPrice {
             line.append(NSAttributedString(string: "\(ShoppingCards.price(total, currency: hotel.currency, display: true)) total", attributes: tintAttrs))
         } else {
-            line.append(NSAttributedString(string: hotel.hasCoordinates ? "View map & details" : "View details", attributes: tintAttrs))
+            line.append(NSAttributedString(string: hotel.hasCoordinates ? String(localized: "View map & details") : String(localized: "View details"), attributes: tintAttrs))
         }
         if asked.contains(.book) {
             line.append(NSAttributedString(string: " · Requested", attributes: mutedAttrs))
         } else if asked.contains(.watchPrice) {
-            line.append(NSAttributedString(string: " · Watching", attributes: mutedAttrs))
+            line.append(NSAttributedString(string: String(localized: " · Watching"), attributes: mutedAttrs))
         } else if (hotel.pricePerNight != nil || hotel.totalPrice != nil) && hotel.hasCoordinates {
-            line.append(NSAttributedString(string: " · Map", attributes: tintAttrs))
+            line.append(NSAttributedString(string: String(localized: " · Map"), attributes: tintAttrs))
         }
         priceLabel.attributedText = line
     }

@@ -91,7 +91,7 @@ import UIKit
         let marker = UIView(frame: CGRect(x: 0, y: view.bounds.midY, width: 1, height: 1))
         marker.isAccessibilityElement = true
         marker.accessibilityIdentifier = markerId
-        marker.accessibilityLabel = "Swipe peek"
+        marker.accessibilityLabel = String(localized: "Swipe peek")
         view.addSubview(marker)
         let content = cell.contentView
         let opaque = content.backgroundColor

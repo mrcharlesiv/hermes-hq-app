@@ -408,13 +408,13 @@ final class OpenClawQuestionsModel {
             clearDrafts()
             selected = nil
             foldedByUser = false
-            file(Outcome(id: rec.id, title: rec.title, agentId: rec.agentId, word: "Answered", detail: summary))
-            noticeMessage = "Answer submitted."
+            file(Outcome(id: rec.id, title: rec.title, agentId: rec.agentId, word: String(localized: "Answered"), detail: summary))
+            noticeMessage = String(localized: "Answer submitted.")
             busy = false
             sending = nil
             await load()
         } catch {
-            errorMessage = "Could not submit: \(OpenClawErrors.message(for: error))"
+            errorMessage = String(localized: "Could not submit: \(OpenClawErrors.message(for: error))")
         }
     }
 
@@ -440,8 +440,8 @@ final class OpenClawQuestionsModel {
             clearDrafts()
             selected = nil
             foldedByUser = false
-            file(Outcome(id: rec.id, title: rec.title, agentId: rec.agentId, word: "Skipped", detail: nil))
-            noticeMessage = "Question skipped."
+            file(Outcome(id: rec.id, title: rec.title, agentId: rec.agentId, word: String(localized: "Skipped"), detail: nil))
+            noticeMessage = String(localized: "Question skipped.")
             busy = false
             sending = nil
             await load()
@@ -466,9 +466,9 @@ final class OpenClawQuestionsModel {
                 clearDrafts()
                 selected = nil
             }
-            file(Outcome(id: rec.id, title: rec.title, agentId: rec.agentId, word: "Dismissed",
-                         detail: "You can still answer this question later."))
-            noticeMessage = "Question dismissed. Work continues."
+            file(Outcome(id: rec.id, title: rec.title, agentId: rec.agentId, word: String(localized: "Dismissed"),
+                         detail: String(localized: "You can still answer this question later.")))
+            noticeMessage = String(localized: "Question dismissed. Work continues.")
             busy = false
             sending = nil
             await load()
@@ -545,11 +545,11 @@ struct OpenClawQuestionsView: View {
 
     @ViewBuilder private var content: some View {
         if model.methodUnsupported {
-            QuestionsStateCard(symbol: "exclamationmark.triangle", title: "Questions Not Available",
-                               message: "This OpenClaw gateway does not advertise the question.list method.")
+            QuestionsStateCard(symbol: "exclamationmark.triangle", title: String(localized: "Questions Not Available"),
+                               message: String(localized: "This OpenClaw gateway does not advertise the question.list method."))
         } else if model.scopeBlocked {
-            QuestionsStateCard(symbol: "lock", title: "Permission Required",
-                               message: "Your operator token needs operator.questions (or operator.admin) to answer OpenClaw questions.")
+            QuestionsStateCard(symbol: "lock", title: String(localized: "Permission Required"),
+                               message: String(localized: "Your operator token needs operator.questions (or operator.admin) to answer OpenClaw questions."))
         } else {
             if let notice = model.noticeMessage { OCNotice(notice, tone: .ok) }
             // A failed answer shows inside its card; this strip is for the list itself.
@@ -583,7 +583,7 @@ struct OpenClawQuestionsView: View {
     /// iPhone: one column. The open request is its card, the others are folded, each in its place in the list.
     @ViewBuilder private var compactBody: some View {
         HStack(alignment: .center, spacing: dp(8)) {
-            OCLabel("Pending", count: model.records.count)
+            OCLabel(String(localized: "Pending"), count: model.records.count)
             Spacer(minLength: 0)
             QuestionsLiveChip()
         }
@@ -605,7 +605,7 @@ struct OpenClawQuestionsView: View {
     private var wideBody: some View {
         HStack(alignment: .top, spacing: dp(24)) {
             VStack(alignment: .leading, spacing: dp(10)) {
-                OCLabel("Pending", count: model.records.count)
+                OCLabel(String(localized: "Pending"), count: model.records.count)
                     .padding(.horizontal, dp(OCLook.on ? 2 : 0))
                 ForEach(model.records) { record in
                     QuestionFoldedCard(model: model, record: record, chosen: model.selected?.id == record.id, wide: true)
@@ -621,7 +621,7 @@ struct OpenClawQuestionsView: View {
                     OpenClawQuestionCard(model: model, record: open, wide: true)
                 } else {
                     OCCard {
-                        OCEmpty("No question open", message: "Pick a waiting request on the left to answer it.",
+                        OCEmpty(String(localized: "No question open"), message: String(localized: "Pick a waiting request on the left to answer it."),
                                 systemImage: "questionmark.bubble")
                     }
                 }
@@ -636,7 +636,7 @@ struct OpenClawQuestionsView: View {
 /// The page is getting `question.requested` and `question.resolved` as they happen.
 private struct QuestionsLiveChip: View {
     var body: some View {
-        OCChip("Live", tone: .ok, dot: true)
+        OCChip(String(localized: "Live"), tone: .ok, dot: true)
             .accessibilityLabel("Live updates on")
     }
 }
@@ -677,9 +677,9 @@ private struct QuestionTimeChip: View {
     var expiresAtMs: Int?
 
     private static func words(_ seconds: Int) -> String {
-        if seconds >= 3600 { return "\(seconds / 3600)h left" }
-        if seconds >= 60 { return "\(seconds / 60)m left" }
-        return "\(seconds)s left"
+        if seconds >= 3600 { return String(localized: "\(seconds / 3600)h left") }
+        if seconds >= 60 { return String(localized: "\(seconds / 60)m left") }
+        return String(localized: "\(seconds)s left")
     }
 
     var body: some View {
@@ -687,7 +687,7 @@ private struct QuestionTimeChip: View {
             TimelineView(.periodic(from: .now, by: 1)) { moment in
                 let left = Int(Double(expiresAtMs) / 1000 - moment.date.timeIntervalSince1970)
                 if left <= 0 {
-                    OCChip("Expired", systemImage: "clock")
+                    OCChip(String(localized: "Expired"), systemImage: "clock")
                 } else {
                     OCChip(Self.words(left), tone: left < 60 ? .warn : .neutral, systemImage: "clock")
                 }
@@ -699,7 +699,7 @@ private struct QuestionTimeChip: View {
 private extension OpenClawQuestionItem {
     /// What kind of answer the step wants, for the steps list.
     var answerKind: String {
-        if isSecret { return "Secret" }
+        if isSecret { return String(localized: "Secret") }
         if !options.isEmpty {
             return multiSelect ? "Pick any · \(options.count) options" : "Pick one"
         }
@@ -739,11 +739,11 @@ private struct QuestionFoldedCard: View {
 
     private var hint: String? {
         if let store = record.questions.compactMap(\.secretStore).first {
-            return "Stores \(store.name) as \(store.kind == "env" ? "Agent-readable environment" : "Protected secret")"
+            return String(localized: "Stores \(store.name) as \(store.kind == "env" ? String(localized: "Agent-readable environment") : String(localized: "Protected secret"))")
         }
         let count = record.questions.count
         if count > 1 {
-            if chosen { return "\(count) questions · \(min(model.stepIndex, count - 1) + 1) of \(count)" }
+            if chosen { return String(localized: "\(count) questions · \(min(model.stepIndex, count - 1) + 1) of \(count)") }
             return record.questions.contains(where: \.multiSelect) ? "\(count) questions · pick any" : "\(count) questions"
         }
         return record.questions.first?.multiSelect == true ? "Pick any" : nil
@@ -755,7 +755,7 @@ private struct QuestionFoldedCard: View {
                 QuestionAgentFace(name: record.agentId)
                 Text(who).font(Font.hq(.caption)).foregroundStyle(Color.hqLabel).lineLimit(1)
                 Spacer(minLength: 0)
-                if record.hasSecret { OCChip("Secret", tone: .accent, systemImage: "key") }
+                if record.hasSecret { OCChip(String(localized: "Secret"), tone: .accent, systemImage: "key") }
                 QuestionTimeChip(expiresAtMs: record.expiresAtMs)
             }
             HStack(alignment: .center, spacing: dp(8)) {
@@ -789,9 +789,9 @@ private struct QuestionFoldedCard: View {
                 .accessibilityAddTraits(chosen ? .isSelected : [])
             if record.isOptional {
                 HStack(alignment: .center, spacing: dp(8)) {
-                    OCHint("Optional · work can continue")
+                    OCHint(String(localized: "Optional · work can continue"))
                     Spacer(minLength: 0)
-                    Button(model.sending == .dismiss(record.id) ? "Dismissing…" : "Dismiss") {
+                    Button(model.sending == .dismiss(record.id) ? String(localized: "Dismissing…") : String(localized: "Dismiss")) {
                         model.request(.dismiss(record))
                     }
                     .ocButton()
@@ -816,7 +816,7 @@ private struct QuestionStepsList: View {
     var record: OpenClawQuestionRecord
 
     var body: some View {
-        OCSection("This request") {
+        OCSection(String(localized: "This request")) {
             OCRows {
                 ForEach(Array(record.questions.enumerated()), id: \.element.id) { step, question in
                     Button { model.jump(to: step) } label: {
@@ -827,7 +827,7 @@ private struct QuestionStepsList: View {
                                 .accessibilityHidden(true)
                         }, trailing: {
                             if step == model.stepIndex {
-                                OCChip("Now", tone: .accent)
+                                OCChip(String(localized: "Now"), tone: .accent)
                             } else if step == model.stepIndex + 1 {
                                 Text("Next").font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
                             }
@@ -852,19 +852,19 @@ private struct QuestionsRecentList: View {
 
     private func glyph(_ item: OpenClawQuestionsModel.Outcome) -> String {
         switch item.word {
-        case "Answered", "Answered elsewhere": "checkmark"
-        case "Expired": "clock"
+        case String(localized: "Answered"), String(localized: "Answered elsewhere"): "checkmark"
+        case String(localized: "Expired"): "clock"
         default: "xmark"
         }
     }
 
     var body: some View {
         if !model.recent.isEmpty {
-            OCSection("Just answered") {
+            OCSection(String(localized: "Just answered")) {
                 OCRows {
                     ForEach(model.recent) { item in
                         OCRow(item.title, subtitle: line(item), leading: {
-                            OCRowIcon(systemName: glyph(item), tone: item.word == "Answered" ? .ok : .neutral)
+                            OCRowIcon(systemName: glyph(item), tone: item.word == String(localized: "Answered") ? .ok : .neutral)
                         }, trailing: {
                             // Still open on the gateway: it can be answered after all.
                             if let waiting = model.records.first(where: { $0.id == item.id }) {
@@ -935,7 +935,7 @@ struct OpenClawQuestionCard: View {
         let look = OCLook.on
         let count = record.questions.count
         return HStack(alignment: .center, spacing: dp(8)) {
-            Text(look ? "WAITING FOR YOUR ANSWER" : "Waiting for your answer")
+            Text(look ? String(localized: "WAITING FOR YOUR ANSWER") : String(localized: "Waiting for your answer"))
                 .font(Font.hq(.caption2, weight: .semibold))
                 .tracking(look ? 0.9 : 0)
                 .foregroundStyle(OCColor.accentText)
@@ -972,7 +972,7 @@ struct OpenClawQuestionCard: View {
     private var requester: some View {
         HStack(alignment: .center, spacing: dp(8)) {
             QuestionAgentFace(name: record.agentId)
-            OCHint("Requested by \(record.agentId ?? "Unknown") · \(record.sessionName ?? "Unknown")")
+            OCHint(String(localized: "Requested by \(record.agentId ?? String(localized: "Unknown")) · \(record.sessionName ?? String(localized: "Unknown"))"))
                 .frame(maxWidth: .infinity, alignment: .leading)
             QuestionTimeChip(expiresAtMs: record.expiresAtMs)
         }
@@ -983,7 +983,7 @@ struct OpenClawQuestionCard: View {
             if !question.header.isEmpty || question.isSecret {
                 HStack(spacing: dp(6)) {
                     if !question.header.isEmpty { OCChip(question.header) }
-                    if question.isSecret { OCChip("Secret", tone: .accent, systemImage: "key") }
+                    if question.isSecret { OCChip(String(localized: "Secret"), tone: .accent, systemImage: "key") }
                 }
             }
             Text(question.question)
@@ -1043,7 +1043,7 @@ struct OpenClawQuestionCard: View {
             if let linesHint { OCHint(linesHint) }
         }
         if let store = item.secretStore, store.kind == "secret" {
-            OCFieldGroup("Allowed hosts", hint: "Exact hostnames only, comma-separated. Optional.") {
+            OCFieldGroup(String(localized: "Allowed hosts"), hint: String(localized: "Exact hostnames only, comma-separated. Optional.")) {
                 TextField("api.example.com", text: $model.allowedHostsDraft)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -1090,7 +1090,7 @@ struct OpenClawQuestionCard: View {
                 .padding(.vertical, dp(8))
                 .ocField()
         } else {
-            TextField(item.options.isEmpty ? "Type your answer…" : "Type your own answer here", text: draft, axis: .vertical)
+            TextField(item.options.isEmpty ? String(localized: "Type your answer…") : String(localized: "Type your own answer here"), text: draft, axis: .vertical)
                 .lineLimit(1...4)
                 .padding(.vertical, dp(8))
                 .ocField()
@@ -1101,7 +1101,7 @@ struct OpenClawQuestionCard: View {
 
     private var foot: some View {
         HStack(alignment: .center, spacing: dp(8)) {
-            Button(model.sending == .skip ? "Skipping…" : "Skip") {
+            Button(model.sending == .skip ? String(localized: "Skipping…") : String(localized: "Skip")) {
                 model.request(.skip)
             }
             .ocButton(.ghost)
@@ -1112,7 +1112,7 @@ struct OpenClawQuestionCard: View {
                     .ocButton()
                     .disabled(step == 0)
             }
-            Button(model.sending == .submit ? "Submitting…" : (isLast ? "Submit" : "Next")) {
+            Button(model.sending == .submit ? "Submitting…" : (isLast ? String(localized: "Submit") : String(localized: "Next"))) {
                 Task { await model.advance() }
             }
             .ocButton(.primary)
@@ -1175,11 +1175,11 @@ private struct QuestionStoreBlock: View {
     var store: OpenClawQuestionSecretStore
 
     private var entry: AttributedString {
-        var text = AttributedString("Stores ")
+        var text = AttributedString(String(localized: "Stores "))
         var name = AttributedString(store.name)
         name.font = OCLook.mono
         text.append(name)
-        text.append(AttributedString(" as \(store.kind == "env" ? "Agent-readable environment" : "Protected secret")"))
+        text.append(AttributedString(String(localized: " as \(store.kind == "env" ? String(localized: "Agent-readable environment") : String(localized: "Protected secret"))")))
         return text
     }
 
@@ -1232,7 +1232,7 @@ private struct QuestionLinkRow: View {
                 .ocButton(.secondary, iconOnly: true)
                 .accessibilityLabel("Copy link")
             }
-            OCHint("Complete the step in the new tab, then return here to submit your answer.")
+            OCHint(String(localized: "Complete the step in the new tab, then return here to submit your answer."))
             if wide {
                 Text(link)
                     .font(Font.hqSystem(.caption, design: .monospaced))

@@ -187,7 +187,7 @@ extension LiveVoiceTransport {
         }
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let peer = Self.factory.peerConnection(with: RTCConfiguration(), constraints: constraints, delegate: core) else {
-            throw LiveVoiceError.failed("WebRTC could not make a connection.")
+            throw LiveVoiceError.failed(String(localized: "WebRTC could not make a connection."))
         }
         core.peer = peer
         let source = Self.factory.audioSource(with: constraints)
@@ -196,7 +196,7 @@ extension LiveVoiceTransport {
         peer.add(track, streamIds: ["hq-voice"])
         // The data channel is made before the offer so its m-line is negotiated.
         guard let channel = peer.dataChannel(forLabel: "oai-events", configuration: RTCDataChannelConfiguration()) else {
-            throw LiveVoiceError.failed("WebRTC could not open the event channel.")
+            throw LiveVoiceError.failed(String(localized: "WebRTC could not open the event channel."))
         }
         channel.delegate = core
         core.channel = channel
@@ -326,13 +326,13 @@ nonisolated final class WebRTCLiveCore: NSObject, RTCPeerConnectionDelegate, RTC
     }
 
     func makeOffer() async throws -> String {
-        guard let peer else { throw LiveVoiceError.failed("No WebRTC connection.") }
+        guard let peer else { throw LiveVoiceError.failed(String(localized: "No WebRTC connection.")) }
         let constraints = RTCMediaConstraints(mandatoryConstraints: [kRTCMediaConstraintsOfferToReceiveAudio: kRTCMediaConstraintsValueTrue],
                                               optionalConstraints: nil)
         let sdp: String = try await withCheckedThrowingContinuation { continuation in
             peer.offer(for: constraints) { description, error in
                 guard let description else {
-                    continuation.resume(throwing: LiveVoiceError.failed(error.map { "\($0.localizedDescription)" } ?? "No offer."))
+                    continuation.resume(throwing: LiveVoiceError.failed(error.map { "\($0.localizedDescription)" } ?? String(localized: "No offer.")))
                     return
                 }
                 peer.setLocalDescription(description) { error in
@@ -380,7 +380,7 @@ nonisolated final class WebRTCLiveCore: NSObject, RTCPeerConnectionDelegate, RTC
     }
 
     func setAnswer(_ sdp: String) async throws {
-        guard let peer else { throw LiveVoiceError.failed("No WebRTC connection.") }
+        guard let peer else { throw LiveVoiceError.failed(String(localized: "No WebRTC connection.")) }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             peer.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: sdp)) { error in
                 if let error { continuation.resume(throwing: LiveVoiceError.failed(error.localizedDescription)) }

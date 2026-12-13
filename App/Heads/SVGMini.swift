@@ -291,7 +291,7 @@ nonisolated enum SVGMini {
         let emoji = node.attrs["font-family"] == nil
         let font: CTFont
         if emoji {
-            font = CTFontCreateWithName("AppleColorEmoji" as CFString, size, nil)
+            font = CTFontCreateWithName(String(localized: "AppleColorEmoji") as CFString, size, nil)
         } else {
             let weight = number(node, "font-weight", 400)
             font = roundedSystemFont(size: size, heavy: weight >= 700)

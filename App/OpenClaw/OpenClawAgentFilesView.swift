@@ -222,7 +222,7 @@ final class OpenClawAgentFilesModel {
                 let keepDraft = identityDirty && !identityName.isEmpty
                 if !list.contains(where: { $0.id == selectedAgentId }) {
                     if editing?.isDirty == true || keepDraft {
-                        errorMessage = "This agent is no longer listed. Save a copy of your edits before switching agents."
+                        errorMessage = String(localized: "This agent is no longer listed. Save a copy of your edits before switching agents.")
                         return
                     }
                     agentChoices = list
@@ -396,7 +396,7 @@ final class OpenClawAgentFilesModel {
                     )
                     return
                 }
-                errorMessage = "Could not decode image \(entry.name) (\(mime))."
+                errorMessage = String(localized: "Could not decode image \(entry.name) (\(mime)).")
                 return
             }
 
@@ -451,7 +451,7 @@ final class OpenClawAgentFilesModel {
 
         do {
             _ = try await client.openClawNativeRequest("agents.files.set", params: .object(params), timeout: .seconds(25))
-            noticeMessage = "Saved \(ed.name)."
+            noticeMessage = String(localized: "Saved \(ed.name).")
             editing = nil
             await load()
         } catch {
@@ -498,7 +498,7 @@ final class OpenClawAgentFilesModel {
             }
             _ = try await client.openClawNativeRequest("agents.files.set", params: .object(params), timeout: .seconds(25))
             ed.hash = freshHash
-            noticeMessage = "Overwrote \(ed.name)."
+            noticeMessage = String(localized: "Overwrote \(ed.name).")
             editing = nil
             await load()
         } catch {
@@ -529,17 +529,17 @@ final class OpenClawAgentFilesModel {
             let size = data["size"]?.int.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }
             let maxBytes = data["maxBytes"]?.int.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }
             if let size, let maxBytes {
-                return "File is too large for workspace preview (\(size) exceeds \(maxBytes) limit)."
+                return String(localized: "File is too large for workspace preview (\(size) exceeds \(maxBytes) limit).")
             }
-            return "File exceeds the gateway workspace preview size limit."
+            return String(localized: "File exceeds the gateway workspace preview size limit.")
         case "workspace_file_unsupported":
-            return "This file format is not supported for workspace preview."
+            return String(localized: "This file format is not supported for workspace preview.")
         case "workspace_file_not_found":
-            return "Workspace file was not found on the gateway."
+            return String(localized: "Workspace file was not found on the gateway.")
         case "workspace_path_not_found":
-            return "Workspace directory was not found on the gateway."
+            return String(localized: "Workspace directory was not found on the gateway.")
         case "workspace_path_invalid":
-            return "Invalid workspace path requested."
+            return String(localized: "Invalid workspace path requested.")
         default:
             return OpenClawErrors.message(for: error)
         }
@@ -624,7 +624,7 @@ extension OpenClawAgentFilesModel {
         defer { savingIdentity = false }
         do {
             _ = try await client.openClawNativeRequest("agents.update", params: .object(params), timeout: .seconds(20))
-            noticeMessage = "Saved identity for \(name.isEmpty ? agent.name : name)."
+            noticeMessage = String(localized: "Saved identity for \(name.isEmpty ? agent.name : name).")
             await load()
             resetIdentityDraft()
         } catch {
@@ -740,24 +740,24 @@ extension OpenClawAgentFilesModel {
         let refresh = UIBarButtonItem(image: UIImage(systemName: "arrow.clockwise"), primaryAction: UIAction { [weak self] _ in
             Task { await self?.refresh() }
         })
-        refresh.accessibilityLabel = "Refresh"
+        refresh.accessibilityLabel = String(localized: "Refresh")
         refresh.accessibilityIdentifier = "openclaw.files.refresh"
         // Built each time it opens, so Default greys out for the agent that already is the default.
         let menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
             MainActor.assumeIsolated { done(self?.barMenuItems() ?? []) }
         }])
         let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: menu)
-        more.accessibilityLabel = "More"
+        more.accessibilityLabel = String(localized: "More")
         more.accessibilityIdentifier = "openclaw.files.more"
         host.navigationItem.rightBarButtonItems = [more, refresh]
     }
 
     private func barMenuItems() -> [UIMenuElement] {
-        let makeDefault = UIAction(title: "Default", image: UIImage(systemName: "star")) { [weak self] _ in self?.openConfig() }
+        let makeDefault = UIAction(title: String(localized: "Default"), image: UIImage(systemName: "star")) { [weak self] _ in self?.openConfig() }
         if selectedAgent?.isDefault == true { makeDefault.attributes = .disabled }
         return [
-            UIAction(title: "New agent", image: UIImage(systemName: "plus")) { [weak self] _ in self?.openNewAgent() },
-            UIAction(title: "Copy ID", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.copyAgentId() },
+            UIAction(title: String(localized: "New agent"), image: UIImage(systemName: "plus")) { [weak self] _ in self?.openNewAgent() },
+            UIAction(title: String(localized: "Copy ID"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.copyAgentId() },
             makeDefault,
         ]
     }
@@ -765,13 +765,13 @@ extension OpenClawAgentFilesModel {
     func copyAgentId() {
         UIPasteboard.general.string = selectedAgentId
         Haptics.play(.success)
-        noticeMessage = "Copied \(selectedAgentId)."
+        noticeMessage = String(localized: "Copied \(selectedAgentId).")
     }
 
     /// "Active 12 min. ago", "Working now", or nothing when HQ has not seen this agent in a chat.
     func activityLine(for agentId: String) -> String? {
         guard let bot = bot(for: agentId) else { return nil }
-        if bot.isWorking { return "Working now" }
+        if bot.isWorking { return String(localized: "Working now") }
         guard let last = bot.lastActive else { return nil }
         let fmt = RelativeDateTimeFormatter()
         fmt.unitsStyle = .abbreviated
@@ -824,7 +824,7 @@ struct OpenClawAgentFilesView: View {
             }
             team
             defaultsCard
-            OCTabs(OpenClawAgentFilesModel.Tab.allCases, selection: $model.tab, identifier: "openclaw.files.tabs") { $0.rawValue }
+            OCTabs(OpenClawAgentFilesModel.Tab.allCases, selection: $model.tab, identifier: "openclaw.files.tabs") { String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)) }
             tabBody
         }
         .refreshable { await model.refresh() }
@@ -883,7 +883,7 @@ struct OpenClawAgentFilesView: View {
 
     @ViewBuilder private var team: some View {
         if wide {
-            OCSection("Who is on your team and what they are doing") {
+            OCSection(String(localized: "Who is on your team and what they are doing")) {
                 OCGrid(minimum: 216, spacing: 10) {
                     ForEach(model.agentChoices) { agent in
                         OpenClawAgentTeamCard(model: model, agent: agent, selected: agent.id == model.selectedAgentId, compact: false) {
@@ -963,7 +963,7 @@ struct OpenClawAgentFilesView: View {
                 OCRowIcon(systemName: "slider.horizontal.3", tone: .neutral)
                 VStack(alignment: .leading, spacing: dp(2)) {
                     Text("Agent defaults").font(OCLook.rowTitle).foregroundStyle(Color.hqLabel)
-                    Text(wide ? "Defaults every agent inherits unless overridden." : "inherited unless overridden")
+                    Text(wide ? String(localized: "Defaults every agent inherits unless overridden.") : String(localized: "inherited unless overridden"))
                         .font(OCLook.rowNote)
                         .foregroundStyle(Color.hqLabel2)
                 }
@@ -1012,7 +1012,7 @@ struct OpenClawAgentFilesView: View {
 
     @ViewBuilder private var filesTab: some View {
         if !model.isAdmin {
-            OCNotice("Read-only: editing core agent files requires operator.admin scope.", tone: .warn, systemImage: "lock")
+            OCNotice(String(localized: "Read-only: editing core agent files requires operator.admin scope."), tone: .warn, systemImage: "lock")
                 .accessibilityIdentifier("openclaw.files.read-only")
         }
         if wide {
@@ -1037,7 +1037,7 @@ struct OpenClawAgentFilesView: View {
                 Button("Create \(opt.name)") { open(.core(opt.name)) }
             }
         } label: {
-            OCMenuLabel(text: "Add file…", systemImage: "plus")
+            OCMenuLabel(text: String(localized: "Add file…"), systemImage: "plus")
         }
         .disabled(!model.isAdmin)
         .accessibilityIdentifier("openclaw.files.add")
@@ -1052,7 +1052,7 @@ struct OpenClawAgentFilesView: View {
                 }
             }
         } else {
-            OCCard { OCEmpty("No identity or memory files reported for this agent.", systemImage: "doc.text") }
+            OCCard { OCEmpty(String(localized: "No identity or memory files reported for this agent."), systemImage: "doc.text") }
         }
     }
 
@@ -1064,7 +1064,7 @@ struct OpenClawAgentFilesView: View {
         OCSection {
             // The name and its one line sit together above the card, as on the web page.
             VStack(alignment: .leading, spacing: dp(2)) {
-                OCLabel("Core files")
+                OCLabel(String(localized: "Core files"))
                 OCHint(coreHint)
             }
             .padding(.horizontal, dp(OCLook.on ? 2 : 16))
@@ -1079,7 +1079,7 @@ struct OpenClawAgentFilesView: View {
                                     OCRowIcon(systemName: file.missing ? "doc.badge.plus" : "doc.text", tone: file.missing ? .warn : .accent)
                                 } trailing: {
                                     if model.openingFile == file.name { ProgressView().controlSize(.small) }
-                                    else if file.missing { OCChip("missing", tone: .warn) }
+                                    else if file.missing { OCChip(String(localized: "missing"), tone: .warn) }
                                 }
                             }
                             .ocPress()
@@ -1092,14 +1092,14 @@ struct OpenClawAgentFilesView: View {
     }
 
     private func subtitle(_ file: OpenClawAgentFilesModel.AgentFile) -> String {
-        if file.missing { return "Missing or linked — tap to inspect" }
+        if file.missing { return String(localized: "Missing or linked — tap to inspect") }
         let sizeStr = file.size.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }
         let parts = [sizeStr, OpenClawAgentFilesModel.formatRelativeMs(file.updatedAtMs)].compactMap { $0 }
         return parts.isEmpty ? "Markdown" : parts.joined(separator: " · ")
     }
 
     private var coreFilesWide: some View {
-        OCSection("Core files", hint: model.workspaceRoot.isEmpty ? coreHint : "\(coreHint) Workspace: \(model.workspaceRoot)") {
+        OCSection(String(localized: "Core files"), hint: model.workspaceRoot.isEmpty ? coreHint : "\(coreHint) Workspace: \(model.workspaceRoot)") {
             if coreEmpty {
                 coreState
             } else {
@@ -1112,7 +1112,7 @@ struct OpenClawAgentFilesView: View {
                 if let file = model.editing {
                     OpenClawAgentFileInlineEditor(model: model, file: file) { open(.close) }
                 } else {
-                    OCCard { OCEmpty("No file open", message: "Pick a file to read or edit it here.", systemImage: "doc.text") }
+                    OCCard { OCEmpty(String(localized: "No file open"), message: String(localized: "Pick a file to read or edit it here."), systemImage: "doc.text") }
                 }
             }
         }
@@ -1149,7 +1149,7 @@ struct OpenClawAgentFilesView: View {
 
     private var workspaceSection: some View {
         OCSection(model.currentPath.isEmpty ? "Workspace" : model.currentPath) {
-            OCChip("Read-only", systemImage: "lock")
+            OCChip(String(localized: "Read-only"), systemImage: "lock")
         } content: {
             if let wsErr = model.workspaceError {
                 OCNotice(wsErr, tone: .bad) {
@@ -1160,7 +1160,7 @@ struct OpenClawAgentFilesView: View {
             if model.loadingDirectory && !model.loadingMoreWorkspace || (model.loading && model.workspaceEntries.isEmpty) {
                 OCCard { ProgressView("Loading workspace…").frame(maxWidth: .infinity) }
             } else if model.workspaceEntries.isEmpty && model.parentPath == nil {
-                if model.workspaceError == nil { OCCard { OCEmpty("Workspace folder is empty.", systemImage: "folder") } }
+                if model.workspaceError == nil { OCCard { OCEmpty(String(localized: "Workspace folder is empty."), systemImage: "folder") } }
             } else {
                 OCRows {
                     if let parent = model.parentPath { upRow(parent) }
@@ -1219,7 +1219,7 @@ struct OpenClawAgentFilesView: View {
         Button {
             Task { await model.loadWorkspaceDir(parent, append: false) }
         } label: {
-            OCRow("Up to \(parent.isEmpty ? "Workspace Root" : parent)", titleTone: .accent, leading: {
+            OCRow(String(localized: "Up to \(parent.isEmpty ? String(localized: "Workspace Root") : parent)"), titleTone: .accent, leading: {
                 OCRowIcon(systemName: "arrow.up.left", tone: .accent)
             })
         }
@@ -1364,7 +1364,7 @@ private struct OpenClawAgentTeamCard: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if agent.isDefault { OCChip("default", tone: .accent) }
+                if agent.isDefault { OCChip(String(localized: "default"), tone: .accent) }
             }
             if let modelName = agent.model {
                 OCChip(modelName, mono: true)
@@ -1394,33 +1394,33 @@ private struct OpenClawAgentOverviewTab: View {
                 identity(agent)
                 facts(agent)
             }
-            OCSection("Model selection") {
+            OCSection(String(localized: "Model selection")) {
                 OCRows {
                     Button { model.openBotInfo(.editBot) } label: {
-                        OCRow("Primary model", value: agent.model ?? "Gateway default", monoValue: true, chevron: true)
+                        OCRow(String(localized: "Primary model"), value: agent.model ?? String(localized: "Gateway default"), monoValue: true, chevron: true)
                     }
                     .ocPress()
                     .disabled(model.bot(for: agent.id) == nil)
                 }
-                OCHint("Model, decision model and fallbacks are chosen in Bot Info.")
+                OCHint(String(localized: "Model, decision model and fallbacks are chosen in Bot Info."))
             }
         } else {
-            OCCard { OCEmpty("No agent selected", systemImage: "person.crop.circle") }
+            OCCard { OCEmpty(String(localized: "No agent selected"), systemImage: "person.crop.circle") }
         }
     }
 
     private func identity(_ agent: OpenClawAgentFilesModel.AgentChoice) -> some View {
-        OCSection("Identity", hint: "Name, emoji, and avatar shown in chats and the sidebar.") {
+        OCSection(String(localized: "Identity"), hint: String(localized: "Name, emoji, and avatar shown in chats and the sidebar.")) {
             OCCard(spacing: 12) {
                 HStack(alignment: .top, spacing: dp(12)) {
                     OpenClawAgentFace(model: model, agent: agent, size: 44)
                     VStack(alignment: .leading, spacing: dp(10)) {
-                        OCFieldGroup("Display name") {
+                        OCFieldGroup(String(localized: "Display name")) {
                             TextField(agent.id, text: $model.identityName)
                                 .ocField()
                                 .accessibilityIdentifier("openclaw.files.identity-name")
                         }
-                        OCFieldGroup("Emoji") {
+                        OCFieldGroup(String(localized: "Emoji")) {
                             TextField("None", text: $model.identityEmoji)
                                 .ocField()
                                 .accessibilityIdentifier("openclaw.files.identity-emoji")
@@ -1433,34 +1433,34 @@ private struct OpenClawAgentOverviewTab: View {
                         .ocButton()
                         .disabled(model.bot(for: agent.id) == nil)
                     Spacer(minLength: 0)
-                    Button(model.savingIdentity ? "Saving…" : "Save") { Task { await model.saveIdentity() } }
+                    Button(model.savingIdentity ? String(localized: "Saving…") : String(localized: "Save")) { Task { await model.saveIdentity() } }
                         .ocButton(.primary)
                         .disabled(!model.canUpdateAgent || !model.identityDirty || model.savingIdentity
                             || model.identityName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityIdentifier("openclaw.files.identity-save")
                 }
-                OCHint("Saving mirrors identity fields to IDENTITY.md; configured values take precedence.")
+                OCHint(String(localized: "Saving mirrors identity fields to IDENTITY.md; configured values take precedence."))
             }
         }
     }
 
     private func facts(_ agent: OpenClawAgentFilesModel.AgentChoice) -> some View {
-        OCSection("Overview", hint: "Workspace paths and identity metadata.") {
+        OCSection(String(localized: "Overview"), hint: String(localized: "Workspace paths and identity metadata.")) {
             OCRows {
                 Button {
                     model.tab = .files
                 } label: {
                     let hasRoot = !model.workspaceRoot.isEmpty
-                    OCRow("Workspace", value: hasRoot ? model.workspaceRoot : "Open Files tab",
+                    OCRow(String(localized: "Workspace"), value: hasRoot ? model.workspaceRoot : "Open Files tab",
                           monoValue: hasRoot, chevron: true, titleTone: .accent)
                 }
                 .ocPress()
                 .accessibilityHint("Open Files tab")
                 .help(model.workspaceRoot.isEmpty ? "Open Files tab" : model.workspaceRoot)
-                OCRow("Primary Model", value: agent.model ?? "Gateway default", monoValue: true)
-                OCRow("Agent ID", value: agent.id, monoValue: true)
-                OCRow("Default agent", value: agent.isDefault ? "Yes" : "No")
-                if agent.isSystem { OCRow("Kind", value: "System") }
+                OCRow(String(localized: "Primary Model"), value: agent.model ?? String(localized: "Gateway default"), monoValue: true)
+                OCRow(String(localized: "Agent ID"), value: agent.id, monoValue: true)
+                OCRow(String(localized: "Default agent"), value: agent.isDefault ? String(localized: "Yes") : String(localized: "No"))
+                if agent.isSystem { OCRow(String(localized: "Kind"), value: String(localized: "System")) }
             }
         }
     }
@@ -1484,7 +1484,7 @@ private struct OpenClawAgentToolsTab: View {
                         Text("Loading tools…").font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
                     }
                 } else {
-                    OCEmpty("No tools reported for this agent.", systemImage: "wrench.and.screwdriver")
+                    OCEmpty(String(localized: "No tools reported for this agent."), systemImage: "wrench.and.screwdriver")
                 }
             }
         } else {
@@ -1497,7 +1497,7 @@ private struct OpenClawAgentToolsTab: View {
                     }
                 }
             }
-            OCHint("The catalog includes tools that may be restricted. Check Skills → Tools for a session’s available tools.")
+            OCHint(String(localized: "The catalog includes tools that may be restricted. Check Skills → Tools for a session’s available tools."))
         }
     }
 }
@@ -1518,17 +1518,17 @@ private struct OpenClawAgentAutomationsTab: View {
                         Text("Loading automations…").font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
                     }
                 } else {
-                    OCEmpty("No automations for this agent.", message: "Jobs are made and edited on the Jobs tab.", systemImage: "calendar.badge.clock")
+                    OCEmpty(String(localized: "No automations for this agent."), message: String(localized: "Jobs are made and edited on the Jobs tab."), systemImage: "calendar.badge.clock")
                 }
             }
         } else {
-            OCSection("Automations", count: model.automations.count, hint: "Jobs are made and edited on the Jobs tab.") {
+            OCSection(String(localized: "Automations"), count: model.automations.count, hint: String(localized: "Jobs are made and edited on the Jobs tab.")) {
                 OCRows {
                     ForEach(model.automations) { job in
                         OCRow(job.title, leading: {
                             OCRowIcon(systemName: "calendar.badge.clock", tone: job.enabled ? .accent : .neutral)
                         }, trailing: {
-                            OCChip(job.enabled ? "Enabled" : "Paused", tone: job.enabled ? .ok : .neutral)
+                            OCChip(job.enabled ? String(localized: "Enabled") : String(localized: "Paused"), tone: job.enabled ? .ok : .neutral)
                         })
                     }
                 }
@@ -1551,7 +1551,7 @@ private struct OpenClawAgentFileEditorBody: View {
         let bytes = ByteCountFormatter.string(fromByteCount: Int64(text.utf8.count), countStyle: .file)
         let mins = max(1, (words + 199) / 200)
         let status = file.readOnly ? "Read-only" : (file.missing ? "Will create on save" : (file.isDirty ? "Unsaved draft" : "Saved"))
-        return "\(status) · \(words) words · \(lines) lines · \(bytes) · ~\(mins)m read"
+        return String(localized: "\(status) · \(words) words · \(lines) lines · \(bytes) · ~\(mins)m read")
     }
 
     private var previewChip: String {
@@ -1587,9 +1587,9 @@ private struct OpenClawAgentFileEditorBody: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: dp(8)) {
                 if file.readOnly {
-                    OCChip("Read-only", systemImage: "lock")
+                    OCChip(String(localized: "Read-only"), systemImage: "lock")
                 } else {
-                    OCSeg("View", options: [(title: "Edit", value: false), (title: "Preview", value: true)], selection: $model.previewMarkdown)
+                    OCSeg(String(localized: "View"), options: [(title: String(localized: "Edit"), value: false), (title: String(localized: "Preview"), value: true)], selection: $model.previewMarkdown)
                         .accessibilityIdentifier("openclaw.files.editor-mode")
                     if model.previewMarkdown { OCChip(previewChip, tone: file.isDirty ? .accent : .neutral) }
                 }
@@ -1663,7 +1663,7 @@ private struct OpenClawAgentFileInlineEditor: View {
                     }
                     .ocButton()
                     .disabled(model.saving || !file.isDirty)
-                    Button(model.saving ? "Saving…" : "Save") { Task { await model.saveEditing() } }
+                    Button(model.saving ? String(localized: "Saving…") : String(localized: "Save")) { Task { await model.saveEditing() } }
                         .ocButton(.primary)
                         .disabled(model.saving || (!file.isDirty && !file.missing))
                 }
@@ -1671,7 +1671,7 @@ private struct OpenClawAgentFileInlineEditor: View {
                     .ocButton(.ghost, iconOnly: true)
                     .accessibilityLabel("Close file")
             }
-            OCLabel("Content")
+            OCLabel(String(localized: "Content"))
             OpenClawAgentFileEditorBody(model: model, file: file)
                 .frame(height: dp(460))
         }
@@ -1698,7 +1698,7 @@ private struct OpenClawAgentFileEditorSheet: View {
                 .interactiveDismissDisabled(!file.readOnly && file.isDirty)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(file.readOnly ? "Done" : "Cancel") {
+                        Button(file.readOnly ? String(localized: "Done") : String(localized: "Cancel")) {
                             if !file.readOnly && file.isDirty {
                                 model.confirmingDiscard = true
                             } else {
@@ -1716,7 +1716,7 @@ private struct OpenClawAgentFileEditorSheet: View {
                                 }
                                 .disabled(model.saving)
                             }
-                            Button(model.saving ? "Saving…" : "Save") {
+                            Button(model.saving ? String(localized: "Saving…") : String(localized: "Save")) {
                                 Task { await model.saveEditing() }
                             }
                             .disabled(model.saving || (!file.isDirty && !file.missing))

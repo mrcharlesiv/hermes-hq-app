@@ -27,14 +27,14 @@ enum OpenClawSkillWorkshopScreen {
             let next: UIViewController
             switch kind {
             case .skill:
-                let pushed = MorePageController(title: "Skill", identifier: "openclaw.skill-workshop.skill",
+                let pushed = MorePageController(title: String(localized: "Skill"), identifier: "openclaw.skill-workshop.skill",
                                                 OpenClawWorkshopSkillPage(model: model))
                 pushed.onDisappear = { [weak model, weak pushed] in
                     if pushed?.isMovingFromParent == true { model?.showSkillReaderSheet = false }
                 }
                 next = pushed
             case .suggestion:
-                let pushed = MorePageController(title: "Suggestion", identifier: "openclaw.skill-workshop.suggestion",
+                let pushed = MorePageController(title: String(localized: "Suggestion"), identifier: "openclaw.skill-workshop.suggestion",
                                                 OpenClawWorkshopSuggestionPage(model: model))
                 pushed.onDisappear = { [weak model, weak pushed] in
                     if pushed?.isMovingFromParent == true { model?.showDetailSheet = false }
@@ -417,7 +417,7 @@ final class OpenClawSkillWorkshopModel {
             goal: draftGoal,
             evidence: draftEvidence
         ) else {
-            errorMessage = "Skill Name, Description, and SKILL.md Content are all required."
+            errorMessage = String(localized: "Skill Name, Description, and SKILL.md Content are all required.")
             return
         }
         busy = true
@@ -510,7 +510,7 @@ final class OpenClawSkillWorkshopModel {
             instructions: instr,
             sessionKey: sessionKey
         ) else {
-            errorMessage = "Unable to build revision request (missing sessionKey or revisionHash)."
+            errorMessage = String(localized: "Unable to build revision request (missing sessionKey or revisionHash).")
             return
         }
         do {
@@ -526,11 +526,11 @@ final class OpenClawSkillWorkshopModel {
 
     func proposalAction(_ method: String, proposal: Proposal, label: String, reason: String? = nil) async {
         guard proposal.degradedState == nil else {
-            errorMessage = "Proposal draft is missing and cannot be mutated."
+            errorMessage = String(localized: "Proposal draft is missing and cannot be mutated.")
             return
         }
         if (method == "skills.proposals.apply" || method == "skills.proposals.reject"), proposal.revisionHash.isEmpty {
-            errorMessage = "Proposal revision hash is missing; reload before proceeding."
+            errorMessage = String(localized: "Proposal revision hash is missing; reload before proceeding.")
             return
         }
         busy = true
@@ -615,10 +615,10 @@ private enum OCWorkshopWords {
 
     /// Today, Yesterday or Earlier: the list's groups.
     static func day(_ raw: String?) -> String {
-        guard let date = date(raw) else { return "Earlier" }
-        if Calendar.current.isDateInToday(date) { return "Today" }
-        if Calendar.current.isDateInYesterday(date) { return "Yesterday" }
-        return "Earlier"
+        guard let date = date(raw) else { return String(localized: "Earlier") }
+        if Calendar.current.isDateInToday(date) { return String(localized: "Today") }
+        if Calendar.current.isDateInYesterday(date) { return String(localized: "Yesterday") }
+        return String(localized: "Earlier")
     }
 
     /// SKILL.md without its front matter (the name and description are already in the head).
@@ -685,7 +685,7 @@ private struct OCWorkshopLearningCard: View {
             Text("Turn on self-learning")
                 .font(Font.hq(.subheadline, weight: .semibold))
                 .foregroundStyle(Color.hqLabel)
-            OCHint("OpenClaw learns from completed work and improves reusable skills in the background. Reviews use your configured model.")
+            OCHint(String(localized: "OpenClaw learns from completed work and improves reusable skills in the background. Reviews use your configured model."))
             OCFlowLayout(spacing: dp(8)) {
                 Button("Enable self-learning") { Task { await model.setSelfLearning(true) } }
                     .ocButton(.primary)
@@ -718,7 +718,7 @@ struct OpenClawSkillWorkshopView: View {
             OCSkillsHubTabs(current: .workshop) { model.openHub?($0) }
             tabRow
             if model.cronDisabledWarning {
-                OCNotice("Weekly reviews paused. Enable cron in Automation settings.", tone: .warn)
+                OCNotice(String(localized: "Weekly reviews paused. Enable cron in Automation settings."), tone: .warn)
             }
             OCWorkshopNotices(model: model)
             if model.selectedTab == .installed {
@@ -778,7 +778,7 @@ struct OpenClawSkillWorkshopView: View {
     @ViewBuilder private var wideHeadActions: some View {
         if !model.bots.isEmpty {
             Menu { workspacePicker } label: {
-                OCMenuLabel(text: "Workspace: \(workspaceTitle)", systemImage: "person.crop.square")
+                OCMenuLabel(text: String(localized: "Workspace: \(workspaceTitle)"), systemImage: "person.crop.square")
             }
             .accessibilityIdentifier("openclaw.skill-workshop.workspace")
         }
@@ -823,26 +823,26 @@ struct OpenClawSkillWorkshopView: View {
         if OCLook.on {
             OCTabs(OpenClawSkillWorkshopModel.Tab.allCases, selection: $model.selectedTab,
                    identifier: "openclaw.skill-workshop.tabs",
-                   count: { tabCount($0) }) { $0.rawValue }
+                   count: { tabCount($0) }) { String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)) }
                 .fixedSize(horizontal: true, vertical: false)
         } else {
             let tabs = OpenClawSkillWorkshopModel.Tab.allCases
-            let options = tabs.map { (title: "\($0.rawValue) \(tabCount($0).formatted())", value: $0) }
+            let options = tabs.map { (title: "\(String(localized: LocalizedStringResource(stringLiteral: $0.rawValue))) \(tabCount($0).formatted())", value: $0) }
             let segments = Group {
                 if fitted {
-                    HQSegmentedPicker("Workshop section", options: options, selection: $model.selectedTab, keepsLabelsWhole: true)
+                    HQSegmentedPicker(String(localized: "Workshop section"), options: options, selection: $model.selectedTab, keepsLabelsWhole: true)
                         .fixedSize()
                         // UIKit's segments take their titles once: new counts make the control again.
                         .id(options.map(\.title).joined(separator: "|"))
                 } else {
-                    OCSeg("Workshop section", options: options, selection: $model.selectedTab)
+                    OCSeg(String(localized: "Workshop section"), options: options, selection: $model.selectedTab)
                 }
             }
             .accessibilityIdentifier("openclaw.skill-workshop.tabs")
             #if DEBUG
             segments.task {
                 // `-HQDebugOpenClawTab <title>` picks a tab here too, as it does on `OCTabs`.
-                if let tab = OpenClawPageDebugHook.wantedTab(among: tabs, bar: "openclaw.skill-workshop.tabs", title: { $0.rawValue }) {
+                if let tab = OpenClawPageDebugHook.wantedTab(among: tabs, bar: "openclaw.skill-workshop.tabs", title: { String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)) }) {
                     model.selectedTab = tab
                 }
             }
@@ -983,8 +983,8 @@ private struct OCWorkshopSkillsPanel: View {
     var body: some View {
         OCWorkshopPanel {
             HStack(spacing: dp(10)) {
-                OCSearchField("Search skills", text: $model.installedSearch)
-                if wide { OCHint("\(model.installedSkills.count) installed").fixedSize() }
+                OCSearchField(String(localized: "Search skills"), text: $model.installedSearch)
+                if wide { OCHint(String(localized: "\(model.installedSkills.count) installed")).fixedSize() }
                 if !wide {
                     Button { Task { await model.load() } } label: { Image(systemName: "arrow.clockwise") }
                         .ocButton(.secondary, iconOnly: true)
@@ -1017,11 +1017,11 @@ private struct OCWorkshopSkillsPanel: View {
 
     @ViewBuilder private var empty: some View {
         if model.loading {
-            OCSkillsLoading(text: "Loading skills…")
+            OCSkillsLoading(text: String(localized: "Loading skills…"))
         } else if model.errorMessage != nil {
             Button("Retry") { Task { await model.load() } }.ocButton().frame(maxWidth: .infinity).padding(dp(16))
         } else {
-            OCEmpty("No skills installed yet.", message: "Apply a suggestion and it appears here as an installed skill.",
+            OCEmpty(String(localized: "No skills installed yet."), message: String(localized: "Apply a suggestion and it appears here as an installed skill."),
                     systemImage: "book") {
                 Button("See suggestions") { model.selectedTab = .proposals }
                     .ocButton()
@@ -1032,7 +1032,7 @@ private struct OCWorkshopSkillsPanel: View {
     @ViewBuilder private var list: some View {
         let shown = model.visibleInstalledSkills
         if shown.isEmpty {
-            OCEmpty("No matching skills", systemImage: "magnifyingglass") {
+            OCEmpty(String(localized: "No matching skills"), systemImage: "magnifyingglass") {
                 Button("Clear Search") { model.installedSearch = "" }
                     .ocButton()
             }
@@ -1074,7 +1074,7 @@ private struct OCWorkshopSkillsPanel: View {
         if openName != nil {
             OCWorkshopSkillDetail(model: model)
         } else {
-            OCEmpty("Pick a skill", message: "Select a skill to see its instructions or changes.", systemImage: "book")
+            OCEmpty(String(localized: "Pick a skill"), message: String(localized: "Select a skill to see its instructions or changes."), systemImage: "book")
         }
     }
 }
@@ -1095,7 +1095,7 @@ private struct OCWorkshopSkillDetail: View {
                 if !model.inspectedSkillDescription.isEmpty { OCHint(model.inspectedSkillDescription) }
             }
             OCFlowLayout(spacing: dp(8)) {
-                OCSeg("View", options: [(title: "SKILL.md", value: 0), (title: "Instruction changes", value: 1)], selection: $pane)
+                OCSeg(String(localized: "View"), options: [(title: "SKILL.md", value: 0), (title: String(localized: "Instruction changes"), value: 1)], selection: $pane)
                 if model.isAdmin {
                     Button("Propose update") { proposing = true }
                         .ocButton(.outline)
@@ -1116,7 +1116,7 @@ private struct OCWorkshopSkillDetail: View {
     @ViewBuilder private var instructions: some View {
         let text = OCWorkshopWords.body(of: model.inspectedSkillContent)
         if text.isEmpty {
-            OCHint("This skill has no instructions yet.")
+            OCHint(String(localized: "This skill has no instructions yet."))
         } else {
             AttributedTextView(text: PagesMarkdown.attributed(text, category: UIContentSizeCategory(typeSize)))
         }
@@ -1125,17 +1125,17 @@ private struct OCWorkshopSkillDetail: View {
     @ViewBuilder private var changes: some View {
         switch model.savedComparison {
         case .idle, .loading:
-            OCSkillsLoading(text: "Comparing saved instructions…")
+            OCSkillsLoading(text: String(localized: "Comparing saved instructions…"))
         case .noSavedVersion:
-            OCHint("No saved version is available to compare with this skill.")
+            OCHint(String(localized: "No saved version is available to compare with this skill."))
         case .failed:
-            OCNotice("Could not load saved versions. Refresh to try again.", tone: .warn)
+            OCNotice(String(localized: "Could not load saved versions. Refresh to try again."), tone: .warn)
         case .unchanged:
-            OCEmpty("No instruction changes", message: "The instructions match the saved version.")
+            OCEmpty(String(localized: "No instruction changes"), message: String(localized: "The instructions match the saved version."))
         case .changed(let diff):
-            OCLabel("Saved version → current")
+            OCLabel(String(localized: "Saved version → current"))
             OCWorkshopDiff(text: diff)
-            OCHint("Compares saved instructions with the installed skill. Intermediate edits and supporting files are not shown.")
+            OCHint(String(localized: "Compares saved instructions with the installed skill. Intermediate edits and supporting files are not shown."))
         }
     }
 }
@@ -1149,12 +1149,12 @@ private struct OCWorkshopProposeUpdateSheet: View {
         NavigationStack {
             OCPage {
                 OCWorkshopNotices(model: model)
-                OCSection("SKILL.md content") {
-                    OCSkillsEditor(text: $model.updateDraftContent, minHeight: 220, label: "SKILL.md content")
+                OCSection(String(localized: "SKILL.md content")) {
+                    OCSkillsEditor(text: $model.updateDraftContent, minHeight: 220, label: String(localized: "SKILL.md content"))
                 }
-                OCSection("Propose update", hint: "The update is saved as a pending suggestion. Nothing changes until you tap Apply.") {
+                OCSection(String(localized: "Propose update"), hint: String(localized: "The update is saved as a pending suggestion. Nothing changes until you tap Apply.")) {
                     OCCard {
-                        OCFieldGroup("Goal (optional)") {
+                        OCFieldGroup(String(localized: "Goal (optional)")) {
                             TextField("What should get better?", text: $model.updateDraftGoal)
                                 .ocField()
                         }
@@ -1239,7 +1239,7 @@ private struct OCWorkshopSuggestionsPanel: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: dp(10)) {
                     search.frame(minWidth: dp(200))
-                    OCSeg("Status", options: statusOptions, selection: $model.statusFilter)
+                    OCSeg(String(localized: "Status"), options: statusOptions, selection: $model.statusFilter)
                 }
                 HStack(spacing: dp(10)) {
                     search
@@ -1320,18 +1320,18 @@ private struct OCWorkshopSuggestionsPanel: View {
         if model.proposals.isEmpty && model.errorMessage != nil {
             Button("Retry") { Task { await model.load() } }.ocButton().frame(maxWidth: .infinity).padding(dp(16))
         } else if !model.proposalSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            OCEmpty(model.showsRecords ? "No matching records" : "No matching suggestions", systemImage: "magnifyingglass") {
+            OCEmpty(model.showsRecords ? String(localized: "No matching records") : String(localized: "No matching suggestions"), systemImage: "magnifyingglass") {
                 Button("Clear Search") { model.proposalSearch = "" }
                     .ocButton()
             }
         } else if model.statusFilter != "all" && !model.proposals.isEmpty {
-            OCEmpty("No \(model.statusFilter) suggestions") {
+            OCEmpty(String(localized: "No \(model.statusFilter) suggestions")) {
                 Button("Show All") { model.statusFilter = "all" }.ocButton()
             }
         } else if model.showsRecords {
-            OCEmpty("No records yet.")
+            OCEmpty(String(localized: "No records yet."))
         } else {
-            OCEmpty("No suggestions waiting", message: "New suggestions appear here when they need review.")
+            OCEmpty(String(localized: "No suggestions waiting"), message: String(localized: "New suggestions appear here when they need review."))
         }
     }
 
@@ -1371,11 +1371,11 @@ private struct OCWorkshopSuggestionsPanel: View {
         } else {
             VStack(alignment: .leading, spacing: dp(12)) {
                 if model.proposals.isEmpty {
-                    OCEmpty("No suggestions yet",
-                            message: "Your agent hasn’t suggested any skills. New suggestions appear here for review.",
+                    OCEmpty(String(localized: "No suggestions yet"),
+                            message: String(localized: "Your agent hasn’t suggested any skills. New suggestions appear here for review."),
                             systemImage: "wand.and.stars")
                 } else {
-                    OCEmpty("Pick a suggestion", message: "Select a suggestion to review it.", systemImage: "wand.and.stars")
+                    OCEmpty(String(localized: "Pick a suggestion"), message: String(localized: "Select a suggestion to review it."), systemImage: "wand.and.stars")
                 }
                 if !model.selfLearningEnabled { OCWorkshopLearningCard(model: model) }
             }
@@ -1427,13 +1427,13 @@ private struct OCWorkshopSuggestionActions: View {
 
     var body: some View {
         Button {
-            Task { await model.proposalAction("skills.proposals.apply", proposal: proposal, label: "Applied") }
+            Task { await model.proposalAction("skills.proposals.apply", proposal: proposal, label: String(localized: "Applied")) }
         } label: { Label("Apply", systemImage: "checkmark") }
         .ocButton(.primary)
         .disabled(model.busy)
 
         Button("Evaluate") {
-            Task { await model.proposalAction("skills.proposals.evaluate", proposal: proposal, label: "Evaluated") }
+            Task { await model.proposalAction("skills.proposals.evaluate", proposal: proposal, label: String(localized: "Evaluated")) }
         }
         .ocButton()
         .disabled(model.busy)
@@ -1445,14 +1445,14 @@ private struct OCWorkshopSuggestionActions: View {
         }
 
         Button("Reject") {
-            Task { await model.proposalAction("skills.proposals.reject", proposal: proposal, label: "Rejected") }
+            Task { await model.proposalAction("skills.proposals.reject", proposal: proposal, label: String(localized: "Rejected")) }
         }
         .ocButton()
         .disabled(model.busy)
 
         Menu {
             Button(role: .destructive) {
-                Task { await model.proposalAction("skills.proposals.quarantine", proposal: proposal, label: "Quarantined") }
+                Task { await model.proposalAction("skills.proposals.quarantine", proposal: proposal, label: String(localized: "Quarantined")) }
             } label: { Label("Quarantine", systemImage: "shield.slash") }
         } label: {
             Image(systemName: "ellipsis")
@@ -1485,7 +1485,7 @@ private struct OCWorkshopSuggestionDetail: View {
         VStack(alignment: .leading, spacing: dp(14)) {
             head
             if let conflict = model.revisionConflictBanner { OCNotice(conflict, tone: .warn) }
-            if let degraded = proposal.degradedState { OCNotice("The draft file is missing (\(degraded)).", tone: .bad) }
+            if let degraded = proposal.degradedState { OCNotice(String(localized: "The draft file is missing (\(degraded))."), tone: .bad) }
             if wide, hasOverview, !detail.evalOutcomes.isEmpty {
                 HStack(alignment: .top, spacing: dp(12)) {
                     overview.frame(maxWidth: .infinity, alignment: .topLeading)
@@ -1520,9 +1520,9 @@ private struct OCWorkshopSuggestionDetail: View {
             OCChipFlow {
                 OCChip(proposal.status.capitalized, tone: OCWorkshopWords.tone(status: proposal.status))
                 OCChip(proposal.kind)
-                OCChip("scan \(proposal.scanState)", tone: OCWorkshopWords.tone(scan: proposal.scanState))
+                OCChip(String(localized: "scan \(proposal.scanState)"), tone: OCWorkshopWords.tone(scan: proposal.scanState))
                 if !detail.supportFiles.isEmpty {
-                    OCChip("\(detail.supportFiles.count) support \(detail.supportFiles.count == 1 ? "file" : "files")")
+                    OCChip(String(localized: "\(detail.supportFiles.count) support \(detail.supportFiles.count == 1 ? String(localized: "file") : String(localized: "files"))"))
                 }
                 OCChip(OCWorkshopWords.day(proposal.updatedAt))
             }
@@ -1534,8 +1534,8 @@ private struct OCWorkshopSuggestionDetail: View {
     private var scanLine: String? {
         guard let scan = detail.scan else { return nil }
         let total = scan.critical + scan.warn + scan.info
-        guard total > 0 else { return "\(scan.state) · 0 findings" }
-        return "\(scan.state) · \(scan.critical) critical · \(scan.warn) warn · \(scan.info) info"
+        guard total > 0 else { return String(localized: "\(scan.state) · 0 findings") }
+        return String(localized: "\(scan.state) · \(scan.critical) critical · \(scan.warn) warn · \(scan.info) info")
     }
 
     private var hasOverview: Bool { detail.goal != nil || detail.evidence != nil || scanLine != nil }
@@ -1543,16 +1543,16 @@ private struct OCWorkshopSuggestionDetail: View {
     @ViewBuilder private var overview: some View {
         if hasOverview {
             OCRows {
-                if let goal = detail.goal { OCRow("Goal", value: goal) }
-                if let evidence = detail.evidence { OCRow("Evidence", value: evidence) }
-                if let scanLine { OCRow("Static security scan", value: scanLine) }
+                if let goal = detail.goal { OCRow(String(localized: "Goal"), value: goal) }
+                if let evidence = detail.evidence { OCRow(String(localized: "Evidence"), value: evidence) }
+                if let scanLine { OCRow(String(localized: "Static security scan"), value: scanLine) }
             }
         }
     }
 
     @ViewBuilder private var scanFindings: some View {
         if let scan = detail.scan, !scan.findings.isEmpty {
-            OCSection("Scan findings", count: scan.findings.count) {
+            OCSection(String(localized: "Scan findings"), count: scan.findings.count) {
                 OCCard(spacing: 6) {
                     ForEach(scan.findings, id: \.self) { finding in
                         Text(finding)
@@ -1593,8 +1593,8 @@ private struct OCWorkshopSuggestionDetail: View {
     // MARK: Instruction changes
 
     private var changesSection: some View {
-        OCSection("Instruction changes") {
-            OCTabs(Pane.allCases, selection: $pane, identifier: "openclaw.skill-workshop.suggestion.panes") { $0.rawValue }
+        OCSection(String(localized: "Instruction changes")) {
+            OCTabs(Pane.allCases, selection: $pane, identifier: "openclaw.skill-workshop.suggestion.panes") { String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)) }
             switch pane {
             case .changes: changes
             case .proposed: proposed
@@ -1615,7 +1615,7 @@ private struct OCWorkshopSuggestionDetail: View {
 
     @ViewBuilder private var proposed: some View {
         if model.showManualReviseEditor {
-            OCSkillsEditor(text: $model.manualReviseContent, minHeight: 200, label: "Proposed SKILL.md")
+            OCSkillsEditor(text: $model.manualReviseContent, minHeight: 200, label: String(localized: "Proposed SKILL.md"))
             HStack(spacing: dp(8)) {
                 Button("Save") { Task { await model.saveManualRevision(for: proposal) } }
                     .ocButton(.primary)
@@ -1629,7 +1629,7 @@ private struct OCWorkshopSuggestionDetail: View {
                 Spacer(minLength: 0)
             }
         } else if detail.content.isEmpty {
-            OCHint("This suggestion has no draft text.")
+            OCHint(String(localized: "This suggestion has no draft text."))
         } else {
             OCCode(detail.content)
         }
@@ -1637,7 +1637,7 @@ private struct OCWorkshopSuggestionDetail: View {
 
     @ViewBuilder private var files: some View {
         if detail.supportFiles.isEmpty {
-            OCHint("No support files.")
+            OCHint(String(localized: "No support files."))
         } else {
             ForEach(detail.supportFiles) { file in
                 Text(file.path).font(OCLook.mono).foregroundStyle(Color.hqLabel2).lineLimit(1).truncationMode(.middle)
@@ -1648,7 +1648,7 @@ private struct OCWorkshopSuggestionDetail: View {
 
     @ViewBuilder private var history: some View {
         if detail.events.isEmpty {
-            OCHint("No history yet.")
+            OCHint(String(localized: "No history yet."))
         } else {
             OCCode(detail.events.joined(separator: "\n"))
         }
@@ -1657,9 +1657,9 @@ private struct OCWorkshopSuggestionDetail: View {
     // MARK: Revise
 
     private var reviseSection: some View {
-        OCSection("Revise") {
+        OCSection(String(localized: "Revise")) {
             OCCard {
-                OCHint("Tell the agent what should change. The suggestion stays pending and the workshop creates a revised version.")
+                OCHint(String(localized: "Tell the agent what should change. The suggestion stays pending and the workshop creates a revised version."))
                 TextField("Example: add a safer dry-run step.", text: $model.revisionInstructions, axis: .vertical)
                     .lineLimit(1...4)
                     .focused($revising)
@@ -1698,7 +1698,7 @@ struct OpenClawWorkshopSuggestionPage: View {
             if let detail = model.inspectedDetail {
                 OCWorkshopSuggestionDetail(model: model, detail: detail, wide: false)
             } else {
-                OCSkillsLoading(text: "Loading suggestion…")
+                OCSkillsLoading(text: String(localized: "Loading suggestion…"))
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -1737,30 +1737,30 @@ private struct OpenClawCreateSkillProposalSheet: View {
         NavigationStack {
             OCPage {
                 OCWorkshopNotices(model: model)
-                OCSection("Skill suggestion") {
+                OCSection(String(localized: "Skill suggestion")) {
                     OCCard(spacing: 12) {
-                        OCFieldGroup("Skill name") {
+                        OCFieldGroup(String(localized: "Skill name")) {
                             TextField("deploy-helper", text: $model.draftSkillName)
                                 .autocorrectionDisabled()
                                 .textInputAutocapitalization(.never)
                                 .ocField(mono: true)
                         }
-                        OCFieldGroup("Description (required)") {
+                        OCFieldGroup(String(localized: "Description (required)")) {
                             TextField("What the skill does, in one line", text: $model.draftDescription)
                                 .ocField()
                         }
-                        OCFieldGroup("Goal (optional)") {
+                        OCFieldGroup(String(localized: "Goal (optional)")) {
                             TextField("What should get better?", text: $model.draftGoal)
                                 .ocField()
                         }
-                        OCFieldGroup("Evidence (optional)") {
+                        OCFieldGroup(String(localized: "Evidence (optional)")) {
                             TextField("A chat or a mistake that shows the need", text: $model.draftEvidence)
                                 .ocField()
                         }
                     }
                 }
-                OCSection("SKILL.md content", hint: "The suggestion is saved as Pending. Nothing changes until you tap Apply.") {
-                    OCSkillsEditor(text: $model.draftContent, minHeight: 200, label: "SKILL.md content")
+                OCSection(String(localized: "SKILL.md content"), hint: String(localized: "The suggestion is saved as Pending. Nothing changes until you tap Apply.")) {
+                    OCSkillsEditor(text: $model.draftContent, minHeight: 200, label: String(localized: "SKILL.md content"))
                 }
             }
             .navigationTitle("New suggestion")

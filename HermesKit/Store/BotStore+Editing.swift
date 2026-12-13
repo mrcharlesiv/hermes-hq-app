@@ -324,7 +324,7 @@ extension BotStore {
         let result = try await client.call("profiles.list", ["include_sessions": false], timeout: timing.slimTimeout)
         guard let raw = result["profiles"]?.array?.first(where: { RosterText.trimmed($0["name"]) == name }) else {
             if editing.createdRows[name] != nil { return local }
-            throw BotWriteError(title: "", reason: "Your gateway no longer lists this bot.")
+            throw BotWriteError(title: "", reason: String(localized: "Your gateway no longer lists this bot."))
         }
         let row = RosterText.cleanRow(raw)
         // The row's fresh meta and revisions replace what the store held for it.
@@ -384,14 +384,14 @@ extension BotStore {
     // MARK: - Actions (§5)
 
     func setPinned(name: String, display: String, _ pinned: Bool) async throws {
-        let title = pinned ? "Couldn’t Pin \(display)" : "Couldn’t Unpin \(display)"
+        let title = pinned ? String(localized: "Couldn’t Pin \(display)") : String(localized: "Couldn’t Unpin \(display)")
         try await writeBotMeta(name, failureTitle: title) { [weak self] meta in
             PinnedSection.pinPatch(meta, pinned: pinned) { self?.sectionName($0) }
         }
     }
 
     func setHidden(name: String, display: String, _ hidden: Bool) async throws {
-        let title = hidden ? "Couldn’t Hide \(display)" : "Couldn’t Show \(display)"
+        let title = hidden ? String(localized: "Couldn’t Hide \(display)") : String(localized: "Couldn’t Show \(display)")
         try await writeBotMeta(name, failureTitle: title, patch: { meta in
             RosterText.truthy(meta["hidden"]) == hidden ? nil : ["hidden": .bool(hidden)]
         }, undo: { _, _ in ["hidden": .bool(!hidden)] })
@@ -405,14 +405,14 @@ extension BotStore {
     /// [presence] The switch was flipped. A refused write puts back exactly what was stored (the default undo: the old
     /// value, or no value when there was none), so a failed flip never turns the Mac's opt-in on (DECISION D18).
     func setScreenNotice(name: String, _ on: Bool) async throws {
-        try await writeBotMeta(name, failureTitle: "Couldn’t Change the Alert", patch: { meta in
+        try await writeBotMeta(name, failureTitle: String(localized: "Couldn’t Change the Alert"), patch: { meta in
             (meta["screenAutoOpen"] != .bool(false)) == on ? nil : ["screenAutoOpen": .bool(on)]
         })
     }
 
     /// Move to Section (nil: Remove from Section). A pinned bot stays in Pinned; the pick is where an unpin puts it.
     func move(name: String, display: String, toSection target: String?) async throws {
-        try await writeBotMeta(name, failureTitle: "Couldn’t Move \(display)") { [weak self] meta in
+        try await writeBotMeta(name, failureTitle: String(localized: "Couldn’t Move \(display)")) { [weak self] meta in
             guard let self else { return nil }
             let lookup: (String) -> String? = { self.sectionName($0) }
             if let special = PinnedSection.sectionMovePatch(meta, target: target, sectionName: lookup) { return special.isEmpty ? nil : special }
@@ -453,7 +453,7 @@ extension BotStore {
         AppLog.trace("bots", "rename section \(AppLog.tag(id)): \(members.count) members to re-stamp")
         // Read-only: refused before anything changes here (the members' writes are what would be refused).
         if readOnlyGateway, !members.isEmpty {
-            throw BotWriteError(title: "Couldn’t Rename \(device.sections[index].name)", reason: BotWriteError.readOnlyReason)
+            throw BotWriteError(title: String(localized: "Couldn’t Rename \(device.sections[index].name)"), reason: BotWriteError.readOnlyReason)
         }
         let old = device.sections[index].name
         device.sections[index].name = clean
@@ -464,7 +464,7 @@ extension BotStore {
         for member in members {
             guard device.sections.contains(where: { $0.id == id }) else { return }
             do {
-                let written = try await writeBotMeta(member, failureTitle: "Couldn’t Move \(displayName(member))") { meta in
+                let written = try await writeBotMeta(member, failureTitle: String(localized: "Couldn’t Move \(displayName(member))")) { meta in
                     PinnedSection.current(meta) == id && meta["sectionName"]?.string != clean
                         ? ["sectionId": .string(id), "sectionName": .string(clean)] : nil
                 }
@@ -503,7 +503,7 @@ extension BotStore {
         let record = device.sections[index]
         let members = members(ofSection: id)
         if readOnlyGateway, !members.isEmpty {
-            throw BotWriteError(title: "Couldn’t Delete “\(record.name)”", reason: BotWriteError.readOnlyReason)
+            throw BotWriteError(title: String(localized: "Couldn’t Delete “\(record.name)”"), reason: BotWriteError.readOnlyReason)
         }
         editing.pendingSectionDeletes.insert(id)
         device.sections.remove(at: index)
@@ -520,7 +520,7 @@ extension BotStore {
         do {
             for member in deletion.members {
                 if deletion.undone { break }
-                try await writeBotMeta(member, failureTitle: "Couldn’t Move \(displayName(member))") { [weak deletion] meta in
+                try await writeBotMeta(member, failureTitle: String(localized: "Couldn’t Move \(displayName(member))")) { [weak deletion] meta in
                     guard let deletion, !deletion.undone else { return nil }
                     return PinnedSection.current(meta) == id ? ["sectionId": .null, "sectionName": .null] : nil
                 }
@@ -547,7 +547,7 @@ extension BotStore {
         let id = deletion.id, name = deletion.record.name
         for member in deletion.members {
             Task { @MainActor [weak self] in
-                _ = try? await self?.writeBotMeta(member, failureTitle: "Couldn’t Move \(displayName(member))") { meta in
+                _ = try? await self?.writeBotMeta(member, failureTitle: String(localized: "Couldn’t Move \(displayName(member))")) { meta in
                     PinnedSection.current(meta) == nil ? ["sectionId": .string(id), "sectionName": .string(name)] : nil
                 }
             }
@@ -569,7 +569,7 @@ extension BotStore {
     /// One `profiles.configure` with up to two sections: `ui_meta.hermes-bots` (+ title) and `description`. A refused
     /// part rolls back only its own field.
     func saveEdit(name: String, title: String?, description: String?) async throws -> EditOutcome {
-        if readOnlyGateway { throw BotWriteError(title: "Couldn’t Save Changes", reason: BotWriteError.readOnlyReason) }
+        if readOnlyGateway { throw BotWriteError(title: String(localized: "Couldn’t Save Changes"), reason: BotWriteError.readOnlyReason) }
         return try await editing.serial(name) { [weak self] in
             guard let self else { throw CancellationError() }
             return try await self.performSaveEdit(name: name, title: title, description: description)
@@ -594,7 +594,7 @@ extension BotStore {
             setLocalMeta(name, PinnedSection.apply(metaPatch, to: before))
             do { base = try await freshMeta(name, over: before) } catch {
                 setLocalMeta(name, before)
-                throw BotWriteError(title: "Couldn’t Save Changes", reason: BotWriteOutcome.reason(error), detail: "\(error)")
+                throw BotWriteError(title: String(localized: "Couldn’t Save Changes"), reason: BotWriteOutcome.reason(error), detail: "\(error)")
             }
             let next = PinnedSection.apply(metaPatch, to: base)
             setLocalMeta(name, next)
@@ -675,7 +675,7 @@ extension BotStore {
             } catch {
                 let message = (error as? RPCError)?.message ?? ""
                 AppLog.note("bots", "save head \(name): failed, \(message.isEmpty ? "no answer" : message)")
-                throw HeadSaveError.failed(message.isEmpty ? "The gateway didn’t answer. Check the connection and try again." : message)
+                throw HeadSaveError.failed(message.isEmpty ? String(localized: "The gateway didn’t answer. Check the connection and try again.") : message)
             }
             let applied = result["applied"]?.object
             if let conflict = applied?["ui_meta_conflicts"]?[Self.headKey] {
@@ -684,9 +684,9 @@ extension BotStore {
                 throw HeadSaveError.conflict(actual: actual >= 0 ? actual : revision + 1)
             }
             guard let applied, applied["ui_meta"] != nil else {
-                throw HeadSaveError.failed("This gateway can’t save bot heads yet. Update Hermes on \(HostWord.updateTarget), then try again.")
+                throw HeadSaveError.failed(String(localized: "This gateway can’t save bot heads yet. Update Hermes on \(HostWord.updateTarget), then try again."))
             }
-            guard applied["ui_meta"] == .bool(true) else { throw HeadSaveError.failed("The gateway didn’t save the head. Try again.") }
+            guard applied["ui_meta"] == .bool(true) else { throw HeadSaveError.failed(String(localized: "The gateway didn’t save the head. Try again.")) }
             let next = applied["ui_meta_revisions"]?[Self.headKey]?.int ?? 0
             let saved = next > revision ? next : revision + 1
             AppLog.trace("bots", "save head \(name): revision \(revision) -> \(saved)")
@@ -749,9 +749,9 @@ extension BotStore {
         let identity = BotIdentity.profileIdentity(name: typed, title: typedTitle)
         let slug = identity.slug
         let display = BotIdentity.displayName(name: slug, title: identity.title)
-        let failTitle = "Couldn’t Create \(display)"
+        let failTitle = String(localized: "Couldn’t Create \(display)")
         if readOnlyGateway { throw BotWriteError(title: failTitle, reason: BotWriteError.readOnlyReason) }
-        guard BotIdentity.isValidProfileId(slug) else { throw BotWriteError(title: failTitle, reason: "Give the bot a name with letters or numbers.") }
+        guard BotIdentity.isValidProfileId(slug) else { throw BotWriteError(title: failTitle, reason: String(localized: "Give the bot a name with letters or numbers.")) }
         let started = ContinuousClock.now
         AppLog.trace("bots", "create bot \(slug): started")
         let descriptionText = BotIdentity.descriptionText(title: identity.title, description: description)

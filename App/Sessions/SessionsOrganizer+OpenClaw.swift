@@ -108,7 +108,7 @@ final class OpenClawGroupsManagerModel {
             }
 
             // put replaces the full list. Never enable edits against a partial or stale result.
-            let invalid = MenusError("OpenClaw returned an incomplete group list. Try loading it again.")
+            let invalid = MenusError(String(localized: "OpenClaw returned an incomplete group list. Try loading it again."))
             guard let rawGroups = listRes["groups"]?.array else { throw invalid }
             var seen = Set<String>()
             groups = try rawGroups.enumerated().map { idx, g in
@@ -134,7 +134,7 @@ final class OpenClawGroupsManagerModel {
         let trimmed = newGroupName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canChange, allows("sessions.groups.put"), !trimmed.isEmpty else { return }
         guard !groups.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
-            errorMessage = "A group named \"\(trimmed)\" already exists."
+            errorMessage = String(localized: "A group named \"\(trimmed)\" already exists.")
             return
         }
         busy = true
@@ -187,11 +187,11 @@ final class OpenClawGroupsManagerModel {
         guard canChange, let group = editingGroup else { return }
         let targetName = renameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !targetName.isEmpty else {
-            errorMessage = "Group name cannot be empty."
+            errorMessage = String(localized: "Group name cannot be empty.")
             return
         }
         guard !groups.contains(where: { $0.id != group.id && $0.name.caseInsensitiveCompare(targetName) == .orderedSame }) else {
-            errorMessage = "A group with this name already exists."
+            errorMessage = String(localized: "A group with this name already exists.")
             return
         }
         let trimmedCwd = cwdDraft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -229,7 +229,7 @@ final class OpenClawGroupsManagerModel {
                 onChanged()
             }
             let message = OpenClawErrors.message(for: error)
-            errorMessage = renamed ? "Group renamed. Couldn’t save its defaults. \(message)" : message
+            errorMessage = renamed ? String(localized: "Group renamed. Couldn’t save its defaults. \(message)") : message
         }
     }
 
@@ -279,14 +279,14 @@ struct OpenClawGroupsManagerSheet: View {
                     }
                 }
                 if model.loaded && !model.defaultsLoaded && model.allows("sessions.groups.defaults") {
-                    OCNotice("Group defaults are unavailable. Refresh to try again.", tone: .warn)
+                    OCNotice(String(localized: "Group defaults are unavailable. Refresh to try again."), tone: .warn)
                 }
                 if model.allows("sessions.groups.put") {
                     createSection.disabled(!model.canChange)
                 }
                 groupsSection
                 if wide, let group = model.editingGroup {
-                    OCSection("Edit group · \(group.name)") {
+                    OCSection(String(localized: "Edit group · \(group.name)")) {
                         OpenClawGroupEditCard(model: model)
                     }
                 }
@@ -314,7 +314,7 @@ struct OpenClawGroupsManagerSheet: View {
                         if let err = model.errorMessage {
                             OCNotice(err, tone: .bad)
                         }
-                        OCSection("Edit group · \(group.name)") {
+                        OCSection(String(localized: "Edit group · \(group.name)")) {
                             OpenClawGroupEditCard(model: model)
                         }
                     }
@@ -337,7 +337,7 @@ struct OpenClawGroupsManagerSheet: View {
     }
 
     private var createSection: some View {
-        OCSection("Create group") {
+        OCSection(String(localized: "Create group")) {
             HStack(spacing: dp(8)) {
                 TextField("New group name…", text: $model.newGroupName)
                     .ocField()
@@ -355,11 +355,11 @@ struct OpenClawGroupsManagerSheet: View {
 
     private var groupsSection: some View {
         OCSection(
-            "Custom groups",
+            String(localized: "Custom groups"),
             count: model.groups.isEmpty ? nil : model.groups.count,
             hint: model.groups.isEmpty || !model.canEdit
                 ? nil
-                : "Select a group to edit it."
+                : String(localized: "Select a group to edit it.")
         ) {
             if model.loading && model.groups.isEmpty {
                 OCCard {
@@ -370,7 +370,7 @@ struct OpenClawGroupsManagerSheet: View {
                 }
             } else if model.groups.isEmpty && model.loaded {
                 OCCard {
-                    OCEmpty("No custom groups yet", message: model.allows("sessions.groups.put") ? "Create one above to organize sessions." : nil, systemImage: "folder")
+                    OCEmpty(String(localized: "No custom groups yet"), message: model.allows("sessions.groups.put") ? String(localized: "Create one above to organize sessions.") : nil, systemImage: "folder")
                 }
             } else if !model.groups.isEmpty {
                 OCRows {
@@ -391,7 +391,7 @@ struct OpenClawGroupsManagerSheet: View {
             }
             .ocPress()
             .disabled(!model.canEdit || !model.canChange)
-            .accessibilityHint(model.canEdit ? "Edits this group" : "")
+            .accessibilityHint(model.canEdit ? String(localized: "Edits this group") : "")
             if model.allows("sessions.groups.put") || model.allows("sessions.groups.delete") {
                 Menu {
                     groupActions(group, index: index)
@@ -444,7 +444,7 @@ private struct OpenClawGroupRowLabel: View {
                     .font(OCLook.rowTitle.weight(.medium))
                     .foregroundStyle(Color.hqLabel)
                     .lineLimit(1)
-                Text(group.cwd ?? "No default folder")
+                Text(group.cwd ?? String(localized: "No default folder"))
                     .font(OCLook.mono)
                     .foregroundStyle(Color.hqLabel2)
                     .lineLimit(1)
@@ -452,7 +452,7 @@ private struct OpenClawGroupRowLabel: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if group.worktree {
-                OCChip("Auto-worktree", tone: .accent)
+                OCChip(String(localized: "Auto-worktree"), tone: .accent)
             }
             Image(systemName: "chevron.right")
                 .font(Font.hq(.footnote, weight: .semibold))
@@ -474,15 +474,15 @@ private struct OpenClawGroupEditCard: View {
 
     var body: some View {
         OCCard(spacing: 12) {
-            OCFieldGroup("Name") {
+            OCFieldGroup(String(localized: "Name")) {
                 TextField("Group name", text: $model.renameDraft)
                     .ocField()
                     .disabled(!model.allows("sessions.groups.rename"))
                     .accessibilityIdentifier("openclaw.groups.edit-name")
             }
             if model.canEditDefaults {
-                OCLabel("New session defaults")
-                OCFieldGroup("Default working directory (optional)") {
+                OCLabel(String(localized: "New session defaults"))
+                OCFieldGroup(String(localized: "Default working directory (optional)")) {
                     TextField("/Users/me/project", text: $model.cwdDraft)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -496,7 +496,7 @@ private struct OpenClawGroupEditCard: View {
             HStack(spacing: dp(8)) {
                 Button("Cancel") { model.editingGroup = nil }
                     .ocButton(fullWidth: true)
-                Button(model.busy ? "Saving…" : "Save Changes") {
+                Button(model.busy ? String(localized: "Saving…") : String(localized: "Save Changes")) {
                     Task { await model.saveEdits() }
                 }
                 .ocButton(.primary, fullWidth: true)

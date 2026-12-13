@@ -116,7 +116,7 @@ final class TasksSceneDelegate: UIResponder, UIWindowSceneDelegate {
             UIApplication.shared.requestSceneSessionDestruction(session, options: nil)
             return
         }
-        windowScene.title = "Tasks"
+        windowScene.title = String(localized: "Tasks")
         windowScene.titlebar?.titleVisibility = .hidden
         windowScene.titlebar?.toolbar = nil
         windowScene.sizeRestrictions?.minimumSize = TasksWindowLayout.minimumSize
@@ -330,7 +330,7 @@ final class MacTasksWindowController: UIViewController {
         let close = UIBarButtonItem(image: UIImage(systemName: "xmark"), primaryAction: UIAction { [weak self] _ in
             self?.closeDetail(animated: true)
         })
-        close.accessibilityLabel = "Close"
+        close.accessibilityLabel = String(localized: "Close")
         close.accessibilityIdentifier = "tasks.window.detail.close"
         page.navigationItem.leftBarButtonItem = close
         MacWindow.pageBar(page)

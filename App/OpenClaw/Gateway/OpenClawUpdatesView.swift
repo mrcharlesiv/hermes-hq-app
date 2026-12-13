@@ -26,7 +26,7 @@ struct OpenClawUpdatesView: View {
         // One container, so the sheet and the dialog below are attached once (a Group would attach them to every section).
         VStack(alignment: .leading, spacing: dp(16)) {
             if !model.isAdmin {
-                OCNotice("Gateway updates require operator.admin scope.", systemImage: "lock.shield")
+                OCNotice(String(localized: "Gateway updates require operator.admin scope."), systemImage: "lock.shield")
             } else if wide {
                 HStack(alignment: .top, spacing: dp(20)) {
                     VStack(alignment: .leading, spacing: dp(16)) { buildSection; statusSection; policySection; troubleshoot }
@@ -60,11 +60,11 @@ struct OpenClawUpdatesView: View {
     // MARK: Current build
 
     private var buildSection: some View {
-        OCSection("Current build") {
+        OCSection(String(localized: "Current build")) {
             OCRows {
-                OCRow("Gateway version", value: model.currentVersion.nilIfEmpty ?? model.runtimeVersion.nilIfEmpty ?? "—", monoValue: true)
+                OCRow(String(localized: "Gateway version"), value: model.currentVersion.nilIfEmpty ?? model.runtimeVersion.nilIfEmpty ?? "—", monoValue: true)
                 if let kind = model.installKind {
-                    OCRow("Install type", value: kind == "git" ? "Git checkout" : kind)
+                    OCRow(String(localized: "Install type"), value: kind == "git" ? String(localized: "Git checkout") : kind)
                 }
             }
         }
@@ -73,25 +73,25 @@ struct OpenClawUpdatesView: View {
     // MARK: Update status
 
     private var statusSection: some View {
-        OCSection("Update status") {
+        OCSection(String(localized: "Update status")) {
             OCRows {
-                OCRow("Status", trailing: {
+                OCRow(String(localized: "Status"), trailing: {
                     if model.updateAvailable {
                         OCChip(["Update available", model.latestVersion].compactMap { $0 }.joined(separator: " "), tone: .warn, dot: true)
                     } else {
-                        OCChip("Up to date", tone: .ok, dot: true)
+                        OCChip(String(localized: "Up to date"), tone: .ok, dot: true)
                     }
                 })
                 if model.campaignState != nil {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
-                        OCRow("Automatic update", value: campaignLine(now: context.date))
+                        OCRow(String(localized: "Automatic update"), value: campaignLine(now: context.date))
                     }
                 }
                 if let behind = model.commitsBehind, behind > 0 {
                     commitsRow(behind: behind)
                 }
                 if let git = model.gitStatusSummary {
-                    OCRow("Checkout", value: git, monoValue: true)
+                    OCRow(String(localized: "Checkout"), value: git, monoValue: true)
                 }
                 actionsRow
             }
@@ -105,7 +105,7 @@ struct OpenClawUpdatesView: View {
         case "countdown": return time.map { "Updating in \($0)" } ?? "Update scheduled"
         case "waiting-for-idle": return time.map { "Waiting for active work · forced update in \($0)" } ?? "Waiting for active work"
         case "held": return time.map { "Update held · resumes in \($0)" } ?? "Update held"
-        case "applying": return "Applying update…"
+        case "applying": return String(localized: "Applying update…")
         default: return model.campaignState ?? "—"
         }
     }
@@ -165,7 +165,7 @@ struct OpenClawUpdatesView: View {
     @ViewBuilder
     private func actionButtons(fullWidth: Bool) -> some View {
         if model.updateAvailable {
-            Button(model.busy ? "Updating…" : "Update now") { model.confirmRunUpdate = true }
+            Button(model.busy ? String(localized: "Updating…") : String(localized: "Update now")) { model.confirmRunUpdate = true }
                 .ocButton(.primary, fullWidth: fullWidth)
                 .disabled(model.busy)
                 .accessibilityIdentifier("openclaw.updates.run")
@@ -195,10 +195,10 @@ struct OpenClawUpdatesView: View {
 
     private func headline(_ run: Run) -> String {
         switch run.status {
-        case "succeeded", "ok": "Update installed"
+        case "succeeded", "ok": String(localized: "Update installed")
         case "failed", "error": run.reason.map { "OpenClaw update failed: \($0)" } ?? "OpenClaw update failed"
-        case "running": "Update in progress"
-        case "skipped": "Update skipped"
+        case "running": String(localized: "Update in progress")
+        case "skipped": String(localized: "Update skipped")
         default: "Update \(run.status)"
         }
     }
@@ -221,7 +221,7 @@ struct OpenClawUpdatesView: View {
     private var attemptSection: some View {
         if let run = model.latestRun {
             let done = phasesDone(run)
-            OCSection("Latest update attempt") {
+            OCSection(String(localized: "Latest update attempt")) {
                 OCCard(spacing: 12) {
                     HStack(alignment: .firstTextBaseline, spacing: dp(8)) {
                         OCDot(tone(run.status))
@@ -240,7 +240,7 @@ struct OpenClawUpdatesView: View {
                     recovery(run)
                 }
                 if !run.steps.isEmpty {
-                    OCFold("Installation steps", summary: "\(run.steps.count)", isOpen: $stepsOpen) {
+                    OCFold(String(localized: "Installation steps"), summary: "\(run.steps.count)", isOpen: $stepsOpen) {
                         OCRows {
                             ForEach(run.steps) { step in
                                 OCRow(step.name, trailing: {
@@ -251,7 +251,7 @@ struct OpenClawUpdatesView: View {
                     }
                     let detailed = run.steps.filter { $0.detail != nil }
                     if !detailed.isEmpty {
-                        OCFold("Step details", summary: "\(detailed.count)", isOpen: $detailsOpen) {
+                        OCFold(String(localized: "Step details"), summary: "\(detailed.count)", isOpen: $detailsOpen) {
                             VStack(alignment: .leading, spacing: dp(8)) {
                                 ForEach(detailed) { step in
                                     OCLabel(step.name)
@@ -268,11 +268,11 @@ struct OpenClawUpdatesView: View {
 
     private static func stepLabel(_ status: String) -> String {
         switch status {
-        case "completed": "Complete"
-        case "in_progress": "In progress"
-        case "pending": "Pending"
-        case "failed": "Failed"
-        case "skipped": "Skipped"
+        case "completed": String(localized: "Complete")
+        case "in_progress": String(localized: "In progress")
+        case "pending": String(localized: "Pending")
+        case "failed": String(localized: "Failed")
+        case "skipped": String(localized: "Skipped")
         default: status
         }
     }
@@ -364,7 +364,7 @@ struct OpenClawUpdatesView: View {
     // MARK: Update policy
 
     private var policySection: some View {
-        OCSection("Update policy", trailing: {
+        OCSection(String(localized: "Update policy"), trailing: {
             Button("Save") { Task { await model.saveUpdatePolicy() } }
                 .ocButton(.primary)
                 .disabled(model.busy)
@@ -374,7 +374,7 @@ struct OpenClawUpdatesView: View {
                 VStack(alignment: .leading, spacing: dp(8)) {
                     Text("Release channel").font(OCLook.rowTitle).foregroundStyle(Color.hqLabel)
                     ViewThatFits(in: .horizontal) {
-                        OCSeg("Release channel", options: Self.channels, selection: $model.updateChannel)
+                        OCSeg(String(localized: "Release channel"), options: Self.channels, selection: $model.updateChannel)
                         Menu {
                             ForEach(Self.channels, id: \.value) { channel in
                                 Button {
@@ -393,17 +393,17 @@ struct OpenClawUpdatesView: View {
                         .accessibilityLabel("Release channel")
                     }
                     if model.updateChannel == "extended-stable" {
-                        OCHint("Extended stable reports available releases but never installs them automatically.")
+                        OCHint(String(localized: "Extended stable reports available releases but never installs them automatically."))
                     }
                 }
                 .padding(.horizontal, dp(16))
                 .padding(.vertical, dp(12))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                OCToggleRow("Check for updates",
-                            subtitle: "Periodically check for new versions and show update notices.",
+                OCToggleRow(String(localized: "Check for updates"),
+                            subtitle: String(localized: "Periodically check for new versions and show update notices."),
                             isOn: $model.updateCheckOnStart)
-                OCToggleRow("Automatic updates",
-                            subtitle: "Schedule available updates automatically. Dev auto-updates apply to git checkouts.",
+                OCToggleRow(String(localized: "Automatic updates"),
+                            subtitle: String(localized: "Schedule available updates automatically. Dev auto-updates apply to git checkouts."),
                             isOn: $model.updateAutoEnabled)
             }
         })
@@ -414,7 +414,7 @@ struct OpenClawUpdatesView: View {
     @ViewBuilder
     private var runsSection: some View {
         if !model.updateRuns.isEmpty {
-            OCSection("Recent update runs", count: model.updateRuns.count) {
+            OCSection(String(localized: "Recent update runs"), count: model.updateRuns.count) {
                 OCRows {
                     ForEach(Array(model.updateRuns.enumerated()), id: \.element.id) { index, run in
                         let note = [run.startedAtMs.map { OpenClawGatewayText.stamp(ms: $0) }, run.mode, run.summary]

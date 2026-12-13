@@ -30,7 +30,7 @@ extension BotStore {
             Task { [weak self] in
                 guard let self else { return }
                 do {
-                    try await self.writeBotMeta(name, failureTitle: "Couldn’t Update Pinned") { meta in
+                    try await self.writeBotMeta(name, failureTitle: String(localized: "Couldn’t Update Pinned")) { meta in
                         PinnedSection.pinnedSectionPatch(meta, sectionName: lookup)
                     }
                 } catch {

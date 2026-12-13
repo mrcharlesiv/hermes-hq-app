@@ -166,7 +166,7 @@ nonisolated extension PortalComposer {
     /// The greeting over the card: "Welcome back." (first-time-copy.ts:232), the page's display title at 40 px, 30
     /// under 640 px (discovery.css:936-940, :956-962; tokens/type.css:37, :39), 16 px over its line and 16 px over
     /// the card (discovery.css:1008-1017).
-    static let greeting = "Welcome back."
+    static let greeting = String(localized: "Welcome back.")
     static let greetingSize: CGFloat = 40
     static let greetingCompactSize: CGFloat = 30
     static let greetingCompactBelow: CGFloat = 640
@@ -177,7 +177,7 @@ nonisolated extension PortalComposer {
     static let greetingLineSize: CGFloat = 14
     static func greetingLine(bot name: String) -> String {
         let shown = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return "What would you like \(shown.isEmpty ? "your bot" : shown) to work on?"
+        return String(localized: "What would you like \(shown.isEmpty ? String(localized: "your bot") : shown) to work on?")
     }
 }
 

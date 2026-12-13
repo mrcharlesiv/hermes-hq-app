@@ -103,7 +103,7 @@ nonisolated enum BackgroundJobWords {
         // The agent's name is on the line under it, so the name is just its prompt.
         if let agent = agent(command) { return agent.prompt ?? agent.name }
         let name = BackgroundTaskText.title(command: command)
-        return name == "background process" ? "Background command" : name
+        return name == "background process" ? String(localized: "Background command") : name
     }
 
     /// The detail page's unclipped name: keeps the full sentence or agent prompt without the row's 80/90-char cap.
@@ -113,7 +113,7 @@ nonisolated enum BackgroundJobWords {
         if let botWords { return botWords }
         if let agent = agent(command, promptLimit: nil) { return agent.prompt ?? agent.name }
         let name = BackgroundTaskText.title(command: command)
-        return name == "background process" ? "Background command" : name
+        return name == "background process" ? String(localized: "Background command") : name
     }
 
     /// The line under the name: who runs it and where ("Claude Code · goals-2", "python3 scripts/ship.py · ship-mac").
@@ -140,19 +140,19 @@ nonisolated enum BackgroundJobWords {
         let second = words.count > 1 ? words[1] : nil
         if bin == "python" || bin == "python3" || bin.hasPrefix("python3.") {
             if second == nil || second == "-" || second == "-c" || (second == "-u" && (words.count == 2 || words[2] == "-" || words[2] == "-c")) {
-                return "Python script"
+                return String(localized: "Python script")
             }
         }
         if ["bash", "sh", "zsh"].contains(bin) {
             if second == nil || second == "-" || second == "-c" || second == "-s" || second == "-lc" || second == "-ec" {
-                return "Shell script"
+                return String(localized: "Shell script")
             }
         }
         if ["node", "bun"].contains(bin), second == nil || second == "-" || second == "-e" || second == "--eval" {
-            return bin == "bun" ? "Bun script" : "Node script"
+            return bin == "bun" ? String(localized: "Bun script") : String(localized: "Node script")
         }
-        if bin == "ruby", second == nil || second == "-" || second == "-e" { return "Ruby script" }
-        if bin == "osascript", second == nil || second == "-" || second == "-e" { return "AppleScript" }
+        if bin == "ruby", second == nil || second == "-" || second == "-e" { return String(localized: "Ruby script") }
+        if bin == "osascript", second == nil || second == "-" || second == "-e" { return String(localized: "AppleScript") }
         return program
     }
 
@@ -172,9 +172,9 @@ nonisolated enum BackgroundJobWords {
     static func quietLine(command: String, uptimeSeconds: Int?) -> String {
         let file = BackgroundTaskText.quietLine(command: command)
         if file != "No output yet" { return file }
-        if agent(command) != nil { return "Quiet until it's done" }
-        if let up = uptimeSeconds, up >= 60 { return "No output for \(BackgroundProcess.duration(up))" }
-        return "No output yet"
+        if agent(command) != nil { return String(localized: "Quiet until it's done") }
+        if let up = uptimeSeconds, up >= 60 { return String(localized: "No output for \(BackgroundProcess.duration(up))") }
+        return String(localized: "No output yet")
     }
 
     // MARK: Words

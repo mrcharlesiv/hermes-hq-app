@@ -124,7 +124,7 @@ nonisolated enum NotificationOpener {
         guard let copy = content.mutableCopy() as? UNMutableNotificationContent else { return content }
         copy.title = "HQ"
         copy.subtitle = ""
-        copy.body = "New notification"
+        copy.body = String(localized: "New notification")
         copy.categoryIdentifier = ""
         var info = copy.userInfo
         info["dispatch"] = nil

@@ -10,7 +10,7 @@ struct HQConfirmDialogSheet: View {
     var message: String
     var confirmTitle: String
     var pendingTitle: String? = nil
-    var cancelTitle: String = "Cancel"
+    var cancelTitle: String = String(localized: "Cancel")
     var tone: HQTone = .danger
     var dismissWhilePending: Bool = false
     var onConfirm: () async -> Bool
@@ -79,7 +79,7 @@ struct HQConfirmDialogSheet: View {
             size: .regular,
             fullWidth: fullWidth,
             isLoading: pending,
-            loadingTitle: pendingTitle ?? "\(confirmTitle)…"
+            loadingTitle: pendingTitle ?? String(localized: "\(confirmTitle)…")
         ) {
             guard !pending else { return }
             pending = true
@@ -97,7 +97,7 @@ extension View {
                          message: String,
                          confirmTitle: String,
                          pendingTitle: String? = nil,
-                         cancelTitle: String = "Cancel",
+                         cancelTitle: String = String(localized: "Cancel"),
                          tone: HQTone = .danger,
                          dismissWhilePending: Bool = false,
                          onConfirm: @escaping () async -> Bool) -> some View {

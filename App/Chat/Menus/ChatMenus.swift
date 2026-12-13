@@ -277,7 +277,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         tools.accessibilityIdentifier = "chat.more.sessionTools"
         out.append(tools)
         if live.openClawParentId != nil, let screen, let app = host as? AppModel {
-            let title = live.openClawParentTitle ?? "Main chat"
+            let title = live.openClawParentTitle ?? String(localized: "Main chat")
             let back = UIAction(title: String(localized: "Open \(title)"), image: UIImage(systemName: "arrow.turn.up.left")) { [weak live, weak screen, weak app] _ in
                 guard let live, let screen, let app else { return }
                 app.openOpenClawParent(of: live, replacing: screen)
@@ -369,8 +369,8 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         let thinking: String? = (!state.efforts.isEmpty && !state.effort.isEmpty && state.effort != "none")
             ? ModelNames.effortLabel(state.effort) : nil
         let usedFact = state.facts.first { $0.title == ModelPanelState.Fact.usedTitle }
-        let contextSummary: String? = usedFact.map { "\($0.value) context" }
-            ?? state.facts.first { $0.title == ModelPanelState.Fact.contextTitle }.map { "\($0.value) context" }
+        let contextSummary: String? = usedFact.map { String(localized: "\($0.value) context") }
+            ?? state.facts.first { $0.title == ModelPanelState.Fact.contextTitle }.map { String(localized: "\($0.value) context") }
         let weeklySummary = state.facts.first { $0.title == "Plan" }?.value
         return ComposerModelCard(name: state.name, provider: state.provider,
                                  providerSlug: providerSlug, modelId: modelId,
@@ -617,7 +617,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                     screen?.refreshModelChrome()
                 } catch {
                     Haptics.play(.error)
-                    self?.failure(title: on ? "Couldn’t Turn On YOLO" : "Couldn’t Turn Off YOLO", reason: MenusError.text(error), retry: nil)
+                    self?.failure(title: on ? String(localized: "Couldn’t Turn On YOLO") : String(localized: "Couldn’t Turn Off YOLO"), reason: MenusError.text(error), retry: nil)
                 }
             },
             loadApprovals: { await switcher.loadApprovalMode() },
@@ -690,7 +690,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         guard DeviceWord.isMac, let screen, let store = execApprovals else { return }
         let waiting = screen.promptsUI?.prompts.approvals.contains { !$0.leaving } ?? false
         let shield = store.shield
-        let words = waiting ? "An approval is waiting" : (store.error ?? store.summary)
+        let words = waiting ? String(localized: "An approval is waiting") : (store.error ?? store.summary)
         screen.composer.approvalsShield = .init(symbol: shield.symbol, warning: shield.warning, waiting: waiting, words: words)
     }
 
@@ -815,7 +815,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                 Haptics.play(.selection)
                 if let self { open(self) }
             }
-            if let note = off ? "Offline" : hint { action.accessibilityHint = note }
+            if let note = off ? String(localized: "Offline") : hint { action.accessibilityHint = note }
             action.accessibilityIdentifier = "chat.more.\(id)"
             return action
         }
@@ -827,9 +827,9 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         if ComposerStyle.isCompact || live?.client.account.isOpenClaw == true { return [prompts] }
         return [
             prompts,
-            row("usage", "Usage & Limits", UsageLimitsModel.menuSubtitle(options, provider: current.provider),
+            row("usage", String(localized: "Usage & Limits"), UsageLimitsModel.menuSubtitle(options, provider: current.provider),
                 "gauge.with.dots.needle.33percent", needsGateway: true) { $0.presentUsage() },
-            row("prices", "Model Prices", ModelPricesModel.menuSubtitle(options, model: current.id, provider: current.provider,
+            row("prices", String(localized: "Model Prices"), ModelPricesModel.menuSubtitle(options, model: current.id, provider: current.provider,
                                                                         fallback: ModelsDevCache.shared.stored()),
                 "dollarsign.circle", needsGateway: true) { $0.presentPrices() },
         ]
@@ -1013,7 +1013,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         }
         preparingShare = true
         let fetches = live.hasOlder || live.openPhase != .open
-        if fetches { screen.showNotice("Preparing transcript…", duration: nil, spinner: false) }
+        if fetches { screen.showNotice(String(localized: "Preparing transcript…"), duration: nil, spinner: false) }
         Task { [weak self] in
             do {
                 let text = try await actions.transcriptText()
@@ -1036,14 +1036,14 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         let messages = session.messages.contains { ($0.role == .user || $0.role == .assistant) && !ChatTranscript.blocks($0).isEmpty }
         guard messages || text.split(separator: "\n").count > 1 else {
             AppLog.trace("chatui", "share chat \(AppLog.tag(logScope)) skipped: nothing to share")
-            screen.showNotice("Nothing to share yet.")
+            screen.showNotice(String(localized: "Nothing to share yet."))
             return
         }
         let title = session.title.trimmingCharacters(in: .whitespacesAndNewlines)
         #if DEBUG
         DebugHooks.recordText(text, as: "share.txt")
         #endif
-        let share = UIActivityViewController(activityItems: [TranscriptShareItem(text: text, title: title.isEmpty ? "Chat" : title)],
+        let share = UIActivityViewController(activityItems: [TranscriptShareItem(text: text, title: title.isEmpty ? String(localized: "Chat") : title)],
                                              applicationActivities: nil)
         share.popoverPresentationController?.sourceItem = screen.moreBarItem
         AppLog.trace("chatui", "share chat \(AppLog.tag(logScope)) sheet shown: \(text.count) characters")
@@ -1222,7 +1222,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         }
         let you = message.role == .user && delivery == nil
         let bot = ((session as? ChatSessionDetails)?.botName ?? session.title).trimmingCharacters(in: .whitespaces)
-        let sender = delivery?.name ?? (you ? "You" : (bot.isEmpty ? "Hermes" : bot))
+        let sender = delivery?.name ?? (you ? String(localized: "You") : (bot.isEmpty ? "Hermes" : bot))
         let markdown = delivery?.body ?? Self.copyText(message)
         let actions = session as? ChatSessionMoreActions
         var ctx = MessageMenuContext()
@@ -1305,11 +1305,11 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         let words = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
         if you, !words.isEmpty {
             let saved = PromptLibrary.shared.contains(text: words)
-            let save = UIAction(title: saved ? "Saved to Prompts" : "Save as Prompt", image: UIImage(systemName: "text.book.closed"),
+            let save = UIAction(title: saved ? String(localized: "Saved to Prompts") : String(localized: "Save as Prompt"), image: UIImage(systemName: "text.book.closed"),
                                 attributes: saved ? .disabled : []) { [weak self] _ in
                 PromptLibrary.shared.add(text: words)
                 Haptics.play(.success)
-                MenusHUD.show("Saved to Prompts", in: self?.screen?.view)
+                MenusHUD.show(String(localized: "Saved to Prompts"), in: self?.screen?.view)
             }
             save.accessibilityIdentifier = "message.savePrompt"
             let at = children.firstIndex { ($0 as? UIAction)?.attributes.contains(.destructive) == true } ?? children.count
@@ -1344,7 +1344,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             do {
                 try await live.react(to: messageId, emoji: emoji)
             } catch LiveChatSession.ReactError.unsupported {
-                FailureAlert.present(title: String(localized: "Reactions Aren’t Available"), reason: "This Hermes doesn’t support reactions yet.",
+                FailureAlert.present(title: String(localized: "Reactions Aren’t Available"), reason: String(localized: "This Hermes doesn’t support reactions yet."),
                                      from: self?.screen)
             } catch LiveChatSession.ReactError.failed(let reason) {
                 FailureAlert.present(title: String(localized: "Couldn’t React"), reason: reason, from: self?.screen)
@@ -1472,10 +1472,10 @@ extension ChatViewController {
             guard (result.group?.count ?? 1) == 1 else { return nil }   // [updates] a group's line: its members have menus
             let text = RowHoldMenu.resultText(title: result.title, result: result.result, delivery: result.delivery || result.cron)
             guard !text.isEmpty else { return nil }
-            var children: [UIMenuElement] = [copy("Copy", text, id: "row.copy")]
+            var children: [UIMenuElement] = [copy(String(localized: "Copy"), text, id: "row.copy")]
             if voice.talkReadsAloud {
                 let reading = voice.talkIsReading(messageId: row.messageId) == true
-                let read = UIAction(title: reading ? "Stop Reading" : "Read Aloud",
+                let read = UIAction(title: reading ? String(localized: "Stop Reading") : String(localized: "Read Aloud"),
                                     image: UIImage(systemName: reading ? "stop.circle" : "speaker.wave.2")) { [weak self] _ in
                     self?.voice.talkToggleRead(messageId: row.messageId, text: text)
                 }
@@ -1493,8 +1493,8 @@ extension ChatViewController {
             let detail = (session as? ChatToolDetails)?.toolDetail(messageId: row.messageId, toolId: call.id)
             let copies = RowHoldMenu.copies(detail)
             var children: [UIMenuElement] = []
-            if let command = copies.command { children.append(copy("Copy Command", command, id: "row.copyCommand")) }
-            if let output = copies.output { children.append(copy("Copy Output", output, id: "row.copyOutput")) }
+            if let command = copies.command { children.append(copy(String(localized: "Copy Command"), command, id: "row.copyCommand")) }
+            if let output = copies.output { children.append(copy(String(localized: "Copy Output"), output, id: "row.copyOutput")) }
             return children.isEmpty ? nil : UIMenu(children: children)
         default:
             return nil

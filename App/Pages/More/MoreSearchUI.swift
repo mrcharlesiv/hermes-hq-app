@@ -342,7 +342,7 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UICollectionViewDel
             bots = items
         } else {
             bots = context.botChoices.map { bot in
-                MoreSearch.Item(id: bot.id, title: bot.name, detail: bot.id == "default" || bot.id == bot.name ? "Bot" : "Bot · \(bot.id)",
+                MoreSearch.Item(id: bot.id, title: bot.name, detail: bot.id == "default" || bot.id == bot.name ? String(localized: "Bot") : String(localized: "Bot · \(bot.id)"),
                                 keywords: [bot.id, bot.role ?? ""])
             }
         }
@@ -626,7 +626,7 @@ private actor PaletteWorker {
             guard session.title != RosterRules.botChatTitle, !session.title.hasPrefix("Group: ") else { continue }
             let id = session.profile + "|" + session.id
             guard next[id] == nil else { continue }
-            let bot = session.profile.isEmpty ? "No One" : names[session.profile] ?? SessionsViewController.readableProfileName(session.profile)
+            let bot = session.profile.isEmpty ? String(localized: "No One") : names[session.profile] ?? SessionsViewController.readableProfileName(session.profile)
             let row: Cached
             if let old = cache[id], old.title == session.title, old.date == session.lastActive,
                old.bot == bot, old.item.keywords.first == (session.preview ?? "") {
@@ -634,7 +634,7 @@ private actor PaletteWorker {
             } else {
                 let title = session.title.trimmingCharacters(in: .whitespacesAndNewlines)
                 let detail = bot + (session.lastActive.map { " · " + day.string(from: $0) } ?? "")
-                let item = MoreSearch.Item(id: id, title: title.isEmpty ? "Untitled Chat" : title,
+                let item = MoreSearch.Item(id: id, title: title.isEmpty ? String(localized: "Untitled Chat") : title,
                                            detail: detail, keywords: [session.preview ?? ""])
                 row = Cached(title: session.title, date: session.lastActive, bot: bot, item: item)
             }

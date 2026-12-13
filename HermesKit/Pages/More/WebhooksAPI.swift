@@ -44,12 +44,12 @@ nonisolated struct WebhookRoute: Sendable, Equatable, Identifiable {
     /// "push, pull_request → Telegram" / "All Events → Log Only": what it listens for, then where the result goes
     /// (UX study #105). The events stay the sender's own names.
     var summary: String {
-        "\(events.isEmpty ? "All Events" : events.joined(separator: ", ")) → \(WebhookDeliver.label(deliver))"
+        String(localized: "\(events.isEmpty ? String(localized: "All Events") : events.joined(separator: ", ")) → \(WebhookDeliver.label(deliver))")
     }
 
     /// `summary` as VoiceOver reads it: "to" in words, not "right arrow".
     var spokenSummary: String {
-        "\(events.isEmpty ? "All Events" : events.joined(separator: ", ")) to \(WebhookDeliver.label(deliver))"
+        String(localized: "\(events.isEmpty ? String(localized: "All Events") : events.joined(separator: ", ")) to \(WebhookDeliver.label(deliver))")
     }
 
     func matches(_ query: String) -> Bool {
@@ -116,13 +116,13 @@ nonisolated enum WebhookDeliver {
 
     static func label(_ deliver: String) -> String {
         switch deliver {
-        case "log": return "Log Only"          // kept in the gateway's log, sent nowhere
+        case "log": return String(localized: "Log Only")          // kept in the gateway's log, sent nowhere
         case "telegram": return "Telegram"
         case "discord": return "Discord"
         case "slack": return "Slack"
-        case "email": return "Email"
-        case "github_comment": return "GitHub Comment"
-        default: return deliver.isEmpty ? "Log Only" : deliver
+        case "email": return String(localized: "Email")
+        case "github_comment": return String(localized: "GitHub Comment")
+        default: return deliver.isEmpty ? String(localized: "Log Only") : deliver
         }
     }
 
@@ -181,14 +181,14 @@ nonisolated struct WebhookForm: Sendable, Equatable {
 }
 
 nonisolated enum WebhookWords {
-    static let nameTaken = "A webhook with that name already exists."
+    static let nameTaken = String(localized: "A webhook with that name already exists.")
 
     /// Why Create failed, in words: a 409 is the name being taken.
     static func createFailure(_ error: Error) -> String {
         PagesREST.status(error) == 409 ? nameTaken : PagesREST.reason(error)
     }
 
-    static func toggleFailure(_ name: String, on: Bool) -> String { "Couldn’t turn “\(name)” \(on ? "on" : "off")" }
+    static func toggleFailure(_ name: String, on: Bool) -> String { String(localized: "Couldn’t turn “\(name)” \(on ? String(localized: "on") : String(localized: "off"))") }
 }
 
 nonisolated struct WebhooksAPI: Sendable {

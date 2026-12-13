@@ -367,7 +367,7 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
                 // is said as that turn's playback failure (never a stuck "is speaking").
                 let whole = doneSent && code == URLSessionWebSocketTask.CloseCode.normalClosure.rawValue
                 VoiceEvents.note("speech stream: closed early (\(code))")
-                let dropped = "The connection to your gateway dropped before the reply finished."
+                let dropped = String(localized: "The connection to your gateway dropped before the reply finished.")
                 if whole, tookPhoneVoiceForSilence() { return }
                 if !whole, phoneAllowed {
                     // A dropped connection is not a broken voice: nothing is remembered and nothing is said about it.
@@ -389,7 +389,7 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
             do {
                 try await output?.begin(sampleRate: rate, channels: channels, host: host)
             } catch {
-                complete(.failed(reason: "The speaker didn’t start. \(TalkEngineCapture.describe(error))", fatal: false))
+                complete(.failed(reason: String(localized: "The speaker didn’t start. \(TalkEngineCapture.describe(error))"), fatal: false))
                 return
             }
             guard mode == .streaming else { return }
@@ -418,7 +418,7 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
     /// reads it, and later replies start there for a while (§7.7). False when the stream played or had nothing to say.
     private func tookPhoneVoiceForSilence() -> Bool {
         guard !audible, doneSent, phoneAllowed, hasWords else { return false }
-        takePhoneVoice(after: VoiceFailure(reason: "The voice on \(HostWord.phrase) made no sound.", detail: "stream ended with no audio"),
+        takePhoneVoice(after: VoiceFailure(reason: String(localized: "The voice on \(HostWord.phrase) made no sound."), detail: "stream ended with no audio"),
                        remember: true, tell: true)
         return true
     }
@@ -447,7 +447,7 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
             do {
                 try await self.output?.begin(sampleRate: streamRate, channels: channels, host: host)
             } catch {
-                self.complete(.failed(reason: "The speaker didn’t start. \(TalkEngineCapture.describe(error))", fatal: false))
+                self.complete(.failed(reason: String(localized: "The speaker didn’t start. \(TalkEngineCapture.describe(error))"), fatal: false))
             }
         }
     }
@@ -466,7 +466,7 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
         let wait = speaker?.phoneVoiceAfter ?? VoiceWire.phoneVoiceAfter
         if !audible, phoneAllowed, let finishedAt, mode == .connecting || mode == .streaming || mode == .clips,
            CACurrentMediaTime() - finishedAt >= wait {
-            takePhoneVoice(after: VoiceFailure(reason: "The voice on \(HostWord.phrase) didn’t answer in time.",
+            takePhoneVoice(after: VoiceFailure(reason: String(localized: "The voice on \(HostWord.phrase) didn’t answer in time."),
                                                detail: "no audio \(Int(wait)) s after the reply"), remember: false, tell: true)
             return
         }
@@ -493,7 +493,7 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
             closeSocket(stop: true)
             if !audible, phoneAllowed, hasWords {
                 // Begun and then nothing: slow, not broken (nothing is remembered), but the reply is still read.
-                takePhoneVoice(after: VoiceFailure(reason: "The voice on \(HostWord.phrase) didn’t answer in time.",
+                takePhoneVoice(after: VoiceFailure(reason: String(localized: "The voice on \(HostWord.phrase) didn’t answer in time."),
                                                    detail: "no audio \(Int(VoiceWire.stallTimeout)) s after start"), remember: false, tell: true)
                 return
             }
@@ -561,7 +561,7 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
             } catch {
                 // An error answer from the clip route (provider error, 4xx/5xx, a kind no player here reads).
                 guard mode == .clips else { return }
-                clipFailed(VoiceWire.failure(error, doing: "speak the reply"), remember: true)
+                clipFailed(VoiceWire.failure(error, doing: String(localized: "speak the reply")), remember: true)
                 return
             }
             guard mode == .clips else { return }
@@ -572,7 +572,7 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
                 // The clip came and would not play here (#412): remembered only when its bytes are a kind no player
                 // here reads; a busy output, a lost session or a bad clip is this reply's alone.
                 guard mode == .clips else { return }
-                let failure = VoiceWire.failure(error, doing: "speak the reply")
+                let failure = VoiceWire.failure(error, doing: String(localized: "speak the reply"))
                 clipFailed(failure, remember: failure.detail == "unplayable")
                 return
             }
@@ -618,7 +618,7 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
         do {
             try await speaker.acquireIfNeeded(for: self)
         } catch {
-            complete(.failed(reason: VoiceWire.failure(error, doing: "speak the reply").reason, fatal: false))
+            complete(.failed(reason: VoiceWire.failure(error, doing: String(localized: "speak the reply")).reason, fatal: false))
             return
         }
         // What the computer already sent plays out first (bounded by both scheduled duration and stall limit: a
@@ -680,8 +680,8 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
                 }
             } catch {
                 guard mode == .phone else { return }
-                VoiceEvents.note("speech: the \(DeviceWord.name) voice failed: \(VoiceWire.failure(error, doing: "speak the reply").reason)")
-                let reason = gatewayFailure?.reason ?? "The \(DeviceWord.name)’s voice couldn’t read this reply."
+                VoiceEvents.note("speech: the \(DeviceWord.name) voice failed: \(VoiceWire.failure(error, doing: String(localized: "speak the reply")).reason)")
+                let reason = gatewayFailure?.reason ?? String(localized: "The \(DeviceWord.name)’s voice couldn’t read this reply.")
                 // §7.7 "as before": an unplayable format still stops the conversation (§7.6).
                 complete(.failed(reason: reason, fatal: gatewayFailure?.detail == "unplayable"))
                 return
@@ -689,7 +689,7 @@ nonisolated enum PhoneVoiceStart: Sendable, Equatable { case gateway, chosen, re
             // Never far ahead of the voice: Stop and barge-in stay cheap.
             if !(await waitForPending(below: 3, poll: .milliseconds(50))) {
                 if mode == .phone {
-                    complete(.failed(reason: "The speaker stopped playing.", fatal: false))
+                    complete(.failed(reason: String(localized: "The speaker stopped playing."), fatal: false))
                 }
                 return
             }
@@ -1003,7 +1003,7 @@ nonisolated final class SpeechEngineBox: @unchecked Sendable {
     func begin(sampleRate: Double, channels: Int, host: TalkPlaybackHost?, silent: Bool) throws {
         stop()
         guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: AVAudioChannelCount(channels)) else {
-            throw VoiceFailure(reason: "The speech format isn’t supported.", detail: nil)
+            throw VoiceFailure(reason: String(localized: "The speech format isn’t supported."), detail: nil)
         }
         self.format = format
         self.channels = channels

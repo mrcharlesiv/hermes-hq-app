@@ -384,7 +384,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
                     guard let self else { return }
                     self.organizer?.compose(profile: self.pickedBot, asksProject: self.services.account?.isOpenClaw != true)
                 }),
-                filterLabel: "Filter and Sort"))
+                filterLabel: String(localized: "Filter and Sort")))
             capsule.onSearchScopeChange = { [weak self] index in
                 // Scope index 0 = "All chats" (global default), index 1 = current scoped filter.
                 guard let self, self.searchesAllChats != (index == 0) else { return }
@@ -849,7 +849,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
             let favorite = store.favoriteProjects.contains(key)
             let online = store.client.connectionState == .ready && !store.client.isShutDown
             let menu = ProjectPageHeader.BotMenu(
-                bots: choices, usual: usual, active: active, activeName: active.map { self.projectBotName($0) } ?? "Ask",
+                bots: choices, usual: usual, active: active, activeName: active.map { self.projectBotName($0) } ?? String(localized: "Ask"),
                 canStart: self.canStartProjectChat(key, hasBots: !choices.isEmpty),
                 onPick: { [weak self] choice in
                     Haptics.play(.selection)
@@ -1039,8 +1039,8 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
             guard let entry = self?.matchingProjects[id] else { return }
             let look = self?.store?.projectLook(entry.key) ?? ProjectLook()
             let path = entry.pathSuffix ?? (entry.key.hasPrefix("/") ? entry.key : nil)
-            let kind = self?.store?.archivedProjects.contains(entry.key) == true ? "Archived project" : "Project"
-            let subtitle = path.map { "\(kind) · \($0)" } ?? kind
+            let kind = self?.store?.archivedProjects.contains(entry.key) == true ? String(localized: "Archived project") : String(localized: "Project")
+            let subtitle = path.map { String(localized: "\(kind) · \($0)") } ?? kind
             cell.contentConfiguration = UIHostingConfiguration {
                 HStack(spacing: dp(12)) {
                     ProjectFolderTile(key: entry.key, look: look, projectName: entry.label)
@@ -1055,7 +1055,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
             cell.backgroundConfiguration = .clear()
             cell.accessibilityIdentifier = "sessions.search.project.\(entry.key)"
             cell.isAccessibilityElement = true
-            cell.accessibilityLabel = "\(entry.label), \(subtitle)"
+            cell.accessibilityLabel = String(localized: "\(entry.label), \(subtitle)")
             cell.accessibilityTraits = .button
         }
         let headerRegistration = UICollectionView.SupplementaryRegistration<SessionHeaderCell>(
@@ -1187,7 +1187,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
         let afterFavorites = directory && summary != nil && !group.favorite && section > 0 && groups[section - 1].favorite
         let favorites = firstProject && directory && group.favorite
         let caption: String? = firstOwnGroup ? SessionListPipeline.openClawYourGroupsTitle
-            : favorites ? "Favorites" : afterFavorites ? "Other Projects" : firstProject ? SessionListPipeline.projectsTitle : nil
+            : favorites ? String(localized: "Favorites") : afterFavorites ? String(localized: "Other Projects") : firstProject ? SessionListPipeline.projectsTitle : nil
         let captioned = caption != nil
         let onCreate: (() -> Void)? = firstProject && directory && organizer != nil && store?.readOnlyGateway != true ? { [weak self] in
             self?.organizer?.createAndOpenProject(profile: self?.pickedBot)
@@ -2400,24 +2400,24 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
                 // is the way back, so no button.
                 var empty = UIContentUnavailableConfiguration.empty().hqScaled()
                 empty.image = UIImage(systemName: "archivebox")
-                empty.text = "No Archived Chats"
-                empty.secondaryText = "Chats you archive are kept here. Swipe a chat to the left to archive it."
+                empty.text = String(localized: "No Archived Chats")
+                empty.secondaryText = String(localized: "Chats you archive are kept here. Swipe a chat to the left to archive it.")
                 showEmptyState(empty)
             } else if let chip = store?.statusChip {
                 var empty = UIContentUnavailableConfiguration.empty().hqScaled()
                 switch chip {
                 case .needsYou:
                     empty.image = UIImage(systemName: "checkmark.circle")
-                    empty.text = "Nothing needs your input"
+                    empty.text = String(localized: "Nothing needs your input")
                 case .working:
                     empty.image = UIImage(systemName: "checkmark.circle")
-                    empty.text = "No chats are working"
+                    empty.text = String(localized: "No chats are working")
                 case .new:
                     empty.image = UIImage(systemName: "checkmark.circle")
-                    empty.text = "All caught up"
+                    empty.text = String(localized: "All caught up")
                 case .done:
                     empty.image = UIImage(systemName: "archivebox")
-                    empty.text = "No completed chats"
+                    empty.text = String(localized: "No completed chats")
                 }
                 var button = UIButton.Configuration.hqPush()
                 button.title = String(localized: "Show All Chats")
@@ -2427,13 +2427,13 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
             } else if projectLayout, !isProjectPage, !isOpenClaw, !listFiltered, pickedBot == nil, let store, organizer != nil {
                 var empty = UIContentUnavailableConfiguration.empty().hqScaled()
                 empty.image = UIImage(systemName: "folder")
-                empty.text = store.archivedProjects.isEmpty ? "No Projects Yet" : "No Active Projects"
+                empty.text = store.archivedProjects.isEmpty ? String(localized: "No Projects Yet") : String(localized: "No Active Projects")
                 empty.secondaryText = store.archivedProjects.isEmpty
-                    ? "Create a project to keep related chats and files together."
-                    : "Search for an archived project by name or folder to restore it."
+                    ? String(localized: "Create a project to keep related chats and files together.")
+                    : String(localized: "Search for an archived project by name or folder to restore it.")
                 if !store.readOnlyGateway {
                     var button = UIButton.Configuration.hqPush()
-                    button.title = "New Project"
+                    button.title = String(localized: "New Project")
                     empty.button = button
                     empty.buttonProperties.primaryAction = UIAction { [weak self] _ in
                         self?.organizer?.createAndOpenProject(profile: self?.pickedBot)
@@ -2455,10 +2455,10 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
                 // UX study 2026-10-19 #30, #31: plain words, and the compose button's own action right here.
                 var empty = UIContentUnavailableConfiguration.empty().hqScaled()
                 empty.image = UIImage(systemName: "bubble.left.and.bubble.right")
-                empty.text = "No Chats Yet"
+                empty.text = String(localized: "No Chats Yet")
                 // [mac] Mac polish #129: the Mac has a sidebar, not a Bots tab.
-                empty.secondaryText = "New chats you start with the compose button appear here. "
-                    + (DeviceWord.isMac ? "Each bot’s main chat is in the sidebar under Bots." : "Each bot’s main chat stays on the Bots tab.")
+                empty.secondaryText = String(localized: "New chats you start with the compose button appear here. ")
+                    + (DeviceWord.isMac ? String(localized: "Each bot’s main chat is in the sidebar under Bots.") : String(localized: "Each bot’s main chat stays on the Bots tab."))
                 if organizer != nil {
                     var button = UIButton.Configuration.hqPush()
                     button.title = String(localized: "New Chat")
@@ -2535,7 +2535,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
                 self?.finishPull(generation)
                 // UX study #205: a failed read that kept the archived rows says so, as the main list's pull does.
                 guard let self, failed, self.pull.generation == generation, self.showArchived else { return }
-                self.notices.show("Couldn’t refresh. Showing what was saved.")
+                self.notices.show(String(localized: "Couldn’t refresh. Showing what was saved."))
             }
         }
         if let store {
@@ -2545,7 +2545,7 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
                 // The list stays as saved; without a word the pull looked like it worked.
                 guard let self, self.pull.generation == generation,
                       case .failed = store.loadState, store.holdsRows else { return }
-                self.notices.show("Couldn’t refresh. Showing what was saved.")
+                self.notices.show(String(localized: "Couldn’t refresh. Showing what was saved."))
             }
         } else {
             services.refreshSessions()
@@ -2800,9 +2800,9 @@ final class SessionsViewController: UIViewController, UICollectionViewDelegate, 
     // MARK: Keyboard queue stepping (⌥↓ / ⌥↑)
 
     override var keyCommands: [UIKeyCommand]? {
-        let next = UIKeyCommand(title: "Next Chat in Queue", action: #selector(stepQueueNext), input: UIKeyCommand.inputDownArrow, modifierFlags: [.alternate])
+        let next = UIKeyCommand(title: String(localized: "Next Chat in Queue"), action: #selector(stepQueueNext), input: UIKeyCommand.inputDownArrow, modifierFlags: [.alternate])
         next.wantsPriorityOverSystemBehavior = true
-        let prev = UIKeyCommand(title: "Previous Chat in Queue", action: #selector(stepQueuePrevious), input: UIKeyCommand.inputUpArrow, modifierFlags: [.alternate])
+        let prev = UIKeyCommand(title: String(localized: "Previous Chat in Queue"), action: #selector(stepQueuePrevious), input: UIKeyCommand.inputUpArrow, modifierFlags: [.alternate])
         prev.wantsPriorityOverSystemBehavior = true
         return [next, prev]
     }
@@ -2973,7 +2973,7 @@ extension SessionsViewController {
             let name = SessionSearch.resultName(title: hit.title, firstMessage: hit.firstMessage, source: hit.source) ?? {
                 if let cached = fallbackTitles[hit.snippet] { return cached }
                 let cleaned = SessionSearch.cleanSnippet(hit.snippet.replacingOccurrences(of: ">>>", with: "").replacingOccurrences(of: "<<<", with: ""))
-                let title = cleaned.isEmpty ? "Untitled Chat" : cleaned
+                let title = cleaned.isEmpty ? String(localized: "Untitled Chat") : cleaned
                 fallbackTitles[hit.snippet] = title
                 return title
             }()
@@ -3069,7 +3069,7 @@ extension SessionsViewController {
                 guard (child as? UIAction)?.identifier.rawValue == "sessions.filter.allbots" else { return child }
                 let choices = headerModel.botMenuElements(dark: traitCollection.userInterfaceStyle == .dark,
                                                           scale: max(traitCollection.displayScale, 2))
-                let bots = UIMenu(title: "Bot", image: UIImage(systemName: "person.2"),
+                let bots = UIMenu(title: String(localized: "Bot"), image: UIImage(systemName: "person.2"),
                                   identifier: UIMenu.Identifier("sessions.filter.bot"), children: choices)
                 bots.accessibilityIdentifier = "sessions.filter.bot"
                 return bots
@@ -3729,19 +3729,19 @@ extension SessionsViewController {
         let botName = scope.bot.map { owners[$0]?.name ?? Self.readableProfileName($0) }
         let words = scope.fieldWords(botName: botName)
         if let bar = barCapsule?.searchController?.searchBar {
-            let titles = scope.isScoped ? ["All chats", words.scope] : nil
+            let titles = scope.isScoped ? [String(localized: "All chats"), words.scope] : nil
             if (bar.scopeButtonTitles ?? []) != (titles ?? []) { bar.scopeButtonTitles = titles }
             let index = searchesAllChats ? 0 : 1
             if scope.isScoped && bar.selectedScopeButtonIndex != index { bar.selectedScopeButtonIndex = index }
-            let placeholder = !state.openClaw && projectLayout && !scope.isScoped ? "Search projects and chats" :
+            let placeholder = !state.openClaw && projectLayout && !scope.isScoped ? String(localized: "Search projects and chats") :
                 scope.isScoped && !searchesAllChats ? words.placeholder :
-                (searchesAllChats ? "Search all chats" : SessionsSearchWords.placeholder(botName: nil))
+                (searchesAllChats ? String(localized: "Search all chats") : SessionsSearchWords.placeholder(botName: nil))
             if bar.placeholder != placeholder {
                 bar.placeholder = placeholder
                 DesktopSearch.fitPlaceholder(bar)
             }
             if DeviceWord.isMac || scope.onProjectPage { barCapsule?.searchItem?.accessibilityLabel = placeholder }
-            else { barCapsule?.searchItem?.accessibilityLabel = "Search" }
+            else { barCapsule?.searchItem?.accessibilityLabel = String(localized: "Search") }
         }
         let strip = searching && searchesAllChats ? nil : SessionFilterWords.stripText(state)
         if headerModel.strip != strip { headerModel.strip = strip; headerChanged = true }
@@ -3946,13 +3946,13 @@ extension SessionsViewController {
         for chip in headerModel.shownStatus {
             let count = headerModel.statusChips[chip] ?? 0
             let picked = headerModel.status == chip
-            let word = chip == .new ? "new" : "working"
+            let word = chip == .new ? String(localized: "new") : String(localized: "working")
             let dotColor: UIColor = HQPalette.tint
             let statusBtn = UIButton(type: .custom).hqPad()
             statusBtn.isPointerInteractionEnabled = true
             statusBtn.accessibilityIdentifier = "sessions.chip.status.\(chip.rawValue)"
-            statusBtn.accessibilityLabel = "\(chip == .new ? "New" : "Working"), \(count) \(count == 1 ? "chat" : "chats")"
-            statusBtn.toolTip = chip == .new ? "Chats with a reply you haven’t read" : "Chats a bot is working in"
+            statusBtn.accessibilityLabel = String(localized: "\(chip == .new ? "New" : "Working"), \(count) \(count == 1 ? "chat" : "chats")")
+            statusBtn.toolTip = chip == .new ? String(localized: "Chats with a reply you haven’t read") : String(localized: "Chats a bot is working in")
             var sc = UIButton.Configuration.plain()
             sc.attributedTitle = AttributedString("\(count) \(word)", attributes: AttributeContainer([
                 .font: HQFont.face(ofSize: HQFont.preferred(.footnote).pointSize, weight: picked ? .semibold : .medium),

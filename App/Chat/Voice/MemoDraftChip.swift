@@ -57,7 +57,7 @@ final class MemoDraftChip: UIView {
         removeButton.addTarget(self, action: #selector(removeTapped), for: .touchUpInside)
         removeButton.isAccessibilityElement = true
         removeButton.accessibilityTraits = .button
-        removeButton.accessibilityLabel = "Remove voice memo"
+        removeButton.accessibilityLabel = String(localized: "Remove voice memo")
         removeButton.accessibilityIdentifier = "memo.chip.remove"
         glass.contentView.addSubview(removeButton)
         observer = NotificationCenter.default.addObserver(forName: MemoPlayer.didChange, object: nil, queue: .main) { [weak self] _ in
@@ -80,8 +80,8 @@ final class MemoDraftChip: UIView {
     private var statusText: String {
         guard let memo else { return "" }
         let player = MemoPlayer.shared
-        if player.state(of: memo.path) == .loading { return "Loading…" }
-        if player.failed.contains(memo.path) { return "Couldn’t load audio" }
+        if player.state(of: memo.path) == .loading { return String(localized: "Loading…") }
+        if player.failed.contains(memo.path) { return String(localized: "Couldn’t load audio") }
         return ""
     }
 
@@ -92,8 +92,8 @@ final class MemoDraftChip: UIView {
         let failed = player.failed.contains(memo.path)
         playButton.setImage(UIImage(systemName: playing ? "pause.fill" : "play.fill",
                                     withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(16), weight: .semibold)), for: .normal)
-        playButton.accessibilityLabel = failed ? "Try voice memo again" : playing ? "Pause Voice Memo" : "Play Voice Memo"
-        title.text = "Voice Memo \(MemoPolicy.total(memo.seconds))"
+        playButton.accessibilityLabel = failed ? String(localized: "Try voice memo again") : playing ? String(localized: "Pause Voice Memo") : String(localized: "Play Voice Memo")
+        title.text = String(localized: "Voice Memo \(MemoPolicy.total(memo.seconds))")
         status.text = statusText
         status.isHidden = status.text?.isEmpty ?? true
         setNeedsLayout()

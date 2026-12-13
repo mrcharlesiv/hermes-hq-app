@@ -24,14 +24,14 @@ enum QuickTileLook {
     static func colorName(_ color: QuickTileColor) -> String {
         switch color {
         case .accent: "Theme"
-        case .red: "Red"
-        case .orange: "Orange"
-        case .yellow: "Yellow"
-        case .green: "Green"
-        case .teal: "Teal"
-        case .indigo: "Indigo"
-        case .pink: "Pink"
-        case .gray: "Grey"
+        case .red: String(localized: "Red")
+        case .orange: String(localized: "Orange")
+        case .yellow: String(localized: "Yellow")
+        case .green: String(localized: "Green")
+        case .teal: String(localized: "Teal")
+        case .indigo: String(localized: "Indigo")
+        case .pink: String(localized: "Pink")
+        case .gray: String(localized: "Grey")
         }
     }
 
@@ -119,7 +119,7 @@ struct QuickTileFace: View {
     }
 
     private var effectiveSubtitle: String {
-        if running { return "Running…" }
+        if running { return String(localized: "Running…") }
         if let feedback { return feedback.text }
         return subtitle
     }

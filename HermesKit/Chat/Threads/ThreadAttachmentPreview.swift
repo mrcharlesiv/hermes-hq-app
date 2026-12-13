@@ -12,7 +12,7 @@ nonisolated struct ThreadAttachmentPreview: Hashable, Sendable {
     var accessibilityText: String? {
         var words: [String] = []
         if !photos.isEmpty { words.append("\(photos.count) \(photos.count == 1 ? "photo" : "photos")") }
-        if hasMemo { words.append("Voice Memo") }
+        if hasMemo { words.append(String(localized: "Voice Memo")) }
         words += files.map { "File, \($0.name)" }
         return words.isEmpty ? nil : words.joined(separator: ", ")
     }

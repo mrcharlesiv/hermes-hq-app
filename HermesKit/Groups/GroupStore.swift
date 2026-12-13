@@ -502,7 +502,7 @@ nonisolated struct GroupRowModel: Hashable, Sendable, Identifiable {
     // MARK: Membership writes (§4.3)
 
     private func write(_ profile: String, title: String, _ change: @escaping @Sendable ([String: JSONValue]) -> [String]?) async throws {
-        guard let bots else { throw BotWriteError(title: title, reason: "Not signed in.") }
+        guard let bots else { throw BotWriteError(title: title, reason: String(localized: "Not signed in.")) }
         _ = try await bots.writeBotMeta(profile, failureTitle: title, patch: { meta in change(meta).map(GroupKeys.patch) })
     }
 
@@ -530,11 +530,11 @@ nonisolated struct GroupRowModel: Hashable, Sendable, Identifiable {
     /// New Group Chat (§7.5): the name made unique, a new room id, `groups` written on each bot in roster order.
     /// A failed write undoes the ones already made and throws `Couldn’t Create <name>`.
     func create(name raw: String, members: [String], image: String?) async throws -> String {
-        guard let bots else { throw BotWriteError(title: "Couldn’t Create Group Chat", reason: "Not signed in.") }
+        guard let bots else { throw BotWriteError(title: String(localized: "Couldn’t Create Group Chat"), reason: String(localized: "Not signed in.")) }
         var taken = roomNames
         for profile in bots.profiles { taken.formUnion(GroupKeys.groups(of: bots.currentMeta(profile.name))) }
         let name = GroupKeys.uniqueName(raw, taken: taken)
-        let title = "Couldn’t Create \(name)"
+        let title = String(localized: "Couldn’t Create \(name)")
         var room = GroupRoom(name: name, roomId: GroupKeys.newRoomId())
         let ordered = bots.profiles.map(\.name).filter(members.contains)
         room.members = descriptors(ordered, keeping: [])
@@ -582,14 +582,14 @@ nonisolated struct GroupRowModel: Hashable, Sendable, Identifiable {
         let name = GroupKeys.cleanName(raw)
         guard !name.isEmpty, name != room.name else { return }
         if room.isHosted {   // [hosted] the gateway keeps the name
-            guard let hostedRooms else { throw BotWriteError(title: "Couldn’t Rename \(room.name)", reason: "Not signed in.") }
+            guard let hostedRooms else { throw BotWriteError(title: String(localized: "Couldn’t Rename \(room.name)"), reason: String(localized: "Not signed in.")) }
             try await hostedRooms.rename(key, to: name)
             return
         }
         var taken = roomNames
         if let bots { for profile in bots.profiles { taken.formUnion(GroupKeys.groups(of: bots.currentMeta(profile.name))) } }
         if taken.contains(name) { throw GroupNameTaken(name: name) }
-        let title = "Couldn’t Rename \(room.name)"
+        let title = String(localized: "Couldn’t Rename \(room.name)")
         let old = room.name
         pendingNames.insert(name)
         defer { pendingNames.remove(name) }
@@ -624,7 +624,7 @@ nonisolated struct GroupRowModel: Hashable, Sendable, Identifiable {
     func setMembers(_ key: String, _ names: [String]) async throws {
         guard let room = room(key) else { return }
         if room.isHosted { throw Self.hostedMembersFixed(room.name) }   // [hosted]
-        let title = "Couldn’t Change \(room.name)’s Bots"
+        let title = String(localized: "Couldn’t Change \(room.name)’s Bots")
         let current = Set(profilesNaming(room.name))
         let wanted = Set(names)
         let roomName = room.name
@@ -653,7 +653,7 @@ nonisolated struct GroupRowModel: Hashable, Sendable, Identifiable {
     func setMembership(profile: String, room key: String, member: Bool, botName: String) async throws {
         guard let room = room(key) else { return }
         if room.isHosted { throw Self.hostedMembersFixed(room.name) }   // [hosted]
-        let title = "Couldn’t Change \(botName)’s Group Chats"
+        let title = String(localized: "Couldn’t Change \(botName)’s Group Chats")
         let roomName = room.name
         do {
             try await write(profile, title: title) { meta in
@@ -669,8 +669,8 @@ nonisolated struct GroupRowModel: Hashable, Sendable, Identifiable {
 
     /// [hosted] A room Hermes runs keeps the bots it was made with (`groups.*` has no member change).
     static func hostedMembersFixed(_ name: String) -> BotWriteError {
-        BotWriteError(title: "Couldn’t Change \(name)’s Bots",
-                      reason: "This group chat runs in Hermes, which keeps the bots it was made with. Make a new group chat for other bots.")
+        BotWriteError(title: String(localized: "Couldn’t Change \(name)’s Bots"),
+                      reason: String(localized: "This group chat runs in Hermes, which keeps the bots it was made with. Make a new group chat for other bots."))
     }
 
     /// Delete Bot made here: the bot's saved seat leaves every room it was in, and the rooms are published, as Remove
@@ -693,7 +693,7 @@ nonisolated struct GroupRowModel: Hashable, Sendable, Identifiable {
         if let bots { for row in bots.profiles { taken.formUnion(GroupKeys.groups(of: bots.currentMeta(row.name))) } }
         if name.isEmpty || taken.contains(name) { throw GroupNameTaken(name: name) }
         do { return try await create(name: name, members: [profile], image: nil) }
-        catch { throw failure(error, title: "Couldn’t Change \(botName)’s Group Chats") }
+        catch { throw failure(error, title: String(localized: "Couldn’t Change \(botName)’s Group Chats")) }
     }
 
     /// The saved descriptors follow who is seated (after a membership change, and on every send).
@@ -713,7 +713,7 @@ nonisolated struct GroupRowModel: Hashable, Sendable, Identifiable {
     func delete(_ key: String) async throws {
         guard let room = room(key) else { return }
         if room.isHosted {   // [hosted] disbanded on its gateway, then gone here
-            guard let hostedRooms else { throw BotWriteError(title: "Couldn’t Delete \(room.name)", reason: "Not signed in.") }
+            guard let hostedRooms else { throw BotWriteError(title: String(localized: "Couldn’t Delete \(room.name)"), reason: String(localized: "Not signed in.")) }
             try await hostedRooms.disband(key)
             return
         }
@@ -735,7 +735,7 @@ nonisolated struct GroupRowModel: Hashable, Sendable, Identifiable {
     }
 
     func finishDelete(name: String) async throws {
-        let title = "Couldn’t Delete \(name)"
+        let title = String(localized: "Couldn’t Delete \(name)")
         var first: Error?
         var members = 0
         for profile in profilesNaming(name) {

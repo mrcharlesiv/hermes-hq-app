@@ -129,7 +129,7 @@ final class SignInModel {
     /// OIDC), not Nous; nil for Nous.
     private(set) var ownLoginTitle: String?
     var browserTitle: String { ownLoginTitle ?? String(localized: "Sign in with Nous") }
-    private(set) var checking = false { didSet { if checking && !oldValue { HQAnnounce.say("Checking the address", priority: .low, coalesce: true) } } }   // [a11y]
+    private(set) var checking = false { didSet { if checking && !oldValue { HQAnnounce.say(String(localized: "Checking the address"), priority: .low, coalesce: true) } } }   // [a11y]
     /// The probe could not reach the address: the form stays (the probe can be wrong) and this says so under the field.
     private(set) var note: String?
     /// [first-run] The latest probe found Hermes answering at the address (`SignInOptions.reachable`): the first run's
@@ -450,7 +450,7 @@ final class SignInModel {
         let text = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
             addressInvalid = true
-            error = "Enter the address, then \(DeviceWord.tap) \(browserTitle)."
+            error = String(localized: "Enter the address, then \(DeviceWord.tap) \(browserTitle).")
             return
         }
         busy = .nous
@@ -1036,7 +1036,7 @@ struct SignInView: View {
 
     private var enginePicker: some View {
         HQSegmentedPicker(
-            "Gateway Type",
+            String(localized: "Gateway Type"),
             options: [
                 (GatewayEngine.hermes.displayName, GatewayEngine.hermes),
                 (GatewayEngine.openclaw.displayName, GatewayEngine.openclaw),
@@ -1320,7 +1320,7 @@ struct SignInView: View {
                         Label("Nearby discovery is off", systemImage: "wifi.slash")
                             .font(Font.hq(.subheadline, weight: .semibold))
                             .foregroundStyle(Color.hqLabel)
-                        Text("Allow Local Network access in \(DeviceWord.isMac ? DeviceWord.settingsApp : String(localized: "Settings")) to find gateways on this network.")
+                        Text(String(localized: "Allow Local Network access in \(DeviceWord.isMac ? DeviceWord.settingsApp : String(localized: "Settings")) to find gateways on this network."))
                             .font(Font.hq(.footnote))
                             .foregroundStyle(Color.hqLabel2)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1535,9 +1535,9 @@ struct SignInView: View {
             }
 
             HQSegmentedPicker(
-                "OpenClaw Auth",
+                String(localized: "OpenClaw Auth"),
                 options: [
-                    ("Token", SignInModel.OpenClawAuthMode.token),
+                    (String(localized: "Token"), SignInModel.OpenClawAuthMode.token),
                     (String(localized: "Password"), SignInModel.OpenClawAuthMode.password),
                 ],
                 selection: $model.openClawAuthMode
@@ -1580,7 +1580,7 @@ struct SignInView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(showOpenClawSecret ? "Hide secret" : "Show secret")
+                    .accessibilityLabel(showOpenClawSecret ? String(localized: "Hide secret") : String(localized: "Show secret"))
                 }
                 if errorAtField, model.passwordInvalid, !model.addressInvalid, let error = model.error, !error.isEmpty {
                     errorLine(error).padding(.top, dp(4))
@@ -1634,7 +1634,7 @@ struct SignInView: View {
             }
             .hqGlassButtonStyle()
             .controlSize(.small)
-            .accessibilityLabel(copied ? "Copied \(command)" : "Copy \(command)")
+            .accessibilityLabel(copied ? String(localized: "Copied \(command)") : String(localized: "Copy \(command)"))
             .accessibilityIdentifier(id)
         }
         .padding(.horizontal, dp(12))

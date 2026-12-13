@@ -20,7 +20,7 @@ nonisolated enum TalkEngine: String, Sendable, Equatable, CaseIterable {
     /// What Settings and the dock's problem line call it.
     var title: String {
         switch self {
-        case .standard: "Standard"
+        case .standard: String(localized: "Standard")
         case .gptLive: "GPT-Live"
         case .grokLive: "Grok Live"
         }
@@ -105,7 +105,7 @@ nonisolated enum LiveServerEvent: Sendable, Equatable {
             return .other(type: type)
         case "error":
             if json["error"]?["code"]?.string == "context_injection_incomplete" { return .other(type: type) }
-            return .error(message: json["error"]?["message"]?.string ?? "GPT-Live error")
+            return .error(message: json["error"]?["message"]?.string ?? String(localized: "GPT-Live error"))
         case "session.closed":
             var seconds: Double?
             if case .number(let value)? = json["usage"]?["seconds"] { seconds = value }

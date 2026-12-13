@@ -127,7 +127,7 @@ import Foundation
     }
 
     func setSkill(_ name: String, enabled: Bool, profile: String) async throws {
-        if readOnlyGateway { throw BotWriteError(title: "Couldn’t Change \(name)", reason: BotWriteError.readOnlyReason) }
+        if readOnlyGateway { throw BotWriteError(title: String(localized: "Couldn’t Change \(name)"), reason: BotWriteError.readOnlyReason) }
         try await serial(profile) { [client] in
             _ = try await client.rest("PUT", "/api/skills/toggle", query: [URLQueryItem(name: "profile", value: profile)],
                                       body: try? JSONValue.object(["name": .string(name), "enabled": .bool(enabled)]).encoded())
@@ -136,7 +136,7 @@ import Foundation
 
     /// Lock/unlock a skill against agent edits (`PUT /api/skills/lock`, Hermes 0.23.4+).
     func setSkillLocked(_ name: String, locked: Bool, profile: String) async throws {
-        if readOnlyGateway { throw BotWriteError(title: "Couldn’t Change \(name)", reason: BotWriteError.readOnlyReason) }
+        if readOnlyGateway { throw BotWriteError(title: String(localized: "Couldn’t Change \(name)"), reason: BotWriteError.readOnlyReason) }
         try await serial(profile) { [client] in
             _ = try await client.rest("PUT", "/api/skills/lock", query: [URLQueryItem(name: "profile", value: profile)],
                                       body: try? JSONValue.object(["name": .string(name), "locked": .bool(locked)]).encoded())
@@ -223,9 +223,8 @@ import Foundation
 
     /// "The security scan flagged 2 items to review and the skill comes from an unverified source. Read the scan…"
     nonisolated static func blockedMessage(findings: Int, unverified: Bool) -> String {
-        let what = findings > 0 ? "\(findings) item\(findings == 1 ? "" : "s")" : "risky patterns"
-        return "The security scan flagged \(what) to review\(unverified ? " and the skill comes from an unverified source" : ""). "
-            + "Read the scan before deciding whether to trust the author."
+        let what = findings > 0 ? String(localized: "\(findings) items") : String(localized: "risky patterns")
+        return unverified ? String(localized: "The security scan flagged \(what) to review and the skill comes from an unverified source. Read the scan before deciding whether to trust the author.") : String(localized: "The security scan flagged \(what) to review. Read the scan before deciding whether to trust the author.")
     }
 
     /// True when `plugins.manage install` threw RPC 5026 because Hermes's security scanner returned a `CAUTION`
@@ -265,7 +264,7 @@ import Foundation
 
     /// The one-key route, then `reload.mcp {"confirm": true}` (no `profile`: `ReloadMcpParams` has none).
     func setMcp(_ name: String, enabled: Bool, profile: String) async throws {
-        if readOnlyGateway { throw BotWriteError(title: "Couldn’t Change \(name)", reason: BotWriteError.readOnlyReason) }
+        if readOnlyGateway { throw BotWriteError(title: String(localized: "Couldn’t Change \(name)"), reason: BotWriteError.readOnlyReason) }
         try await serial(profile) { [client] in
             let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? name
             _ = try await client.rest("PUT", "/api/mcp/servers/\(encoded)/enabled", query: [URLQueryItem(name: "profile", value: profile)],
@@ -279,10 +278,10 @@ import Foundation
         if let http = error as? HTTPError {
             if let body = http.body, let data = body.data(using: .utf8), let value = try? JSONValue.parse(data),
                let detail = RosterText.trimmed(value["detail"]) { return detail }
-            return http.status == 404 ? "Your gateway doesn’t know this one." : http.plainWords
+            return http.status == 404 ? String(localized: "Your gateway doesn’t know this one.") : http.plainWords
         }
         if let rpc = error as? RPCError { return rpc.plainReason }
         if let transport = PagesREST.transportReason(error) { return transport }   // can't reach the gateway (verify round 2)
-        return (error as? LocalizedError)?.errorDescription ?? "Something went wrong. Try again."
+        return (error as? LocalizedError)?.errorDescription ?? String(localized: "Something went wrong. Try again.")
     }
 }

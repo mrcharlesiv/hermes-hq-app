@@ -163,7 +163,7 @@ struct ConfigSectionView: View {
                 if case .failed(let text) = store.phase {
                     LoadFailureSection(title: String(localized: "Couldn’t Load Settings"), text: text) { Task { await store.load(force: true) } }
                 } else {
-                    LoadingSection(text: "Loading settings…")
+                    LoadingSection(text: String(localized: "Loading settings…"))
                 }
             } else {
                 let pages = section.pages.filter { !store.fields($0).isEmpty || $0.key == MacAttachmentLimitRow.page }
@@ -225,7 +225,7 @@ struct ConfigSectionView: View {
                                  otherBots: ((router.services as? SettingsServices)?.rosterCount ?? 0) > 1))
                     .accessibilityIdentifier("config-section.\(section.id).footer")
             } }
-            .hqFormGroup(section.pages.map { ($0.title, pageSummary($0.key)) } + [("Tile Model", tile)])
+            .hqFormGroup(section.pages.map { ($0.title, pageSummary($0.key)) } + [(String(localized: "Tile Model"), tile)])
             extraSections
         }.hqMacSettingsRowInsets() }
         .settingsList().hqMacSettingsRows()
@@ -328,7 +328,7 @@ struct ConfigFieldsContent: View {
                 if case .failed(let text) = store.phase {
                     LoadFailureSection(title: String(localized: "Couldn’t Load Settings"), text: text) { Task { await store.load(force: true) } }
                 } else {
-                    LoadingSection(text: "Loading settings…")
+                    LoadingSection(text: String(localized: "Loading settings…"))
                 }
             }
         } else {
@@ -647,11 +647,11 @@ struct ConfigFieldEditor: View {
     #endif
 
     private func defaultText(_ field: ConfigFieldModel) -> String {
-        guard let value = field.defaultValue else { return "None" }
+        guard let value = field.defaultValue else { return String(localized: "None") }
         var shown = field
         shown.value = value
         let summary = ConfigRenderer.summary(shown)
-        return summary.isEmpty ? "None" : summary
+        return summary.isEmpty ? String(localized: "None") : summary
     }
 
     private func load(_ field: ConfigFieldModel?) {
@@ -675,7 +675,7 @@ struct ConfigFieldEditor: View {
             choices(field, options: options, free: free, searchable: searchable)
         case .number:
             Section {
-                TextField(DeviceWord.isMac ? ConfigUnits.none : "Not Set", text: $text)
+                TextField(DeviceWord.isMac ? ConfigUnits.none : String(localized: "Not Set"), text: $text)
                     .keyboardType(.decimalPad)
                     .disabled(store.readOnly)
                     .focused($focused)
@@ -691,7 +691,7 @@ struct ConfigFieldEditor: View {
             } }
         case .text:
             Section {
-                TextField(DeviceWord.isMac ? ConfigUnits.none : "Not Set", text: $text, axis: .vertical)
+                TextField(DeviceWord.isMac ? ConfigUnits.none : String(localized: "Not Set"), text: $text, axis: .vertical)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .disabled(store.readOnly)
@@ -860,12 +860,12 @@ struct ConfigFieldEditor: View {
     private func problem(_ field: ConfigFieldModel) -> String? {
         switch field.control {
         case .number:
-            guard let number = ConfigRenderer.numberValue(text) else { return "Type a number." }
+            guard let number = ConfigRenderer.numberValue(text) else { return String(localized: "Type a number.") }
             if case .number(let typed) = number { return ConfigRenderer.numberProblem(key: key, value: typed) }
             return nil
         case .json:
             guard let data = text.data(using: .utf8), (try? JSONValue.parse(data)) != nil else {
-                return "That isn’t valid JSON, so it wasn’t saved."
+                return String(localized: "That isn’t valid JSON, so it wasn’t saved.")
             }
             return nil
         default:
@@ -878,7 +878,7 @@ struct ConfigFieldEditor: View {
         let presenter = UIApplication.shared.hqKeyWindow?.rootViewController   // [mac] the Settings window when it's in front (Mac polish #36)
         guard let host = FailureAlert.topmost(presenter) else { return }
         Haptics.play(.error)
-        let alert = UIAlertController(title: "\(label) Wasn’t Saved", message: reason, preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "\(label) Wasn’t Saved"), message: reason, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
         host.present(alert, animated: true)
     }
@@ -886,8 +886,8 @@ struct ConfigFieldEditor: View {
     private func confirmToolsetsWipe(_ next: JSONValue) {
         let presenter = UIApplication.shared.hqKeyWindow?.rootViewController   // [mac] the Settings window when it's in front (Mac polish #36)
         TextPrompt.confirm(title: String(localized: "Remove All Tool Groups?"),
-                           message: "This turns off memory, terminal, web search, subagents and most other tools until you turn them on again.",
-                           action: "Remove All", from: presenter) { [store, key] in
+                           message: String(localized: "This turns off memory, terminal, web search, subagents and most other tools until you turn them on again."),
+                           action: String(localized: "Remove All"), from: presenter) { [store, key] in
             store.set(key, next)
         }
     }
@@ -901,11 +901,11 @@ struct MacAttachmentLimitRow: View {
     @State private var megabytes = AttachmentLimit.megabytes
 
     var body: some View {
-        MacFormRow(label: "Largest Attachment", help: AttachmentLimit.footer()) {
+        MacFormRow(label: String(localized: "Largest Attachment"), help: AttachmentLimit.footer()) {
             MacIntField(value: Binding(get: { megabytes }, set: { value in
                 AttachmentLimit.megabytes = value
                 megabytes = AttachmentLimit.megabytes
-            }), range: AttachmentLimit.range, unit: "MB", label: "Largest Attachment")
+            }), range: AttachmentLimit.range, unit: "MB", label: String(localized: "Largest Attachment"))
         }
         .accessibilityIdentifier("settings.attachment-limit")
         .onReceive(NotificationCenter.default.publisher(for: AttachmentLimit.didChange)) { _ in

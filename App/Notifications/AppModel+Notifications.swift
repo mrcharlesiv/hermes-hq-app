@@ -194,13 +194,13 @@ extension AppModel {
     /// longer saved here gets the plain sentence and OK.
     func alertFromOtherGateway(_ owner: String, chat: (stored: String, profile: String?)?) {
         guard let saved = savedGateway(owner: owner), let host = FailureAlert.topmost(MainTabController.current) else {
-            FailureAlert.present(title: "From Another Gateway", reason: PushRegistrar.otherGatewayChatWords,
+            FailureAlert.present(title: String(localized: "From Another Gateway"), reason: PushRegistrar.otherGatewayChatWords,
                                  from: MainTabController.current, whole: true)
             return
         }
         Haptics.play(.warning)
-        let alert = UIAlertController(title: "From Another Gateway",
-                                      message: "That alert came from \(saved.title), not the gateway you’re using now.",
+        let alert = UIAlertController(title: String(localized: "From Another Gateway"),
+                                      message: String(localized: "That alert came from \(saved.title), not the gateway you’re using now."),
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "Not Now"), style: .cancel))
         let action = UIAlertAction(title: OfflineCopy.switchTo(saved.title), style: .default) { [weak self] _ in
@@ -226,7 +226,7 @@ extension AppModel {
             } catch GatewaySwitchError.needsSignIn(let account) {
                 AddGatewayFlow.present(from: MainTabController.current, services: self, prefill: account)
             } catch {
-                FailureAlert.present(title: "Couldn’t Switch to \(title)", reason: GatewaySwitchError.reason(switchingTo: title),
+                FailureAlert.present(title: String(localized: "Couldn’t Switch to \(title)"), reason: GatewaySwitchError.reason(switchingTo: title),
                                      detail: "\(error)", from: MainTabController.current)
             }
         }
@@ -602,8 +602,8 @@ extension AppModel {
                 // [intents] Dismissed with no button tapped (a shortcut, a quick action, a tapped alert): not an
                 // answer, so it is asked again after a later reply.
                 let answer = AlertAnswer<Bool?>(continuation, unanswered: nil)
-                let alert = UIAlertController(title: "Know When a Bot Replies?",
-                                              message: "\(AppIdentity.current.displayName) can tell you when a bot finishes a reply while you’re away. \(DeviceWord.system) asks next.",
+                let alert = UIAlertController(title: String(localized: "Know When a Bot Replies?"),
+                                              message: String(localized: "\(AppIdentity.current.displayName) can tell you when a bot finishes a reply while you’re away. \(DeviceWord.system) asks next."),
                                               preferredStyle: .alert)
                 alert.addAction(UIAlertAction(title: String(localized: "Not Now"), style: .cancel) { _ in answer.answer(false) })
                 alert.addAction(UIAlertAction(title: String(localized: "Continue"), style: .default) { _ in answer.answer(true) })

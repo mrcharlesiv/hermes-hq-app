@@ -277,7 +277,7 @@ nonisolated enum ChatFind {
     /// Yet" (the bar offers Search Earlier Messages under it).
     static func countText(current: Int?, total: Int, query: String, hasOlder: Bool = false) -> String {
         if normalized(query).isEmpty { return "" }
-        guard total > 0 else { return hasOlder ? "No Results Yet" : "No Results" }
+        guard total > 0 else { return hasOlder ? String(localized: "No Results Yet") : String(localized: "No Results") }
         return "\((current ?? 0) + 1) of \(total)"
     }
 

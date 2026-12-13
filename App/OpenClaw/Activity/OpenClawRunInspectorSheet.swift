@@ -100,7 +100,7 @@ final class OpenClawRunInspectorModel {
         let rid = run
         let eid = execution
         guard !rid.isEmpty || !eid.isEmpty else {
-            errorMessage = "Enter a Run ID or Execution ID."
+            errorMessage = String(localized: "Enter a Run ID or Execution ID.")
             return
         }
         loading = true
@@ -307,7 +307,7 @@ struct OpenClawRunInspectorBody: View {
                 if !model.candidates.isEmpty { executions }
                 receipts
                 if !model.rawJSON.isEmpty {
-                    OCFold("Raw audit payload", isOpen: $model.showRawJSON) {
+                    OCFold(String(localized: "Raw audit payload"), isOpen: $model.showRawJSON) {
                         OCCode(model.rawJSON).padding(dp(10))
                     }
                 }
@@ -337,23 +337,23 @@ struct OpenClawRunInspectorBody: View {
             }
             .submitLabel(.search)
             .onSubmit { if model.canInspect { Task { await model.inspect() } } }
-            Button(model.loading ? "Inspecting…" : "Inspect") {
+            Button(model.loading ? String(localized: "Inspecting…") : String(localized: "Inspect")) {
                 Task { await model.inspect() }
             }
             .ocButton(.primary, fullWidth: true)
             .disabled(!model.canInspect)
-            OCHint("Enter either a run ID or an execution ID.")
+            OCHint(String(localized: "Enter either a run ID or an execution ID."))
         }
     }
 
     private var coverageLabel: String {
         switch model.coverageState {
-        case "enforced": "Enforced"
-        case "attribution-only": "Attribution only"
-        case "unattributed": "Unattributed"
-        case "unsupported": "Unsupported"
-        case "": "Inspection coverage"
-        default: "Unknown"
+        case "enforced": String(localized: "Enforced")
+        case "attribution-only": String(localized: "Attribution only")
+        case "unattributed": String(localized: "Unattributed")
+        case "unsupported": String(localized: "Unsupported")
+        case "": String(localized: "Inspection coverage")
+        default: String(localized: "Unknown")
         }
     }
 
@@ -366,7 +366,7 @@ struct OpenClawRunInspectorBody: View {
     }
 
     @ViewBuilder private var coverage: some View {
-        OCNotice("Best-effort audit warning: for operational diagnostics, not a lossless compliance record.", tone: .warn)
+        OCNotice(String(localized: "Best-effort audit warning: for operational diagnostics, not a lossless compliance record."), tone: .warn)
         OCCard(spacing: 4) {
             Text(coverageLabel)
                 .font(Font.hq(.subheadline, weight: .semibold))
@@ -385,29 +385,29 @@ struct OpenClawRunInspectorBody: View {
     }
 
     private var summary: some View {
-        OCSection("Run summary") {
+        OCSection(String(localized: "Run summary")) {
             OCRows {
-                OCRow("Status", trailing: {
+                OCRow(String(localized: "Status"), trailing: {
                     OCChip(OpenClawActivityWords.status(model.runStatus), tone: OpenClawActivityWords.tone(model.runStatus))
                 })
                 if !model.identityState.isEmpty {
-                    OCRow("Identity", value: OpenClawActivityWords.status(model.identityState))
+                    OCRow(String(localized: "Identity"), value: OpenClawActivityWords.status(model.identityState))
                 }
                 if !model.runToolName.isEmpty {
-                    OCRow("Tool call", value: model.runToolName, monoValue: true)
+                    OCRow(String(localized: "Tool call"), value: model.runToolName, monoValue: true)
                 }
                 if !model.runSession.isEmpty {
-                    OCRow("Session", value: model.runSession)
+                    OCRow(String(localized: "Session"), value: model.runSession)
                 }
                 if let ms = model.runRecordedAtMs, ms > 0 {
-                    OCRow("Recorded at", value: Date(timeIntervalSince1970: ms / 1000).formatted(date: .abbreviated, time: .standard))
+                    OCRow(String(localized: "Recorded at"), value: Date(timeIntervalSince1970: ms / 1000).formatted(date: .abbreviated, time: .standard))
                 }
             }
         }
     }
 
     private var identity: some View {
-        OCSection("Identity and authority") {
+        OCSection(String(localized: "Identity and authority")) {
             OCRows {
                 ForEach(model.identityFacts) { fact in
                     OCRow(fact.label, value: fact.value, monoValue: true)
@@ -417,7 +417,7 @@ struct OpenClawRunInspectorBody: View {
     }
 
     private var executions: some View {
-        OCSection("Matching executions", count: model.candidates.count) {
+        OCSection(String(localized: "Matching executions"), count: model.candidates.count) {
             OCRows {
                 ForEach(model.candidates) { candidate in
                     Button {
@@ -457,11 +457,11 @@ struct OpenClawRunInspectorBody: View {
     }
 
     private var receipts: some View {
-        OCSection("Decision receipts", count: model.decisions.count,
+        OCSection(String(localized: "Decision receipts"), count: model.decisions.count,
                   hint: model.decisions.isEmpty ? nil : "Decision receipts are read-only.") {
             if model.decisions.isEmpty {
                 OCCard {
-                    Text(model.loading ? "Loading decisions…" : "No decision receipts returned.")
+                    Text(model.loading ? String(localized: "Loading decisions…") : String(localized: "No decision receipts returned."))
                         .font(Font.hq(.footnote))
                         .foregroundStyle(Color.hqLabel2)
                 }

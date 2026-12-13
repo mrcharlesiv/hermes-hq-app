@@ -53,7 +53,7 @@ nonisolated enum GroupSnapshot {
         guard let object = raw.object, let text = object["text"]?.string, let from = object["from"]?.object,
               let kind = from["kind"]?.string.flatMap(GroupAuthor.Kind.init(rawValue:)) else { return nil }
         guard case .number(let at)? = object["at"], at.isFinite else { return nil }
-        let name = from["name"]?.string ?? (kind == .user ? "You" : "")
+        let name = from["name"]?.string ?? (kind == .user ? String(localized: "You") : "")
         if kind == .member && name.isEmpty { return nil }
         return GroupMessage(id: object["id"]?.string.flatMap { $0.isEmpty ? nil : String($0.prefix(160)) }, at: at,
                             from: GroupAuthor(kind: kind, name: String(name.prefix(128)), source: from["source"]?.string,

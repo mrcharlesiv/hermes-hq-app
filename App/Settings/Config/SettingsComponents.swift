@@ -107,7 +107,7 @@ struct SaveFailureSection: View {
                         Button("Details") { showDetail = true }
                     }
                     Button("Copy") {
-                        UIPasteboard.general.string = ["Couldn’t save your change", text, detail ?? ""].filter { !$0.isEmpty }
+                        UIPasteboard.general.string = [String(localized: "Couldn’t save your change"), text, detail ?? ""].filter { !$0.isEmpty }
                             .joined(separator: "\n")
                         Haptics.play(.success)
                         HQToast.copied()   // [toast] the one "Copied"
@@ -160,7 +160,7 @@ private struct SaveFailureFeedback: ViewModifier {
                 .onChange(of: failure) { _, now in
                     guard let now, onScreen else { return }
                     Haptics.play(.error)
-                    HQAnnounce.say("Couldn’t save your change. \(now)", priority: .high)
+                    HQAnnounce.say(String(localized: "Couldn’t save your change. \(now)"), priority: .high)
                     // Next turn: the card's row is in the list by then.
                     Task { @MainActor in HQMotion.withAnimation { proxy.scrollTo(anchor, anchor: .top) } }
                 }
@@ -193,7 +193,7 @@ struct LoadFailureSection: View {
                 message: text,
                 detail: text,
                 route: "settings",
-                actionTitle: "Try Again",
+                actionTitle: String(localized: "Try Again"),
                 actionIdentifier: "settings.load-retry",
                 onAction: retry
             )
@@ -207,7 +207,7 @@ struct LoadFailureSection: View {
 
 /// Rows on their way.
 struct LoadingSection: View {
-    var text = "Loading…"
+    var text = String(localized: "Loading…")
 
     var body: some View {
         Section {

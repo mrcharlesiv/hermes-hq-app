@@ -166,7 +166,7 @@ nonisolated struct SidebarPayload: Sendable, Hashable {
 
     nonisolated enum DecodeError: Error, CustomStringConvertible {
         case notASidebar
-        var description: String { "The gateway's sessions list was not readable." }
+        var description: String { String(localized: "The gateway's sessions list was not readable.") }
     }
 
     static func decode(_ json: JSONValue) throws -> SidebarPayload {
@@ -348,9 +348,9 @@ nonisolated enum SessionRules {
     static func title(_ row: SidebarSessionRow, model: (String) -> String = { $0 }) -> String {
         var base = words(row.title)
         if base.isEmpty { base = words(row.preview) }
-        if base.isEmpty { base = "Untitled Chat" }
+        if base.isEmpty { base = String(localized: "Untitled Chat") }
         let shown = RosterPreview.rowPreview(base, model: model)
-        return shown.isEmpty ? "Untitled Chat" : shown
+        return shown.isEmpty ? String(localized: "Untitled Chat") : shown
     }
 
     /// The preview after the owner's name (`rowDetail`): rowPreview on one line; nil when empty.
@@ -527,18 +527,18 @@ nonisolated enum SessionDateGroups {
         let nominal = nominalDayStart(Date(timeIntervalSince1970: seconds), calendar: calendar)
         let today = nominalDayStart(now, calendar: calendar)
         let dayDiff = calendar.dateComponents([.day], from: nominal, to: today).day ?? 0
-        if dayDiff <= 0 { return Bucket(key: "today", kind: .today, at: nominal, label: "Earlier today") }
-        if dayDiff == 1 { return Bucket(key: "yesterday", kind: .yesterday, at: nominal, label: "Yesterday") }
+        if dayDiff <= 0 { return Bucket(key: "today", kind: .today, at: nominal, label: String(localized: "Earlier today")) }
+        if dayDiff == 1 { return Bucket(key: "yesterday", kind: .yesterday, at: nominal, label: String(localized: "Yesterday")) }
         let weekdayToday = calendar.component(.weekday, from: today)            // 1 = Sunday
         let back = (weekdayToday - calendar.firstWeekday + 7) % 7
         let weekStart = calendar.date(byAdding: .day, value: -back, to: today) ?? today
-        if nominal >= weekStart { return Bucket(key: "this-week", kind: .thisWeek, at: nominal, label: "Earlier this week") }
+        if nominal >= weekStart { return Bucket(key: "this-week", kind: .thisWeek, at: nominal, label: String(localized: "Earlier this week")) }
         let lastWeekStart = calendar.date(byAdding: .day, value: -7, to: weekStart) ?? weekStart
-        if nominal >= lastWeekStart { return Bucket(key: "last-week", kind: .lastWeek, at: nominal, label: "Last week") }
+        if nominal >= lastWeekStart { return Bucket(key: "last-week", kind: .lastWeek, at: nominal, label: String(localized: "Last week")) }
         let y = calendar.component(.year, from: nominal), m = calendar.component(.month, from: nominal)
         let sameYear = y == calendar.component(.year, from: today)
         if sameYear && m == calendar.component(.month, from: today) {
-            return Bucket(key: "this-month", kind: .thisMonth, at: nominal, label: "Earlier this month")
+            return Bucket(key: "this-month", kind: .thisMonth, at: nominal, label: String(localized: "Earlier this month"))
         }
         let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
         if sameYear {

@@ -26,7 +26,7 @@ struct DictationShortcut: Equatable {
     }
 
     func command() -> UIKeyCommand {
-        let command = UIKeyCommand(title: "Dictate with Hermes", action: ChatMenuBar.dictate, input: input, modifierFlags: modifiers)
+        let command = UIKeyCommand(title: String(localized: "Dictate with Hermes"), action: ChatMenuBar.dictate, input: input, modifierFlags: modifiers)
         command.discoverabilityTitle = command.title
         command.repeatBehavior = .nonRepeatable
         return command
@@ -38,15 +38,15 @@ struct DictationShortcut: Equatable {
         if let match = commands.first(where: {
             $0.action != ChatMenuBar.dictate && $0.input?.lowercased() == input
                 && $0.modifierFlags.intersection(Self.allowed) == modifiers
-        }) { return match.title.isEmpty ? "another app action" : match.title }
+        }) { return match.title.isEmpty ? String(localized: "another app action") : match.title }
         // UIKit supplies these outside the app's own table. Don't steal text editing or system window keys.
         let standard: [(String, UIKeyModifierFlags, String)] = [
-            ("a", .command, "Select All"), ("c", .command, "Copy"), ("v", .command, "Paste"),
-            ("x", .command, "Cut"), ("z", .command, "Undo"), ("z", [.shift, .command], "Redo"),
-            ("v", [.alternate, .shift, .command], "Paste and Match Style"),
-            ("h", .command, "Hide"), ("h", [.alternate, .command], "Hide Others"),
-            ("q", .command, "Quit"), ("m", .command, "Minimize"),
-            ("m", [.alternate, .command], "Minimize All"), ("/", [.shift, .command], "Help")
+            ("a", .command, String(localized: "Select All")), ("c", .command, String(localized: "Copy")), ("v", .command, String(localized: "Paste")),
+            ("x", .command, String(localized: "Cut")), ("z", .command, String(localized: "Undo")), ("z", [.shift, .command], String(localized: "Redo")),
+            ("v", [.alternate, .shift, .command], String(localized: "Paste and Match Style")),
+            ("h", .command, String(localized: "Hide")), ("h", [.alternate, .command], String(localized: "Hide Others")),
+            ("q", .command, String(localized: "Quit")), ("m", .command, String(localized: "Minimize")),
+            ("m", [.alternate, .command], String(localized: "Minimize All")), ("/", [.shift, .command], String(localized: "Help"))
         ]
         return standard.first { $0.0 == input && $0.1 == modifiers }?.2
     }

@@ -796,9 +796,9 @@ nonisolated enum UpdateGroups {
         }
         switch names.count {
         case 0: return nil
-        case 1: return "With " + names[0]
-        case 2: return "With \(names[0]) and \(names[1])"
-        default: return "With \(names.count) bots"
+        case 1: return String(localized: "With \(names[0])")
+        case 2: return String(localized: "With \(names[0]) and \(names[1])")
+        default: return String(localized: "With \(names.count) bots")
         }
     }
 
@@ -851,15 +851,15 @@ nonisolated enum UpdateGroups {
         let sameBot = all.allSatisfy { $0.rank >= 4 } && Set(titles).count == 1
         // [exchange] A talk counts its messages: the bot's replies and the messages between the bots.
         let said = all.filter { $0.original.isBubble || isBotTalk($0.original) }.count
-        if talk != nil { return ("\(said) messages", "\(said) messages") }
+        if talk != nil { return (String(localized: "\(said) messages"), String(localized: "\(said) messages")) }
         // [calm-chat] Consecutive superseded runs of one recurring scheduled job: name how many earlier runs folded.
         if cronRunTitle(all) != nil {
             let cronReplies = all.filter { $0.original.isBubble }.count
-            let label = cronReplies == 1 ? "1 earlier run" : "\(cronReplies) earlier runs"
+            let label = cronReplies == 1 ? String(localized: "1 earlier run") : String(localized: "\(cronReplies) earlier runs")
             return (label, label)
         }
-        if sameBot { return ("\(all.count) messages", "\(all.count) messages") }
-        return ("\(all.count - 1) more", "\(all.count) updates")
+        if sameBot { return (String(localized: "\(all.count) messages"), String(localized: "\(all.count) messages")) }
+        return (String(localized: "\(all.count - 1) more"), String(localized: "\(all.count) updates"))
     }
 
     /// The run whose line has this id (`key`), looked for around the line's own message.
@@ -879,7 +879,7 @@ nonisolated enum UpdateGroups {
         let cronTitle = talk == nil ? cronRunTitle(all) : nil
         let titles = Set(all.map { head($0.title).components(separatedBy: " · ")[0] })
         let sameBot = all.allSatisfy { $0.rank >= 4 } && titles.count == 1
-        let title = talk ?? cronTitle.map { short($0) } ?? (sameBot ? short(head(all[0].title)) : "Updates")
+        let title = talk ?? cronTitle.map { short($0) } ?? (sameBot ? short(head(all[0].title)) : String(localized: "Updates"))
         let dated = days(group, input: input) != nil
         let members = all.map { member($0, dated: dated, input: input) }
         let times = members.compactMap(\.time)
@@ -940,15 +940,15 @@ nonisolated enum UpdateGroups {
         /// "command" / "commands": the OpenClaw web chat's words where it has them ("2 reads", "3 commands").
         var nouns: (one: String, many: String) {
             switch self {
-            case .command: return ("command", "commands")
-            case .read: return ("read", "reads")
-            case .edit: return ("edit", "edits")
-            case .search: return ("search", "searches")
-            case .page: return ("page", "pages")
-            case .browser: return ("browser action", "browser actions")
-            case .message: return ("message", "messages")
-            case .image: return ("image", "images")
-            case .other: return ("step", "steps")
+            case .command: return (String(localized: "command"), String(localized: "commands"))
+            case .read: return (String(localized: "read"), String(localized: "reads"))
+            case .edit: return (String(localized: "edit"), String(localized: "edits"))
+            case .search: return (String(localized: "search"), String(localized: "searches"))
+            case .page: return (String(localized: "page"), String(localized: "pages"))
+            case .browser: return (String(localized: "browser action"), String(localized: "browser actions"))
+            case .message: return (String(localized: "message"), String(localized: "messages"))
+            case .image: return (String(localized: "image"), String(localized: "images"))
+            case .other: return (String(localized: "step"), String(localized: "steps"))
             }
         }
     }
@@ -996,7 +996,7 @@ nonisolated enum UpdateGroups {
         let shown = named.prefix(stepKindsShown)
         var parts = shown.map { plural(counts[$0] ?? 0, $0.nouns) }
         let rest = total - shown.reduce(0) { $0 + (counts[$1] ?? 0) }
-        if rest > 0 { parts.append("\(rest) more") }
+        if rest > 0 { parts.append(String(localized: "\(rest) more")) }
         return parts.joined(separator: ", ")
     }
 

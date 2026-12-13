@@ -30,18 +30,18 @@ import UIKit
 
         var label: String {
             switch self {
-            case .idle: "Read Aloud"
-            case .preparing: "Preparing audio"
-            case .speaking: "Stop reading"
+            case .idle: String(localized: "Read Aloud")
+            case .preparing: String(localized: "Preparing audio")
+            case .speaking: String(localized: "Stop reading")
             }
         }
     }
 
-    static let failureTitle = "Couldn’t Read Aloud"
-    static let nothingToRead = "There’s nothing to read in this reply."
-    static let unreachable = "\(HostWord.sentence) isn’t reachable right now. Try again when it reconnects."
-    static let noAnswer = "The voice didn’t answer in time. Try again."
-    static let conversationSpeaking = "The voice chat is speaking. Try again when it finishes."
+    static let failureTitle = String(localized: "Couldn’t Read Aloud")
+    static let nothingToRead = String(localized: "There’s nothing to read in this reply.")
+    static let unreachable = String(localized: "\(HostWord.sentence) isn’t reachable right now. Try again when it reconnects.")
+    static let noAnswer = String(localized: "The voice didn’t answer in time. Try again.")
+    static let conversationSpeaking = String(localized: "The voice chat is speaking. Try again when it finishes.")
     /// No audio this long after asking: the reading is given up (§7.6). Longer than the speaker's own wait before the
     /// iPhone's voice takes over from a silent computer (§7.7), so that voice always gets its turn first.
     static let answerTimeout: TimeInterval = VoiceWire.phoneVoiceAfter + 10

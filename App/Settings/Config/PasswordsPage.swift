@@ -26,15 +26,15 @@ nonisolated enum PasswordsLayout {
     static func sourceLine(_ source: VaultSource, onePassword: OnePasswordAllowWire.Status?) -> String {
         guard let onePassword, source.installed, source.enabled else { return VaultSource.subtitle(source) }
         if onePassword.connected { return OnePasswordAllowWire.connectedLine(onePassword) }
-        return source.unlocked ? "On: unlocked for now. Allow it in 1Password and bots aren’t asked again."
-                               : "On, but locked: allow it in 1Password so bots can fill logins."
+        return source.unlocked ? String(localized: "On: unlocked for now. Allow it in 1Password and bots aren’t asked again.")
+                               : String(localized: "On, but locked: allow it in 1Password so bots can fill logins.")
     }
 
     static func title(_ kind: String) -> String {
         switch kind {
-        case "login": "Logins"
-        case "payment": "Cards"
-        case "address": "Addresses"
+        case "login": String(localized: "Logins")
+        case "payment": String(localized: "Payment Cards")
+        case "address": String(localized: "Addresses")
         default: ConfigText.pretty(kind)
         }
     }
@@ -69,7 +69,7 @@ nonisolated enum PasswordsLayout {
     /// "3 saved", or "None saved". [Mac UI check 2026-11-13] Plain words: "2 Set ›" read oddly.
     static func setCount(_ vars: [EnvVarInfo]) -> String {
         let count = vars.filter(\.isSet).count
-        return count == 0 ? "None saved" : "\(count) saved"
+        return count == 0 ? String(localized: "None saved") : String(localized: "\(count) saved")
     }
 }
 
@@ -89,7 +89,7 @@ final class PasswordsPageController: UIHostingController<HQScaledRoot<PasswordsP
         // The iPhone's one way to add is the + in the bar (as the Passwords app); the Mac has its add row in the list.
         if !DeviceWord.isMac, vault.api != nil {
             let add = UIBarButtonItem(systemItem: .add, primaryAction: UIAction { [weak self] _ in self?.add() })
-            add.accessibilityLabel = "Add a Login, Card or Address"
+            add.accessibilityLabel = String(localized: "Add a Login, Card or Address")
             add.accessibilityIdentifier = "vault.add"
             navigationItem.rightBarButtonItem = add
         }
@@ -179,7 +179,7 @@ struct PasswordsPageView: View {
             let groups = PasswordsLayout.groups(model.items)
             if groups.isEmpty {
                 Section {
-                    Text(DeviceWord.isMac ? "Nothing saved yet." : "Nothing saved yet. Tap + to add a login, card or address.")
+                    Text(DeviceWord.isMac ? String(localized: "Nothing saved yet.") : String(localized: "Nothing saved yet. Tap + to add a login, card or address."))
                         .foregroundStyle(Color.hqLabel2)
                     if DeviceWord.isMac { addRow }
                 } header: { HQSectionLabel {
@@ -265,7 +265,7 @@ struct PasswordsPageView: View {
                         // [1password-allow] 1Password is allowed in its own app, once, where the add-on can ask it.
                         let allow = source.id == OnePasswordAllowWire.backend && onePassword.supported
                         SwitchRow(title: source.name,
-                                  subtitle: pending.map { $0 ? "Turning on…" : "Turning off…" }
+                                  subtitle: pending.map { $0 ? String(localized: "Turning on…") : String(localized: "Turning off…") }
                                       ?? PasswordsLayout.sourceLine(source, onePassword: allow ? onePassword : nil),
                                   isOn: Binding(get: { pending ?? source.enabled }, set: { on in
                                       settingSource[source.id] = on
@@ -298,7 +298,7 @@ struct PasswordsPageView: View {
                                 .buttonStyle(.borderless)
                             }
                         } else if source.enabled, source.installed {
-                            Button(source.unlocked ? "Lock" : "Unlock…") {
+                            Button(source.unlocked ? String(localized: "Lock") : String(localized: "Unlock…")) {
                                 if source.unlocked { Task { if await model.lock(source) { Haptics.play(.success) } } } else { unlocking = source }
                             }
                             .buttonStyle(.borderless)
@@ -341,7 +341,7 @@ struct PasswordsPageView: View {
 
     private var signInValue: String? {
         guard let account = router.services.account else { return nil }
-        return account.kind == .nous ? "Nous Account" : account.username
+        return account.kind == .nous ? String(localized: "Nous Account") : account.username
     }
 
     private var onThisDevice: some View {
@@ -381,7 +381,7 @@ struct PasswordsPageView: View {
 
     private func confirmDisconnect() {
         TextPrompt.confirm(title: String(localized: "Disconnect 1Password?"),
-                           message: "Your bots stop filling logins from 1Password. To cancel the key itself, remove the “Hermes HQ” service account at 1Password.com › Developer.",
+                           message: String(localized: "Your bots stop filling logins from 1Password. To cancel the key itself, remove the “Hermes HQ” service account at 1Password.com › Developer."),
                            action: String(localized: "Disconnect"), from: router.presenter) {
             Task {
                 if await OnePasswordAllowModel.disconnect() { Haptics.play(.success) } else { Haptics.play(.error) }
@@ -392,7 +392,7 @@ struct PasswordsPageView: View {
     }
 
     private func confirmRemove(_ item: VaultItem) {
-        TextPrompt.confirm(title: String(localized: "Delete “\(item.label)”?"), message: "Bots can’t fill it any more. This can’t be undone.",
+        TextPrompt.confirm(title: String(localized: "Delete “\(item.label)”?"), message: String(localized: "Bots can’t fill it any more. This can’t be undone."),
                            action: String(localized: "Delete"), from: router.presenter) {
             Task {
                 if await model.remove(item) { Haptics.play(.success) }

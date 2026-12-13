@@ -48,7 +48,7 @@ struct OpenClawSkillDetailSheet: View {
                 } else {
                     headCard
                     if current.hasSkillCard {
-                        OCSeg("View", options: [(title: "Overview", value: 0), (title: "Skill card", value: 1)], selection: $detailTab)
+                        OCSeg(String(localized: "View"), options: [(title: String(localized: "Overview"), value: 0), (title: String(localized: "Skill card"), value: 1)], selection: $detailTab)
                     }
                     if detailTab == 1, current.hasSkillCard {
                         skillCardSection
@@ -108,11 +108,11 @@ struct OpenClawSkillDetailSheet: View {
             }
             if !current.description.isEmpty { OCHint(current.description) }
             OCChipFlow {
-                if !current.enabled { OCChip("Disabled") }
-                OCChip(current.eligible ? "Ready" : "Needs setup", tone: current.eligible ? .ok : .warn)
-                if current.always { OCChip("Always on") }
+                if !current.enabled { OCChip(String(localized: "Disabled")) }
+                OCChip(current.eligible ? String(localized: "Ready") : String(localized: "Needs setup"), tone: current.eligible ? .ok : .warn)
+                if current.always { OCChip(String(localized: "Always on")) }
                 if let verdict {
-                    OCChip("Audit: \(verdict.decision)", tone: verdict.securityPassed == false ? .bad : .ok)
+                    OCChip(String(localized: "Audit: \(verdict.decision)"), tone: verdict.securityPassed == false ? .bad : .ok)
                 }
                 if current.clawhubSlug != nil { OCChip("ClawHub") }
             }
@@ -122,27 +122,27 @@ struct OpenClawSkillDetailSheet: View {
     // MARK: Requirements, install
 
     private var statusText: String {
-        if let missing = current.missing.summary { return "Missing \(missing)" }
+        if let missing = current.missing.summary { return String(localized: "Missing \(missing)") }
         return current.eligible ? "Ready" : "Needs setup"
     }
 
     private var requirements: some View {
-        OCSection("Requirements & eligibility") {
+        OCSection(String(localized: "Requirements & eligibility")) {
             OCRows {
                 if current.blockedByAllowlist {
-                    OCSkillsWarnLine(text: "Blocked by gateway skill allowlist.", systemImage: "hand.raised")
+                    OCSkillsWarnLine(text: String(localized: "Blocked by gateway skill allowlist."), systemImage: "hand.raised")
                 }
                 if current.blockedByAgentFilter {
-                    OCSkillsWarnLine(text: "Excluded by this agent's skill filter.", systemImage: "line.3.horizontal.decrease.circle")
+                    OCSkillsWarnLine(text: String(localized: "Excluded by this agent's skill filter."), systemImage: "line.3.horizontal.decrease.circle")
                 }
                 if current.platformIncompatible {
-                    OCSkillsWarnLine(text: "Incompatible with gateway host OS.", systemImage: "desktopcomputer.trianglebadge.exclamationmark",
+                    OCSkillsWarnLine(text: String(localized: "Incompatible with gateway host OS."), systemImage: "desktopcomputer.trianglebadge.exclamationmark",
                                      tone: .bad)
                 }
-                OCRow("Status", value: statusText, titleTone: nil)
-                OCRow("Key", value: current.skillKey, monoValue: true)
-                OCRow("Source", value: current.source)
-                if let path = current.filePath { OCRow("File", value: path, monoValue: true) }
+                OCRow(String(localized: "Status"), value: statusText, titleTone: nil)
+                OCRow(String(localized: "Key"), value: current.skillKey, monoValue: true)
+                OCRow(String(localized: "Source"), value: current.source)
+                if let path = current.filePath { OCRow(String(localized: "File"), value: path, monoValue: true) }
             }
         }
     }
@@ -150,10 +150,10 @@ struct OpenClawSkillDetailSheet: View {
     @ViewBuilder private var installSection: some View {
         let options = current.matchingInstallOptions
         if model.isAdmin, !options.isEmpty {
-            OCSection("Install") {
+            OCSection(String(localized: "Install")) {
                 OCRows {
                     ForEach(options) { option in
-                        OCRow("Install dependency", subtitle: installLine(option), trailing: {
+                        OCRow(String(localized: "Install dependency"), subtitle: installLine(option), trailing: {
                             Button {
                                 Task { await model.runLocalInstall(skill: current, option: option) }
                             } label: { Label("Install", systemImage: "arrow.down.to.line") }
@@ -176,13 +176,13 @@ struct OpenClawSkillDetailSheet: View {
 
     @ViewBuilder private var packageSection: some View {
         if let slug = current.clawhubSlug {
-            OCSection("ClawHub package") {
+            OCSection(String(localized: "ClawHub package")) {
                 OCRows {
-                    OCRow("Slug", value: slug, monoValue: true)
-                    if let version = current.clawhubVersion { OCRow("Installed version", value: "v\(version)") }
-                    if let status = current.clawhubStatus { OCRow("Link status", value: status) }
+                    OCRow(String(localized: "Slug"), value: slug, monoValue: true)
+                    if let version = current.clawhubVersion { OCRow(String(localized: "Installed version"), value: "v\(version)") }
+                    if let status = current.clawhubStatus { OCRow(String(localized: "Link status"), value: status) }
                     if let verdict {
-                        OCRow("Security verdict", value: verdict.decision)
+                        OCRow(String(localized: "Security verdict"), value: verdict.decision)
                         if !verdict.reasons.isEmpty {
                             OCHint(verdict.reasons.joined(separator: " • "))
                                 .padding(.horizontal, dp(16))
@@ -198,7 +198,7 @@ struct OpenClawSkillDetailSheet: View {
 
     @ViewBuilder private var lifecycleSection: some View {
         if canUpdate || verdict?.auditUrl != nil || current.homepage != nil {
-            OCSection("Lifecycle") {
+            OCSection(String(localized: "Lifecycle")) {
                 OCCard {
                     OCFlowLayout(spacing: dp(8)) {
                         if canUpdate, let slug = current.clawhubSlug {
@@ -228,7 +228,7 @@ struct OpenClawSkillDetailSheet: View {
 
     @ViewBuilder private var apiKeySection: some View {
         if model.isAdmin, let envName = current.primaryEnv {
-            OCSection("API key (\(envName))") {
+            OCSection(String(localized: "API key (\(envName))")) {
                 OCCard {
                     SecureField("Enter new \(envName)…", text: $apiKeyDraft)
                         .ocField()
@@ -255,7 +255,7 @@ struct OpenClawSkillDetailSheet: View {
 
     @ViewBuilder private var envSection: some View {
         if model.isAdmin {
-            OCSection("Skill environment override") {
+            OCSection(String(localized: "Skill environment override")) {
                 OCCard {
                     envFields
                     HStack {
@@ -301,7 +301,7 @@ struct OpenClawSkillDetailSheet: View {
                     Button("Retry") { Task { await model.loadSkillCard(for: current) } }.ocButton()
                 }
             } else {
-                OCSkillsLoading(text: "Loading skill card…").ocCardBack()
+                OCSkillsLoading(text: String(localized: "Loading skill card…")).ocCardBack()
             }
         }
     }
@@ -326,19 +326,19 @@ struct OpenClawClawHubDetailSheet: View {
                 ForEach(detail.warnings, id: \.self) { warning in
                     OCNotice(warning, tone: .warn)
                 }
-                OCSection("Package") {
+                OCSection(String(localized: "Package")) {
                     OCRows {
-                        OCRow("Ref", value: detail.installRef, monoValue: true)
-                        if let owner = detail.ownerHandle { OCRow("Owner", value: "@\(owner)") }
-                        if let version = detail.latestVersion { OCRow("Version", value: "v\(version)") }
-                        if let security = detail.securitySummary { OCRow("Security verdict", value: security) }
+                        OCRow(String(localized: "Ref"), value: detail.installRef, monoValue: true)
+                        if let owner = detail.ownerHandle { OCRow(String(localized: "Owner"), value: "@\(owner)") }
+                        if let version = detail.latestVersion { OCRow(String(localized: "Version"), value: "v\(version)") }
+                        if let security = detail.securitySummary { OCRow(String(localized: "Security verdict"), value: security) }
                     }
                 }
-                OCSection("Install") {
+                OCSection(String(localized: "Install")) {
                     OCCard { installButtons }
                 }
                 if let changelog = detail.changelog, !changelog.isEmpty {
-                    OCSection("Changelog") {
+                    OCSection(String(localized: "Changelog")) {
                         OCCard {
                             Text(LocalizedStringKey(changelog))
                                 .font(Font.hq(.footnote))
@@ -371,7 +371,7 @@ struct OpenClawClawHubDetailSheet: View {
             }
             if !detail.summary.isEmpty { OCHint(detail.summary) }
             if let security = detail.securitySummary {
-                OCChipFlow { OCChip("Audit: \(security)") }
+                OCChipFlow { OCChip(String(localized: "Audit: \(security)")) }
             }
         }
     }
@@ -404,7 +404,7 @@ struct OpenClawClawHubDetailSheet: View {
             .disabled(model.busyKey != nil)
         }
         if !model.isAdmin && !model.canWrite {
-            OCHint("This device may read ClawHub but not install from it.")
+            OCHint(String(localized: "This device may read ClawHub but not install from it."))
         }
     }
 }
@@ -445,7 +445,7 @@ struct OpenClawLibraryEditorContent: View {
     }
 
     private var headLine: String {
-        [detail.shared ? "Team" : "Personal", "revision \(detail.revision.prefix(12))", detail.enabled ? nil : "disabled"]
+        [detail.shared ? String(localized: "Team") : String(localized: "Personal"), "revision \(detail.revision.prefix(12))", detail.enabled ? nil : "disabled"]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -473,13 +473,13 @@ struct OpenClawLibraryEditorContent: View {
         VStack(alignment: .leading, spacing: dp(14)) {
             head
             OCRows {
-                OCRow("Slug", value: detail.slug, monoValue: true)
-                OCRow("Revision", value: String(detail.revision.prefix(12)), monoValue: true)
-                OCRow("Visibility", value: detail.shared ? "Team" : "Personal")
-                OCRow("State", value: detail.enabled ? "Enabled" : "Disabled")
+                OCRow(String(localized: "Slug"), value: detail.slug, monoValue: true)
+                OCRow(String(localized: "Revision"), value: String(detail.revision.prefix(12)), monoValue: true)
+                OCRow(String(localized: "Visibility"), value: detail.shared ? String(localized: "Team") : String(localized: "Personal"))
+                OCRow(String(localized: "State"), value: detail.enabled ? String(localized: "Enabled") : String(localized: "Disabled"))
             }
-            OCSection("SKILL.md content") {
-                OCSkillsEditor(text: $detail.content, minHeight: 180, label: "SKILL.md content")
+            OCSection(String(localized: "SKILL.md content")) {
+                OCSkillsEditor(text: $detail.content, minHeight: 180, label: String(localized: "SKILL.md content"))
                     .disabled(!detail.canEdit)
             }
             filesSection
@@ -524,7 +524,7 @@ struct OpenClawLibraryEditorContent: View {
                             }
                         }
                     } label: {
-                        OCMenuLabel(text: "Rollback to Revision")
+                        OCMenuLabel(text: String(localized: "Rollback to Revision"))
                     }
                     .disabled(model.busyKey != nil)
                 }
@@ -544,9 +544,9 @@ struct OpenClawLibraryEditorContent: View {
     // MARK: Support files
 
     private var filesSection: some View {
-        OCSection("Support files", count: detail.files.count) {
+        OCSection(String(localized: "Support files"), count: detail.files.count) {
             if detail.canEdit {
-                Button(addingFile ? "Cancel" : "Add Support File") { addingFile.toggle() }
+                Button(addingFile ? String(localized: "Cancel") : String(localized: "Add Support File")) { addingFile.toggle() }
                     .font(Font.hq(.footnote))
                     .foregroundStyle(OCColor.accentText)
                     .buttonStyle(.plain)
@@ -559,7 +559,7 @@ struct OpenClawLibraryEditorContent: View {
                     }
                 }
             } else if !addingFile {
-                OCHint("No support files.")
+                OCHint(String(localized: "No support files."))
             }
             if addingFile, detail.canEdit { addFileCard }
         }
@@ -586,7 +586,7 @@ struct OpenClawLibraryEditorContent: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityValue(isOpen ? "Open" : "Closed")
-                if file.wrappedValue.executable { OCChip("Executable") }
+                if file.wrappedValue.executable { OCChip(String(localized: "Executable")) }
                 if detail.canEdit {
                     Button("Remove File") {
                         openFiles.remove(path)
@@ -601,7 +601,7 @@ struct OpenClawLibraryEditorContent: View {
             .padding(.vertical, dp(12))
             if isOpen {
                 VStack(alignment: .leading, spacing: dp(8)) {
-                    OCSkillsEditor(text: file.content, minHeight: 90, label: "File content")
+                    OCSkillsEditor(text: file.content, minHeight: 90, label: String(localized: "File content"))
                         .onChange(of: file.wrappedValue.content) { _, _ in file.wrappedValue.isExistingUnchanged = false }
                     Toggle("Executable", isOn: file.executable)
                         .font(OCLook.rowTitle)
@@ -618,14 +618,14 @@ struct OpenClawLibraryEditorContent: View {
 
     private var addFileCard: some View {
         OCCard {
-            OCFieldGroup("File path") {
+            OCFieldGroup(String(localized: "File path")) {
                 TextField("scripts/run.sh", text: $newFilePath)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .ocField(mono: true)
             }
-            OCFieldGroup("File content") {
-                OCSkillsEditor(text: $newFileContent, minHeight: 80, label: "File content")
+            OCFieldGroup(String(localized: "File content")) {
+                OCSkillsEditor(text: $newFileContent, minHeight: 80, label: String(localized: "File content"))
             }
             Toggle("Executable", isOn: $newFileExec)
                 .font(OCLook.rowTitle)
@@ -650,14 +650,14 @@ struct OpenClawLibraryEditorContent: View {
 
     private var lifecycle: some View {
         OCFlowLayout(spacing: dp(8)) {
-            Button(detail.enabled ? "Disable Skill" : "Enable Skill") {
+            Button(detail.enabled ? String(localized: "Disable Skill") : String(localized: "Enable Skill")) {
                 Task {
                     await model.mutateLibrarySkill(skillId: detail.skillId, expectedRevision: detail.revision,
                                                    action: detail.enabled ? "disable" : "enable")
                 }
             }
             .ocButton()
-            Button(detail.shared ? "Unshare from Team" : "Share with Team") {
+            Button(detail.shared ? String(localized: "Unshare from Team") : String(localized: "Share with Team")) {
                 Task {
                     await model.mutateLibrarySkill(skillId: detail.skillId, expectedRevision: detail.revision,
                                                    action: detail.shared ? "unshare" : "share")

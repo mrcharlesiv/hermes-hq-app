@@ -74,7 +74,7 @@ nonisolated enum DeepLink: Equatable, Sendable {
     }
 
     /// "That isn’t available on iPhone yet."
-    static func unavailable(device: String) -> String { "That isn’t available on \(device) yet." }
+    static func unavailable(device: String) -> String { String(localized: "That isn’t available on \(device) yet.") }
 }
 
 /// Links that arrive before the app can act on them (signed out, the bot list not loaded): the last four are kept and

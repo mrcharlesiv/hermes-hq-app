@@ -92,7 +92,7 @@ struct OpenClawImportPreviewActions: View {
             if let key = RosterText.trimmed(res["sessionKey"] ?? res["key"]), !key.isEmpty {
                 onOpenChat(key)
             } else {
-                notice = "Continued session on gateway."
+                notice = String(localized: "Continued session on gateway.")
             }
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -105,7 +105,7 @@ struct OpenClawImportPreviewActions: View {
         p["confirmNoOtherRunner"] = .bool(true)
         do {
             _ = try await client.openClawNativeRequest("sessions.catalog.archive", params: .object(p), timeout: .seconds(30))
-            notice = "Archived external session."
+            notice = String(localized: "Archived external session.")
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
         }
@@ -122,7 +122,7 @@ struct OpenClawImportPreviewActions: View {
         do {
             let res = try await client.openClawNativeRequest("sessions.catalog.startTerminal", params: .object(p), timeout: .seconds(30))
             let sid = RosterText.trimmed(res["sessionId"] ?? res["id"]) ?? "started"
-            notice = "Started terminal (\(sid)). Open \(OpenClawPageTitle.live) to attach."
+            notice = String(localized: "Started terminal (\(sid)). Open \(OpenClawPageTitle.live) to attach.")
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
         }

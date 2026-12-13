@@ -298,7 +298,7 @@ final class OpenClawChannelsModel {
             } else {
                 parseStatus(status)
             }
-            noticeMessage = "Probed \(channelId.capitalized)."
+            noticeMessage = String(localized: "Probed \(channelId.capitalized).")
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
         }
@@ -439,9 +439,9 @@ final class OpenClawChannelsModel {
             let res = try await client.openClawNativeRequest("channels.start", params: .object(params), timeout: .seconds(25))
             if res["started"]?.bool == false {
                 let outcome = RosterText.trimmed(res["outcome"]) ?? "not started"
-                errorMessage = "\(channel.capitalized) did not start (\(outcome))."
+                errorMessage = String(localized: "\(channel.capitalized) did not start (\(outcome)).")
             } else {
-                noticeMessage = "Started \(channel.capitalized)."
+                noticeMessage = String(localized: "Started \(channel.capitalized).")
             }
             await load(probe: false)
         } catch {
@@ -459,9 +459,9 @@ final class OpenClawChannelsModel {
         do {
             let res = try await client.openClawNativeRequest("channels.stop", params: .object(params), timeout: .seconds(25))
             if res["stopped"]?.bool == false {
-                errorMessage = "\(channel.capitalized) did not stop."
+                errorMessage = String(localized: "\(channel.capitalized) did not stop.")
             } else {
-                noticeMessage = "Stopped \(channel.capitalized)."
+                noticeMessage = String(localized: "Stopped \(channel.capitalized).")
             }
             await load(probe: false)
         } catch {
@@ -485,9 +485,9 @@ final class OpenClawChannelsModel {
             let res = try await client.openClawNativeRequest("channels.logout", params: .object(params), timeout: .seconds(25))
             let cleared = res["cleared"]?.bool ?? false
             if cleared {
-                noticeMessage = "Logged out \(target.channelLabel) and cleared credentials."
+                noticeMessage = String(localized: "Logged out \(target.channelLabel) and cleared credentials.")
             } else {
-                errorMessage = "Logout ran for \(target.channelLabel), but the gateway reported credentials were not cleared."
+                errorMessage = String(localized: "Logout ran for \(target.channelLabel), but the gateway reported credentials were not cleared.")
             }
             await load(probe: false)
         } catch {
@@ -523,11 +523,11 @@ final class OpenClawChannelsModel {
             let notifyFailed = notif == "failed"
             let ownerFailed = boot == "unavailable"
             if notifyFailed && ownerFailed {
-                noticeMessage = "DM access approved, but requester notification and command-owner setup both failed."
+                noticeMessage = String(localized: "DM access approved, but requester notification and command-owner setup both failed.")
             } else if notifyFailed {
-                noticeMessage = "DM access approved, but the requester notification could not be delivered."
+                noticeMessage = String(localized: "DM access approved, but the requester notification could not be delivered.")
             } else if ownerFailed {
-                noticeMessage = "DM access approved, but the first command owner could not be configured."
+                noticeMessage = String(localized: "DM access approved, but the first command owner could not be configured.")
             } else {
                 var parts = [boot == "configured" ? "DM access approved and the first command owner was configured." : "DM access approved."]
                 if notif == "sent" { parts.append("The requester was notified.") }
@@ -553,7 +553,7 @@ final class OpenClawChannelsModel {
                 "accountId": .string(req.accountId),
                 "requestId": .string(req.id),
             ]), timeout: .seconds(20))
-            noticeMessage = "DM access request dismissed. The sender can request access again."
+            noticeMessage = String(localized: "DM access request dismissed. The sender can request access again.")
             await refreshPairingOnly()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -607,7 +607,7 @@ final class OpenClawChannelsModel {
             }
             if res["connected"]?.bool == true {
                 qrConnected = true
-                noticeMessage = "WhatsApp linked."
+                noticeMessage = String(localized: "WhatsApp linked.")
                 showingQR = false
                 await load(probe: false)
                 return
@@ -639,7 +639,7 @@ final class OpenClawChannelsModel {
                     }
                     if res["connected"]?.bool == true {
                         self.qrConnected = true
-                        self.noticeMessage = "WhatsApp linked and started."
+                        self.noticeMessage = String(localized: "WhatsApp linked and started.")
                         self.showingQR = false
                         await self.load(probe: false)
                         return
@@ -716,10 +716,10 @@ enum OpenClawChannelState: Equatable {
 
     var word: String {
         switch self {
-        case .running: "Running"
-        case .configured: "Configured"
-        case .attention: "Needs attention"
-        case .idle: "Not set up"
+        case .running: String(localized: "Running")
+        case .configured: String(localized: "Configured")
+        case .attention: String(localized: "Needs attention")
+        case .idle: String(localized: "Not set up")
         }
     }
 
@@ -1065,7 +1065,7 @@ struct OpenClawChannelsView: View {
             .accessibilityIdentifier("openclaw.channels.pendingBanner")
         }
         if model.handshake != nil, !model.isAdmin {
-            OCNotice("Browsing only. Channel setup requires operator.admin access.", systemImage: "lock")
+            OCNotice(String(localized: "Browsing only. Channel setup requires operator.admin access."), systemImage: "lock")
         }
         if let err = model.errorMessage {
             OCNotice(err, tone: .bad) {
@@ -1112,13 +1112,13 @@ struct OpenClawChannelsView: View {
 
     private var connectedSection: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            OpenClawChannelsSectionHead("Connected channels", count: firstLoad ? nil : model.connectedChannels.count) {
+            OpenClawChannelsSectionHead(String(localized: "Connected channels"), count: firstLoad ? nil : model.connectedChannels.count) {
                 probeButton
             }
             if firstLoad {
                 loadingCard
             } else if model.channels.isEmpty && model.errorMessage != nil {
-                OCHint("Channel status is unavailable. Refresh to check again.")
+                OCHint(String(localized: "Channel status is unavailable. Refresh to check again."))
             } else if model.connectedChannels.isEmpty {
                 OCCard {
                     Text("No channels connected yet. Pick one below to get started.")
@@ -1232,7 +1232,7 @@ struct OpenClawChannelsView: View {
                 Button {
                     Task { await model.startWhatsAppQR(accountId: ch.defaultAccountId) }
                 } label: {
-                    Label(ch.linked ? "Relink with a QR code" : "Link with a QR code", systemImage: "qrcode")
+                    Label(ch.linked ? String(localized: "Relink with a QR code") : String(localized: "Link with a QR code"), systemImage: "qrcode")
                 }
                 .disabled(model.busyId != nil)
             }
@@ -1243,7 +1243,7 @@ struct OpenClawChannelsView: View {
 
     private var addSection: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            OpenClawChannelsSectionHead("Add a channel", subtitle: "Pick a service and follow the guided setup.")
+            OpenClawChannelsSectionHead(String(localized: "Add a channel"), subtitle: String(localized: "Pick a service and follow the guided setup."))
             OCRows {
                 ForEach(model.availableChannels) { ch in
                     addRow(ch)
@@ -1285,8 +1285,8 @@ struct OpenClawChannelsView: View {
             model.startChannelWizard()
         } label: {
             HStack(spacing: dp(10)) {
-                OpenClawChannelRowWords(id: "more", title: "More channels…",
-                                        note: "Browse every available channel, including installable plugins.", plus: true)
+                OpenClawChannelRowWords(id: "more", title: String(localized: "More channels…"),
+                                        note: String(localized: "Browse every available channel, including installable plugins."), plus: true)
                 OpenClawChannelChevron()
             }
             .openClawChannelRowRoom()
@@ -1301,8 +1301,8 @@ struct OpenClawChannelsView: View {
 
     private var pairingSection: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            OpenClawChannelsSectionHead("DM access requests", count: model.canPair ? model.filteredPairingRequests.count : nil,
-                                        subtitle: "Review people waiting to send direct messages to pairing-protected channels.") {
+            OpenClawChannelsSectionHead(String(localized: "DM access requests"), count: model.canPair ? model.filteredPairingRequests.count : nil,
+                                        subtitle: String(localized: "Review people waiting to send direct messages to pairing-protected channels.")) {
                 if model.canPair {
                     Button {
                         Task { await model.refreshPairingOnly() }
@@ -1342,7 +1342,7 @@ struct OpenClawChannelsView: View {
         guard let limit = model.pairingPendingLimit else { return nil }
         let holds = "Each channel account can hold up to \(limit) pending requests."
         guard let ttl = model.pairingTtlMs else { return holds }
-        return "Requests expire after \(max(1, ttl / 60_000)) minutes. \(holds)"
+        return String(localized: "Requests expire after \(max(1, ttl / 60_000)) minutes. \(holds)")
     }
 
     private func pairingLine(_ text: String, centred: Bool) -> some View {
@@ -1366,7 +1366,7 @@ struct OpenClawChannelsView: View {
 
     private var pairingFilters: some View {
         HStack(alignment: .top, spacing: dp(10)) {
-            OCFieldGroup("Channel") {
+            OCFieldGroup(String(localized: "Channel")) {
                 Menu {
                     Picker("Channel", selection: $model.pairingChannelFilter) {
                         Text("All channels").tag("")
@@ -1381,7 +1381,7 @@ struct OpenClawChannelsView: View {
                 .accessibilityValue(channelFilterName)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            OCFieldGroup("Account") {
+            OCFieldGroup(String(localized: "Account")) {
                 Menu {
                     Picker("Account", selection: $model.pairingAccountFilter) {
                         Text("All accounts").tag("")
@@ -1567,10 +1567,10 @@ private struct OpenClawPairingApproveSheet: View {
                     OCNotice(err, tone: .bad)
                 }
                 OCRows {
-                    OCRow("Sender ID", value: request.senderId, monoValue: true)
-                    OCRow("Identifier field", value: request.senderLabel, monoValue: true)
-                    OCRow("Channel", value: request.channelLabel, monoValue: true)
-                    OCRow("Account", value: request.accountLabel ?? request.accountId, monoValue: true)
+                    OCRow(String(localized: "Sender ID"), value: request.senderId, monoValue: true)
+                    OCRow(String(localized: "Identifier field"), value: request.senderLabel, monoValue: true)
+                    OCRow(String(localized: "Channel"), value: request.channelLabel, monoValue: true)
+                    OCRow(String(localized: "Account"), value: request.accountLabel ?? request.accountId, monoValue: true)
                 }
                 let ownerHelp = model.isAdmin
                     ? "Command owners can run privileged commands and approve dangerous actions. This option is only available while no owner is configured."
@@ -1582,20 +1582,20 @@ private struct OpenClawPairingApproveSheet: View {
                 ].compactMap { $0 }.joined(separator: " ").nilIfEmpty) {
                     OCRows {
                         if request.notifySupported {
-                            OCToggleRow("Notify the requester after approval", isOn: $model.approveNotify)
+                            OCToggleRow(String(localized: "Notify the requester after approval"), isOn: $model.approveNotify)
                         } else {
-                            OCRow("Notify the requester after approval", value: "Unavailable")
+                            OCRow(String(localized: "Notify the requester after approval"), value: String(localized: "Unavailable"))
                                 .opacity(0.56)
                                 .accessibilityHint(notifyHelp)
                                 .help(notifyHelp)
                         }
                         if !model.commandOwnerConfigured {
                             if model.isAdmin {
-                                OCToggleRow("Also make this sender the first command owner", isOn: $model.approveBootstrapOwner)
+                                OCToggleRow(String(localized: "Also make this sender the first command owner"), isOn: $model.approveBootstrapOwner)
                                     .accessibilityHint(ownerHelp)
                                     .help(ownerHelp)
                             } else {
-                                OCRow("Also make this sender the first command owner", value: "Admin only")
+                                OCRow(String(localized: "Also make this sender the first command owner"), value: String(localized: "Admin only"))
                                     .opacity(0.56)
                                     .accessibilityHint(ownerHelp)
                                     .help(ownerHelp)

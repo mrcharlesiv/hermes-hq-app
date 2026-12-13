@@ -174,9 +174,9 @@ final class OpenClawDreamingModel {
 
     /// The one grey line under the scene's state: what was promoted and when the next sweep runs.
     func sceneLine(wide: Bool) -> String {
-        if memorySlot.isOff { return "Memory engine is off" }
+        if memorySlot.isOff { return String(localized: "Memory engine is off") }
         guard let d = dreaming else {
-            if loading && status == nil { return "Checking \(selectedAgentLabel)'s dream cycle…" }
+            if loading && status == nil { return String(localized: "Checking \(selectedAgentLabel)'s dream cycle…") }
             return dreamingEnabled ? "Waiting for the first sweep" : "Turn dreaming on to tidy memory overnight"
         }
         var parts = ["\(d.promotedToday) promoted"]
@@ -195,7 +195,7 @@ final class OpenClawDreamingModel {
     var nextSweepValue: String {
         guard let d = dreaming else { return dreamingEnabled ? "Not loaded" : "Off" }
         if let next = Self.formatEpochTime(d.sharedNextRunAtMs) { return next }
-        if !d.enabled { return "Off" }
+        if !d.enabled { return String(localized: "Off") }
         return d.sharedManagedCronPresent ? "Scheduled" : "Not scheduled"
     }
 
@@ -413,7 +413,7 @@ final class OpenClawDreamingModel {
 
     func confirmDreamingToggle(_ next: Bool) async {
         guard let pluginId = memorySlot.pluginId else {
-            errorMessage = "Memory engine is off (`plugins.slots.memory = none`). Choose a memory engine in Memory Settings first."
+            errorMessage = String(localized: "Memory engine is off (`plugins.slots.memory = none`). Choose a memory engine in Memory Settings first.")
             return
         }
         let previous = dreamingEnabled
@@ -453,7 +453,7 @@ final class OpenClawDreamingModel {
 
     func saveSettings() async {
         guard let pluginId = memorySlot.pluginId else {
-            errorMessage = "Memory engine is off; cannot patch dreaming config."
+            errorMessage = String(localized: "Memory engine is off; cannot patch dreaming config.")
             return
         }
         busy = true
@@ -658,7 +658,7 @@ struct OpenClawDreamingView: View {
             )
         ) {
             Button("Cancel", role: .cancel) { model.pendingToggleTarget = nil }
-            Button(model.pendingToggleTarget == true ? "Turn On" : "Turn Off") {
+            Button(model.pendingToggleTarget == true ? String(localized: "Turn On") : String(localized: "Turn Off")) {
                 if let target = model.pendingToggleTarget {
                     model.pendingToggleTarget = nil
                     Task { await model.confirmDreamingToggle(target) }
@@ -698,7 +698,7 @@ struct OpenClawDreamingView: View {
             }
         }
         OCTabs(OpenClawDreamingModel.SubTab.allCases, selection: $model.subTab, identifier: "openclaw.dreaming.tabs") {
-            $0.rawValue
+            String(localized: LocalizedStringResource(stringLiteral: $0.rawValue))
         }
         notices
         switch model.subTab {
@@ -776,11 +776,11 @@ struct OpenClawDreamingView: View {
             OCNotice(err, tone: .bad)
         }
         if model.memorySlot.isOff {
-            OCNotice("Memory engine is Off. Choose an engine in Settings to enable dreaming.")
+            OCNotice(String(localized: "Memory engine is Off. Choose an engine in Settings to enable dreaming."))
         } else if !model.dreamingSchemaSupported {
-            OCNotice("The active memory plugin (\(model.memorySlot.pluginId ?? "")) has no dreaming settings.", tone: .warn)
+            OCNotice(String(localized: "The active memory plugin (\(model.memorySlot.pluginId ?? "")) has no dreaming settings."), tone: .warn)
         } else if !model.isAdmin {
-            OCNotice("Turning dreaming on or off, and changing its settings, needs admin access (operator.admin).", tone: .warn)
+            OCNotice(String(localized: "Turning dreaming on or off, and changing its settings, needs admin access (operator.admin)."), tone: .warn)
         }
         if let health = model.healthNotice {
             OCNotice(health.text, tone: health.tone)
@@ -798,7 +798,7 @@ struct OpenClawDreamingView: View {
             phases: scenePhases,
             wide: wide
         )
-        OCSection("Dreaming status") {
+        OCSection(String(localized: "Dreaming status")) {
             if wide {
                 // Three cards of one height side by side, as on the Mac sheet.
                 HStack(alignment: .top, spacing: dp(12)) {
@@ -821,7 +821,7 @@ struct OpenClawDreamingView: View {
         (model.dreaming?.phases ?? []).map { phase in
             let on = phase.enabled && model.dreamingActive
             let time = OpenClawDreamingModel.formatEpochTime(phase.nextRunAtMs)
-            let word = on ? (time ?? (phase.managedCronPresent ? "scheduled" : "not scheduled")) : "off"
+            let word = on ? (time ?? (phase.managedCronPresent ? "scheduled" : "not scheduled")) : String(localized: "off")
             return DreamScenePhase(id: phase.id, title: phase.title, value: word, on: on, scheduled: phase.managedCronPresent)
         }
     }
@@ -829,7 +829,7 @@ struct OpenClawDreamingView: View {
     private var showsSettingsRow: Bool { model.dreamingSchemaSupported && !model.memorySlot.isOff }
 
     private var nextSweepRow: some View {
-        OCRow("Next dream sweep", subtitle: model.nextSweepNote, value: model.nextSweepValue, leading: {
+        OCRow(String(localized: "Next dream sweep"), subtitle: model.nextSweepNote, value: model.nextSweepValue, leading: {
             OCRowIcon(systemName: "clock")
         })
         .accessibilityElement(children: .combine)
@@ -839,7 +839,7 @@ struct OpenClawDreamingView: View {
         Button {
             model.openMemoryOverview()
         } label: {
-            OCRow("Memory overview", subtitle: String(localized: "Schedule, activity and engine health"), chevron: true, leading: {
+            OCRow(String(localized: "Memory overview"), subtitle: String(localized: "Schedule, activity and engine health"), chevron: true, leading: {
                 OCRowIcon(systemName: "book.closed")
             })
         }
@@ -851,7 +851,7 @@ struct OpenClawDreamingView: View {
         Button {
             model.showingSettings = true
         } label: {
-            OCRow("Dreaming settings", subtitle: "Schedule, storage and phase tuning", chevron: true, leading: {
+            OCRow(String(localized: "Dreaming settings"), subtitle: String(localized: "Schedule, storage and phase tuning"), chevron: true, leading: {
                 OCRowIcon(systemName: "slider.horizontal.3")
             })
         }
@@ -888,7 +888,7 @@ struct OpenClawDreamingView: View {
         } else if wide {
             HStack(alignment: .top, spacing: dp(16)) {
                 VStack(alignment: .leading, spacing: dp(8)) {
-                    OCLabel("Entries", count: model.diaryEntries.count)
+                    OCLabel(String(localized: "Entries"), count: model.diaryEntries.count)
                     diaryDayList
                     rawToggle
                 }
@@ -916,13 +916,13 @@ struct OpenClawDreamingView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            OCHint("Review the patterns OpenClaw noticed while consolidating this agent’s memories.")
+            OCHint(String(localized: "Review the patterns OpenClaw noticed while consolidating this agent’s memories."))
         }
     }
 
     private var diaryMeta: String {
         if let updated = OpenClawDreamingModel.formatEpochRelative(model.diaryUpdatedAtMs) {
-            return "\(model.diaryPath) · updated \(updated)"
+            return String(localized: "\(model.diaryPath) · updated \(updated)")
         }
         return model.diaryPath
     }
@@ -931,7 +931,7 @@ struct OpenClawDreamingView: View {
         OCCard {
             OCEmpty(
                 model.diaryFound ? "The diary is waiting" : "No dreams yet",
-                message: "Dreams will appear here after the first dreaming cycle runs. Backfill writes entries for \(model.selectedAgentLabel) from the daily workspace notes.",
+                message: String(localized: "Dreams will appear here after the first dreaming cycle runs. Backfill writes entries for \(model.selectedAgentLabel) from the daily workspace notes."),
                 systemImage: "moon.zzz"
             ) {
                 Button("Backfill") { model.pendingDoctorAction = DreamMaintenance.backfill.pending(model) }
@@ -980,7 +980,7 @@ struct OpenClawDreamingView: View {
 
     private var rawToggle: some View {
         OCRows {
-            OCToggleRow("Show raw Markdown", isOn: $model.showRawDiary)
+            OCToggleRow(String(localized: "Show raw Markdown"), isOn: $model.showRawDiary)
         }
     }
 
@@ -997,7 +997,7 @@ struct OpenClawDreamingView: View {
     @ViewBuilder private var advancedTab: some View {
         advancedHead
         if !model.canWriteDoctor {
-            OCNotice("Maintenance actions need write access (operator.write).", tone: .warn)
+            OCNotice(String(localized: "Maintenance actions need write access (operator.write)."), tone: .warn)
         }
         maintenance
         if wide {
@@ -1016,12 +1016,12 @@ struct OpenClawDreamingView: View {
 
     private var advancedHead: some View {
         VStack(alignment: .leading, spacing: dp(4)) {
-            DreamEyebrow(text: "Review")
+            DreamEyebrow(text: String(localized: "Review"))
             Text("Daily Log Review")
                 .font(Font.hq(.headline))
                 .foregroundStyle(Color.hqLabel)
                 .accessibilityAddTraits(.isHeader)
-            OCHint("Review what came from the daily log, what is waiting for promotion, and what was promoted recently.")
+            OCHint(String(localized: "Review what came from the daily log, what is waiting for promotion, and what was promoted recently."))
             if let d = model.dreaming {
                 Text("\(model.stagedDailyEntries.count) from daily log · \(d.shortTermCount) waiting · \(d.promotedToday) promoted today")
                     .font(Font.hq(.subheadline))
@@ -1084,9 +1084,9 @@ struct OpenClawDreamingView: View {
 
     private var waitingList: some View {
         DreamEntryList(
-            title: "Waiting for Promotion",
-            hint: "Current short-term candidates waiting to graduate into real memory.",
-            empty: "Nothing is waiting.",
+            title: String(localized: "Waiting for Promotion"),
+            hint: String(localized: "Current short-term candidates waiting to graduate into real memory."),
+            empty: String(localized: "Nothing is waiting."),
             entries: model.sortedShortTermEntries,
             showPromotedAt: false
         ) { sortSeg }
@@ -1094,9 +1094,9 @@ struct OpenClawDreamingView: View {
 
     private var dailyLogList: some View {
         DreamEntryList(
-            title: "From the Daily Log",
-            hint: "Replay candidates pulled from older daily log entries.",
-            empty: "Nothing from the daily log.",
+            title: String(localized: "From the Daily Log"),
+            hint: String(localized: "Replay candidates pulled from older daily log entries."),
+            empty: String(localized: "Nothing from the daily log."),
             entries: model.stagedDailyEntries,
             showPromotedAt: false
         ) { EmptyView() }
@@ -1104,9 +1104,9 @@ struct OpenClawDreamingView: View {
 
     private var promotedList: some View {
         DreamEntryList(
-            title: "Recent Promotions",
-            hint: "Items that already made it through promotion.",
-            empty: "Nothing promoted yet.",
+            title: String(localized: "Recent Promotions"),
+            hint: String(localized: "Items that already made it through promotion."),
+            empty: String(localized: "Nothing promoted yet."),
             entries: model.dreaming?.promotedEntries ?? [],
             showPromotedAt: true
         ) { EmptyView() }
@@ -1123,21 +1123,21 @@ private enum DreamMaintenance: String, CaseIterable, Identifiable {
 
     var short: String {
         switch self {
-        case .dedupe: "Dedupe Diary"
-        case .repair: "Repair Dream Cache"
-        case .backfill: "Backfill"
-        case .reset: "Reset"
-        case .clearReplayed: "Clear Replayed"
+        case .dedupe: String(localized: "Dedupe Diary")
+        case .repair: String(localized: "Repair Dream Cache")
+        case .backfill: String(localized: "Backfill")
+        case .reset: String(localized: "Reset")
+        case .clearReplayed: String(localized: "Clear Replayed")
         }
     }
 
     var title: String {
         switch self {
-        case .dedupe: "Deduplicate Dream Diary"
-        case .repair: "Repair Dreaming Artifacts"
-        case .backfill: "Backfill Dream Diary"
-        case .reset: "Reset Backfill Diary Entries"
-        case .clearReplayed: "Clear Daily-Log Staged Candidates"
+        case .dedupe: String(localized: "Deduplicate Dream Diary")
+        case .repair: String(localized: "Repair Dreaming Artifacts")
+        case .backfill: String(localized: "Backfill Dream Diary")
+        case .reset: String(localized: "Reset Backfill Diary Entries")
+        case .clearReplayed: String(localized: "Clear Daily-Log Staged Candidates")
         }
     }
 
@@ -1163,15 +1163,15 @@ private enum DreamMaintenance: String, CaseIterable, Identifiable {
         let message: String
         switch self {
         case .dedupe:
-            message = "Remove duplicate entries from \(agent)'s \(model.diaryPath)?"
+            message = String(localized: "Remove duplicate entries from \(agent)'s \(model.diaryPath)?")
         case .repair:
-            message = "Archive corrupted dreaming diary or cache artifacts for \(agent) into a timestamped backup folder?"
+            message = String(localized: "Archive corrupted dreaming diary or cache artifacts for \(agent) into a timestamped backup folder?")
         case .backfill:
-            message = "Write dream diary entries for \(agent) from the daily workspace notes?"
+            message = String(localized: "Write dream diary entries for \(agent) from the daily workspace notes?")
         case .reset:
-            message = "Remove backfilled entries from \(agent)'s dream diary? This cannot be undone."
+            message = String(localized: "Remove backfilled entries from \(agent)'s dream diary? This cannot be undone.")
         case .clearReplayed:
-            message = "Remove grounded short-term candidates staged from daily logs for \(agent)?"
+            message = String(localized: "Remove grounded short-term candidates staged from daily logs for \(agent)?")
         }
         return .init(method: method, title: title, message: message, destructive: destructive)
     }
@@ -1635,7 +1635,7 @@ private struct DreamEntryRow: View {
                     .foregroundStyle(Color.hqLabel)
                     .lineLimit(4)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                OCChip("\(entry.totalSignalCount) signals")
+                OCChip(String(localized: "\(entry.totalSignalCount) signals"))
             }
             Text(place)
                 .font(Font.hqSystem(.caption2, design: .monospaced))
@@ -1669,9 +1669,9 @@ private struct OpenClawDreamingSettingsSheet: View {
     var body: some View {
         NavigationStack {
             OCPage(maxWidth: 940) {
-                OCHint("Dreaming runs as one managed automation across every agent workspace, so these settings are global. They are owned by the \(model.memorySlot.pluginId ?? "memory") plugin.")
+                OCHint(String(localized: "Dreaming runs as one managed automation across every agent workspace, so these settings are global. They are owned by the \(model.memorySlot.pluginId ?? "memory") plugin."))
                 if !model.isAdmin {
-                    OCNotice("Read only. Changing these settings needs admin access (operator.admin).", tone: .warn)
+                    OCNotice(String(localized: "Read only. Changing these settings needs admin access (operator.admin)."), tone: .warn)
                 }
                 if let err = model.errorMessage {
                     OCNotice(err, tone: .bad)
@@ -1686,7 +1686,7 @@ private struct OpenClawDreamingSettingsSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(model.busy ? "Saving…" : "Save") {
+                    Button(model.busy ? String(localized: "Saving…") : String(localized: "Save")) {
                         Task { await model.saveSettings() }
                     }
                     .disabled(model.busy || !model.isAdmin || !model.settingsChanged)
@@ -1736,8 +1736,8 @@ private struct OpenClawDreamingSettingsSheet: View {
         group("Schedule", "When the full sweep runs and which model narrates it.") {
             OCRows {
                 DreamSettingRow(
-                    title: "Dreaming frequency",
-                    help: "Cron cadence for the full dreaming sweep (light, REM, then deep). Leave empty for the plugin default."
+                    title: String(localized: "Dreaming frequency"),
+                    help: String(localized: "Cron cadence for the full dreaming sweep (light, REM, then deep). Leave empty for the plugin default.")
                 ) {
                     TextField("0 3 * * *", text: $model.draftFrequency)
                         .autocorrectionDisabled()
@@ -1745,14 +1745,14 @@ private struct OpenClawDreamingSettingsSheet: View {
                         .ocField(mono: true)
                         .accessibilityLabel("Dreaming frequency")
                 }
-                DreamSettingRow(title: "Timezone", help: "IANA timezone used to interpret the cron cadence.") {
+                DreamSettingRow(title: String(localized: "Timezone"), help: String(localized: "IANA timezone used to interpret the cron cadence.")) {
                     TextField("Gateway local timezone", text: $model.draftTimezone)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .ocField()
                         .accessibilityLabel("Timezone")
                 }
-                DreamSettingRow(title: "Dreaming model", help: "Provider/model override for dream diary narration.") {
+                DreamSettingRow(title: String(localized: "Dreaming model"), help: String(localized: "Provider/model override for dream diary narration.")) {
                     TextField("Agent model", text: $model.draftModel)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
@@ -1761,7 +1761,7 @@ private struct OpenClawDreamingSettingsSheet: View {
                 }
                 OCToggleRow(
                     "Verbose logging",
-                    subtitle: "Log each dreaming phase in detail. Useful when tuning thresholds.",
+                    subtitle: String(localized: "Log each dreaming phase in detail. Useful when tuning thresholds."),
                     isOn: $model.draftVerboseLogging
                 )
             }
@@ -1772,7 +1772,7 @@ private struct OpenClawDreamingSettingsSheet: View {
         group("Storage", "Where promoted memories and dreaming reports are written.") {
             OCRows {
                 VStack(alignment: .leading, spacing: dp(10)) {
-                    DreamSettingWords(title: "Storage mode", help: "Inline writes into the memory file; separate keeps a dedicated report file.")
+                    DreamSettingWords(title: String(localized: "Storage mode"), help: String(localized: "Inline writes into the memory file; separate keeps a dedicated report file."))
                     OCSeg(
                         "Storage mode",
                         options: [("Inline", "inline"), ("Separate", "separate"), ("Both", "both")],
@@ -1783,7 +1783,7 @@ private struct OpenClawDreamingSettingsSheet: View {
                 .padding(.vertical, dp(12))
                 OCToggleRow(
                     "Separate reports",
-                    subtitle: "Keep dreaming reports out of the main memory file.",
+                    subtitle: String(localized: "Keep dreaming reports out of the main memory file."),
                     isOn: $model.draftSeparateReports
                 )
             }
@@ -1834,7 +1834,7 @@ private struct OpenClawDreamingSettingsSheet: View {
     }
 
     private func enabledRow(_ spoken: String, isOn: Binding<Bool>) -> some View {
-        OCToggleRow("Enabled", subtitle: "Run this phase during the sweep.", isOn: isOn)
+        OCToggleRow(String(localized: "Enabled"), subtitle: String(localized: "Run this phase during the sweep."), isOn: isOn)
             .accessibilityLabel(spoken)
     }
 

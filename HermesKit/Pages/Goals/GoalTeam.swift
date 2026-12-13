@@ -41,11 +41,11 @@ nonisolated enum GoalPlanWith {
     /// questions, then offers a plan." (the plan request's own rule, `GoalBots.planSteps`) / "Hermes leads. Research
     /// helps." / "Hermes leads. Research and Finance help." / "No bot. You can add one later."
     static func note(_ team: [String], botName: (String) -> String) -> String {
-        guard let lead = team.first else { return "No bot. You can add one later." }
+        guard let lead = team.first else { return String(localized: "No bot. You can add one later.") }
         let helpers = team.dropFirst().map(botName)
-        guard let last = helpers.last else { return "\(botName(lead)) asks up to three questions, then offers a plan." }
+        guard let last = helpers.last else { return String(localized: "\(botName(lead)) asks up to three questions, then offers a plan.") }
         let names = helpers.count == 1 ? last : helpers.dropLast().joined(separator: ", ") + " and " + last
-        return "\(botName(lead)) leads. \(names) \(helpers.count == 1 ? "helps" : "help")."
+        return helpers.count == 1 ? String(localized: "\(botName(lead)) leads. \(names) helps.") : String(localized: "\(botName(lead)) leads. \(names) help.")
     }
 }
 
@@ -79,7 +79,7 @@ nonisolated enum GoalPlanAsk {
     }
 
     /// "Ask Hermes for a Plan".
-    static func buttonWords(_ lead: String) -> String { "Ask \(lead) for a Plan" }
+    static func buttonWords(_ lead: String) -> String { String(localized: "Ask \(lead) for a Plan") }
 }
 
 /// The same plan ask is never sent twice for one goal within a minute (a double tap, Edit Goal then the page's button).
@@ -163,14 +163,14 @@ nonisolated struct GoalTeamPick: Hashable, Sendable {
     /// What VoiceOver hears for a bot's row: "Hermes, on this goal, leads" / "Research, on this goal" / "Finance, not on
     /// this goal".
     func spoken(_ id: String, name: String) -> String {
-        if lead == id { return "\(name), on this goal, leads" }
-        return has(id) ? "\(name), on this goal" : "\(name), not on this goal"
+        if lead == id { return String(localized: "\(name), on this goal, leads") }
+        return has(id) ? String(localized: "\(name), on this goal") : String(localized: "\(name), not on this goal")
     }
 }
 
 nonisolated extension GoalBots {
     /// The page's Bots row with no bot on the goal: "Just Me" (Add Bots at its end).
-    static let justMe = "Just Me"
+    static let justMe = String(localized: "Just Me")
     /// The team sheet's one line.
-    static let teamNote = "The lead plans and checks in each week. The others take tasks."
+    static let teamNote = String(localized: "The lead plans and checks in each week. The others take tasks.")
 }

@@ -117,7 +117,7 @@ struct AddTaskIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         let title = taskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { throw AskBotError.message("Give the task a title.") }
+        guard !title.isEmpty else { throw AskBotError.message(String(localized: "Give the task a title.")) }
         var profile: String?
         if let bot {
             guard let record = VoiceBotCatalog.resolve(id: bot.id), let id = VoiceBotCatalog.profile(key: record.key) else {
@@ -166,9 +166,9 @@ struct GetTasksIntent: AppIntent {
         let titles = ShortcutTasksQuery.titles(from: decoded, view: view, query: query ?? "", now: Date())
         let spoken: String
         if titles.isEmpty {
-            spoken = "You have no matching tasks."
+            spoken = String(localized: "You have no matching tasks.")
         } else {
-            spoken = "You have \(titles.count) task\(titles.count == 1 ? "" : "s"): \(titles.prefix(5).joined(separator: ", "))."
+            spoken = String(localized: "You have \(titles.count) task\(titles.count == 1 ? "" : "s"): \(titles.prefix(5).joined(separator: ", ")).")
         }
         return .result(value: titles, dialog: IntentDialog(stringLiteral: spoken))
     }
@@ -191,7 +191,7 @@ struct CompleteTaskIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         let clean = taskName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty else { throw AskBotError.message("Name the task to complete.") }
+        guard !clean.isEmpty else { throw AskBotError.message(String(localized: "Name the task to complete.")) }
         let listAnswer = try await ShortcutGateway.send("GET", TasksAPI.base, what: "your tasks")
         let decoded = try JSONDecoder().decode(TodoListAnswer.self, from: listAnswer.data)
         guard let target = ShortcutTasksQuery.matchOpen(clean, in: decoded.tasks ?? []) else {
@@ -345,13 +345,13 @@ struct RunJobIntent: AppIntent {
         case .failure(let error):
             if case ShareFailure.timedOut = error, wait {
                 AppLog.note("intents", "Run Job shortcut: still running")
-                return ("", "“\(record.name)” is still running. Its result will be in Jobs.")
+                return ("", String(localized: "“\(record.name)” is still running. Its result will be in Jobs."))
             }
-            if !wait, case ShareFailure.timedOut = error { return ("", "Started “\(record.name)”.") }
+            if !wait, case ShareFailure.timedOut = error { return ("", String(localized: "Started “\(record.name)”.")) }
             throw error
         }
         AppLog.note("intents", "Run Job shortcut: ran")
-        guard wait else { return ("", "Started “\(record.name)”.") }
+        guard wait else { return ("", String(localized: "Started “\(record.name)”.")) }
         let runs = try? await ShortcutGateway.send("GET", path + "/runs", query: owner + [URLQueryItem(name: "limit", value: "5")], what: "the job")
         let list = runs.flatMap { try? JSONValue.parse($0.data) }.map(CronRun.list) ?? []
         let text = JobShortcutCatalog.resultText(runs: list, startedAfter: started, job: record.name)
@@ -383,13 +383,13 @@ nonisolated enum ShortcutGateway {
 
     /// The gateway's `detail`, else a sentence for the status (pure: the tests read it).
     static func refusal(_ answer: ShareRESTAnswer, what: String) -> String {
-        if answer.status == 404 { return "Your gateway doesn’t have \(what). Update the HQ add-on, or open HQ to check." }
+        if answer.status == 404 { return String(localized: "Your gateway doesn’t have \(what). Update the HQ add-on, or open HQ to check.") }
         if let value = try? JSONValue.parse(answer.data) {
             if let text = value["detail"]?.string, !text.isEmpty { return text }
             if let text = value["detail"]?["message"]?.string, !text.isEmpty { return text }
             if let text = value["error"]?.string, !text.isEmpty { return text }
         }
-        if answer.status == 409 { return "That’s already running." }
-        return "Your gateway didn’t accept \(what) (\(answer.status))."
+        if answer.status == 409 { return String(localized: "That’s already running.") }
+        return String(localized: "Your gateway didn’t accept \(what) (\(answer.status)).")
     }
 }

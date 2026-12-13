@@ -147,7 +147,7 @@ final class ComposioModel {
             if error.kind == .badKey || error.kind == .noKey {
                 phase = .setup
                 setupNotice = Notice(title: String(localized: "Key Not Accepted"),
-                                     message: "Composio didn’t accept the key saved on this \(DeviceWord.name). Paste a new one below.", isError: true)
+                                     message: String(localized: "Composio didn’t accept the key saved on this \(DeviceWord.name). Paste a new one below."), isError: true)
             }
             else if error.kind == .network { phase = .failed("\(error.message). Check your connection, then try again.") }
             else { phase = .failed(error.message) }
@@ -447,7 +447,7 @@ final class ComposioModel {
             if failed > 0 {
                 Haptics.play(.warning)
                 botsNotice = Notice(title: failed == 1 ? "1 Bot Not Updated Yet" : "\(failed) Bots Not Updated Yet",
-                                    message: "HQ tries them again the next time it opens. Each one says why below.", isError: false)
+                                    message: String(localized: "HQ tries them again the next time it opens. Each one says why below."), isError: false)
             } else {
                 Haptics.play(.success)
             }
@@ -489,8 +489,8 @@ final class ComposioModel {
         phase = .setup
         if let reason {
             Haptics.play(.warning)
-            setupNotice = Notice(title: "Removed From This \(DeviceWord.name) Only",
-                                 message: "HQ couldn’t update every bot (\(reason)). If Capabilities › Connectors still lists “composio” on a bot, remove it there.",
+            setupNotice = Notice(title: String(localized: "Removed From This \(DeviceWord.name) Only"),
+                                 message: String(localized: "HQ couldn’t update every bot (\(reason)). If Capabilities › Connectors still lists “composio” on a bot, remove it there."),
                                  isError: false)
             AppLog.note("connect", "composio remove partial after \(AppLog.ms(since: start)) ms: \(reason)")
         } else {
@@ -598,7 +598,7 @@ final class ComposioModel {
         let user = record?.userId ?? (current.userID.isEmpty ? cached?.user ?? "" : current.userID)
         guard !user.isEmpty else { throw ComposioError.problem }
         if record != nil, readOnly {
-            throw ComposioError(kind: .rejected, message: "This gateway is read-only. Add another account from a gateway you can change.")
+            throw ComposioError(kind: .rejected, message: String(localized: "This gateway is read-only. Add another account from a gateway you can change."))
         }
         AppLog.trace("connect", "composio multi-account move started, record=\(record != nil)")
         // A session an earlier try made and didn't finish moving to.
@@ -611,7 +611,7 @@ final class ComposioModel {
         if next == nil {
             let made = try await created(user: user)
             guard ComposioSession.isMultiAccount(made, known: knownMultiAccount) else {
-                throw ComposioError(kind: .rejected, message: "Composio didn’t allow more than one account per app.")
+                throw ComposioError(kind: .rejected, message: String(localized: "Composio didn’t allow more than one account per app."))
             }
             UserDefaults.standard.set(["userId": user, "sessionId": made.id], forKey: movingKey)
             next = made
@@ -710,10 +710,10 @@ final class ComposioConnect {
     var label: String? {
         switch phase {
         case .idle: nil
-        case .preparing: "Getting Ready…"
-        case .link: "Opening…"
-        case .signIn: "Signing In…"
-        case .checking: "Checking…"
+        case .preparing: String(localized: "Getting Ready…")
+        case .link: String(localized: "Opening…")
+        case .signIn: String(localized: "Signing In…")
+        case .checking: String(localized: "Checking…")
         }
     }
 

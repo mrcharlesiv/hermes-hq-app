@@ -36,7 +36,7 @@ final class MermaidCardView: UIView, UIContextMenuInteractionDelegate {
         copyCfg.image = UIImage(systemName: "doc.on.doc", withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(12), weight: .regular))
         copyCfg.baseForegroundColor = ChatPalette.label2
         copyButton.configuration = copyCfg
-        copyButton.accessibilityLabel = "Copy Image"
+        copyButton.accessibilityLabel = String(localized: "Copy Image")
         copyButton.accessibilityIdentifier = "mermaid.card.copy"
         copyButton.addAction(UIAction { [weak self] _ in self?.copyPNG() }, for: .primaryActionTriggered)
         header.addSubview(copyButton)
@@ -45,7 +45,7 @@ final class MermaidCardView: UIView, UIContextMenuInteractionDelegate {
         expCfg.image = UIImage(systemName: "arrow.up.left.and.arrow.down.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(12), weight: .regular))
         expCfg.baseForegroundColor = ChatPalette.label2
         expandButton.configuration = expCfg
-        expandButton.accessibilityLabel = "Expand Diagram"
+        expandButton.accessibilityLabel = String(localized: "Expand Diagram")
         expandButton.accessibilityIdentifier = "mermaid.card.expand"
         expandButton.addAction(UIAction { [weak self] _ in
             guard let self, let diagram = self.diagram else { return }
@@ -80,8 +80,8 @@ final class MermaidCardView: UIView, UIContextMenuInteractionDelegate {
         // [refine 2026-12-08] Removed the fill that greyed the whole drawing under the pointer. The header's Expand
         // button answers the pointer; the scout gives the drawing no fill of its own.
         MacHover.drawsOwnHover(tapControl)
-        copyButton.toolTip = "Copy Image"
-        expandButton.toolTip = "Expand Diagram"
+        copyButton.toolTip = String(localized: "Copy Image")
+        expandButton.toolTip = String(localized: "Expand Diagram")
         #endif
 
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeGenerationTrait.self, UITraitAccessibilityContrast.self]) { (view: MermaidCardView, _) in
@@ -161,7 +161,7 @@ final class MermaidCardView: UIView, UIContextMenuInteractionDelegate {
               UIImage(data: png) != nil else { return }
         UIPasteboard.general.setData(png, forPasteboardType: "public.png")
         Haptics.play(.success)
-        HQAnnounce.say("Diagram image copied")
+        HQAnnounce.say(String(localized: "Diagram image copied"))
         setCopyGlyph(copied: true)
         copyReset?.cancel()
         copyReset = Task { [weak self] in
@@ -175,16 +175,16 @@ final class MermaidCardView: UIView, UIContextMenuInteractionDelegate {
                                 configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
         guard let diagram else { return nil }
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            let expand = UIAction(title: "Expand Diagram", image: UIImage(systemName: "arrow.up.left.and.arrow.down.right")) { _ in
+            let expand = UIAction(title: String(localized: "Expand Diagram"), image: UIImage(systemName: "arrow.up.left.and.arrow.down.right")) { _ in
                 self?.onExpand?(diagram)
             }
-            let copyImg = UIAction(title: "Copy Image", image: UIImage(systemName: "doc.on.doc")) { _ in
+            let copyImg = UIAction(title: String(localized: "Copy Image"), image: UIImage(systemName: "doc.on.doc")) { _ in
                 self?.copyPNG()
             }
-            let copySrc = UIAction(title: "Copy Mermaid Source", image: UIImage(systemName: "chevron.left.forwardslash.chevron.right")) { _ in
+            let copySrc = UIAction(title: String(localized: "Copy Mermaid Source"), image: UIImage(systemName: "chevron.left.forwardslash.chevron.right")) { _ in
                 UIPasteboard.general.string = diagram.source
                 Haptics.play(.success)
-                HQAnnounce.say("Mermaid source copied")
+                HQAnnounce.say(String(localized: "Mermaid source copied"))
             }
             return UIMenu(children: [expand, copyImg, copySrc])
         }

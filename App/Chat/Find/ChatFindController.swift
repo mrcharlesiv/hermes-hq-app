@@ -315,8 +315,8 @@ final class ChatFindBar: UIView {
         countLabel.accessibilityIdentifier = "chat.find.count"
         countLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         countLabel.setContentHuggingPriority(.required, for: .horizontal)
-        configure(previousButton, symbol: "chevron.up", label: "Previous Match", identifier: "chat.find.previous") { [weak self] in self?.onPrevious?() }
-        configure(nextButton, symbol: "chevron.down", label: "Next Match", identifier: "chat.find.next") { [weak self] in self?.onNext?() }
+        configure(previousButton, symbol: "chevron.up", label: String(localized: "Previous Match"), identifier: "chat.find.previous") { [weak self] in self?.onPrevious?() }
+        configure(nextButton, symbol: "chevron.down", label: String(localized: "Next Match"), identifier: "chat.find.next") { [weak self] in self?.onNext?() }
         var done = UIButton.Configuration.plain()
         done.title = String(localized: "Done")
         #if targetEnvironment(macCatalyst)
@@ -407,7 +407,7 @@ final class ChatFindBar: UIView {
         if traitCollection.preferredContentSizeCategory.isAccessibilityCategory { return true }
         guard width > 0 else { return stacked }
         let font = countLabel.font ?? HQFont.preferred(.footnote)
-        let count = ceil(("No Results Yet" as NSString).size(withAttributes: [.font: font]).width)
+        let count = ceil((String(localized: "No Results Yet") as NSString).size(withAttributes: [.font: font]).width)
         let controls = 4 + count + 10 + Self.arrowWidth * 2 + 4 + doneButton.intrinsicContentSize.width
         return width - dp(22) - controls < Self.minimumFieldWidth
     }
@@ -477,7 +477,7 @@ final class ChatFindBar: UIView {
         clear.baseForegroundColor = HQPalette.label3
         clear.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: dp(4), bottom: 0, trailing: dp(6))
         clearButton.configuration = clear
-        clearButton.accessibilityLabel = "Clear Text"
+        clearButton.accessibilityLabel = String(localized: "Clear Text")
         clearButton.accessibilityIdentifier = "chat.find.clear"
         clearButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }

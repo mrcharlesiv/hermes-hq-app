@@ -74,14 +74,14 @@ nonisolated enum RosterPreview {
             let viaFollows = Self.viaFollows.test(rest)
             let cutShort = raw.hasSuffix("...") || raw.hasSuffix("…")
             let whole = !id.isEmpty && (viaFollows || (!cutShort && (raw.hasSuffix(".") || raw.hasSuffix("]"))))
-            return whole ? "Model changed to \(model(id))" : "Model changed"
+            return whole ? String(localized: "Model changed to \(model(id))") : String(localized: "Model changed")
         }
-        if modelSwitchCut.test(value) { return "Model changed" }
+        if modelSwitchCut.test(value) { return String(localized: "Model changed") }
         if machineNote.test(value) {
             let stripped = closingBracket.replace(machineNote.replace(value, ""), "")
             return stripped.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        if kanbanDispatch.test(value) { return "Kanban task" }
+        if kanbanDispatch.test(value) { return String(localized: "Kanban task") }
         if let wake = TimelineNotes.scheduledWake(value) { return wake.title }
         if machineTag.test(value) {
             return machineTagPair.replaceAll(value, "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -212,7 +212,7 @@ nonisolated enum RosterPreview {
     }
 
     /// [botslist] The lead of a row whose last send may never have arrived (drawn red; `row-pending.ts`).
-    static let notDeliveredPrefix = "Not Delivered:"
+    static var notDeliveredPrefix: String { String(localized: "Not Delivered:") }
 
     /// `botPreview` (`S/ui-bots/bot-preview.ts:79-90`). The phone never passes `fromYou`, so rows never say "You:".
     static func botPreview(text: String?, fromBot: String?, draft: Bool = false, role: String?, bot: String = "",
@@ -224,7 +224,7 @@ nonisolated enum RosterPreview {
             if let body = run.body, isSilentOnly(body) { return Parts(prefix: nil, text: RosterText.nonBlank(role) ?? "", isFallback: true) }
             let name = CronDeliveries.jobName(run.job, bot: bot)
             let words = run.body.map { cleanPreviewText(CronDeliveries.withoutJobLead($0, job: run.job), model: model) } ?? ""
-            return words.isEmpty ? Parts(prefix: nil, text: "\(name) ran", isFallback: false)
+            return words.isEmpty ? Parts(prefix: nil, text: String(localized: "\(name) ran"), isFallback: false)
                                  : Parts(prefix: "\(name):", text: words, isFallback: false)
         }
         let delivered = delivery.test(raw)
@@ -232,13 +232,13 @@ nonisolated enum RosterPreview {
         let sender = fromBot.map { leadingAt.replace($0.trimmingCharacters(in: .whitespacesAndNewlines), "") }
         if draft { return Parts(prefix: "Draft:", text: body, isFallback: false) }
         if !body.isEmpty {
-            if delivered || !(fromBot ?? "").isEmpty, let sender, !sender.isEmpty { return Parts(prefix: "From \(sender):", text: body, isFallback: false) }
+            if delivered || !(fromBot ?? "").isEmpty, let sender, !sender.isEmpty { return Parts(prefix: String(localized: "From \(sender):"), text: body, isFallback: false) }
             return Parts(prefix: nil, text: body, isFallback: false)
         }
         // UX study #210: the newest message is a silent reply (the roster holds no older one): the role line, never
         // "No messages yet" (the bot has spoken) nor "Nothing to report" (the chat hides it).
         if isSilentOnly(delivery.replace(raw, "")) { return Parts(prefix: nil, text: RosterText.nonBlank(role) ?? "", isFallback: true) }
-        return Parts(prefix: nil, text: RosterText.nonBlank(role) ?? "No messages yet", isFallback: true)
+        return Parts(prefix: nil, text: RosterText.nonBlank(role) ?? String(localized: "No messages yet"), isFallback: true)
     }
 
     // MARK: Cron run titles (S/fe-lists-r5.ts:170-177, S/audit-c-format.ts:481-506)

@@ -51,7 +51,7 @@ final class ChatQueueCard: UIView {
             Haptics.play(.selection)
             self?.onResume?()
         }).hqPad()
-        button.accessibilityLabel = "Resume queue"
+        button.accessibilityLabel = String(localized: "Resume queue")
         button.accessibilityIdentifier = "queue.resume"
         button.setContentHuggingPriority(.required, for: .horizontal)
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -192,7 +192,7 @@ final class ChatQueueCard: UIView {
             stack.addArrangedSubview(scroll)
         }
         var config = UIButton.Configuration.plain()
-        config.title = expanded ? "Show Less" : "Show \(items.count - Self.shownRows) More"
+        config.title = expanded ? String(localized: "Show Less") : String(localized: "Show \(items.count - Self.shownRows) More")
         config.baseForegroundColor = ChatPalette.tintText
         config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
@@ -257,12 +257,12 @@ final class ChatQueueCard: UIView {
                 ?? ClarifyLate.bubbleWords(item.text) ?? (item.display ?? item.text).replacingOccurrences(of: "\n", with: " ")
             // Nothing at all to show (no words, nothing attached, no memo): the web's "Empty Message" (spec §15.3).
             if words.trimmingCharacters(in: .whitespaces).isEmpty, item.attachments.isEmpty, item.memo == nil {
-                return ("Empty Message", true)
+                return (String(localized: "Empty Message"), true)
             }
             return (words, false)
         }
         let display = item.display?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return (display.isEmpty ? "Continue toward goal" : display.replacingOccurrences(of: "\n", with: " "), true)
+        return (display.isEmpty ? String(localized: "Continue toward goal") : display.replacingOccurrences(of: "\n", with: " "), true)
     }
 
     private func row(_ item: QueuedMessage) -> UIView {
@@ -286,7 +286,7 @@ final class ChatQueueCard: UIView {
         }
         if let memo = item.memo {
             let firstLine = item.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-            text.text = "Voice Memo \(MemoPolicy.total(memo.seconds))" + (firstLine.isEmpty ? "" : " · " + firstLine)
+            text.text = String(localized: "Voice Memo \(MemoPolicy.total(memo.seconds))") + (firstLine.isEmpty ? "" : " · " + firstLine)
             let mic = UIImageView(image: UIImage(systemName: "mic", withConfiguration: UIImage.SymbolConfiguration(textStyle: .subheadline)))
             mic.tintColor = ChatPalette.label2
             mic.setContentHuggingPriority(.required, for: .horizontal)
@@ -298,7 +298,7 @@ final class ChatQueueCard: UIView {
         let isEditing = editing == item.id
         let captionText = QueueWords.caption(sending: isSending, editing: isEditing,
                                              attached: item.attachments.isEmpty || !typed ? nil : QueuedAttachmentSummary.words(item.attachments))
-            ?? (controls[item.id]?.server == true ? "Received by Hermes" : nil)
+            ?? (controls[item.id]?.server == true ? String(localized: "Received by Hermes") : nil)
         var column: [UIView] = [text]
         if let captionText {
             let caption = UILabel()
@@ -340,7 +340,7 @@ final class ChatQueueCard: UIView {
             return PointerEffects.Outline(rect: box.insetBy(dx: -dp(4), dy: -dp(2)), radius: HQShape.radius(6, .control), strong: false)
         }
         body.accessibilityLabel = spoken
-        body.accessibilityHint = "Shows what you can do with this message"
+        body.accessibilityHint = String(localized: "Shows what you can do with this message")
         body.accessibilityIdentifier = "queue.words"
         body.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         body.setContentHuggingPriority(.defaultLow, for: .horizontal)

@@ -40,14 +40,14 @@ nonisolated struct BrowserLastPage: Sendable, Equatable, Codable {
         let time = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone)
         let when: String
         if calendar.isDate(at, inSameDayAs: now) {
-            when = "at \(at.formatted(time))"
+            when = String(localized: "at \(at.formatted(time))")
         } else if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(at, inSameDayAs: yesterday) {
-            when = "yesterday at \(at.formatted(time))"
+            when = String(localized: "yesterday at \(at.formatted(time))")
         } else {
             let day = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale, calendar: calendar, timeZone: calendar.timeZone)
-            when = "on \(at.formatted(day)) at \(at.formatted(time))"
+            when = String(localized: "on \(at.formatted(day)) at \(at.formatted(time))")
         }
-        return "\(name)’s browser has closed. This is the last page it showed, \(when)."
+        return String(localized: "\(name)’s browser has closed. This is the last page it showed, \(when).")
     }
 
     /// The "no browser" states the last page takes the place of: the bot has no browser open and none is on its way.

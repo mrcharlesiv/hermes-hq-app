@@ -67,7 +67,7 @@ final class BackgroundTasksBody: UIView, ShelfMeasuredBody {
             dividerWidth.constant = HQShape.pixel(body.traitCollection.displayScale)
         }
         pageColumn.axis = .vertical
-        placeholder.text = "Choose a background task to see its output."
+        placeholder.text = String(localized: "Choose a background task to see its output.")
         placeholder.textAlignment = .center
         back.addTarget(self, action: #selector(backTapped), for: .touchUpInside)
         detail.stop.addTarget(self, action: #selector(detailStopTapped), for: .touchUpInside)
@@ -278,7 +278,7 @@ final class BackgroundTaskRow: ShelfRowControl {
         more.setImage(SubagentLook.image("ellipsis.circle", size: HQFont.symbolSize(17, like: .subheadline, cap: 26), weight: .regular), for: .normal)
         more.tintColor = ChatPalette.label2
         more.showsMenuAsPrimaryAction = true
-        more.accessibilityLabel = "Task Actions"
+        more.accessibilityLabel = String(localized: "Task Actions")
         more.accessibilityIdentifier = "chat.background.more"
         for v: UIView in [spinner, title, detail, outputBox, timer, chevron, more] {
             v.translatesAutoresizingMaskIntoConstraints = false
@@ -341,7 +341,7 @@ final class BackgroundTaskRow: ShelfRowControl {
         outputUnderDetail.isActive = hasDetail
 
         let hasOutput = !stopping && !command.lastLine.isEmpty
-        let line = stopping ? "Stopping…" : command.statusLine
+        let line = stopping ? String(localized: "Stopping…") : command.statusLine
         if subtitle.text != line { subtitle.text = line }
         subtitle.textColor = hasOutput ? ChatPalette.label : ChatPalette.label2
         subtitle.numberOfLines = ShelfText.isLarge ? 0 : 2
@@ -367,32 +367,32 @@ final class BackgroundTaskRow: ShelfRowControl {
 
         let id = command.id
         var items: [UIAction] = [
-            UIAction(title: "View Details", image: UIImage(systemName: "info.circle")) { [weak self] _ in
+            UIAction(title: String(localized: "View Details"), image: UIImage(systemName: "info.circle")) { [weak self] _ in
                 self?.onOpen?(id)
             },
         ]
         if !command.cleanedTail.isEmpty {
             let output = command.cleanedTail
-            items.append(UIAction(title: "Copy Output", image: UIImage(systemName: "doc.on.doc")) { _ in
+            items.append(UIAction(title: String(localized: "Copy Output"), image: UIImage(systemName: "doc.on.doc")) { _ in
                 UIPasteboard.general.string = output
                 Haptics.play(.success)
-                HQAnnounce.say("Output copied to clipboard")
+                HQAnnounce.say(String(localized: "Output copied to clipboard"))
             })
         }
         let fullCommand = command.effectiveCommand
-        items.append(UIAction(title: "Copy Command", image: UIImage(systemName: "terminal")) { _ in
+        items.append(UIAction(title: String(localized: "Copy Command"), image: UIImage(systemName: "terminal")) { _ in
             UIPasteboard.general.string = fullCommand
             Haptics.play(.success)
-            HQAnnounce.say("Command copied to clipboard")
+            HQAnnounce.say(String(localized: "Command copied to clipboard"))
         })
-        items.append(UIAction(title: "Stop Task", image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] _ in
+        items.append(UIAction(title: String(localized: "Stop Task"), image: UIImage(systemName: "stop.circle"), attributes: .destructive) { [weak self] _ in
             self?.onStop?(id)
         })
         more.menu = UIMenu(children: items)
 
         tick(now: now)
         title.accessibilityTraits = .button
-        title.accessibilityHint = drillIn ? "Opens task details" : nil
+        title.accessibilityHint = drillIn ? String(localized: "Opens task details") : nil
         subtitle.accessibilityLabel = line
     }
 
@@ -402,7 +402,7 @@ final class BackgroundTaskRow: ShelfRowControl {
         if timer.text != time { timer.text = time }
         let detailText = composedDetail(now: now)
         if detail.text != detailText { detail.text = detailText }
-        title.accessibilityLabel = "\(command.headline), running" + (time.isEmpty ? "" : " for \(time)")
+        title.accessibilityLabel = time.isEmpty ? String(localized: "\(command.headline), running") : String(localized: "\(command.headline), running for \(time)")
     }
 
     private func composedDetail(now: Double) -> String? {
@@ -448,7 +448,7 @@ final class BackgroundBackRow: ShelfRowControl {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     func set(count: Int) {
-        let text = count == 1 ? "All Background Tasks" : "All \(count) Background Tasks"
+        let text = count == 1 ? String(localized: "All Background Tasks") : String(localized: "All \(count) Background Tasks")
         if words.text != text { words.text = text }
         accessibilityLabel = text
     }
@@ -578,7 +578,7 @@ final class BackgroundTaskDetailView: UIView {
             var a = a; a.font = ShelfText.footnoteBold; return a
         }
         stop.configuration = stopLook
-        stop.accessibilityLabel = "Stop Task"
+        stop.accessibilityLabel = String(localized: "Stop Task")
         stop.accessibilityIdentifier = "chat.background.detail.stop"
         stop.setContentHuggingPriority(.required, for: .horizontal)
         stop.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -594,13 +594,13 @@ final class BackgroundTaskDetailView: UIView {
         column.setCustomSpacing(dp(12), after: meta)
 
         // Output section (first, right under the status/meta header so live output is visible without scrolling).
-        copyOutput.configuration = Self.copyButton("chat.background.copy-output", label: "Copy Output").configuration
-        copyOutput.accessibilityLabel = "Copy Output"
+        copyOutput.configuration = Self.copyButton("chat.background.copy-output", label: String(localized: "Copy Output")).configuration
+        copyOutput.accessibilityLabel = String(localized: "Copy Output")
         copyOutput.accessibilityIdentifier = "chat.background.copy-output"
         copyOutput.setContentHuggingPriority(.required, for: .horizontal)
         copyOutput.setContentCompressionResistancePriority(.required, for: .horizontal)
         copyOutput.addAction(UIAction { [weak self] _ in self?.copyOutputTapped() }, for: .touchUpInside)
-        let outputHeaderRow = UIStackView(arrangedSubviews: [Self.header("Output"), copyOutput])
+        let outputHeaderRow = UIStackView(arrangedSubviews: [Self.header(String(localized: "Output")), copyOutput])
         outputHeaderRow.alignment = .center
         outputHeaderRow.spacing = dp(8)
 
@@ -632,7 +632,7 @@ final class BackgroundTaskDetailView: UIView {
         // Optional watch patterns.
         watchSection.axis = .vertical
         watchSection.spacing = dp(4)
-        watchSection.addArrangedSubview(Self.header("Watching"))
+        watchSection.addArrangedSubview(Self.header(String(localized: "Watching")))
         watchSection.addArrangedSubview(watchText)
         column.addArrangedSubview(watchSection)
         column.setCustomSpacing(dp(12), after: watchSection)
@@ -656,19 +656,19 @@ final class BackgroundTaskDetailView: UIView {
         folderLabel.lineBreakMode = .byCharWrapping
         folderSection.axis = .vertical
         folderSection.spacing = dp(4)
-        folderSection.addArrangedSubview(Self.header("Folder"))
+        folderSection.addArrangedSubview(Self.header(String(localized: "Folder")))
         folderSection.addArrangedSubview(folderLabel)
         column.addArrangedSubview(folderSection)
         column.setCustomSpacing(dp(12), after: folderSection)
 
         // Command section.
-        copyCommand.configuration = Self.copyButton("chat.background.copy-command", label: "Copy Command").configuration
-        copyCommand.accessibilityLabel = "Copy Command"
+        copyCommand.configuration = Self.copyButton("chat.background.copy-command", label: String(localized: "Copy Command")).configuration
+        copyCommand.accessibilityLabel = String(localized: "Copy Command")
         copyCommand.accessibilityIdentifier = "chat.background.copy-command"
         copyCommand.setContentHuggingPriority(.required, for: .horizontal)
         copyCommand.setContentCompressionResistancePriority(.required, for: .horizontal)
         copyCommand.addAction(UIAction { [weak self] _ in self?.copyCommandTapped() }, for: .touchUpInside)
-        let commandHeaderRow = UIStackView(arrangedSubviews: [Self.header("Command"), copyCommand])
+        let commandHeaderRow = UIStackView(arrangedSubviews: [Self.header(String(localized: "Command")), copyCommand])
         commandHeaderRow.alignment = .center
         commandHeaderRow.spacing = dp(8)
 
@@ -723,7 +723,7 @@ final class BackgroundTaskDetailView: UIView {
 
         stop.isEnabled = !stopping
         if var c = stop.configuration {
-            let wanted = stopping ? "Stopping…" : "Stop"
+            let wanted = stopping ? String(localized: "Stopping…") : String(localized: "Stop")
             if c.title != wanted { c.title = wanted; stop.configuration = c }
         }
 
@@ -745,7 +745,7 @@ final class BackgroundTaskDetailView: UIView {
         if cleaned.isEmpty {
             copyOutput.isHidden = true
             outputToggle.isHidden = true
-            let quiet = stopping ? "Stopping…" : command.statusLine
+            let quiet = stopping ? String(localized: "Stopping…") : command.statusLine
             outputLabel.textColor = ChatPalette.label2
             if outputLabel.text != quiet { outputLabel.text = quiet }
         } else {
@@ -756,7 +756,7 @@ final class BackgroundTaskDetailView: UIView {
             let shown = folds && !outputExpanded ? lines.suffix(Self.foldedOutputLines).joined(separator: "\n") : cleaned
             if outputLabel.text != shown { outputLabel.text = shown }
             outputToggle.isHidden = !folds
-            outputToggle.setTitle(outputExpanded ? "Show Less" : "Show All \(lines.count) Lines", for: .normal)
+            outputToggle.setTitle(outputExpanded ? String(localized: "Show Less") : String(localized: "Show All \(lines.count) Lines"), for: .normal)
         }
 
         // Folder.
@@ -776,7 +776,7 @@ final class BackgroundTaskDetailView: UIView {
             let shown = folds && !commandExpanded ? lines.prefix(Self.foldedCommandLines).joined(separator: "\n") : full
             if commandLabel.text != shown { commandLabel.text = shown }
             commandToggle.isHidden = !folds
-            commandToggle.setTitle(commandExpanded ? "Show Less" : "Show Full Command (\(lines.count) Lines)", for: .normal)
+            commandToggle.setTitle(commandExpanded ? String(localized: "Show Less") : String(localized: "Show Full Command (\(lines.count) Lines)"), for: .normal)
         }
 
         tick(now: now)
@@ -793,7 +793,7 @@ final class BackgroundTaskDetailView: UIView {
 
     private func statusLine(_ command: BackgroundProcess, stopping: Bool) -> NSAttributedString {
         let dotColor = stopping ? ChatPalette.orange : ChatPalette.green
-        let word = stopping ? "Stopping…" : "Running"
+        let word = stopping ? String(localized: "Stopping…") : String(localized: "Running")
         let s = NSMutableAttributedString(string: "● ", attributes: [.foregroundColor: dotColor, .font: ShelfText.footnote])
         s.append(NSAttributedString(string: word, attributes: [.foregroundColor: ChatPalette.label, .font: ShelfText.footnoteBold]))
         return s
@@ -807,13 +807,13 @@ final class BackgroundTaskDetailView: UIView {
         if let start = command.startDate(observedAt: timing?.observedAt) {
             let today = Calendar.current.isDateInToday(start)
             let formatted = (today ? Self.timeFormatter : Self.dayTimeFormatter).string(from: start)
-            parts.append("Started \(formatted)")
+            parts.append(String(localized: "Started \(formatted)"))
         }
         if let changed = timing?.outputChangedAt {
             parts.append(BackgroundProcess.freshnessWords(since: changed, now: now))
         }
         if let pid = command.pid {
-            parts.append("PID \(pid)")
+            parts.append(String(localized: "PID \(pid)"))
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -824,7 +824,7 @@ final class BackgroundTaskDetailView: UIView {
             parts.append(command.watchPatterns.joined(separator: " · "))
         }
         if let hit = command.watchHit {
-            parts.append("Matched: \(hit)")
+            parts.append(String(localized: "Matched: \(hit)"))
         }
         return parts.isEmpty ? nil : parts.joined(separator: "\n")
     }
@@ -833,13 +833,13 @@ final class BackgroundTaskDetailView: UIView {
         guard let text = command?.cleanedTail, !text.isEmpty else { return }
         UIPasteboard.general.string = text
         Haptics.play(.success)
-        HQAnnounce.say("Output copied to clipboard")
+        HQAnnounce.say(String(localized: "Output copied to clipboard"))
     }
 
     private func copyCommandTapped() {
         guard let text = command?.effectiveCommand, !text.isEmpty else { return }
         UIPasteboard.general.string = text
         Haptics.play(.success)
-        HQAnnounce.say("Command copied to clipboard")
+        HQAnnounce.say(String(localized: "Command copied to clipboard"))
     }
 }

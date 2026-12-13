@@ -267,10 +267,10 @@ final class AttachmentDropOverlay: UIView {
         outline.fillColor = color.withAlphaComponent(0.06).cgColor
         icon.image = UIImage(systemName: full ? "nosign" : "paperclip")
         icon.tintColor = color
-        title.text = full ? "No Room for More Files" : "Drop to Attach"
-        detail.text = full ? "A message takes up to \(AttachmentStaging.maxPerMessage) files."
-                           : count > remaining ? "\(remaining) of \(count) files will attach"
-                           : count == 1 ? "1 file" : "\(count) files"
+        title.text = full ? String(localized: "No Room for More Files") : String(localized: "Drop to Attach")
+        detail.text = full ? String(localized: "A message takes up to \(AttachmentStaging.maxPerMessage) files.")
+                           : count > remaining ? String(localized: "\(remaining) of \(count) files will attach")
+                           : count == 1 ? String(localized: "1 file") : String(localized: "\(count) files")
         accessibilityLabel = [title.text, detail.text].compactMap { $0 }.joined(separator: ", ")
     }
 }

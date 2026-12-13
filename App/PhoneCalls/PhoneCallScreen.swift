@@ -66,15 +66,15 @@ struct PhoneCallScreen: View {
                     // At accessibility sizes put the full caller identity in the scrollable content.
                     // An unbounded pinned name otherwise crowds out the question and the keyboard.
                     let compact = typeSize.isAccessibilitySize
-                    let title = call.active ? (call.name ?? phoneShown(call.to)) : "Call Summary"
+                    let title = call.active ? (call.name ?? phoneShown(call.to)) : String(localized: "Call Summary")
                     let subtitle = call.active ? call.name.map { _ in phoneShown(call.to) } : dateLabel(call.placedAt)
-                    PhoneScreenHeader(title: compact ? (call.active ? "Call" : "Summary") : title,
+                    PhoneScreenHeader(title: compact ? (call.active ? String(localized: "Call") : String(localized: "Summary")) : title,
                                       subtitle: compact ? nil : subtitle, close: close) {
                         Menu {
                             Button("Copy Number", systemImage: "doc.on.doc") {
                                 UIPasteboard.general.string = call.to
                                 Haptics.play(.success)
-                                HQAnnounce.say("Number Copied")
+                                HQAnnounce.say(String(localized: "Number Copied"))
                             }
                             if !call.active {
                                 if call.outcome == .voicemail && call.voicemailChoice == .hangUp {
@@ -130,7 +130,7 @@ struct PhoneCallScreen: View {
                 .onDisappear { controller.sheetDisappeared(call.id) }
             } else {
                 VStack(spacing: dp(16)) {
-                    PhoneScreenHeader(title: "Call Summary", close: close)
+                    PhoneScreenHeader(title: String(localized: "Call Summary"), close: close)
                     Text("This call is no longer in your history.").foregroundStyle(Color.hqLabel2)
                     Spacer()
                 }
@@ -168,13 +168,13 @@ struct PhoneCallScreen: View {
                             Text(call.statusText).font(Font.hq(.title, weight: .bold))
                                 .accessibilityIdentifier("phone.call.status")
                             if call.state == .ending {
-                                Text("If voicemail answers, " + (call.voicemailChoice == .hangUp ? "hang up" : "leave a message"))
+                                Text(call.voicemailChoice == .hangUp ? String(localized: "If voicemail answers, hang up") : String(localized: "If voicemail answers, leave a message"))
                                     .font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
                                     .multilineTextAlignment(.center)
                             } else {
                                 TimelineView(.periodic(from: call.placedAt, by: 1)) { time in
-                                    Text(PhoneCallPresentation.timer(from: call.placedAt, to: time.date)
-                                         + " · If voicemail answers, " + (call.voicemailChoice == .hangUp ? "hang up" : "leave a message"))
+                                    Text(PhoneCallPresentation.timer(from: call.placedAt, to: time.date) + " · "
+                                         + (call.voicemailChoice == .hangUp ? String(localized: "If voicemail answers, hang up") : String(localized: "If voicemail answers, leave a message")))
                                         .font(Font.hq(.subheadline)).monospacedDigit().foregroundStyle(Color.hqLabel2)
                                 }
                                 .multilineTextAlignment(.center)
@@ -269,9 +269,9 @@ struct PhoneCallScreen: View {
         return HStack(spacing: dp(12)) {
             PhoneMarkView(mark: waiting ? .warning : .phone, size: dp(38))
             VStack(alignment: .leading, spacing: dp(4)) {
-                Text(waiting ? "Waiting on You" : call.statusText)
+                Text(waiting ? String(localized: "Waiting on You") : call.statusText)
                     .font(Font.hq(.headline)).accessibilityIdentifier("phone.call.status")
-                Text(waiting ? "They Are Holding" : call.recorded ? "Recorded" : "Not Recorded")
+                Text(waiting ? String(localized: "They Are Holding") : call.recorded ? String(localized: "Recorded") : String(localized: "Not Recorded"))
                     .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
                     .accessibilityIdentifier("phone.call.recorded")
             }
@@ -316,11 +316,11 @@ struct PhoneCallScreen: View {
     private func questionCard(_ question: PhoneTranscript.Question, call: PhoneCallRecord) -> some View {
         let sending = call.sendingAnswer != nil
         let columns = Array(repeating: GridItem(.flexible(), spacing: dp(8)), count: typeSize.isAccessibilitySize ? 1 : 2)
-        let asker = call.botName.flatMap { $0.isEmpty ? nil : $0 } ?? "The assistant"
+        let asker = call.botName.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "The assistant")
         return VStack(alignment: .leading, spacing: dp(8)) {
-            Text(typeSize.isAccessibilitySize ? "Question" : "\(asker.uppercased()) ASKS YOU")
+            Text(typeSize.isAccessibilitySize ? String(localized: "Question") : String(localized: "\(asker.uppercased()) ASKS YOU"))
                 .font(Font.hq(.caption, weight: .bold)).foregroundStyle(Color.hqOrange)
-                .accessibilityLabel("\(asker) asks you")
+                .accessibilityLabel(String(localized: "\(asker) asks you"))
             Text(question.text).font(Font.hq(typeSize.isAccessibilitySize ? .body : .title3, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("phone.question")
@@ -372,7 +372,7 @@ struct PhoneCallScreen: View {
     }
 
     private func dock(_ call: PhoneCallRecord) -> some View {
-        let targetName = call.botName.flatMap { $0.isEmpty ? nil : $0 } ?? "the assistant"
+        let targetName = call.botName.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "the assistant")
         return Group {
             if hangUpGuard.armed {
                 hangUpQuestion(call)
@@ -471,7 +471,7 @@ struct PhoneCallScreen: View {
         editing = nil
         hangUpGuard.arm()
         Haptics.play(.light)
-        HQAnnounce.say("Confirm end call")
+        HQAnnounce.say(String(localized: "Confirm end call"))
         hangUpDisarmTask?.cancel()
         hangUpDisarmTask = Task {
             // With VoiceOver or Switch Control, reaching End call takes longer than four seconds.
@@ -539,7 +539,7 @@ struct PhoneCallScreen: View {
     }
 
     private func dateLabel(_ date: Date) -> String {
-        if Calendar.current.isDateInToday(date) { return "Today " + date.formatted(date: .omitted, time: .shortened) }
+        if Calendar.current.isDateInToday(date) { return String(localized: "Today ") + date.formatted(date: .omitted, time: .shortened) }
         return date.formatted(date: .abbreviated, time: .shortened)
     }
 }
@@ -589,7 +589,7 @@ struct PhoneConversation: View {
                     if catchingUp {
                         HStack(spacing: dp(6)) {
                             ProgressView().controlSize(.mini).accessibilityHidden(true)
-                            Text(lines.isEmpty ? "Connected, waiting for the first words…" : "catching up, a few seconds behind")
+                            Text(lines.isEmpty ? String(localized: "Connected, waiting for the first words…") : String(localized: "catching up, a few seconds behind"))
                                 .accessibilityIdentifier("phone.lag-note")
                         }
                         .font(Font.hq(.caption)).foregroundStyle(Color.hqLabel2)
@@ -675,14 +675,14 @@ private struct PhoneCallSummary: View {
                     PhoneHistoryWarning(controller: controller).padding(dp(14)).phoneCard(radius: 18)
                 }
                 if !call.purpose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    card("GOAL") {
+                    card(String(localized: "GOAL")) {
                         Text(call.purpose)
                             .accessibilityIdentifier("phone.call.goal")
                     }
                 }
                 if call.settled {
                     let finished = call.outcome == .finished
-                    card(finished ? "WHAT HAPPENED" : "WHY") {
+                    card(finished ? String(localized: "WHAT HAPPENED") : String(localized: "WHY")) {
                         VStack(alignment: .leading, spacing: dp(6)) {
                             Text(finished ? PhoneCallPresentation.whatHappened(call) : PhoneCallPresentation.reason(call))
                                 .accessibilityIdentifier(finished ? "phone.call.summary" : "phone.call.voicemail-note")
@@ -699,7 +699,7 @@ private struct PhoneCallSummary: View {
                 if call.summary == nil, !call.shownLines.isEmpty {
                     let preview = Array(call.shownLines.suffix(4))
                     Button { action(.transcript) } label: {
-                        card(call.shownLines.count > preview.count ? "RECENT CONVERSATION" : "CONVERSATION") {
+                        card(call.shownLines.count > preview.count ? String(localized: "RECENT CONVERSATION") : String(localized: "CONVERSATION")) {
                             VStack(alignment: .leading, spacing: dp(6)) {
                                 ForEach(preview) { line in
                                     let who = PhoneCallPresentation.speaker(line, botName: call.botName, calleeName: call.name,
@@ -721,7 +721,7 @@ private struct PhoneCallSummary: View {
                     .accessibilityIdentifier("phone.call.transcript-preview")
                 }
                 if !call.asked.isEmpty {
-                    card("YOU WERE ASKED") {
+                    card(String(localized: "YOU WERE ASKED")) {
                         VStack(alignment: .leading, spacing: dp(6)) {
                             ForEach(Array(call.asked.enumerated()), id: \.offset) { _, pair in
                                 Text("\(pair.question)\(Text(" → " + (pair.answer ?? "Unanswered")).foregroundStyle(Color.hqLabel2))")
@@ -776,7 +776,7 @@ private struct PhoneCallSummary: View {
 
     private func buttons(_ actions: [PhoneCallPresentation.Action], singleLine: Bool) -> some View {
         ForEach(actions, id: \.self) { item in
-            let label = Text(item.rawValue).fixedSize(horizontal: singleLine, vertical: true)
+            let label = Text(item.title).fixedSize(horizontal: singleLine, vertical: true)
             if item == .share {
                 ShareLink(item: shareText) { label }
                     .buttonStyle(PhoneCallButtons.quiet)

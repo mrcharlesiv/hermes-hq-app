@@ -39,7 +39,7 @@ nonisolated enum ToolCallStyle: String, CaseIterable, Hashable, Sendable {
 nonisolated enum ToolCallsAfterReply: String, CaseIterable, Hashable, Sendable {
     case keep, hide
 
-    var title: String { self == .keep ? String(localized: "Keep") : "Hide" }
+    var title: String { self == .keep ? String(localized: "Keep") : String(localized: "Hide") }
 }
 
 /// File Changes (Settings › Chat): how the "N files changed" card under a reply that edited files is drawn. Folded is
@@ -51,9 +51,9 @@ nonisolated enum FileChangesLook: String, CaseIterable, Identifiable, Hashable, 
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .off: return "Off"
+        case .off: return String(localized: "Off")
         case .folded: return String(localized: "Folded")
-        case .open: return "Open"
+        case .open: return String(localized: "Open")
         }
     }
 }

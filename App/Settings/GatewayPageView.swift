@@ -71,7 +71,7 @@ final class GatewayPageModel {
         let version = center.versions[row.account.id]
         let check = center.checks[row.account.id]
         let available = check?.updateAvailable == true
-            ? (check?.sourceVersion ?? check?.rollbackTo).map { "\(HermesUpdateEnd.normalized($0)) available" } ?? "Update available" : nil
+            ? (check?.sourceVersion ?? check?.rollbackTo).map { String(localized: "\(HermesUpdateEnd.normalized($0)) available") } ?? String(localized: "Update available") : nil
         guard version != nil || available != nil else { return nil }
         let readOnly = row.isCurrent && ((services as? AppModel)?.readOnlyGateway ?? false)
         return GatewayRowUpdate(version: version.map { "Hermes \(HermesUpdateEnd.normalized($0))" }, available: available, run: nil,
@@ -182,9 +182,9 @@ final class GatewayPageModel {
     /// [all-gateways] Footer under the "Show All Gateways Together" switch.
     var allGatewaysFooter: String {
         if rows.contains(where: { $0.account.isOpenClaw }) {
-            return "Show bots from every signed-in Hermes gateway grouped together in one list. OpenClaw gateways stay separate in the gateway switcher."
+            return String(localized: "Show bots from every signed-in Hermes gateway grouped together in one list. OpenClaw gateways stay separate in the gateway switcher.")
         }
-        return "Show bots from every signed-in gateway grouped together in one list. Gateway tools, settings and alerts follow the active gateway."
+        return String(localized: "Show bots from every signed-in gateway grouped together in one list. Gateway tools, settings and alerts follow the active gateway.")
     }
 
     // MARK: Actions
@@ -219,7 +219,7 @@ final class GatewayPageModel {
 
     func rename(_ row: GatewayAccountRow) {
         TextPrompt.present(title: String(localized: "Rename Gateway"),
-                           message: "A name for \(row.hostAndPort) on this \(DeviceWord.name). Leave it blank to use its address.",
+                           message: String(localized: "A name for \(row.hostAndPort) on this \(DeviceWord.name). Leave it blank to use its address."),
                            text: row.label ?? "", placeholder: row.title, action: String(localized: "Save"), maxLength: 60, allowBlank: true,
                            // A gateway's name is often a host-style label ("studio", "my-mac.tail"): typed as is.
                            identifier: "gateway.rename.field", autocapitalization: .none, autocorrection: .no,
@@ -248,9 +248,9 @@ final class GatewayPageModel {
     func editAccess() {
         guard let app = services as? AppModel, let presenter = FailureAlert.topmost(router.presenter) else { return }
         let saved = app.cloudflareAccess
-        let target = services.account?.isOpenClaw == true ? "an OpenClaw gateway" : "a Hermes"
-        let alert = UIAlertController(title: "Cloudflare Access",
-                                      message: "A service token from Cloudflare Zero Trust, for \(target) behind Cloudflare Access. It stays in this \(DeviceWord.name)’s Keychain and goes only to \(host).",
+        let target = services.account?.isOpenClaw == true ? String(localized: "an OpenClaw gateway") : String(localized: "a Hermes")
+        let alert = UIAlertController(title: String(localized: "Cloudflare Access"),
+                                      message: String(localized: "A service token from Cloudflare Zero Trust, for \(target) behind Cloudflare Access. It stays in this \(DeviceWord.name)’s Keychain and goes only to \(host)."),
                                       preferredStyle: .alert)
         alert.addTextField { field in
             field.placeholder = String(localized: "Client ID"); field.text = saved?.clientId
@@ -270,7 +270,7 @@ final class GatewayPageModel {
                 self.failure = nil
             } catch {
                 Haptics.play(.error)
-                self.failure = "Couldn’t save the Cloudflare Access token. Try again."
+                self.failure = String(localized: "Couldn’t save the Cloudflare Access token. Try again.")
             }
             self.refresh()
         }
@@ -302,7 +302,7 @@ final class GatewayPageModel {
         guard !row.isCurrent else { return }
         TextPrompt.confirm(title: String(localized: "Remove \(row.title)?"),
                            message: SignOutWords.remove(row),
-                           action: "Remove Gateway", from: router.presenter) { [weak self] in
+                           action: String(localized: "Remove Gateway"), from: router.presenter) { [weak self] in
             guard let self, self.removing == nil else { return }
             self.removing = row.id
             self.failure = nil
@@ -487,7 +487,7 @@ struct GatewayPageView: View {
                     Text("Gateways")
                     Spacer()
                     if model.rows.count >= 2 {
-                        Button(model.editing ? "Done" : "Edit") {
+                        Button(model.editing ? String(localized: "Done") : String(localized: "Edit")) {
                             HQMotion.withAnimation { model.editing.toggle() }
                         }
                         .font(Font.hq(.subheadline, weight: model.editing ? .semibold : .regular))
@@ -503,7 +503,7 @@ struct GatewayPageView: View {
             if model.canShowAllGateways {
                 Section {
                     Toggle(isOn: Binding(get: { model.allGateways }, set: { model.setAllGateways($0) })) {
-                        Text(model.rows.contains(where: { $0.account.isOpenClaw }) ? "Show All Hermes Gateways Together" : "Show All Gateways Together")
+                        Text(model.rows.contains(where: { $0.account.isOpenClaw }) ? String(localized: "Show All Hermes Gateways Together") : String(localized: "Show All Gateways Together"))
                             .foregroundStyle(Color.hqLabel)
                     }
                     .tint(Color.hqTint)
@@ -594,7 +594,7 @@ struct GatewayPageView: View {
                 if model.current != nil, model.currentCloudURL == nil {
                     Button { model.editAccess() } label: {
                         LabeledContent {
-                            Text(model.hasAccess ? "On" : "Off").foregroundStyle(Color.hqLabel2)
+                            Text(model.hasAccess ? String(localized: "On") : String(localized: "Off")).foregroundStyle(Color.hqLabel2)
                         } label: {
                             Text("Cloudflare Access").foregroundStyle(Color.hqLabel)
                         }

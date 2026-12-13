@@ -102,8 +102,8 @@ nonisolated struct NoticeGate: Sendable {
 /// log line as its reason ("request timed out after 30s: profiles.configure"); the alert says what happened and the log
 /// line stays behind Show Details.
 nonisolated enum NoticeWriteWords {
-    static let noAnswer = "\(HostWord.sentence) didn’t answer in time."   // UX study #24
-    static let dropped = "The connection dropped before \(HostWord.phrase) answered."
+    static var noAnswer: String { String(localized: "\(HostWord.sentence) didn’t answer in time.") }   // UX study #24
+    static var dropped: String { String(localized: "The connection dropped before \(HostWord.phrase) answered.") }
 
     static func plain(_ failure: BotWriteError) -> BotWriteError {
         let words: String

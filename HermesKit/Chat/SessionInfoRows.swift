@@ -93,12 +93,12 @@ enum SessionInfoRows {
         return text
     }
 
-    private nonisolated static let sources: [String: String] = [
+    private nonisolated static var sources: [String: String] { [
         "telegram": "Telegram", "discord": "Discord", "slack": "Slack", "whatsapp": "WhatsApp", "signal": "Signal",
-        "imessage": "iMessage", "sms": "SMS", "email": "Email", "matrix": "Matrix", "mattermost": "Mattermost",
-        "teams": "Microsoft Teams", "cron": "Scheduled job", "cli": "Terminal", "oneshot": "One-off run",
-        "subagent": "Subagent", "webhook": "Webhook", "api": "API", "api_server": "API", "tool": "Tool",
-    ]
+        "imessage": "iMessage", "sms": "SMS", "email": String(localized: "Email"), "matrix": "Matrix", "mattermost": "Mattermost",
+        "teams": "Microsoft Teams", "cron": String(localized: "Scheduled job"), "cli": String(localized: "Terminal"), "oneshot": String(localized: "One-off run"),
+        "subagent": String(localized: "Subagent"), "webhook": String(localized: "Webhook"), "api": "API", "api_server": "API", "tool": String(localized: "Tool"),
+    ] }
     /// Sources that are this app or the desktop app: no Source row.
     private nonisolated static let ownSources: Set<String> = ["desktop", "dispatch", "tui", "ios", "app", ""]
 
@@ -133,33 +133,33 @@ enum SessionInfoRows {
         }
         if let answeredBy {
             let reason = text(answeredBy.reason).map { " (\($0))" } ?? ""
-            func unavailable(_ id: String) -> String { "\(id) is unavailable on the gateway\(reason)" }
-            rows.append(SessionInfoRow(label: "Answered By", value: named(answeredBy.fallback, names.model),
+            func unavailable(_ id: String) -> String { String(localized: "\(id) is unavailable on the gateway\(reason)") }
+            rows.append(SessionInfoRow(label: String(localized: "Answered By"), value: named(answeredBy.fallback, names.model),
                                        note: unavailable(named(answeredBy.primary, names.model)),
-                                       copy: "Answered By: \(answeredBy.fallback) (\(unavailable(answeredBy.primary)))"))
+                                       copy: String(localized: "Answered By: \(answeredBy.fallback) (\(unavailable(answeredBy.primary)))")))
         }
         if let asked {
-            let label = answeredBy == nil ? "Model" : "Chat Model"
+            let label = answeredBy == nil ? String(localized: "Model") : String(localized: "Chat Model")
             let provider = text(source.provider)
             rows.append(SessionInfoRow(label: label, value: named(asked, names.model), note: provider.map { named($0, names.provider) },
                                        copy: "\(label): \(asked)\(provider.map { " (\($0))" } ?? "")"))
         }
-        let reasoning = [text(source.reasoning), source.fast ? "Fast" : nil].compactMap { $0 }
-        if !reasoning.isEmpty { rows.append(SessionInfoRow(label: "Reasoning", value: reasoning.joined(separator: " · "))) }
+        let reasoning = [text(source.reasoning), source.fast ? String(localized: "Fast") : nil].compactMap { $0 }
+        if !reasoning.isEmpty { rows.append(SessionInfoRow(label: String(localized: "Reasoning"), value: reasoning.joined(separator: " · "))) }
         rows += usageRows(source.usage, storedCost: source.row?.actualCostUsd ?? source.row?.estimatedCostUsd,
                           storedCostIsActual: source.row?.actualCostUsd != nil, price: source.price)
-        if let messages = source.row?.messageCount, messages > 0 { rows.append(SessionInfoRow(label: "Messages", value: String(messages))) }
+        if let messages = source.row?.messageCount, messages > 0 { rows.append(SessionInfoRow(label: String(localized: "Messages"), value: String(messages))) }
         if let folder = text(source.liveCwd) ?? text(source.row?.cwd) {
-            rows.append(SessionInfoRow(label: "Folder", value: folder, note: text(source.liveBranch) ?? text(source.row?.gitBranch), mono: true))
+            rows.append(SessionInfoRow(label: String(localized: "Folder"), value: folder, note: text(source.liveBranch) ?? text(source.row?.gitBranch), mono: true))
         }
         if let profile = text(source.profile) {
             let shown = named(profile, names.profile)
-            rows.append(SessionInfoRow(label: "Bot", value: shown, copy: shown == profile ? nil : "Bot: \(shown) (\(profile))"))
+            rows.append(SessionInfoRow(label: String(localized: "Bot"), value: shown, copy: shown == profile ? nil : String(localized: "Bot: \(shown) (\(profile))")))
         }
         let origin = sourceName(text(source.row?.handoffPlatform) ?? source.row?.source)
-        if !origin.isEmpty { rows.append(SessionInfoRow(label: "Source", value: origin)) }
-        if let gateway = text(source.gateway) { rows.append(SessionInfoRow(label: "Gateway", value: gateway, note: text(source.gatewayNote))) }
-        if let id = text(source.sessionId) { rows.append(SessionInfoRow(label: "Chat ID", value: id, mono: true, copiesValue: true)) }   // UX study #73: was "Session ID"
+        if !origin.isEmpty { rows.append(SessionInfoRow(label: String(localized: "Source"), value: origin)) }
+        if let gateway = text(source.gateway) { rows.append(SessionInfoRow(label: String(localized: "Gateway"), value: gateway, note: text(source.gatewayNote))) }
+        if let id = text(source.sessionId) { rows.append(SessionInfoRow(label: String(localized: "Chat ID"), value: id, mono: true, copiesValue: true)) }   // UX study #73: was "Session ID"
         return rows
     }
 
@@ -173,9 +173,9 @@ enum SessionInfoRows {
             let used = Swift.min(usage.contextUsed ?? 0, max)
             let percent = usage.contextPercent ?? Double(used) / Double(max) * 100
             let shown = Int(Swift.max(0, Swift.min(100, percent.isFinite ? percent : 0)).rounded())
-            var note = "\(count(used)) of \(count(max)) · \(count(max - used)) left"
-            if let times = usage.compressions, times > 0 { note += " · compressed \(times)×" }
-            rows.append(SessionInfoRow(label: "Context", value: "\(usage.contextEstimated == true ? "~" : "")\(shown)%",
+            var note = String(localized: "\(count(used)) of \(count(max)) · \(count(max - used)) left")
+            if let times = usage.compressions, times > 0 { note += String(localized: " · compressed \(times)×") }
+            rows.append(SessionInfoRow(label: String(localized: "Context"), value: "\(usage.contextEstimated == true ? "~" : "")\(shown)%",
                                        note: note, bar: Double(shown) / 100))
         }
         if let usage, let total = usage.total, total > 0 {
@@ -183,43 +183,43 @@ enum SessionInfoRows {
             // `prompt` gives the uncached input only.
             let sent = (usage.prompt ?? 0) > 0 ? usage.prompt! : usage.input ?? 0
             var parts: [String] = []
-            if sent > 0 || (usage.output ?? 0) > 0 { parts.append("\(count(sent)) in · \(count(usage.output ?? 0)) out") }
-            if let reasoning = usage.reasoning, reasoning > 0 { parts.append("\(count(reasoning)) reasoning") }
-            rows.append(SessionInfoRow(label: "Tokens", value: count(total), note: parts.isEmpty ? nil : parts.joined(separator: " · ")))
+            if sent > 0 || (usage.output ?? 0) > 0 { parts.append(String(localized: "\(count(sent)) in · \(count(usage.output ?? 0)) out")) }
+            if let reasoning = usage.reasoning, reasoning > 0 { parts.append(String(localized: "\(count(reasoning)) reasoning")) }
+            rows.append(SessionInfoRow(label: String(localized: "Tokens"), value: count(total), note: parts.isEmpty ? nil : parts.joined(separator: " · ")))
         }
         if let usage, let hit = usage.cacheHitPercent, let sent = usage.prompt, sent > 0 {
             let shown = Int(hit.rounded())
-            var parts = ["~\(count(Int((Double(sent) * hit / 100).rounded()))) from cache"]
-            if let fresh = usage.input, fresh > 0 { parts.append("\(count(fresh)) new") }
-            rows.append(SessionInfoRow(label: "Cache", value: "\(shown)%", note: parts.joined(separator: " · "), bar: Double(shown) / 100))
+            var parts = [String(localized: "~\(count(Int((Double(sent) * hit / 100).rounded()))) from cache")]
+            if let fresh = usage.input, fresh > 0 { parts.append(String(localized: "\(count(fresh)) new")) }
+            rows.append(SessionInfoRow(label: String(localized: "Cache"), value: "\(shown)%", note: parts.joined(separator: " · "), bar: Double(shown) / 100))
         }
         if let warmUntil = usage?.cacheWarmUntil, let live = PromptCacheClock.isLive(warmUntil: warmUntil, now: now),
            let value = PromptCacheClock.shortValue(warmUntil: warmUntil, now: now) {
             let note = live
-                ? "Warm until \(PromptCacheClock.untilLabel(warmUntil: warmUntil))"
-                : "Next message re-processes the prompt"
-            rows.append(SessionInfoRow(label: "Prompt Cache", value: value, note: note))
+                ? String(localized: "Warm until \(PromptCacheClock.untilLabel(warmUntil: warmUntil))")
+                : String(localized: "Next message re-processes the prompt")
+            rows.append(SessionInfoRow(label: String(localized: "Prompt Cache"), value: value, note: note))
         }
         if let usage {
-            let calls = usage.calls.flatMap { $0 > 0 ? ($0 == 1 ? "1 call" : "\($0) calls") : nil }
-            let latency = usage.secondsPerCall.map { "\(decimal($0, places: 1)) s a call" }
+            let calls = usage.calls.flatMap { $0 > 0 ? ($0 == 1 ? String(localized: "1 call") : String(localized: "\($0) calls")) : nil }
+            let latency = usage.secondsPerCall.map { String(localized: "\(decimal($0, places: 1)) s a call") }
             if let speed = usage.tokensPerSecond {
                 let note = [latency, calls].compactMap { $0 }
-                rows.append(SessionInfoRow(label: "Speed", value: "\(decimal(speed, places: speed < 10 ? 1 : 0)) tokens/s",
+                rows.append(SessionInfoRow(label: String(localized: "Speed"), value: String(localized: "\(decimal(speed, places: speed < 10 ? 1 : 0)) tokens/s"),
                                            note: note.isEmpty ? nil : note.joined(separator: " · ")))
             } else if let count = usage.calls, count > 0 {
-                rows.append(SessionInfoRow(label: "Calls", value: String(count), note: latency))
+                rows.append(SessionInfoRow(label: String(localized: "Calls"), value: String(count), note: latency))
             }
         }
         let live = usage?.costUsd
         if let cost = live ?? storedCost, cost.isFinite, cost > 0 {
             var parts: [String] = []
-            if live == nil, !storedCostIsActual { parts.append("Estimated") }
+            if live == nil, !storedCostIsActual { parts.append(String(localized: "Estimated")) }
             if let price = price?.trimmingCharacters(in: .whitespaces), !price.isEmpty {
-                parts.append(price == ModelPricesModel.included ? "Included in your plan"
-                             : price == "Free" ? "Free model" : "\(price) per 1M")
+                parts.append(price == ModelPricesModel.included ? String(localized: "Included in your plan")
+                             : price == String(localized: "Free") ? String(localized: "Free model") : String(localized: "\(price) per 1M"))
             }
-            rows.append(SessionInfoRow(label: "Cost", value: self.cost(cost), note: parts.isEmpty ? nil : parts.joined(separator: " · ")))
+            rows.append(SessionInfoRow(label: String(localized: "Cost"), value: self.cost(cost), note: parts.isEmpty ? nil : parts.joined(separator: " · ")))
         }
         return rows
     }
@@ -237,11 +237,11 @@ enum SessionInfoRows {
     /// The gateway link's words under its host (`S/phone-header-state.ts:83-92`).
     nonisolated static func gatewayNote(_ state: ConnectionState) -> String {
         switch state {
-        case .ready: "Connected"
-        case .connecting: "Connecting…"
-        case .reconnecting: "Reconnecting…"
-        case .offline: "Offline"
-        case .signedOut: "Signed Out"   // as the field, the status line and Settings say it
+        case .ready: String(localized: "Connected")
+        case .connecting: String(localized: "Connecting…")
+        case .reconnecting: String(localized: "Reconnecting…")
+        case .offline: String(localized: "Offline")
+        case .signedOut: String(localized: "Signed Out")   // as the field, the status line and Settings say it
         }
     }
 

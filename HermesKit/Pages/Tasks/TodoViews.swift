@@ -109,11 +109,11 @@ nonisolated struct TodoRowWords: Hashable, Sendable {
     /// What VoiceOver hears after the title.
     var spoken: String {
         var parts: [String] = []
-        if priority > 0 { parts.append("\(TodoViews.priorityWord(priority)) priority") }
-        if let when { parts.append(late ? "due \(when), late" : when) }
-        if let steps { parts.append("\(steps.replacingOccurrences(of: "/", with: " of ")) steps") }
+        if priority > 0 { parts.append(String(localized: "\(TodoViews.priorityWord(priority)) priority")) }
+        if let when { parts.append(late ? String(localized: "due \(when), late") : when) }
+        if let steps { parts.append(String(localized: "\(steps.replacingOccurrences(of: "/", with: String(localized: " of "))) steps")) }
         if let note { parts.append(note) }
-        else if dot == .working { parts.append("a bot is working on it") }
+        else if dot == .working { parts.append(String(localized: "a bot is working on it")) }
         return parts.joined(separator: ", ")
     }
 }
@@ -392,10 +392,10 @@ nonisolated enum TodoViews {
     }
 
     /// [task-lists] Today's Done group folds to one line: "Done today · 4".
-    static func doneLine(_ count: Int) -> String { "Done today · \(count)" }
+    static func doneLine(_ count: Int) -> String { String(localized: "Done today · \(count)") }
 
     /// [task-lists] Under a list's next tasks in Today: "4 more in Work".
-    static func moreLine(_ more: Int, list: String) -> String { "\(more) more in \(list)" }
+    static func moreLine(_ more: Int, list: String) -> String { String(localized: "\(more) more in \(list)") }
 
     /// Upcoming with one day picked on its week strip (owner 2026-11-12: "the calendar dates aren't clickable"): that
     /// day's tasks alone. Today's are the ones due today (they aren't "coming up", so the whole view leaves them out).
@@ -413,7 +413,7 @@ nonisolated enum TodoViews {
     static func dayEmptyText(_ key: String, now: Date, calendar: Calendar = .current) -> String {
         if key == dayKey(calendar.startOfDay(for: now), calendar: calendar) { return String(localized: "Nothing due today.") }
         let heading = dayHeading(key, now: now, calendar: calendar)
-        return "Nothing on \(heading.detail ?? heading.title)."
+        return String(localized: "Nothing on \(heading.detail ?? heading.title).")
     }
 
     /// The day a new task takes in a view: today on Today, none elsewhere.
@@ -464,14 +464,14 @@ nonisolated enum TodoViews {
                 words.when = soon(due.date, now: now, calendar: calendar)
             case .day(let key) where key != dayKey(day, calendar: calendar):
                 // Under the day it starts: when it's due.
-                words.when = "Due " + soon(due.date, now: now, calendar: calendar)
+                words.when = String(localized: "Due \(soon(due.date, now: now, calendar: calendar))")
             case .today, .day:
                 words.when = time            // the heading says the day
             case .overdue:
                 words.when = TodoWords.day(due.date, now: now, calendar: calendar)
                 words.late = true
             default:
-                words.when = day == today ? (time ?? "Today") : soon(due.date, now: now, calendar: calendar)
+                words.when = day == today ? (time ?? String(localized: "Today")) : soon(due.date, now: now, calendar: calendar)
                 words.late = day <= today
             }
         }
@@ -485,11 +485,11 @@ nonisolated enum TodoViews {
         }
         switch task.status {
         case "ready":
-            words.note = note.isEmpty ? "\(name) finished its part" : "\(name): \(note)"
+            words.note = note.isEmpty ? String(localized: "\(name) finished its part") : "\(name): \(note)"
             words.tone = .ready
         case "needs_you":
-            if note.isEmpty { words.note = "\(name) needs you" }
-            else { words.note = note.hasSuffix("?") ? "\(name) asks: \(note)" : "\(name) needs you: \(note)" }
+            if note.isEmpty { words.note = String(localized: "\(name) needs you") }
+            else { words.note = note.hasSuffix("?") ? "\(name) asks: \(note)" : String(localized: "\(name) needs you: \(note)") }
             words.tone = .needsYou
         default:
             if let offer = TodoLists.closeOffer(task), kind != .stale {
@@ -513,22 +513,22 @@ nonisolated enum TodoViews {
     private static func said(_ task: TodoTask, words: TodoRowWords, note: String, name: String) -> String? {
         guard task.helper != nil else { return words.note }
         switch task.status {
-        case "ready": return note.isEmpty ? "Finished its part" : note
-        case "needs_you": return note.isEmpty ? "Needs you" : note
+        case "ready": return note.isEmpty ? String(localized: "Finished its part") : note
+        case "needs_you": return note.isEmpty ? String(localized: "Needs you") : note
         default: break
         }
         if let line = words.note {
             let own = "\(name): "
             return line.hasPrefix(own) ? String(line.dropFirst(own.count)) : line
         }
-        return task.status == "working" ? "Working on it" : "Not started yet"
+        return task.status == "working" ? String(localized: "Working on it") : String(localized: "Not started yet")
     }
 
     /// A group's heading; nil for one with none (a list's and Inbox's open tasks).
     static func heading(_ kind: TodoGroupKind, now: Date, calendar: Calendar = .current, sections: [TodoUserSection] = [],
                         botName: (String?) -> String) -> (title: String, detail: String?)? {
         switch kind {
-        case .next(let id): return ("Next in \(sections.first { $0.id == id }?.name ?? "List")", nil)
+        case .next(let id): return (String(localized: "Next in \(sections.first { $0.id == id }?.name ?? String(localized: "List"))"), nil)
         case .overdue: return (String(localized: "Overdue"), nil)
         case .today: return (String(localized: "Today"), nil)
         case .waiting: return (String(localized: "Waiting on You"), nil)
@@ -565,7 +565,7 @@ nonisolated enum TodoViews {
         guard let raw = task.starts, let day = TodoDates.day(String(raw.prefix(10)), calendar: calendar) else { return nil }
         let word = soon(day, now: now, calendar: calendar)
         let lower = word == "Today" || word == "Tomorrow" || word == "Yesterday" ? word.lowercased() : word
-        return (day > calendar.startOfDay(for: now) ? "Starts " : (calendar.isDate(day, inSameDayAs: now) ? "Starts " : "Started ")) + lower
+        return day > calendar.startOfDay(for: now) || calendar.isDate(day, inSameDayAs: now) ? String(localized: "Starts \(lower)") : String(localized: "Started \(lower)")
     }
 
     /// Tags as typed in one field ("hiring, q4"): split at commas, a leading # dropped, each once, ten at most.
@@ -591,8 +591,8 @@ nonisolated enum TodoViews {
     /// say it; the pane said "Me").
     static func who(_ task: TodoTask, botName: (String?) -> String) -> String {
         switch task.whoKind {
-        case .me: return "You"
-        case .together: return "You & \(botName(task.helper))"
+        case .me: return String(localized: "You")
+        case .together: return String(localized: "You & \(botName(task.helper))")
         case .bot: return botName(task.helper)
         }
     }
@@ -601,11 +601,11 @@ nonisolated enum TodoViews {
     /// task of your own, one that is done, and a bot that hasn't started. `running`: its turn is on in the task's chat.
     static func botState(_ task: TodoTask, running: Bool = false) -> (words: String, tone: TodoTone)? {
         guard task.helper != nil, !task.isDone else { return nil }
-        if running { return ("Working", .working) }
+        if running { return (String(localized: "Working"), .working) }
         switch task.status {
-        case "working": return ("Working", .working)
-        case "needs_you": return ("Has a question", .needsYou)
-        case "ready": return ("Finished its part", .ready)
+        case "working": return (String(localized: "Working"), .working)
+        case "needs_you": return (String(localized: "Has a question"), .needsYou)
+        case "ready": return (String(localized: "Finished its part"), .ready)
         default: return nil
         }
     }
@@ -620,19 +620,19 @@ nonisolated enum TodoViews {
     /// The bar's words on a task's page: the list it is in, else "No List"; plain "Task" for someone with no lists
     /// (nothing to say, and nowhere to move it).
     static func listTitle(_ task: TodoTask, sections: [TodoUserSection]) -> String {
-        guard !sections.isEmpty else { return "Task" }
-        return task.section.flatMap { id in sections.first { $0.id == id }?.name } ?? "No List"
+        guard !sections.isEmpty else { return String(localized: "Task") }
+        return task.section.flatMap { id in sections.first { $0.id == id }?.name } ?? String(localized: "No List")
     }
 
     /// What a view says with nothing in it.
     static func emptyText(_ view: TodoView, listName: String?) -> String {
         switch view {
         case .today: return String(localized: "Nothing due today.")
-        case .upcoming: return "Nothing coming up. A task with a date shows here."
-        case .inbox: return "Nothing left to file. A task in no list lands here."
-        case .list: return "No tasks in \(listName ?? "this list") yet."
-        case .suggested: return "No suggested tasks right now."
-        case .bots: return "No bot has a task of its own right now."
+        case .upcoming: return String(localized: "Nothing coming up. A task with a date shows here.")
+        case .inbox: return String(localized: "Nothing left to file. A task in no list lands here.")
+        case .list: return String(localized: "No tasks in \(listName ?? String(localized: "this list")) yet.")
+        case .suggested: return String(localized: "No suggested tasks right now.")
+        case .bots: return String(localized: "No bot has a task of its own right now.")
         case .goals: return GoalViews.emptyText
         }
     }
@@ -714,15 +714,15 @@ nonisolated enum TodoViews {
             let key: String
             let title: String
             if day >= today {
-                key = "today"; title = "Today"
+                key = "today"; title = String(localized: "Today")
             } else if day >= yesterday {
-                key = "yesterday"; title = "Yesterday"
+                key = "yesterday"; title = String(localized: "Yesterday")
             } else if day >= weekAgo {
-                key = "week"; title = "This Week"
+                key = "week"; title = String(localized: "This Week")
             } else if calendar.dateComponents([.year, .month], from: day) == thisMonth {
-                key = "month"; title = "Earlier This Month"
+                key = "month"; title = String(localized: "Earlier This Month")
             } else if at == .distantPast {
-                key = "earlier"; title = "Earlier"
+                key = "earlier"; title = String(localized: "Earlier")
             } else {
                 let parts = calendar.dateComponents([.year, .month], from: day)
                 key = String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 1)

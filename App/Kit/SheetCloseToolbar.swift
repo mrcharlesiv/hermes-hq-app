@@ -16,7 +16,7 @@ struct SheetCloseToolbar: ToolbarContent {
     var body: some ToolbarContent {
         #if targetEnvironment(macCatalyst)
         ToolbarItem(placement: .confirmationAction) {
-            if MacCloseItem.drawsPrimary(semibold: word == "Done") {
+            if MacCloseItem.drawsPrimary(semibold: (word == "Done" || word == String(localized: "Done"))) {
                 // [portal] Done as the desktop's primary button, as `MacCloseItem` draws it.
                 Button(word, action: action)
                     .buttonStyle(MacPushButtonStyle(kind: .prominent))
@@ -24,7 +24,7 @@ struct SheetCloseToolbar: ToolbarContent {
             } else {
                 Button(action: action) {
                     Text(word)
-                        .font(Font(MacCloseItem.font(semibold: word == "Done")))   // Done is the default button's weight
+                        .font(Font(MacCloseItem.font(semibold: (word == "Done" || word == String(localized: "Done")))))   // Done is the default button's weight
                         .foregroundStyle(Color.hqLabel)
                 }
                 .buttonStyle(.plain)

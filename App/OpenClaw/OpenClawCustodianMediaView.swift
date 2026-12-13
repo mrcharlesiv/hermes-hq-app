@@ -17,14 +17,14 @@ enum OpenClawCustodianScreen {
         page.onAppear = { [weak model] in Task { await model?.appear() } }
         if !DeviceWord.isMac {
             // On a phone the head has no room for Reset: the nav bar's ••• holds it (and New session again).
-            let fresh = UIAction(title: "New session", image: UIImage(systemName: "plus")) { [weak model] _ in
+            let fresh = UIAction(title: String(localized: "New session"), image: UIImage(systemName: "plus")) { [weak model] _ in
                 Task { await model?.createNewSession() }
             }
-            let reset = UIAction(title: "Reset", image: UIImage(systemName: "arrow.counterclockwise")) { [weak model] _ in
+            let reset = UIAction(title: String(localized: "Reset"), image: UIImage(systemName: "arrow.counterclockwise")) { [weak model] _ in
                 Task { await model?.resetSession() }
             }
             let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [fresh, reset]))
-            more.accessibilityLabel = "More"
+            more.accessibilityLabel = String(localized: "More")
             more.accessibilityIdentifier = "openclaw.custodian.more"
             page.navigationItem.rightBarButtonItem = more
         }
@@ -175,8 +175,8 @@ final class OpenClawCustodianModel {
     func sessionName(_ id: String) -> String {
         let started = sessionDates[id].map { Date(timeIntervalSince1970: $0) }
         let day = started.map { date -> String in
-            if Calendar.current.isDateInToday(date) { return "today" }
-            if Calendar.current.isDateInYesterday(date) { return "yesterday" }
+            if Calendar.current.isDateInToday(date) { return String(localized: "today") }
+            if Calendar.current.isDateInYesterday(date) { return String(localized: "yesterday") }
             return date.formatted(.dateTime.month(.abbreviated).day())
         }
         if let label = sessionLabels[id], !label.isEmpty {
@@ -560,11 +560,11 @@ struct OpenClawCustodianView: View {
     var body: some View {
         Group {
             if !model.isSupported {
-                gate(symbol: "wand.and.stars", title: "Custodian Unavailable",
-                     message: "This OpenClaw gateway does not advertise the `openclaw.chat` Custodian API.")
+                gate(symbol: "wand.and.stars", title: String(localized: "Custodian Unavailable"),
+                     message: String(localized: "This OpenClaw gateway does not advertise the `openclaw.chat` Custodian API."))
             } else if !model.isAdmin {
-                gate(symbol: "lock.shield", title: "Admin Scope Required",
-                     message: "Ask OpenClaw (Custodian) requires `operator.admin` scope on this paired device.")
+                gate(symbol: "lock.shield", title: String(localized: "Admin Scope Required"),
+                     message: String(localized: "Ask OpenClaw (Custodian) requires `operator.admin` scope on this paired device."))
             } else {
                 chat
             }
@@ -748,7 +748,7 @@ private struct CustodianTurns: View {
             Button {
                 Task { await model.loadSavedHistory() }
             } label: {
-                CustodianEarlierLine(text: "Earlier messages")
+                CustodianEarlierLine(text: String(localized: "Earlier messages"))
                     .frame(minHeight: dp(28))
                     .contentShape(Rectangle())
             }
@@ -759,7 +759,7 @@ private struct CustodianTurns: View {
         if model.turns.isEmpty {
             HStack(alignment: .top, spacing: dp(10)) {
                 CustodianMascot(size: wide ? 30 : 26)
-                Text(model.loading ? "Connecting to OpenClaw…" : "Ask OpenClaw's caretaker to configure channels, diagnose health, or update gateway settings.")
+                Text(model.loading ? String(localized: "Connecting to OpenClaw…") : String(localized: "Ask OpenClaw's caretaker to configure channels, diagnose health, or update gateway settings."))
                     .font(Font.hq(.subheadline))
                     .foregroundStyle(Color.hqLabel2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -773,7 +773,7 @@ private struct CustodianTurns: View {
 }
 
 private struct CustodianEarlierLine: View {
-    var text = "Earlier"
+    var text = String(localized: "Earlier")
 
     var body: some View {
         HStack(spacing: dp(10)) {
@@ -983,7 +983,7 @@ private struct CustodianOptionTile: View {
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if recommended { OCChip("Recommended", tone: .accent) }
+            if recommended { OCChip(String(localized: "Recommended"), tone: .accent) }
         }
         .padding(.horizontal, dp(12))
         .padding(.vertical, dp(10))
@@ -1010,7 +1010,7 @@ private struct CustodianStepCard: View {
 
     var body: some View {
         OCCard {
-            OCLabel("Guided step · \(step.title)")
+            OCLabel(String(localized: "Guided step · \(step.title)"))
             if !step.message.isEmpty {
                 Text(step.message)
                     .font(Font.hq(.footnote))
@@ -1144,7 +1144,7 @@ private struct CustodianApprovalCard: View {
         OCCard {
             HStack(alignment: .firstTextBaseline) {
                 // The kit draws the look; the page does not ask which look is on.
-                OCChip("Approval needed", tone: .warn, dot: true)
+                OCChip(String(localized: "Approval needed"), tone: .warn, dot: true)
                     .accessibilityLabel("Approval needed")
                 Spacer(minLength: 0)
                 OCHint("system-agent")
@@ -1247,7 +1247,7 @@ private struct OpenClawRecentChangesView: View {
                         .accessibilityLabel("Close")
                 }
             }
-            OCHint("What changed on this system, newest first.")
+            OCHint(String(localized: "What changed on this system, newest first."))
             if let error = model.changesError {
                 OCNotice(error, tone: .bad) {
                     Button("Try again") { Task { await model.loadChanges(append: false) } }.ocButton()
@@ -1257,7 +1257,7 @@ private struct OpenClawRecentChangesView: View {
                 if model.loadingMoreChanges {
                     HQDelayedProgressView(label: String(localized: "Loading changes…"))
                 } else if model.changesError == nil {
-                    OCEmpty("No recorded changes yet", systemImage: "clock.arrow.circlepath")
+                    OCEmpty(String(localized: "No recorded changes yet"), systemImage: "clock.arrow.circlepath")
                 }
             } else {
                 ForEach(model.changes) { change in
@@ -1265,7 +1265,7 @@ private struct OpenClawRecentChangesView: View {
                     CustodianChangeBlock(change: change)
                 }
                 if model.changesNextCursor != nil {
-                    Button(model.loadingMoreChanges ? "Loading…" : "Load more") {
+                    Button(model.loadingMoreChanges ? String(localized: "Loading…") : String(localized: "Load more")) {
                         Task { await model.loadChanges(append: true) }
                     }
                     .ocButton(.secondary, fullWidth: inSheet)
@@ -1284,8 +1284,8 @@ private struct CustodianChangeBlock: View {
 
     private var sourceName: String {
         switch change.source.lowercased() {
-        case "manual", "manual-edit", "manual_edit": return "manual edit"
-        case "plugin-install", "plugin_install": return "plugin install"
+        case "manual", "manual-edit", "manual_edit": return String(localized: "manual edit")
+        case "plugin-install", "plugin_install": return String(localized: "plugin install")
         case "cli": return "CLI"
         default: return change.source
         }
@@ -1296,8 +1296,8 @@ private struct CustodianChangeBlock: View {
             HStack(alignment: .center, spacing: dp(6)) {
                 OCChip(sourceName)
                 if change.kind != "operation", change.kind != change.source { OCChip(change.kind) }
-                if change.opaqueChange { OCChip("external", tone: .warn) }
-                if change.invalid { OCChip("invalid", tone: .bad) }
+                if change.opaqueChange { OCChip(String(localized: "external"), tone: .warn) }
+                if change.invalid { OCChip(String(localized: "invalid"), tone: .bad) }
                 Spacer(minLength: 0)
                 if let ms = change.atMs, ms > 0 {
                     Text(Date(timeIntervalSince1970: ms / 1000.0).formatted(.relative(presentation: .named)))
@@ -1317,10 +1317,10 @@ private struct CustodianChangeBlock: View {
             }
             if change.changedPaths.isEmpty {
                 if change.opaqueChange {
-                    OCHint("Formatting or comments changed without visible configuration path changes.")
+                    OCHint(String(localized: "Formatting or comments changed without visible configuration path changes."))
                 }
             } else {
-                OCHint("Changed paths (\(change.changedPaths.count))")
+                OCHint(String(localized: "Changed paths (\(change.changedPaths.count))"))
                 Text(change.changedPaths.joined(separator: "\n"))
                     .font(Font.hqSystem(.caption2, design: .monospaced))
                     .foregroundStyle(Color.hqLabel2)
@@ -1353,12 +1353,12 @@ enum OpenClawMeetingsLogbookScreen {
             let refresh = UIBarButtonItem(image: UIImage(systemName: "arrow.clockwise"), primaryAction: UIAction { [weak model] _ in
                 Task { await model?.load() }
             })
-            refresh.accessibilityLabel = "Refresh"
+            refresh.accessibilityLabel = String(localized: "Refresh")
             refresh.accessibilityIdentifier = "openclaw.meetings.refresh"
             let capture = UIBarButtonItem(image: UIImage(systemName: "gearshape"), primaryAction: UIAction { [weak model] _ in
                 model?.openMeetingCapture?()
             })
-            capture.accessibilityLabel = "Meeting capture"
+            capture.accessibilityLabel = String(localized: "Meeting capture")
             capture.accessibilityIdentifier = "openclaw.meetings.capture"
             page.navigationItem.rightBarButtonItems = [refresh, capture]
         }
@@ -1558,15 +1558,15 @@ final class OpenClawMeetingsLogbookModel {
                 key = String(Int(day.timeIntervalSince1970))
                 let short = day.formatted(.dateTime.month(.abbreviated).day())
                 if calendar.isDateInToday(day) {
-                    title = "Today · \(short)"
+                    title = String(localized: "Today · \(short)")
                 } else if calendar.isDateInYesterday(day) {
-                    title = "Yesterday · \(short)"
+                    title = String(localized: "Yesterday · \(short)")
                 } else {
                     title = "\(day.formatted(.dateTime.weekday(.wide))) · \(short)"
                 }
             } else {
                 key = "unknown"
-                title = "Date unknown"
+                title = String(localized: "Date unknown")
             }
             if let last = days.indices.last, days[last].id == key {
                 days[last].rows.append(row)
@@ -1709,7 +1709,7 @@ final class OpenClawMeetingsLogbookModel {
             ]), timeout: .seconds(120))
             guard row.id == readerRow?.id else { return }
             applyReaderPayload(res, appendUtterances: false)
-            noticeMessage = "Summary generated."
+            noticeMessage = String(localized: "Summary generated.")
         } catch {
             guard row.id == readerRow?.id else { return }
             errorMessage = OpenClawErrors.message(for: error)
@@ -1727,7 +1727,7 @@ final class OpenClawMeetingsLogbookModel {
                 "format": .string(format),
             ]), timeout: .seconds(30))
             guard let b64 = res["data"]?.string, let data = await OpenClawShareHelper.decodeBase64(b64) else {
-                errorMessage = "Export returned empty data."
+                errorMessage = String(localized: "Export returned empty data.")
                 return
             }
             let filename = RosterText.trimmed(res["filename"]) ?? "transcript.\(format == "jsonl" ? "jsonl" : "md")"
@@ -1840,7 +1840,7 @@ final class OpenClawMeetingsLogbookModel {
 
     func enableLogbookPlugin() async {
         guard isAdmin else {
-            errorMessage = "Enabling the Logbook plugin requires operator.admin scope."
+            errorMessage = String(localized: "Enabling the Logbook plugin requires operator.admin scope.")
             return
         }
         busy = true
@@ -1851,7 +1851,7 @@ final class OpenClawMeetingsLogbookModel {
                 "pluginId": .string("logbook"),
                 "enabled": .bool(true),
             ]), timeout: .seconds(25))
-            noticeMessage = "Enabled Logbook plugin. Reloading…"
+            noticeMessage = String(localized: "Enabled Logbook plugin. Reloading…")
             try? await Task.sleep(for: .milliseconds(800))
             await loadLogbook()
         } catch {
@@ -1898,7 +1898,7 @@ final class OpenClawMeetingsLogbookModel {
             ]), timeout: .seconds(20))
             guard let b64 = res["base64"]?.string,
                   let img = await OpenClawShareHelper.decodeImage(fromBase64: b64) else {
-                errorMessage = "Could not decode keyframe screenshot."
+                errorMessage = String(localized: "Could not decode keyframe screenshot.")
                 return
             }
             previewKeyframeImage = img
@@ -1959,7 +1959,7 @@ struct OpenClawMeetingsLogbookView: View {
 
     private var wide: Bool { sizeClass == .regular }
     private var tabOptions: [(title: String, value: OpenClawMeetingsLogbookModel.Tab)] {
-        OpenClawMeetingsLogbookModel.Tab.allCases.map { (title: $0.rawValue, value: $0) }
+        OpenClawMeetingsLogbookModel.Tab.allCases.map { (title: String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)), value: $0) }
     }
     private var subtitle: String {
         model.tab == .meetings
@@ -1984,7 +1984,7 @@ struct OpenClawMeetingsLogbookView: View {
     }
 
     @ViewBuilder private var headActions: some View {
-        OCSeg("View", options: tabOptions, selection: $model.tab)
+        OCSeg(String(localized: "View"), options: tabOptions, selection: $model.tab)
         if DeviceWord.isMac {
             if model.tab == .meetings, model.openMeetingCapture != nil {
                 Button {
@@ -2008,7 +2008,7 @@ struct OpenClawMeetingsLogbookView: View {
 
     @ViewBuilder private var pageContent: some View {
         if !wide {
-            OCSeg("View", options: tabOptions, selection: $model.tab, fills: true)
+            OCSeg(String(localized: "View"), options: tabOptions, selection: $model.tab, fills: true)
                 .labelsHidden()
             Text(subtitle)
                 .font(Font.hq(.footnote))
@@ -2046,8 +2046,8 @@ private enum MeetingsText {
     /// "Today", "Yesterday", or the short date.
     static func dayWord(_ date: Date) -> String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "Today" }
-        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        if calendar.isDateInToday(date) { return String(localized: "Today") }
+        if calendar.isDateInYesterday(date) { return String(localized: "Yesterday") }
         return date.formatted(.dateTime.month(.abbreviated).day())
     }
 
@@ -2055,8 +2055,8 @@ private enum MeetingsText {
     static func dayTitle(_ date: Date) -> String {
         let calendar = Calendar.current
         let short = date.formatted(.dateTime.month(.abbreviated).day())
-        if calendar.isDateInToday(date) { return "Today · \(short)" }
-        if calendar.isDateInYesterday(date) { return "Yesterday · \(short)" }
+        if calendar.isDateInToday(date) { return String(localized: "Today · \(short)") }
+        if calendar.isDateInYesterday(date) { return String(localized: "Yesterday · \(short)") }
         return "\(date.formatted(.dateTime.weekday(.wide))) · \(short)"
     }
 
@@ -2115,7 +2115,7 @@ private struct MeetingsTabView: View {
             }
         } else {
             OCCard {
-                OCEmpty("Select a meeting", message: "Its summary and transcript open here.", systemImage: "text.bubble")
+                OCEmpty(String(localized: "Select a meeting"), message: String(localized: "Its summary and transcript open here."), systemImage: "text.bubble")
             }
         }
     }
@@ -2129,7 +2129,7 @@ private struct MeetingsCaptureChips: View {
     var body: some View {
         if !model.transcriptProviders.isEmpty || model.activeCaptureCount > 0 {
             VStack(alignment: .leading, spacing: dp(8)) {
-                if wide { OCLabel("Capture status") }
+                if wide { OCLabel(String(localized: "Capture status")) }
                 OCChipFlow {
                     if model.activeCaptureCount > 0 {
                         OCChip(model.activeCaptureCount == 1 ? "1 live capture" : "\(model.activeCaptureCount) live captures",
@@ -2163,7 +2163,7 @@ private struct MeetingsLibrary: View {
     var wide: Bool
 
     var body: some View {
-        OCSearchField("Search meetings and transcripts", text: $model.transcriptQuery)
+        OCSearchField(String(localized: "Search meetings and transcripts"), text: $model.transcriptQuery)
             .submitLabel(.search)
             .onSubmit { Task { await model.loadMeetings(append: false) } }
             .accessibilityIdentifier("openclaw.meetings.search")
@@ -2185,7 +2185,7 @@ private struct MeetingsLibrary: View {
                 if model.hasMeetingFilters || model.meetingFiltersApplied {
                     Button("Clear filters") { Task { await model.clearMeetingFilters() } }.ocButton(.ghost)
                 }
-                Button(model.meetingsLoading ? "Searching…" : "Search") {
+                Button(model.meetingsLoading ? String(localized: "Searching…") : String(localized: "Search")) {
                     Task { await model.loadMeetings(append: false) }
                 }
                 .ocButton(.primary)
@@ -2201,10 +2201,10 @@ private struct MeetingsLibrary: View {
                     field("Started on or after", text: $model.filterStartedAfter, prompt: "yyyy-mm-dd")
                     field("Started before", text: $model.filterStartedBefore, prompt: "yyyy-mm-dd")
                 }
-                OCHint("Search titles, source IDs, saved summaries, and transcript text. Dates use UTC. Provider, account, and agent IDs are exact matches. Source meeting URLs and private source metadata are not searched.")
+                OCHint(String(localized: "Search titles, source IDs, saved summaries, and transcript text. Dates use UTC. Provider, account, and agent IDs are exact matches. Source meeting URLs and private source metadata are not searched."))
             }
             if model.meetingFiltersChanged && !model.meetingsLoading {
-                OCHint("Search to apply your changes.")
+                OCHint(String(localized: "Search to apply your changes."))
             }
         }
     }
@@ -2228,8 +2228,8 @@ private struct MeetingsLibrary: View {
             }
         }
         if model.transcriptsRestricted {
-            LogbookSetupCard(symbol: "lock", tone: .warn, title: "Transcript access is restricted",
-                             message: "This connection needs operator read access and permission to read the shared archive. Ask a Gateway administrator to review your access.")
+            LogbookSetupCard(symbol: "lock", tone: .warn, title: String(localized: "Transcript access is restricted"),
+                             message: String(localized: "This connection needs operator read access and permission to read the shared archive. Ask a Gateway administrator to review your access."))
         } else if model.transcripts.isEmpty {
             if model.meetingsLoading {
                 HQDelayedProgressView(label: String(localized: "Loading meetings…"))
@@ -2282,9 +2282,9 @@ private struct MeetingsLibrary: View {
 
     @ViewBuilder private var empty: some View {
         if model.meetingFiltersApplied {
-            OCEmpty("No matching meetings", message: String(localized: "Try another search or remove a filter."), systemImage: "magnifyingglass")
+            OCEmpty(String(localized: "No matching meetings"), message: String(localized: "Try another search or remove a filter."), systemImage: "magnifyingglass")
         } else {
-            OCEmpty("No meetings yet", message: String(localized: "Connect a source to save meeting notes and transcripts."), systemImage: "text.bubble") {
+            OCEmpty(String(localized: "No meetings yet"), message: String(localized: "Connect a source to save meeting notes and transcripts."), systemImage: "text.bubble") {
                 if let open = model.openMeetingCapture {
                     Button("Set up meeting capture", action: open).ocButton()
                 } else if let docs = MeetingsText.docs {
@@ -2308,7 +2308,7 @@ private struct MeetingRowView: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                if row.active { OCChip("Live capture", tone: .bad, dot: true) }
+                if row.active { OCChip(String(localized: "Live capture"), tone: .bad, dot: true) }
             }
             Text(MeetingsText.line(row))
                 .font(Font.hq(.caption))
@@ -2417,7 +2417,7 @@ private struct MeetingReaderContent: View {
                 OCNotice(error, tone: .bad)
             }
             HStack(alignment: .center, spacing: dp(8)) {
-                OCTabs([MeetingReaderTab.summary, .transcript], selection: $tab, identifier: "openclaw.meetings.reader.tabs") { $0.rawValue }
+                OCTabs([MeetingReaderTab.summary, .transcript], selection: $tab, identifier: "openclaw.meetings.reader.tabs") { String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)) }
                 if !inSheet { MeetingDownloads(model: model, fullWidth: false) }
             }
             switch tab {
@@ -2437,7 +2437,7 @@ private struct MeetingReaderContent: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                if row.active { OCChip("Live capture", tone: .bad, dot: true) }
+                if row.active { OCChip(String(localized: "Live capture"), tone: .bad, dot: true) }
             }
             Text(MeetingsText.line(row, range: true))
                 .font(Font.hq(.caption))
@@ -2457,12 +2457,12 @@ private struct MeetingSummaryTab: View {
     var model: OpenClawMeetingsLogbookModel
 
     var body: some View {
-        OCNotice("Check the transcript before relying on decisions or action items.")
+        OCNotice(String(localized: "Check the transcript before relying on decisions or action items."))
         if model.readerSummaryMarkdown.isEmpty {
-            OCHint(model.readerLoading ? "Loading summary…" : "No saved summary preview is available.")
+            OCHint(model.readerLoading ? String(localized: "Loading summary…") : String(localized: "No saved summary preview is available."))
         } else {
             HStack(alignment: .firstTextBaseline, spacing: dp(8)) {
-                OCChip("Model-generated notes")
+                OCChip(String(localized: "Model-generated notes"))
                 Spacer(minLength: 0)
                 if !model.readerSummarySource.isEmpty { OCHint(model.readerSummarySource) }
             }
@@ -2472,9 +2472,9 @@ private struct MeetingSummaryTab: View {
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        if !model.readerDecisions.isEmpty { bullets("Decisions", model.readerDecisions) }
-        if !model.readerActionItems.isEmpty { bullets("Action items", model.readerActionItems) }
-        Button(model.busy ? "Summarizing…" : "Generate summary") {
+        if !model.readerDecisions.isEmpty { bullets(String(localized: "Decisions"), model.readerDecisions) }
+        if !model.readerActionItems.isEmpty { bullets(String(localized: "Action items"), model.readerActionItems) }
+        Button(model.busy ? String(localized: "Summarizing…") : String(localized: "Generate summary")) {
             Task { await model.summarizeReader() }
         }
         .ocButton()
@@ -2502,9 +2502,9 @@ private struct MeetingTranscriptTab: View {
     @Bindable var model: OpenClawMeetingsLogbookModel
 
     var body: some View {
-        OCFieldGroup("Search within this transcript") {
+        OCFieldGroup(String(localized: "Search within this transcript")) {
             HStack(spacing: dp(8)) {
-                OCSearchField("Find spoken words", text: $model.readerUtteranceQuery)
+                OCSearchField(String(localized: "Find spoken words"), text: $model.readerUtteranceQuery)
                     .submitLabel(.search)
                     .onSubmit { Task { await model.loadReader(appendUtterances: false) } }
                 Button("Search") { Task { await model.loadReader(appendUtterances: false) } }
@@ -2513,7 +2513,7 @@ private struct MeetingTranscriptTab: View {
         }
         if !model.readerAppliedQuery.isEmpty {
             HStack(alignment: .firstTextBaseline, spacing: dp(6)) {
-                OCHint("Matching utterances for “\(model.readerAppliedQuery)” across this transcript, loaded in pages.")
+                OCHint(String(localized: "Matching utterances for “\(model.readerAppliedQuery)” across this transcript, loaded in pages."))
                 Button("Clear search") {
                     model.readerUtteranceQuery = ""
                     Task { await model.loadReader(appendUtterances: false) }
@@ -2529,11 +2529,11 @@ private struct MeetingTranscriptTab: View {
             EmptyView()
         } else if model.readerUtterances.isEmpty {
             if !model.readerAppliedQuery.isEmpty {
-                OCHint("No utterances matched.")
+                OCHint(String(localized: "No utterances matched."))
             } else if model.readerRow?.active == true {
-                OCHint("Waiting for speech…")
+                OCHint(String(localized: "Waiting for speech…"))
             } else {
-                OCHint("No speech captured")
+                OCHint(String(localized: "No speech captured"))
             }
         } else {
             VStack(alignment: .leading, spacing: dp(10)) {
@@ -2629,19 +2629,19 @@ private struct LogbookTabView: View {
     var body: some View {
         switch model.logbookDiagnostic {
         case .pluginDisabled:
-            LogbookSetupCard(symbol: nil, tone: .neutral, title: "Logbook Plugin Disabled",
-                             message: "Enable the bundled Logbook plugin to record screen timeline summaries, daily standups, and activity Q&A.",
+            LogbookSetupCard(symbol: nil, tone: .neutral, title: String(localized: "Logbook Plugin Disabled"),
+                             message: String(localized: "Enable the bundled Logbook plugin to record screen timeline summaries, daily standups, and activity Q&A."),
                              actionTitle: model.isAdmin ? (model.busy ? "Enabling…" : "Enable Logbook") : nil,
                              actionDisabled: model.busy,
-                             note: "Needs operator.admin scope",
+                             note: String(localized: "Needs operator.admin scope"),
                              action: { Task { await model.enableLogbookPlugin() } })
         case .serviceNotRunning:
-            LogbookSetupCard(symbol: "pause.circle", tone: .warn, title: "Logbook Service Is Not Running",
+            LogbookSetupCard(symbol: "pause.circle", tone: .warn, title: String(localized: "Logbook Service Is Not Running"),
                              message: model.logbookError ?? "The Logbook plugin is enabled, but its background capture/analysis service is currently stopped on the gateway.")
         case .noCaptureNode, .none:
             if model.logbookDiagnostic == .noCaptureNode {
-                LogbookSetupCard(symbol: "exclamationmark.triangle", tone: .warn, title: "No macOS Capture Node Paired",
-                                 message: "Logbook screen capture requires a paired macOS node with screen.snapshot permitted (not blocked by gateway.nodes.commands.deny).")
+                LogbookSetupCard(symbol: "exclamationmark.triangle", tone: .warn, title: String(localized: "No macOS Capture Node Paired"),
+                                 message: String(localized: "Logbook screen capture requires a paired macOS node with screen.snapshot permitted (not blocked by gateway.nodes.commands.deny)."))
             } else if let error = model.logbookError {
                 OCNotice(error, tone: .bad) {
                     Button("Try again") { Task { await model.loadLogbook() } }.ocButton()
@@ -2768,7 +2768,7 @@ private struct LogbookDayBar: View {
     @ViewBuilder private var actions: some View {
         if model.canWrite {
             HStack(spacing: dp(8)) {
-                Button(model.logbookCapturePaused ? "Resume" : "Pause") {
+                Button(model.logbookCapturePaused ? String(localized: "Resume") : String(localized: "Pause")) {
                     Task { await model.setCapturePaused(!model.logbookCapturePaused) }
                 }
                 .ocButton()
@@ -2794,10 +2794,10 @@ private struct LogbookStatusChips: View {
     var model: OpenClawMeetingsLogbookModel
 
     private var captureText: String {
-        if model.logbookCapturePaused { return "Capture paused" }
-        guard model.logbookCaptureEnabled else { return "Capture off" }
-        if let seconds = model.logbookCaptureIntervalSeconds, seconds > 0 { return "Capturing every \(seconds)s" }
-        return "Capturing"
+        if model.logbookCapturePaused { return String(localized: "Capture paused") }
+        guard model.logbookCaptureEnabled else { return String(localized: "Capture off") }
+        if let seconds = model.logbookCaptureIntervalSeconds, seconds > 0 { return String(localized: "Capturing every \(seconds)s") }
+        return String(localized: "Capturing")
     }
 
     var body: some View {
@@ -2809,11 +2809,11 @@ private struct LogbookStatusChips: View {
                     OCChip(node, systemImage: "desktopcomputer")
                 }
                 if model.logbookPendingFrames > 0 {
-                    OCChip("\(model.logbookPendingFrames) frames queued")
+                    OCChip(String(localized: "\(model.logbookPendingFrames) frames queued"))
                 }
-                if model.logbookAnalysisRunning { OCChip("Analyzing…", tone: .warn) }
-                if model.logbookLastCaptureError != nil { OCChip("Capture error", tone: .bad) }
-                if model.logbookStatusLoaded, model.logbookVisionModel == nil { OCChip("No vision model", tone: .warn) }
+                if model.logbookAnalysisRunning { OCChip(String(localized: "Analyzing…"), tone: .warn) }
+                if model.logbookLastCaptureError != nil { OCChip(String(localized: "Capture error"), tone: .bad) }
+                if model.logbookStatusLoaded, model.logbookVisionModel == nil { OCChip(String(localized: "No vision model"), tone: .warn) }
             }
             if let vision = model.logbookVisionModel {
                 HStack(alignment: .firstTextBaseline, spacing: dp(4)) {
@@ -2822,7 +2822,7 @@ private struct LogbookStatusChips: View {
                 }
                 .foregroundStyle(Color.hqLabel2)
             } else if model.logbookStatusLoaded {
-                OCHint("Set plugins.entries.logbook.config.visionModel or configure tools.media models.")
+                OCHint(String(localized: "Set plugins.entries.logbook.config.visionModel or configure tools.media models."))
             }
             if let error = model.logbookLastCaptureError {
                 Text("Last capture error: \(error)")
@@ -2840,13 +2840,13 @@ private struct LogbookTimeline: View {
     @State var open: Set<String> = []
 
     var body: some View {
-        OCLabel("Timeline", count: model.logbookCards.count)
+        OCLabel(String(localized: "Timeline"), count: model.logbookCards.count)
         if model.logbookCards.isEmpty {
             if model.timelineLoading || !model.logbookStatusLoaded && model.logbookError == nil {
                 HQDelayedProgressView(label: String(localized: "Loading timeline…"))
             } else if model.logbookError == nil {
                 OCCard {
-                    OCEmpty("No timeline entries for this day", systemImage: "calendar")
+                    OCEmpty(String(localized: "No timeline entries for this day"), systemImage: "calendar")
                 }
             }
         } else {
@@ -2951,7 +2951,7 @@ private struct LogbookTimelineCardView: View {
                 }
                 if !card.distractions.isEmpty {
                     HStack(alignment: .firstTextBaseline, spacing: dp(6)) {
-                        OCLabel("Distractions")
+                        OCLabel(String(localized: "Distractions"))
                         Text(card.distractions.joined(separator: " · "))
                             .font(Font.hq(.caption))
                             .foregroundStyle(Color.hqLabel2)
@@ -2959,7 +2959,7 @@ private struct LogbookTimelineCardView: View {
                     }
                 }
                 if card.detail.isEmpty && card.distractions.isEmpty {
-                    OCHint("No more detail for this stretch.")
+                    OCHint(String(localized: "No more detail for this stretch."))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -3006,7 +3006,7 @@ private struct LogbookGlanceCard: View {
                 .font(Font.hq(.caption))
                 .foregroundStyle(Color.hqLabel2)
                 if stats.distractionMs > 0 {
-                    OCHint("Distractions \(LogbookText.minutes(stats.distractionMs))")
+                    OCHint(String(localized: "Distractions \(LogbookText.minutes(stats.distractionMs))"))
                 }
                 categories(stats)
                 if !stats.apps.isEmpty {
@@ -3059,7 +3059,7 @@ private struct LogbookStandupCard: View {
                     .foregroundStyle(Color.hqLabel)
                 Spacer(minLength: 0)
                 if model.canWrite {
-                    Button(model.generatingStandup ? "Generating…" : (model.standupText.isEmpty ? "Generate" : "Regenerate")) {
+                    Button(model.generatingStandup ? "Generating…" : (model.standupText.isEmpty ? String(localized: "Generate") : String(localized: "Regenerate"))) {
                         Task { await model.regenerateStandup() }
                     }
                     .ocButton()
@@ -3068,7 +3068,7 @@ private struct LogbookStandupCard: View {
                 }
             }
             if model.standupText.isEmpty {
-                OCHint("Summarize this day’s timeline for a standup update.")
+                OCHint(String(localized: "Summarize this day’s timeline for a standup update."))
             } else {
                 Text(LocalizedStringKey(model.standupText))
                     .font(Font.hq(.footnote))

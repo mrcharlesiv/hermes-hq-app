@@ -121,7 +121,7 @@ final class ChatReactionsCell: ChatBaseCell {
         accessibilityLabel = l.spoken
         accessibilityIdentifier = "chat.reactions"
         accessibilityTraits = .staticText
-        accessibilityCustomActions = hasMine ? [UIAccessibilityCustomAction(name: "Remove Your Reaction") { [weak self] _ in
+        accessibilityCustomActions = hasMine ? [UIAccessibilityCustomAction(name: String(localized: "Remove Your Reaction")) { [weak self] _ in
             self?.tapped()
             return true
         }] : nil

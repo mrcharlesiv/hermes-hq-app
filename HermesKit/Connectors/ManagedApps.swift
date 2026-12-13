@@ -13,11 +13,11 @@ nonisolated enum ManagedVerb: String, Sendable {
 
     var title: String {
         switch self {
-        case .connect: "Connect"
-        case .reconnect: "Reconnect"
-        case .tryAgain: "Try Again"
-        case .stopWaiting: "Stop Waiting"
-        case .turnBackOn: "Turn Back On"
+        case .connect: String(localized: "Connect")
+        case .reconnect: String(localized: "Reconnect")
+        case .tryAgain: String(localized: "Try Again")
+        case .stopWaiting: String(localized: "Stop Waiting")
+        case .turnBackOn: String(localized: "Turn Back On")
         }
     }
 }
@@ -72,23 +72,23 @@ nonisolated struct ManagedApp: Sendable, Equatable, Identifiable {
 
     /// The badge words (`connectorsPage.card.state`).
     var stateWord: String {
-        if orgLocked { return "Off by your organisation" }
+        if orgLocked { return String(localized: "Off by your organisation") }
         switch state {
-        case .available: return "Available"
-        case .broken: return "Couldn’t connect"
-        case .connected: return disabledTools.isEmpty ? "Connected" : "Connected · \(disabledTools.count) tool\(disabledTools.count == 1 ? "" : "s") off"
-        case .connecting: return "Connecting"
-        case .expired: return "Access expired"
-        case .off: return "Off for you"
-        case .unknown: return "State unknown"
+        case .available: return String(localized: "Available")
+        case .broken: return String(localized: "Couldn’t connect")
+        case .connected: return disabledTools.isEmpty ? String(localized: "Connected") : String(localized: "Connected · \(disabledTools.count) tools off")
+        case .connecting: return String(localized: "Connecting")
+        case .expired: return String(localized: "Access expired")
+        case .off: return String(localized: "Off for you")
+        case .unknown: return String(localized: "State unknown")
         }
     }
 
     /// The line under the state, when there is something to say.
     var reason: String? {
         switch state {
-        case .connecting: return "Finish the sign-in in your browser."
-        case .broken, .expired: return statusReason ?? "Reconnect to keep this app working."
+        case .connecting: return String(localized: "Finish the sign-in in your browser.")
+        case .broken, .expired: return statusReason ?? String(localized: "Reconnect to keep this app working.")
         default: return nil
         }
     }
@@ -174,32 +174,39 @@ nonisolated enum ManagedJoin {
 nonisolated enum ManagedToolWords {
     static func facet(_ facet: String) -> String {
         switch facet {
-        case "read": "Read"
-        case "write": "Write"
-        case "destructive": "Destructive"
-        default: "Unknown effect"
+        case "read": String(localized: "Read")
+        case "write": String(localized: "Write")
+        case "destructive": String(localized: "Destructive")
+        default: String(localized: "Unknown effect")
         }
     }
 
     static func facetLong(_ facet: String) -> String {
         switch facet {
-        case "read": "Reads data out of this app. It changes nothing."
-        case "write": "Creates or changes something in this app."
-        case "destructive": "Can remove something in this app for good."
-        default: "The app never said what this tool does."
+        case "read": String(localized: "Reads data out of this app. It changes nothing.")
+        case "write": String(localized: "Creates or changes something in this app.")
+        case "destructive": String(localized: "Can remove something in this app for good.")
+        default: String(localized: "The app never said what this tool does.")
         }
     }
 
     /// "2 tools off, 1 back on" (`footerDirty`).
     static func draft(off: Int, backOn: Int) -> String {
-        "\(off) tool\(off == 1 ? "" : "s") off, \(backOn == 0 ? "none" : "\(backOn)") back on"
+        backOn == 0 ? String(localized: "\(off) tools off, none back on") : String(localized: "\(off) tools off, \(backOn) back on")
     }
 
     /// The conflict notice's second line (`conflictBody`).
     static func conflict(theyOff: Int, theyOn: Int) -> String {
-        var they: [String] = []
-        if theyOff > 0 { they.append("turned off \(theyOff) tool\(theyOff == 1 ? "" : "s") you have on") }
-        if theyOn > 0 { they.append("left \(theyOn) tool\(theyOn == 1 ? "" : "s") on that you turned off") }
-        return (they.isEmpty ? "" : "They \(they.joined(separator: ", and ")). ") + "Your edits stay on screen; nothing was written."
+        let edits = String(localized: "Your edits stay on screen; nothing was written.")
+        switch (theyOff > 0, theyOn > 0) {
+        case (true, true):
+            return String(localized: "They turned off \(theyOff) tools you have on, and left \(theyOn) tools on that you turned off. ") + edits
+        case (true, false):
+            return String(localized: "They turned off \(theyOff) tools you have on. ") + edits
+        case (false, true):
+            return String(localized: "They left \(theyOn) tools on that you turned off. ") + edits
+        case (false, false):
+            return edits
+        }
     }
 }

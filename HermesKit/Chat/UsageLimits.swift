@@ -133,13 +133,13 @@ nonisolated enum PromptCacheClock {
     /// Status-bar label: `"Cache live · 4m"`, `"Cache live · <1m"`, `"Cache cold"`, or `nil` when unknown.
     static func label(warmUntil: Double?, now: Date = Date()) -> String? {
         guard let live = isLive(warmUntil: warmUntil, now: now), let warmUntil else { return nil }
-        return live ? "Cache live · \(timeLeft(warmUntil: warmUntil, now: now))" : "Cache cold"
+        return live ? String(localized: "Cache live · \(timeLeft(warmUntil: warmUntil, now: now))") : String(localized: "Cache cold")
     }
 
     /// Row value for Session Info / Usage & Limits: `"Live · 4m"` or `"Cold"`.
     static func shortValue(warmUntil: Double?, now: Date = Date()) -> String? {
         guard let live = isLive(warmUntil: warmUntil, now: now), let warmUntil else { return nil }
-        return live ? "Live · \(timeLeft(warmUntil: warmUntil, now: now))" : "Cold"
+        return live ? String(localized: "Live · \(timeLeft(warmUntil: warmUntil, now: now))") : String(localized: "Cold")
     }
 
     /// Local clock time when a live prompt cache expires (`2:32 PM` / `14:32`).
@@ -161,7 +161,7 @@ nonisolated enum UsageMultiplierChip: Hashable, Sendable {
 
     var label: String {
         switch self {
-        case .free: "Free"
+        case .free: String(localized: "Free")
         case .multiplier(let value): PlanUsageMultiplier.format(value)
         }
     }
@@ -238,16 +238,16 @@ nonisolated enum PlanUsageMultiplier {
     }
 
     static func basisLine(_ row: ModelProviderRow?, models: [String]) -> String? {
-        basis(row, models: models).map { "1× = \($0.name) price" }
+        basis(row, models: models).map { String(localized: "1× = \($0.name) price") }
     }
 
     static func tooltip(chip: UsageMultiplierChip, basisName: String?) -> String? {
         guard case .multiplier(let value) = chip, let basisName, !basisName.isEmpty else { return nil }
         if value < 0.1 {
-            return "Uses less of your plan's usage per request than \(basisName)."
+            return String(localized: "Uses less of your plan's usage per request than \(basisName).")
         }
         let mult = format(value).replacingOccurrences(of: "×", with: "")
-        return "Uses about \(mult)× as much of your plan's usage per request as \(basisName)."
+        return String(localized: "Uses about \(mult)× as much of your plan's usage per request as \(basisName).")
     }
 
     static func splitRecommended(_ row: ModelProviderRow?, models: [String]) -> (recommended: [String], other: [String])? {
@@ -289,11 +289,11 @@ nonisolated enum UsageDates {
     /// "in 6d 3h", "in 2h 14m", "in 5m", "soon" (under a minute or past).
     static func until(_ date: Date, now: Date) -> String {
         let minutes = Int((date.timeIntervalSince(now) / 60).rounded(.up))
-        guard minutes > 0 else { return "soon" }
+        guard minutes > 0 else { return String(localized: "soon") }
         let days = minutes / 1440, hours = (minutes % 1440) / 60, mins = minutes % 60
-        if days > 0 { return hours > 0 ? "in \(days)d \(hours)h" : "in \(days)d" }
-        if hours > 0 { return mins > 0 ? "in \(hours)h \(mins)m" : "in \(hours)h" }
-        return "in \(mins)m"
+        if days > 0 { return hours > 0 ? String(localized: "in \(days)d \(hours)h") : String(localized: "in \(days)d") }
+        if hours > 0 { return mins > 0 ? String(localized: "in \(hours)h \(mins)m") : String(localized: "in \(hours)h") }
+        return String(localized: "in \(mins)m")
     }
 }
 
@@ -308,7 +308,7 @@ nonisolated struct UsageGauge: Hashable, Sendable, Identifiable {
     /// "resets in 6d 3h"
     var reset: String?
     /// "86% left"
-    var leftText: String { "\(UsageLimitsModel.percent(left)) left" }
+    var leftText: String { String(localized: "\(UsageLimitsModel.percent(left)) left") }
     /// "86% left · resets in 6d 3h"
     var detail: String { [leftText, reset].compactMap { $0 }.joined(separator: " · ") }
     /// Under a tenth left: the bar warns.
@@ -341,9 +341,9 @@ nonisolated enum UsagePace: Hashable, Sendable {
 
     var text: String {
         switch self {
-        case .steady: "On pace to last until it resets"
-        case .runsOut(let when): "Runs out \(when) at this pace"
-        case .usedUp: "Used up"
+        case .steady: String(localized: "On pace to last until it resets")
+        case .runsOut(let when): String(localized: "Runs out \(when) at this pace")
+        case .usedUp: String(localized: "Used up")
         }
     }
 }
@@ -364,8 +364,8 @@ nonisolated struct UsageBlock: Hashable, Sendable, Identifiable {
 }
 
 nonisolated enum UsageLimitsModel {
-    static let notReported = "Not reported yet"
-    static let refilledNote = "Refilled"
+    static var notReported: String { String(localized: "Not reported yet") }
+    static var refilledNote: String { String(localized: "Refilled") }
 
     private static func passed(_ date: Date?, _ now: Date) -> Bool { date.map { $0 <= now } ?? false }
 
@@ -377,9 +377,14 @@ nonisolated enum UsageLimitsModel {
             let current = row.matches(currentProvider)
             var limitNotes: [String] = []
             if let limit = row.limit, !passed(limit.resetsAt, now) {
-                let when = limit.resetsAt.map { " · back \(UsageDates.until($0, now: now))" } ?? ""
-                limitNotes.append(limit.account ? "Rate limited\(when)"
-                                  : "\(limit.models.count == 1 ? "1 model" : "\(limit.models.count) models") rate limited\(when)")
+                let back = limit.resetsAt.map { UsageDates.until($0, now: now) }
+                if limit.account {
+                    limitNotes.append(back.map { String(localized: "Rate limited · back \($0)") } ?? String(localized: "Rate limited"))
+                } else if limit.models.count == 1 {
+                    limitNotes.append(back.map { String(localized: "1 model rate limited · back \($0)") } ?? String(localized: "1 model rate limited"))
+                } else {
+                    limitNotes.append(back.map { String(localized: "\(limit.models.count) models rate limited · back \($0)") } ?? String(localized: "\(limit.models.count) models rate limited"))
+                }
             }
             if let plan = row.plan {
                 var notes = limitNotes
@@ -392,15 +397,15 @@ nonisolated enum UsageLimitsModel {
                 for (i, account) in accounts.enumerated() {
                     var notes = i == 0 ? limitNotes : []
                     switch account.state {
-                    case .unavailable: notes.append("Signed out")
+                    case .unavailable: notes.append(String(localized: "Signed out"))
                     case .unknown where account.windows.isEmpty: notes.append(notReported)
                     case .limited where account.windows.isEmpty && passed(account.resetsAt, now): notes.append(refilledNote)
                     case .limited where account.windows.isEmpty:
-                        notes.append("Used up" + (account.resetsAt.map { " · resets \(UsageDates.until($0, now: now))" } ?? ""))
+                        notes.append(account.resetsAt.map { String(localized: "Used up · resets \(UsageDates.until($0, now: now))") } ?? String(localized: "Used up"))
                     default: break
                     }
                     let label = account.label.trimmingCharacters(in: .whitespacesAndNewlines)
-                    out.append(UsageBlock(id: "\(row.slug).\(account.id)", provider: row.slug, title: title, account: label.isEmpty ? "Account \(i + 1)" : label,
+                    out.append(UsageBlock(id: "\(row.slug).\(account.id)", provider: row.slug, title: title, account: label.isEmpty ? String(localized: "Account \(i + 1)") : label,
                                           current: current, gauges: windowGauges(account.windows, id: "\(row.slug).\(account.id)", now: now),
                                           notes: notes))
                 }
@@ -431,7 +436,7 @@ nonisolated enum UsageLimitsModel {
     /// The ⋯ row's subtitle: the chat's provider's tightest allowance ("Weekly · 86% left"), or its rate limit.
     static func menuSubtitle(_ options: ModelOptions?, provider: String, now: Date = Date()) -> String? {
         guard let options, let row = options.row(matching: provider) else { return nil }
-        if let limit = row.limit, limit.account, !passed(limit.resetsAt, now) { return "Rate limited" + (limit.resetsAt.map { " · back \(UsageDates.until($0, now: now))" } ?? "") }
+        if let limit = row.limit, limit.account, !passed(limit.resetsAt, now) { return limit.resetsAt.map { String(localized: "Rate limited · back \(UsageDates.until($0, now: now))") } ?? String(localized: "Rate limited") }
         let gauges = blocks(ModelOptions(providers: [row]), currentProvider: provider, now: now).flatMap(\.gauges)
         guard let tightest = gauges.min(by: { $0.left < $1.left }) else { return nil }
         return "\(tightest.title) · \(tightest.leftText)"
@@ -446,11 +451,11 @@ nonisolated enum UsageLimitsModel {
     private static func gauge(id: String, title: String, left: Double, resetsAt: Date?, now: Date) -> UsageGauge {
         // The catalog can be hours old: a window whose reset time has passed has filled again, whatever it said then
         // (the page's next read confirms it).
-        if passed(resetsAt, now) { return UsageGauge(id: id, title: title.isEmpty ? "Allowance" : title, left: 1, reset: refilledNote.lowercased()) }
+        if passed(resetsAt, now) { return UsageGauge(id: id, title: title.isEmpty ? String(localized: "Allowance") : title, left: 1, reset: refilledNote.lowercased()) }
         let clamped = max(0, min(1, left.isFinite ? left : 0))
         let (elapsed, pace) = pace(left: clamped, resetsAt: resetsAt, length: windowLength(title), now: now)
-        return UsageGauge(id: id, title: title.isEmpty ? "Allowance" : title, left: clamped,
-                          reset: resetsAt.map { "resets \(UsageDates.until($0, now: now))" },
+        return UsageGauge(id: id, title: title.isEmpty ? String(localized: "Allowance") : title, left: clamped,
+                          reset: resetsAt.map { String(localized: "resets \(UsageDates.until($0, now: now))") },
                           resetsAt: resetsAt, elapsed: elapsed, pace: pace)
     }
 
@@ -499,12 +504,12 @@ nonisolated enum UsageLimitsModel {
     /// Under the page's title: how old its numbers are ("Updated just now", "Updated 4 min ago", "Updated at 9:12 AM"),
     /// "Offline · " first while there is no connection. Nothing before the first read.
     static func freshness(_ updated: Date?, now: Date, offline: Bool, calendar: Calendar = .current, locale: Locale = .current) -> String? {
-        guard let updated else { return offline ? "Offline" : nil }
+        guard let updated else { return offline ? String(localized: "Offline") : nil }
         let minutes = Int(now.timeIntervalSince(updated) / 60)
-        let age = minutes < 1 ? "Updated just now"
-            : minutes < 60 ? "Updated \(minutes) min ago"
-            : "Updated \(clock(updated, now: now, calendar: calendar, locale: locale))"
-        return offline ? "Offline · " + age.replacingOccurrences(of: "Updated", with: "updated") : age
+        let age = minutes < 1 ? String(localized: "Updated just now")
+            : minutes < 60 ? String(localized: "Updated \(minutes) min ago")
+            : String(localized: "Updated \(clock(updated, now: now, calendar: calendar, locale: locale))")
+        return offline ? String(localized: "Offline · \(age)") : age
     }
 
     /// "4:10 PM" today, "Tue 1:00 PM" within seven days, "Nov 5" further off: when a window fills again on the clock.
@@ -525,10 +530,10 @@ nonisolated enum UsageLimitsModel {
     /// The gateway's allowance ids in words (`PlanUsageGauge.label`); any other id shows its title.
     private static func planWord(_ g: PlanUsage.Gauge) -> String {
         switch g.label {
-        case "day": "Today"
-        case "week": "This Week"
-        case "month": "This Month"
-        case "top_tier": "Large Models"
+        case "day": String(localized: "Today")
+        case "week": String(localized: "This Week")
+        case "month": String(localized: "This Month")
+        case "top_tier": String(localized: "Large Models")
         default: g.title.isEmpty ? g.label.capitalized : g.title
         }
     }
@@ -558,11 +563,11 @@ nonisolated enum UsageLimitsModel {
 
     // MARK: Pay as you go (tester batch 3)
 
-    static let balanceChecking = "Checking…"
-    static let balanceUnlimited = "Unlimited"
-    static let balanceUnavailable = "Balance not available"
-    static let balanceOffline = "Offline"
-    static let balanceFailed = "Couldn’t check"
+    static var balanceChecking: String { String(localized: "Checking…") }
+    static var balanceUnlimited: String { String(localized: "Unlimited") }
+    static var balanceUnavailable: String { String(localized: "Balance not available") }
+    static var balanceOffline: String { String(localized: "Offline") }
+    static var balanceFailed: String { String(localized: "Couldn’t check") }
     /// Hermes words OpenRouter's and Codex's balance only in /usage, for the chat's own provider
     /// (H:agent/account_usage.py, "Credits balance: $…"); Nous's comes with every chat's /usage and from billing.state.
     static let balanceInItsOwnChat: Set<String> = ["openrouter", "openai-codex"]
@@ -621,9 +626,9 @@ nonisolated enum UsageLimitsModel {
         return (text.contains("-") ? "-$" : "$") + digits
     }
 
-    static let balanceElsewhereNote = "Shows in a chat that uses it"
-    static let balanceNotStartedNote = "Shows once this chat has started"
-    static let balanceFooter = "Balances as Hermes reports them. A provider paid by API key may not report one."
+    static var balanceElsewhereNote: String { String(localized: "Shows in a chat that uses it") }
+    static var balanceNotStartedNote: String { String(localized: "Shows once this chat has started") }
+    static var balanceFooter: String { String(localized: "Balances as Hermes reports them. A provider paid by API key may not report one.") }
 
     /// A /usage answer's figures (`reportedBalances`) joined to those the page has. Hermes leaves a provider out of
     /// /usage when its check fails (H:tui_gateway/methods_slash.py `_usage_account_blocks` is fail-open), so an answer
@@ -675,7 +680,7 @@ nonisolated enum UsageLimitsModel {
         }
     }
 
-    static let blockBalanceTitle = "Credits balance"
+    static var blockBalanceTitle: String { String(localized: "Credits balance") }
 
     /// The chat's own provider when it shows as a plan instead of a pay-as-you-go row (an OpenRouter key with a spending
     /// limit has a window; a Codex login has its plan's): the balance its /usage gives, a row under the bars once there
@@ -743,7 +748,7 @@ nonisolated struct UsageBalanceRow: Hashable, Sendable, Identifiable {
     var id: String { provider }
 
     /// "OpenRouter · This Chat"
-    var label: String { current ? "\(title) · This Chat" : title }
+    var label: String { current ? String(localized: "\(title) · This Chat") : title }
 
     /// No balance and nothing coming: folded under one row so a page of logins paid by key doesn't bury the figures
     /// (owner, 2026-10-30). A chat that hasn't started keeps its row: its balance comes once it does.

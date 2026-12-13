@@ -20,7 +20,7 @@ final class MacInspector: UIViewController {
             case .info: "Info"
             case .steps: "Steps"
             case .files: "Files"
-            case .helpers: "Helpers"
+            case .helpers: String(localized: "Helpers")
             case .chats: "Chats"
             case .terminal: "Terminal"
             case .review: "Review"
@@ -181,7 +181,7 @@ final class MacInspector: UIViewController {
     func addPaneMenu() -> UIMenu {
         var children: [UIMenuElement] = []
         if let newTab = chat?.onNewBrowserTab {
-            let item = UIAction(title: "Browser", image: UIImage(systemName: "globe")) { _ in newTab() }
+            let item = UIAction(title: String(localized: "Browser"), image: UIImage(systemName: "globe")) { _ in newTab() }
             item.accessibilityIdentifier = "mac.inspector.new-browser"
             children.append(item)
         }
@@ -194,7 +194,7 @@ final class MacInspector: UIViewController {
         let tools: [Tab] = [.files, .terminal, .review]
         children += tools.filter(available).map(action)
         if let watch = chat?.onWatchAgentBrowser {
-            let item = UIAction(title: "Watch Browser", image: UIImage(systemName: "safari"),
+            let item = UIAction(title: String(localized: "Watch Browser"), image: UIImage(systemName: "safari"),
                                 attributes: chat?.menus?.offline == true ? .disabled : []) { _ in watch() }
             item.accessibilityIdentifier = "mac.inspector.watch-browser"
             children.append(item)
@@ -341,7 +341,7 @@ final class MacInspector: UIViewController {
     /// [threads] A thread of the chat beside the pane (docs/spec/3x-threads.md §6): lives as a closable tab in the
     /// unified Inspector tab strip so the main chat and other Inspector tabs stay accessible.
     private var threadChat: ChatViewController?
-    private var threadTitleText: String = "Thread"
+    private var threadTitleText: String = String(localized: "Thread")
     /// The thread's chat on show in the pane, if any.
     var shownThread: ChatViewController? { threadChat }
     /// The pane closed the thread tab (✕, or the chat beside it changed).
@@ -394,7 +394,7 @@ final class MacInspector: UIViewController {
     /// Pop Out moves it into its own window, ✕ closes it while keeping other Inspector panes open.
     private var browserView: UIViewController?
     private var inspectorWasShownBeforeBrowser = false
-    private var browserTitleText: String = "Browser"
+    private var browserTitleText: String = String(localized: "Browser")
     var shownBrowser: UIViewController? { browserView }
     var onBrowserClosed: (() -> Void)?
     var onPopOutBrowser: (() -> Void)?
@@ -906,28 +906,28 @@ final class MacInspector: UIViewController {
     private typealias Note = (symbol: String, title: String, hint: String)
 
     private func make(_ tab: Tab) -> (UIViewController?, Note) {
-        guard let chat else { return (nil, ("bubble.left", "No Chat Open", "Open a chat to see its \(tab.title.lowercased()) here.")) }
+        guard let chat else { return (nil, ("bubble.left", String(localized: "No Chat Open"), String(localized: "Open a chat to see its \(tab.title.lowercased()) here."))) }
         switch tab {
         case .info:
-            return (chat.makeInfoContent?(), ("info.circle", "No Info", "This chat has nothing to show yet."))
+            return (chat.makeInfoContent?(), ("info.circle", String(localized: "No Info"), String(localized: "This chat has nothing to show yet.")))
         case .steps:
             let list = chat.activity.makeStepsList()
             list.title = nil
             list.compact = true
             return (list, ("checklist", "", ""))
         case .files:
-            return (chat.menus?.makeFilesPage(), ("folder", "No Folder", "This chat isn’t working in a folder, so there are no files to show."))
+            return (chat.menus?.makeFilesPage(), ("folder", String(localized: "No Folder"), String(localized: "This chat isn’t working in a folder, so there are no files to show.")))
         case .helpers:
             return (chat.activity.makeHelpersPanel(), ("person.2", "", ""))
         case .terminal:
             if terminalStack == nil, available(.terminal), let page = TerminalHooks.page(presented: false) {
                 terminalStack = UINavigationController(rootViewController: page)
             }
-            return (terminalStack?.viewControllers.first, ("apple.terminal", "Terminal Unavailable", "Connect to a Hermes gateway to use Terminal."))
+            return (terminalStack?.viewControllers.first, ("apple.terminal", String(localized: "Terminal Unavailable"), String(localized: "Connect to a Hermes gateway to use Terminal.")))
         case .review:
-            return (chat.menus?.makeReviewPage(), ("plus.forwardslash.minus", "No Changes", "Open a project chat to review changes."))
+            return (chat.menus?.makeReviewPage(), ("plus.forwardslash.minus", String(localized: "No Changes"), String(localized: "Open a project chat to review changes.")))
         case .chats:
-            return (chat.makeChatsPanel?(), ("bubble.left.and.bubble.right", "No Chats", "A bot’s chats are listed here, beside any chat with it."))
+            return (chat.makeChatsPanel?(), ("bubble.left.and.bubble.right", String(localized: "No Chats"), "A bot’s chats are listed here, beside any chat with it."))
         }
     }
 }
@@ -1028,7 +1028,7 @@ private final class DynamicInspectorTabsView: UIView {
         addCfg.contentInsets = NSDirectionalEdgeInsets(top: dp(4), leading: dp(6), bottom: dp(4), trailing: dp(6))
         addButton.configuration = addCfg
         addButton.showsMenuAsPrimaryAction = true
-        addButton.toolTip = "Open Inspector Panel"
+        addButton.toolTip = String(localized: "Open Inspector Panel")
         addButton.accessibilityLabel = String(localized: "Open Inspector Panel")
         addButton.translatesAutoresizingMaskIntoConstraints = false
         MacTitleBarClick.markInteractive(addButton)
@@ -1038,7 +1038,7 @@ private final class DynamicInspectorTabsView: UIView {
         popCfg.image = UIImage(systemName: "arrow.up.right.square", withConfiguration: UIImage.SymbolConfiguration(pointSize: dp(13), weight: .medium))
         popCfg.contentInsets = NSDirectionalEdgeInsets(top: dp(4), leading: dp(6), bottom: dp(4), trailing: dp(6))
         popOutButton.configuration = popCfg
-        popOutButton.toolTip = "Open Browser in Separate Window"
+        popOutButton.toolTip = String(localized: "Open Browser in Separate Window")
         popOutButton.accessibilityLabel = String(localized: "Open Browser in Separate Window")
         popOutButton.isHidden = true
         popOutButton.translatesAutoresizingMaskIntoConstraints = false

@@ -147,7 +147,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         let item = UIBarButtonItem(image: UIImage(systemName: "sidebar.squares.leading"), primaryAction: UIAction { [weak self] _ in
             self?.toggleMacSidebar()
         })
-        item.accessibilityLabel = "Toggle Tasks Sidebar"
+        item.accessibilityLabel = String(localized: "Toggle Tasks Sidebar")
         item.accessibilityIdentifier = "tasks.sidebar.toggle"
         DesktopBars.markThin(item)
         return item
@@ -159,7 +159,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             MainActor.assumeIsolated { done(self?.macViewPickerChoices() ?? []) }
         }])
         let item = UIBarButtonItem(title: String(localized: "Today"), image: UIImage(systemName: "sun.max"), menu: menu)
-        item.accessibilityLabel = "Switch Tasks View"
+        item.accessibilityLabel = String(localized: "Switch Tasks View")
         item.accessibilityIdentifier = "tasks.views.picker"
         DesktopBars.markThin(item)
         return item
@@ -406,7 +406,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         let symbol = TasksNavigationLayout.symbol(for: current, sections: store.sections)
         macViewPickerItem.title = viewTitle
         macViewPickerItem.image = UIImage(systemName: symbol)
-        macSidebarToggleItem.accessibilityLabel = showsSidebar ? "Hide Tasks Sidebar" : "Show Tasks Sidebar"
+        macSidebarToggleItem.accessibilityLabel = showsSidebar ? String(localized: "Hide Tasks Sidebar") : String(localized: "Show Tasks Sidebar")
         var items: [UIBarButtonItem] = []
         if wideEnough { items.append(macSidebarToggleItem) }
         if !showsSidebar { items.append(macViewPickerItem) }
@@ -499,7 +499,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         let refresh = UIRefreshControl()
         refresh.addAction(UIAction { [weak self] _ in self?.pulledToRefresh() }, for: .valueChanged)
         collectionView.hqInstallRefresh(refresh)
-        searchCapsule = PageBarCapsule.search(on: self, page: "tasks", placeholder: "Search Tasks", updater: self)
+        searchCapsule = PageBarCapsule.search(on: self, page: "tasks", placeholder: String(localized: "Search Tasks"), updater: self)
         configureDataSource()
         claimStore()
         scopeObserver = scope.observe { [weak self] _ in self?.filtersChanged(animated: false) }
@@ -812,7 +812,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         }
         let moreCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, id in
             guard let self else { return }
-            let text = TodoViews.moreLine(self.mores[id] ?? 0, list: self.listName(id) ?? "List")
+            let text = TodoViews.moreLine(self.mores[id] ?? 0, list: self.listName(id) ?? String(localized: "List"))
             cell.contentConfiguration = UIHostingConfiguration { TaskMoreRow(text: text) }.hqMargins().margins(.all, 0)
             cell.configurationUpdateHandler = { cell, state in Self.rowBackground(cell as! UICollectionViewListCell, state) }
         }
@@ -1053,7 +1053,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         case .stale:
             view.note = TodoWords.staleNote
         case .done:
-            if !searching { view.fold = (doneOpen ? "Hide" : "Show", { [weak self] in self?.toggleDoneSection() }) }
+            if !searching { view.fold = (doneOpen ? String(localized: "Hide") : String(localized: "Show"), { [weak self] in self?.toggleDoneSection() }) }
         default: break
         }
         header.contentConfiguration = UIHostingConfiguration { view }.hqMargins().margins(.all, 0)
@@ -1282,7 +1282,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         // Keep a scoped miss in the same scroll view as its controls, including at large type sizes.
         if listShown, !activeFilters.isEmpty, case .searchMiss(let words) = listState {
             snapshot.appendSections([.empty])
-            snapshot.appendItems([.viewEmpty("No results for “\(words)”. Clear a filter or try another search.")], toSection: .empty)
+            snapshot.appendItems([.viewEmpty(String(localized: "No results for “\(words)”. Clear a filter or try another search."))], toSection: .empty)
         }
         let previousIdeaCards = shownIdeaCards
         shownIdeaCards = ideaCards
@@ -1513,7 +1513,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         let label = heading.detail ?? heading.title
         Task {
             if await store.reschedule([taskID], to: day, preserveTime: true) {
-                notices.show("Scheduled for \(label)")
+                notices.show(String(localized: "Scheduled for \(label)"))
             } else {
                 PagesHaptics.error()
             }
@@ -1551,7 +1551,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         // (inside a list and under "Next in" too, where no icon is drawn).
         if let goal = GoalViews.markGoal(task, goals: store.goals) {
             model.goalMark = true
-            model.goalName = goal.title.isEmpty ? "Untitled Goal" : goal.title
+            model.goalName = goal.title.isEmpty ? String(localized: "Untitled Goal") : goal.title
             model.listIcon = nil
         }
         model.selecting = selecting
@@ -1573,18 +1573,18 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
     private func updateEmptyState(_ listState: PageStates.ListState) {
         if store.needsAddOn {
             var state = PageStates.empty(symbol: "puzzlepiece.extension", title: String(localized: "Update the Add-on"),
-                                         text: "Tasks needs \(AddOnUpdate.pushName) 0.9.32 or later on \(HostWord.phrase).")   // Mac polish #139
+                                         text: String(localized: "Tasks needs \(AddOnUpdate.pushName) 0.9.32 or later on \(HostWord.phrase)."))   // Mac polish #139
             var button = UIButton.Configuration.hqEmptyAction()
-            button.title = updateAsked ? "Updating…" : "Update Add-on"
+            button.title = updateAsked ? String(localized: "Updating…") : String(localized: "Update Add-on")
             state.button = button
             state.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.updateAddOn() }
             showEmpty(state)
         } else if current == .goals, !searching, store.goalsNeedAddOn {
             // [goals-addon] Goals is there, and the add-on on the computer is from before it.
             var state = PageStates.empty(symbol: "flag", title: String(localized: "Goals Need a Newer Add-on"),
-                                         text: "Update \(AddOnUpdate.pushName) on \(HostWord.phrase) to set goals, milestones and the tasks under them.")
+                                         text: String(localized: "Update \(AddOnUpdate.pushName) on \(HostWord.phrase) to set goals, milestones and the tasks under them."))
             var button = UIButton.Configuration.hqEmptyAction()
-            button.title = updateAsked ? "Updating…" : "Update Add-on"
+            button.title = updateAsked ? String(localized: "Updating…") : String(localized: "Update Add-on")
             state.button = button
             state.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.updateAddOn() }
             showEmpty(state)
@@ -1738,7 +1738,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         if nestsBotScope, bots.count >= 2 { filters.append(ScopeMenu.filter(scope: scope, bots: bots)) }
         if store.fieldsSupported && (searching || (current != .suggested && current != .goals)) {
             let priSubtitle = priorityFilter.map { TodoViews.priorityWord($0) }
-            let priChoices: [(Int?, String)] = [(nil, "Any Priority"), (1, "High"), (2, "Medium"), (3, "Low")]
+            let priChoices: [(Int?, String)] = [(nil, String(localized: "Any Priority")), (1, String(localized: "High")), (2, String(localized: "Medium")), (3, String(localized: "Low"))]
             let priMenu = UIMenu(title: String(localized: "Priority"), image: UIImage(systemName: "flag"),
                                  options: .singleSelection, children: priChoices.map { level, title in
                 UIAction(title: title, state: priorityFilter == level ? .on : .off) { [weak self] _ in
@@ -1775,7 +1775,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             // Upcoming stays grouped by day; Sort By orders the tasks inside each day.
             let sort = store.settings.sort
             let defaultTitle = currentList != nil ? "My Order" : "Default"
-            var sorts: [(String, String, String)] = [("smart", defaultTitle, "hand.draw"), ("due", "Due Date", "calendar"), ("added", "Date Added", "clock")]
+            var sorts: [(String, String, String)] = [("smart", defaultTitle, "hand.draw"), ("due", String(localized: "Due Date"), "calendar"), ("added", String(localized: "Date Added"), "clock")]
             // [tasks-first] By priority, on an add-on that keeps one (0.9.53).
             if store.fieldsSupported || sort == "priority" { sorts.insert(("priority", "Priority", "flag"), at: 2) }
             // Upcoming is by date already, so no Due Date there; a Due Date picked elsewhere reads as Default (by time).
@@ -1839,7 +1839,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         Task {
             if await store.reschedule(ids, to: date, hasTime: hasTime, preserveTime: !hasTime) {
                 PagesHaptics.success()
-                notices.show("Rescheduled \(ids.count) \(ids.count == 1 ? "task" : "tasks") to \(label)")
+                notices.show(String(localized: "Rescheduled \(ids.count) \(ids.count == 1 ? "task" : "tasks") to \(label)"))
             } else {
                 PagesHaptics.error()
             }
@@ -1984,7 +1984,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         Task {
             if let copy = await store.duplicate(id) {
                 PagesHaptics.success()
-                notices.show("Duplicated “\(copy.title)”")
+                notices.show(String(localized: "Duplicated “\(copy.title)”"))
             } else {
                 PagesHaptics.error()
             }
@@ -1993,7 +1993,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
 
     private func showScheduleSheet(for id: String, source: UIView?) {
         guard !store.readOnlyGateway, let task = store.task(id) else { return }
-        let sheet = UIAlertController(title: "Schedule “\(task.title)”", message: nil, preferredStyle: .actionSheet)
+        let sheet = UIAlertController(title: String(localized: "Schedule “\(task.title)”"), message: nil, preferredStyle: .actionSheet)
         let now = Date()
         sheet.addAction(UIAlertAction(title: String(localized: "Today"), style: .default) { [weak self] _ in
             self?.scheduleTasks([id], to: now, preserveTime: true)
@@ -2033,7 +2033,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         // moves to Done.
         PagesHaptics.success()
         ticking.insert(id)
-        HQAnnounce.say("Done: \(task.title)")
+        HQAnnounce.say(String(localized: "Done: \(task.title)"))
         let save = TaskCheckOff.submit(id, store: store, reduced: HQMotion.reduced) { _ = blowAway(id) }
         if HQMotion.reduced { reload(animated: false) }
         Task { [weak self] in
@@ -2089,7 +2089,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             } else {
                 // It landed in another view: say which, with the way there.
                 let home = self.home(of: task)
-                self.notices.show("Added “\(task.title)” to \(home.name)", seconds: 5, action: ("Show", { [weak self] in
+                self.notices.show(String(localized: "Added “\(task.title)” to \(home.name)"), seconds: 5, action: (String(localized: "Show"), { [weak self] in
                     self?.show(home.view)
                     self?.reveal(task.id)
                 }))
@@ -2100,10 +2100,10 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
 
     /// Where an open task of yours shows first: its list, else by its date, else Inbox.
     private func home(of task: TodoTask) -> (view: TodoView, name: String) {
-        if TodoViews.botsOwn(task) { return (.bots, "Bots") }
+        if TodoViews.botsOwn(task) { return (.bots, String(localized: "Bots")) }
         if let id = task.section, let name = listName(id) { return (.list(id), name) }
-        guard let due = TodoDates.due(task.due) else { return (.inbox, "Inbox") }
-        return Calendar.current.startOfDay(for: due.date) > Calendar.current.startOfDay(for: Date()) ? (.upcoming, "Upcoming") : (.today, "Today")
+        guard let due = TodoDates.due(task.due) else { return (.inbox, String(localized: "Inbox")) }
+        return Calendar.current.startOfDay(for: due.date) > Calendar.current.startOfDay(for: Date()) ? (.upcoming, String(localized: "Upcoming")) : (.today, String(localized: "Today"))
     }
 
     #if targetEnvironment(macCatalyst)
@@ -2193,7 +2193,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
     /// already rolled forward to its next date, so it has no Undo.
     private func offerUndoDone(_ task: TodoTask) {
         guard task.repeatRule == nil || task.whoKind == .bot else { return }
-        UndoPill.show(label: "Marked Done", wayBack: "“\(task.title)” is back on the list", in: self) { [weak self] in
+        UndoPill.show(label: String(localized: "Marked Done"), wayBack: String(localized: "“\(task.title)” is back on the list"), in: self) { [weak self] in
             guard let self else { return }   // the pill plays Undo's tap
             Task { if await !self.store.setDone(task.id, false) { PagesHaptics.error() } }
         }
@@ -2290,11 +2290,11 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         if shown.isEmpty {
             let text: String
             if page.looking {
-                text = "\(botName(page.bot)) is looking now. New ideas show here in a minute or two."
+                text = String(localized: "\(botName(page.bot)) is looking now. New ideas show here in a minute or two.")
             } else if scoped != PagesScope.all {
                 text = "Nothing new for \(botName(scoped))."
             } else {
-                text = "Nothing new. \(botName(page.bot)) looks again at \(TaskIdeasHead.time(page.at))."
+                text = String(localized: "Nothing new. \(botName(page.bot)) looks again at \(TaskIdeasHead.time(page.at)).")
             }
             snapshot.appendItems([.ideaNote(.quiet(text))], toSection: .ideas)
         } else {
@@ -2341,9 +2341,9 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             guard let task else { PagesHaptics.error(); self.reload(animated: false); return }
             PagesHaptics.success()   // once the gateway took it
             await self.store.refresh(force: true)
-            let words = start ? "Added. \(self.botName(idea.bot)) is starting on it." : "Added “\(task.title)” to your tasks"
+            let words = start ? String(localized: "Added. \(self.botName(idea.bot)) is starting on it.") : String(localized: "Added “\(task.title)” to your tasks")
             HQAnnounce.say(words)
-            self.notices.show(words, seconds: 5, action: ("Show", { [weak self] in self?.openTask(task.id) }))
+            self.notices.show(words, seconds: 5, action: (String(localized: "Show"), { [weak self] in self?.openTask(task.id) }))
         }
     }
 
@@ -2355,7 +2355,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         // the selection tick, the faintest cue there is, which a phone can let pass unfelt; a press that takes a row
         // away is a light impact, as the Undo pill's Undo.
         Haptics.play(.light)
-        let pill = UndoPill.show(label: "Dismissed", in: self) { [weak self] in
+        let pill = UndoPill.show(label: String(localized: "Dismissed"), in: self) { [weak self] in
             guard let self else { return }
             Task { if await !self.ideas.restore(idea) { PagesHaptics.error() } }
         }
@@ -2389,7 +2389,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
                 UIAction(title: String(localized: "Add to Tasks"), image: UIImage(systemName: "plus.circle")) { [weak self] _ in self?.addIdea(id, start: false) },
             ]
             if idea.botHelps {
-                adds.append(UIAction(title: "Add & Let \(self.botName(idea.bot)) Start", image: UIImage(systemName: "play.circle")) { [weak self] _ in
+                adds.append(UIAction(title: String(localized: "Add & Let \(self.botName(idea.bot)) Start"), image: UIImage(systemName: "play.circle")) { [weak self] _ in
                     self?.addIdea(id, start: true)
                 })
             }
@@ -2435,7 +2435,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
     /// Asks for a name, makes the list, moves `ids` into it (Move To › New List…) and shows it.
     private func promptNewList(moving ids: [String], after: (() -> Void)? = nil) {
         guard !store.readOnlyGateway else { notices.show(JobsStore.readOnlyNotice); return }
-        askName(title: String(localized: "New List"), message: String(localized: "Group your tasks your way, like Home, Work or Errands."), name: "", action: "Add") { [weak self] name in
+        askName(title: String(localized: "New List"), message: String(localized: "Group your tasks your way, like Home, Work or Errands."), name: "", action: String(localized: "Add")) { [weak self] name in
             guard let self else { return }
             Task {
                 guard let made = await self.store.addSection(named: name) else { PagesHaptics.error(); return }
@@ -2449,7 +2449,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
 
     private func renameList(_ id: String) {
         guard let section = store.sections.first(where: { $0.id == id }) else { return }
-        askName(title: String(localized: "Rename List"), message: nil, name: section.name, action: "Save") { [weak self] name in
+        askName(title: String(localized: "Rename List"), message: nil, name: section.name, action: String(localized: "Save")) { [weak self] name in
             guard let self else { return }
             let next = self.store.sections.map { list -> TodoUserSection in
                 guard list.id == id else { return list }
@@ -2470,7 +2470,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
     }
 
     private func deleteList(_ id: String) {
-        let name = listName(id) ?? "List"
+        let name = listName(id) ?? String(localized: "List")
         let inside = store.tasks.filter { $0.section == id }
         let message = TodoWords.deleteListMessage(open: inside.filter { !$0.isDone }.count, done: inside.filter(\.isDone).count)
         let alert = UIAlertController(title: "Delete “\(name)”?", message: message, preferredStyle: .alert)
@@ -2607,7 +2607,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         save.isEnabled = !blank(name)
         alert.addTextField { [weak save] field in
             field.text = name
-            field.placeholder = "List Name"
+            field.placeholder = String(localized: "List Name")
             field.autocapitalizationType = .words
             field.returnKeyType = .done
             field.accessibilityIdentifier = "tasks.list-name"
@@ -2903,7 +2903,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         guard snapshot.itemIdentifiers.contains(.shelf) else { return }
         snapshot.reconfigureItems([.shelf])
         dataSource.apply(snapshot, animatingDifferences: !HQMotion.reduced)
-        HQAnnounce.say(GoalShelfFold.folded ? "Goals hidden" : "Goals shown")
+        HQAnnounce.say(GoalShelfFold.folded ? String(localized: "Goals hidden") : String(localized: "Goals shown"))
     }
 
     private func toggleGoalFold(_ key: GoalGroupKey) {
@@ -3180,7 +3180,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             return UIMenu(children: [
                 UIMenu(options: .displayInline, children: (stale ? [keep] : []) + [
                     UIAction(title: String(localized: "Open Task"), image: UIImage(systemName: "arrow.up.forward.square")) { [weak self] _ in self?.openTask(id) },
-                    UIAction(title: task.isDone ? "Mark Not Done" : "Mark Done",
+                    UIAction(title: task.isDone ? String(localized: "Mark Not Done") : String(localized: "Mark Done"),
                              image: UIImage(systemName: task.isDone ? "circle" : "checkmark.circle")) { [weak self] _ in self?.toggleDone(id) },
                 ]),
                 UIMenu(options: .displayInline, children: triage),
@@ -3207,7 +3207,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         guard !store.readOnlyGateway else { notices.show(JobsStore.readOnlyNotice); return }
         guard let task = store.task(id), presentedViewController == nil else { return }
         let title = task.title.isEmpty ? "Untitled Task" : task.title
-        let sheet = UIAlertController(title: "Delete “\(title)”?", message: String(localized: "It goes from the list for you and your bots."),
+        let sheet = UIAlertController(title: String(localized: "Delete “\(title)”?"), message: String(localized: "It goes from the list for you and your bots."),
                                       preferredStyle: .actionSheet)
         sheet.addAction(UIAlertAction(title: String(localized: "Delete Task"), style: .destructive) { [weak self] _ in
             guard let self else { return }
@@ -3227,7 +3227,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         guard !selecting else { return nil }
         if let id = ideaID(at: path) { return ideaSwipe(id, leading: true) }
         guard let id = taskID(at: path), let task = store.task(id) else { return nil }
-        let done = UIContextualAction(style: .normal, title: task.isDone ? "Not Done" : "Done") { [weak self] _, _, finish in
+        let done = UIContextualAction(style: .normal, title: task.isDone ? String(localized: "Not Done") : String(localized: "Done")) { [weak self] _, _, finish in
             self?.toggleDone(id)
             finish(true)
         }

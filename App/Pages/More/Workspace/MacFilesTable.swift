@@ -222,7 +222,7 @@ final class MacFilesHeaderView: UIView {
             label.textColor = HQPalette.label2
             label.adjustsFontForContentSizeCategory = true
         }
-        nameTitle.text = "Name"
+        nameTitle.text = String(localized: "Name")
         for view in [scroll, countLabel, nameTitle, line] + columnTitles { addSubview(view) }
     }
 

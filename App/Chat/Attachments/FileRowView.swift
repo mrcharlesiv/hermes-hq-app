@@ -157,9 +157,9 @@ final class FileRowView: UIControl {
         detail.text = text
         guard let item else { return }
         let link = item.attachment.kind == .link
-        let kind = link ? "Link" : (item.attachment.kind == .folder ? "Folder" : "File")
-        accessibilityLabel = link ? "Link, \(item.attachment.gatewayPath ?? item.attachment.name)" : "\(kind), \(item.attachment.name), \(text)"
-        accessibilityHint = link ? "Opens the page" : (item.attachment.kind == .folder ? nil : "Opens the file")
+        let kind = link ? String(localized: "Link") : (item.attachment.kind == .folder ? String(localized: "Folder") : String(localized: "File"))
+        accessibilityLabel = link ? String(localized: "Link, \(item.attachment.gatewayPath ?? item.attachment.name)") : String(localized: "\(kind), \(item.attachment.name), \(text)")
+        accessibilityHint = link ? String(localized: "Opens the page") : (item.attachment.kind == .folder ? nil : String(localized: "Opens the file"))
     }
 
     // MARK: Download / upload words
@@ -167,13 +167,13 @@ final class FileRowView: UIControl {
     /// "Downloading… 40 %" while a preview downloads (nil fraction ends it).
     func showDownload(_ fraction: Double?) {
         resetWork?.cancel()
-        override = fraction.map { "Downloading… \(Int($0 * 100)) %" }
+        override = fraction.map { String(localized: "Downloading… \(Int($0 * 100)) %") }
         refreshDetail()
     }
 
     /// "Cancelled" for 1.5 s, then the normal detail.
     func showCancelled() {
-        override = "Cancelled"
+        override = String(localized: "Cancelled")
         refreshDetail()
         let work = DispatchWorkItem { [weak self] in
             self?.override = nil
@@ -183,7 +183,7 @@ final class FileRowView: UIControl {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
     }
 
-    var isDownloading: Bool { override?.hasPrefix("Downloading") == true }
+    var isDownloading: Bool { override?.hasPrefix(String(localized: "Downloading")) == true }
 
     private func observeUpload(_ item: FileItem) {
         sendStage = nil
@@ -199,12 +199,12 @@ final class FileRowView: UIControl {
             switch center.items[draftId]?.upload {
             case .uploading?:
                 let f = TransferProgressCenter.shared.fraction(draftId) ?? 0
-                self.override = "Uploading… \(Int(f * 100)) %"
+                self.override = String(localized: "Uploading… \(Int(f * 100)) %")
             case .waiting?:
                 // Not started yet: offline, or behind another upload (spec §6.3 one at a time); no "0 %" that never moves.
-                self.override = "Waiting to upload"
+                self.override = String(localized: "Waiting to upload")
             default:
-                if self.override.map({ $0.hasPrefix("Uploading") || $0 == "Waiting to upload" }) == true { self.override = nil }
+                if self.override.map({ $0.hasPrefix(String(localized: "Uploading")) || $0 == String(localized: "Waiting to upload") }) == true { self.override = nil }
             }
             self.refreshDetail()
         }

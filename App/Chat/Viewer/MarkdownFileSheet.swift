@@ -51,7 +51,7 @@ enum MarkdownFileSheet {
         // Back from the next note reads this one's name, or plain "Back" when the name is long (as Artifacts does).
         if !ArtifactLinks.backUsesName(name) {
             viewer.navigationItem.backButtonDisplayMode = .generic
-            viewer.navigationItem.backButtonTitle = "Back"
+            viewer.navigationItem.backButtonTitle = String(localized: "Back")
         }
         viewer.linkOpener = { target, fragment, from in
             let next = ArtifactLinks.linkedNotePath(from: path, target: target)
@@ -70,8 +70,8 @@ enum MarkdownFileSheet {
                                                   progressKey: FilePreviewPresenter.progressKey(next))
             }
             let note = page(nextName, file: download, gateway: (next, context), host: from)
-            note.loadingText = "Loading \(nextName)…"
-            note.failureTitle = "Couldn’t open \(nextName) here."
+            note.loadingText = String(localized: "Loading \(nextName)…")
+            note.failureTitle = String(localized: "Couldn’t open \(nextName) here.")
             note.pendingFragment = fragment
             from.navigationController?.pushViewController(note, animated: true)
         }
@@ -83,7 +83,7 @@ enum MarkdownFileSheet {
     nonisolated private static func text(of url: URL) async throws -> String {
         let data = try Data(contentsOf: url)
         guard data.count <= ArtifactFiles.textLimit else { throw PagesMessageError(ArtifactFiles.tooLargeText) }
-        guard let text = String(data: data, encoding: .utf8) else { throw PagesMessageError("This file isn’t plain text.") }
+        guard let text = String(data: data, encoding: .utf8) else { throw PagesMessageError(String(localized: "This file isn’t plain text.")) }
         return text
     }
 }

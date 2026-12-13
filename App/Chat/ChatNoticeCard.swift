@@ -44,11 +44,11 @@ extension LiveChatSession: ChatOlderPaging {}
 final class ChatEarlierPill: UIView {
     enum State: Equatable { case hidden, idle, loading, failed }
 
-    static let idleText = "Show earlier messages"
-    static let loadingText = "Loading earlier messages…"
-    static let failedText = "Couldn’t load earlier messages from \(HostWord.phrase)."
+    static let idleText = String(localized: "Show earlier messages")
+    static let loadingText = String(localized: "Loading earlier messages…")
+    static let failedText = String(localized: "Couldn’t load earlier messages from \(HostWord.phrase).")
     /// The phone has no connection: nothing failed on the computer (they load by themselves once it is back).
-    static let failedOfflineText = "Couldn’t load earlier messages while you’re offline."
+    static let failedOfflineText = String(localized: "Couldn’t load earlier messages while you’re offline.")
 
     var onLoad: (() -> Void)?
     private(set) var state: State = .hidden
@@ -196,7 +196,7 @@ final class ChatEarlierPill: UIView {
             label.text = words
             label.accessibilityTraits = .staticText
             button.isHidden = false
-            button.setTitle("Try Again", for: .normal)
+            button.setTitle(String(localized: "Try Again"), for: .normal)
             Haptics.play(.error)   // once per failure, not per appearance
             HQAnnounce.say(words, priority: .high, coalesce: true)
         }
@@ -299,7 +299,7 @@ final class ChatNoticeCard: UIView {
         primaryButton.tintColor = ChatPalette.tint
         primaryButton.accessibilityIdentifier = identifier + ".action"
         primaryButton.addTarget(self, action: #selector(primaryTapped), for: .touchUpInside)
-        copyButton.setTitle("Copy", for: .normal)
+        copyButton.setTitle(String(localized: "Copy"), for: .normal)
         copyButton.tintColor = ChatPalette.tint
         copyButton.accessibilityIdentifier = identifier + ".copy"
         copyButton.addTarget(self, action: #selector(copyTapped), for: .touchUpInside)
@@ -425,14 +425,14 @@ extension ChatNoticeCard.Content {
 
     static func title(_ primary: SessionProblem.Primary) -> String {
         switch primary {
-        case .chooseModel: "Choose a Model"
-        case .tryAgain: "Try Again"
-        case .newChat: "Continue in New Chat"   // [locked-chat]
+        case .chooseModel: String(localized: "Choose a Model")
+        case .tryAgain: String(localized: "Try Again")
+        case .newChat: String(localized: "Continue in New Chat")   // [locked-chat]
         }
     }
 
     init(_ failure: SendFailure) {
-        self.init(title: SendFailure.title, body: failure.body, primary: "Try Again", copyText: failure.copyText)
+        self.init(title: SendFailure.title, body: failure.body, primary: String(localized: "Try Again"), copyText: failure.copyText)
     }
 
     init(_ wait: OwnerWait) {

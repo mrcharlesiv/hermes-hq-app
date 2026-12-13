@@ -48,11 +48,11 @@ nonisolated struct ModelPrice: Hashable, Sendable {
 
     /// "$3.00 in · $15.00 out · $0.30 cached", "Free".
     var line: String {
-        if free { return "Free" }
+        if free { return String(localized: "Free") }
         var parts: [String] = []
-        if !input.isEmpty { parts.append("\(input == "free" ? "Free" : input) in") }
-        if !output.isEmpty { parts.append("\(output == "free" ? "Free" : output) out") }
-        if let cache { parts.append("\(cache) cached") }
+        if !input.isEmpty { parts.append("\(input == "free" ? String(localized: "Free") : input) in") }
+        if !output.isEmpty { parts.append("\(output == "free" ? String(localized: "Free") : output) out") }
+        if let cache { parts.append(String(localized: "\(cache) cached")) }
         return parts.joined(separator: " · ")
     }
 }
@@ -78,9 +78,9 @@ nonisolated struct PriceSection: Hashable, Sendable, Identifiable {
 }
 
 nonisolated enum ModelPricesModel {
-    static let perMillion = "Per million tokens."
-    static let noPrice = "No price listed"
-    static let included = "Included"
+    static var perMillion: String { String(localized: "Per million tokens.") }
+    static var noPrice: String { String(localized: "No price listed") }
+    static var included: String { String(localized: "Included") }
 
     /// Plans paid by subscription, not by the token (H:agent/usage_pricing.py `subscription_included`, and the other
     /// sign-in-with-your-plan routes): their models say "Included".
@@ -91,7 +91,7 @@ nonisolated enum ModelPricesModel {
     }
 
     /// What a section needing list prices says when models.dev couldn't be reached.
-    static let fallbackFailedFooter = "Couldn’t reach models.dev for list prices."
+    static var fallbackFailedFooter: String { String(localized: "Couldn’t reach models.dev for list prices.") }
 
     /// The sections, the chat's provider first; `fallback` fills providers the gateway has no prices for.
     /// `fallbackFailed`: models.dev was asked and couldn't be reached (with nothing kept), so the sections it would
@@ -130,13 +130,13 @@ nonisolated enum ModelPricesModel {
             guard !rows.isEmpty else { continue }
             let footer: String?
             if subscription {
-                footer = row.plan != nil ? "Included in your plan’s allowance (see Usage & Limits)." : "Included with your subscription."
+                footer = row.plan != nil ? String(localized: "Included in your plan’s allowance (see Usage & Limits).") : String(localized: "Included with your subscription.")
             } else if !row.pricing.isEmpty {
                 footer = perMillion
             } else if !listed.isEmpty {
-                footer = "\(perMillion) List prices from models.dev."
+                footer = String(localized: "\(perMillion) List prices from models.dev.")
             } else if row.pricingPending {
-                footer = "Prices are still loading on \(HostWord.phrase)."
+                footer = String(localized: "Prices are still loading on \(HostWord.phrase).")
             } else if fallbackFailed, fallback == nil, ModelsDevPrices.catalogId(for: row.slug) != nil {
                 footer = fallbackFailedFooter
             } else {
@@ -174,7 +174,7 @@ nonisolated enum ModelPricesModel {
         if isSubscription(row.slug) || row.plan != nil { return included }
         let listed = row.pricing.isEmpty ? fallback?.prices(provider: row.slug, models: [model])[model] : nil
         guard let price = row.pricing[model] ?? listed, price.known else { return nil }
-        if price.free { return "Free" }
+        if price.free { return String(localized: "Free") }
         return [price.input.isEmpty ? nil : "\(price.input) in", price.output.isEmpty ? nil : "\(price.output) out"]
             .compactMap { $0 }.joined(separator: " · ")
     }

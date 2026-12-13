@@ -296,8 +296,8 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
                 let changes = SettingsImportWords.changeCount(patch)
                 if ConfigPath.clearsEnabledToolsets(current, next) {
                     TextPrompt.confirm(title: String(localized: "Remove All Tool Groups?"),
-                                       message: "This file turns off memory, terminal, web search, subagents and most other tools.",
-                                       action: "Import Anyway", from: router.presenter) { [weak self] in self?.applyImport(patch, store: store) }
+                                       message: String(localized: "This file turns off memory, terminal, web search, subagents and most other tools."),
+                                       action: String(localized: "Import Anyway"), from: router.presenter) { [weak self] in self?.applyImport(patch, store: store) }
                 } else if changes == 0 {
                     onStatus?(SettingsImportWords.unchanged)
                     HQAnnounce.say(SettingsImportWords.unchanged)
@@ -326,7 +326,7 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
                 onStatus?(words)
                 // The footer line alone was easy to miss: a HUD (which VoiceOver reads) says it too.
                 if changes > 0, let presenter = router.presenter {
-                    PagesHUD.show(SettingsImportWords.doneTitle, detail: "\(SettingsImportWords.settings(changes)) changed.",
+                    PagesHUD.show(SettingsImportWords.doneTitle, detail: String(localized: "\(SettingsImportWords.settings(changes)) changed."),
                                   symbol: "checkmark.circle", from: presenter)
                 }
             } catch {
@@ -345,7 +345,7 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
         let prefs = ModelPrefs(accountId: account.id)
         let words = SettingsWords.clearModelsMessage(favorites: prefs.favorites.count, recents: prefs.recents.count)
         TextPrompt.confirm(title: String(localized: "Clear Favorite & Recent Models?"), message: words,
-                           action: "Clear", from: router.presenter) { [weak self] in
+                           action: String(localized: "Clear"), from: router.presenter) { [weak self] in
             prefs.clearFavoritesAndRecents()
             Haptics.play(.success)
             AppLog.note("settings", "model favourites and recents cleared")
@@ -386,10 +386,10 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
             do {
                 let shown = try HermesDesktopFolderAccess.shared.connect(folderURL: url)
                 AppLog.note("settings", "hermes desktop sync connected")
-                self.onStatus?("Syncing model lists and favorites with \(shown).")
+                self.onStatus?(String(localized: "Syncing model lists and favorites with \(shown)."))
             } catch {
                 AppLog.note("settings", "hermes desktop sync connect failed: \(type(of: error))")
-                FailureAlert.present(title: "Couldn’t Connect Folder", reason: error.localizedDescription, from: self.router.presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Connect Folder"), reason: error.localizedDescription, from: self.router.presenter)
             }
         }
         desktopFolderDelegate = delegate
@@ -400,7 +400,7 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
     func disconnectDesktopHermesFolder() {
         HermesDesktopFolderAccess.shared.disconnect()
         AppLog.note("settings", "hermes desktop sync disconnected")
-        onStatus?("Disconnected Hermes Desktop folder sync.")
+        onStatus?(String(localized: "Disconnected Hermes Desktop folder sync."))
     }
 
     private static func realUserHomeURL() -> URL? {
@@ -412,7 +412,7 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
     private func reset() {
         guard let store, !resetting else { return }
         resetting = true
-        onStatus?("Resetting…")
+        onStatus?(String(localized: "Resetting…"))
         Task {
             defer { resetting = false }
             do {
@@ -420,7 +420,7 @@ final class SettingsFileActions: NSObject, UIDocumentPickerDelegate {
                 try await store.write(defaults)
                 Haptics.play(.success)
                 AppLog.note("settings", "settings reset")
-                onStatus?("Settings reset to Hermes defaults.")
+                onStatus?(String(localized: "Settings reset to Hermes defaults."))
             } catch {
                 AppLog.note("settings", "settings reset failed: \(type(of: error))")
                 onStatus?(nil)

@@ -24,35 +24,35 @@ nonisolated enum SideTaskKind: String, Sendable {
     /// The command typed with nothing after it.
     var usage: String {
         switch self {
-        case .btw: return "Type a question after /btw. It's answered from this chat so far, without interrupting it."
-        case .background: return "Type a task after /bg. It runs in a separate session, and the result shows here when it's done."
+        case .btw: return String(localized: "Type a question after /btw. It's answered from this chat so far, without interrupting it.")
+        case .background: return String(localized: "Type a task after /bg. It runs in a separate session, and the result shows here when it's done.")
         }
     }
 
     /// The slash row while the task runs.
     var started: String {
         switch self {
-        case .btw: return "Asking on the side… the answer will show here."
-        case .background: return "Started in the background. Keep chatting; the result will show here when it's done."
+        case .btw: return String(localized: "Asking on the side… the answer will show here.")
+        case .background: return String(localized: "Started in the background. Keep chatting; the result will show here when it's done.")
         }
     }
 
     /// The start row when Hermes restarted before the task finished.
-    static let lost = "Hermes restarted before this finished."
+    static var lost: String { String(localized: "Hermes restarted before this finished.") }
 
     /// The start row once the chat stopped waiting (`SideTasks.listenLimit`); a result that still comes while the chat
     /// is open replaces it.
     var overdue: String {
         switch self {
-        case .btw: return "Stopped waiting for the answer after an hour. Ask again if you still need it."
-        case .background: return "Stopped waiting after an hour. Ask Hermes for the result."
+        case .btw: return String(localized: "Stopped waiting for the answer after an hour. Ask again if you still need it.")
+        case .background: return String(localized: "Stopped waiting after an hour. Ask Hermes for the result.")
         }
     }
 
     func couldNotStart(_ reason: String) -> String {
         switch self {
-        case .btw: return "Couldn’t ask: \(reason)"
-        case .background: return "Couldn’t start the background task: \(reason)"
+        case .btw: return String(localized: "Couldn’t ask: \(reason)")
+        case .background: return String(localized: "Couldn’t start the background task: \(reason)")
         }
     }
 }
@@ -61,7 +61,7 @@ nonisolated enum SideTaskKind: String, Sendable {
 /// "slash:/<name>\n<output>"); never cached, never in the shared transcript.
 nonisolated enum SideTaskRow {
     static let idPrefix = "local-side-"
-    static let noAnswer = "No answer came back."
+    static var noAnswer: String { String(localized: "No answer came back.") }
 
     static func id(_ kind: SideTaskKind, taskId: String) -> String { "\(idPrefix)\(kind.rawValue)-\(taskId)" }
 
@@ -93,8 +93,8 @@ nonisolated enum SideTaskRow {
         let line = words.utf8.count > 400 ? ChatText.clip(words, max: 400) + "…" : words
         let lead: String
         switch kind {
-        case .btw: lead = failed ? "Couldn’t answer" : "By the way"
-        case .background: lead = failed ? "Background task failed" : "Background task finished"
+        case .btw: lead = failed ? String(localized: "Couldn’t answer") : String(localized: "By the way")
+        case .background: lead = failed ? String(localized: "Background task failed") : String(localized: "Background task finished")
         }
         return line.isEmpty ? lead : "\(lead): \(line)"
     }

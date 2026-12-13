@@ -26,6 +26,16 @@ struct PhoneSettingsView: View {
         case repair = "Repair Voice Connection?"
         case optimize = "Optimize This Assistant?"
         var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .disconnect: String(localized: "Disconnect samplehost?")
+            case .clear: String(localized: "Clear Call History?")
+            case .link: String(localized: "Change Number Routing?")
+            case .create: String(localized: "Create and Link Voice Connection?")
+            case .repair: String(localized: "Repair Voice Connection?")
+            case .optimize: String(localized: "Optimize This Assistant?")
+            }
+        }
     }
 
     private var controller: PhoneCallController { model.controller }
@@ -147,18 +157,18 @@ struct PhoneSettingsView: View {
                     Text("Paste just the key, without spaces or the word Bearer.")
                         .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
                 }
-                Button(replacingKey ? "Verify and Replace Key" : "Connect", action: connect)
+                Button(replacingKey ? String(localized: "Verify and Replace Key") : String(localized: "Connect"), action: connect)
                     .disabled(!canConnect)
                 if replacingKey {
                     Button("Cancel", role: .cancel) { key = ""; replacingKey = false; model.clearFeedback() }
                         .disabled(model.busy)
                 }
             } header: {
-                Text(replacingKey ? "Replace API Key" : "Connect Your Account")
+                Text(replacingKey ? String(localized: "Replace API Key") : String(localized: "Connect Your Account"))
             } footer: {
                 Text(replacingKey
-                     ? "HQ checks the new key before replacing the old one. Local history stays here. If the account is different, review the number and assistant again."
-                     : "HQ stores the key in this device’s Keychain for this account and sends it only to samplehost. Connecting checks your setup without making changes. samplehost bills your calls.")
+                     ? String(localized: "HQ checks the new key before replacing the old one. Local history stays here. If the account is different, review the number and assistant again.")
+                     : String(localized: "HQ stores the key in this device’s Keychain for this account and sends it only to samplehost. Connecting checks your setup without making changes. samplehost bills your calls."))
             }
             Section {
                 Text("You’ll need credit and an active voice number. In the samplehost portal, go to Keys & Credentials › API Keys.")
@@ -229,7 +239,7 @@ struct PhoneSettingsView: View {
                     .accessibilityIdentifier("phone.settings.assistant")
                 }
                 if !resources.assistants.contains(where: { $0.name == PhoneAskOwner.assistantName }) {
-                    Button(resources.assistants.isEmpty ? "Create Assistant" : "Create Dedicated Assistant") {
+                    Button(resources.assistants.isEmpty ? String(localized: "Create Assistant") : String(localized: "Create Dedicated Assistant")) {
                         Task { await model.createAssistant() }
                     }
                     .accessibilityIdentifier("phone.settings.create-assistant")
@@ -247,8 +257,8 @@ struct PhoneSettingsView: View {
     @ViewBuilder private func connectionTools(create: Bool) -> some View {
         @Bindable var model = model
         Text(create
-             ? "HQ can create a Voice API connection and outbound profile, then link your number."
-             : "HQ can repair the webhook and outbound profile on this samplehost connection.")
+             ? String(localized: "HQ can create a Voice API connection and outbound profile, then link your number.")
+             : String(localized: "HQ can repair the webhook and outbound profile on this samplehost connection."))
             .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
         if model.needsWebhook {
             TextField("Webhook URL (https://…)", text: $model.webhook)
@@ -257,7 +267,7 @@ struct PhoneSettingsView: View {
             Text("Use an HTTPS address you control. samplehost sends call events, including phone numbers, to this address.")
                 .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
         }
-        Button(create ? "Create Voice Connection" : "Fix Voice Connection") {
+        Button(create ? String(localized: "Create Voice Connection") : String(localized: "Fix Voice Connection")) {
             if create, (model.number?.connection_id ?? "").isEmpty {
                 Task { await model.configureConnection(repair: false) }
             } else {
@@ -278,7 +288,7 @@ struct PhoneSettingsView: View {
             }
             .disabled(!model.canChange)
             Section {
-                Button(model.needsLink ? "Save and Link Number" : "Save") {
+                Button(model.needsLink ? String(localized: "Save and Link Number") : String(localized: "Save")) {
                     if model.needsLink { confirmation = .link }
                     else { Task { await model.save() } }
                 }
@@ -336,28 +346,28 @@ struct PhoneSettingsView: View {
     private func confirmationAlert(_ action: Confirmation) -> Alert {
         let message: String
         let button: Alert.Button
-        let routing = "This changes where samplehost routes incoming calls to \(phoneShown(model.draft.number))."
+        let routing = String(localized: "This changes where samplehost routes incoming calls to \(phoneShown(model.draft.number)).")
         switch action {
         case .disconnect:
-            message = "Remove this account’s key, settings, call history and unsent results from this device. Calls already in chats and data in samplehost stay there."
+            message = String(localized: "Remove this account’s key, settings, call history and unsent results from this device. Calls already in chats and data in samplehost stay there.")
             button = .destructive(Text("Disconnect")) { model.disconnect() }
         case .clear:
-            message = "Ended calls, transcripts and unsent results leave this device. Nothing changes in samplehost or your chats."
+            message = String(localized: "Ended calls, transcripts and unsent results leave this device. Nothing changes in samplehost or your chats.")
             button = .destructive(Text("Clear Call History")) { controller.clearHistory() }
         case .create:
-            message = "HQ will create a Voice API connection and link your number. " + routing
+            message = String(localized: "HQ will create a Voice API connection and link your number. ") + routing
             button = .default(Text("Create and Link")) { Task { await model.configureConnection(repair: false) } }
         case .repair:
-            message = "This updates the selected samplehost application and its outbound profile." + (model.needsLink ? " " + routing : "")
+            message = String(localized: "This updates the selected samplehost application and its outbound profile.") + (model.needsLink ? " " + routing : "")
             button = .default(Text("Repair")) { Task { await model.configureConnection(repair: true) } }
         case .link:
-            message = "Link the number to \(model.app?.application_name ?? "this connection")? " + routing
+            message = String(localized: "Link the number to \(model.app?.application_name ?? String(localized: "this connection"))? ") + routing
             button = .default(Text("Save and Link")) { Task { await model.save() } }
         case .optimize:
             message = PhoneSetupCheck.optimizationNotice
             button = .default(Text("Optimize")) { Task { await model.optimize() } }
         }
-        return Alert(title: Text(action.rawValue), message: Text(message), primaryButton: button, secondaryButton: .cancel())
+        return Alert(title: Text(action.title), message: Text(message), primaryButton: button, secondaryButton: .cancel())
     }
 }
 
@@ -407,7 +417,7 @@ struct PhoneHistoryView: View {
         }
         .hqGroupedPage()
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: "Name, number, purpose, or outcome")
+                    prompt: String(localized: "Name, number, purpose, or outcome"))
         .sheet(item: $selected) { call in
             PhoneCallView(accountID: accountID, sessionID: call.sessionID, profile: call.profile, callID: call.id)
         }

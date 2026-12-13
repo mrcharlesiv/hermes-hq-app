@@ -35,7 +35,7 @@ import UIKit
         // open (docs/spec/3x-sessions.md §5.4): the button is a real UIButton in the same capsule, whose
         // `contextMenuInteraction` takes `updateVisibleMenu`. Bots has the same button, so the two pages' Filters sit in
         // the same place (owner 2026-10-24: Bots' plain bar item sat 2.7 pt left of Sessions' button).
-        var filterLabel = "Filter"
+        var filterLabel = String(localized: "Filter")
         // [/sessions-m9]
     }
 
@@ -164,7 +164,7 @@ import UIKit
     func setFilterActive(_ active: Bool, token: String?, label: String? = nil) {
         filterActive = active
         let image = UIImage(systemName: active ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
-        let words = label ?? (active ? "Filter, \(token ?? "") on" : "Filter")
+        let words = label ?? (active ? String(localized: "Filter, \(token ?? "") on") : String(localized: "Filter"))
         filterButton?.setImage(image, for: .normal)
         filterButton?.accessibilityLabel = words
         filterButton?.accessibilityValue = active ? token : nil

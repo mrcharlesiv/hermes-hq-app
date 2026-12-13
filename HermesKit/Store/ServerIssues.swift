@@ -55,9 +55,9 @@ nonisolated struct ServerIssue: Codable, Hashable, Sendable {
     var summary: String? {
         let live = issues
         guard let first = live.first else { return nil }
-        if live.count > 1 { return "\(live.count) connectors need attention" }
+        if live.count > 1 { return String(localized: "\(live.count) connectors need attention") }
         let title = ConnectorTitle.title(for: first.name)
-        return first.kind == .needsAuth ? "\(title) needs you to sign in again" : "\(title) is unreachable"
+        return first.kind == .needsAuth ? String(localized: "\(title) needs you to sign in again") : String(localized: "\(title) is unreachable")
     }
 
     private func key(_ account: String) -> String { "capabilities.serverIssues.\(account)" }

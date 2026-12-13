@@ -108,11 +108,11 @@ final class ScreenViewerController: UIViewController {
     }
 
     /// "Otto’s Screen": the bar's title, and on the Mac the window's name (the Window menu, Mission Control).
-    var screenTitle: String { "\(botName)’s Screen" }
+    var screenTitle: String { String(localized: "\(botName)’s Screen") }
 
     init(profile: String, name: String, service: ScreenService) {
         self.profile = profile
-        botName = name.isEmpty ? "This bot" : name
+        botName = name.isEmpty ? String(localized: "This bot") : name
         self.service = service
         session = service.session(profile: profile, name: name)
         super.init(nibName: nil, bundle: nil)
@@ -452,17 +452,17 @@ final class ScreenViewerController: UIViewController {
                 model.lines.append(.init(text: ControlWords.otherNote, id: "screen.note.other"))
             }
             if session.isMac, !inCompact {
-                model.lines.append(.init(text: "This is the Mac’s own screen, shared by all bots on this Mac.", id: "screen.note.mac"))
+                model.lines.append(.init(text: String(localized: "This is the Mac’s own screen, shared by all bots on this Mac."), id: "screen.note.mac"))
             }
             if let mac = session.mac {
                 if !mac.control {
-                    model.lines.append(.init(text: "Control needs setup on this Mac before \(DeviceWord.tap)s and typing can work.", warning: true, id: "screen.note.control"))
+                    model.lines.append(.init(text: String(localized: "Control needs setup on this Mac before \(DeviceWord.tap)s and typing can work."), warning: true, id: "screen.note.control"))
                 }
                 if mac.locked {
-                    model.lines.append(.init(text: "The Mac is locked: \(DeviceWord.tap)s and typing are ignored until it is unlocked at the Mac.", warning: true, id: "screen.note.locked"))
+                    model.lines.append(.init(text: String(localized: "The Mac is locked: \(DeviceWord.tap)s and typing are ignored until it is unlocked at the Mac."), warning: true, id: "screen.note.locked"))
                 }
                 if mac.secureInput {
-                    model.lines.append(.init(text: "A password field has focus on the Mac, so macOS blocks typed text.", warning: true, id: "screen.note.secure"))
+                    model.lines.append(.init(text: String(localized: "A password field has focus on the Mac, so macOS blocks typed text."), warning: true, id: "screen.note.secure"))
                 }
             }
             model.enableControl = phase == .live && session.isMac && session.mac?.inputReady != true && !inCompact
@@ -474,39 +474,39 @@ final class ScreenViewerController: UIViewController {
         var model = ScreenStatePanel.Model()
         switch phase {
         case .connecting:
-            model = .init(id: "screen.connecting", spinner: true, body: "Connecting to the screen…")
+            model = .init(id: "screen.connecting", spinner: true, body: String(localized: "Connecting to the screen…"))
         case .noAnswer(let failure):
             let lead = failure.map { ScreenWire.sentence(ScreenWire.plain($0)) } ?? "The screen’s status never arrived."
-            model = .init(id: "screen.no-answer", title: "Couldn’t Reach \(botName)’s Screen",
-                          body: "\(lead) Check that \(HostWord.phrase) is on and reachable, then try again.",
-                          primary: "Try Again", primaryId: "screen.retry")
+            model = .init(id: "screen.no-answer", title: String(localized: "Couldn’t Reach \(botName)’s Screen"),
+                          body: String(localized: "\(lead) Check that \(HostWord.phrase) is on and reachable, then try again."),
+                          primary: String(localized: "Try Again"), primaryId: "screen.retry")
         case .missing where openCloudAgent != nil:
             // The desktop app's words for the same case (hermes-agent 757705867a): no install offer on a managed agent.
-            model = .init(id: "screen.cloud-missing", title: "Screen Isn’t Included",
-                          body: "Hermes Cloud includes Screen on agents with 8 GB of memory or more. \(botName)’s agent is smaller, so it can’t be added there.",
-                          primary: "Agent Size…", primaryId: "screen.cloud-agent")
+            model = .init(id: "screen.cloud-missing", title: String(localized: "Screen Isn’t Included"),
+                          body: String(localized: "Hermes Cloud includes Screen on agents with 8 GB of memory or more. \(botName)’s agent is smaller, so it can’t be added there."),
+                          primary: String(localized: "Agent Size…"), primaryId: "screen.cloud-agent")
         case .missing:
             let command = session.status?.installCommand.flatMap { $0.isEmpty ? nil : $0 }
             // Plain words (UX study #83): the add-on, not its package names; the command stays for whoever runs it.
-            model = .init(id: "screen.missing", title: "Screen Add-on Missing",
-                          body: "\(HostWord.sentence) needs a desktop add-on before \(botName) can have a screen. Whoever looks after it can run this there:",
-                          code: command, primary: "Check Again", primaryId: "screen.check-again",
+            model = .init(id: "screen.missing", title: String(localized: "Screen Add-on Missing"),
+                          body: String(localized: "\(HostWord.sentence) needs a desktop add-on before \(botName) can have a screen. Whoever looks after it can run this there:"),
+                          code: command, primary: String(localized: "Check Again"), primaryId: "screen.check-again",
                           secondary: command == nil ? nil : "Copy", secondaryId: "screen.copy")
         case .off:
             var note: String?
             if let placement = session.status?.placement, placement.hasPrefix("terminal:") {
-                note = "Screen runs inside the \(placement.dropFirst("terminal:".count)) sandbox, with the terminal."
+                note = String(localized: "Screen runs inside the \(placement.dropFirst("terminal:".count)) sandbox, with the terminal.")
             }
-            model = .init(id: "screen.off", title: "Screen Is Off",
-                          body: "Start this bot’s desktop to watch what it does and take over when it needs you.",
-                          footnote: note, primary: "Start Screen", primaryId: "screen.start", working: session.busy == .start)
+            model = .init(id: "screen.off", title: String(localized: "Screen Is Off"),
+                          body: String(localized: "Start this bot’s desktop to watch what it does and take over when it needs you."),
+                          footnote: note, primary: String(localized: "Start Screen"), primaryId: "screen.start", working: session.busy == .start)
         case .attaching:
-            model = .init(id: "screen.attaching", spinner: true, body: "Connecting to the screen…", overPicture: true)
+            model = .init(id: "screen.attaching", spinner: true, body: String(localized: "Connecting to the screen…"), overPicture: true)
         case .ended(let title, let detail):
             // The panel carries the words now: the short note over it would say the same thing twice.
             if pill.accessibilityIdentifier == "screen.pill.taken", !pill.isHidden { hidePill() }
             model = .init(id: "screen.ended", title: ScreenWire.plain(title), body: detail.map(ScreenWire.plain) ?? "",
-                          primary: "Reconnect", primaryId: "screen.reconnect")
+                          primary: String(localized: "Reconnect"), primaryId: "screen.reconnect")
         case .live, .fallback:
             model.hidden = true
         }
@@ -576,7 +576,7 @@ final class ScreenViewerController: UIViewController {
     private func showControlSetup() {
         let sheet = ScreenSetupSheet()
         configure(sheet.card, controlOnly: true)
-        let navigation = ChatSheet.wrap(sheet, title: "Screen Control")
+        let navigation = ChatSheet.wrap(sheet, title: String(localized: "Screen Control"))
         // The Screen under a sheet is out of view: its stream pauses after a second and comes back by itself.
         sheetUp = true
         onViewChanged(immediately: false)
@@ -661,7 +661,7 @@ final class ScreenViewerController: UIViewController {
         switch notice {
         case .controlStarted:
             Haptics.play(.light)
-            HQAnnounce.say("You are in control")
+            HQAnnounce.say(String(localized: "You are in control"))
             showPill(ControlWords.screenGestures,
                      id: "screen.hint.gestures", seconds: 8, announce: true)
         case .controlEnded:
@@ -690,7 +690,7 @@ final class ScreenViewerController: UIViewController {
         guard ScreenViewMath.wantsRotateHint(seen: service.holds.rotateHintSeen, portrait: portrait, phone: phone) else { return }
         service.holds.rotateHintSeen = true
         guard pill.isHidden else { return }
-        showPill("Turn your \(DeviceWord.name) sideways for a larger screen", id: "screen.hint.rotate", seconds: 6, announce: true)   // UX study #179: the device by name
+        showPill(String(localized: "Turn your \(DeviceWord.name) sideways for a larger screen"), id: "screen.hint.rotate", seconds: 6, announce: true)   // UX study #179: the device by name
     }
 
     // MARK: Compact typing (§5.7)
@@ -746,7 +746,7 @@ final class ScreenViewerController: UIViewController {
         #if targetEnvironment(macCatalyst)
         if on, awake == nil {
             awake = ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled, .userInitiated],
-                                                          reason: "Watching a bot's screen")
+                                                          reason: String(localized: "Watching a bot's screen"))
         } else if !on, let token = awake {
             ProcessInfo.processInfo.endActivity(token)
             awake = nil
@@ -760,8 +760,8 @@ final class ScreenViewerController: UIViewController {
     /// bot's screen (those keys are the bot's then). ⌘= and ⌘- stay the app's UI Scale.
     override var keyCommands: [UIKeyCommand]? {
         guard !keyField.isFirstResponder, stage.hasPicture, session.phase == .live else { return [] }
-        let keys: [(String, UIKeyModifierFlags, String)] = [("=", [], "Zoom In"), ("+", .shift, "Zoom In"),
-                                                             ("-", [], "Zoom Out"), ("0", [], "Fit Screen")]
+        let keys: [(String, UIKeyModifierFlags, String)] = [("=", [], String(localized: "Zoom In")), ("+", .shift, String(localized: "Zoom In")),
+                                                             ("-", [], String(localized: "Zoom Out")), ("0", [], String(localized: "Fit Screen"))]
         return keys.map { input, flags, title in
             let command = UIKeyCommand(title: title, action: #selector(zoomKey(_:)), input: input, modifierFlags: flags)
             command.wantsPriorityOverSystemBehavior = true
@@ -785,7 +785,7 @@ final class ScreenViewerController: UIViewController {
         let zoomIn = step == .zoomIn
         let item = UIBarButtonItem(image: UIImage(systemName: zoomIn ? "plus.magnifyingglass" : "minus.magnifyingglass"),
                                    primaryAction: UIAction { [weak self] _ in self?.zoom(step) })
-        item.accessibilityLabel = zoomIn ? "Zoom In" : "Zoom Out"
+        item.accessibilityLabel = zoomIn ? String(localized: "Zoom In") : String(localized: "Zoom Out")
         item.accessibilityIdentifier = zoomIn ? "screen.zoomIn" : "screen.zoomOut"
         item.isEnabled = false
         return item

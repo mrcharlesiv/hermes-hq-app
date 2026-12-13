@@ -60,9 +60,9 @@ nonisolated enum TravelCards {
             if !stopSummary.isEmpty { return stopSummary }
             switch stops {
             case nil: return ""
-            case 0?: return "Nonstop"
-            case 1?: return "1 stop"
-            case let n?: return "\(n) stops"
+            case 0?: return String(localized: "Nonstop")
+            case 1?: return String(localized: "1 stop")
+            case let n?: return String(localized: "\(n) stops")
             }
         }
     }
@@ -464,7 +464,7 @@ nonisolated enum TravelCards {
             let lower = line.lowercased()
             return !lower.hasPrefix("https://") && !lower.hasPrefix("http://")
         } ?? ""
-        let prefix = found.ask == .book ? "Book" : "Watch price"
+        let prefix = found.ask == .book ? String(localized: "Book") : String(localized: "Watch price")
         if let colon = bodyLine.firstIndex(of: ":") {
             let tail = bodyLine[bodyLine.index(after: colon)...].trimmingCharacters(in: CharacterSet(charactersIn: " ."))
             if !tail.isEmpty { return "\(prefix): \(cut(tail, 72))" }

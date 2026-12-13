@@ -156,7 +156,7 @@ final class ArtifactImageViewer: UIViewController, UIPageViewControllerDataSourc
         let record = records[index]
         Task { [weak self] in
             guard let self, let data = try? await self.previews.imageData(record), let image = UIImage(data: data) else { return }
-            ImageMarkupController.present(image: image, mode: .apply(confirmTitle: "Share…"), from: self) { [weak self] edited, note in
+            ImageMarkupController.present(image: image, mode: .apply(confirmTitle: String(localized: "Share…")), from: self) { [weak self] edited, note in
                 guard let self else { return }
                 let items: [Any] = note.isEmpty ? [edited] : [edited, note]
                 let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)

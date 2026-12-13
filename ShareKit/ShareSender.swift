@@ -129,7 +129,7 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
         guard request.bot.canReceive else { throw ShareFailure.noChat }
         let images = request.attachments.filter { $0.kind == .image }, files = request.attachments.filter { $0.kind == .file }
         guard images.count <= ShareRules.maxImages, files.count <= ShareRules.maxFiles else {
-            throw ShareFailure.refused("Share at most 10 photos and 10 files at a time.")
+            throw ShareFailure.refused(String(localized: "Share at most 10 photos and 10 files at a time."))
         }
         let text = ShareRules.promptText(message: request.message, shared: request.shared, fileRefs: [], hasImages: !images.isEmpty)
         guard !text.isEmpty || !request.attachments.isEmpty else { throw ShareFailure.nothingToSend }
@@ -293,7 +293,7 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
             if !uploads.isEmpty {
                 let root = try await json("/api/files?" + ShareRules.query(["profile": profile]))
                 guard let directory = root["path"] as? String, !directory.isEmpty else {
-                    throw ShareFailure.refused("Your gateway has no folder for uploads.")
+                    throw ShareFailure.refused(String(localized: "Your gateway has no folder for uploads."))
                 }
                 for (number, pair) in uploads.enumerated() {
                     try live()
@@ -314,13 +314,13 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
             let resumed = try await socket.call("session.resume", ["session_id": request.bot.session, "source": "desktop",
                                                                     "omit_messages": true, "profile": profile], timeout: 60)
             guard let runtime = resumed["session_id"] as? String, !runtime.isEmpty else {
-                throw ShareFailure.refused("Your gateway couldn’t open this bot’s chat.")
+                throw ShareFailure.refused(String(localized: "Your gateway couldn’t open this bot’s chat."))
             }
             var refs: [String] = []
             var photos: [[String: Any]] = []
             for (index, item) in request.attachments.enumerated() {
                 try live()
-                let unaccepted = "Your gateway didn’t accept “\(item.name)”."
+                let unaccepted = String(localized: "Your gateway didn’t accept “\(item.name)”.")
                 if item.kind == .image, socket.sessionAuthority {
                     // [authority] No path `image.attach` there (it answers "session not found"): the bytes go up, and the
                     // staged copy rides on prompt.submit (`attachments: [{path, mime}]`), as Hermes Desktop sends them.
@@ -645,7 +645,7 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
         let (data, response) = try await self.data(request)
         guard (200..<300).contains(response.statusCode) else {
             if [401, 403].contains(response.statusCode), GatewayRefusal.isHermes(data) { throw ShareFailure.sessionEnded }
-            if response.statusCode == 413 { throw ShareFailure.refused("Your gateway refused a file this large.") }
+            if response.statusCode == 413 { throw ShareFailure.refused(String(localized: "Your gateway refused a file this large.")) }
             throw ShareFailure.gateway(response.statusCode)
         }
         return data
@@ -654,7 +654,7 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
     private func json(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> [String: Any] {
         let data = try await http(path, method: method, body: try body.map { try JSONSerialization.data(withJSONObject: $0) })
         guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-            throw ShareFailure.refused("Your gateway answered in a way HQ doesn’t understand.")
+            throw ShareFailure.refused(String(localized: "Your gateway answered in a way HQ doesn’t understand."))
         }
         return object
     }
@@ -694,7 +694,7 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
         }
         guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let path = object["path"] as? String, !path.isEmpty else {
-            throw ShareFailure.refused("Your gateway didn’t store “\(item.name)”.")
+            throw ShareFailure.refused(String(localized: "Your gateway didn’t store “\(item.name)”."))
         }
         return path
     }
@@ -702,7 +702,7 @@ nonisolated final class ShareSender: NSObject, URLSessionTaskDelegate, @unchecke
     private func ticket() async throws -> String {
         let answer = try await json("/api/auth/ws-ticket", method: "POST", body: [:])
         guard let ticket = answer["ticket"] as? String, !ticket.isEmpty else {
-            throw ShareFailure.refused("Your gateway didn’t open a connection.")
+            throw ShareFailure.refused(String(localized: "Your gateway didn’t open a connection."))
         }
         return ticket
     }

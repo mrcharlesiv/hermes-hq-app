@@ -27,10 +27,10 @@ enum BotInfoTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .about: String(localized: "About")
-        case .brain: "Brain"
-        case .chats: "Chats"
-        case .artifacts: "Artifacts"
-        case .settings: "Settings"
+        case .brain: String(localized: "Brain")
+        case .chats: String(localized: "Chats")
+        case .artifacts: String(localized: "Artifacts")
+        case .settings: String(localized: "Settings")
         }
     }
 }
@@ -145,7 +145,7 @@ extension EditingPage {
         // [macpass-popups r3] On the Mac the action sheet had no button to hang from (Cancel is the app's own button) and
         // stood untitled in the middle of the form, two loose buttons over its rows. There it is the Mac's alert, titled
         // as the Prompts editor's is ("Discard Changes?"), Keep Editing its default for Return and Escape.
-        let sheet = UIAlertController(title: DeviceWord.isMac ? "Discard Changes?" : nil, message: nil,
+        let sheet = UIAlertController(title: DeviceWord.isMac ? String(localized: "Discard Changes?") : nil, message: nil,
                                       preferredStyle: DeviceWord.isMac ? .alert : .actionSheet)
         sheet.addAction(UIAlertAction(title: String(localized: "Discard Changes"), style: .destructive) { [weak page] _ in
             // Never out from under a Save that started while the question was up.
@@ -223,8 +223,8 @@ final class BotInfoModel {
     var description: String? { editing?.botDescription(bot) }
     var handle: String { RosterRules.handle(forProfile: botId) }
     var sectionName: String {
-        guard let editing, let id = editing.shownSectionId(of: bot) else { return "Unassigned" }
-        return editing.sectionRecords.first { $0.id == id }?.name ?? "Unassigned"
+        guard let editing, let id = editing.shownSectionId(of: bot) else { return String(localized: "Unassigned") }
+        return editing.sectionRecords.first { $0.id == id }?.name ?? String(localized: "Unassigned")
     }
 
     /// In no section this device knows. By id, not by name: a section named like the built-in one checked both (audit
@@ -284,14 +284,14 @@ final class BotInfoModel {
         guard let editing else { return }
         let bot = self.bot
         Haptics.play(.selection)
-        run(pinned ? "Couldn’t Pin \(bot.name)" : "Couldn’t Unpin \(bot.name)", action: pinned ? "pin" : "unpin") { try await editing.setPinned(bot, pinned) }
+        run(pinned ? String(localized: "Couldn’t Pin \(bot.name)") : String(localized: "Couldn’t Unpin \(bot.name)"), action: pinned ? "pin" : "unpin") { try await editing.setPinned(bot, pinned) }
     }
 
     func setShown(_ shown: Bool) {
         guard let editing else { return }
         let bot = self.bot
         Haptics.play(.selection)
-        run(shown ? "Couldn’t Show \(bot.name)" : "Couldn’t Hide \(bot.name)", action: shown ? "show" : "hide") { try await editing.setHidden(bot, !shown) }
+        run(shown ? String(localized: "Couldn’t Show \(bot.name)") : String(localized: "Couldn’t Hide \(bot.name)"), action: shown ? "show" : "hide") { try await editing.setHidden(bot, !shown) }
     }
 
     func move(to section: String?) {
@@ -543,7 +543,7 @@ final class BotInfoModel {
         guard let editing else { return }
         let bot = self.bot
         let others = editing.sectionRecords.map(\.name)
-        TextPrompt.present(title: String(localized: "New Section"), placeholder: "e.g. Clients", action: "Create", maxLength: 40,
+        TextPrompt.present(title: String(localized: "New Section"), placeholder: String(localized: "e.g. Clients"), action: String(localized: "Create"), maxLength: 40,
                            problem: { BotListLayout.sectionNameProblem($0, others: others) }, from: host) { [weak self] name in
             let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !clean.isEmpty, BotListLayout.sectionNameProblem(clean, others: others) == nil, let self else { return }
@@ -575,7 +575,7 @@ final class BotInfoController: UIHostingController<HQScaledRoot<BotInfoView>> {
         })
         close.accessibilityIdentifier = "bot-info.close"
         navigationItem.hqPlaceClose(close)   // [mac] Stress test 2026-10-28 #55: trailing on the Mac, after Edit
-        let edit = UIBarButtonItem.hqWord("Edit", action: UIAction { [weak self] _ in
+        let edit = UIBarButtonItem.hqWord(String(localized: "Edit"), action: UIAction { [weak self] _ in
             guard let self else { return }
             self.navigationController?.pushViewController(EditBotController(info: self), animated: true)
         })
@@ -799,8 +799,8 @@ struct BotInfoFace: View {
         .buttonStyle(.plain)
         .fixedSize()
         .disabled(!model.online)
-        .accessibilityLabel(BotFaces.shared.showsPhoto(bot.id) ? "\(bot.name)’s photo" : "\(bot.name)’s head")
-        .accessibilityHint(model.online ? "Changes the face" : "")
+        .accessibilityLabel(BotFaces.shared.showsPhoto(bot.id) ? String(localized: "\(bot.name)’s photo") : String(localized: "\(bot.name)’s head"))
+        .accessibilityHint(model.online ? String(localized: "Changes the face") : "")
         .accessibilityAddTraits(.isImage)
         .accessibilityIdentifier("bot-info.face")
         }
@@ -836,13 +836,13 @@ struct BotInfoAboutTab: View {
             if let description = model.description, !description.isEmpty {
                 BotInfoAbout(text: description, expanded: $model.aboutExpanded)
             }
-            LabeledContent("Handle", value: "@\(model.handle)")
+            LabeledContent(String(localized: "Handle"), value: "@\(model.handle)")
             if model.isOpenClaw {
                 if let modelName = model.modelInfo.model, !modelName.isEmpty {
-                    LabeledContent("Model", value: modelName)
+                    LabeledContent(String(localized: "Model"), value: modelName)
                 }
                 if let provider = model.modelInfo.provider, !provider.isEmpty {
-                    LabeledContent("Provider", value: EnvKeys.providerDisplayName(forSlug: provider))
+                    LabeledContent(String(localized: "Provider"), value: EnvKeys.providerDisplayName(forSlug: provider))
                 }
             }
         }
@@ -1096,7 +1096,7 @@ struct BotInfoTiles: View {
         }
         // The glyph is the state, as the row's muted bell (UX study #249); the label stays the action.
         actions.append(QuickAction(id: "mute", label: muted ? "Unmute" : "Mute", symbol: muted ? "bell.slash.fill" : "bell.fill",
-                                   identifier: "bot-info.tile.mute", value: muted ? "Muted" : "Not Muted") { model.toggleMute() })
+                                   identifier: "bot-info.tile.mute", value: muted ? String(localized: "Muted") : String(localized: "Not Muted")) { model.toggleMute() })
         return actions
     }
 
@@ -1118,15 +1118,15 @@ struct BotInfoModelSection: View {
                 .accessibilityIdentifier("bot-info.default-model")
                 .disabled(!model.online || !model.modelChange.available || model.modelChange.switching != nil)
             // Item 5: the display name these providers use for their API key cards, not the gateway's lowercase slug.
-            if let provider = info.provider { LabeledContent("Provider", value: EnvKeys.providerDisplayName(forSlug: provider)) }
+            if let provider = info.provider { LabeledContent(String(localized: "Provider"), value: EnvKeys.providerDisplayName(forSlug: provider)) }
             // Tester 2026-10-30: this bot's own, not only the default bot's under Settings › Model.
             if model.modelPagesAvailable {
                 // [context-window] Owner 2026-11-01: "If I have to ask you, then I'm sure others may not ever even find it."
                 ValueRow(title: String(localized: "Context Window"), value: model.contextWindow) { model.openContextWindow() }
                     .accessibilityIdentifier("bot-info.context-window")
                     .disabled(!model.online)
-                link("Fallback Models", id: "bot-info.fallbacks") { model.openFallbacks() }
-                link("Auxiliary Models", id: "bot-info.auxiliary") { model.openAuxiliary() }
+                link(String(localized: "Fallback Models"), id: "bot-info.fallbacks") { model.openFallbacks() }
+                link(String(localized: "Auxiliary Models"), id: "bot-info.auxiliary") { model.openAuxiliary() }
                 ValueRow(title: String(localized: "Subagents"), value: model.subagentsSummary) { model.openSubagents() }
                     .accessibilityIdentifier("bot-info.subagents")
                     .disabled(!model.online)
@@ -1140,13 +1140,13 @@ struct BotInfoModelSection: View {
         // [page-tabs] On its own tab, titled Brain: no "Brain" header over it (UX #118's rule, as Theme's grid), and the
         // models apart from what it knows and is told.
         Section {
-            link("Skills", id: "bot-info.skills") { model.openSkills() }
+            link(String(localized: "Skills"), id: "bot-info.skills") { model.openSkills() }
             // UX study #190: the instructions editor, also here and not only under More › Bot Profiles.
-            if model.soulAvailable { link("Instructions", id: "bot-info.soul") { model.openSoul() } }
+            if model.soulAvailable { link(String(localized: "Instructions"), id: "bot-info.soul") { model.openSoul() } }
             if model.isOpenClaw {
-                link("Agent Files & Workspace", id: "bot-info.agent-files") { model.openAgentFiles() }
-                link("Dreaming", id: "bot-info.dreaming") { model.openDreaming() }
-                link("Memory & Wiki", id: "bot-info.memory-wiki") { model.openMemoryWiki() }
+                link(String(localized: "Agent Files & Workspace"), id: "bot-info.agent-files") { model.openAgentFiles() }
+                link(String(localized: "Dreaming"), id: "bot-info.dreaming") { model.openDreaming() }
+                link(String(localized: "Memory & Wiki"), id: "bot-info.memory-wiki") { model.openMemoryWiki() }
             }
         } footer: { HQSectionFooter {
             if model.soulAvailable { Text(BotInfoWords.instructionsFooter(botName: model.bot.name)) }
@@ -1181,7 +1181,7 @@ struct BotInfoConversations: View {
         let bot = model.bot
         Section {
             // Uniform 1-line rows across Conversations: keep contextual notes in VoiceOver instead of mixing 1- and 2-line rows.
-            action("Bot Chat", hint: String(localized: "Your ongoing chat with \(bot.name)"), id: "bot-info.bot-chat") { model.openBotChat() }
+            action(String(localized: "Bot Chat"), hint: String(localized: "Your ongoing chat with \(bot.name)"), id: "bot-info.bot-chat") { model.openBotChat() }
             ForEach(model.recent.prefix(3), id: \.id) { session in
                 Button { model.openRecent(session) } label: { recentLabel(session) }
                     .accessibilityIdentifier("bot-info.recent")
@@ -1189,11 +1189,11 @@ struct BotInfoConversations: View {
             // Three is all the sheet reads: with a full three there may be more, which Sessions lists with this bot's
             // chip picked (UX study #191). A hidden bot has no chip, so Sessions would drop the filter: no row.
             if model.recent.count >= 3 && !model.bot.hidden && BotsViewController.sessionsListed {   // [Mac UI check 2026-11-13]
-                action("All Chats with \(bot.name)", spokenDetail: BotInfoWords.allChatsSubtitle, id: "bot-info.all-chats") {
+                action(String(localized: "All Chats with \(bot.name)"), spokenDetail: BotInfoWords.allChatsSubtitle, id: "bot-info.all-chats") {
                     model.openAllChats()
                 }
             }
-            action("New Chat", id: "bot-info.new-chat") { model.newChat() }
+            action(String(localized: "New Chat"), id: "bot-info.new-chat") { model.newChat() }
                 .disabled(!model.online)
             if model.hasChat || bot.unread {
                 Button(BotInfoWords.readTitle(unread: bot.unread)) { model.toggleRead() }
@@ -1205,7 +1205,7 @@ struct BotInfoConversations: View {
     /// [botinfo-chats] A 1-line action row in the list's tint, matching the read row and Duplicate Bot.
     private func action(_ title: String, hint: String? = nil, spokenDetail: String? = nil, id: String, run: @escaping () -> Void) -> some View {
         Button(title, action: run)
-            .accessibilityLabel(spokenDetail.map { "\(title), \($0)" } ?? title)
+            .accessibilityLabel(spokenDetail.map { String(localized: "\(title), \($0)") } ?? title)
             .accessibilityHint(hint ?? "")
             .help(hint ?? spokenDetail ?? "")
             .accessibilityIdentifier(id)

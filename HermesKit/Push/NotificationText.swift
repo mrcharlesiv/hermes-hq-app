@@ -71,9 +71,9 @@ nonisolated enum NotificationText {
     static func notification(kind: String, who: NotificationWho?, text: String?, title: String? = nil, body: String? = nil, previews: Bool = true) -> NotificationCopy {
         let passed = { (value: String?, fallback: String) in value.map { String(redact(oneLine($0)).prefix(240)) }.flatMap { $0.isEmpty ? nil : $0 } ?? fallback }
         switch kind {
-        case "test": return NotificationCopy(title: passed(title, "HQ"), body: passed(body, "Notifications are working."))
-        case "plugin": return NotificationCopy(title: passed(title, "HQ"), body: previews ? passed(body, "Notifications are working.") : "Open HQ to see what’s new")
-        case "credits": return NotificationCopy(title: passed(title, "Credits"), body: previews ? passed(body, "Your credit balance changed.") : "Your credit balance changed")
+        case "test": return NotificationCopy(title: passed(title, "HQ"), body: passed(body, String(localized: "Notifications are working.")))
+        case "plugin": return NotificationCopy(title: passed(title, "HQ"), body: previews ? passed(body, String(localized: "Notifications are working.")) : String(localized: "Open HQ to see what’s new"))
+        case "credits": return NotificationCopy(title: passed(title, String(localized: "Credits")), body: previews ? passed(body, String(localized: "Your credit balance changed.")) : String(localized: "Your credit balance changed"))
         default: break
         }
         let named = sanitized(who ?? NotificationWho())
@@ -83,16 +83,16 @@ nonisolated enum NotificationText {
         let name = !group.isEmpty ? (sender.isEmpty ? group : "\(sender) · \(group)") : bot || chat.isEmpty ? sender : chat
         let approval = kind == "approval.request" || kind == "approval", reply = kind == "message.complete" || kind == "turnDone"
         guard previews else {
-            let from = sender.isEmpty ? group : group.isEmpty ? sender : "\(sender) in \(group)"
-            let line = approval ? (from.isEmpty ? "A request needs your approval" : "\(from) needs your approval")
-                : kind == "input" ? (from.isEmpty ? "A question is waiting for your answer" : "\(from) is waiting for your answer")
-                : reply ? (from.isEmpty ? "New reply" : "New reply from \(from)")
-                : kind == "turnError" ? (from.isEmpty ? "A reply couldn’t finish" : "\(from) couldn’t finish a reply")
-                : kind == "backgroundDone" ? "A background task finished" : "Open HQ to see what’s new"
+            let from = sender.isEmpty ? group : group.isEmpty ? sender : String(localized: "\(sender) in \(group)")
+            let line = approval ? (from.isEmpty ? String(localized: "A request needs your approval") : String(localized: "\(from) needs your approval"))
+                : kind == "input" ? (from.isEmpty ? String(localized: "A question is waiting for your answer") : String(localized: "\(from) is waiting for your answer"))
+                : reply ? (from.isEmpty ? String(localized: "New reply") : String(localized: "New reply from \(from)"))
+                : kind == "turnError" ? (from.isEmpty ? String(localized: "A reply couldn’t finish") : String(localized: "\(from) couldn’t finish a reply"))
+                : kind == "backgroundDone" ? String(localized: "A background task finished") : String(localized: "Open HQ to see what’s new")
             return NotificationCopy(title: "", body: line)
         }
-        let fallback = approval ? "Approval needed" : kind == "input" ? "Question" : reply ? "New reply" : kind == "turnError" ? "Reply failed"
-            : kind == "backgroundDone" ? "Background task" : "HQ"
+        let fallback = approval ? String(localized: "Approval needed") : kind == "input" ? String(localized: "Question") : reply ? String(localized: "New reply") : kind == "turnError" ? String(localized: "Reply failed")
+            : kind == "backgroundDone" ? String(localized: "Background task") : "HQ"
         let heading = name.isEmpty ? fallback : name
         let subtitle = group.isEmpty && chat != heading ? chat : ""
         let shown = preview(text ?? "")
@@ -100,12 +100,12 @@ nonisolated enum NotificationText {
         switch kind {
         case "approval.request", "approval":
             let command = commandSummary(text ?? ""), about = preview(body ?? "")
-            line = !command.isEmpty ? "Wants to run: \(command)" : about.isEmpty ? "Needs your approval" : about
-        case "input": line = shown.isEmpty ? "Waiting for your answer" : shown
-        case "message.complete", "turnDone": line = shown.isEmpty ? "New reply" : shown
-        case "turnError": line = shown.isEmpty ? "Couldn’t finish this reply" : "Couldn’t finish: \(errorSentence(preview(text ?? "", max: 150)))"
-        case "backgroundDone": line = shown.isEmpty ? "A background task finished" : shown
-        default: line = shown.isEmpty ? "Open HQ to see what’s new" : shown
+            line = !command.isEmpty ? String(localized: "Wants to run: ") + command : about.isEmpty ? String(localized: "Needs your approval") : about
+        case "input": line = shown.isEmpty ? String(localized: "Waiting for your answer") : shown
+        case "message.complete", "turnDone": line = shown.isEmpty ? String(localized: "New reply") : shown
+        case "turnError": line = shown.isEmpty ? String(localized: "Couldn’t finish this reply") : String(localized: "Couldn’t finish: \(errorSentence(preview(text ?? "", max: 150)))")
+        case "backgroundDone": line = shown.isEmpty ? String(localized: "A background task finished") : shown
+        default: line = shown.isEmpty ? String(localized: "Open HQ to see what’s new") : shown
         }
         return NotificationCopy(title: heading, subtitle: subtitle, body: line)
     }
@@ -155,15 +155,15 @@ nonisolated enum NotificationText {
         }
         switch kind {
         case .sudo:
-            return "Your administrator password is needed"
+            return String(localized: "Your administrator password is needed")
         case .vaultUnlock:
-            return "Unlock \(value("display_name") ?? value("backend") ?? "your password manager") to continue"
+            return String(localized: "Unlock \(value("display_name") ?? value("backend") ?? String(localized: "your password manager")) to continue")
         case .vaultSaveLogin:
-            return (value("site") ?? value("origin")).map { "Save your \($0) login?" } ?? "Save a login?"
+            return (value("site") ?? value("origin")).map { String(localized: "Save your \($0) login?") } ?? String(localized: "Save a login?")
         case .vaultCode:
-            return value("site").map { "A verification code for \($0) is needed" } ?? "A verification code is needed"
+            return value("site").map { String(localized: "A verification code for \($0) is needed") } ?? String(localized: "A verification code is needed")
         case .secret, .approval, .clarify:
-            return value("prompt") ?? "A password or secret is needed"
+            return value("prompt") ?? String(localized: "A password or secret is needed")
         }
     }
     /// A command awaiting approval: its first line, masked and clipped ("…" when more lines follow).
@@ -180,9 +180,10 @@ nonisolated enum NotificationText {
     /// The command an approval alert showed ("Wants to run: <command>"), short enough to quote in a follow-up alert
     /// (UX study #260); "" when the alert showed none (previews off, a description instead).
     static func shownCommand(_ body: String, max: Int = 60) -> String {
-        let prefix = "Wants to run: "
-        guard body.hasPrefix(prefix) else { return "" }
-        return commandSummary(String(body.dropFirst(prefix.count)), max: max)
+        for prefix in ["Wants to run: ", String(localized: "Wants to run: ")] where body.hasPrefix(prefix) {
+            return commandSummary(String(body.dropFirst(prefix.count)), max: max)
+        }
+        return ""
     }
     /// "Couldn’t finish: <reason>" reads as one sentence: a leading common word loses its capital.
     static func errorSentence(_ reason: String) -> String {
@@ -200,22 +201,22 @@ nonisolated enum NotificationText {
             if at == nil { for wait in ["retry after\\s+(\\d+(?:\\.\\d+)?)\\s*s", "resets?_in_seconds[\"'\\s:=]+(\\d+)", "retry-after[\"'\\s:=]+(\\d+)", "resets? in\\s+(\\d+)\\s*s(?:ec(?:ond)?s?)?\\b"] {
                 if let seconds = first(error, wait, .caseInsensitive).flatMap(Double.init) { at = now.timeIntervalSince1970 + seconds; break }
             } }
-            let who = provider.flatMap { $0.isEmpty ? nil : $0.prefix(1).uppercased() + $0.dropFirst() + " usage limit" } ?? "Usage limit"
-            guard let at, at > now.timeIntervalSince1970 else { return errorSentence("\(who) reached") }
+            let who = provider.flatMap { $0.isEmpty ? nil : String(localized: "\($0.prefix(1).uppercased() + $0.dropFirst()) usage limit") } ?? String(localized: "Usage limit")
+            guard let at, at > now.timeIntervalSince1970 else { return errorSentence(String(localized: "\(who) reached")) }
             let when = Date(timeIntervalSince1970: at), format = DateFormatter()
             var calendar = Calendar(identifier: .gregorian); calendar.timeZone = timeZone
             format.locale = locale; format.timeZone = timeZone
             format.setLocalizedDateFormatFromTemplate(calendar.isDate(when, inSameDayAs: now) ? "jmm" : "EEEMMMdjmm")
-            return errorSentence("\(who) reached until \(format.string(from: when))")
+            return errorSentence(String(localized: "\(who) reached until \(format.string(from: when))"))
         }
         if code == "SESSION_NOT_OWNED" || matches(error, "open in another Hermes window|another live owner|SESSION_NOT_OWNED|session has another", .caseInsensitive) {
-            return "this chat is open somewhere else"
+            return String(localized: "this chat is open somewhere else")
         }
-        let known = ["auth": "the AI service rejected the sign-in", "auth_permanent": "the AI service rejected the sign-in", "billing": "out of credits",
-                     "context_overflow": "this conversation is too long", "payload_too_large": "this message is too large", "timeout": "the reply timed out",
-                     "stream_drop": "the reply was cut off", "overloaded": "the AI service is overloaded", "server_error": "the AI service had a problem",
-                     "model_not_found": "this model isn’t available", "content_policy_blocked": "the AI service declined this request",
-                     "disk_full": "the disk on \(HostWord.phrase) is full", "loop_error": "Hermes got stuck in a loop"]
+        let known = ["auth": String(localized: "the AI service rejected the sign-in"), "auth_permanent": String(localized: "the AI service rejected the sign-in"), "billing": String(localized: "out of credits"),
+                     "context_overflow": String(localized: "this conversation is too long"), "payload_too_large": String(localized: "this message is too large"), "timeout": String(localized: "the reply timed out"),
+                     "stream_drop": String(localized: "the reply was cut off"), "overloaded": String(localized: "the AI service is overloaded"), "server_error": String(localized: "the AI service had a problem"),
+                     "model_not_found": String(localized: "this model isn’t available"), "content_policy_blocked": String(localized: "the AI service declined this request"),
+                     "disk_full": String(localized: "the disk on \(HostWord.phrase) is full"), "loop_error": String(localized: "Hermes got stuck in a loop")]
         if let code, let words = known[code] { return words }
         let plain = preview(error, max: 150)
         return errorSentence(first(plain, "^(.{12,}?[.!?])\\s") ?? plain)
@@ -233,7 +234,7 @@ nonisolated enum NotificationText {
                 if let open, open.first == fence.first, open.count >= fence.count, raw.trimmingCharacters(in: .whitespacesAndNewlines).dropFirst(open.count).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { fence = "" }
                 continue
             }
-            if let open { fence = open; lines.append(("[code]", "")); continue }
+            if let open { fence = open; lines.append((String(localized: "[code]"), "")); continue }
             var line = raw.trimmingCharacters(in: .whitespacesAndNewlines), end = ""
             if line.isEmpty || matches(line, "^([-*_]\\s*){3,}$") || matches(line, "^\\|?\\s*:?-{3,}:?\\s*(\\|\\s*:?-{3,}:?\\s*)*\\|?$") { continue }
             line = replace(line, "^(>\\s?)+") { _ in "" }
@@ -245,8 +246,8 @@ nonisolated enum NotificationText {
         var text = lines.enumerated().map { index, line in
             index < lines.count - 1 && !line.end.isEmpty && !matches(line.text, "[.!?:;,…]$") ? line.text + line.end : line.text
         }.joined(separator: "\n")
-        text = replace(text, "!\\[[^\\]]*\\]\\([^)]*\\)") { _ in "[image]" }
-        text = replace(text, "<img\\b[^>]*>", .caseInsensitive) { _ in "[image]" }
+        text = replace(text, "!\\[[^\\]]*\\]\\([^)]*\\)") { _ in String(localized: "[image]") }
+        text = replace(text, "<img\\b[^>]*>", .caseInsensitive) { _ in String(localized: "[image]") }
         text = replace(text, "\\[([^\\]]+)\\]\\([^)]*\\)") { $0[1] }
         text = replace(text, "<(https?://[^>\\s]+)>") { $0[1] }
         // Emphasis and tags outside inline code: `__init__` in backticks stays as written.

@@ -100,7 +100,7 @@ struct ToolsetSetupSections: View {
                     providerRow(provider, config: config)
                 }
                 if let name = page.needsNous {
-                    NoticeRow(text: "Sign in with your Nous account. \(name) is saved but will only work once you sign in with your Nous account.",
+                    NoticeRow(text: String(localized: "Sign in with your Nous account. \(name) is saved but will only work once you sign in with your Nous account."),
                               symbol: "person.crop.circle.badge.exclamationmark", tint: .orange, action: "Open Gateway",
                               run: { SettingsNavigator.openRoot("gateway", router: router) })
                 }
@@ -108,7 +108,7 @@ struct ToolsetSetupSections: View {
                 Text("Runs On")
             } } footer: { HQSectionFooter {
                 if toolset.name == "web" {
-                    Text("Search: \(config.searchBackend ?? "not set") · Extract: \(config.extractBackend ?? "not set")")
+                    Text("Search: \(config.searchBackend ?? String(localized: "not set")) · Extract: \(config.extractBackend ?? String(localized: "not set"))")
                         .accessibilityIdentifier("toolset-web-backends")
                 }
             } }
@@ -189,7 +189,7 @@ struct ToolsetSetupSections: View {
                     HStack {
                         Text(variable.prompt).foregroundStyle(Color.hqLabel).frame(maxWidth: .infinity, alignment: .leading)
                         if page.keyBusy == variable.key { ProgressView() }
-                        else { Text(variable.isSet ? "Set" : "Not Set").foregroundStyle(variable.isSet ? Color.hqLabel2 : Color.hqOrange) }
+                        else { Text(variable.isSet ? String(localized: "Set") : String(localized: "Not Set")).foregroundStyle(variable.isSet ? Color.hqLabel2 : Color.hqOrange) }
                     }
                     .contentShape(Rectangle())
                 }
@@ -226,7 +226,7 @@ struct ToolsetSetupSections: View {
                     HStack(spacing: dp(10)) { ProgressView(); Text("Installing…").foregroundStyle(Color.hqLabel2) }
                     if !line.isEmpty { Text(line).font(Font.hqMono(.caption)).foregroundStyle(Color.hqLabel2).lineLimit(1) }
                 } else if !page.readOnly {
-                    Button(page.install == .failed ? "Run Again" : (provider.status == "ready" || page.install == .done ? "Run Setup Again" : "Run Setup")) {
+                    Button(page.install == .failed ? "Run Again" : (provider.status == "ready" || page.install == .done ? String(localized: "Run Setup Again") : String(localized: "Run Setup"))) {
                         page.runSetup(key)
                     }
                     .hqBorderedButtonStyle()
@@ -261,7 +261,7 @@ struct ToolsetSetupSections: View {
                 .accessibilityIdentifier("toolset-model-\(model.id)")
             }
         } header: { HQSectionLabel {
-            Text("Model · \(CapabilitiesModel.plural(models.models.count, "model", "models"))")
+            Text("Model · \(CapabilitiesModel.plural(models.models.count, String(localized: "model"), String(localized: "models")))")
         } } footer: { HQSectionFooter {
             if !provider.isActive { Text("Select this backend first to change its model.") }
             // [model-scope] Owner 2026-11-03: whose it is (`setToolModel(profile:)`); the page's footer says new chats.
@@ -283,7 +283,7 @@ struct ToolsetSetupSections: View {
                                 if !backend.description.isEmpty {
                                     Text(backend.description).font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2).fixedSize(horizontal: false, vertical: true)
                                 }
-                                Text(backend.isReady ? "Ready" : backend.status == "unavailable" ? "Unavailable" : "Needs setup")
+                                Text(backend.isReady ? "Ready" : backend.status == "unavailable" ? String(localized: "Unavailable") : String(localized: "Needs setup"))
                                     .font(Font.hq(.caption)).foregroundStyle(backend.isReady ? Color.hqGreen : backend.status == "unavailable" ? Color.hqRed : Color.hqOrange)
                                 if !backend.isReady, !backend.detail.isEmpty {
                                     Text(backend.detail).font(Font.hq(.caption)).foregroundStyle(Color.hqLabel2).fixedSize(horizontal: false, vertical: true)

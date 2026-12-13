@@ -82,7 +82,7 @@ import Synchronization
     /// `runtimes` keeps at most this many (least recently bound go first; a chat's own and any with an entry stay).
     static let runtimeCap = 256
     static let notShownCode = 4404
-    static let notShownMessage = "This window is not showing the session."
+    static var notShownMessage: String { String(localized: "This window is not showing the session.") }
     /// `request.cancel` reasons that mean the bot stopped waiting on its own, not a Stop: a login withdrawn for one of
     /// them stays as a late login.
     static let botStoppedWaiting: Set<String> = ["timeout", "shutdown"]
@@ -1136,11 +1136,11 @@ import Synchronization
         }
     }
 
-    static let approvalOffline = "Hermes is offline right now. The command is still waiting for your answer (until the approval timeout). Reconnect, then send it again."
-    static let approvalFailed = "Couldn’t send your answer."
-    static let approvalChanged = "This approval changed before it was sent. Review it again."
-    static let offline = "Hermes is offline right now. Reconnect, then send it again."
-    static let clarifyFailed = "Couldn’t send your answers."
+    static var approvalOffline: String { String(localized: "Hermes is offline right now. The command is still waiting for your answer (until the approval timeout). Reconnect, then send it again.") }
+    static var approvalFailed: String { String(localized: "Couldn’t send your answer.") }
+    static var approvalChanged: String { String(localized: "This approval changed before it was sent. Review it again.") }
+    static var offline: String { String(localized: "Hermes is offline right now. Reconnect, then send it again.") }
+    static var clarifyFailed: String { String(localized: "Couldn’t send your answers.") }
 
     /// [v0.23.4] Tells the gateway the approval card is visible on screen (`approval.received`) so it confirms the request is still pending.
     func markApprovalDisplayed(_ id: String) {
@@ -1361,11 +1361,11 @@ import Synchronization
 
     static func valueFailed(_ kind: PromptKind) -> String {
         switch kind {
-        case .sudo: "Couldn’t send the sudo password."
-        case .secret: "Couldn’t send the secret."
-        case .vaultUnlock: "Couldn’t send the master password."
-        case .vaultSaveLogin: "Couldn’t save the login."
-        case .vaultCode: "Couldn’t send the code."
+        case .sudo: String(localized: "Couldn’t send the sudo password.")
+        case .secret: String(localized: "Couldn’t send the secret.")
+        case .vaultUnlock: String(localized: "Couldn’t send the master password.")
+        case .vaultSaveLogin: String(localized: "Couldn’t save the login.")
+        case .vaultCode: String(localized: "Couldn’t send the code.")
         default: approvalFailed
         }
     }
@@ -1630,7 +1630,7 @@ nonisolated enum LateLogin {
     static func site(_ params: JSONValue) -> String {
         if let site = params["site"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !site.isEmpty { return site }
         let origin = params["origin"]?.string ?? ""
-        return URL(string: origin)?.host() ?? (origin.isEmpty ? "the site" : origin)
+        return URL(string: origin)?.host() ?? (origin.isEmpty ? String(localized: "the site") : origin)
     }
 
     /// The sheet's `{"identifier","password"}` as a vault login, with the vault tool's own identifier types.
@@ -1645,6 +1645,6 @@ nonisolated enum LateLogin {
 
     /// What the chat sends: it starts a turn, and the bot finds the login under Passwords & Logins.
     static func message(site: String) -> String {
-        "I saved my \(site) login in Passwords. Sign in with it and carry on."
+        String(localized: "I saved my \(site) login in Passwords. Sign in with it and carry on.")
     }
 }

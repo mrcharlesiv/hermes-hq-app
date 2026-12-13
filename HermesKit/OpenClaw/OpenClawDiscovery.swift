@@ -103,7 +103,7 @@ final class OpenClawDiscovery {
             if alive {
                 self.localMacGateway = DiscoveredOpenClawGateway(
                     id: "local-127.0.0.1:18789",
-                    name: "OpenClaw on this Mac",
+                    name: String(localized: "OpenClaw on this Mac"),
                     address: "ws://127.0.0.1:18789",
                     detail: "127.0.0.1:18789",
                     isLocalMachine: true
@@ -164,7 +164,7 @@ final class OpenClawDiscovery {
             return nil
         }
 
-        let displayName = sanitizeDisplayName(txt["displayName"]) ?? sanitizeDisplayName(name) ?? "OpenClaw Gateway"
+        let displayName = sanitizeDisplayName(txt["displayName"]) ?? sanitizeDisplayName(name) ?? String(localized: "OpenClaw Gateway")
         let scheme = useTLS ? "wss" : "ws"
         let address = (useTLS && port == 443) ? "\(scheme)://\(host)" : "\(scheme)://\(host):\(port)"
         guard URL(string: address) != nil else { return nil }

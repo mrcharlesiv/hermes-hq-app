@@ -19,7 +19,7 @@ import UIKit
     var canCreate: Bool { !trimmedName.isEmpty }
 
     var folderPlaceholder: String {
-        trimmedName.isEmpty ? "Folder (optional)" : SessionProject.autoFolder(name: trimmedName)
+        trimmedName.isEmpty ? String(localized: "Folder (optional)") : SessionProject.autoFolder(name: trimmedName)
     }
 }
 

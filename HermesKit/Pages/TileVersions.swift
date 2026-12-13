@@ -49,16 +49,16 @@ nonisolated struct TileVersion: Codable, Sendable, Hashable, Identifiable {
     var id: Int { number }
 
     /// "Version 3".
-    var title: String { "Version \(number)" }
+    var title: String { String(localized: "Version \(number)") }
 
     /// The row's second line: what was asked, or how it came to be.
     var words: String {
         let asked = (what ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         switch kind {
-        case .made: return asked.isEmpty ? "The tile as it was made" : asked
-        case .changed: return asked.isEmpty ? "Changed in Tiles" : asked
-        case .outside: return "Changed in a chat"
-        case .first: return "The tile when versions began"
+        case .made: return asked.isEmpty ? String(localized: "The tile as it was made") : asked
+        case .changed: return asked.isEmpty ? String(localized: "Changed in Tiles") : asked
+        case .outside: return String(localized: "Changed in a chat")
+        case .first: return String(localized: "The tile when versions began")
         }
     }
 }
@@ -143,8 +143,8 @@ nonisolated enum TileVersionError: Error, Sendable {
 
     var words: String {
         switch self {
-        case .unreadable: "This tile’s page couldn’t be read, or is too large to keep versions of."
-        case .missing: "That version’s copy is gone from the bot’s computer."
+        case .unreadable: String(localized: "This tile’s page couldn’t be read, or is too large to keep versions of.")
+        case .missing: String(localized: "That version’s copy is gone from the bot’s computer.")
         case .refused(let reason): reason
         }
     }
@@ -187,7 +187,7 @@ nonisolated struct TileVersionStore: Sendable {
         let data = try await PagesREST.send(client, "POST", "/api/fs/write-text", query: query, json: body, timeout: 30)
         // A 200 that isn't Hermes's own answer (a proxy's page) wrote nothing.
         guard let answer = try? JSONValue.parse(data), answer["ok"]?.bool != false, answer["error"] == nil else {
-            throw TileVersionError.refused("The gateway didn’t keep the file.")
+            throw TileVersionError.refused(String(localized: "The gateway didn’t keep the file."))
         }
     }
 

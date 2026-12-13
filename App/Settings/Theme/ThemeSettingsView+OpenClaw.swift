@@ -169,7 +169,7 @@ final class OpenClawThemeSyncViewModel {
                 }
                 guard isCurrent() else { return }
                 catalog = OpenClawThemeCatalog(response: response, updating: catalog)
-                noticeMessage = "Saved the theme to the OpenClaw Control UI."
+                noticeMessage = String(localized: "Saved the theme to the OpenClaw Control UI.")
 
             case .importTheme:
                 guard canImport else { return }
@@ -178,7 +178,7 @@ final class OpenClawThemeSyncViewModel {
                       RosterText.nonBlank(definition["name"]?.string) != nil,
                       RosterText.nonBlank(definition["description"]?.string) != nil,
                       definition["light"]?.object != nil || definition["dark"]?.object != nil else {
-                    importError = "Paste a JSON object with a name, description and at least one light or dark palette."
+                    importError = String(localized: "Paste a JSON object with a name, description and at least one light or dark palette.")
                     return
                 }
                 let response = try await OpenClawThemeSync.importTheme(
@@ -189,7 +189,7 @@ final class OpenClawThemeSyncViewModel {
                 showingImport = false
                 importId = ""
                 importJson = ""
-                noticeMessage = importApply ? "Imported and selected the theme in the Control UI." : "Imported the theme into the Control UI."
+                noticeMessage = importApply ? String(localized: "Imported and selected the theme in the Control UI.") : String(localized: "Imported the theme into the Control UI.")
             }
         } catch {
             guard isCurrent() else { return }
@@ -206,13 +206,13 @@ final class OpenClawThemeSyncViewModel {
     private func applySelection(_ fresh: OpenClawThemeCatalog, replacing skinID: String, mode: AppearanceSetting, manual: Bool) {
         guard let skin = fresh.localSkin else {
             noticeMessage = fresh.currentId == nil
-                ? "The gateway didn’t return a theme."
-                : "This theme is available only in the Control UI. HQ kept its current theme."
+                ? String(localized: "The gateway didn’t return a theme.")
+                : String(localized: "This theme is available only in the Control UI. HQ kept its current theme.")
             return
         }
         guard skinID == ThemeTable.current.state.skinID, mode == AppearanceSetting.current else { return }
         apply(skin.id, fresh.currentMode.flatMap(AppearanceSetting.init(rawValue:)))
-        if manual { noticeMessage = "Applied \(skin.label) in HQ." }
+        if manual { noticeMessage = String(localized: "Applied \(skin.label) in HQ.") }
     }
 }
 
@@ -221,10 +221,9 @@ struct OpenClawThemeSyncSection: View {
 
     private var footer: String? {
         guard model.catalog != nil else { return nil }
-        let follow = "Follow applies the gateway’s built-in theme and appearance mode while this page is open."
         return model.canSave
-            ? "\(follow) Save to Gateway updates the Control UI on your other devices."
-            : "\(follow) This connection has read-only access to themes."
+            ? String(localized: "Follow applies the gateway’s built-in theme and appearance mode while this page is open. Save to Gateway updates the Control UI on your other devices.")
+            : String(localized: "Follow applies the gateway’s built-in theme and appearance mode while this page is open. This connection has read-only access to themes.")
     }
 
     var body: some View {
@@ -232,7 +231,7 @@ struct OpenClawThemeSyncSection: View {
             Group {
                 if Theme.isDesktop {
                     VStack(alignment: .leading, spacing: dp(8)) {
-                        DesktopLabel("Gateway Theme Sync")
+                        DesktopLabel(String(localized: "Gateway Theme Sync"))
                         DesktopGroup(footer: footer) {
                             VStack(alignment: .leading, spacing: dp(12)) { rows }
                         }
@@ -290,11 +289,12 @@ struct OpenClawThemeSyncSection: View {
                     .font(Font.hqDetail).foregroundStyle(Color.hqDetail)
                 ForEach(extras) { item in
                     let selected = catalog.currentId == item.id
+                    let sourceLabel = item.source == "plugin" ? String(localized: "Plugin") : item.source == "user" ? String(localized: "User") : item.source.capitalized
                     Button {
                         Task { await model.perform(.select(item)) }
                     } label: {
                         HStack(spacing: dp(8)) {
-                            HQFormRow(value: item.source.capitalized) {
+                            HQFormRow(value: sourceLabel) {
                                 Text(item.name).foregroundStyle(Color.hqLabel)
                             }
                             if selected {
@@ -341,7 +341,7 @@ struct OpenClawThemeSyncSection: View {
             Form {
                 Section {
                     HQField(label: String(localized: "Theme ID"), description: String(localized: "Use 1–64 letters or digits. Hyphens and underscores are allowed after the first character."),
-                            error: model.importId.isEmpty || id != nil ? nil : "Enter a valid theme ID.") {
+                            error: model.importId.isEmpty || id != nil ? nil : String(localized: "Enter a valid theme ID.")) {
                         TextField("my-theme", text: $model.importId)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -363,7 +363,7 @@ struct OpenClawThemeSyncSection: View {
                     if let error = model.importError {
                         Text(error).font(Font.hq(.footnote)).foregroundStyle(Color.hqRed)
                     }
-                    Button(model.busy ? "Importing…" : replacing ? "Replace Theme" : "Import Theme") {
+                    Button(model.busy ? String(localized: "Importing…") : replacing ? String(localized: "Replace Theme") : String(localized: "Import Theme")) {
                         Task { await model.perform(.importTheme) }
                     }
                     .disabled(id == nil || RosterText.nonBlank(model.importJson) == nil)

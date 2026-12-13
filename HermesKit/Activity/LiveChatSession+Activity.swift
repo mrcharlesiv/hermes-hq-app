@@ -279,6 +279,6 @@ extension LiveChatSession: ChatActivityProviding {
         if !turn.turnLive && !turn.sawAssistantPayload && stopEpoch == epoch { settleFlags() }
         changes.markState()
         scheduleFlush()
-        if let rid = activityLink.boundRid { activityLink.store?.setControlError(runtimeId: rid, "Failed to submit goal continuation") }
+        if let rid = activityLink.boundRid { activityLink.store?.setControlError(runtimeId: rid, String(localized: "Failed to submit goal continuation")) }
     }
 }

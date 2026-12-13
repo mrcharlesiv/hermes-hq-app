@@ -84,7 +84,7 @@ import ObjectiveC
 
     private static func title(_ item: QuickActions.Planned) -> String {
         switch item.action {
-        case "memo": item.title.replacingOccurrences(of: IntentsText.newMemo(""), with: "Record Voice Memo for ")
+        case "memo": item.title.replacingOccurrences(of: IntentsText.newMemo(""), with: String(localized: "Record Voice Memo for "))
         case "search": String(localized: "Search Sessions")
         default: item.title
         }

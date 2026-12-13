@@ -66,7 +66,7 @@ nonisolated enum RPCFrame: Sendable {
 
     private static func rpcError(_ error: [String: Any]) -> RPCError {
         let code = (error["code"] as? NSNumber)?.intValue ?? -32603
-        let message = (error["message"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Hermes RPC failed"
+        let message = (error["message"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Hermes RPC failed")
         return RPCError(code: code, message: message, data: error["data"].map(JSONValue.init(foundation:)))
     }
 

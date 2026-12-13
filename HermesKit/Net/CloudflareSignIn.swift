@@ -223,7 +223,7 @@ nonisolated enum CloudflareSignIn {
         failed.textColor = .secondaryLabel
         failed.textAlignment = .center
         failed.numberOfLines = 0
-        failed.text = "This page didn’t load."
+        failed.text = String(localized: "This page didn’t load.")
         failed.isHidden = true
         failed.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(failed)

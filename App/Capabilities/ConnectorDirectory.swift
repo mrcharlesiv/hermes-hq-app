@@ -312,7 +312,7 @@ final class CatalogBrowseController: SearchPageHost<HQScaledRoot<CatalogBrowseVi
     init(model: CapabilitiesModel, router: SettingsRouter) {
         let state = self.state
         super.init(rootView: HQScaledRoot(CatalogBrowseView(model: model, state: state, router: router)))
-        title = "All Apps"
+        title = String(localized: "All Apps")
         navigationItem.largeTitleDisplayMode = .never
         let search = UISearchController(searchResultsController: nil)
         search.obscuresBackgroundDuringPresentation = false
@@ -773,7 +773,7 @@ struct CatalogAppView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     let value = Binding(get: { page.values[key.name] ?? "" }, set: { page.values[key.name] = $0 })
                     // [connectors-ux] the field says whether it's needed, not the setting's name (ASANA_CLIENT_ID)
-                    let hint = key.required ? "Required" : "Optional"
+                    let hint = key.required ? "Required" : String(localized: "Optional")
                     Group {
                         // An address (n8n's server URL) isn't a secret: shown as typed, with the URL keyboard.
                         if McpCatalog.isAddress(key) {
@@ -788,7 +788,7 @@ struct CatalogAppView: View {
                 }
                 .padding(.vertical, dp(4))
             }
-        } header: { HQSectionLabel { Text(entry.requiredEnv.count == 1 ? "Key" : "Keys") } } footer: { HQSectionFooter {
+        } header: { HQSectionLabel { Text(entry.requiredEnv.count == 1 ? String(localized: "Key") : String(localized: "Keys")) } } footer: { HQSectionFooter {
             Text("Saved in \(page.parent.botName)’s settings on \(HostWord.phrase), never on this \(DeviceWord.name).")
         } }
     }
@@ -799,7 +799,7 @@ struct CatalogAppView: View {
                 Button { page.install(router: router) } label: {
                     HStack(spacing: dp(8)) {
                         if page.installing { ProgressView().tint(Color.hqOnTintFill) }
-                        Text(page.installing ? (entry.needsBuild ? "Installing… (this can take a few minutes)" : "Installing…") : "Install for \(page.parent.botName)")
+                        Text(page.installing ? (entry.needsBuild ? String(localized: "Installing… (this can take a few minutes)") : String(localized: "Installing…")) : "Install for \(page.parent.botName)")
                             .font(Font.hq(.body, weight: .semibold))
                     }
                     .frame(maxWidth: .infinity, minHeight: dp(34))
@@ -825,12 +825,12 @@ struct CatalogAppView: View {
     private var detailsSection: some View {
         Section {
             if let url = entry.url, entry.transport == "http" {
-                detail("Connects to", URL(string: url)?.host ?? url)
+                detail(String(localized: "Connects to"), URL(string: url)?.host ?? url)
             } else if let command = entry.command {
-                detail("Runs on \(HostWord.phrase)", ([command] + entry.args).joined(separator: " "))
+                detail(String(localized: "Runs on \(HostWord.phrase)"), ([command] + entry.args).joined(separator: " "))
             }
-            if let repo = entry.installURL { detail("Downloads and builds", repo) }
-            detail("Sign-in", entry.needsSignIn ? "In your browser" : entry.requiredEnv.isEmpty ? "None needed" : "With the key above")
+            if let repo = entry.installURL { detail(String(localized: "Downloads and builds"), repo) }
+            detail(String(localized: "Sign-in"), entry.needsSignIn ? "In your browser" : entry.requiredEnv.isEmpty ? "None needed" : "With the key above")
             if let source = URL(string: entry.source), source.scheme == "https" {
                 Button {
                     if let host = page.host { LinkOpener.open(source, from: host) }
@@ -846,7 +846,7 @@ struct CatalogAppView: View {
                 .accessibilityIdentifier("catalog-app.learn-more")
             }
         } header: { HQSectionLabel { Text("Details") } } footer: { HQSectionFooter {
-            Text(entry.builtIn ? "Official remote MCP integration hosted by the provider." : "Reviewed and approved by Nous for Hermes’s app catalog.")
+            Text(entry.builtIn ? String(localized: "Official remote MCP integration hosted by the provider.") : String(localized: "Reviewed and approved by Nous for Hermes’s app catalog."))
         } }
     }
 

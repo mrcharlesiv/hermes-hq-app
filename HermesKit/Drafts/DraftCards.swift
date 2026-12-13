@@ -358,21 +358,21 @@ nonisolated enum DraftCards {
 
     /// The button under the preview that opens the conversation a draft answers.
     static func threadTitle(_ draft: Draft) -> String {
-        draft.thread.count == 1 ? "Show Whole Message" : "Show Conversation (\(draft.thread.count))"
+        draft.thread.count == 1 ? String(localized: "Show Whole Message") : String(localized: "Show Conversation (\(draft.thread.count))")
     }
 
     /// The card's header: "Email draft", "Slack draft".
-    static func heading(_ draft: Draft) -> String { "\(name(draft)) draft" }
+    static func heading(_ draft: Draft) -> String { String(localized: "\(name(draft)) draft") }
 
     /// The lines under the header, in a letter's order; the ones the bot left out aren't there.
     static func fields(_ draft: Draft) -> [Field] {
         var out: [Field] = []
-        if !draft.to.isEmpty { out.append(Field(label: "To", value: draft.to, people: true)) }
-        if !draft.cc.isEmpty { out.append(Field(label: "Cc", value: draft.cc, people: true)) }
-        if !draft.bcc.isEmpty { out.append(Field(label: "Bcc", value: draft.bcc, people: true)) }
-        if !draft.from.isEmpty { out.append(Field(label: "From", value: draft.from)) }
-        if !draft.via.isEmpty { out.append(Field(label: "Via", value: draft.via)) }
-        if !draft.subject.isEmpty { out.append(Field(label: "Subject", value: draft.subject, strong: true)) }
+        if !draft.to.isEmpty { out.append(Field(label: String(localized: "To"), value: draft.to, people: true)) }
+        if !draft.cc.isEmpty { out.append(Field(label: String(localized: "Cc"), value: draft.cc, people: true)) }
+        if !draft.bcc.isEmpty { out.append(Field(label: String(localized: "Bcc"), value: draft.bcc, people: true)) }
+        if !draft.from.isEmpty { out.append(Field(label: String(localized: "From"), value: draft.from)) }
+        if !draft.via.isEmpty { out.append(Field(label: String(localized: "Via"), value: draft.via)) }
+        if !draft.subject.isEmpty { out.append(Field(label: String(localized: "Subject"), value: draft.subject, strong: true)) }
         return out
     }
 
@@ -388,7 +388,7 @@ nonisolated enum DraftCards {
         let names = value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
             .map { $0.count > peopleNameLength ? String($0.prefix(peopleNameLength)) + "…" : $0 }
         guard names.count > peopleShown + 1 else { return names.joined(separator: ", ") }
-        return names.prefix(peopleShown).joined(separator: ", ") + ", and \(names.count - peopleShown) more"
+        return names.prefix(peopleShown).joined(separator: ", ") + String(localized: ", and \(names.count - peopleShown) more")
     }
 
     // MARK: The answer
@@ -440,11 +440,11 @@ nonisolated enum DraftCards {
     static func bubbleWords(_ text: String) -> String? {
         guard let found = answer(in: text) else { return nil }
         switch found.answer {
-        case .skip: return "Don’t send it"
+        case .skip: return String(localized: "Don’t send it")
         case .send:
             let lines = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n", omittingEmptySubsequences: false)
             let second = lines.count > 1 ? String(lines[1]) : ""
-            return second.hasPrefix(editedLead) ? "Send it with my edits" : "Send it"
+            return second.hasPrefix(editedLead) ? String(localized: "Send it with my edits") : String(localized: "Send it")
         }
     }
 

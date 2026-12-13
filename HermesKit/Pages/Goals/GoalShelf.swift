@@ -17,21 +17,21 @@ nonisolated enum GoalShelfNext: Hashable, Sendable {
 
     var words: String {
         switch self {
-        case .task(_, let title): return "Next: " + title
-        case .noPlan: return "No plan yet"
-        case .nothing: return "Nothing next"
+        case .task(_, let title): return String(localized: "Next: \(title)")
+        case .noPlan: return String(localized: "No plan yet")
+        case .nothing: return String(localized: "Nothing next")
         case .planWaits: return GoalShelfNext.planWords
         }
     }
 
-    static let planWords = "Plan to look at"
+    static let planWords = String(localized: "Plan to look at")
 
     /// A goal's next step: its next task; else, with the add-on's bots, a plan that waits for your answer; else no plan
     /// yet, or nothing next. A waiting plan never hides a task you could do now (the lead's orange dot already says
     /// something waits).
     static func of(_ goal: Goal, tasks: [TodoTask], bots: Bool, offers: [TodoOffer]) -> GoalShelfNext {
         if let task = GoalViews.nextTask(goal, tasks: tasks) {
-            return .task(id: task.id, title: task.title.isEmpty ? "Untitled Task" : task.title)
+            return .task(id: task.id, title: task.title.isEmpty ? String(localized: "Untitled Task") : task.title)
         }
         if bots, goal.state == .active, GoalPlanAsk.planWaits(goal, offers: offers) { return .planWaits }
         return GoalViews.fraction(goal, tasks: tasks) == nil ? .noPlan : .nothing
@@ -86,7 +86,7 @@ nonisolated enum GoalShelf {
                      keptHere: Date? = nil, calendar: Calendar = .current) -> GoalShelfCard {
         let fraction = GoalViews.fraction(goal, tasks: tasks)
         let next = GoalShelfNext.of(goal, tasks: tasks, bots: bots, offers: offers)
-        return GoalShelfCard(id: goal.id, title: goal.title.isEmpty ? "Untitled Goal" : goal.title, color: goal.tint,
+        return GoalShelfCard(id: goal.id, title: goal.title.isEmpty ? String(localized: "Untitled Goal") : goal.title, color: goal.tint,
                              fraction: fraction, line: GoalViews.shortLine(goal, tasks: tasks, now: now, calendar: calendar),
                              next: next, spoken: GoalViews.spoken(goal, tasks: tasks, now: now, calendar: calendar)
                                 + (next == .planWaits ? ", " + GoalShelfNext.planWords.lowercased() : ""),
@@ -104,7 +104,7 @@ nonisolated enum GoalShelf {
     static func headingCount(_ count: Int, folded: Bool) -> Int? { folded ? count : nil }
 
     /// "All 3 ›".
-    static func allWords(_ count: Int) -> String { "All \(count)" }
+    static func allWords(_ count: Int) -> String { String(localized: "All \(count)") }
 
     /// VoiceOver: the heading is a button, "Goals, 3, shown" / "Goals, 3, hidden" (label, then value).
     static func headingValue(_ count: Int, folded: Bool) -> String { "\(count), " + (folded ? "hidden" : "shown") }
@@ -118,10 +118,10 @@ nonisolated extension GoalViews {
         if let measure = goal.measure {
             parts.append(number(measure.now, unit: measure.unit))
         } else if !goal.milestones.isEmpty {
-            parts.append("\(goal.milestones.filter(\.done).count) of \(goal.milestones.count)")
+            parts.append(String(localized: "\(goal.milestones.filter(\.done).count) of \(goal.milestones.count)"))
         } else {
             let mine = tasks(of: goal, in: all)
-            if !mine.isEmpty { parts.append("\(mine.filter(\.isDone).count) of \(mine.count)") }
+            if !mine.isEmpty { parts.append(String(localized: "\(mine.filter(\.isDone).count) of \(mine.count)")) }
         }
         if let raw = goal.due, let due = TodoDates.day(String(raw.prefix(10)), calendar: calendar) {
             parts.append("by " + shortDay(due, now: now, calendar: calendar))

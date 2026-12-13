@@ -108,7 +108,7 @@ extension ChatViewController {
         let typed = composer.text
         let dest = card.alert.replyDestination
         let appSuffix = dest.lowercased().contains(card.alert.app.lowercased()) || card.alert.app.isEmpty ? "" : " · \(card.alert.app)"
-        let lead = action.bannerLead.isEmpty ? "Replying to" : action.bannerLead
+        let lead = action.bannerLead.isEmpty ? String(localized: "Replying to") : action.bannerLead
         let title = "\(lead) \(dest)\(appSuffix)"
         let symbol = action.symbolName.isEmpty ? "arrowshape.turn.up.left" : action.symbolName
         let banner = ComposerEditBanner(

@@ -6,10 +6,10 @@
 import Foundation
 
 nonisolated enum FailureReasonWords {
-    static let offline = "You’re offline. Check your connection, then try again."
-    static let unreachable = "Couldn’t reach your gateway. Check that it’s running, then try again."
-    static let timedOut = "Your gateway took too long to answer. Try again."
-    static let unknown = "Something went wrong. Try again."
+    static let offline = String(localized: "You’re offline. Check your connection, then try again.")
+    static let unreachable = String(localized: "Couldn’t reach your gateway. Check that it’s running, then try again.")
+    static let timedOut = String(localized: "Your gateway took too long to answer. Try again.")
+    static let unknown = String(localized: "Something went wrong. Try again.")
 
     static func reason(for error: any Error) -> String {
         if let url = error as? URLError {

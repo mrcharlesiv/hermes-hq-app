@@ -188,7 +188,7 @@ extension LiveChatSession {
     func requestCommandsCatalog() async throws -> CommandsCatalog {
         if account.isOpenClaw { return try await openClawCommands() }
         let result = try await sessionCall("commands.catalog", timeout: .seconds(30), runtime: .optional) { _ in [:] }
-        guard result.object != nil else { throw MenusError("Hermes sent its list of commands in a shape this app doesn't read.") }
+        guard result.object != nil else { throw MenusError(String(localized: "Hermes sent its list of commands in a shape this app doesn't read.")) }
         return CommandsCatalog(json: result)
     }
 
@@ -376,7 +376,7 @@ extension LiveChatSession: ChatSessionActions {
                 return result["title"]?.nonEmptyString ?? typed
             }
         }
-        guard let stored = readSessionId else { throw MenusError("This chat is still loading. Try again when it is ready.") }
+        guard let stored = readSessionId else { throw MenusError(String(localized: "This chat is still loading. Try again when it is ready.")) }
         let data = try await SessionWrite.patch(client, id: stored, profile: profileParam, ["title": .string(typed)])
         let answer = try? ChatJSON.parse(data)
         return answer?["title"]?.string ?? typed
@@ -390,7 +390,7 @@ extension LiveChatSession: ChatSessionActions {
         if whole {
             return await ChatTranscript.formatText(title: title, botName: botName, messages: messages, userLine: userLine)
         }
-        guard let stored = readSessionId else { throw MenusError("This chat is still loading. Try again when it is ready.") }
+        guard let stored = readSessionId else { throw MenusError(String(localized: "This chat is still loading. Try again when it is ready.")) }
         return try await ChatTranscript.fetchAllText(client: client, storedSessionId: stored, profile: profileParam, title: title,
                                                      botName: botName, userLine: userLine)
     }
@@ -407,7 +407,7 @@ final class SlashOutput {
     private(set) var rowId: String?
     private var placeholder: Task<Void, Never>?
     private var finished = false
-    static let running = "Running…"
+    static var running: String { String(localized: "Running…") }
     /// [diagnostics] The command for log lines (its name when the catalog knows it), and when it began.
     var logLabel = "slash"
     private let began = ContinuousClock.now

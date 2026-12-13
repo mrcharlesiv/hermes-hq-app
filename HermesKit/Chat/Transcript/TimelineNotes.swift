@@ -41,11 +41,11 @@ nonisolated enum TimelineNotes {
     /// "Model changed to Opus 5.5"; the id when it has no name; "Model changed" when the text names none.
     static func modelSwitchLabel(_ content: String, displayName: (String) -> String = { ModelNames.displayModelName($0) }) -> String {
         let text = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let groups = modelSwitch.groups(text), let id = groups[1], !id.isEmpty else { return "Model changed" }
+        guard let groups = modelSwitch.groups(text), let id = groups[1], !id.isEmpty else { return String(localized: "Model changed") }
         let name = displayName(id).trimmingCharacters(in: .whitespacesAndNewlines)
         // An id too long to be a name stays out of the timeline (bad data): the row says what happened.
-        if id.count > 80 { return "Model changed" }
-        return "Model changed to \(name.isEmpty ? id : name)"
+        if id.count > 80 { return String(localized: "Model changed") }
+        return String(localized: "Model changed to \(name.isEmpty ? id : name)")
     }
 
     static func isModelSwitch(_ text: String) -> Bool {
@@ -188,7 +188,7 @@ nonisolated enum TimelineNotes {
     }
 
     /// [restated] The note's words for a request Hermes restated after compressing the chat.
-    static let restatedTitle = "Chat compressed · still on your request"
+    static var restatedTitle: String { String(localized: "Chat compressed · still on your request") }
 
     /// [restated] Hermes's header on the unfinished request it restates past a compaction, so the model carries on
     /// (H:agent/context_compressor.py `_INFLIGHT_TASK_REPLAY_HEADER`): "[STILL IN PROGRESS — this is the active
@@ -211,15 +211,15 @@ nonisolated enum TimelineNotes {
     static func helperTitle(_ content: String) -> String {
         if content.hasPrefix("[ASYNC DELEGATION BATCH") {
             let count = helperCount.groups(content)?[1]
-            return count.map { "\($0) background agents finished" } ?? "Background agents finished"
+            return count.map { String(localized: "\($0) background agents finished") } ?? String(localized: "Background agents finished")
         }
         let status = helperStatus.groups(content)?[1]?.lowercased() ?? ""
-        let outcome = ["failed": "Failed", "error": "Failed", "rejected": "Failed", "cancelled": "Cancelled",
-                       "interrupted": "Interrupted", "timeout": "Timed Out", "stalled": "Stalled"][status] ?? "Completed"
+        let outcome = ["failed": String(localized: "Failed"), "error": String(localized: "Failed"), "rejected": String(localized: "Failed"), "cancelled": String(localized: "Cancelled"),
+                       "interrupted": String(localized: "Interrupted"), "timeout": String(localized: "Timed Out"), "stalled": String(localized: "Stalled")][status] ?? String(localized: "Completed")
         guard let goal = helperGoal.groups(content)?[1]?.trimmingCharacters(in: .whitespaces), !goal.isEmpty else {
-            return outcome == "Completed" ? "1 background agent finished" : "Subagent Task \(outcome)"
+            return outcome == String(localized: "Completed") ? String(localized: "1 background agent finished") : String(localized: "Subagent Task \(outcome)")
         }
-        return "Subagent Task \(outcome): \(goal.count > 200 ? String(goal.prefix(197)) + "..." : goal)"
+        return String(localized: "Subagent Task \(outcome): \(goal.count > 200 ? String(goal.prefix(197)) + "..." : goal)")
     }
 
     private static let helperCount = TRx(#"(\d+) subagents?\b"#)
@@ -253,9 +253,9 @@ nonisolated enum TimelineNotes {
         else if failedWords.test(line) { ok = false }
         else if finishedWords.test(line) { ok = true }
         else { return nil }
-        let words = ok ? "Background task finished" : "Background task failed"
+        let words = ok ? String(localized: "Background task finished") : String(localized: "Background task failed")
         guard let command = shortCommand(detail) else { return words }
-        return "\(words): \(command)"
+        return String(localized: "\(words): \(command)")
     }
 
     /// The "Command:" line's command in short, cut to 40 characters: paths without their folders, and a script without
@@ -314,11 +314,11 @@ nonisolated enum TimelineNotes {
             if let explicit = (g[2] ?? g[4])?.trimmingCharacters(in: .whitespacesAndNewlines), !explicit.isEmpty {
                 title = uppercaseFirst(explicit)
             } else if let n = g[3], !n.isEmpty {
-                title = "Loop wakeup #\(n)"
+                title = String(localized: "Loop wakeup #\(n)")
             } else if g[1] == nil {
-                title = "Loop wakeup"
+                title = String(localized: "Loop wakeup")
             } else {
-                title = "Scheduled check"
+                title = String(localized: "Scheduled check")
             }
             return (title, body.isEmpty ? trimmed : body)
         }

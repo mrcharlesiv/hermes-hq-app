@@ -31,6 +31,6 @@ nonisolated struct PhotoSelection: Equatable {
     }
 
     var buttonTitle: String {
-        identifiers.count == 1 ? "Attach 1 photo" : "Attach \(identifiers.count) photos"
+        identifiers.count == 1 ? String(localized: "Attach 1 photo") : String(localized: "Attach \(identifiers.count) photos")
     }
 }

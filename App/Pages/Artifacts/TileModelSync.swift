@@ -131,7 +131,7 @@ final class TileModelSync {
         weak var sheetRef: UINavigationController?
         let chooser = ModelChooserView(catalog: catalog, title: String(localized: "Tile Model"), currentProvider: current?.provider ?? "",
                                        currentModel: current?.model ?? "",
-                                       note: "This tile alone. \(botName) keeps its own model for everything else.") { provider, model in
+                                       note: String(localized: "This tile alone. \(botName) keeps its own model for everything else.")) { provider, model in
             sheetRef?.dismiss(animated: true)
             picked(TileModelPick(provider: provider, model: model))
         }

@@ -154,7 +154,7 @@ final class GoalPageModel {
     func pickDate() {
         guard let controller, let goal else { return }
         let picker = TodoDatePicker.make(date: goal.due.flatMap { TodoDates.day(String($0.prefix(10))) }, hasTime: false, dayOnly: true,
-                                         title: "By", note: "The day you want this done by. Pace is measured against it.") { [weak self] date, _ in
+                                         title: String(localized: "By"), note: String(localized: "The day you want this done by. Pace is measured against it.")) { [weak self] date, _ in
             self?.setDue(date)
         }
         controller.present(picker, animated: true)
@@ -174,7 +174,7 @@ final class GoalPageModel {
             if item.id == milestone.id { item.done.toggle() }
             return item
         })
-        if !milestone.done { HQAnnounce.say("Done: \(milestone.title)") }
+        if !milestone.done { HQAnnounce.say(String(localized: "Done: \(milestone.title)")) }
     }
 
     func addMilestone() {
@@ -195,7 +195,7 @@ final class GoalPageModel {
     }
 
     func renameMilestone(_ milestone: GoalMilestone) {
-        askName(title: "Rename Milestone", name: milestone.title, action: "Rename") { [weak self] name in
+        askName(title: String(localized: "Rename Milestone"), name: milestone.title, action: String(localized: "Rename")) { [weak self] name in
             guard let self, let goal = self.goal else { return }
             self.saveMilestones(goal.milestones.map { item in
                 var item = item
@@ -208,7 +208,7 @@ final class GoalPageModel {
     func setMilestoneDate(_ milestone: GoalMilestone) {
         guard let controller else { return }
         let picker = TodoDatePicker.make(date: milestone.due.flatMap { TodoDates.day(String($0.prefix(10))) }, hasTime: false, dayOnly: true,
-                                         title: String(localized: "Milestone Date"), note: "When you want “\(milestone.title)” done.") { [weak self] date, _ in
+                                         title: String(localized: "Milestone Date"), note: String(localized: "When you want “\(milestone.title)” done.")) { [weak self] date, _ in
             guard let self, let goal = self.goal else { return }
             PagesHaptics.selection()
             let day = TodoViews.dayKey(Calendar.current.startOfDay(for: date), calendar: .current)
@@ -234,7 +234,7 @@ final class GoalPageModel {
     /// Asks first; its tasks stay in the goal, under No Milestone.
     func deleteMilestone(_ milestone: GoalMilestone) {
         guard let controller else { return }
-        let alert = UIAlertController(title: "Delete “\(milestone.title)”?", message: "Its tasks stay in this goal, under No Milestone.",
+        let alert = UIAlertController(title: String(localized: "Delete “\(milestone.title)”?"), message: String(localized: "Its tasks stay in this goal, under No Milestone."),
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: String(localized: "Delete Milestone"), style: .destructive) { [weak self] _ in
@@ -286,7 +286,7 @@ final class GoalPageModel {
         guard !ticking.contains(id) else { return }
         PagesHaptics.success()
         ticking.insert(id)
-        HQAnnounce.say("Done: \(task.title)")
+        HQAnnounce.say(String(localized: "Done: \(task.title)"))
         let save = TaskCheckOff.submit(id, store: store, reduced: HQMotion.reduced) { _ = blowAway(id) }
         Task { [weak self] in
             let saved = await save.value
@@ -335,11 +335,11 @@ final class GoalPageModel {
         PagesHaptics.selection()
         // [goals step 3] A number a bot reads: setting it by hand makes the number yours, after asking.
         if let bot = measure.source.bot, store.goalBotsSupported {
-            let alert = UIAlertController(title: "Set It Yourself?",
-                                          message: "\(botName(bot)) reads this number\(measure.source.what.isEmpty ? "" : " from \(measure.source.what)"). If you set it, the number is yours from now on and \(botName(bot)) stops reading it.",
+            let alert = UIAlertController(title: String(localized: "Set It Yourself?"),
+                                          message: String(localized: "\(botName(bot)) reads this number\(measure.source.what.isEmpty ? "" : " from \(measure.source.what)"). If you set it, the number is yours from now on and \(botName(bot)) stops reading it."),
                                           preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
-            alert.addAction(UIAlertAction(title: "Set It Myself", style: .default) { [weak self] _ in
+            alert.addAction(UIAlertAction(title: String(localized: "Set It Myself"), style: .default) { [weak self] _ in
                 guard let self, let controller = self.controller, let goal = self.goal else { return }
                 controller.present(GoalUpdateSheet.make(goal: goal) { [weak self] value in
                     self?.patch(["measure": .object(["source": .string("you")]), "measure_now": .number(value)])
@@ -364,10 +364,10 @@ final class GoalPageModel {
 
     func removeNumber() {
         guard let controller else { return }
-        let alert = UIAlertController(title: "Remove the Number?", message: "The ring follows the milestones, or the tasks, instead.",
+        let alert = UIAlertController(title: String(localized: "Remove the Number?"), message: String(localized: "The ring follows the milestones, or the tasks, instead."),
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
-        alert.addAction(UIAlertAction(title: "Remove Number", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Remove Number"), style: .destructive) { [weak self] _ in
             PagesHaptics.success()
             self?.patch(["measure": .null])
         })
@@ -403,7 +403,7 @@ final class GoalPageModel {
         guard let goal, let chat, lead != nil else { return }
         PagesHaptics.selection()
         guard GoalPlanAsks.mayAsk(goalID) else {
-            show("Already asked \(botName(goal.lead)) for a plan.")
+            show(String(localized: "Already asked \(botName(goal.lead)) for a plan."))
             return
         }
         if embedded { tuck(.send) }
@@ -472,7 +472,7 @@ final class GoalPageModel {
     func answerLooksDone(_ done: Bool) {
         if done { PagesHaptics.success() } else { PagesHaptics.selection() }
         Task { if await !store.answerLooksDone(goalID, done: done) { PagesHaptics.error() } }
-        if done { HQAnnounce.say("Done") }
+        if done { HQAnnounce.say(String(localized: "Done")) }
     }
 
     // MARK: [goals step 4] The stall question
@@ -536,12 +536,12 @@ final class GoalPageModel {
                 let source = HTMLPageSheet.Source(path: "goal-page:" + id, context: context, send: send,
                                                   botName: self.botName(profile), read: read)
                 self.pageRev = self.goal?.rev ?? 0
-                self.pageSheet = HTMLPageSheet.present(url, source: source, title: "Goal Page", from: top)
+                self.pageSheet = HTMLPageSheet.present(url, source: source, title: String(localized: "Goal Page"), from: top)
                 AppLog.note("goals", "goal page opened (talk-back \(send == nil ? "off" : "on"))")
             } catch {
                 guard let self else { return }
                 PagesHaptics.error()
-                self.show("Couldn’t open the Goal Page. \(PagesREST.reason(error))")
+                self.show(String(localized: "Couldn’t open the Goal Page. \(PagesREST.reason(error))"))
                 AppLog.note("goals", "goal page not read: \(PagesREST.reason(error))")
             }
         }
@@ -566,7 +566,7 @@ final class GoalPageModel {
         guard let goal, let chat, lead != nil else { return }
         PagesHaptics.selection()
         sendHidden(GoalBots.updateRequest(goal), display: nil, in: chat)
-        show("Asked \(botName(goal.lead)) for an update.")
+        show(String(localized: "Asked \(botName(goal.lead)) for an update."))
     }
 
     /// A turn the bot reads and you don't see as a bubble (or see as `display`).
@@ -737,7 +737,7 @@ final class GoalPageHost: UIHostingController<HQScaledRoot<GoalPlainView>> {
                 PagesHaptics.selection()
                 MacInspector.beside(self)?.toggle()
             })
-            pane.accessibilityLabel = "Conversation"
+            pane.accessibilityLabel = String(localized: "Conversation")
             pane.accessibilityIdentifier = "goal.pane"
             navigationItem.rightBarButtonItems = [pane, more]
         }
@@ -775,7 +775,7 @@ enum GoalMenu {
         var bots: [UIMenuElement] = []
         if store.goalBotsSupported, !(MorePages.context?.bots ?? []).isEmpty {
             bots.append(UIMenu(options: .displayInline, children: [
-                UIAction(title: goal.team.isEmpty ? "Add Bots…" : "Bots…", image: UIImage(systemName: "person.2")) { [weak presenter] _ in
+                UIAction(title: goal.team.isEmpty ? String(localized: "Add Bots…") : String(localized: "Bots…"), image: UIImage(systemName: "person.2")) { [weak presenter] _ in
                     guard let presenter else { return }
                     GoalTeamSheet.present(goalID: goalID, store: store, from: presenter)
                 },
@@ -796,7 +796,7 @@ enum GoalMenu {
             states.append(UIAction(title: String(localized: "Mark Achieved"), image: UIImage(systemName: "checkmark.seal")) { _ in setStatus(.achieved, goalID: goalID, store: store) })
         }
         if goal.state != .letGo {
-            states.append(UIAction(title: "Let It Go", image: UIImage(systemName: "wind")) { _ in setStatus(.letGo, goalID: goalID, store: store) })
+            states.append(UIAction(title: String(localized: "Let It Go"), image: UIImage(systemName: "wind")) { _ in setStatus(.letGo, goalID: goalID, store: store) })
         }
         return bots + [
             UIMenu(options: .displayInline, children: [
@@ -818,10 +818,10 @@ enum GoalMenu {
     static func leadItems(model: GoalPageModel) -> [UIMenuElement] {
         var rows: [UIMenuElement] = []
         if model.offersGoalPage {
-            rows.append(UIAction(title: "Goal Page", image: UIImage(systemName: "doc.richtext")) { [weak model] _ in model?.openGoalPage() })
+            rows.append(UIAction(title: String(localized: "Goal Page"), image: UIImage(systemName: "doc.richtext")) { [weak model] _ in model?.openGoalPage() })
         }
         if model.lead != nil, model.chat != nil {
-            rows.append(UIAction(title: "Ask for an Update", image: UIImage(systemName: "arrow.clockwise.circle")) { [weak model] _ in
+            rows.append(UIAction(title: String(localized: "Ask for an Update"), image: UIImage(systemName: "arrow.clockwise.circle")) { [weak model] _ in
                 model?.askForUpdate()
             })
         }
@@ -834,8 +834,8 @@ enum GoalMenu {
         Task { if await !store.patchGoal(goalID, ["status": .string(status.rawValue)]) { PagesHaptics.error() } }
         let words: String? = switch status {
         case .achieved: "Achieved"
-        case .paused: "Paused. It waits under Someday."
-        case .letGo: "Let go. It stays under Let Go."
+        case .paused: String(localized: "Paused. It waits under Someday.")
+        case .letGo: String(localized: "Let go. It stays under Let Go.")
         case .active: nil
         }
         if let words { HQAnnounce.say(words) }
@@ -856,7 +856,7 @@ enum GoalMenu {
         // Asked over whatever is on top (Edit Goal, or the page itself).
         var top = presenter
         while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
-        let sheet = UIAlertController(title: "Delete “\(goal.title)”?", message: "Its tasks stay on your list, with no goal.",
+        let sheet = UIAlertController(title: String(localized: "Delete “\(goal.title)”?"), message: String(localized: "Its tasks stay on your list, with no goal."),
                                       preferredStyle: .actionSheet)
         sheet.addAction(UIAlertAction(title: String(localized: "Delete Goal"), style: .destructive) { [weak presenter] _ in
             Task {

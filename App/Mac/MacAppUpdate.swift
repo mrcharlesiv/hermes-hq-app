@@ -87,8 +87,8 @@ import UIKit
     /// The menu item's words: Show Update… while one is under way.
     var menuTitle: String {
         switch phase {
-        case .found, .working, .ready, .restarting: "Show Update…"
-        default: "Check for Updates…"
+        case .found, .working, .ready, .restarting: String(localized: "Show Update…")
+        default: String(localized: "Check for Updates…")
         }
     }
 
@@ -169,8 +169,8 @@ import UIKit
             steps[index].state = .failed
             if steps[index].id == .download {
                 steps[index].detail = transfer.expected > 0
-                    ? "Stopped at \(MacAppUpdateWords.size(transfer.received, unit: false, like: transfer.expected)) of \(MacAppUpdateWords.size(transfer.expected))"
-                    : "Stopped"
+                    ? String(localized: "Stopped at \(MacAppUpdateWords.size(transfer.received, unit: false, like: transfer.expected)) of \(MacAppUpdateWords.size(transfer.expected))")
+                    : String(localized: "Stopped")
             }
         }
         if MacAppUpdateWords.isCancel(domain: error.domain, code: error.code) { details = nil }
@@ -208,13 +208,13 @@ import UIKit
         let took = steps.first(where: { $0.id == .download })?.started.map { Date().timeIntervalSince($0) }
         step(.download, .done, detail: [transfer.received > 0 ? MacAppUpdateWords.size(transfer.received) : nil, took.map(MacAppUpdateWords.took)]
             .compactMap { $0 }.joined(separator: " · "))
-        step(.unpack, .active, detail: "Checking the signature")
+        step(.unpack, .active, detail: String(localized: "Checking the signature"))
         updateBadge()
     }
 
     func unpackProgress(_ fraction: Double) {
         unpacked = max(0, min(1, fraction))
-        step(.unpack, .active, detail: "Unpacking · \(Int((unpacked ?? 0) * 100))%")
+        step(.unpack, .active, detail: String(localized: "Unpacking · \(Int((unpacked ?? 0) * 100))%"))
         updateBadge()
     }
 
@@ -247,14 +247,14 @@ import UIKit
             saveRecord(onQuit: false)
             set(.restarting)
         }
-        step(.install, .active, detail: terminated ? "Installing" : "Closing HQ")
+        step(.install, .active, detail: terminated ? String(localized: "Installing") : String(localized: "Closing HQ"))
         if !terminated, hasSheets { clearSheets { retry() } }
         // If the app is still here a while later, something (an unsaved window, a sheet) kept it open.
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(8))
             guard let self, self.phase == .restarting else { return }
             self.stuck = true
-            self.step(.install, .failed, detail: "HQ didn’t close")
+            self.step(.install, .failed, detail: String(localized: "HQ didn’t close"))
             AppLog.note("mac", "updates: the app didn't close for the install")
             self.show()
         }
@@ -303,11 +303,11 @@ import UIKit
         if staged {
             // Already downloaded: straight to the restart.
             restartAsked = true
-            step(.download, .done, detail: "Downloaded earlier")
+            step(.download, .done, detail: String(localized: "Downloaded earlier"))
             step(.unpack, .done)
             set(.restarting)
             saveRecord(onQuit: false)
-            step(.install, .active, detail: "Closing HQ")
+            step(.install, .active, detail: String(localized: "Closing HQ"))
             let reply = choose
             choose = nil
             Task { @MainActor in
@@ -317,7 +317,7 @@ import UIKit
             return
         }
         set(.working)
-        step(.download, .active, detail: "Starting…")
+        step(.download, .active, detail: String(localized: "Starting…"))
         startTicker()
         reply(choose, 1)
         choose = nil
@@ -360,7 +360,7 @@ import UIKit
         restartAsked = true
         saveRecord(onQuit: false)
         set(.restarting)
-        step(.install, .active, detail: "Closing HQ")
+        step(.install, .active, detail: String(localized: "Closing HQ"))
         DiagnosticLog.shared.flush()
         let reply = install
         install = nil
@@ -386,14 +386,14 @@ import UIKit
 
     func tryQuitAgain() {
         stuck = false
-        step(.install, .active, detail: "Closing HQ")
+        step(.install, .active, detail: String(localized: "Closing HQ"))
         let retry = retryQuit
         clearSheets { retry?() }
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(8))
             guard let self, self.phase == .restarting else { return }
             self.stuck = true
-            self.step(.install, .failed, detail: "HQ didn’t close")
+            self.step(.install, .failed, detail: String(localized: "HQ didn’t close"))
         }
     }
 
@@ -439,7 +439,7 @@ import UIKit
             steps = Self.freshSteps().map { var step = $0; step.state = .done; return step }
             // How long it was gone: from Restart Now to this copy running.
             if let index = steps.firstIndex(where: { $0.id == .reopen }) {
-                steps[index].detail = "Back in \(MacAppUpdateWords.took(Date().timeIntervalSince(saved.at)))"
+                steps[index].detail = String(localized: "Back in \(MacAppUpdateWords.took(Date().timeIntervalSince(saved.at)))")
             }
             set(.updated)
         case .didntFinish:
@@ -646,7 +646,7 @@ import UIKit
 
     private func updateBadge() {
         let words: String? = switch phase {
-        case .working: "\(Int((overall * 100).rounded(.down)))%"
+        case .working: String(localized: "\(Int((overall * 100).rounded(.down)))%")
         case .ready, .restarting: "↻"
         default: nil
         }
@@ -672,36 +672,36 @@ import UIKit
 
     var headline: String {
         switch phase {
-        case .idle, .checking: "Checking for Updates…"
+        case .idle, .checking: String(localized: "Checking for Updates…")
         case .found: critical ? "Important Update" : "Update Available"
-        case .working: "Updating HQ"
-        case .ready: "Ready to Restart"
+        case .working: String(localized: "Updating HQ")
+        case .ready: String(localized: "Ready to Restart")
         case .restarting: stuck ? "HQ Didn’t Close" : "Restarting…"
-        case .onQuit: "Updates When You Quit"
-        case .upToDate: "HQ Is Up to Date"
+        case .onQuit: String(localized: "Updates When You Quit")
+        case .upToDate: String(localized: "HQ Is Up to Date")
         case .failed(let headline, _): headline
         case .updated: "Updated to \(target ?? "the New Version")"
-        case .didntFinish: "The Update Didn’t Finish"
+        case .didntFinish: String(localized: "The Update Didn’t Finish")
         }
     }
 
     var line: String? {
         switch phase {
-        case .idle, .checking: "Looking at gethermeshq.com"
+        case .idle, .checking: String(localized: "Looking at gethermeshq.com")
         case .found:
             isInfoOnly ? "This update is on the website. Learn More opens it."
                 : staged ? "It’s downloaded. HQ restarts to finish, in about 10 seconds."
                 : [size.map { MacAppUpdateWords.size($0) }, "HQ restarts by itself to finish"].compactMap { $0 }.joined(separator: " · ")
-        case .working: "Keep working meanwhile. You’ll get a few seconds’ warning before HQ restarts."
-        case .ready: "HQ closes and reopens by itself. Chats and drafts stay as they are."
+        case .working: String(localized: "Keep working meanwhile. You’ll get a few seconds’ warning before HQ restarts.")
+        case .ready: String(localized: "HQ closes and reopens by itself. Chats and drafts stay as they are.")
         case .restarting:
             stuck ? "Something kept it open. Try again, or quit HQ yourself: the update installs as it closes."
                 : "HQ closes now and opens again by itself in a few seconds."
-        case .onQuit: "\(target ?? "The update") installs the next time you quit HQ."
+        case .onQuit: String(localized: "\(target ?? "The update") installs the next time you quit HQ.")
         case .upToDate(let line): line
         case .failed(_, let line): line
         case .updated: updatedFrom.map { "From \($0). Everything’s where you left it." } ?? "Everything’s where you left it."
-        case .didntFinish: "HQ is still on \(current). Try again, or download the newest copy from gethermeshq.com."
+        case .didntFinish: String(localized: "HQ is still on \(current). Try again, or download the newest copy from gethermeshq.com.")
         }
     }
 
@@ -739,19 +739,19 @@ import UIKit
 
     static func title(_ id: MacAppUpdateStepID) -> String {
         switch id {
-        case .download: "Download"
-        case .unpack: "Check and Unpack"
+        case .download: String(localized: "Download")
+        case .unpack: String(localized: "Check and Unpack")
         case .install: "Install"
-        case .reopen: "Reopen HQ"
+        case .reopen: String(localized: "Reopen HQ")
         }
     }
 
     static func plan(_ id: MacAppUpdateStepID) -> String? {
         switch id {
         case .download: nil
-        case .unpack: "Its signature is checked first"
-        case .install: "HQ closes for a moment"
-        case .reopen: "It opens again by itself"
+        case .unpack: String(localized: "Its signature is checked first")
+        case .install: String(localized: "HQ closes for a moment")
+        case .reopen: String(localized: "It opens again by itself")
         }
     }
 
@@ -809,12 +809,12 @@ import UIKit
             let words = MacAppUpdateWords.failure(domain: "SUSparkleErrorDomain", code: 2001, description: "")
             steps = Self.freshSteps()
             set(.download, .failed, "Stopped at 31.0 of 52.8 MB", from: 8)
-            details = "SUSparkleErrorDomain 2001: A network error occurred while downloading the update."
+            details = String(localized: "SUSparkleErrorDomain 2001: A network error occurred while downloading the update.")
             phase = .failed(headline: words.headline, line: words.line)
         case "failed-signature":
             let words = MacAppUpdateWords.failure(domain: "SUSparkleErrorDomain", code: 3001, description: "")
             wantsWebsite = true
-            details = "SUSparkleErrorDomain 3001: The update is improperly signed."
+            details = String(localized: "SUSparkleErrorDomain 3001: The update is improperly signed.")
             phase = .failed(headline: words.headline, line: words.line)
         case "updated":
             record = MacAppUpdateRecord(fromBuild: "919", fromDisplay: "1.0.2 (919)", toBuild: "925", toDisplay: "1.0.2 (925)", notes: nil, at: now, onQuit: false)
@@ -959,26 +959,26 @@ struct MacAppUpdateView: View {
             push("Cancel", id: "mac-update.cancel") { update.cancel() }
         case .found:
             if !update.critical && !update.staged {
-                push("Skip This Version", id: "mac-update.skip") { update.skip() }
+                push(String(localized: "Skip This Version"), id: "mac-update.skip") { update.skip() }
             }
             Spacer()
-            push("Later", id: "mac-update.later") { update.later() }
-            push(update.staged ? "Restart to Update" : update.isInfoOnly ? "Learn More" : "Update Now", id: "mac-update.go", prominent: true) {
+            push(String(localized: "Later"), id: "mac-update.later") { update.later() }
+            push(update.staged ? String(localized: "Restart to Update") : update.isInfoOnly ? String(localized: "Learn More") : String(localized: "Update Now"), id: "mac-update.go", prominent: true) {
                 update.updateNow()
             }
         case .working:
             push("Cancel", id: "mac-update.cancel") { update.cancel() }
             Spacer()
-            push("Hide", id: "mac-update.hide", prominent: true) { update.done() }
+            push(String(localized: "Hide"), id: "mac-update.hide", prominent: true) { update.done() }
         case .ready:
             countdownWords
             Spacer()
-            push("Later", id: "mac-update.later") { update.restartLater() }
-            push("Restart Now", id: "mac-update.restart", prominent: true) { update.restartNow() }
+            push(String(localized: "Later"), id: "mac-update.later") { update.restartLater() }
+            push(String(localized: "Restart Now"), id: "mac-update.restart", prominent: true) { update.restartNow() }
         case .restarting:
             Spacer()
             if update.stuck {
-                push("Try Again", id: "mac-update.retry-quit", prominent: true) { update.tryQuitAgain() }
+                push(String(localized: "Try Again"), id: "mac-update.retry-quit", prominent: true) { update.tryQuitAgain() }
             } else {
                 MacUpdateFootnote { Text("Back in a few seconds") }
                     .padding(.vertical, dp(4))
@@ -989,18 +989,18 @@ struct MacAppUpdateView: View {
             }
             Spacer()
             if update.wantsWebsite {
-                push("Open Website", id: "mac-update.website") { update.openWebsite() }
+                push(String(localized: "Open Website"), id: "mac-update.website") { update.openWebsite() }
             }
-            push("Done", id: "mac-update.done") { update.done() }
-            push("Try Again", id: "mac-update.retry", prominent: true) { update.tryAgain() }
+            push(String(localized: "Done"), id: "mac-update.done") { update.done() }
+            push(String(localized: "Try Again"), id: "mac-update.retry", prominent: true) { update.tryAgain() }
         case .didntFinish:
             push("Open Website", id: "mac-update.website") { update.openWebsite() }
             Spacer()
-            push("Done", id: "mac-update.done") { update.done() }
-            push("Try Again", id: "mac-update.retry", prominent: true) { update.tryAgain() }
+            push(String(localized: "Done"), id: "mac-update.done") { update.done() }
+            push(String(localized: "Try Again"), id: "mac-update.retry", prominent: true) { update.tryAgain() }
         case .upToDate, .updated, .onQuit:
             Spacer()
-            push("Done", id: "mac-update.done", prominent: true) { update.done() }
+            push(String(localized: "Done"), id: "mac-update.done", prominent: true) { update.done() }
         }
     }
 

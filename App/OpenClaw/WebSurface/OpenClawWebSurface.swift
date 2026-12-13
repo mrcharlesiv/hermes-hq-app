@@ -305,7 +305,7 @@ struct OpenClawWidgetSurfaceView: View {
             }
 
             if loading && htmlDocument == nil {
-                HQDelayedProgressView(label: "Loading \(descriptor.title)…")
+                HQDelayedProgressView(label: String(localized: "Loading \(descriptor.title)…"))
                     .frame(maxWidth: .infinity, minHeight: dp(96))
             } else if let err = errorMessage, htmlDocument == nil {
                 VStack(alignment: .leading, spacing: 8) {
@@ -376,7 +376,7 @@ struct OpenClawWidgetSurfaceView: View {
         defer { loading = false }
 
         guard !descriptor.viewTicket.isEmpty else {
-            errorMessage = "Widget view ticket is missing; refresh the dashboard."
+            errorMessage = String(localized: "Widget view ticket is missing; refresh the dashboard.")
             htmlDocument = nil
             return
         }
@@ -384,7 +384,7 @@ struct OpenClawWidgetSurfaceView: View {
             frameUrl: descriptor.frameUrl,
             gatewayBaseURL: account.baseURL
         ) else {
-            errorMessage = "Widget frame URL is invalid or outside the active gateway origin."
+            errorMessage = String(localized: "Widget frame URL is invalid or outside the active gateway origin.")
             htmlDocument = nil
             return
         }
@@ -419,20 +419,20 @@ struct OpenClawWidgetSurfaceView: View {
         do {
             let (data, resp) = try await OpenClawWebSurfacePolicy.noRedirectSession.data(for: req)
             guard let http = resp as? HTTPURLResponse else {
-                errorMessage = "Invalid HTTP response loading widget."
+                errorMessage = String(localized: "Invalid HTTP response loading widget.")
                 htmlDocument = nil
                 widgetCSP = nil
                 return
             }
             if http.statusCode == 401 || http.statusCode == 403 {
-                errorMessage = "Widget view ticket expired or unauthorized (HTTP \(http.statusCode))."
+                errorMessage = String(localized: "Widget view ticket expired or unauthorized (HTTP \(http.statusCode)).")
                 htmlDocument = nil
                 widgetCSP = nil
                 await onNeedsTicketRefresh()
                 return
             }
             guard (200...299).contains(http.statusCode) else {
-                errorMessage = "Gateway returned HTTP \(http.statusCode) loading widget content."
+                errorMessage = String(localized: "Gateway returned HTTP \(http.statusCode) loading widget content.")
                 htmlDocument = nil
                 widgetCSP = nil
                 return
@@ -442,7 +442,7 @@ struct OpenClawWidgetSurfaceView: View {
         } catch is CancellationError {
             return
         } catch {
-            errorMessage = "Could not load widget content: \(error.localizedDescription)"
+            errorMessage = String(localized: "Could not load widget content: \(error.localizedDescription)")
             htmlDocument = nil
             widgetCSP = nil
         }
@@ -907,12 +907,12 @@ private final class OpenClawWidgetCoordinator: NSObject, WKURLSchemeHandler, WKN
     private func confirmWidgetPrompt(_ text: String) async -> Bool {
         await withCheckedContinuation { done in
             let alert = UIAlertController(
-                title: "Send Widget Prompt?",
+                title: String(localized: "Send Widget Prompt?"),
                 message: String(text.prefix(400)),
                 preferredStyle: .alert
             )
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in done.resume(returning: false) })
-            alert.addAction(UIAlertAction(title: "Send", style: .default) { _ in done.resume(returning: true) })
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in done.resume(returning: false) })
+            alert.addAction(UIAlertAction(title: String(localized: "Send"), style: .default) { _ in done.resume(returning: true) })
             if let host = FailureAlert.topmost(MainTabController.current) {
                 host.present(alert, animated: true)
             } else {
@@ -1028,7 +1028,7 @@ struct OpenClawAuthenticatedWebSurface: View {
                         onError: { loadError = $0 }
                     )
                     if loading {
-                        HQDelayedProgressView(label: "Loading \(title)…")
+                        HQDelayedProgressView(label: String(localized: "Loading \(title)…"))
                             .padding(dp(16))
                             .allowsHitTesting(false)
                     }

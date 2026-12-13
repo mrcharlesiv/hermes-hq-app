@@ -94,7 +94,7 @@ extension OnboardingCopy {
         static let pingOn = String(localized: "Turn On")
         static let pingsOn = String(localized: "Pings are on.")
         /// Each goes out as a typed message would.
-        static let starters = ["What can you do for me?", "What are you working on?", "Show me around"]
+        static let starters = [String(localized: "What can you do for me?"), String(localized: "What are you working on?"), String(localized: "Show me around")]
 
         // MARK: Shared
 

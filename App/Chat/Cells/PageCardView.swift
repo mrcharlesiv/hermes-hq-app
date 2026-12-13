@@ -93,7 +93,7 @@ final class PageCardView: UIControl {
         clipsToBounds = true
         isAccessibilityElement = true
         accessibilityTraits = .button
-        accessibilityHint = "Opens the page"
+        accessibilityHint = String(localized: "Opens the page")
         accessibilityIdentifier = "chat.page-card"
         addTarget(self, action: #selector(tapped), for: .touchUpInside)
         PointerEffects.surface(self, above: skeleton)   // [mac] Feel list B: over preview & skeleton so full card lights up
@@ -118,7 +118,7 @@ final class PageCardView: UIControl {
         guard let context, let path = ref?.attachment.gatewayPath else { pinBadge.isHidden = true; return }
         let pinned = ArtifactPins.of(accountId: context.accountId).isPinned(profile: context.profile, value: path)
         pinBadge.isHidden = !pinned || folded
-        accessibilityValue = pinned ? "Pinned" : nil
+        accessibilityValue = pinned ? String(localized: "Pinned") : nil
     }
 
     @objc private func turnEnded(_ note: Notification) {
@@ -165,16 +165,16 @@ final class PageCardView: UIControl {
         let named = title.map { !$0.isEmpty && $0.caseInsensitiveCompare(file) != .orderedSame } ?? false
         nameLabel.text = named ? title : file
         // What the second line says: folded, where the page went; while the reply arrives, that it is on its way.
-        let kind = folded ? "Updated below" : building && picture.image == nil ? "Building page…" : "Interactive page"
+        let kind = folded ? String(localized: "Updated below") : building && picture.image == nil ? String(localized: "Building page…") : String(localized: "Interactive page")
         if opening {
-            hintLabel.text = "Opening…"
+            hintLabel.text = String(localized: "Opening…")
         } else if pictureFailed && !folded && !building {
             // [page-fail] With no chat to open it from (a group room), nothing to tap for.
-            hintLabel.text = context == nil ? "Preview unavailable" : "Preview unavailable · \(DeviceWord.tap) to open"
+            hintLabel.text = context == nil ? String(localized: "Preview unavailable") : String(localized: "Preview unavailable · \(DeviceWord.tap) to open")
         } else {
-            hintLabel.text = named && !folded ? "\(kind) · \(file)" : kind
+            hintLabel.text = named && !folded ? String(localized: "\(kind) · \(file)") : kind
         }
-        accessibilityLabel = "Page, \(named ? "\(title ?? file), \(file)" : file)\(folded ? ", updated below" : "")"
+        accessibilityLabel = named ? (folded ? String(localized: "Page, \(title ?? file), \(file), updated below") : String(localized: "Page, \(title ?? file), \(file)")) : (folded ? String(localized: "Page, \(file), updated below") : String(localized: "Page, \(file)"))
     }
 
     func reset() {

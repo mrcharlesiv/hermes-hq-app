@@ -464,25 +464,25 @@ import UserNotifications
         let quoted = command.isEmpty ? nil : "“\(command)”"
         switch outcome {
         case .waiting: return quoted.map { "Your answer to \($0) hasn’t been sent yet. Open \(app) to send it." }
-            ?? "Your answer hasn’t been sent yet. Open \(app) to send it."
+            ?? String(localized: "Your answer hasn’t been sent yet. Open \(app) to send it.")
         case .expired: return quoted.map { "Couldn’t answer \($0) in time. Open \(app) to review it." }
-            ?? "Couldn’t answer that request in time. Open \(app) to review it."
+            ?? String(localized: "Couldn’t answer that request in time. Open \(app) to review it.")
         case .stale: return Self.otherGatewayWords
         default:
             if resolved {
                 return quoted.map { "The request to run \($0) was already answered or had expired. Open \(app) to review it." }
-                    ?? "That request was already answered or had expired. Open \(app) to review it."
+                    ?? String(localized: "That request was already answered or had expired. Open \(app) to review it.")
             }
             return quoted.map { "Your answer to \($0) wasn’t sent. Open \(app) to review it." }
-                ?? "Couldn’t answer that request. Open \(app) to review it."
+                ?? String(localized: "Couldn’t answer that request. Open \(app) to review it.")
         }
     }
 
     /// An answer to an alert from a gateway this phone has switched away from (UX study #262): it belongs there. Two or
     /// more gateways are saved then, so the page is "Gateways".
-    nonisolated static let otherGatewayWords = "That alert came from a gateway you’ve switched away from, so it can’t be answered here. Switch back to it in Settings › Gateways."
+    nonisolated static let otherGatewayWords = String(localized: "That alert came from a gateway you’ve switched away from, so it can’t be answered here. Switch back to it in Settings › Gateways.")
     /// A tapped alert from a gateway no saved gateway here matches (removed since): its chat can't open.
-    nonisolated static let otherGatewayChatWords = "That alert came from a gateway you’re no longer using, so its chat can’t open here."
+    nonisolated static let otherGatewayChatWords = String(localized: "That alert came from a gateway you’re no longer using, so its chat can’t open here.")
 
     /// Who and what a follow-up alert names (UX study #260): the bot, the command its alert showed, the bot's profile
     /// (the tap opens that bot's chat, and the alert groups under its thread).
@@ -501,7 +501,7 @@ import UserNotifications
     /// An Approve on an alert that showed no command is never sent; this says so instead.
     func unseenApproval(_ request: String, session: String, about: About = About()) async {
         await notify(request, session: session, about: about,
-                     body: "Not approved: that alert couldn’t show the command. Open \(AppIdentity.current.displayName) to review it.")
+                     body: String(localized: "Not approved: that alert couldn’t show the command. Open \(AppIdentity.current.displayName) to review it."))
     }
 
     /// The follow-up alert: titled with the bot when known (else the app), in the chat's thread.

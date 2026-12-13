@@ -336,11 +336,11 @@ final class TasksWidgetWriter {
 
     /// The Show choices, as the page's pills offer them (Goals draws cards, not tasks: left out).
     nonisolated static func choices(tasks: [TodoTask], sections: [TodoUserSection]) -> [TasksWidgetIndex.Choice] {
-        var out = [TasksWidgetIndex.Choice(id: TodoView.today.key, name: "Today"),
-                   TasksWidgetIndex.Choice(id: TodoView.upcoming.key, name: "Upcoming"),
-                   TasksWidgetIndex.Choice(id: TodoView.inbox.key, name: "Inbox")]
+        var out = [TasksWidgetIndex.Choice(id: TodoView.today.key, name: String(localized: "Today")),
+                   TasksWidgetIndex.Choice(id: TodoView.upcoming.key, name: String(localized: "Upcoming")),
+                   TasksWidgetIndex.Choice(id: TodoView.inbox.key, name: String(localized: "Inbox"))]
         for list in sections { out.append(.init(id: TodoView.list(list.id).key, name: list.name, color: list.color)) }
-        if TodoViews.showsBots(tasks) { out.append(.init(id: TodoView.bots.key, name: "Bots")) }
+        if TodoViews.showsBots(tasks) { out.append(.init(id: TodoView.bots.key, name: String(localized: "Bots"))) }
         return out
     }
 
@@ -423,7 +423,7 @@ final class TasksWidgetWriter {
     nonisolated static func row(_ task: TodoTask, kind: TodoGroupKind, now: Date, calendar: Calendar, botName: (String?) -> String,
                                 dot: TodoListColor?, goalColor: TodoListColor? = nil, ticked: Bool) -> TasksWidgetRow {
         let words = TodoViews.row(task, in: kind, now: now, calendar: calendar, botName: botName)
-        return TasksWidgetRow(id: task.id, title: task.title.isEmpty ? "Untitled Task" : task.title, when: words.when,
+        return TasksWidgetRow(id: task.id, title: task.title.isEmpty ? String(localized: "Untitled Task") : task.title, when: words.when,
                               late: words.late, steps: words.steps, repeats: words.repeats, priority: words.priority,
                               note: words.note, tone: words.tone.rawValue, dot: dot?.rawValue,
                               goalColor: goalColor?.rawValue, done: ticked)

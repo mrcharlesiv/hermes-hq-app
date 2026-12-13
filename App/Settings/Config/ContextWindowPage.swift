@@ -32,12 +32,12 @@ struct ContextWindowView: View {
             SettingsBotSection(router: router)
             ConfigFailureSection(store: store)
             if store.config == nil {
-                LoadingSection(text: "Loading settings…")
+                LoadingSection(text: String(localized: "Loading settings…"))
             } else {
                 Section {
-                    choice("Automatic",
-                           detail: own.map(ContextWindow.label) ?? "Model’s own",
-                           hint: own.map { "\(ContextWindow.label($0)), the model’s own" } ?? "The model’s own size",
+                    choice(String(localized: "Automatic"),
+                           detail: own.map(ContextWindow.label) ?? String(localized: "Model’s own"),
+                           hint: own.map { String(localized: "\(ContextWindow.label($0)), the model’s own") } ?? String(localized: "The model’s own size"),
                            selected: current == nil, id: "automatic") { set(nil) }
                     if gridded {
                         sizeGrid
@@ -48,11 +48,11 @@ struct ContextWindowView: View {
                     }
                     customRow
                 } header: { HQSectionLabel {
-                    Text(modelName.map { "\(SettingsWords.possessive(whose)) Default Model, \($0)" } ?? "\(SettingsWords.possessive(whose)) Default Model")
+                    Text(modelName.map { String(localized: "\(SettingsWords.possessive(whose)) Default Model, \($0)") } ?? String(localized: "\(SettingsWords.possessive(whose)) Default Model"))
                 } } footer: { HQSectionFooter {
                     VStack(alignment: .leading, spacing: dp(6)) {
                         if let problem { Text(problem).foregroundStyle(Color.hqRed).accessibilityIdentifier("context-window.problem") }
-                        else if let caution = ContextWindow.caution(current, own: own) {
+                        else if let caution = Self.localizedCaution(current, own: own) {
                             Text(caution).foregroundStyle(Color.hqOrange).accessibilityIdentifier("context-window.caution")
                         }
                         Text("How much of a chat the model reads at once. A smaller window costs less per message, as Hermes sums up older messages sooner. Hermes needs at least \(ContextWindow.label(ContextWindow.minimum)).")
@@ -207,6 +207,18 @@ struct ContextWindowView: View {
         }
     }
 
+    /// `ContextWindow.caution` / `problem` build English in HermesKit; the same lines through the catalog.
+    private static func localizedCaution(_ tokens: Int?, own: Int?) -> String? {
+        guard let tokens, let own, own > 0, tokens > own else { return nil }
+        return String(localized: "That’s more than the model’s own \(ContextWindow.label(own)). If the model really can’t hold that much, long chats can fail before Hermes sums them up.")
+    }
+
+    private static func localizedProblem(_ text: String) -> String? {
+        guard let tokens = ContextWindow.parse(text) else { return String(localized: "Type a size, such as 300K.") }
+        return tokens < ContextWindow.minimum
+            ? String(localized: "Hermes needs at least \(ContextWindow.label(ContextWindow.minimum)).") : nil
+    }
+
     private func set(_ tokens: Int?) {
         guard tokens != current else { return }
         Haptics.play(.selection)
@@ -219,7 +231,7 @@ struct ContextWindowView: View {
         let typed = customText.trimmingCharacters(in: .whitespaces)
         // Emptied: what's set stays (a size is picked above, not by clearing the field).
         guard !typed.isEmpty else { problem = nil; customText = custom.map(ContextWindow.label) ?? ""; return }
-        if let why = ContextWindow.problem(typed) { problem = why; return }
+        if let why = Self.localizedProblem(typed) { problem = why; return }
         guard let tokens = ContextWindow.parse(typed) else { return }
         set(tokens)
         customText = sizes.contains(tokens) ? "" : ContextWindow.label(tokens)
@@ -227,9 +239,9 @@ struct ContextWindowView: View {
 
     /// "At 50%" (of the window), "Off", or nothing while it isn't known.
     private var compressionSummary: String? {
-        if store.value("compression.enabled")?.bool == false { return "Off" }
+        if store.value("compression.enabled")?.bool == false { return String(localized: "Off") }
         guard let share = store.value("compression.threshold")?.double, share > 0, share <= 1 else { return nil }
-        return "At \(Int((share * 100).rounded()))%"
+        return String(localized: "At \(Int((share * 100).rounded()))%")
     }
 
     private func openCompression() {

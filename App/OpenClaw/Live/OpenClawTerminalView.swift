@@ -190,7 +190,7 @@ final class OpenClawTerminalSessionModel {
                     "data": .string(text),
                 ]), timeout: .seconds(10))
                 if res["ok"]?.bool == false {
-                    self.errorMessage = "Terminal write rejected (session may be detached or closed)."
+                    self.errorMessage = String(localized: "Terminal write rejected (session may be detached or closed).")
                 }
             } catch {
                 self.errorMessage = OpenClawErrors.message(for: error)
@@ -229,11 +229,11 @@ final class OpenClawTerminalSessionModel {
             let data = await Task.detached { try? Data(contentsOf: url) }.value
             if scoped { url.stopAccessingSecurityScopedResource() }
             guard let data else {
-                errorMessage = "Could not read \(name)."
+                errorMessage = String(localized: "Could not read \(name).")
                 return
             }
             guard data.count <= Self.uploadLimit else {
-                errorMessage = "File exceeds the 16 MiB terminal upload limit: \(name)"
+                errorMessage = String(localized: "File exceeds the 16 MiB terminal upload limit: \(name)")
                 return
             }
             do {
@@ -243,7 +243,7 @@ final class OpenClawTerminalSessionModel {
                     "contentBase64": .string(data.base64EncodedString()),
                 ]), timeout: .seconds(120))
                 guard let path = RosterText.trimmed(res["path"]) else {
-                    errorMessage = "Upload failed: the gateway did not return a path for \(name)."
+                    errorMessage = String(localized: "Upload failed: the gateway did not return a path for \(name).")
                     return
                 }
                 switch Self.shellQuoted(path, shell: shell, style: RosterText.trimmed(res["uploadPathStyle"])) {
@@ -270,7 +270,7 @@ final class OpenClawTerminalSessionModel {
     /// name: PowerShell single quotes, cmd.exe double quotes (no % or !), a POSIX shell single quotes unless every
     /// character is plain. Any other shell is refused.
     static func shellQuoted(_ path: String, shell: String, style: String?) -> Result<String, UploadPathProblem> {
-        let nativeProblem = UploadPathProblem(message: "Cannot safely insert the uploaded native file path")
+        let nativeProblem = UploadPathProblem(message: String(localized: "Cannot safely insert the uploaded native file path"))
         if style == "native" {
             guard !path.isEmpty, !path.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
                 return .failure(nativeProblem)
@@ -292,13 +292,13 @@ final class OpenClawTerminalSessionModel {
         }
         if name.range(of: #"^cmd(?:\.exe)?$"#, options: .regularExpression) != nil {
             if path.contains("%") || path.contains("!") {
-                return .failure(UploadPathProblem(message: "Cannot safely insert an uploaded path containing % or ! into cmd.exe"))
+                return .failure(UploadPathProblem(message: String(localized: "Cannot safely insert an uploaded path containing % or ! into cmd.exe")))
             }
             return .success("\"" + path.replacingOccurrences(of: "\"", with: "\"\"") + "\"")
         }
         // An unknown shell name (the gateway sent none) is treated as POSIX, as HQ did before.
         if !name.isEmpty, name.range(of: #"^(?:(?:ba|da|a|k|z)?sh|fish)(?:\.exe)?$"#, options: .regularExpression) == nil {
-            return .failure(UploadPathProblem(message: "Cannot safely insert an uploaded path into unsupported shell: \(name)"))
+            return .failure(UploadPathProblem(message: String(localized: "Cannot safely insert an uploaded path into unsupported shell: \(name)")))
         }
         let plain = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_@%+=:,./-")
         let isPlain = !path.isEmpty && path.unicodeScalars.allSatisfy { plain.contains($0) }
@@ -355,7 +355,7 @@ struct OpenClawTerminalPane: View {
                     OCNotice(err, tone: .bad)
                 }
                 if model.uploading {
-                    OCNotice("Uploading files…")
+                    OCNotice(String(localized: "Uploading files…"))
                 }
             }
             .padding(.horizontal, dp(12))
@@ -368,7 +368,7 @@ struct OpenClawTerminalPane: View {
     /// The screen's place before an attach has answered: a quiet "Attaching…", or why it could not, with Try Again.
     @ViewBuilder private var notAttached: some View {
         if let problem = model.attachError {
-            OCEmpty("Could not open this shell", message: problem, systemImage: "terminal") {
+            OCEmpty(String(localized: "Could not open this shell"), message: problem, systemImage: "terminal") {
                 Button("Try Again") { Task { await model.attachAndReplay() } }
                     .ocButton()
                     .disabled(model.attaching)
@@ -408,10 +408,10 @@ struct OpenClawTerminalPane: View {
             termKey("Ctrl+C", fill: fill) { model.sendInput("\u{03}") }
             termKey("Esc", fill: fill) { model.sendInput("\u{1b}") }
             termKey("Tab", fill: fill) { model.sendInput("\t") }
-            termKey("↑", spoken: "Up", fill: fill) { model.sendInput("\u{1b}[A") }
-            termKey("↓", spoken: "Down", fill: fill) { model.sendInput("\u{1b}[B") }
-            termKey("←", spoken: "Left", fill: fill) { model.sendInput("\u{1b}[D") }
-            termKey("→", spoken: "Right", fill: fill) { model.sendInput("\u{1b}[C") }
+            termKey("↑", spoken: String(localized: "Up"), fill: fill) { model.sendInput("\u{1b}[A") }
+            termKey("↓", spoken: String(localized: "Down"), fill: fill) { model.sendInput("\u{1b}[B") }
+            termKey("←", spoken: String(localized: "Left"), fill: fill) { model.sendInput("\u{1b}[D") }
+            termKey("→", spoken: String(localized: "Right"), fill: fill) { model.sendInput("\u{1b}[C") }
             termKey("Paste", fill: fill) {
                 if let s = UIPasteboard.general.string, !s.isEmpty { model.sendInput(s) }
             }
@@ -555,7 +555,7 @@ struct OpenClawInteractiveTerminalSheet: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button(model.needsKeyboard ? "Hide Keys" : "Keyboard") {
+                        Button(model.needsKeyboard ? String(localized: "Hide Keys") : String(localized: "Keyboard")) {
                             model.needsKeyboard.toggle()
                         }
                         .font(Font.hq(.caption))

@@ -9,7 +9,7 @@ nonisolated enum ArtifactCollector {
     static let pageSize = 100
     /// A transcript page over this many JSON characters fails its session (`artifact-utils.ts:31-32`).
     static let maxPageJSONChars = 32_000_000
-    static let safeLoadMessage = "Session transcript page exceeds the Desktop safe-load limit; use the Web Dashboard export for this session."
+    static let safeLoadMessage = String(localized: "Session transcript page exceeds the Desktop safe-load limit; use the Web Dashboard export for this session.")
 
     // MARK: Patterns (copied from the sources)
 
@@ -250,7 +250,7 @@ nonisolated enum ArtifactCollector {
     }
 
     static func label(_ value: String, kind: ArtifactRecord.Kind) -> String {
-        if value.hasPrefix("data:") { return "Image" }
+        if value.hasPrefix("data:") { return String(localized: "Image") }
         if kind == .link {
             let file = urlFileLabel(value)
             return file.isEmpty ? urlSlugTitleLabel(value) : file

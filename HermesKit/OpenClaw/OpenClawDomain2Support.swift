@@ -58,14 +58,14 @@ nonisolated enum OpenClawSecretsValidator {
         var out: [String] = []
         for host in tokens {
             if host.count > maxHostLength {
-                return ([], "Allowed host exceeds \(maxHostLength) characters: \(host.prefix(24))…")
+                return ([], String(localized: "Allowed host exceeds \(maxHostLength) characters: \(host.prefix(24))…"))
             }
             if seen.insert(host).inserted {
                 out.append(host)
             }
         }
         if out.count > maxAllowedHosts {
-            return ([], "At most \(maxAllowedHosts) unique allowed hosts are permitted (got \(out.count)).")
+            return ([], String(localized: "At most \(maxAllowedHosts) unique allowed hosts are permitted (got \(out.count))."))
         }
         return (out, nil)
     }
@@ -83,20 +83,20 @@ nonisolated enum OpenClawSecretsValidator {
     ) -> Result<JSONValue, ValidationError> {
         let name = normalizeName(rawName)
         guard isValidName(name) else {
-            return .failure(.init("Name must match ^[A-Z][A-Z0-9_]{0,127}$ (uppercase letters, digits, underscores, starting with a letter)."))
+            return .failure(.init(String(localized: "Name must match ^[A-Z][A-Z0-9_]{0,127}$ (uppercase letters, digits, underscores, starting with a letter).")))
         }
         guard kind == "secret" || kind == "env" else {
-            return .failure(.init("Kind must be \"secret\" or \"env\"."))
+            return .failure(.init(String(localized: "Kind must be \"secret\" or \"env\".")))
         }
         if value.utf8.count > maxValueBytes {
-            return .failure(.init("Value exceeds OpenClaw's \(maxValueBytes)-byte limit."))
+            return .failure(.init(String(localized: "Value exceeds OpenClaw's \(maxValueBytes)-byte limit.")))
         }
         if kind == "secret" {
             if value.isEmpty {
-                return .failure(.init("Secret value cannot be empty."))
+                return .failure(.init(String(localized: "Secret value cannot be empty.")))
             }
             if isPlaceholderSecretValue(value) {
-                return .failure(.init("Enter the real secret value rather than a masked placeholder."))
+                return .failure(.init(String(localized: "Enter the real secret value rather than a masked placeholder.")))
             }
         }
         var params: [String: JSONValue] = [
@@ -209,14 +209,14 @@ nonisolated enum OpenClawVoiceWakeValidator {
         if lines.count > maxPhrases {
             return ValidationResult(
                 triggers: lines,
-                error: "At most \(maxPhrases) wake phrases are allowed (you have \(lines.count)).",
+                error: String(localized: "At most \(maxPhrases) wake phrases are allowed (you have \(lines.count))."),
                 willRestoreDefaults: false
             )
         }
         if let tooLong = lines.first(where: { $0.utf16.count > maxPhraseUTF16 }) {
             return ValidationResult(
                 triggers: lines,
-                error: "Wake phrase \"\(tooLong.prefix(20))…\" exceeds \(maxPhraseUTF16) characters (\(tooLong.utf16.count) UTF-16).",
+                error: String(localized: "Wake phrase \"\(tooLong.prefix(20))…\" exceeds \(maxPhraseUTF16) characters (\(tooLong.utf16.count) UTF-16)."),
                 willRestoreDefaults: false
             )
         }
@@ -307,14 +307,14 @@ nonisolated enum OpenClawWebSearchSupport {
     ) -> Result<JSONValue, OpenClawSecretsValidator.ValidationError> {
         let q = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else {
-            return .failure(.init("Enter a test query."))
+            return .failure(.init(String(localized: "Enter a test query.")))
         }
         guard q.utf16.count <= maxQueryLength else {
-            return .failure(.init("Test query exceeds \(maxQueryLength) characters."))
+            return .failure(.init(String(localized: "Test query exceeds \(maxQueryLength) characters.")))
         }
         let managedTestable = (routeKind == "managed" && routeTestable)
         guard managedTestable || (testProviderId?.isEmpty == false) else {
-            return .failure(.init("Active search route (\(routeKind.isEmpty ? "unavailable" : routeKind)) does not support live gateway search tests."))
+            return .failure(.init(routeKind.isEmpty ? String(localized: "Active search route (unavailable) does not support live gateway search tests.") : String(localized: "Active search route (\(routeKind)) does not support live gateway search tests.")))
         }
         var params: [String: JSONValue] = ["query": .string(q)]
         if let aid = agentId?.trimmingCharacters(in: .whitespacesAndNewlines), !aid.isEmpty {
@@ -340,13 +340,13 @@ nonisolated enum OpenClawConfigSchemaSupport {
 
     /// Curated OpenClaw Settings sections taxonomy mapping top-level schema keys to native groups.
     static let sectionGroups: [(title: String, keys: [String])] = [
-        ("General & Appearance", ["ui", "meta", "env"]),
-        ("Agents & Models", ["agents", "models", "session", "skills"]),
-        ("Communications & Talk", ["channels", "messages", "tts", "talk", "transcripts"]),
-        ("Tools, Memory & Search", ["tools", "memory", "mcp", "plugins"]),
-        ("Automation", ["cron", "hooks", "commands", "bindings"]),
-        ("Security & Approvals", ["security", "approvals", "auth"]),
-        ("Infrastructure & Updates", ["gateway", "browser", "nodeHost", "discovery", "acp", "logging", "update"]),
+        (String(localized: "General & Appearance"), ["ui", "meta", "env"]),
+        (String(localized: "Agents & Models"), ["agents", "models", "session", "skills"]),
+        (String(localized: "Communications & Talk"), ["channels", "messages", "tts", "talk", "transcripts"]),
+        (String(localized: "Tools, Memory & Search"), ["tools", "memory", "mcp", "plugins"]),
+        (String(localized: "Automation"), ["cron", "hooks", "commands", "bindings"]),
+        (String(localized: "Security & Approvals"), ["security", "approvals", "auth"]),
+        (String(localized: "Infrastructure & Updates"), ["gateway", "browser", "nodeHost", "discovery", "acp", "logging", "update"]),
     ]
 
     /// Reads a value at a segment path inside a JSONValue tree.

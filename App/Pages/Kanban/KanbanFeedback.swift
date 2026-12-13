@@ -9,7 +9,7 @@ enum KanbanFeedback {
     /// "Archived" with Undo over `host` (the board). Archive stays silent: the Undo pill is the feedback (§2.6). The
     /// pill Bots and Sessions show (UX study #152: held while touched or VoiceOver-focused, a 44 pt Undo).
     static func archived(_ task: KanbanTask, from status: String, board: String, store: KanbanStore, on host: UIViewController) {
-        UndoPill.show(label: "Archived", detail: "Archived tasks are on the desktop board.", in: host) { [weak host] in
+        UndoPill.show(label: String(localized: "Archived"), detail: String(localized: "Archived tasks are on the desktop board."), in: host) { [weak host] in
             undo(task, to: status, board: board, store: store, host: host)
         }
     }
@@ -26,7 +26,7 @@ enum KanbanFeedback {
 
     /// A deliberate write failed: the alert with the gateway's reason and Try Again (its own error haptic).
     static func failed(_ key: String, reason: String, from host: UIViewController?, retry: @escaping () -> Void) {
-        FailureAlert.present(title: KanbanWriteWords.failureTitle(key) ?? "Couldn’t Save the Change", reason: reason,
+        FailureAlert.present(title: KanbanWriteWords.failureTitle(key) ?? String(localized: "Couldn’t Save the Change"), reason: reason,
                              from: host, retry: retry)
     }
 

@@ -42,14 +42,15 @@ nonisolated extension DeviceAccess {
 
     /// "Hermes wrote an email" / "Ann’s Bot wrote a text message".
     static func draftNotificationTitle(kind: String, bot: String) -> String {
-        "\(bot.isEmpty ? "Hermes" : bot) wrote \(kind == "text" ? "a text message" : "an email")"
+        kind == "text" ? String(localized: "\(bot.isEmpty ? "Hermes" : bot) wrote a text message")
+            : String(localized: "\(bot.isEmpty ? "Hermes" : bot) wrote an email")
     }
 
     /// "To Ann: can you look at the budget tonight…".
     static func draftNotificationBody(to: [String], body: String) -> String {
-        let who = to.first ?? "someone"
-        let label = to.count > 1 ? "\(who) & \(to.count - 1) more" : who
-        return "To \(label): \(draftSnippet(body))"
+        let who = to.first ?? String(localized: "someone")
+        let label = to.count > 1 ? String(localized: "\(who) & \(to.count - 1) more") : who
+        return String(localized: "To \(label): \(draftSnippet(body))")
     }
 
     static func draftSnippet(_ text: String, words: Int = 8) -> String {

@@ -26,9 +26,9 @@ nonisolated enum TalkPillContent: Equatable, Sendable {
     /// What VoiceOver reads for the capsule.
     var spoken: String {
         switch self {
-        case .live(let label, false): "\(label). Return to the conversation"
-        case .live(let label, true): "\(label). Voice had a problem. Return to the conversation"
-        case .notice(_, let label): "\(label). Opens the chat"
+        case .live(let label, false): String(localized: "\(label). Return to the conversation")
+        case .live(let label, true): String(localized: "\(label). Voice had a problem. Return to the conversation")
+        case .notice(_, let label): String(localized: "\(label). Opens the chat")
         }
     }
 
@@ -160,7 +160,7 @@ nonisolated enum TalkPillContent: Equatable, Sendable {
         ])
 
         var end = UIButton.Configuration.plain()
-        end.title = "End"
+        end.title = String(localized: "End")
         // The tint, as the bar's End capsule in the chat: the same action looks the same on every screen.
         end.baseForegroundColor = ChatPalette.tint
         end.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: dp(10), bottom: 0, trailing: dp(16))
@@ -171,7 +171,7 @@ nonisolated enum TalkPillContent: Equatable, Sendable {
         }
         endButton.configuration = end
         endButton.accessibilityIdentifier = "talk.pill.end"
-        endButton.accessibilityLabel = "End Voice Conversation"
+        endButton.accessibilityLabel = String(localized: "End Voice Conversation")
         endButton.addTarget(self, action: #selector(endTapped), for: .touchUpInside)
         endButton.setContentHuggingPriority(.required, for: .horizontal)
         endButton.setContentCompressionResistancePriority(.required, for: .horizontal)

@@ -47,7 +47,7 @@ struct OpenClawQRScannerSheet: View {
                 case .checking:
                     VStack(spacing: dp(12)) {
                         ProgressView()
-                        Text(DeviceWord.isMac ? "Preparing importer…" : "Preparing camera…")
+                        Text(DeviceWord.isMac ? String(localized: "Preparing importer…") : String(localized: "Preparing camera…"))
                             .font(Font.hq(.subheadline))
                             .foregroundStyle(Color.hqLabel2)
                     }
@@ -61,8 +61,8 @@ struct OpenClawQRScannerSheet: View {
                     fallbackView(
                         symbol: "qrcode.viewfinder",
                         tint: Color.hqLabel2,
-                        title: "Choose a QR Image",
-                        message: "Select a screenshot of your /pair qr or openclaw qr code from Photos, or paste the setup code instead.",
+                        title: String(localized: "Choose a QR Image"),
+                        message: String(localized: "Select a screenshot of your /pair qr or openclaw qr code from Photos, or paste the setup code instead."),
                         showOpenSettings: false,
                         showRetry: false
                     )
@@ -72,8 +72,8 @@ struct OpenClawQRScannerSheet: View {
                     fallbackView(
                         symbol: "camera.fill",
                         tint: Color.hqOrange,
-                        title: "Camera Access Needed",
-                        message: "Allow camera access in Settings to scan your /pair qr code, or choose a QR screenshot from Photos or paste the setup code below.",
+                        title: String(localized: "Camera Access Needed"),
+                        message: String(localized: "Allow camera access in Settings to scan your /pair qr code, or choose a QR screenshot from Photos or paste the setup code below."),
                         showOpenSettings: true,
                         showRetry: false
                     )
@@ -82,8 +82,8 @@ struct OpenClawQRScannerSheet: View {
                     fallbackView(
                         symbol: "lock.shield.fill",
                         tint: Color.hqRed,
-                        title: "Camera Restricted",
-                        message: "Camera access is restricted on this device. Choose a QR screenshot from Photos or paste a setup code instead.",
+                        title: String(localized: "Camera Restricted"),
+                        message: String(localized: "Camera access is restricted on this device. Choose a QR screenshot from Photos or paste a setup code instead."),
                         showOpenSettings: false,
                         showRetry: false
                     )
@@ -92,14 +92,14 @@ struct OpenClawQRScannerSheet: View {
                     fallbackView(
                         symbol: "qrcode.viewfinder",
                         tint: Color.hqLabel2,
-                        title: DeviceWord.isMac ? "Import QR Image" : "Camera Scanner Unavailable",
+                        title: DeviceWord.isMac ? String(localized: "Import QR Image") : String(localized: "Camera Scanner Unavailable"),
                         message: reason,
                         showOpenSettings: false,
                         showRetry: Self.cameraScannerSupported
                     )
                 }
             }
-            .navigationTitle(DeviceWord.isMac ? "OpenClaw Setup" : "Scan OpenClaw QR")
+            .navigationTitle(DeviceWord.isMac ? String(localized: "OpenClaw Setup") : String(localized: "Scan OpenClaw QR"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -214,7 +214,7 @@ struct OpenClawQRScannerSheet: View {
                             Haptics.play(.selection)
                         } label: {
                             Label(
-                                torchEnabled ? "Flash On" : "Flash",
+                                torchEnabled ? String(localized: "Flash On") : String(localized: "Flash"),
                                 systemImage: torchEnabled ? "flashlight.on.fill" : "flashlight.off.fill"
                             )
                             .font(Font.hq(.subheadline, weight: .semibold))
@@ -224,7 +224,7 @@ struct OpenClawQRScannerSheet: View {
                             .frame(minWidth: 44, minHeight: 44)
                             .background(torchEnabled ? Color.hqOrange : Color.black.opacity(0.68), in: Capsule())
                         }
-                        .accessibilityLabel(torchEnabled ? "Turn off flashlight" : "Turn on flashlight")
+                        .accessibilityLabel(torchEnabled ? String(localized: "Turn off flashlight") : String(localized: "Turn on flashlight"))
                     }
 
                     let readingPhoto = isDecodingPhoto
@@ -325,9 +325,9 @@ struct OpenClawQRScannerSheet: View {
                         .controlSize(.large)
                     }
 
-                    if isDecodingPhoto { ProgressView("Reading QR code…") }
+                    if isDecodingPhoto { ProgressView(String(localized: "Reading QR code…")) }
                     Button { choosingFile = true } label: {
-                        Label(DeviceWord.isMac ? "Choose Image from Finder" : "Choose Image from Files", systemImage: "folder")
+                        Label(DeviceWord.isMac ? String(localized: "Choose Image from Finder") : String(localized: "Choose Image from Files"), systemImage: "folder")
                             .font(Font.hq(.headline))
                             .frame(maxWidth: .infinity)
                     }
@@ -375,10 +375,10 @@ struct OpenClawQRScannerSheet: View {
 
     private func evaluateAvailability(requestPermissionIfNeeded: Bool) async {
         #if targetEnvironment(macCatalyst)
-        availability = .unavailable("Choose a screenshot of your OpenClaw QR code from Finder or Photos, or paste the setup code.")
+        availability = .unavailable(String(localized: "Choose a screenshot of your OpenClaw QR code from Finder or Photos, or paste the setup code."))
         #else
         guard DataScannerViewController.isSupported else {
-            availability = .unavailable("Live camera QR scanning isn’t supported on this device. Choose a QR image from Photos or paste a setup code instead.")
+            availability = .unavailable(String(localized: "Live camera QR scanning isn’t supported on this device. Choose a QR image from Photos or paste a setup code instead."))
             return
         }
         var status = AVCaptureDevice.authorizationStatus(for: .video)
@@ -391,14 +391,14 @@ struct OpenClawQRScannerSheet: View {
             if DataScannerViewController.isAvailable {
                 availability = .ready
             } else {
-                availability = .unavailable("Camera scanning is temporarily unavailable. Choose a QR image from Photos or paste a setup code.")
+                availability = .unavailable(String(localized: "Camera scanning is temporarily unavailable. Choose a QR image from Photos or paste a setup code."))
             }
         case .denied, .notDetermined:
             availability = .cameraDenied
         case .restricted:
             availability = .cameraRestricted
         @unknown default:
-            availability = .unavailable("Camera access is unavailable on this device.")
+            availability = .unavailable(String(localized: "Camera access is unavailable on this device."))
         }
         #endif
     }
@@ -533,7 +533,7 @@ private struct OpenClawDataScannerRepresentable: UIViewControllerRepresentable {
         func dataScanner(_: DataScannerViewController, didRemove _: [RecognizedItem], allItems _: [RecognizedItem]) {}
 
         func dataScanner(_: DataScannerViewController, becameUnavailableWithError _: DataScannerViewController.ScanningUnavailable) {
-            reportUnavailable("Camera became unavailable on this device.")
+            reportUnavailable(String(localized: "Camera became unavailable on this device."))
         }
     }
 }
@@ -575,7 +575,7 @@ private final class OpenClawDataScannerContainer: UIViewController {
             try scanner.startScanning()
             hasStarted = true
         } catch {
-            onStartError("Couldn’t start the QR scanner. Choose a QR image from Photos or paste a setup code.")
+            onStartError(String(localized: "Couldn’t start the QR scanner. Choose a QR image from Photos or paste a setup code."))
         }
     }
 

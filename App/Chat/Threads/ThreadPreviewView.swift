@@ -13,7 +13,7 @@ nonisolated struct ThreadPreviewLayout: @unchecked Sendable {
         let stripWidth = CGFloat(preview.visiblePhotos.count) * side + CGFloat(max(0, preview.visiblePhotos.count - 1)) * 6
         let stripX = preview.mine ? max(0, width - stripWidth) : 0
         for (i, photo) in preview.visiblePhotos.enumerated() {
-            photos.append((MediaItem(attachment: photo, index: -1, context: context, label: "Photo, \(photo.name)"),
+            photos.append((MediaItem(attachment: photo, index: -1, context: context, label: String(localized: "Photo, \(photo.name)")),
                            CGRect(x: stripX + CGFloat(i) * (side + 6), y: 4, width: side, height: side)))
         }
         if !photos.isEmpty { height = side + 4 }

@@ -20,7 +20,7 @@ nonisolated enum ScreenSetupPrompt {
     /// SHA-256 of `text` (3,953 UTF-8 bytes; UX study #24: "the computer running Hermes", was "the gateway computer"); a unit test holds the text to it.
     static let sha256 = "fb7b7a4dc80eae6c0a0ca41068874f2e22e22d494d9345c3f59009aca11c6107"
     /// What the chat shows for the request.
-    static let queueTitle = "Set up live screen sharing on my Mac and verify it."
+    static let queueTitle = String(localized: "Set up live screen sharing on my Mac and verify it.")
 
     /// The message sent: the prompt, then where the gateway put the installer, its hash and the signed helper's path.
     static func message(refText: String, sha256: String, helperAppPath: String?) -> String {
@@ -41,18 +41,18 @@ nonisolated enum ScreenSetupError: Error, Equatable, Sendable {
     case changedBeforeStart
     case notQueued
 
-    static let alertTitle = "Couldn’t Start Screen Setup"
+    static let alertTitle = String(localized: "Couldn’t Start Screen Setup")
 
     var message: String {
         switch self {
-        case .notConnected: "This bot’s gateway is no longer connected."
-        case .chatDidNotOpen: "Hermes could not open this bot’s chat. Try again."
-        case .chatChanged: "The selected chat changed before setup could start."
-        case .notReady: "This bot’s chat did not become ready for setup. Try again."
-        case .changedWhilePreparing: "The chat connection changed while preparing setup. Try again."
-        case .installer(let said): said.flatMap { $0.isEmpty ? nil : $0 } ?? "Hermes could not receive the Mac screen installer. Try again."
-        case .changedBeforeStart: "The chat connection changed before setup could start. Try again."
-        case .notQueued: "Hermes could not queue the setup request in this chat. Try again."
+        case .notConnected: String(localized: "This bot’s gateway is no longer connected.")
+        case .chatDidNotOpen: String(localized: "Hermes could not open this bot’s chat. Try again.")
+        case .chatChanged: String(localized: "The selected chat changed before setup could start.")
+        case .notReady: String(localized: "This bot’s chat did not become ready for setup. Try again.")
+        case .changedWhilePreparing: String(localized: "The chat connection changed while preparing setup. Try again.")
+        case .installer(let said): said.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Hermes could not receive the Mac screen installer. Try again.")
+        case .changedBeforeStart: String(localized: "The chat connection changed before setup could start. Try again.")
+        case .notQueued: String(localized: "Hermes could not queue the setup request in this chat. Try again.")
         }
     }
 }
@@ -100,28 +100,28 @@ nonisolated enum ScreenSetupAttach {
 
 /// The setup card's words (§5.13), exact.
 nonisolated enum ScreenSetupCopy {
-    static func heading(controlOnly: Bool) -> String { controlOnly ? "Enable Screen Control" : "Set Up Viewing and Control" }
-    static let how = "Hermes will install the helper, enable viewing and control, and check both permissions in one setup. Follow its progress in your bot’s chat."
-    static let shares = "This shares your Mac’s entire screen and enables pointer and keyboard control for people with Screen access on your gateway. Approve Screen Recording to view, and Accessibility to click and type, on the Mac when prompted."
+    static func heading(controlOnly: Bool) -> String { controlOnly ? String(localized: "Enable Screen Control") : String(localized: "Set Up Viewing and Control") }
+    static let how = String(localized: "Hermes will install the helper, enable viewing and control, and check both permissions in one setup. Follow its progress in your bot’s chat.")
+    static let shares = String(localized: "This shares your Mac’s entire screen and enables pointer and keyboard control for people with Screen access on your gateway. Approve Screen Recording to view, and Accessibility to click and type, on the Mac when prompted.")
     /// [screen-points] Owner 2026-11-10 (design pick 14): `how` and `shares` as three short points, each led by its
     /// first words: what happens, what the Mac asks, and (the warning) what is shared and with whom.
     struct Point: Sendable, Equatable { var symbol: String; var lead: String; var rest: String; var warning = false }
     static let points = [
-        Point(symbol: "arrow.down.circle", lead: "Hermes installs a small helper", rest: " on your Mac and reports its progress in your bot’s chat."),
-        Point(symbol: "checkmark.circle", lead: "Your Mac asks you to approve", rest: " Screen Recording to view, and Accessibility to click and type."),
-        Point(symbol: "exclamationmark.triangle.fill", lead: "Your whole screen is shared,",
-              rest: " with pointer and keyboard control, with people who have Screen access on your gateway.", warning: true),
+        Point(symbol: "arrow.down.circle", lead: String(localized: "Hermes installs a small helper"), rest: String(localized: " on your Mac and reports its progress in your bot’s chat.")),
+        Point(symbol: "checkmark.circle", lead: String(localized: "Your Mac asks you to approve"), rest: String(localized: " Screen Recording to view, and Accessibility to click and type.")),
+        Point(symbol: "exclamationmark.triangle.fill", lead: String(localized: "Your whole screen is shared,"),
+              rest: String(localized: " with pointer and keyboard control, with people who have Screen access on your gateway."), warning: true),
     ]
-    static let update = "Hermes will also check whether your gateway needs an update."
-    static let requested = "Setup was requested in your bot’s chat. Hermes will report any permissions or requirements that still need attention."
-    static let windows = "Live screen sharing isn’t available on Windows yet. Your bot’s latest screenshots will appear here."
-    static let opening = "Opening setup…"
+    static let update = String(localized: "Hermes will also check whether your gateway needs an update.")
+    static let requested = String(localized: "Setup was requested in your bot’s chat. Hermes will report any permissions or requirements that still need attention.")
+    static let windows = String(localized: "Live screen sharing isn’t available on Windows yet. Your bot’s latest screenshots will appear here.")
+    static let opening = String(localized: "Opening setup…")
 
     static func primary(requested: Bool, controlOnly: Bool, working: Bool) -> String {
         if working { return opening }
-        if requested { return "Continue with Hermes" }
-        return controlOnly ? "Enable Control with Hermes" : "Set Up with Hermes"
+        if requested { return String(localized: "Continue with Hermes") }
+        return controlOnly ? String(localized: "Enable Control with Hermes") : String(localized: "Set Up with Hermes")
     }
 
-    static func check(working: Bool) -> String { working ? "Checking…" : "Check Setup" }
+    static func check(working: Bool) -> String { working ? String(localized: "Checking…") : String(localized: "Check Setup") }
 }

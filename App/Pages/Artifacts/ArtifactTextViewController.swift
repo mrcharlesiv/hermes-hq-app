@@ -439,7 +439,7 @@ final class ArtifactTextViewController: UIViewController, UITextViewDelegate {
         let target = (askBotName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let who = target.isEmpty ? "bot" : target
         let lift = askBar.map { max(0, view.bounds.height - $0.frame.minY - view.safeAreaInsets.bottom + dp(8)) } ?? 0
-        HQToast.show("Sent to \(who)", in: self, lift: lift, identifier: "artifact.ask.sent")
+        HQToast.show(String(localized: "Sent to \(who)"), in: self, lift: lift, identifier: "artifact.ask.sent")
     }
 
     override func viewDidLayoutSubviews() {

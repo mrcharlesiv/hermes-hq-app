@@ -11,27 +11,30 @@ nonisolated enum RosterStateCopy {
     /// Under the slow card the skeleton is shorter.
     static let slowSkeletonRows = 3
 
-    static let slowLoad = "Still loading your bots… Your gateway is taking longer than usual."
+    static let slowLoad = String(localized: "Still loading your bots… Your gateway is taking longer than usual.")
     /// The same words on a More page's skeleton (UX study #206).
-    static let slowPage = "Still loading… Your gateway is taking longer than usual."
-    static let tryAgain = "Try Again"
-    static let loadingBots = "Loading bots"
+    static let slowPage = String(localized: "Still loading… Your gateway is taking longer than usual.")
+    static let tryAgain = String(localized: "Try Again")
+    static let loadingBots = String(localized: "Loading bots")
 
-    static let cantLoadTitle = "Couldn’t Load Bots"
-    static let waitingReason = "HQ is waiting for your gateway to reconnect."
-    static let busyReason = "Your gateway is busy, so your bots couldn’t load in time."
-    static let defaultReason = "The gateway didn’t answer."
+    static let cantLoadTitle = String(localized: "Couldn’t Load Bots")
+    static let waitingReason = String(localized: "HQ is waiting for your gateway to reconnect.")
+    static let busyReason = String(localized: "Your gateway is busy, so your bots couldn’t load in time.")
+    static let defaultReason = String(localized: "The gateway didn’t answer.")
     /// The gateway answered the read with an error of its own that is not a sentence for a person.
-    static let answeredReason = "Your gateway couldn’t load your bots."
+    static let answeredReason = String(localized: "Your gateway couldn’t load your bots.")
 
     /// The stale card: the refresh failed and the last good list is still on show.
     static func stale(waiting: Bool, updated: Date?, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        let lead = waiting ? "Waiting for your gateway. " : "Can’t refresh bots. "
-        guard let updated else { return lead + "Showing the last list." }
         var style = Date.FormatStyle(date: .omitted, time: .shortened)
         style.locale = locale
         style.timeZone = timeZone
-        return lead + "Showing the list from \(updated.formatted(style))."
+        if waiting {
+            return updated.map { String(localized: "Waiting for your gateway. Showing the list from \($0.formatted(style)).") }
+                ?? String(localized: "Waiting for your gateway. Showing the last list.")
+        }
+        return updated.map { String(localized: "Can’t refresh bots. Showing the list from \($0.formatted(style)).") }
+            ?? String(localized: "Can’t refresh bots. Showing the last list.")
     }
 
     /// The reason under "Couldn’t Load Bots".

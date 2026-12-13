@@ -99,7 +99,7 @@ extension GrokSeedTransport {
         let answer = try await exchange("")
         guard !finished else { throw CancellationError() }
         guard let session = GrokLiveSession(json: try? JSONValue.parse(Data(answer.utf8))) else {
-            throw LiveVoiceError.failed("Your gateway’s Grok Live answer wasn’t understood.")
+            throw LiveVoiceError.failed(String(localized: "Your gateway’s Grok Live answer wasn’t understood."))
         }
         let issuedMs = AppLog.ms(since: began)
         try await connect(session)
@@ -163,7 +163,7 @@ extension GrokSeedTransport {
     private func checkStartup() throws {
         try Task.checkCancellation()
         guard !finished else { throw CancellationError() }
-        guard !startupFailed else { throw LiveVoiceError.failed("Grok Live setup failed.") }
+        guard !startupFailed else { throw LiveVoiceError.failed(String(localized: "Grok Live setup failed.")) }
     }
 
     private var heardHandler: @Sendable (Data, Double) -> Void {
@@ -207,7 +207,7 @@ extension GrokSeedTransport {
                 }
                 let session = AVAudioSession.sharedInstance()
                 if session.currentRoute.inputs.isEmpty, session.availableInputs?.isEmpty != false {
-                    return .failed("no microphone is connected")
+                    return .failed(String(localized: "no microphone is connected"))
                 }
                 let queued = audio.stop(keeping: true)
                 do {
@@ -251,7 +251,7 @@ extension GrokSeedTransport {
     /// Opens the socket and waits for its first word (`session.created`).
     private func connect(_ session: GrokLiveSession) async throws {
         guard GrokLiveSession.isAllowedURL(session.url) else {
-            throw LiveVoiceError.failed("Your gateway’s Grok Live answer wasn’t understood.")
+            throw LiveVoiceError.failed(String(localized: "Your gateway’s Grok Live answer wasn’t understood."))
         }
         self.began = ContinuousClock.now
         let urlSession = Self.makeURLSession()
@@ -275,7 +275,7 @@ extension GrokSeedTransport {
         }
         guard opened else {
             urlSession.invalidateAndCancel()
-            throw LiveVoiceError.failed("Grok Live didn’t answer.")
+            throw LiveVoiceError.failed(String(localized: "Grok Live didn’t answer."))
         }
     }
 
@@ -606,7 +606,7 @@ nonisolated final class GrokLiveAudio: @unchecked Sendable {
         guard format.sampleRate > 0, format.channelCount > 0 else { throw LiveVoiceError.noMicrophone }
         let target = micFormat
         guard let converter = AVAudioConverter(from: format, to: target) else {
-            throw LiveVoiceError.failed("The microphone’s format can’t be converted.")
+            throw LiveVoiceError.failed(String(localized: "The microphone’s format can’t be converted."))
         }
         let player = AVAudioPlayerNode()
         engine.attach(player)
@@ -773,7 +773,7 @@ nonisolated final class GrokLiveAudio: @unchecked Sendable {
         if let error = Self.failWith { throw error }
         let answer = try await exchange("")
         guard let session = GrokLiveSession(json: try? JSONValue.parse(Data(answer.utf8))) else {
-            throw LiveVoiceError.failed("Your gateway’s Grok Live answer wasn’t understood.")
+            throw LiveVoiceError.failed(String(localized: "Your gateway’s Grok Live answer wasn’t understood."))
         }
         let history = try await resolveHistory()
         guard !closed else { throw CancellationError() }

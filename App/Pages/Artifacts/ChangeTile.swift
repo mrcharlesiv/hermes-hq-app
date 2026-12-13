@@ -18,7 +18,7 @@ enum ChangeTileMode: Equatable {
     var promptHeader: String { self == .change ? "What Should Change?" : "How Should the New Tile Differ?" }
     var placeholder: String {
         self == .change ? "For example: make it a bar chart and add last month"
-                        : "For example: show expenses instead of revenue"
+                        : String(localized: "For example: show expenses instead of revenue")
     }
     func botLine(_ botName: String) -> String {
         self == .change ? "Changed by \(botName)" : "Based on this tile · made by \(botName)"
@@ -26,7 +26,7 @@ enum ChangeTileMode: Equatable {
     func footer(_ botName: String) -> String {
         self == .change
             ? "\(botName) changes it in a new chat. The tile stays where it is and shows it’s being changed, then it’s drawn again when it’s done."
-            : "\(botName) copies this tile’s style into a new tile in a separate chat. The original tile stays untouched."
+            : String(localized: "\(botName) copies this tile’s style into a new tile in a separate chat. The original tile stays untouched.")
     }
 }
 

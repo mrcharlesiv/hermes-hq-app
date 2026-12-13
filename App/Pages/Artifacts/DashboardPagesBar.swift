@@ -108,7 +108,7 @@ struct DashboardPagesBand: View {
             }
         }
         // ＋, as Tasks' New List.
-        SessionPill(caption: "", name: "New Page", picked: false, identifier: "dashboard.page.add", hasFace: true, lead: 10) {
+        SessionPill(caption: "", name: String(localized: "New Page"), picked: false, identifier: "dashboard.page.add", hasFace: true, lead: 10) {
             actions.add()
         } face: {
             Self.mark("plus")

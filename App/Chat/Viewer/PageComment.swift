@@ -170,10 +170,10 @@ final class PageCommentBox: UIViewController, UITextViewDelegate, UIPopoverPrese
         field.textContainer.lineFragmentPadding = 0
         field.isScrollEnabled = false
         field.delegate = self
-        field.accessibilityLabel = "Comment"
+        field.accessibilityLabel = String(localized: "Comment")
         field.accessibilityIdentifier = "page.comment.field"
 
-        placeholder.text = "Add a comment"
+        placeholder.text = String(localized: "Add a comment")
         placeholder.font = field.font
         placeholder.textColor = ChatPalette.label3
         placeholder.isAccessibilityElement = false
@@ -186,7 +186,7 @@ final class PageCommentBox: UIViewController, UITextViewDelegate, UIPopoverPrese
         look.contentInsets = .zero
         sendButton.configuration = look
         sendButton.isEnabled = false
-        sendButton.accessibilityLabel = "Send Comment"
+        sendButton.accessibilityLabel = String(localized: "Send Comment")
         sendButton.accessibilityIdentifier = "page.comment.send"
         sendButton.addAction(UIAction { [weak self] _ in self?.send() }, for: .primaryActionTriggered)
 

@@ -60,10 +60,10 @@ import Foundation
         var cachedStatus: @MainActor (String) -> ScreenStatus? = { _ in nil }
     }
 
-    static let streamEnded = "Screen Stopped"
-    static let controlTaken = "Another viewer took control. Watching only."
-    static let noPictureMac = "The Mac hasn’t sent a picture yet"
-    static let noPicture = "The screen hasn’t sent a picture yet"
+    static let streamEnded = String(localized: "Screen Stopped")
+    static let controlTaken = String(localized: "Another viewer took control. Watching only.")
+    static let noPictureMac = String(localized: "The Mac hasn’t sent a picture yet")
+    static let noPicture = String(localized: "The screen hasn’t sent a picture yet")
 
     let profile: String
     let name: String
@@ -162,9 +162,9 @@ import Foundation
 
     /// The control row's caption.
     var caption: String {
-        if holding { return "You are in control" }
-        if held != nil { return "You were in control" }
-        return lease?.holder == .human ? "Another viewer is in control" : "\(name.isEmpty ? "The bot" : name) is in control"
+        if holding { return String(localized: "You are in control") }
+        if held != nil { return String(localized: "You were in control") }
+        return lease?.holder == .human ? String(localized: "Another viewer is in control") : String(localized: "\(name.isEmpty ? String(localized: "The bot") : name) is in control")
     }
 
     // MARK: Status
@@ -215,7 +215,7 @@ import Foundation
             let value = try await env.client.call("display.status", ScreenWire.profileParams(profile), timeout: ScreenWire.statusTimeout)
             guard token == statusGeneration, !left else { return }
             guard let parsed = ScreenStatus.parse(value) else {
-                if !quiet, status == nil { statusFailure = "The gateway’s answer could not be read" }
+                if !quiet, status == nil { statusFailure = String(localized: "The gateway’s answer could not be read") }
                 changed()
                 return
             }
@@ -357,7 +357,7 @@ import Foundation
             let value = try await env.client.call("display.observe", ScreenWire.observeParams(profile: profile, viewerId: prior?.id),
                                                   timeout: ScreenWire.observeTimeout)
             guard generation == attachGeneration, !left else { return }
-            guard let observed = ScreenObserved.parse(value) else { throw RPCError(code: 5300, message: "The gateway’s answer could not be read.", data: nil) }
+            guard let observed = ScreenObserved.parse(value) else { throw RPCError(code: 5300, message: String(localized: "The gateway’s answer could not be read."), data: nil) }
             let wasSeed = unverifiedSeed
             applyAuthoritative(observed.status)
             // Opened on a cached status that is out of date: the screen's own page, no stream.
@@ -521,11 +521,11 @@ import Foundation
     /// Why a Mac that answered has no picture to send, from the helper's own health (the web's readiness wording).
     static func noPictureReason(_ health: JSONValue?) -> String? {
         let helper = health?["helper"]
-        if helper?["paused"]?.bool == true { return "Resume sharing from Hermes HQ Screen’s menu on the Mac." }
+        if helper?["paused"]?.bool == true { return String(localized: "Resume sharing from Hermes HQ Screen’s menu on the Mac.") }
         if let capture = helper?["capture_error"]?.string.map(ScreenWire.plain), !capture.isEmpty { return ScreenWire.sentence(capture) }
-        if helper?["tcc"]?["screen"]?.bool == false { return "Allow Screen Recording for Hermes HQ Screen on the Mac." }
-        if helper?["locked"]?.bool == true { return "The Mac is locked, and its display may be asleep. Wake it, then \(DeviceWord.tap) Reconnect." }
-        return "Its display may be asleep. Wake the Mac, then \(DeviceWord.tap) Reconnect."
+        if helper?["tcc"]?["screen"]?.bool == false { return String(localized: "Allow Screen Recording for Hermes HQ Screen on the Mac.") }
+        if helper?["locked"]?.bool == true { return String(localized: "The Mac is locked, and its display may be asleep. Wake it, then \(DeviceWord.tap) Reconnect.") }
+        return String(localized: "Its display may be asleep. Wake the Mac, then \(DeviceWord.tap) Reconnect.")
     }
 
     /// DECISION D11: one quiet re-attach after a second; a second failure inside the window asks for a tap.

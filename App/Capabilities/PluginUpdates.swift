@@ -411,7 +411,7 @@ nonisolated enum PluginUpdateWords {
         let one = names.count == 1
         let added = packageNames(packages)
         let what = added.isEmpty ? String(localized: "Python packages") : "Python packages (\(AddOnReminder.names(added)))"
-        return "\(AddOnReminder.names(names)) \(one ? "adds" : "add") \(what), which Hermes only installs when asked on its own computer. \(bot) can do that from its chat."
+        return String(localized: "\(AddOnReminder.names(names)) \(one ? String(localized: "adds") : String(localized: "add")) \(what), which Hermes only installs when asked on its own computer. \(bot) can do that from its chat.")
     }
 
     static func askBot(_ bot: String, count: Int) -> String { "Ask \(bot) to Update \(count == 1 ? "It" : "Them")" }
@@ -431,7 +431,7 @@ nonisolated enum PluginUpdateWords {
 
         \(list)
 
-        I've seen those packages in \(app) and I approve them. Please update \(rows.count == 1 ? "it" : "each one") with your terminal tools: hermes plugins update <name> for the default profile, hermes -p <profile> plugins update <name> for another. If the command stops to ask about the Python packages, answer yes for me (for example: yes | hermes plugins update <name>). If it still refuses without a terminal, tell me what it said and stop; don't get around it another way. Don't restart anything unless the command says a restart is needed, and then tell me first.
+        I've seen those packages in \(app) and I approve them. Please update \(rows.count == 1 ? String(localized: "it") : "each one") with your terminal tools: hermes plugins update <name> for the default profile, hermes -p <profile> plugins update <name> for another. If the command stops to ask about the Python packages, answer yes for me (for example: yes | hermes plugins update <name>). If it still refuses without a terminal, tell me what it said and stop; don't get around it another way. Don't restart anything unless the command says a restart is needed, and then tell me first.
 
         When you're done, tell me in a sentence or two which ones updated.
         """
@@ -443,7 +443,7 @@ nonisolated enum PluginUpdateWords {
 
     static func needsComputer(_ names: [String]) -> String {
         let one = names.count == 1
-        return "\(AddOnReminder.names(names)) \(one ? "adds" : "add") Python packages, which Hermes only lets you approve on its computer. Run hermes plugins update \(names[0]) there\(one ? "" : ", and the same for the \(names.count == 2 ? "other" : "others")")."
+        return String(localized: "\(AddOnReminder.names(names)) \(one ? String(localized: "adds") : String(localized: "add")) Python packages, which Hermes only lets you approve on its computer. Run hermes plugins update \(names[0]) there\(one ? "" : ", and the same for the \(names.count == 2 ? "other" : "others")").")
     }
     static let othersWentIn = String(localized: "The other updates went in.")
 
@@ -1176,7 +1176,7 @@ nonisolated enum PluginUpdateWords {
             AppLog.note("plugins", "update: \(behind.count) cop\(behind.count == 1 ? "y" : "ies") still behind")
             let ask = bot.map { ", or ask \($0) in its chat" } ?? ""
             update.end(.failed(title: PluginUpdateWords.stillBehind(Self.distinct(behind.map(\.plugin.name))),
-                               reason: "Hermes still lists an update for \(behind.count == 1 ? "it" : "them"). Try again\(ask)."))
+                               reason: String(localized: "Hermes still lists an update for \(behind.count == 1 ? String(localized: "it") : String(localized: "them")). Try again\(ask).")))
             return
         }
         if let failure {

@@ -147,7 +147,7 @@ import UIKit
     var footer: String? {
         if let browser { return Self.footer(need: notOut == nil ? need : nil, browser: browser) }
         if need != nil, let notOut {
-            return "This version of \(AppIdentity.current.displayName) needs add-on \(notOut), and the newest one out is older. Some new features won’t work until it’s out. \(DeviceWord.Tap) to check again."
+            return String(localized: "This version of \(AppIdentity.current.displayName) needs add-on \(notOut), and the newest one out is older. Some new features won’t work until it’s out. \(DeviceWord.Tap) to check again.")
         }
         return need.map(Self.footer)
     }
@@ -162,7 +162,7 @@ import UIKit
             return String(localized: "Hermes’s add-on for \(app) is out of date, so some alerts and features don’t work.")
         case .bots(let names):
             let one = names.count == 1
-            return "\(Self.names(names)) \(one ? "doesn’t" : "don’t") have Hermes’s add-on for \(app) yet, so \(one ? "its" : "their") approvals and questions can’t reach you."
+            return String(localized: "\(Self.names(names)) \(one ? "doesn’t" : "don’t") have Hermes’s add-on for \(app) yet, so \(one ? "its" : "their") approvals and questions can’t reach you.")
         }
     }
 
@@ -170,7 +170,7 @@ import UIKit
     nonisolated static func footer(need: Need?, browser: BrowserAddOn.Need) -> String {
         let alone = browser == .off
             ? "Hermes’s browser add-on switched itself off after Hermes updated, so you can’t watch a bot’s browser. Add-on \(BrowserAddOn.wantedVersion) turns it back on."
-            : "Hermes’s browser add-on is out of date, so watching a bot’s browser may not work."
+            : String(localized: "Hermes’s browser add-on is out of date, so watching a bot’s browser may not work.")
         guard let need else { return alone }
         let also = browser == .off ? "The browser add-on is off until it’s updated too." : "The browser add-on needs an update too."
         return "\(footer(need)) \(also)"

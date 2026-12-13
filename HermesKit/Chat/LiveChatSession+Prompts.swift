@@ -107,7 +107,7 @@ extension LiveChatSession: ChatPrompting {
     /// "Approval timed out — the command was not run. Ask otto to try again."
     nonisolated static func approvalTimedOutNotice(botName: String?) -> String {
         let who = botName?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return "Approval timed out — the command was not run. Ask \(who?.isEmpty == false ? who! : "the bot") to try again."
+        return String(localized: "Approval timed out — the command was not run. Ask \(who?.isEmpty == false ? who! : String(localized: "the bot")) to try again.")
     }
 
     // MARK: ChatPrompting

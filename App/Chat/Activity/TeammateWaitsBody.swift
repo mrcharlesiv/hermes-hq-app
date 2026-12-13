@@ -282,7 +282,7 @@ private final class TeammateWaitRow: ShelfRowControl {
         accessibilityIdentifier = "chat.teammates.row.\(row.deliveryId)"
         openButton.accessibilityLabel = String(localized: "Open \(name)")
         openButton.accessibilityIdentifier = "chat.teammates.open.\(row.deliveryId)"
-        dismissButton.accessibilityLabel = "Dismiss \(name)"
+        dismissButton.accessibilityLabel = String(localized: "Dismiss \(name)")
         dismissButton.accessibilityIdentifier = "chat.teammates.dismiss.\(row.deliveryId)"
     }
 

@@ -176,7 +176,7 @@ extension ChatViewController {
         let moved = await queue.moveQueuedToThread(id) { item in
             await host.startQueued(item, under: anchor)
         }
-        if !moved { showNotice("Couldn’t start a thread. Your message is still queued.") }
+        if !moved { showNotice(String(localized: "Couldn’t start a thread. Your message is still queued.")) }
     }
 
     // MARK: Reply in Thread

@@ -22,9 +22,9 @@ nonisolated enum OnboardingCopy {
     }
 
     /// A link that could not open, on every guide screen but the chooser (`W:src/connection-guide.ts:213`).
-    static func couldNotOpen(_ address: String) -> String { "Couldn’t open it. Open this address in Safari: \(address)" }
+    static func couldNotOpen(_ address: String) -> String { String(localized: "Couldn’t open it. Open this address in Safari: \(address)") }
     /// The chooser's "Install Hermes first" link (`W:src/connection-onboarding.ts`).
-    static func couldNotOpenGuide(_ address: String) -> String { "Couldn’t open the guide. Open this address in Safari: \(address)" }
+    static func couldNotOpenGuide(_ address: String) -> String { String(localized: "Couldn’t open the guide. Open this address in Safari: \(address)") }
 
     // MARK: Commands and messages
 
@@ -174,13 +174,13 @@ nonisolated enum OnboardingCopy {
             #if APP_STORE
             String(localized: "Nous runs it for you: no computer needed. It runs on your Nous account.")
             #else
-            "Nous runs it for you: no computer needed. " + (CloudPrices.lowestPerDay.map { "From \(CloudPrices.dollars($0)) a day, paid from your Nous credit." } ?? "Paid from your Nous credit.")
+            String(localized: "Nous runs it for you: no computer needed. ") + (CloudPrices.lowestPerDay.map { "From \(CloudPrices.dollars($0)) a day, paid from your Nous credit." } ?? String(localized: "Paid from your Nous credit."))
             #endif
         }
         static let installSymbol = "arrow.down.circle"
         static let installTitle = String(localized: "Install it on a computer")
         static let installText = String(localized: "Opens the Hermes guide. Follow it on a Mac, Linux, Windows or a server.")
-static let after = "After you install it, come back here and \(DeviceWord.tap) **\(installed)**."
+static let after = String(localized: "After you install it, come back here and \(DeviceWord.tap) **\(installed)**.")
         /// The way on once Hermes is on a computer: the setup message ([mac] the question, where This Mac is a row).
         static let installed = String(localized: "I’ve Installed Hermes")
     }
@@ -243,21 +243,21 @@ static let after = "After you install it, come back here and \(DeviceWord.tap) *
     static func quick(_ kind: QuickKind, tailnetOnly: Bool = false, onMac: Bool = DeviceWord.isMac) -> Quick {
         let mac = kind == .mac
         let here = onMac ? "Mac" : device
-        let it = mac ? (onMac ? "the other Mac" : "your Mac") : "that computer"
-        let enter = mac ? "Return" : "Enter"
+        let it = mac ? (onMac ? String(localized: "the other Mac") : String(localized: "your Mac")) : "that computer"
+        let enter = mac ? "Return" : String(localized: "Enter")
         var trouble: [(problem: String, fix: String)] = [
-            ("“Hermes isn’t installed”", "Install Hermes on \(mac ? (onMac ? "that Mac" : "this Mac") : "that computer") first (<<Hermes setup guide|\(Links.hermes)>>), then run the command again."),
-            ("“Hermes didn’t start in the background”", "\(mac ? "Open a new Terminal window with [[⌘ N]], type" : "In a second terminal, type") `hermes serve` and press [[\(enter)]]. Leave it running, then run the command again in the first one."),
+            (String(localized: "“Hermes isn’t installed”"), String(localized: "Install Hermes on \(mac ? (onMac ? "that Mac" : "this Mac") : "that computer") first (<<Hermes setup guide|\(Links.hermes)>>), then run the command again.")),
+            (String(localized: "“Hermes didn’t start in the background”"), String(localized: "\(mac ? "Open a new Terminal window with [[⌘ N]], type" : "In a second terminal, type") `hermes serve` and press [[\(enter)]]. Leave it running, then run the command again in the first one.")),
         ]
         if mac {
-            trouble.append(("“Needs Node.js 20 or newer”", String(localized: "Update Hermes: type `hermes update` and press [[Return]], then run the command again.")))
+            trouble.append((String(localized: "“Needs Node.js 20 or newer”"), String(localized: "Update Hermes: type `hermes update` and press [[Return]], then run the command again.")))
         } else {
-            trouble.append(("“Tailscale is installed but not signed in”", "Type `sudo tailscale up`, open the link it shows and sign in, then run the command again."))
-            trouble.append(("“systemd user services … can’t reach”", "Log in to that computer directly or over SSH as yourself, not with su or sudo, then run the command again."))
+            trouble.append((String(localized: "“Tailscale is installed but not signed in”"), String(localized: "Type `sudo tailscale up`, open the link it shows and sign in, then run the command again.")))
+            trouble.append(("“systemd user services … can’t reach”", String(localized: "Log in to that computer directly or over SSH as yourself, not with su or sudo, then run the command again.")))
         }
         trouble += [
-            ("“Turn on MagicDNS and HTTPS Certificates”", String(localized: "Open the link it shows, switch both on, then run the command again.")),
-            ("“Restart Hermes now”", "Stop Hermes where you started it ([[Control C]] in its window) and start it again the same way. The setup carries on by itself."),
+            (String(localized: "“Turn on MagicDNS and HTTPS Certificates”"), String(localized: "Open the link it shows, switch both on, then run the command again.")),
+            ("“Restart Hermes now”", String(localized: "Stop Hermes where you started it ([[Control C]] in its window) and start it again the same way. The setup carries on by itself.")),
             (String(localized: "Anything else"), String(localized: "Run the command again; that’s always safe. Still stuck? Paste what the terminal says into a chat with Hermes and ask it for help.")),
         ]
         let terminal = mac ? "Terminal" : "the terminal"
@@ -355,46 +355,46 @@ static let after = "After you install it, come back here and \(DeviceWord.tap) *
     enum SSH {
         static let id = "ssh"
         static let symbol = "terminal"
-        static let title = "Over SSH"
-        static let text = "For a computer you already SSH into. No Tailscale needed."
+        static let title = String(localized: "Over SSH")
+        static let text = String(localized: "For a computer you already SSH into. No Tailscale needed.")
         /// The first run's quiet line under its cards (beside "Behind Cloudflare Access?").
-        static let quiet = "Connect over SSH?"
-        static let heading = "Connect over SSH."
-        static let lead = "HQ opens an SSH connection to the computer running Hermes and reaches Hermes through it. There’s nothing to install or set up there: Hermes only has to be running."
-        static let hostLabel = "Computer"
+        static let quiet = String(localized: "Connect over SSH?")
+        static let heading = String(localized: "Connect over SSH.")
+        static let lead = String(localized: "HQ opens an SSH connection to the computer running Hermes and reaches Hermes through it. There’s nothing to install or set up there: Hermes only has to be running.")
+        static let hostLabel = String(localized: "Computer")
         static let hostPlaceholder = "server.example.com"
-        static let userLabel = "User Name"
-        static let userPlaceholder = "The name you SSH in with"
-        static let passwordLabel = "Password"
-        static let passwordPlaceholder = "Only needed the first time"
-        static let passwordNote = "HQ signs in with it once and adds this \(device)’s own key on that computer, so it never needs the password again. The password isn’t saved."
-        static let keyTitle = "Add this \(device)’s key yourself instead"
-        static let keyLead = "Add this line to the file ~/.ssh/authorized_keys on that computer, then leave the password empty."
-        static let copyKey = "Copy Key"
-        static let keyCopied = "Copied. Paste it as a new line in ~/.ssh/authorized_keys on that computer."
-        static let keyNotCopied = "Couldn’t copy. Select the key above instead."
-        static let keyUnavailable = "This \(device)’s key couldn’t be read. Unlock your \(device), then open this screen again."
-        static let more = "More Options"
-        static let portLabel = "SSH Port"
+        static let userLabel = String(localized: "User Name")
+        static let userPlaceholder = String(localized: "The name you SSH in with")
+        static let passwordLabel = String(localized: "Password")
+        static let passwordPlaceholder = String(localized: "Only needed the first time")
+        static let passwordNote = String(localized: "HQ signs in with it once and adds this \(device)’s own key on that computer, so it never needs the password again. The password isn’t saved.")
+        static let keyTitle = String(localized: "Add this \(device)’s key yourself instead")
+        static let keyLead = String(localized: "Add this line to the file ~/.ssh/authorized_keys on that computer, then leave the password empty.")
+        static let copyKey = String(localized: "Copy Key")
+        static let keyCopied = String(localized: "Copied. Paste it as a new line in ~/.ssh/authorized_keys on that computer.")
+        static let keyNotCopied = String(localized: "Couldn’t copy. Select the key above instead.")
+        static let keyUnavailable = String(localized: "This \(device)’s key couldn’t be read. Unlock your \(device), then open this screen again.")
+        static let more = String(localized: "More Options")
+        static let portLabel = String(localized: "SSH Port")
         static let portPlaceholder = "22"
-        static let remotePortLabel = "Hermes Port"
+        static let remotePortLabel = String(localized: "Hermes Port")
         static let remotePortPlaceholder = "9119"
-        static let remotePortNote = "The port Hermes listens on, on that computer. It’s 9119 unless you changed it."
-        static let connect = "Connect"
-        static let checking = "Checking…"
-        static let connecting = "Connecting…"
-        static let footnote = "Hermes has to be running on that computer: start it there with `hermes serve`. Keep that computer on, as HQ reaches Hermes only while it is."
-        static let trustTitle = "Connect to This Computer?"
+        static let remotePortNote = String(localized: "The port Hermes listens on, on that computer. It’s 9119 unless you changed it.")
+        static let connect = String(localized: "Connect")
+        static let checking = String(localized: "Checking…")
+        static let connecting = String(localized: "Connecting…")
+        static let footnote = String(localized: "Hermes has to be running on that computer: start it there with `hermes serve`. Keep that computer on, as HQ reaches Hermes only while it is.")
+        static let trustTitle = String(localized: "Connect to This Computer?")
         /// Shown once per computer, before anything but the handshake is sent to it.
         static func trustMessage(host: String, kind: String, fingerprint: String) -> String {
             "\(host) identifies itself with this \(kind) key:\n\n\(fingerprint)\n\nHQ will remember it and refuse any other key from this computer."
         }
-        static let trust = "Connect"
-        static let cancel = "Cancel"
-        static let hostInvalid = "Enter the computer’s name or address, like server.example.com."
-        static let userInvalid = "Enter the user name you SSH in with."
-        static let portInvalid = "Enter the SSH port as a number, like 22."
-        static let remotePortInvalid = "Enter Hermes’s port as a number, like 9119."
+        static let trust = String(localized: "Connect")
+        static let cancel = String(localized: "Cancel")
+        static let hostInvalid = String(localized: "Enter the computer’s name or address, like server.example.com.")
+        static let userInvalid = String(localized: "Enter the user name you SSH in with.")
+        static let portInvalid = String(localized: "Enter the SSH port as a number, like 22.")
+        static let remotePortInvalid = String(localized: "Enter Hermes’s port as a number, like 9119.")
 
         static func problem(_ problem: SSHTarget.Problem) -> String {
             switch problem {
@@ -445,7 +445,7 @@ static let after = "After you install it, come back here and \(DeviceWord.tap) *
         static let secretLead = String(localized: "Make a secret:")
         static let envLead = String(localized: "Add four lines to the file ~/.hermes/.env, with your own username, password, that secret and the address from step 1:")
         /// The web says "your phone" on every device; Mac polish #143: the iPad and the Mac name themselves.
-        static let text2 = "You choose this username and password here; they aren’t your AI provider’s login. Without the last line, Hermes turns \(device == "iPhone" ? "your phone" : "your \(device)") away."
+        static let text2 = String(localized: "You choose this username and password here; they aren’t your AI provider’s login. Without the last line, Hermes turns \(device == "iPhone" ? "your phone" : "your \(device)") away.")
         static let link2 = String(localized: "Sign-in guide")
         static let title3 = String(localized: "Start Hermes")
         static let text3 = String(localized: "Run this and leave it running. Restart it whenever you change those lines.")
@@ -479,27 +479,27 @@ static let after = "After you install it, come back here and \(DeviceWord.tap) *
 
         var copied: String {
             switch self {
-            case .agent: "Copied. Paste it into your chat with Hermes."
-            case .connect where DeviceWord.isMac: "Copied. If both Macs use the same Apple Account, press ⌘V in Terminal on the other Mac to paste it."   // [mac]
-            case .connect: "Copied. If this \(OnboardingCopy.device) and your Mac use the same Apple Account, press ⌘V in Terminal on your Mac to paste it."
-            case .connectLinux: "Copied. Paste it into the terminal on that computer, or your SSH session to it."
-            case .prompt: "Copied. Paste it into a chat with Hermes on that computer."
-            case .steps: "Copied. Paste them on your computer, or into a note or message to yourself."
+            case .agent: String(localized: "Copied. Paste it into your chat with Hermes.")
+            case .connect where DeviceWord.isMac: String(localized: "Copied. If both Macs use the same Apple Account, press ⌘V in Terminal on the other Mac to paste it.")   // [mac]
+            case .connect: String(localized: "Copied. If this \(OnboardingCopy.device) and your Mac use the same Apple Account, press ⌘V in Terminal on your Mac to paste it.")
+            case .connectLinux: String(localized: "Copied. Paste it into the terminal on that computer, or your SSH session to it.")
+            case .prompt: String(localized: "Copied. Paste it into a chat with Hermes on that computer.")
+            case .steps: String(localized: "Copied. Paste them on your computer, or into a note or message to yourself.")
             }
         }
 
         var couldNotCopy: String {
             switch self {
-            case .agent: "Couldn’t copy. \(DeviceWord.Tap) Send… or Show the message instead."
-            case .connect: "Couldn’t copy. \(DeviceWord.Tap) \(OnboardingCopy.quick(.mac).share) instead."   // [mac] "Send…" there
-            case .connectLinux: "Couldn’t copy. \(DeviceWord.Tap) Send… instead."
-            case .prompt: "Couldn’t copy. \(DeviceWord.Tap) Show the message to select it."
-            case .steps: "Couldn’t copy. The steps are listed below."
+            case .agent: String(localized: "Couldn’t copy. \(DeviceWord.Tap) Send… or Show the message instead.")
+            case .connect: String(localized: "Couldn’t copy. \(DeviceWord.Tap) \(OnboardingCopy.quick(.mac).share) instead.")   // [mac] "Send…" there
+            case .connectLinux: String(localized: "Couldn’t copy. \(DeviceWord.Tap) Send… instead.")
+            case .prompt: String(localized: "Couldn’t copy. \(DeviceWord.Tap) Show the message to select it.")
+            case .steps: String(localized: "Couldn’t copy. The steps are listed below.")
             }
         }
     }
 
-    static let couldNotShare = "Couldn’t open sharing. \(DeviceWord.Tap) Copy instead."
+    static let couldNotShare = String(localized: "Couldn’t open sharing. \(DeviceWord.Tap) Copy instead.")
 
     // MARK: The form's extras (`W:src/connection-onboarding.ts:104-106`, `W:src/main.ts:187`)
 

@@ -413,10 +413,10 @@ nonisolated struct SessionPRStatus: Hashable, Sendable {
     /// Plain explanation shown when tapping an unknown mark or diagnosing why status couldn't be read.
     var unknownExplanation: String {
         switch unknownReason {
-        case .checking: return "Checking pull request status…"
-        case .unavailable: return "Couldn’t reach the gateway to check pull request status."
-        case .unsupported: return "Pull request tracking requires the HQ add-on on this gateway."
-        case .unmatched, nil: return "No linked repository matched this chat’s branch."
+        case .checking: return String(localized: "Checking pull request status…")
+        case .unavailable: return String(localized: "Couldn’t reach the gateway to check pull request status.")
+        case .unsupported: return String(localized: "Pull request tracking requires the HQ add-on on this gateway.")
+        case .unmatched, nil: return String(localized: "No linked repository matched this chat’s branch.")
         }
     }
 
@@ -442,19 +442,19 @@ nonisolated struct SessionPRStatus: Hashable, Sendable {
     /// Closed mark, "Closed, 1 not merged").
     var summary: String {
         let waiting = waitingCount
-        if [.draft, .open].contains(state) && !manual { return waiting > 1 ? "\(label), \(waiting - 1) more not merged" : label }
-        return waiting > 0 ? "\(label), \(waiting) not merged" : label
+        if [.draft, .open].contains(state) && !manual { return waiting > 1 ? String(localized: "\(label), \(waiting - 1) more not merged") : label }
+        return waiting > 0 ? String(localized: "\(label), \(waiting) not merged") : label
     }
 
     var label: String {
         let name: String
         switch state {
-        case .none: return "No PR yet"
-        case .draft: name = "Draft"
-        case .open: name = "Open"
-        case .merged: name = "Merged"
-        case .closed: name = "Closed"
-        case .unknown: return "PR status unknown"
+        case .none: return String(localized: "No PR yet")
+        case .draft: name = String(localized: "Draft")
+        case .open: name = String(localized: "Open")
+        case .merged: name = String(localized: "Merged")
+        case .closed: name = String(localized: "Closed")
+        case .unknown: return String(localized: "PR status unknown")
         }
         return number.map { "\(name) #\($0)" } ?? name
     }
@@ -468,11 +468,11 @@ nonisolated struct SessionPRStatus: Hashable, Sendable {
         var pillText: String {
             if let number { return "#\(number)" }
             switch state {
-            case .none, .draft: return "Branch"
-            case .open: return "Open"
-            case .merged: return "Merged"
-            case .closed: return "Closed"
-            case .unknown: return "Unknown"
+            case .none, .draft: return String(localized: "Branch")
+            case .open: return String(localized: "Open")
+            case .merged: return String(localized: "Merged")
+            case .closed: return String(localized: "Closed")
+            case .unknown: return String(localized: "Unknown")
             }
         }
     }
@@ -521,7 +521,7 @@ nonisolated struct SessionPRItem: Hashable, Sendable {
     /// "Open #12", "Draft · feat/login", "Merged · fix/x".
     var label: String {
         if number != nil { return status.label }
-        let word = state == .unknown ? "Unknown" : status.label
+        let word = state == .unknown ? String(localized: "Unknown") : status.label
         return branch.map { "\(word) · \($0)" } ?? word
     }
 }

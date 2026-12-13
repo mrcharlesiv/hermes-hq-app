@@ -287,7 +287,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
                 self.navigationController?.navigationBar.overrideUserInterfaceStyle = .unspecified
                 var notice = UIContentUnavailableConfiguration.empty()
                 notice.image = UIImage(systemName: "exclamationmark.triangle")
-                notice.text = "Couldn’t Open \(self.tile?.name ?? name)"
+                notice.text = String(localized: "Couldn’t Open \(self.tile?.name ?? name)")
                 notice.secondaryText = (error as? MediaLoadError)?.fileMessage ?? MediaLoadError.unreachable.fileMessage
                 var button = UIButton.Configuration.bordered()
                 button.title = String(localized: "Try Again")
@@ -300,8 +300,8 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
 
     /// [tiles] A page that couldn't be read again while its last copy shows.
     private static func lastCopyNotice(_ error: any Error) -> String {
-        error as? MediaLoadError == .notFound ? "This page isn’t on your gateway anymore · showing the last copy"
-                                              : "Couldn’t reach your gateway · showing the last copy"
+        error as? MediaLoadError == .notFound ? String(localized: "This page isn’t on your gateway anymore · showing the last copy")
+                                              : String(localized: "Couldn’t reach your gateway · showing the last copy")
     }
 
     init(file: URL?, source: Source?, tile: Tile? = nil) {
@@ -492,7 +492,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         view.addSubview(statusBar)
 
         var pillConfig = UIButton.Configuration.plain()
-        pillConfig.title = "New Updates Available"
+        pillConfig.title = String(localized: "New Updates Available")
         pillConfig.image = UIImage(systemName: "arrow.clockwise")
         pillConfig.imagePadding = 6
         pillConfig.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .footnote)
@@ -505,8 +505,8 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         }
         updateButton.configuration = pillConfig
         updateButton.translatesAutoresizingMaskIntoConstraints = false
-        updateButton.accessibilityLabel = "New Updates Available"
-        updateButton.accessibilityHint = "Reloads the page at your current scroll position"
+        updateButton.accessibilityLabel = String(localized: "New Updates Available")
+        updateButton.accessibilityHint = String(localized: "Reloads the page at your current scroll position")
         updateButton.accessibilityIdentifier = "page.updatePill"
         updateButton.addAction(UIAction { [weak self] _ in self?.applyPendingUpdate() }, for: .primaryActionTriggered)
         #if targetEnvironment(macCatalyst)
@@ -594,7 +594,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
                 guard let self else { return }
                 self.setCommenting(!self.commenting)
             })
-            comment.accessibilityLabel = "Comment on the Page"
+            comment.accessibilityLabel = String(localized: "Comment on the Page")
             comment.accessibilityIdentifier = "page.comment"
             commentItem = comment
             items.append(comment)
@@ -604,7 +604,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         // Preview | Source in the bar, as a Mac window's choice is (`ArtifactTextViewController`); the Desktop Look
         // keeps it under ⋯ (the system's control draws neither half chosen there).
         if !Theme.isDesktop {
-            let modes = HQSegmentedControl(items: ["Preview", "Source"])
+            let modes = HQSegmentedControl(items: [String(localized: "Preview"), String(localized: "Source")])
             modes.selectedSegmentIndex = 0
             modes.addAction(UIAction { [weak self, weak modes] _ in
                 guard let self, let modes else { return }
@@ -722,7 +722,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
     @objc private func tileRan(_ note: Notification) {
         guard let id = tile?.id, note.object as? String == id else { return }
         AppLog.trace("chatui", "open tile's job ran: read again in place")
-        readAgain(note: "Updated")
+        readAgain(note: String(localized: "Updated"))
         readStatus()
     }
 
@@ -738,7 +738,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
     @objc private func tileDidChange(_ note: Notification) {
         guard let id = tile?.id, note.userInfo?["id"] as? String == id else { return }
         show(nil)
-        readAgain(note: note.userInfo?["done"] as? Bool == true ? "Updated" : nil)
+        readAgain(note: note.userInfo?["done"] as? Bool == true ? String(localized: "Updated") : nil)
         readStatus()
     }
 
@@ -747,7 +747,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         if waitingForReply {
             waitingForReply = false
             clearUpdatePill()
-            readAgain(note: "Updated")
+            readAgain(note: String(localized: "Updated"))
         } else {
             checkForBackgroundUpdate()
         }
@@ -792,7 +792,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
                 self.updatePill.transform = .identity
             }
         }
-        HQAnnounce.say("New Updates Available")
+        HQAnnounce.say(String(localized: "New Updates Available"))
     }
 
     /// Whether the live-update pill is currently visible (tests).
@@ -806,10 +806,10 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         if let nextURL {
             file = nextURL
             load()
-            show("Updated", for: 2)
-            HQAnnounce.say("Page updated")
+            show(String(localized: "Updated"), for: 2)
+            HQAnnounce.say(String(localized: "Page updated"))
         } else {
-            readAgain(note: "Updated")
+            readAgain(note: String(localized: "Updated"))
         }
     }
 
@@ -880,7 +880,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         var out: [UIMenuElement] = []
         if canComment && commentsUnderMore {   // [tile-chats] checked while commenting; again turns it off
             out.append(UIMenu(options: .displayInline, children: [
-                UIAction(title: "Comment on the Page", image: UIImage(systemName: "bubble.left"),
+                UIAction(title: String(localized: "Comment on the Page"), image: UIImage(systemName: "bubble.left"),
                          attributes: painted && !showsSource ? [] : .disabled, state: commenting ? .on : .off) { [weak self] _ in
                     guard let self else { return }
                     self.setCommenting(!self.commenting)
@@ -890,13 +890,13 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         if modeControl == nil {
             // Preview | Source as a choice of one, where the bar has no switch for it (a phone, the Desktop Look).
             out.append(UIMenu(options: [.displayInline, .singleSelection], children: [
-                UIAction(title: "Preview", image: UIImage(systemName: "eye"), state: showsSource ? .off : .on) { [weak self] _ in self?.setSource(false) },
-                UIAction(title: "Source", image: UIImage(systemName: "chevron.left.forwardslash.chevron.right"),
+                UIAction(title: String(localized: "Preview"), image: UIImage(systemName: "eye"), state: showsSource ? .off : .on) { [weak self] _ in self?.setSource(false) },
+                UIAction(title: String(localized: "Source"), image: UIImage(systemName: "chevron.left.forwardslash.chevron.right"),
                          attributes: file == nil ? .disabled : [], state: showsSource ? .on : .off) { [weak self] _ in self?.setSource(true) },
             ]))
         }
         var page: [UIMenuElement] = [
-            UIAction(title: "Find in Page", image: UIImage(systemName: "magnifyingglass"), attributes: painted || showsSource ? [] : .disabled) { [weak self] _ in self?.find() },
+            UIAction(title: String(localized: "Find in Page"), image: UIImage(systemName: "magnifyingglass"), attributes: painted || showsSource ? [] : .disabled) { [weak self] _ in self?.find() },
         ]
         if source != nil || tileRead != nil {
             page.append(UIAction(title: String(localized: "Reload"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in self?.readAgain(note: nil) })
@@ -905,7 +905,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         var away: [UIMenuElement] = []
         #if targetEnvironment(macCatalyst)
         if let file, let app = MacFileWindow.defaultApp(for: file) {
-            away.append(UIAction(title: "Open in \(app)", image: UIImage(systemName: "safari")) { _ in _ = MacFileWindow.openInDefaultApp(file) })
+            away.append(UIAction(title: String(localized: "Open in \(app)"), image: UIImage(systemName: "safari")) { _ in _ = MacFileWindow.openInDefaultApp(file) })
         }
         #endif
         away.append(UIAction(title: String(localized: "Share…"), image: UIImage(systemName: "square.and.arrow.up"), attributes: file == nil ? .disabled : []) { [weak self] _ in self?.share() })
@@ -1049,7 +1049,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
             let code = loaded.text
             text.attributedText = NSAttributedString(string: code,
                                                      attributes: [.font: font, .foregroundColor: HQPalette.label, .paragraphStyle: paragraph])
-            if loaded.truncated { self.show("Showing the start of this file", for: 4) }
+            if loaded.truncated { self.show(String(localized: "Showing the start of this file"), for: 4) }
             // Coloured as code is in a reply, off the main thread (a big page takes a moment).
             let tokens = await Task.detached(priority: .userInitiated) { SyntaxHighlighter.tokens(code, language: "html") }.value
             guard !Task.isCancelled, let tokens, text.attributedText.string == code else { return }
@@ -1078,7 +1078,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
             sent = send(message.text, self) { [weak self] in
                 guard let self, self.waitingForReply else { return }
                 self.waitingForReply = false
-                self.readAgain(note: "Updated")
+                self.readAgain(note: String(localized: "Updated"))
             }
         } else if let comment = source?.comment {
             comment(message.text, message.display)
@@ -1088,12 +1088,12 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
             sent = false
         }
         guard sent else {
-            show("Couldn’t send your message", for: 3)
+            show(String(localized: "Couldn’t send your message"), for: 3)
             return
         }
         AppLog.trace("chatui", "html page ask sent (\(question.count) chars)")
         waitingForReply = true
-        show("Sent to \(tile?.botName ?? source?.botName ?? "the bot") · the page updates when it answers")
+        show(String(localized: "Sent to \(tile?.botName ?? source?.botName ?? String(localized: "the bot")) · the page updates when it answers"))
     }
 
     private func setCommenting(_ on: Bool) {
@@ -1103,10 +1103,10 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         Haptics.play(.selection)
         commentItem?.isSelected = on
         commentItem?.image = UIImage(systemName: on ? "bubble.left.fill" : "bubble.left")
-        commentItem?.accessibilityValue = on ? "On" : nil
+        commentItem?.accessibilityValue = on ? String(localized: "On") : nil
         webView?.evaluateJavaScript("window.__hqComment&&window.__hqComment.set(\(on))")
         if on {
-            show("\(DeviceWord.Tap) anything on the page to comment", for: 4)   // a hint, then out of the page's way
+            show(String(localized: "\(DeviceWord.Tap) anything on the page to comment"), for: 4)   // a hint, then out of the page's way
         } else {
             if let box = presentedViewController as? PageCommentBox { box.dismiss(animated: true) }
             if !waitingForReply, status.text?.hasSuffix("to comment") == true { show(nil) }
@@ -1153,7 +1153,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
             sent = send(message.text, self) { [weak self] in
                 guard let self, self.waitingForReply else { return }
                 self.waitingForReply = false
-                self.readAgain(note: "Updated")
+                self.readAgain(note: String(localized: "Updated"))
             }
         } else if let comment = source?.comment {
             comment(message.text, message.display)
@@ -1162,13 +1162,13 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         }
         guard sent else {
             webView?.evaluateJavaScript("window.__hqComment&&window.__hqComment.release()")
-            show("Couldn’t send the comment", for: 3)
+            show(String(localized: "Couldn’t send the comment"), for: 3)
             return
         }
         AppLog.trace("chatui", "html page comment sent (\(note.count) chars, on \(target.kind.rawValue))")
         webView?.evaluateJavaScript("window.__hqComment&&window.__hqComment.sent()")
         waitingForReply = true
-        show("Sent to \(tile?.botName ?? source?.botName ?? "the bot") · the page updates when it answers")
+        show(String(localized: "Sent to \(tile?.botName ?? source?.botName ?? String(localized: "the bot")) · the page updates when it answers"))
     }
 
     #if DEBUG
@@ -1262,18 +1262,18 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
         // SECURITY: Always require explicit user confirmation showing the exact prompt text and page/bot context
         // before dispatching `window.hermes.send(...)` from an HTML page.
         confirmingPrompt = true
-        let botName = tile?.botName ?? source?.botName ?? "the bot"
-        let pageLabel = tile?.name ?? title ?? file?.lastPathComponent ?? "This page"
+        let botName = tile?.botName ?? source?.botName ?? String(localized: "the bot")
+        let pageLabel = tile?.name ?? title ?? file?.lastPathComponent ?? String(localized: "This page")
         let alert = UIAlertController(
             title: String(localized: "Send Message to \(botName)?"),
             message: String(localized: "“\(pageLabel)” wants to send this message:\n\n\(prompt)"),
             preferredStyle: .alert
         )
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak self] _ in
             self?.confirmingPrompt = false
             ack(false, "declined")
         })
-        alert.addAction(UIAlertAction(title: "Send", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Send"), style: .default) { [weak self] _ in
             guard let self else { ack(false, "undelivered"); return }
             self.confirmingPrompt = false
             self.lastIntent = Date()
@@ -1282,7 +1282,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
                 let sent = send(prompt, self) { [weak self] in
                     guard let self, self.waitingForReply else { return }
                     self.waitingForReply = false
-                    self.readAgain(note: "Updated")
+                    self.readAgain(note: String(localized: "Updated"))
                 }
                 guard sent else { ack(false, "undelivered"); return }
             } else {
@@ -1290,7 +1290,7 @@ final class HTMLPageSheet: UIViewController, WKNavigationDelegate, WKScriptMessa
             }
             AppLog.trace("chatui", "html page sent a confirmed prompt (\(prompt.count) chars)")
             self.waitingForReply = true
-            self.show("Sent to \(botName) · the page updates when it answers")
+            self.show(String(localized: "Sent to \(botName) · the page updates when it answers"))
             ack(true)
         })
         let presenter = presentedViewController == nil ? self : FailureAlert.topmost(self)

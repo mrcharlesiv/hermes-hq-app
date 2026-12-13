@@ -56,8 +56,8 @@ import UIKit
     /// was cleared from the cache.
     static func couldNotOpen(_ name: String, gone: Bool = false) {
         guard let top = FailureAlert.topmost(MainTabController.current) else { return }
-        FilePreviewPresenter.alert(gone ? "“\(name)” is no longer on this Mac. Click it again to download it."
-                                        : "“\(name)” didn’t open in a window of its own. Click it again to try once more.", on: top)
+        FilePreviewPresenter.alert(gone ? String(localized: "“\(name)” is no longer on this Mac. Click it again to download it.")
+                                        : String(localized: "“\(name)” didn’t open in a window of its own. Click it again to try once more."), on: top)
     }
 
     // MARK: Pages
@@ -104,7 +104,7 @@ import UIKit
     fileprivate static func page(in activity: NSUserActivity?) -> (page: UIViewController, key: String, title: String)? {
         guard activity?.activityType == activityType, let id = activity?.userInfo?[pageIdKey] as? String,
               let page = waitingPages.removeValue(forKey: id) else { return nil }
-        return (page, activity?.userInfo?[pageNameKey] as? String ?? id, activity?.userInfo?[pageTitleKey] as? String ?? page.title ?? "Page")
+        return (page, activity?.userInfo?[pageNameKey] as? String ?? id, activity?.userInfo?[pageTitleKey] as? String ?? page.title ?? String(localized: "Page"))
     }
 
     static func close(_ scene: UIWindowScene) {
@@ -224,26 +224,26 @@ import UIKit
         page.title = url.lastPathComponent
         var items: [UIBarButtonItem] = []
         if let app = defaultApp(for: url) {
-            let open = UIBarButtonItem(title: "Open in \(app)", primaryAction: UIAction { [weak page] _ in
+            let open = UIBarButtonItem(title: String(localized: "Open in \(app)"), primaryAction: UIAction { [weak page] _ in
                 guard let page, !openInDefaultApp(url) else { return }
-                FilePreviewPresenter.alert("\(app) didn’t open it. Share… or Save As… still can.", on: page)
+                FilePreviewPresenter.alert(String(localized: "\(app) didn’t open it. Share… or Save As… still can."), on: page)
             })
             open.accessibilityIdentifier = "file.window.open-in"
             items.append(open)
         }
         if sheets.count > 1 {
-            let pick = UIBarButtonItem(title: sheet.name, image: nil, primaryAction: nil, menu: UIMenu(title: "Sheets", children: sheets.enumerated().map { at, other in
+            let pick = UIBarButtonItem(title: sheet.name, image: nil, primaryAction: nil, menu: UIMenu(title: String(localized: "Sheets"), children: sheets.enumerated().map { at, other in
                 UIAction(title: other.name, state: at == index ? .on : .off) { [weak page] _ in
                     guard at != index, let navigation = page?.navigationController, navigation.topViewController === page else { return }
                     navigation.setViewControllers([viewer(for: url, sheets: sheets, showing: at)], animated: false)
                 }
             }))
-            pick.accessibilityLabel = "Sheet"
+            pick.accessibilityLabel = String(localized: "Sheet")
             pick.accessibilityIdentifier = "file.window.sheets"
             items.append(pick)
         }
         let share: [UIMenuElement] = [
-            UIAction(title: "Share File…", image: UIImage(systemName: "doc")) { [weak page] _ in
+            UIAction(title: String(localized: "Share File…"), image: UIImage(systemName: "doc")) { [weak page] _ in
                 guard let page else { return }
                 let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
                 sheet.popoverPresentationController?.sourceItem = page.navigationItem.rightBarButtonItems?.first
@@ -443,7 +443,7 @@ private final class SpreadsheetGrid: UICollectionViewController, UISearchResults
         let search = UISearchController(searchResultsController: nil)
         search.obscuresBackgroundDuringPresentation = false
         search.searchResultsUpdater = self
-        search.searchBar.placeholder = "Search \(body.count) Rows"
+        search.searchBar.placeholder = String(localized: "Search \(body.count) Rows")
         navigationItem.searchController = search
         refresh()
     }
@@ -730,16 +730,16 @@ final class FileWindowController: UIViewController, QLPreviewControllerDataSourc
         preview.reloadData()   // an embedded preview reads its data source once it is in the hierarchy
 
         let share = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), menu: UIMenu(children: [
-            UIAction(title: "Share…", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in self?.share() },
+            UIAction(title: String(localized: "Share…"), image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in self?.share() },
             FileSaver.action { [weak self] in
                 guard let self else { return }
                 FileSaver.present(self.url, from: self)   // the cached copy stays: only a copy goes where you save it
             },
         ]))
-        share.accessibilityLabel = "Share"
+        share.accessibilityLabel = String(localized: "Share")
         var items = [share]
         if let app = MacFileWindow.defaultApp(for: url) {
-            let open = UIBarButtonItem(title: "Open in \(app)", primaryAction: UIAction { [weak self] _ in self?.openInApp(app) })
+            let open = UIBarButtonItem(title: String(localized: "Open in \(app)"), primaryAction: UIAction { [weak self] _ in self?.openInApp(app) })
             open.accessibilityIdentifier = "file.window.open-in"
             items.append(open)
         }
@@ -754,7 +754,7 @@ final class FileWindowController: UIViewController, QLPreviewControllerDataSourc
 
     private func openInApp(_ app: String) {
         guard !MacFileWindow.openInDefaultApp(url) else { return }
-        FilePreviewPresenter.alert("\(app) didn’t open it. Share… or Save As… still can.", on: self)
+        FilePreviewPresenter.alert(String(localized: "\(app) didn’t open it. Share… or Save As… still can."), on: self)
     }
 
     // MARK: QLPreviewControllerDataSource

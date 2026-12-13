@@ -15,10 +15,9 @@ nonisolated enum ArtifactListWords {
         let days = daysAgo(date, now, calendar: calendar)
         if days <= 0 { return String(localized: "Today") }
         if days == 1 { return String(localized: "Yesterday") }
-        if days < 7 { return JobWords.days[JobWords.weekdayIndex(date, calendar: calendar)] }
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
-        let base = "\(JobWords.months[(c.month ?? 1) - 1]) \(c.day ?? 1)"
-        return JobWords.sameYear(date, now, calendar: calendar) ? base : "\(base), \(c.year ?? 0)"
+        if days < 7 { return JobWords.displayWeekday(JobWords.weekdayIndex(date, calendar: calendar), calendar: calendar) }
+        let format = JobWords.sameYear(date, now, calendar: calendar) ? String(localized: "MMMM d") : String(localized: "MMMM d, yyyy")
+        return ListTime.formatter(format, calendar: calendar).string(from: date)
     }
 
     private static let runStamp = RX(#" · (?:[A-Z][a-z]{2,8},? )?[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?,? \d{1,2}:\d{2}(?:\s?[AP]M)?$"#)

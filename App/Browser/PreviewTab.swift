@@ -307,7 +307,7 @@ import WebKit
             guard let browser else { return }
             _ = ViewerWindow.close(browser)
         }
-        let opened = ViewerWindow.open(browser, title: "\(botName(screen))’s In-App Browser") { [weak browser, weak screen] in
+        let opened = ViewerWindow.open(browser, title: String(localized: "\(botName(screen))’s In-App Browser")) { [weak browser, weak screen] in
             guard let browser, let screen else { return }
             browser.presentationMode = .sheet
             browser.presentSheet(from: screen)
@@ -331,7 +331,7 @@ import WebKit
             }
         }
         browser.onMarkup = { [weak screen] image, url, note in
-            screen?.attachments?.attachMarkup(image, note: "Feedback on \(url.absoluteString)\n\(note)")
+            screen?.attachments?.attachMarkup(image, note: String(localized: "Feedback on \(url.absoluteString)\n\(note)"))
         }
         browser.onVisibilityChange = { [weak screen] in
             screen?.refreshInAppBrowserButton()
@@ -340,8 +340,8 @@ import WebKit
             guard let screen else { return }
             let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
             let prefix = cleanTitle.isEmpty
-                ? "Look at \(url.absoluteString) in the preview pane: "
-                : "Look at \"\(cleanTitle)\" (\(url.absoluteString)) in the preview pane: "
+                ? String(localized: "Look at \(url.absoluteString) in the preview pane: ")
+                : String(localized: "Look at \"\(cleanTitle)\" (\(url.absoluteString)) in the preview pane: ")
             let current = screen.composer.text
             screen.composer.text = current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? prefix
@@ -354,8 +354,8 @@ import WebKit
             if screen.composer.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let label = title.trimmingCharacters(in: .whitespacesAndNewlines)
                 screen.composer.text = label.isEmpty
-                    ? "Here’s a screenshot of \(url.absoluteString): "
-                    : "Here’s a screenshot of \"\(label)\" (\(url.absoluteString)): "
+                    ? String(localized: "Here’s a screenshot of \(url.absoluteString): ")
+                    : String(localized: "Here’s a screenshot of \"\(label)\" (\(url.absoluteString)): ")
             }
             screen.focusComposer()
         }
@@ -469,7 +469,7 @@ enum PreviewTarget: Equatable {
     }
 
     static func unreachableNotice(_ address: String, bot: String) -> String {
-        "\(bot) opened \(address), a page on its own computer. It can’t be shown on this \(DeviceWord.name)."
+        String(localized: "\(bot) opened \(address), a page on its own computer. It can’t be shown on this \(DeviceWord.name).")
     }
 }
 
@@ -548,7 +548,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
             if let host = currentURL?.host, !host.isEmpty {
                 return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
             }
-            return "New Tab"
+            return String(localized: "New Tab")
         }
     }
 
@@ -617,7 +617,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
     }
 
     var headerTitle: String {
-        guard let tab = activeTab, tab.currentURL != nil else { return "In-App Browser" }
+        guard let tab = activeTab, tab.currentURL != nil else { return String(localized: "In-App Browser") }
         return tab.displayTitle
     }
 
@@ -778,11 +778,11 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
 
     override var keyCommands: [UIKeyCommand]? {
         [
-            UIKeyCommand(title: "Focus Address Bar", action: #selector(focusAddressBarCommand), input: "l", modifierFlags: .command),
-            UIKeyCommand(title: "Reload Page", action: #selector(reloadPageCommand), input: "r", modifierFlags: .command),
-            UIKeyCommand(title: "New Browser Tab", action: #selector(newTabCommand), input: "t", modifierFlags: .command),
-            UIKeyCommand(title: "Back", action: #selector(goBackCommand), input: "[", modifierFlags: .command),
-            UIKeyCommand(title: "Forward", action: #selector(goForwardCommand), input: "]", modifierFlags: .command),
+            UIKeyCommand(title: String(localized: "Focus Address Bar"), action: #selector(focusAddressBarCommand), input: "l", modifierFlags: .command),
+            UIKeyCommand(title: String(localized: "Reload Page"), action: #selector(reloadPageCommand), input: "r", modifierFlags: .command),
+            UIKeyCommand(title: String(localized: "New Browser Tab"), action: #selector(newTabCommand), input: "t", modifierFlags: .command),
+            UIKeyCommand(title: String(localized: "Back"), action: #selector(goBackCommand), input: "[", modifierFlags: .command),
+            UIKeyCommand(title: String(localized: "Forward"), action: #selector(goForwardCommand), input: "]", modifierFlags: .command),
         ]
     }
 
@@ -795,7 +795,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
     }
     private func hasRoomForNewTab() -> Bool {
         guard tabs.count < Self.maxTabs else {
-            showChromeNotice("Close a tab first. This browser holds \(Self.maxTabs) tabs.", below: moreButton)
+            showChromeNotice(String(localized: "Close a tab first. This browser holds \(Self.maxTabs) tabs."), below: moreButton)
             return false
         }
         return true
@@ -890,7 +890,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
               let url = tab.pin ?? tab.currentURL, PreviewAddress.restorable(url) else { return }
         let pinning = tab.pin == nil
         if pinning, (workspace.history.pins[profile]?.count ?? 0) >= Self.maxTabs - 1 {
-            showChromeNotice("Unpin a tab first to leave room for new pages.", below: moreButton)
+            showChromeNotice(String(localized: "Unpin a tab first to leave room for new pages."), below: moreButton)
             return
         }
         workspace.history.pin(url, profile: profile, enabled: pinning)
@@ -1257,8 +1257,8 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
         addressField.autocorrectionType = .no
         addressField.spellCheckingType = .no
         addressField.clearButtonMode = .whileEditing
-        addressField.placeholder = "Enter URL or search…"
-        addressField.accessibilityLabel = "Address"
+        addressField.placeholder = String(localized: "Enter URL or search…")
+        addressField.accessibilityLabel = String(localized: "Address")
         addressField.accessibilityIdentifier = "preview-tab.address"
         addressField.setContentHuggingPriority(.defaultLow, for: .horizontal)
         addressField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -1271,9 +1271,9 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
         vaultButton.configuration = vaultConfig
         Self.macTarget(vaultButton)
         vaultButton.showsMenuAsPrimaryAction = true
-        vaultButton.accessibilityLabel = "Saved Logins (1Password & Vault)"
+        vaultButton.accessibilityLabel = String(localized: "Saved Logins (1Password & Vault)")
         vaultButton.accessibilityIdentifier = "preview-tab.vault"
-        vaultButton.toolTip = "Fill saved login (1Password & Vault)"
+        vaultButton.toolTip = String(localized: "Fill saved login (1Password & Vault)")
         vaultButton.setContentHuggingPriority(.required, for: .horizontal)
         vaultButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         vaultButton.menu = buildVaultMenu()
@@ -1293,7 +1293,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
         moreButton.configuration = moreConfig
         Self.macTarget(moreButton)
         moreButton.showsMenuAsPrimaryAction = true
-        moreButton.accessibilityLabel = "Browser Actions"
+        moreButton.accessibilityLabel = String(localized: "Browser Actions")
         moreButton.accessibilityIdentifier = "preview-tab.more"
         moreButton.menu = buildMoreMenu()
 
@@ -1362,7 +1362,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
         agentLabel.accessibilityIdentifier = "preview-tab.agent-status"
 
         var clearConfig = UIButton.Configuration.plain()
-        clearConfig.title = "Clear Marks"
+        clearConfig.title = String(localized: "Clear Marks")
         clearConfig.baseForegroundColor = UIColor(red: 0.925, green: 0.0, blue: 0.549, alpha: 1.0)
         clearConfig.contentInsets = NSDirectionalEdgeInsets(top: dp(2), leading: dp(6), bottom: dp(2), trailing: dp(6))
         clearConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attrs in
@@ -1414,13 +1414,13 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
         icon.tintColor = HQPalette.label2
 
         let heading = UILabel()
-        heading.text = "Browser"
+        heading.text = String(localized: "Browser")
         heading.font = HQFont.preferred(.title3).pagesWeight(.semibold)
         heading.textColor = HQPalette.label
         heading.textAlignment = .center
 
         let subtitle = UILabel()
-        subtitle.text = "Browse right beside your chat. Your sign-ins stay saved, and \(botName) can read, click, type, and highlight elements on this page with you."
+        subtitle.text = String(localized: "Browse right beside your chat. Your sign-ins stay saved, and \(botName) can read, click, type, and highlight elements on this page with you.")
         subtitle.font = HQFont.preferred(.subheadline)
         subtitle.textColor = HQPalette.label2
         subtitle.textAlignment = .center
@@ -1433,7 +1433,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
         pills.distribution = .fillProportionally
 
         let quickLinks: [(String, String)] = allowLoopback
-            ? [("localhost:3000", "http://localhost:3000"), ("GitHub", "https://github.com"), ("Docs", "https://developer.apple.com")]
+            ? [("localhost:3000", "http://localhost:3000"), ("GitHub", "https://github.com"), (String(localized: "Docs"), "https://developer.apple.com")]
             : [("GitHub", "https://github.com"), ("Hacker News", "https://news.ycombinator.com"), ("Wikipedia", "https://en.wikipedia.org")]
 
         for (title, urlStr) in quickLinks {
@@ -1490,7 +1490,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
         errorBody.numberOfLines = 0
 
         var retryCfg = UIButton.Configuration.tinted()
-        retryCfg.title = "Try Again"
+        retryCfg.title = String(localized: "Try Again")
         retryCfg.cornerStyle = .capsule
         let retryBtn = UIButton(configuration: retryCfg, primaryAction: UIAction { [weak self] _ in
             guard let self, let tab = self.activeTab else { return }
@@ -1533,10 +1533,10 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
                 }
                 Haptics.play(.success)
                 send(image, url, tab.displayTitle)
-                self.showAgentActivity("Screenshot attached to chat")
+                self.showAgentActivity(String(localized: "Screenshot attached to chat"))
             } catch {
                 Haptics.play(.error)
-                self.showAgentActivity("Couldn’t capture screenshot")
+                self.showAgentActivity(String(localized: "Couldn’t capture screenshot"))
             }
         }
     }
@@ -1553,7 +1553,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
                 if let url = self.activeTab?.currentURL {
                     if self.workspaceScope?() != nil, PreviewAddress.restorable(url) {
                         let pinned = self.activeTab?.pin != nil
-                        items.append(UIAction(title: pinned ? "Unpin Tab" : "Pin Tab Across Chats",
+                        items.append(UIAction(title: pinned ? String(localized: "Unpin Tab") : String(localized: "Pin Tab Across Chats"),
                                               image: UIImage(systemName: pinned ? "pin.slash" : "pin")) { [weak self] _ in
                             self?.toggleActivePin()
                         })
@@ -1564,14 +1564,14 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
                         })
                     }
                     if self.onSendScreenshot != nil {
-                        items.append(UIAction(title: "Send Screenshot to Chat", image: UIImage(systemName: "camera.viewfinder")) { [weak self] _ in
+                        items.append(UIAction(title: String(localized: "Send Screenshot to Chat"), image: UIImage(systemName: "camera.viewfinder")) { [weak self] _ in
                             self?.captureScreenshotForChat()
                         })
                     }
-                    items.append(UIAction(title: "Copy Link", image: UIImage(systemName: "link")) { [weak self] _ in
+                    items.append(UIAction(title: String(localized: "Copy Link"), image: UIImage(systemName: "link")) { [weak self] _ in
                         UIPasteboard.general.url = url
                         Haptics.play(.success)
-                        if let self { self.showChromeNotice("Link copied", below: self.moreButton) }
+                        if let self { self.showChromeNotice(String(localized: "Link copied"), below: self.moreButton) }
                     })
                     if self.sshPort == nil || !PreviewTarget.isLoopback(url.host ?? "") {
                         items.append(UIAction(title: LinkOpener.outsideTitle, image: UIImage(systemName: "safari")) { _ in
@@ -1580,18 +1580,18 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
                     }
                 }
                 if self.hasPinnedMarks {
-                    items.append(UIAction(title: "Clear Highlights", image: UIImage(systemName: "eraser")) { [weak self] _ in
+                    items.append(UIAction(title: String(localized: "Clear Highlights"), image: UIImage(systemName: "eraser")) { [weak self] _ in
                         Task { await self?.clearAnnotations() }
                     })
                 }
                 if self.presentationMode == .docked, let popOut = self.onPopOutRequested {
-                    items.append(UIAction(title: "Open in Separate Window", image: UIImage(systemName: "arrow.up.right.square")) { _ in
+                    items.append(UIAction(title: String(localized: "Open in Separate Window"), image: UIImage(systemName: "arrow.up.right.square")) { _ in
                         popOut()
                     })
                 }
                 if let watch = self.onOpenWatchBrowser {
                     items.append(UIMenu(title: "", options: .displayInline, children: [
-                        UIAction(title: "Watch \(self.botName)’s Chromium", image: UIImage(systemName: "desktopcomputer")) { _ in
+                        UIAction(title: String(localized: "Watch \(self.botName)’s Chromium"), image: UIImage(systemName: "desktopcomputer")) { _ in
                             watch()
                         },
                     ]))
@@ -1677,7 +1677,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
             xCfg.contentInsets = DeviceWord.isMac ? .zero : NSDirectionalEdgeInsets(top: dp(4), leading: dp(4), bottom: dp(4), trailing: dp(6))
             closeBtn.configuration = xCfg
             closeBtn.translatesAutoresizingMaskIntoConstraints = false
-            closeBtn.accessibilityLabel = "Close \(tab.displayTitle)"
+            closeBtn.accessibilityLabel = String(localized: "Close \(tab.displayTitle)")
             closeBtn.addAction(UIAction { [weak self] _ in self?.closeTab(at: idx) }, for: .primaryActionTriggered)
 
             pill.addSubview(titleBtn)
@@ -1710,9 +1710,9 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
         pCfg.contentInsets = DeviceWord.isMac ? .zero : NSDirectionalEdgeInsets(top: dp(4), leading: dp(6), bottom: dp(4), trailing: dp(6))
         plusBtn.configuration = pCfg
         Self.macTarget(plusBtn)
-        plusBtn.accessibilityLabel = "New Tab"
+        plusBtn.accessibilityLabel = String(localized: "New Tab")
         plusBtn.accessibilityIdentifier = "preview-tab.new-tab"
-        plusBtn.toolTip = "New Tab"
+        plusBtn.toolTip = String(localized: "New Tab")
         plusBtn.addAction(UIAction { [weak self] _ in
             self?.newTabCommand()
         }, for: .primaryActionTriggered)
@@ -1729,7 +1729,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
         startPage.isHidden = url != nil
         errorPage.isHidden = loadError == nil
         if let loadError {
-            errorTitle.text = url.map { "Couldn’t Open \(Self.site($0))" } ?? "Couldn’t Load Page"
+            errorTitle.text = url.map { String(localized: "Couldn’t Open \(Self.site($0))") } ?? String(localized: "Couldn’t Load Page")
             errorBody.text = loadError
         }
         for (i, t) in tabs.enumerated() {
@@ -1738,7 +1738,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
 
         backButton.isEnabled = tab?.webView?.canGoBack ?? false
         forwardButton.isEnabled = tab?.webView?.canGoForward ?? false
-        let action = loading ? "Stop Loading" : "Reload"
+        let action = loading ? String(localized: "Stop Loading") : String(localized: "Reload")
         reloadButton.accessibilityLabel = action
         reloadButton.toolTip = action
         let reloadSymbol = loading ? "xmark" : "arrow.clockwise"
@@ -1758,7 +1758,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
         watchChromeButton.isHidden = onOpenWatchBrowser == nil
         let liveChrome = watchBrowserLiveCheck?() ?? false
         watchChromeButton.configuration?.baseForegroundColor = liveChrome ? .systemGreen : HQPalette.label2
-        watchChromeButton.toolTip = liveChrome ? "\(botName)’s Chromium is live — click to watch" : "Watch \(botName)’s Chromium"
+        watchChromeButton.toolTip = liveChrome ? String(localized: "\(botName)’s Chromium is live — click to watch") : String(localized: "Watch \(botName)’s Chromium")
 
         if !editingAddress {
             if let url {
@@ -1870,20 +1870,20 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
     // MARK: 1Password & Vault Autofill (`preview-tab.vault`)
 
     private func buildVaultMenu() -> UIMenu {
-        UIMenu(title: "Saved Logins", children: [
+        UIMenu(title: String(localized: "Saved Logins"), children: [
             UIDeferredMenuElement.uncached { [weak self] completion in
                 guard let self else { completion([]); return }
                 guard let tab = self.activeTab, tab.isLiveForVault, let url = tab.currentURL,
                       let origin = PreviewVaultOrigin.origin(of: url) else {
-                    completion([UIAction(title: "Open an http(s) site to fill logins", attributes: .disabled) { _ in }])
+                    completion([UIAction(title: String(localized: "Open an http(s) site to fill logins"), attributes: .disabled) { _ in }])
                     return
                 }
                 guard let vaultService = self.vaultService else {
                     var items: [UIMenuElement] = [
-                        UIAction(title: "No saved logins on this site", attributes: .disabled) { _ in },
+                        UIAction(title: String(localized: "No saved logins on this site"), attributes: .disabled) { _ in },
                     ]
                     if let openSettings = self.onOpenPasswordsSettings {
-                        items.append(UIAction(title: "1Password & Passwords Settings…", image: UIImage(systemName: "person.badge.key")) { _ in
+                        items.append(UIAction(title: String(localized: "1Password & Passwords Settings…"), image: UIImage(systemName: "person.badge.key")) { _ in
                             openSettings()
                         })
                     }
@@ -1911,7 +1911,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
                 // Keep saved login rows uniformly 1-line alongside Unlock/Manage rows; disambiguate inline when needed.
                 let id = login.identifier?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let title = (!id.isEmpty && id.caseInsensitiveCompare(login.label) != .orderedSame)
-                    ? "\(login.label) (\(id))" : login.label
+                    ? String(localized: "\(login.label) (\(id))") : login.label
                 let action = UIAction(title: title, image: UIImage(systemName: "key.fill")) { [weak self, weak tab] _ in
                     guard let self, let tab else { return }
                     Task { await self.fillSavedLogin(login, in: tab) }
@@ -1919,15 +1919,15 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
                 if !detail.isEmpty { action.accessibilityHint = detail }
                 return action
             }
-            sections.append(UIMenu(title: "Fill for \(PreviewTabController.site(URL(string: state.origin) ?? URL(string: "https://example.com")!))",
+            sections.append(UIMenu(title: String(localized: "Fill for \(PreviewTabController.site(URL(string: state.origin) ?? URL(string: "https://example.com")!))"),
                                    options: .displayInline, children: loginActions))
         } else {
-            sections.append(UIAction(title: "No saved logins for this site", attributes: .disabled) { _ in })
+            sections.append(UIAction(title: String(localized: "No saved logins for this site"), attributes: .disabled) { _ in })
         }
 
         if !state.lockedSources.isEmpty {
             let unlockActions = state.lockedSources.map { source in
-                UIAction(title: "Unlock \(source.name)…", image: UIImage(systemName: "lock.open")) { [weak self] _ in
+                UIAction(title: String(localized: "Unlock \(source.name)…"), image: UIImage(systemName: "lock.open")) { [weak self] _ in
                     self?.promptUnlock(source: source)
                 }
             }
@@ -1936,13 +1936,13 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
 
         var manageActions: [UIMenuElement] = []
         if state.onePasswordConnected {
-            manageActions.append(UIAction(title: "Move Login from 1Password Private…",
+            manageActions.append(UIAction(title: String(localized: "Move Login from 1Password Private…"),
                                           image: UIImage(systemName: "tray.and.arrow.up")) { [weak self] _ in
                 self?.presentOnePasswordMove(origin: state.origin)
             })
         }
         if let openSettings = onOpenPasswordsSettings {
-            let title = state.onePasswordConnected ? "1Password & Passwords Settings…" : "Connect 1Password…"
+            let title = state.onePasswordConnected ? String(localized: "1Password & Passwords Settings…") : String(localized: "Connect 1Password…")
             manageActions.append(UIAction(title: title, image: UIImage(systemName: "person.badge.key")) { _ in
                 openSettings()
             })
@@ -1955,41 +1955,41 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
 
     private func fillSavedLogin(_ login: PreviewVaultLogin, in tab: BrowserTab) async {
         guard let vaultService, let vaultBindings else { return }
-        showAgentActivity("Filling \(login.label) from \(login.backendDisplayName)…")
+        showAgentActivity(String(localized: "Filling \(login.label) from \(login.backendDisplayName)…"))
         let result = await vaultService.fill(login: login, document: tab, bindings: vaultBindings, profile: vaultProfile)
         if result.success {
             Haptics.play(.success)
-            showAgentActivity("Filled \(login.label) from \(login.backendDisplayName)")
+            showAgentActivity(String(localized: "Filled \(login.label) from \(login.backendDisplayName)"))
         } else {
             Haptics.play(.error)
-            showAgentActivity(result.error ?? "Couldn’t fill \(login.label)")
+            showAgentActivity(result.error ?? String(localized: "Couldn’t fill \(login.label)"))
         }
     }
 
     private func promptUnlock(source: VaultSource) {
-        let alert = UIAlertController(title: "Unlock \(source.name)",
-                                      message: "Enter your \(source.name) master password to fill saved logins.",
+        let alert = UIAlertController(title: String(localized: "Unlock \(source.name)"),
+                                      message: String(localized: "Enter your \(source.name) master password to fill saved logins."),
                                       preferredStyle: .alert)
         alert.addTextField { field in
             field.isSecureTextEntry = true
-            field.placeholder = "Master password"
+            field.placeholder = String(localized: "Master password")
             field.autocorrectionType = .no
             field.autocapitalizationType = .none
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Unlock", style: .default) { [weak self, weak alert] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Unlock"), style: .default) { [weak self, weak alert] _ in
             let password = alert?.textFields?.first?.text ?? ""
             alert?.textFields?.first?.text = ""
             guard let self, !password.isEmpty, let vaultService = self.vaultService else { return }
             Task { @MainActor in
-                self.showAgentActivity("Unlocking \(source.name)…")
+                self.showAgentActivity(String(localized: "Unlocking \(source.name)…"))
                 let outcome = await vaultService.unlock(source: source, password: password, profile: self.vaultProfile)
                 if outcome.ok {
                     Haptics.play(.success)
-                    self.showAgentActivity("\(source.name) unlocked — tap the key icon to fill")
+                    self.showAgentActivity(String(localized: "\(source.name) unlocked — tap the key icon to fill"))
                 } else {
                     Haptics.play(.error)
-                    self.showAgentActivity(outcome.error ?? "Couldn’t unlock \(source.name)")
+                    self.showAgentActivity(outcome.error ?? String(localized: "Couldn’t unlock \(source.name)"))
                 }
             }
         })
@@ -2007,14 +2007,14 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
             model: model,
             done: { [weak self] in
                 box.vc?.dismiss(animated: true)
-                self?.showAgentActivity("Moved login from 1Password — tap the key icon to fill")
+                self?.showAgentActivity(String(localized: "Moved login from 1Password — tap the key icon to fill"))
             },
             typeInstead: {
                 box.vc?.dismiss(animated: true)
             }
         )
         let host = UIHostingController(rootView: HQScaledRoot(view))
-        host.title = "Move from 1Password"
+        host.title = String(localized: "Move from 1Password")
         let nav = UINavigationController(rootViewController: host)
         host.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak nav] _ in
             nav?.dismiss(animated: true)
@@ -2043,7 +2043,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
         let url = PreviewActEngine.normalizeAddress(raw, allowLoopback: allowLoopback)
         if url == nil, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let localOnly = !allowLoopback && PreviewActEngine.normalizeAddress(raw, allowLoopback: true) != nil
-            let reason = localOnly ? "This local address is unavailable here." : "Enter an HTTP or HTTPS address, or a search."
+            let reason = localOnly ? String(localized: "This local address is unavailable here.") : String(localized: "Enter an HTTP or HTTPS address, or a search.")
             textField.selectedTextRange = textField.textRange(from: textField.beginningOfDocument, to: textField.endOfDocument)
             showChromeNotice(reason, below: addressField)
             return false
@@ -2067,7 +2067,7 @@ final class PreviewTabController: UIViewController, WKNavigationDelegate, WKUIDe
               tab.pending == nil, tab.loadError == nil else {
             return Page(url: "", title: "", text: "")
         }
-        showAgentActivity("\(botName) is reading this page…")
+        showAgentActivity(String(localized: "\(botName) is reading this page…"))
         // Trigger subtle visual read sweep without blocking the read.
         _ = try? await web.callAsyncJavaScript(
             PreviewActEngine.actScript,

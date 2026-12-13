@@ -50,7 +50,7 @@ enum RemindersAccess: DeviceAccessHandler {
 
     static var permissionNote: String? {
         guard EventKitAccess.permission(for: .reminder) == .limited else { return nil }
-        return "\(AppIdentity.current.displayName) can add reminders but not see them. Turn on Full Access in \(DeviceWord.settingsApp) to let it see them."
+        return String(localized: "\(AppIdentity.current.displayName) can add reminders but not see them. Turn on Full Access in \(DeviceWord.settingsApp) to let it see them.")
     }
 
     static func answer(_ request: DeviceAccess.Request, scopes: Set<String>) async -> DeviceAccess.Answer {

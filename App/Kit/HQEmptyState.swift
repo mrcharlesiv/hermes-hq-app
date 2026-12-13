@@ -132,9 +132,9 @@ enum HQEmptyState {
     }
 
     /// A search with no matches.
-    static func search(_ words: String, text: String = "Check the spelling, or try another word.") -> UIContentUnavailableConfiguration {
+    static func search(_ words: String, text: String = String(localized: "Check the spelling, or try another word.")) -> UIContentUnavailableConfiguration {
         var config = style(.search())
-        config.text = "No Results for “\(words)”"
+        config.text = String(localized: "No Results for “\(words)”")
         config.secondaryText = text
         return config
     }
@@ -142,10 +142,10 @@ enum HQEmptyState {
     /// A first read that failed with nothing to show: the reason in words, Try Again and Copy Details.
     static func error(title: String, reason: String, retry: @escaping () -> Void) -> UIContentUnavailableConfiguration {
         var tryAgain = UIButton.Configuration.hqEmptyAction()   // [mac] Stress test 2026-10-28 #55 (round 6)
-        tryAgain.title = "Try Again"
+        tryAgain.title = String(localized: "Try Again")
         return configuration(symbol: "exclamationmark.triangle", title: title, text: reason,
-                             primary: HQEmptyAction("Try Again", run: retry),
-                             secondary: HQEmptyAction("Copy Details") {
+                             primary: HQEmptyAction(String(localized: "Try Again"), run: retry),
+                             secondary: HQEmptyAction(String(localized: "Copy Details")) {
                                  UIPasteboard.general.string = "\(title)\n\(PageStates.scrubbed(reason))"
                                  PagesHaptics.success()
                              },
@@ -339,7 +339,7 @@ extension HQEmptyState {
     /// A search with no matches in SwiftUI (`ContentUnavailableView.search(text:)`, in the one look).
     static func searchView(_ words: String, placement: HQEmptyStateView<EmptyView>.Placement = .row) -> HQEmptyStateView<EmptyView> {
         let words = words.trimmingCharacters(in: .whitespaces)
-        return HQEmptyStateView(symbol: "magnifyingglass", title: words.isEmpty ? "No Results" : "No Results for “\(words)”",
-                                text: "Check the spelling, or try another word.", placement: placement)
+        return HQEmptyStateView(symbol: "magnifyingglass", title: words.isEmpty ? String(localized: "No Results") : String(localized: "No Results for “\(words)”"),
+                                text: String(localized: "Check the spelling, or try another word."), placement: placement)
     }
 }

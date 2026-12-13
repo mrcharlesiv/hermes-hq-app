@@ -56,16 +56,16 @@ nonisolated enum PagesREST {
     static func reason(_ error: Error) -> String {
         if let http = error as? HTTPError {
             if isUnknownRoute(http) { return MoreWire.olderHermes }
-            return detail(http) ?? "The gateway couldn’t do that."
+            return detail(http) ?? String(localized: "The gateway couldn’t do that.")
         }
         if let failure = error as? GatewayFailure { return failure.isNoAnswer ? cantReach : failure.message }
         if let rpc = error as? RPCError { return rpc.isTimeout || rpc.isNotConnected ? cantReach : rpc.plainReason }
-        if error is CancellationError { return "Cancelled." }
+        if error is CancellationError { return String(localized: "Cancelled.") }
         // Verify round 2: a gateway that can't be reached (a sleeping Mac, Tailscale off) is not a refusal: the app's
         // own can't-reach words, never "The gateway couldn't do that."
         if let transport = transportReason(error) { return transport }
         if let local = error as? LocalizedError, let text = local.errorDescription, !text.isEmpty { return text }
-        return "The gateway couldn’t do that."
+        return String(localized: "The gateway couldn’t do that.")
     }
 
     /// [macpass r4 tools] One sentence for a page whose gateway gave no answer, however it failed: a refused connection,
@@ -78,7 +78,7 @@ nonisolated enum PagesREST {
     static func transportReason(_ error: Error) -> String? {
         let ns = error as NSError
         guard ns.domain == NSURLErrorDomain else { return nil }
-        if ns.code == NSURLErrorCancelled { return "Cancelled." }
+        if ns.code == NSURLErrorCancelled { return String(localized: "Cancelled.") }
         let failure = GatewayFailure.transport(domain: ns.domain, code: ns.code)
         return failure.isNoAnswer ? cantReach : failure.message
     }
@@ -115,7 +115,7 @@ nonisolated enum PagesREST {
         case .null: return PagesMessageError(MoreWire.olderHermes)
         case .object(let fields) where fields.isEmpty: return PagesMessageError(MoreWire.olderHermes)
         case .array(let rows) where rows.isEmpty: return PagesMessageError(MoreWire.olderHermes)
-        default: return PagesMessageError("The gateway’s answer couldn’t be read.")
+        default: return PagesMessageError(String(localized: "The gateway’s answer couldn’t be read."))
         }
     }
 
@@ -631,7 +631,7 @@ nonisolated struct ArtifactSessionRow: Codable, Sendable, Hashable {
         let t = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !t.isEmpty { return t }
         let p = preview?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return p.isEmpty ? "Untitled session" : p
+        return p.isEmpty ? String(localized: "Untitled session") : p
     }
 
     /// The row says it has no working directory (the key is present and empty).
@@ -676,5 +676,5 @@ nonisolated extension ArtifactRecord {
     var repeatBadge: String? { kind != .image && repeats > 1 ? "×\(repeats)" : nil }
     /// The badge in words, for VoiceOver and the top of the row's ⋯ menu: "Mentioned 3 times" ([pins] in one chat or
     /// several: a file at a full path is one row for every chat that named it).
-    var repeatSpoken: String? { kind != .image && repeats > 1 ? "Mentioned \(repeats) times" : nil }
+    var repeatSpoken: String? { kind != .image && repeats > 1 ? String(localized: "Mentioned \(repeats) times") : nil }
 }

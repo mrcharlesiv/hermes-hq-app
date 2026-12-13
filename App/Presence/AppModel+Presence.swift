@@ -127,7 +127,7 @@ extension AppModel {
             online: { [weak self] in self?.connection == .ready },
             alertOn: { [weak self] in self?.botStore?.screenNoticeOn(name) ?? true },
             setAlert: { [weak self] on in
-                guard let store = self?.botStore else { throw BotWriteError(title: "Couldn’t Change the Alert", reason: BotWriteError.notSavedReason) }
+                guard let store = self?.botStore else { throw BotWriteError(title: String(localized: "Couldn’t Change the Alert"), reason: BotWriteError.notSavedReason) }
                 try await store.setScreenNotice(name: name, on)
             },
             open: { [weak self] scope, presenter in self?.openBrowser(scope, from: presenter) }))
@@ -165,7 +165,7 @@ extension AppModel {
             .accessibilityIdentifier("bot-info.computer.screen"))
         }
         BotComputerHooks.openScreen = { bot, host in
-            let alert = UIAlertController(title: "Screen", message: "\(bot.name)’s screen would open here.", preferredStyle: .alert)
+            let alert = UIAlertController(title: String(localized: "Screen"), message: String(localized: "\(bot.name)’s screen would open here."), preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "OK", style: .cancel))
             host.present(alert, animated: true)
         }

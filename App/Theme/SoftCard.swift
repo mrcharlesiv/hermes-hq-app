@@ -39,18 +39,18 @@ nonisolated enum SoftCardStyle: String, Sendable, Hashable, CaseIterable {
 
     var title: String {
         switch self {
-        case .solid: "Solid"
-        case .glass: "Glass"
-        case .tinted: "Tinted"
+        case .solid: String(localized: "Solid")
+        case .glass: String(localized: "Glass")
+        case .tinted: String(localized: "Tinted")
         }
     }
 
     /// The line under the picker about the style picked (as Chat Bubbles' `styleLine`).
     var line: String {
         switch self {
-        case .solid: "Solid: your theme’s card color, the picture only between the cards."
-        case .glass: "Glass: Liquid Glass in your theme’s colors."
-        case .tinted: "Tinted: the picture softened in your theme’s color, only as strong as it needs."
+        case .solid: String(localized: "Solid: your theme’s card color, the picture only between the cards.")
+        case .glass: String(localized: "Glass: Liquid Glass in your theme’s colors.")
+        case .tinted: String(localized: "Tinted: the picture softened in your theme’s color, only as strong as it needs.")
         }
     }
 

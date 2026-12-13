@@ -8,7 +8,7 @@ import Foundation
 nonisolated enum SettingsWords {
     // MARK: Jobs Badge footer ([jobs-badge])
 
-    static let jobsBadgeLead = String(localized: "The red number on Jobs counts the jobs under Needs Attention: a failed run, a late run or an error. Paused jobs never count.")
+    static var jobsBadgeLead: String { String(localized: "The red number on Jobs counts the jobs under Needs Attention: a failed run, a late run or an error. Paused jobs never count.") }
 
     /// The footer under the Jobs Badge picker (Settings › Appearance › Tabs): what the number counts, and when it clears.
     static func jobsBadgeFooter(_ clear: JobsBadgeClear) -> String {
@@ -20,7 +20,7 @@ nonisolated enum SettingsWords {
 
     // MARK: Kanban Tab footer (#62)
 
-    static let kanbanLead = String(localized: "A task board your bots work from.")
+    static var kanbanLead: String { String(localized: "A task board your bots work from.") }
 
     /// [kanban-tab-one] Where the one Kanban Tab control lives (owner 2026-11-03: one home per page; it was also a
     /// Settings › Bots & Tools row). [mac] Mac polish #131: on the Mac the page is called Sidebar (Sidebar Settings…
@@ -63,7 +63,7 @@ nonisolated enum SettingsWords {
         mac ? String(localized: "Artifacts is \(underTools)") : String(localized: "Artifacts is in More › Workspace")
     }
 
-    private static let underTools = String(localized: "under Tools in the sidebar")
+    private static var underTools: String { String(localized: "under Tools in the sidebar") }
 
     private static func macKanbanFooter(automatic: Bool, showsTab: Bool) -> String {
         switch (automatic, showsTab) {
@@ -89,7 +89,7 @@ nonisolated enum SettingsWords {
 
     // MARK: Gateway card (#64)
 
-    static let gatewayCardHint = String(localized: "Opens gateway settings")
+    static var gatewayCardHint: String { String(localized: "Opens gateway settings") }
 
     /// The card's VoiceOver label: the name and status, then the address only when it says something the name doesn't.
     static func gatewayCardLabel(name: String, status: String, host: String) -> String {
@@ -111,7 +111,7 @@ nonisolated enum SettingsWords {
         return count == 1 ? String(localized: "1 alert couldn’t be opened.") : String(localized: "\(count) alerts couldn’t be opened.")
     }
 
-    static let unopenedHint = String(localized: "An alert that couldn’t be opened shows without its words. About › Diagnostics has the details.")
+    static var unopenedHint: String { String(localized: "An alert that couldn’t be opened shows without its words. About › Diagnostics has the details.") }
 
     // MARK: Notifications row (UX study 2026-10-21 #119)
 
@@ -152,10 +152,10 @@ nonisolated enum SettingsWords {
     }
 
     /// Where every other bot's own models are changed.
-    static let otherBotsHint = String(localized: "Other bots keep their own in Bot Info › Brain.")
+    static var otherBotsHint: String { String(localized: "Other bots keep their own in Bot Info › Brain.") }
 
     /// A chat's own model switch (the model panel, the Models sheet: `config.set model` on that chat) still wins there.
-    static let chatSwitchHint = String(localized: "A chat can still switch its own model.")
+    static var chatSwitchHint: String { String(localized: "A chat can still switch its own model.") }
 
     /// Settings' own model pages (the default profile's): the default bot only, and where the others' are changed.
     static func defaultScope(defaultBot: String?, otherBots: Bool) -> String {
@@ -171,7 +171,7 @@ nonisolated enum SettingsWords {
     }
 
     /// Settings › Model's footer: each other bot's own default, fallback and auxiliary models (tester 2026-10-30).
-    static let otherBotsModelsHint = String(localized: "Other bots keep their own models, fallbacks and auxiliary models: change them in each bot’s Bot Info › Brain.")
+    static var otherBotsModelsHint: String { String(localized: "Other bots keep their own models, fallbacks and auxiliary models: change them in each bot’s Bot Info › Brain.") }
 
     /// Settings › Model's footer (it said "The models your bots use", which read as every bot's). Mac polish #134: it
     /// said Hermes three times ("…saved on the computer running Hermes so they apply wherever you use Hermes").
@@ -247,7 +247,7 @@ nonisolated enum SettingsWords {
     /// [macpass-settings2] A name's possessive: "Hermes’", not "Hermes’s" (a name ending in s takes the apostrophe
     /// alone); "Otto’s" otherwise.
     static func possessive(_ name: String) -> String {
-        name.last.map { "sS".contains($0) } == true ? name + "’" : name + "’s"
+        name.last.map { "sS".contains($0) } == true ? String(localized: "\(name)’") : String(localized: "\(name)’s")
     }
 
     private static func named(_ name: String?) -> String? {
@@ -261,25 +261,25 @@ nonisolated enum SettingsWords {
 /// the rows they describe; a row the paragraph said nothing about has none (its name says what it does). Settings
 /// search finds a row by these words on both devices (`SettingsSearch.appRows`); the iPhone keeps its paragraph.
 nonisolated enum ChatRowNotes {
-    static let showFileChanges = String(localized: "The “files changed” card under a reply that edited files: Folded is one line that opens on it, Open shows it whole; with it off, ⋯ › Changes still lists them.")
-    static let newChatAsksProject = String(localized: "Off, New Chat with a bot picked on Sessions starts in no project at once, with no sheet.")
-    static let sendAuto = String(localized: "Hermes can give longer tasks to a helper while you keep chatting.")
-    static let sendSteer = String(localized: "Add a detail or correction to guide the current reply.")
-    static let sendQueue = String(localized: "Send your message separately after the current reply finishes.")
+    static var showFileChanges: String { String(localized: "The “files changed” card under a reply that edited files: Folded is one line that opens on it, Open shows it whole; with it off, ⋯ › Changes still lists them.") }
+    static var newChatAsksProject: String { String(localized: "Off, New Chat with a bot picked on Sessions starts in no project at once, with no sheet.") }
+    static var sendAuto: String { String(localized: "Hermes can give longer tasks to a helper while you keep chatting.") }
+    static var sendSteer: String { String(localized: "Add a detail or correction to guide the current reply.") }
+    static var sendQueue: String { String(localized: "Send your message separately after the current reply finishes.") }
     static func sendOverride(mac: Bool = DeviceWord.isMac) -> String {
         mac
             ? String(localized: "Press ⌘Return to queue one message. If Queue is selected, ⌘Return steers instead.")
             : String(localized: "Touch and hold Send to choose a different option for one message.")
     }
-    static let openLinksIn = String(localized: "For web links without an installed app of their own: pages and files your bots make always open in the app.")
+    static var openLinksIn: String { String(localized: "For web links without an installed app of their own: pages and files your bots make always open in the app.") }
     /// ⌘N Opens (Mac only): what ⌘N and its two neighbours do, by the row's choice. `botChat`: ⌘N opens the bot's chat.
     static func newChatMode(botChat: Bool) -> String {
         botChat
             ? String(localized: "⌘N opens the ⌘N bot’s own chat, ready to type; ⌥⌘N starts a new chat like the one you’re in; ⇧⌘N asks for a bot and project.")
             : String(localized: "⌘N starts a new chat with the ⌘N bot, in its project, at once; ⌥⌘N starts one with the bot and project of the chat you’re in; ⇧⌘N asks for both.")
     }
-    static let resumeLastChat = String(localized: "Saved on \(HostWord.localizedPhrase).")
-    static let messageReactions = String(localized: "Adds Tapbacks to a message’s menu, and lets the bot react to yours.")
+    static var resumeLastChat: String { String(localized: "Saved on \(HostWord.localizedPhrase).") }
+    static var messageReactions: String { String(localized: "Adds Tapbacks to a message’s menu, and lets the bot react to yours.") }
     static func composerStyle(mac: Bool = DeviceWord.isMac) -> String {
         mac
             ? String(localized: "Compact uses a single-row message pill and moves Model and Commands into +. Classic shows Model and Commands in the bar.")

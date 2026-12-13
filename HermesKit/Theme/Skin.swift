@@ -56,7 +56,7 @@ nonisolated struct Skin: Sendable, Hashable, Identifiable {
     /// A single palette draws the same in Light and Dark.
     var hasOneLook: Bool { dark == nil }
     /// The theme card's tag for a one-palette skin: "Dark Only" / "Light Only" (stress test 2026-10-28 #88), nil otherwise.
-    var onlyModeTag: String? { hasOneLook ? (light.rendersDark ? "Dark Only" : "Light Only") : nil }
+    var onlyModeTag: String? { hasOneLook ? (light.rendersDark ? String(localized: "Dark Only") : String(localized: "Light Only")) : nil }
 
     func seeds(dark wantsDark: Bool) -> SkinSeeds { wantsDark ? (dark ?? light) : light }
 
@@ -68,8 +68,8 @@ nonisolated struct Skin: Sendable, Hashable, Identifiable {
         guard ThemeResolver.paintsPortal(skinID: id, desktopLook: state.desktopLook, side: state.side) else { return description }
         return id == SkinCatalog.defaultID ? Skin.portalLookLine : Skin.portalTwinLine
     }
-    static let portalLookLine = "The Hermes desktop app’s look: navy, soft white, electric blue"
-    static let portalTwinLine = "The same as Nous in the Hermes Look. A navy theme of its own in the Native Look"
+    static let portalLookLine = String(localized: "The Hermes desktop app’s look: navy, soft white, electric blue")
+    static let portalTwinLine = String(localized: "The same as Nous in the Hermes Look. A navy theme of its own in the Native Look")
 
     /// [paper-links] The accent can't be told from the text in either palette (ΔE76 under 15): Paper's ink and
     /// Cyberpunk's green. A link in a reply is drawn in the accent, so in these skins it is underlined as well.
@@ -89,35 +89,35 @@ nonisolated enum SkinCatalog {
     static let desktopDefaultID = "nous"
 
     private static let meta: [(String, String, String, String?)] = [
-        ("nous", "Nous", "Neutral greys with Nous blue", nil),   // UX study #70: was "GitHub chrome, Nous blue accent"
+        ("nous", "Nous", String(localized: "Neutral greys with Nous blue"), nil),   // UX study #70: was "GitHub chrome, Nous blue accent"
         // [portal] The redesigned desktop app's own skin. In the Hermes Look, Nous (that look's default) draws as it does.
         // Its typeface comes with Portal (`ThemeState.effectiveSansFamily`), so in the Native Look it is the system's.
-        ("portal", "Hermes Portal", "Hermes Desktop’s midnight navy and soft white with electric blue", nil),
+        ("portal", "Hermes Portal", String(localized: "Hermes Desktop’s midnight navy and soft white with electric blue"), nil),
         // Not a desktop skin (owner 2026-11-16): Claude's warm ivory page; its palettes are desktop-tokens.py's APP_ONLY.
-        ("paper", "Paper", "Warm ivory and ink, easy on the eyes", nil),
-        ("github", "GitHub", "GitHub Light Default and Dark Default", nil),
-        ("catppuccin", "Catppuccin", "Soothing pastels — Latte and Mocha", nil),
-        ("everforest", "Everforest", "Warm, low-contrast forest greens", nil),
-        ("solarized", "Solarized", "Fixed-contrast light and dark", nil),
+        ("paper", "Paper", String(localized: "Warm ivory and ink, easy on the eyes"), nil),
+        ("github", "GitHub", String(localized: "GitHub Light Default and Dark Default"), nil),
+        ("catppuccin", "Catppuccin", String(localized: "Soothing pastels — Latte and Mocha"), nil),
+        ("everforest", "Everforest", String(localized: "Warm, low-contrast forest greens"), nil),
+        ("solarized", "Solarized", String(localized: "Fixed-contrast light and dark"), nil),
         // Not a desktop skin (owner 2026-11-01): its palettes are desktop-tokens.py's APP_ONLY table.
-        ("rose-pine", "Rosé Pine", "Muted pine, rosé and iris — Dawn and Main", nil),
-        ("nous-alt", "Nous Alt", "Glass neutrals, cream on mission-blue", nil),
+        ("rose-pine", "Rosé Pine", String(localized: "Muted pine, rosé and iris — Dawn and Main"), nil),
+        ("nous-alt", "Nous Alt", String(localized: "Glass neutrals, cream on mission-blue"), nil),
         // App-only skins from Synara's palette catalog (owner 2026-11-26): desktop-tokens.py's APP_ONLY table.
-        ("codex", "Codex", "Clean white and deep graphite with crisp Codex blue", nil),
-        ("notion", "Notion", "Warm editorial ink in light and calm charcoal in dark", nil),
-        ("vercel", "Vercel", "Pure white and true OLED black with electric blue", nil),
+        ("codex", "Codex", String(localized: "Clean white and deep graphite with crisp Codex blue"), nil),
+        ("notion", "Notion", String(localized: "Warm editorial ink in light and calm charcoal in dark"), nil),
+        ("vercel", "Vercel", String(localized: "Pure white and true OLED black with electric blue"), nil),
         // Light Owl in light (owner 2026-12-02, "a light mode version"), Night Owl in dark.
-        ("night-owl", "Night Owl", "Light Owl paper by day, deep midnight navy by night", nil),
-        ("midnight", "Midnight", "Deep blue-violet with cool accents", nil),
-        ("ember", "Ember", "Warm crimson and bronze — forge vibes", nil),
-        ("mono", "Mono", "Clean grayscale — minimal and focused", nil),
-        ("slate", "Slate", "Cool slate blue — focused developer theme", nil),
-        ("cyberpunk", "Cyberpunk", "Neon green on black — matrix terminal", Skin.monospacedFamily),
-        ("lobster", "Lobster", "Deep slate navy with crisp zinc text and coral red", nil),
-        ("factory-dark", "Haze", "Soft white and charcoal with lavender accents", nil),
+        ("night-owl", "Night Owl", String(localized: "Light Owl paper by day, deep midnight navy by night"), nil),
+        ("midnight", "Midnight", String(localized: "Deep blue-violet with cool accents"), nil),
+        ("ember", "Ember", String(localized: "Warm crimson and bronze — forge vibes"), nil),
+        ("mono", "Mono", String(localized: "Clean grayscale — minimal and focused"), nil),
+        ("slate", "Slate", String(localized: "Cool slate blue — focused developer theme"), nil),
+        ("cyberpunk", "Cyberpunk", String(localized: "Neon green on black — matrix terminal"), Skin.monospacedFamily),
+        ("lobster", "Lobster", String(localized: "Deep slate navy with crisp zinc text and coral red"), nil),
+        ("factory-dark", "Haze", String(localized: "Soft white and charcoal with lavender accents"), nil),
         // [mac] Stress test 2026-10-28 #27: on a Mac the same colours are the Mac's own system colours too.
         ("ios", DeviceWord.isMac ? "Apple System" : "iOS System",
-         DeviceWord.isMac ? "Apple’s system colors, true black in dark, system blue" : "iOS colors, true black in dark, system blue", nil),
+         DeviceWord.isMac ? String(localized: "Apple’s system colors, true black in dark, system blue") : String(localized: "iOS colors, true black in dark, system blue"), nil),
     ]
 
     static let all: [Skin] = meta.compactMap { id, label, description, sans in
@@ -175,7 +175,7 @@ nonisolated enum ThemeSide: String, Sendable, Hashable, CaseIterable {
     /// The look's short name: the Look switch's card and the Text Box segment.
     var lookShortName: String { self == .openClaw ? "OpenClaw" : "Hermes" }
     /// The look's name in sentences, search and labels.
-    var lookName: String { "\(lookShortName) Look" }
+    var lookName: String { String(localized: "\(lookShortName) Look") }
     var skins: [Skin] { SkinCatalog.list(for: self) }
 
     /// The side saved last (the active account's), for code off the main actor. Views read `Theme.shared.state.side`.

@@ -25,7 +25,7 @@ struct SpawnDashboard: View {
                 headline
                 tiles
                 if model.tree.isEmpty {
-                    MacDashCard(title: "Subagents") {
+                    MacDashCard(title: String(localized: "Subagents")) {
                         Text("No live subagents.").font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
                     }
                 }
@@ -48,7 +48,7 @@ struct SpawnDashboard: View {
         let tree = model.tree
         let chats = tree.bots.reduce(0) { $0 + $1.chats.count }
         let words = tree.active == 0 ? "No Subagents Working" : tree.active == 1 ? "1 Subagent Working" : "\(tree.active) Subagents Working"
-        let detail = tree.isEmpty ? "Helpers a bot starts show up here while they run."
+        let detail = tree.isEmpty ? String(localized: "Helpers a bot starts show up here while they run.")
             : "\(tree.total) listed, for \(tree.bots.count) \(tree.bots.count == 1 ? "bot" : "bots") in \(chats) \(chats == 1 ? "chat" : "chats")."
         return HStack(alignment: .center, spacing: dp(14)) {
             Image(systemName: "arrow.triangle.branch").font(Font.hq(.largeTitle))
@@ -89,7 +89,7 @@ struct SpawnDashboard: View {
         let failed = count(.failed)
         return HStack(spacing: dp(16)) {
             MacDashTile(title: String(localized: "Running"), value: "\(count(.running))", note: longest.map { "longest \($0)" } ?? "working now")
-            MacDashTile(title: "Queued", value: "\(count(.queued))", note: "waiting to start")
+            MacDashTile(title: String(localized: "Queued"), value: "\(count(.queued))", note: String(localized: "waiting to start"))
             MacDashTile(title: String(localized: "Done"), value: "\(count(.done))", note: "finished, still listed")
             MacDashTile(title: String(localized: "Failed"), value: "\(failed)", note: failed > 0 ? "stopped with an error" : "none",
                         noteColor: failed > 0 ? .hqRed : .hqLabel2)
@@ -173,7 +173,7 @@ struct SpawnDashboard: View {
                         .padding(.leading, CGFloat(row.indent - 1) * 22)
                         .accessibilityHidden(true)
                 }
-                Text(record.goal ?? "Subagent").font(Font.hq(.body)).foregroundStyle(Color.hqLabel).lineLimit(2)
+                Text(record.goal ?? String(localized: "Subagent")).font(Font.hq(.body)).foregroundStyle(Color.hqLabel).lineLimit(2)
                     .multilineTextAlignment(.leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -74,7 +74,7 @@ nonisolated enum VoiceSettingsCatalog {
         let whole = value.rounded(.towardZero)
         guard value.isFinite, value == whole,
               value >= Double(recordingLimit.lowerBound), value <= Double(recordingLimit.upperBound) else {
-            return "Type a whole number from 1 to 600."
+            return String(localized: "Type a whole number from 1 to 600.")
         }
         return nil
     }
@@ -89,11 +89,11 @@ nonisolated enum VoiceSettingsCatalog {
         "stt.provider": String(localized: "Speech to Text Provider"),
         "stt.local.model": String(localized: "Local Transcription Model"),
         "stt.local.language": String(localized: "Transcription Language"),
-        "stt.openai.model": "OpenAI STT Model",
-        "stt.groq.model": "Groq STT Model",
-        "stt.mistral.model": "Mistral STT Model",
-        "stt.elevenlabs.model_id": "ElevenLabs STT Model",
-        "stt.elevenlabs.language_code": "ElevenLabs Language",
+        "stt.openai.model": String(localized: "OpenAI STT Model"),
+        "stt.groq.model": String(localized: "Groq STT Model"),
+        "stt.mistral.model": String(localized: "Mistral STT Model"),
+        "stt.elevenlabs.model_id": String(localized: "ElevenLabs STT Model"),
+        "stt.elevenlabs.language_code": String(localized: "ElevenLabs Language"),
         "stt.elevenlabs.tag_audio_events": String(localized: "Tag Audio Events"),
         "stt.elevenlabs.diarize": String(localized: "Speaker Diarization"),
         "stt.streaming": String(localized: "Live Transcription"),
@@ -101,51 +101,51 @@ nonisolated enum VoiceSettingsCatalog {
         "voice.max_recording_seconds": String(localized: "Max Dictation Length"),
         "voice.auto_tts": String(localized: "Voice Replies on Messaging Apps"),
         "tts.provider": String(localized: "Text to Speech Provider"),
-        "tts.edge.voice": "Edge Voice",
-        "tts.openai.model": "OpenAI TTS Model",
-        "tts.openai.voice": "OpenAI Voice",
-        "tts.elevenlabs.voice_id": "ElevenLabs Voice",
-        "tts.elevenlabs.model_id": "ElevenLabs Model",
-        "tts.xai.voice_id": "xAI (Grok) Voice",
-        "tts.xai.language": "xAI Language",
-        "tts.xai.speed": "xAI Playback Speed",
-        "tts.xai.auto_speech_tags": "xAI Auto Speech Tags",
-        "tts.xai.optimize_streaming_latency": "xAI Streaming Latency Optimization",
-        "tts.xai.sample_rate": "xAI Sample Rate",
-        "tts.xai.bit_rate": "xAI Bit Rate",
-        "tts.minimax.model": "MiniMax TTS Model",
-        "tts.minimax.voice_id": "MiniMax Voice",
-        "tts.mistral.model": "Mistral TTS Model",
-        "tts.mistral.voice_id": "Mistral Voice",
-        "tts.gemini.model": "Gemini TTS Model",
-        "tts.gemini.voice": "Gemini Voice",
-        "tts.neutts.model": "NeuTTS Model",
-        "tts.neutts.device": "NeuTTS Device",
-        "tts.kittentts.model": "KittenTTS Model",
-        "tts.kittentts.voice": "KittenTTS Voice",
-        "tts.piper.voice": "Piper Voice",
-        "tts.deepinfra.model": "DeepInfra TTS Model",
-        "tts.deepinfra.voice": "DeepInfra Voice",
+        "tts.edge.voice": String(localized: "Edge Voice"),
+        "tts.openai.model": String(localized: "OpenAI TTS Model"),
+        "tts.openai.voice": String(localized: "OpenAI Voice"),
+        "tts.elevenlabs.voice_id": String(localized: "ElevenLabs Voice"),
+        "tts.elevenlabs.model_id": String(localized: "ElevenLabs Model"),
+        "tts.xai.voice_id": String(localized: "xAI (Grok) Voice"),
+        "tts.xai.language": String(localized: "xAI Language"),
+        "tts.xai.speed": String(localized: "xAI Playback Speed"),
+        "tts.xai.auto_speech_tags": String(localized: "xAI Auto Speech Tags"),
+        "tts.xai.optimize_streaming_latency": String(localized: "xAI Streaming Latency Optimization"),
+        "tts.xai.sample_rate": String(localized: "xAI Sample Rate"),
+        "tts.xai.bit_rate": String(localized: "xAI Bit Rate"),
+        "tts.minimax.model": String(localized: "MiniMax TTS Model"),
+        "tts.minimax.voice_id": String(localized: "MiniMax Voice"),
+        "tts.mistral.model": String(localized: "Mistral TTS Model"),
+        "tts.mistral.voice_id": String(localized: "Mistral Voice"),
+        "tts.gemini.model": String(localized: "Gemini TTS Model"),
+        "tts.gemini.voice": String(localized: "Gemini Voice"),
+        "tts.neutts.model": String(localized: "NeuTTS Model"),
+        "tts.neutts.device": String(localized: "NeuTTS Device"),
+        "tts.kittentts.model": String(localized: "KittenTTS Model"),
+        "tts.kittentts.voice": String(localized: "KittenTTS Voice"),
+        "tts.piper.voice": String(localized: "Piper Voice"),
+        "tts.deepinfra.model": String(localized: "DeepInfra TTS Model"),
+        "tts.deepinfra.voice": String(localized: "DeepInfra Voice"),
     ]
 
     static let descriptions: [String: String] = [
         "stt.enabled": String(localized: "Turns voice messages and dictation into text."),
         // [words from Hermes] The gateway's own switch for its live speech to text (off unless turned on).
-        "stt.streaming": "Writes your words while you speak, with OpenAI, xAI or ElevenLabs. Words From Hermes needs it.",
+        "stt.streaming": String(localized: "Writes your words while you speak, with OpenAI, xAI or ElevenLabs. Words From Hermes needs it."),
         "stt.echo_transcripts": String(localized: "Post the transcript of each voice message back to the chat."),
-        "stt.elevenlabs.language_code": "Optional ISO-639-3 language code. Blank lets ElevenLabs auto-detect.",
+        "stt.elevenlabs.language_code": String(localized: "Optional ISO-639-3 language code. Blank lets ElevenLabs auto-detect."),
         // The local block's last field, so this is its footer: where "Local" runs, said once.
-        "stt.local.language": "Local transcribes on \(HostWord.phrase). Leave the language empty to detect it.",
-        "voice.max_recording_seconds": "Dictation stops and transcribes after this many seconds (up to 600).",
-        "voice.auto_tts": "Messaging apps (Telegram, Discord…) answer voice messages with a spoken reply. To hear replies in \(appName), turn on Read Replies Aloud above.",
-        "tts.xai.voice_id": "xAI voice ID (e.g. eve) or a custom voice ID.",
-        "tts.xai.language": "The language replies are spoken in. Automatic detects it from the text.",
-        "tts.xai.speed": "Playback speed. 0.7 = slower, 1.0 = normal, 1.5 = faster.",
-        "tts.xai.auto_speech_tags": "Let an LLM insert expressive audio tags ([laughing], [sighs]) into the script before synthesis.",
-        "tts.xai.optimize_streaming_latency": "Latency vs. quality trade-off. 0 = best quality, 2 = lowest latency.",
-        "tts.xai.sample_rate": "Audio sample rate in Hz. Higher = better quality, larger files.",
-        "tts.xai.bit_rate": "Audio quality of spoken replies.",
-        "tts.neutts.device": "Local inference device for NeuTTS.",
+        "stt.local.language": String(localized: "Local transcribes on \(HostWord.phrase). Leave the language empty to detect it."),
+        "voice.max_recording_seconds": String(localized: "Dictation stops and transcribes after this many seconds (up to 600)."),
+        "voice.auto_tts": String(localized: "Messaging apps (Telegram, Discord…) answer voice messages with a spoken reply. To hear replies in \(appName), turn on Read Replies Aloud above."),
+        "tts.xai.voice_id": String(localized: "xAI voice ID (e.g. eve) or a custom voice ID."),
+        "tts.xai.language": String(localized: "The language replies are spoken in. Automatic detects it from the text."),
+        "tts.xai.speed": String(localized: "Playback speed. 0.7 = slower, 1.0 = normal, 1.5 = faster."),
+        "tts.xai.auto_speech_tags": String(localized: "Let an LLM insert expressive audio tags ([laughing], [sighs]) into the script before synthesis."),
+        "tts.xai.optimize_streaming_latency": String(localized: "Latency vs. quality trade-off. 0 = best quality, 2 = lowest latency."),
+        "tts.xai.sample_rate": String(localized: "Audio sample rate in Hz. Higher = better quality, larger files."),
+        "tts.xai.bit_rate": String(localized: "Audio quality of spoken replies."),
+        "tts.neutts.device": String(localized: "Local inference device for NeuTTS."),
     ]
 
     static let enumOptions: [String: [String]] = [
@@ -192,14 +192,14 @@ nonisolated enum VoiceSettingsCatalog {
     /// Provider names as their makers write them (`VOICE_PROVIDER_LABELS`).
     static let providerLabels: [String: String] = [
         "xai": "xAI", "openai": "OpenAI", "elevenlabs": "ElevenLabs", "groq": "Groq", "mistral": "Mistral",
-        "local": "Local", "edge": "Microsoft Edge", "gemini": "Google Gemini", "minimax": "MiniMax",
+        "local": String(localized: "Local"), "edge": "Microsoft Edge", "gemini": "Google Gemini", "minimax": "MiniMax",
         "neutts": "NeuTTS", "kittentts": "KittenTTS", "piper": "Piper", "deepinfra": "DeepInfra",
     ]
 
     static let languageLabels: [String: String] = [
-        "auto": "Automatic", "en": "English", "es": "Spanish", "fr": "French", "de": "German", "it": "Italian", "pt": "Portuguese",
-        "pt-BR": "Portuguese (Brazil)", "nl": "Dutch", "pl": "Polish", "ru": "Russian", "uk": "Ukrainian", "tr": "Turkish", "ar": "Arabic",
-        "hi": "Hindi", "ja": "Japanese", "ko": "Korean", "zh": "Chinese", "id": "Indonesian", "vi": "Vietnamese", "sv": "Swedish",
+        "auto": String(localized: "Automatic"), "en": String(localized: "English"), "es": String(localized: "Spanish"), "fr": String(localized: "French"), "de": String(localized: "German"), "it": String(localized: "Italian"), "pt": String(localized: "Portuguese"),
+        "pt-BR": String(localized: "Portuguese (Brazil)"), "nl": String(localized: "Dutch"), "pl": String(localized: "Polish"), "ru": String(localized: "Russian"), "uk": String(localized: "Ukrainian"), "tr": String(localized: "Turkish"), "ar": String(localized: "Arabic"),
+        "hi": String(localized: "Hindi"), "ja": String(localized: "Japanese"), "ko": String(localized: "Korean"), "zh": String(localized: "Chinese"), "id": String(localized: "Indonesian"), "vi": String(localized: "Vietnamese"), "sv": String(localized: "Swedish"),
     ]
 
     static let optionLabels: [String: [String: String]] = [
@@ -207,7 +207,7 @@ nonisolated enum VoiceSettingsCatalog {
         "tts.provider": providerLabels,
         "tts.xai.language": languageLabels,
         "tts.neutts.device": ["cpu": "CPU", "cuda": "CUDA", "mps": "MPS"],
-        "stt.local.model": ["tiny": "Tiny", "base": "Base", "small": "Small", "medium": "Medium", "large-v3": "Large v3"],
+        "stt.local.model": ["tiny": String(localized: "Tiny"), "base": String(localized: "Base"), "small": String(localized: "Small"), "medium": String(localized: "Medium"), "large-v3": String(localized: "Large v3")],
         // Microsoft's voice names read as a name and an accent; the id is what is saved.
         "tts.edge.voice": ["en-US-AriaNeural": "Aria (US)", "en-US-JennyNeural": "Jenny (US)", "en-US-AndrewNeural": "Andrew (US)",
                            "en-US-BrianNeural": "Brian (US)", "en-US-GuyNeural": "Guy (US)", "en-GB-SoniaNeural": "Sonia (UK)"],
@@ -215,8 +215,8 @@ nonisolated enum VoiceSettingsCatalog {
 
     /// What an empty value means, where it means something (the gateway detects the language).
     static let emptyLabels: [String: String] = [
-        "stt.local.language": "Automatic",
-        "stt.elevenlabs.language_code": "Automatic",
+        "stt.local.language": String(localized: "Automatic"),
+        "stt.elevenlabs.language_code": String(localized: "Automatic"),
     ]
 
     /// The unit a number is shown with on its row.
@@ -249,60 +249,60 @@ nonisolated enum VoiceSettingsCatalog {
 
     // MARK: This iPhone's rows (`src/voice-settings.tsx`)
 
-    static let conversationNote = "To talk with a bot, \(DeviceWord.tap) Talk, the round button next to the message field."
-    static let howHint = "Talking with a bot, voice memos, and what to do when a conversation pauses."
+    static let conversationNote = String(localized: "To talk with a bot, \(DeviceWord.tap) Talk, the round button next to the message field.")
+    static let howHint = String(localized: "Talking with a bot, voice memos, and what to do when a conversation pauses.")
 
     // [gpt-live] Voice Model (docs/spec/3x-gpt-live.md §2)
     static func engineTitle(_ engine: TalkEngine) -> String { engine.title }
     static func engineHint(_ engine: TalkEngine) -> String {
         switch engine {
         case .gptLive:
-            "OpenAI’s GPT-Live model talks with you, answers at once and can be talked over, while Hermes does the work. About 5¢\u{00A0}a\u{00A0}minute."   // #98: never "a minute." alone on a line
+            String(localized: "OpenAI’s GPT-Live model talks with you, answers at once and can be talked over, while Hermes does the work. About 5¢\u{00A0}a\u{00A0}minute.")   // #98: never "a minute." alone on a line
         // [grok-live] (docs/spec/3x-grok-live.md §2)
         case .grokLive:
-            "Grok talks with you and can be talked over, while your bot does the work. Uses your SuperGrok or X Premium+ login on the computer, never an API\u{00A0}key."
+            String(localized: "Grok talks with you and can be talked over, while your bot does the work. Uses your SuperGrok or X Premium+ login on the computer, never an API\u{00A0}key.")
         case .standard:
-            "Your speech to text, the bot’s reply, then text to speech."
+            String(localized: "Your speech to text, the bot’s reply, then text to speech.")
         }
     }
-    static var engineNote: String { "GPT-Live needs an OpenAI key on the bot’s gateway; Grok Live needs the HQ add-on and your Grok login on the computer. If either can’t start, or the connection drops, Talk carries on with Standard. \(DeviceWord.onlyHere)" }
-    static let micButtonTitle = "Mic Button"
+    static var engineNote: String { String(localized: "GPT-Live needs an OpenAI key on the bot’s gateway; Grok Live needs the HQ add-on and your Grok login on the computer. If either can’t start, or the connection drops, Talk carries on with Standard. \(DeviceWord.onlyHere)") }
+    static let micButtonTitle = String(localized: "Mic Button")
     static func micButtonChoice(_ mode: MicButtonMode) -> String {
         switch mode {
-        case .memo: "Voice Memo"
-        case .dictate: "Dictate"
+        case .memo: String(localized: "Voice Memo")
+        case .dictate: String(localized: "Dictate")
         }
     }
-    static let sendOnReleaseTitle = "Send on Release"
+    static let sendOnReleaseTitle = String(localized: "Send on Release")
     static func sendOnReleaseHint(mode: MicButtonMode) -> String {
         switch mode {
         case .memo:
-            "When this is off, letting go stops the recording so you can play it back before sending."
+            String(localized: "When this is off, letting go stops the recording so you can play it back before sending.")
         case .dictate:
-            "When this is off, letting go puts your words in the message box so you can edit them before sending."
+            String(localized: "When this is off, letting go puts your words in the message box so you can edit them before sending.")
         }
     }
     static let sendOnReleaseHint = sendOnReleaseHint(mode: .memo)
     // [live words] (docs/spec/3x-live-words.md §5)
-    static let liveWordsTitle = "Words as You Speak"
-    static let liveWordsHint = "Your words show while you record a voice memo, dictate or talk with a bot, and they’re what gets sent."
+    static let liveWordsTitle = String(localized: "Words as You Speak")
+    static let liveWordsHint = String(localized: "Your words show while you record a voice memo, dictate or talk with a bot, and they’re what gets sent.")
     /// Under the switch: what happens on this device now.
     static func liveWordsNote(on: Bool, readiness: LiveWords.Readiness) -> String {
-        let after = "Hermes turns your speech into text after you stop."
+        let after = String(localized: "Hermes turns your speech into text after you stop.")
         let how: String
         switch (on, readiness) {
-        case (false, _): how = "Off: \(after)"
-        case (true, .downloading): how = "This \(DeviceWord.name) is getting its speech model ready. Until then, \(after)"
-        case (true, .unavailable): how = "This \(DeviceWord.name) can’t show your words as you speak, so \(after)"
-        case (true, _): how = "This \(DeviceWord.name) turns your speech into text as you talk, so memos, Dictate and Talk skip the speech to text on Hermes."
+        case (false, _): how = String(localized: "Off: \(after)")
+        case (true, .downloading): how = String(localized: "This \(DeviceWord.name) is getting its speech model ready. Until then, \(after)")
+        case (true, .unavailable): how = String(localized: "This \(DeviceWord.name) can’t show your words as you speak, so \(after)")
+        case (true, _): how = String(localized: "This \(DeviceWord.name) turns your speech into text as you talk, so memos, Dictate and Talk skip the speech to text on Hermes.")
         }
         return "\(how) \(DeviceWord.onlyHere)"
     }
     // [words from Hermes] (docs/spec/3x-live-words.md §2.3) Where the words come from: one row under the switch.
-    static let wordsFromTitle = "Words From"
+    static let wordsFromTitle = String(localized: "Words From")
     static func wordsFromChoice(_ source: LiveWordsSource) -> String {
         switch source {
-        case .device: "This \(DeviceWord.name)"
+        case .device: String(localized: "This \(DeviceWord.name)")
         case .hermes: "Hermes"
         }
     }
@@ -310,60 +310,60 @@ nonisolated enum VoiceSettingsCatalog {
     /// live speech to text (nil: not read yet).
     static func wordsFromHermesNote(offered: Bool?) -> String {
         let how = offered == false
-            ? "Live Transcription is off on Hermes, so this \(DeviceWord.name) writes your words. Turn it on in Speech to Text."
-            : "Hermes writes your words as you record a memo or dictate, in the language set in its Speech to Text settings. If it can’t, or in Talk, your speech is transcribed when you stop."
+            ? String(localized: "Live Transcription is off on Hermes, so this \(DeviceWord.name) writes your words. Turn it on in Speech to Text.")
+            : String(localized: "Hermes writes your words as you record a memo or dictate, in the language set in its Speech to Text settings. If it can’t, or in Talk, your speech is transcribed when you stop.")
         return "\(how) \(DeviceWord.onlyHere)"
     }
     /// This device's words: the language it listens for. Automatic is the person's languages, in the phone's order.
-    static let wordsLanguageTitle = "Language"
-    static let wordsLanguageAutomatic = "Automatic"
+    static let wordsLanguageTitle = String(localized: "Language")
+    static let wordsLanguageAutomatic = String(localized: "Automatic")
     /// The Automatic choice, naming the language it listens for now.
     static func wordsLanguageAutomatic(_ language: String?) -> String {
         guard let language, !language.isEmpty else { return wordsLanguageAutomatic }
         return "\(wordsLanguageAutomatic) (\(language))"
     }
     // [more accurate words] (docs/spec/3x-live-words.md §2.2)
-    static let betterWordsTitle = "More Accurate Words"
-    static let betterWordsHint = "A larger speech model on this \(DeviceWord.name) gets more of your words right. English only."
+    static let betterWordsTitle = String(localized: "More Accurate Words")
+    static let betterWordsHint = String(localized: "A larger speech model on this \(DeviceWord.name) gets more of your words right. English only.")
     /// Under the Live Words switches, after `liveWordsNote`: where the larger model stands (nil: nothing to say).
     static func betterWordsNote(on: Bool, readiness: ParakeetWords.Readiness) -> String? {
         guard on else { return nil }
         switch readiness {
         case .unknown, .checking, .ready: return nil
-        case .waitingForWiFi: return "The larger speech model (\(ParakeetWords.downloadSize)) downloads on Wi-Fi."
-        case .downloading(let percent): return "Downloading the larger speech model (\(ParakeetWords.downloadSize)): \(percent)%."
-        case .loading: return "Getting the larger speech model ready."
+        case .waitingForWiFi: return String(localized: "The larger speech model (\(ParakeetWords.downloadSize)) downloads on Wi-Fi.")
+        case .downloading(let percent): return String(localized: "Downloading the larger speech model (\(ParakeetWords.downloadSize)): \(percent)%.")
+        case .loading: return String(localized: "Getting the larger speech model ready.")
         case .unavailable(let why):
-            return why == "English only" ? "The larger speech model hears English only, so this \(DeviceWord.name) uses its built-in one."
-                : "The larger speech model isn’t available now, so this \(DeviceWord.name) uses its built-in one."
+            return why == "English only" ? String(localized: "The larger speech model hears English only, so this \(DeviceWord.name) uses its built-in one.")
+                : String(localized: "The larger speech model isn’t available now, so this \(DeviceWord.name) uses its built-in one.")
         }
     }
     // [live words] Word Fixes (spec 3x-live-words §5): fixes learned from memos fixed in review, and added here.
-    static let wordFixesTitle = "Word Fixes"
-    static let addWordFixTitle = "Add Word Fix"
+    static let wordFixesTitle = String(localized: "Word Fixes")
+    static let addWordFixTitle = String(localized: "Add Word Fix")
     static func wordFixesValue(_ count: Int) -> String? { count == 0 ? nil : "\(count)" }
-    static func wordFixHeard(_ heard: String) -> String { "Heard as “\(heard)”" }
+    static func wordFixHeard(_ heard: String) -> String { String(localized: "Heard as “\(heard)”") }
     static var wordFixesNote: String {
-        "Words you fix in a voice memo before you send it are kept here, and written that way the next time you speak. Your bots’ names, Hermes and Claude Code are always spelled right, and “uh” and “um” are left out. \(DeviceWord.onlyHere)"
+        String(localized: "Words you fix in a voice memo before you send it are kept here, and written that way the next time you speak. Your bots’ names, Hermes and Claude Code are always spelled right, and “uh” and “um” are left out. \(DeviceWord.onlyHere)")
     }
     static var wordFixesEmpty: String {
-        "No fixes yet. To fix a word, stop a voice memo before sending it, then \(DeviceWord.tap) its words. Your bots’ names, Hermes and Claude Code are always spelled right, and “uh” and “um” are left out."
+        String(localized: "No fixes yet. To fix a word, stop a voice memo before sending it, then \(DeviceWord.tap) its words. Your bots’ names, Hermes and Claude Code are always spelled right, and “uh” and “um” are left out.")
     }
-    static let addWordFixNote = "Whenever you say the first, the second is written instead."
-    static let diagnosticsHint = "Test the microphone, playback and transcription, and copy what \(DeviceWord.system) reports about audio."
-    static var readRepliesHint: String { "Speaks each new reply in the chat on screen with the voice below. A voice conversation always speaks its replies. \(DeviceWord.onlyHere)" }
+    static let addWordFixNote = String(localized: "Whenever you say the first, the second is written instead.")
+    static let diagnosticsHint = String(localized: "Test the microphone, playback and transcription, and copy what \(DeviceWord.system) reports about audio.")
+    static var readRepliesHint: String { String(localized: "Speaks each new reply in the chat on screen with the voice below. A voice conversation always speaks its replies. \(DeviceWord.onlyHere)") }
 
     static func memoNote(sendOnRelease: Bool) -> String {
         // [mac] Stress test 2026-10-28 #27: a mouse clicks and holds, and a Mac has no on-screen keyboard: its
         // Dictation types by voice.
         if DeviceWord.isMac {
             return sendOnRelease
-                ? "Voice memos: click and hold the mic to record, let go to send. Click it to record hands-free. Type by voice with macOS Dictation."
-                : "Voice memos: click and hold the mic to record, let go to play it back before you send. Click it to record hands-free. Type by voice with macOS Dictation."
+                ? String(localized: "Voice memos: click and hold the mic to record, let go to send. Click it to record hands-free. Type by voice with macOS Dictation.")
+                : String(localized: "Voice memos: click and hold the mic to record, let go to play it back before you send. Click it to record hands-free. Type by voice with macOS Dictation.")
         }
         return sendOnRelease
-            ? "Voice memos: hold the mic to record, let go to send. \(DeviceWord.Tap) it to record hands-free. Type by voice with the keyboard’s mic."
-            : "Voice memos: hold the mic to record, let go to play it back before you send. \(DeviceWord.Tap) it to record hands-free. Type by voice with the keyboard’s mic."
+            ? String(localized: "Voice memos: hold the mic to record, let go to send. \(DeviceWord.Tap) it to record hands-free. Type by voice with the keyboard’s mic.")
+            : String(localized: "Voice memos: hold the mic to record, let go to play it back before you send. \(DeviceWord.Tap) it to record hands-free. Type by voice with the keyboard’s mic.")
     }
 
     static func micNote(mode: MicButtonMode, sendOnRelease: Bool) -> String {
@@ -373,28 +373,28 @@ nonisolated enum VoiceSettingsCatalog {
         case .dictate:
             if DeviceWord.isMac {
                 return sendOnRelease
-                    ? "Dictate: click and hold the mic to speak, let go to send. Click it to dictate hands-free. Record a voice memo anytime from\u{00A0}+."
-                    : "Dictate: click and hold the mic to speak, let go to edit your words in the message box before sending. Click it to dictate hands-free. Record a voice memo anytime from\u{00A0}+."
+                    ? String(localized: "Dictate: click and hold the mic to speak, let go to send. Click it to dictate hands-free. Record a voice memo anytime from\u{00A0}+.")
+                    : String(localized: "Dictate: click and hold the mic to speak, let go to edit your words in the message box before sending. Click it to dictate hands-free. Record a voice memo anytime from\u{00A0}+.")
             }
             return sendOnRelease
-                ? "Dictate: hold the mic to speak, let go to send. \(DeviceWord.Tap) it to dictate hands-free. Record a voice memo anytime from\u{00A0}+."
-                : "Dictate: hold the mic to speak, let go to edit your words in the message box before sending. \(DeviceWord.Tap) it to dictate hands-free. Record a voice memo anytime from\u{00A0}+."
+                ? String(localized: "Dictate: hold the mic to speak, let go to send. \(DeviceWord.Tap) it to dictate hands-free. Record a voice memo anytime from\u{00A0}+.")
+                : String(localized: "Dictate: hold the mic to speak, let go to edit your words in the message box before sending. \(DeviceWord.Tap) it to dictate hands-free. Record a voice memo anytime from\u{00A0}+.")
         }
     }
 
     /// The phone's own rows in Settings search; each opens its page.
     static let searchRows: [SettingsSearchEntry] = [
-        .init(id: "app:read-replies", label: "Read Replies Aloud", context: "Text to Speech",
+        .init(id: "app:read-replies", label: String(localized: "Read Replies Aloud"), context: String(localized: "Text to Speech"),
               keywords: ["read aloud", "speak replies", "auto speak", "voice", "tts"], target: .page("voice.speech")),
-        .init(id: "app:reply-voice", label: "\(DeviceWord.name) Voice", context: "Text to Speech",
+        .init(id: "app:reply-voice", label: String(localized: "\(DeviceWord.name) Voice"), context: String(localized: "Text to Speech"),
               keywords: ["read aloud", "voice", "on-device voice", "computer voice", "tts", "speech"], target: .page("voice.speech")),
-        .init(id: "app:voice-diagnostics", label: "Voice Diagnostics", context: "Voice Conversation",
+        .init(id: "app:voice-diagnostics", label: String(localized: "Voice Diagnostics"), context: String(localized: "Voice Conversation"),
               keywords: ["microphone test", "playback", "transcription", "audio report", "voice"], target: .page("voice.conversation")),
-        .init(id: "app:mic-button", label: "Mic Button", context: "Voice Conversation",
+        .init(id: "app:mic-button", label: String(localized: "Mic Button"), context: String(localized: "Voice Conversation"),
               keywords: ["voice memo", "dictate", "dictation", "microphone", "composer", "mic"], target: .page("voice.conversation")),
-        .init(id: "app:send-on-release", label: "Send on Release", context: "Voice Conversation",
+        .init(id: "app:send-on-release", label: String(localized: "Send on Release"), context: String(localized: "Voice Conversation"),
               keywords: ["send memo on release", "voice memo", "dictate", "hold to record", "review", "mic"], target: .page("voice.conversation")),
-        .init(id: "app:how-voice-works", label: "How Voice Works", context: "Voice Conversation",
+        .init(id: "app:how-voice-works", label: String(localized: "How Voice Works"), context: String(localized: "Voice Conversation"),
               keywords: ["talk", "voice conversation", "help", "memo"], target: .page("voice.conversation")),
     ]
 }

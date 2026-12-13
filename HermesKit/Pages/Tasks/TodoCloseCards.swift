@@ -120,16 +120,16 @@ nonisolated enum TodoCloseCards {
     static func words(_ state: State) -> String? {
         switch state {
         case .waiting: return nil
-        case .done: return "Marked Done"
-        case .reopened: return "Back on the list"
-        case .kept: return "Kept Open"
-        case .gone: return "No longer on your list"
-        case .settled: return "Still open"
+        case .done: return String(localized: "Marked Done")
+        case .reopened: return String(localized: "Back on the list")
+        case .kept: return String(localized: "Kept Open")
+        case .gone: return String(localized: "No longer on your list")
+        case .settled: return String(localized: "Still open")
         }
     }
 
     /// Every line the foot can say (its height is measured for the longest, so the card never jumps).
-    static let allWords = ["Marked Done", "Back on the list", "Kept Open", "No longer on your list", "Still open"]
+    static let allWords = [String(localized: "Marked Done"), String(localized: "Back on the list"), String(localized: "Kept Open"), String(localized: "No longer on your list"), String(localized: "Still open")]
 
     /// Whether moment `a` is later than `b` (false when either is missing or unreadable).
     static func newer(_ a: String?, than b: String?) -> Bool {

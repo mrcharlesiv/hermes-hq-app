@@ -444,7 +444,7 @@ final class ComposerDrawerController: NSObject, UITableViewDataSource, UITableVi
 
     private func marked(_ rows: [ComposerDrawerModel.Section]?, _ answer: ComposerDrawerModel.Answer?) -> [ComposerDrawerModel.Section]? {
         guard let rows, answer?.incomplete == true else { return rows }
-        return rows + ComposerDrawerModel.note("Cached suggestions · results may be incomplete")
+        return rows + ComposerDrawerModel.note(String(localized: "Cached suggestions · results may be incomplete"))
     }
 
     private func content() -> [ComposerDrawerModel.Section]? {
@@ -527,7 +527,7 @@ final class ComposerDrawerController: NSObject, UITableViewDataSource, UITableVi
             panel.superview?.bringSubviewToFront(panel)
             // VoiceOver stays in the field; the count is said once per opening, never per keystroke.
             let count = Set(sections.flatMap(\.rows).filter(\.tappable).map(\.action)).count   // Favorites lists some twice
-            if count > 0 { HQAnnounce.say(panel.isAt ? "\(count) suggestions" : "\(count) commands") }
+            if count > 0 { HQAnnounce.say(panel.isAt ? String(localized: "\(count) suggestions") : String(localized: "\(count) commands")) }
             AppLog.trace("composer", "\(modeKind) drawer opened: \(sections.reduce(0) { $0 + $1.rows.count }) rows")
         }
         openKind = modeKind
@@ -823,7 +823,7 @@ final class ComposerDrawerPanel: UIView, KeepsKeyboardOnTap {
     }()
     let table = UITableView(frame: .zero, style: .plain)
     /// The @ drawer (VoiceOver names the list "Suggestions").
-    var isAt = false { didSet { glass.accessibilityLabel = isAt ? "Suggestions" : "Commands" } }
+    var isAt = false { didSet { glass.accessibilityLabel = isAt ? String(localized: "Suggestions") : String(localized: "Commands") } }
     var onTraitsChange: (() -> Void)?
     private(set) var heightConstraint: NSLayoutConstraint!
 
@@ -967,7 +967,7 @@ final class ComposerDrawerCell: UITableViewCell {
         let colour = (state ? ChatPalette.tint : ChatPalette.label2).resolvedColor(with: traitCollection)
         star.configuration?.image = UIImage(systemName: state ? "star.fill" : "star", withConfiguration: UIImage.SymbolConfiguration(font: font))?
             .withTintColor(colour, renderingMode: .alwaysOriginal)
-        star.accessibilityLabel = "Favorite \(command)"
+        star.accessibilityLabel = String(localized: "Favorite \(command)")
         star.accessibilityTraits = state ? [.button, .selected] : .button
         star.accessibilityIdentifier = "drawer.star.\(command)"
         star.toolTip = ComposerDrawerModel.favoriteAction(favorited: state).title

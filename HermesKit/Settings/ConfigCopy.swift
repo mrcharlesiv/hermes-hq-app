@@ -11,7 +11,7 @@ nonisolated enum ConfigCopy {
     /// Number keys whose 0 means "work it out" (their rows read "Automatic").
     static let zeroMeansAutomatic: Set<String> = ["model_context_length"]
 
-    static let labels: [String: String] = [
+    static var labels: [String: String] { [
         "model": String(localized: "Default Model"),
         "model_context_length": String(localized: "Context Window"),   // [context-window] its own page now (Hermes' desktop app's name)
         "fallback_providers": String(localized: "Fallback Models"),
@@ -73,61 +73,61 @@ nonisolated enum ConfigCopy {
         "delegation.max_concurrent_children": String(localized: "Parallel Subagents"),
         "delegation.child_timeout_seconds": String(localized: "Subagent Timeout"),
         "delegation.reasoning_effort": String(localized: "Subagent Reasoning Effort"),
-    ].merging(VoiceSettingsCatalog.labels) { own, _ in own }   // [talk] Settings › Voice
+    ].merging(VoiceSettingsCatalog.labels) { own, _ in own } }   // [talk] Settings › Voice
 
     /// Mac polish #132: what a list holds, for its count ("3 toolsets", "1 command"; it said "3 Items"). A list not
     /// named here counts "items".
-    static let listNouns: [String: (one: String, many: String)] = [
-        "toolsets": ("toolset", "toolsets"),
-        "command_allowlist": ("command", "commands"),
-        "terminal.env_passthrough": ("variable", "variables"),
-        "desktop.repo_scan_roots": ("folder", "folders"),
-        "desktop.repo_scan_exclude_paths": ("folder", "folders"),
-        "fallback_providers": ("model", "models"),
-    ]
+    static var listNouns: [String: (one: String, many: String)] { [
+        "toolsets": (String(localized: "toolset"), String(localized: "toolsets")),
+        "command_allowlist": (String(localized: "command"), String(localized: "commands")),
+        "terminal.env_passthrough": (String(localized: "variable"), String(localized: "variables")),
+        "desktop.repo_scan_roots": (String(localized: "folder"), String(localized: "folders")),
+        "desktop.repo_scan_exclude_paths": (String(localized: "folder"), String(localized: "folders")),
+        "fallback_providers": (String(localized: "model"), String(localized: "models")),
+    ] }
 
-    static let descriptions: [String: String] = [
+    static var descriptions: [String: String] { [
         "model": String(localized: "Used for new chats unless you pick a different model in the chat."),
-        "model_context_length": "Overrides the detected context window of the main chat model only. Automatic uses the selected model’s own. Doesn’t affect auxiliary or Mixture of Agents models.",
+        "model_context_length": String(localized: "Overrides the detected context window of the main chat model only. Automatic uses the selected model’s own. Doesn’t affect auxiliary or Mixture of Agents models."),
         "fallback_providers": String(localized: "Backup models to try, in order, if the default model fails."),
         "display.personality": String(localized: "Default assistant style for new chats."),   // Mac polish #132: chats, not sessions
         "display.show_reasoning": String(localized: "Show reasoning sections when the model provides them."),
-        "display.resume_last_session": "When on, HQ reopens your most recent chat when it starts. Turn it off to always start on the Bots list.",
-        "desktop.repo_scan_enabled": "Scan folders on \(HostWord.phrase) for Git repositories to show in Projects.",
-        "desktop.repo_scan_roots": "Folders to scan. Leave empty to scan the home folder.",
-        "desktop.repo_scan_exclude_paths": "Folders (and everything in them) to skip during repository discovery.",
+        "display.resume_last_session": String(localized: "When on, HQ reopens your most recent chat when it starts. Turn it off to always start on the Bots list."),
+        "desktop.repo_scan_enabled": String(localized: "Scan folders on \(HostWord.localizedPhrase) for Git repositories to show in Projects."),
+        "desktop.repo_scan_roots": String(localized: "Folders to scan. Leave empty to scan the home folder."),
+        "desktop.repo_scan_exclude_paths": String(localized: "Folders (and everything in them) to skip during repository discovery."),
         // Mac polish #132: its list's own choice, not "Leave it blank".
-        "timezone": "The time zone Hermes works in. Choose System Default to use the time zone of \(HostWord.phrase).",
-        "browser.use_real_profile": "Local browsing uses your real logins. Hermes copies your default browser’s profile (cookies, logins, preferences) into a managed snapshot and drives it with its own Chromium; your live profile is never opened directly. Only Chromium browsers (Chrome, Edge, Brave, Chromium) are supported. Off by default.",
+        "timezone": String(localized: "The time zone Hermes works in. Choose System Default to use the time zone of \(HostWord.localizedPhrase)."),
+        "browser.use_real_profile": String(localized: "Local browsing uses your real logins. Hermes copies your default browser’s profile (cookies, logins, preferences) into a managed snapshot and drives it with its own Chromium; your live profile is never opened directly. Only Chromium browsers (Chrome, Edge, Brave, Chromium) are supported. Off by default."),
         "agent.image_input_mode": String(localized: "How image attachments are sent to the model."),
-        "agent.max_turns": "The most tool-calling steps Hermes takes before it stops a run.",
+        "agent.max_turns": String(localized: "The most tool-calling steps Hermes takes before it stops a run."),
         "agent.reasoning_effort": String(localized: "How hard the model thinks before it answers, for models that support it."),
         "terminal.cwd": String(localized: "Default project folder for tool and terminal work."),
         "terminal.persistent_shell": String(localized: "Keep shell state between commands when the backend supports it."),
         "terminal.env_passthrough": String(localized: "Names of environment variables that commands and tools can read."),
-        "terminal.docker_image": "Container image used when the execution backend is Docker.",
-        "terminal.singularity_image": "Image used when the execution backend is Singularity.",
-        "terminal.modal_image": "Image used when the execution backend is Modal.",
-        "terminal.daytona_image": "Image used when the execution backend is Daytona.",
-        "code_execution.mode": "How strictly code execution is scoped to the current project.",
-        "file_read_max_chars": "The most characters Hermes reads from a file in one request.",
+        "terminal.docker_image": String(localized: "Container image used when the execution backend is Docker."),
+        "terminal.singularity_image": String(localized: "Image used when the execution backend is Singularity."),
+        "terminal.modal_image": String(localized: "Image used when the execution backend is Modal."),
+        "terminal.daytona_image": String(localized: "Image used when the execution backend is Daytona."),
+        "code_execution.mode": String(localized: "How strictly code execution is scoped to the current project."),
+        "file_read_max_chars": String(localized: "The most characters Hermes reads from a file in one request."),
         "approvals.mode": String(localized: "How Hermes handles commands that need your approval."),
         "approvals.timeout": String(localized: "How long approval prompts wait before timing out."),
-        "agent.clarify_timeout": "How long the bot waits for your answers to its questions before it moves on. 0 waits until you answer.",
+        "agent.clarify_timeout": String(localized: "How long the bot waits for your answers to its questions before it moves on. 0 waits until you answer."),
         "security.redact_secrets": String(localized: "Hide detected secrets from what the model sees, when possible."),
         "checkpoints.enabled": String(localized: "Create rollback snapshots before file edits."),
         "memory.memory_enabled": String(localized: "Save lasting memories that can help future chats."),
         "memory.user_profile_enabled": String(localized: "Keep a compact profile of your preferences."),
         "context.engine": String(localized: "How Hermes manages long conversations near the context limit."),
         "compression.enabled": String(localized: "Summarize older context when conversations get large."),
-        "compression.codex_gpt55_autoraise": "For models you use through a ChatGPT sign-in that allow it, wait until a chat is 85% full before summarizing it.",
-        "auxiliary.compression.timeout": "How long to wait for the compression model on each call. Raise it for slow local models.",
+        "compression.codex_gpt55_autoraise": String(localized: "For models you use through a ChatGPT sign-in that allow it, wait until a chat is 85% full before summarizing it."),
+        "auxiliary.compression.timeout": String(localized: "How long to wait for the compression model on each call. Raise it for slow local models."),
         // Stress test 2026-10-28 #100 (both): the gateway's own words named files and values ("MEMORY.md",
         // "normal or fast", "(blank: the main model)"); these say the same in plain words.
-        "agent.service_tier": "Answers sooner on providers that offer it, and may cost more.",   // Mac polish #133: the choices read Off and On now, not Fast
-        "agent.tool_use_enforcement": "Push models to call tools instead of describing what they would do.",
-        "memory.memory_char_limit": "How much Hermes’s saved memories can hold.",
-        "memory.user_char_limit": "How much your profile can hold.",
+        "agent.service_tier": String(localized: "Answers sooner on providers that offer it, and may cost more."),   // Mac polish #133: the choices read Off and On now, not Fast
+        "agent.tool_use_enforcement": String(localized: "Push models to call tools instead of describing what they would do."),
+        "memory.memory_char_limit": String(localized: "How much Hermes’s saved memories can hold."),
+        "memory.user_char_limit": String(localized: "How much your profile can hold."),
         // Round 2 (#59, #100): the unit and default are the field's own (ConfigUnits), so the help doesn't repeat
         // them; "Enabled toolsets." and "Seconds before a command is stopped." were the gateway's words.
         "toolsets": String(localized: "Groups of tools, like web search, files and the terminal, that bots can use."),
@@ -139,10 +139,10 @@ nonisolated enum ConfigCopy {
         "delegation.child_timeout_seconds": String(localized: "How long a subagent can run before it is stopped."),
         "delegation.reasoning_effort": String(localized: "How hard subagents think before answering, when a model route doesn’t override it."),
         // #105 (both): three look-alike switches on two pages; each says which one it is.
-        "security.allow_private_urls": "Lets web tools reach addresses on your own network, like localhost. The browser has its own switch under Browser › Local & Private URLs.",
-        "browser.allow_private_urls": "Lets the browser open addresses on your own network, like localhost. Web tools have their own switch under Safety › Privacy & Network.",
-        "browser.auto_local_for_private_urls": "Open private addresses with the browser on \(HostWord.phrase).",
-    ].merging(VoiceSettingsCatalog.descriptions) { own, _ in own }   // [talk]
+        "security.allow_private_urls": String(localized: "Lets web tools reach addresses on your own network, like localhost. The browser has its own switch under Browser › Local & Private URLs."),
+        "browser.allow_private_urls": String(localized: "Lets the browser open addresses on your own network, like localhost. Web tools have their own switch under Safety › Privacy & Network."),
+        "browser.auto_local_for_private_urls": String(localized: "Open private addresses with the browser on \(HostWord.localizedPhrase)."),
+    ].merging(VoiceSettingsCatalog.descriptions) { own, _ in own } }   // [talk]
 
     static let enumOptions: [String: [String]] = [
         "agent.image_input_mode": ["auto", "native", "text"],
@@ -161,13 +161,13 @@ nonisolated enum ConfigCopy {
         "tts.elevenlabs.model_id", "stt.openai.model",
     ]).union(VoiceSettingsCatalog.freeInputKeys)   // [talk]
 
-    static let optionLabels: [String: [String: String]] = [
-        "agent.tool_use_enforcement": ["auto": "Auto (Recommended)", "true": "Every Model", "false": "Never"],
-        "agent.reasoning_effort": ["none": "Off", "xhigh": "Extra High"],
-        "delegation.reasoning_effort": ["none": "Off", "xhigh": "Extra High"],
+    static var optionLabels: [String: [String: String]] { [
+        "agent.tool_use_enforcement": ["auto": String(localized: "Auto (Recommended)"), "true": String(localized: "Every Model"), "false": String(localized: "Never")],
+        "agent.reasoning_effort": ["none": String(localized: "Off"), "xhigh": String(localized: "Extra High")],
+        "delegation.reasoning_effort": ["none": String(localized: "Off"), "xhigh": String(localized: "Extra High")],
         "terminal.backend": ["ssh": "SSH"],
-        "agent.service_tier": ["normal": "Off", "fast": "On"],   // Mac polish #133: as Main Model's Fast Mode switch reads
-    ].merging(VoiceSettingsCatalog.optionLabels) { own, _ in own }   // [talk]
+        "agent.service_tier": ["normal": String(localized: "Off"), "fast": String(localized: "On")],   // Mac polish #133: as Main Model's Fast Mode switch reads
+    ].merging(VoiceSettingsCatalog.optionLabels) { own, _ in own } }   // [talk]
 
     // MARK: Gateway-side groups
 

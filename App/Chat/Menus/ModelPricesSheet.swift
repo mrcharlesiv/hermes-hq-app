@@ -246,7 +246,7 @@ struct PriceRowView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.name)
-        .accessibilityValue(row.current ? "\(row.detail), current model" : row.detail)
+        .accessibilityValue(row.current ? String(localized: "\(row.detail), current model") : row.detail)
         .accessibilityIdentifier("prices.row.\(row.id)")
     }
 }

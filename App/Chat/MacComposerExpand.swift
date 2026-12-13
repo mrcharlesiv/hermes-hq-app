@@ -167,7 +167,7 @@ final class MacComposerExpandButton: UIControl {
         let changed = expanded != isExpandedState
         isExpandedState = expanded
         let symbol = expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
-        let label = expanded ? "Collapse Message Field" : "Expand Message Field"
+        let label = expanded ? String(localized: "Collapse Message Field") : String(localized: "Expand Message Field")
         accessibilityLabel = label
         largeContentTitle = label
         largeContentImage = UIImage(systemName: symbol)

@@ -46,9 +46,9 @@ import UIKit
             link.addSubview(face)
             link.addAction(UIAction { _ in bot.open() }, for: .primaryActionTriggered)
             link.accessibilityLabel = title
-            link.accessibilityHint = "Opens Bot Info: its default model, fallback models and auxiliary models"
+            link.accessibilityHint = String(localized: "Opens Bot Info: its default model, fallback models and auxiliary models")
             link.accessibilityIdentifier = "model.panel.face"
-            link.toolTip = "Bot Info: \(bot.name)’s default, fallback and auxiliary models"
+            link.toolTip = String(localized: "Bot Info: \(bot.name)’s default, fallback and auxiliary models")
             MacHover.button(link)
             addSubview(link)
         }
@@ -321,7 +321,7 @@ final class MacThinkingSteps: UIControl {
     private let thinkingValue = UILabel()
     private let valueTip = UIToolTipInteraction()
     private let bar = MacThinkingSteps()
-    private let fast = MacSwitchHalf(symbol: "bolt.fill", name: "Fast", identifier: "model.panel.fast")
+    private let fast = MacSwitchHalf(symbol: "bolt.fill", name: String(localized: "Fast"), identifier: "model.panel.fast")
     private let yolo = MacSwitchHalf(symbol: "shield.slash.fill", name: "YOLO", identifier: "model.panel.skip")
     private let approvalIcon = UIImageView()
     private let approvalName = UILabel()
@@ -344,7 +344,7 @@ final class MacThinkingSteps: UIControl {
         card.clipsToBounds = true
         addSubview(card)
         lines.forEach { card.addSubview($0) }
-        thinkingTitle.text = "Thinking"
+        thinkingTitle.text = String(localized: "Thinking")
         thinkingTitle.isAccessibilityElement = false
         thinkingValue.isAccessibilityElement = false
         thinkingValue.textAlignment = .right
@@ -367,8 +367,8 @@ final class MacThinkingSteps: UIControl {
         bar.addTarget(self, action: #selector(effortChosen), for: .primaryActionTriggered)
         fast.onChange = { [weak self] on in self?.chooseFast(on) }
         yolo.onChange = { [weak self] on in self?.chooseYolo(on) }
-        yolo.note = "No prompts in this chat"
-        approvalName.text = "Approval Mode"
+        yolo.note = String(localized: "No prompts in this chat")
+        approvalName.text = String(localized: "Approval Mode")
         approvalName.isAccessibilityElement = false
         approvalReach.isAccessibilityElement = false
         approvalReach.lineBreakMode = .byTruncatingTail
@@ -383,7 +383,7 @@ final class MacThinkingSteps: UIControl {
         approvalButton.preferredMenuElementOrder = .fixed
         approvalButton.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in completion(self?.approvalItems() ?? []) }])
         approvalButton.accessibilityIdentifier = "model.panel.approvals"
-        approvalButton.toolTip = "Approval Mode: \(ModelPanelView.approvalsReach(bot: actions.bot?.name))"
+        approvalButton.toolTip = String(localized: "Approval Mode: \(ModelPanelView.approvalsReach(bot: actions.bot?.name))")
         PointerEffects.outline(approvalButton) { [weak approvalButton] in
             guard let approvalButton else { return nil }
             let box = approvalButton.bounds
@@ -392,12 +392,12 @@ final class MacThinkingSteps: UIControl {
         }
         // Under the card: the facts, each opening its page (the card's: Context Window, Model Prices, Usage & Limits).
         var opens: [String: (name: String, open: () -> Void)] = [
-            "Price": ("Model Prices", actions.openPrices),
-            "Plan": ("Usage & Limits", actions.openUsage)]
-        if let open = actions.openContextWindow { opens[ModelPanelState.Fact.contextTitle] = ("Context Window", open) }
+            "Price": (String(localized: "Model Prices"), actions.openPrices),
+            "Plan": (String(localized: "Usage & Limits"), actions.openUsage)]
+        if let open = actions.openContextWindow { opens[ModelPanelState.Fact.contextTitle] = (String(localized: "Context Window"), open) }
         facts.opens = opens
         addSubview(facts)
-        offline.text = "Offline · changes wait for the gateway"
+        offline.text = String(localized: "Offline · changes wait for the gateway")
         offline.font = MacType.row
         offline.isHidden = true
         offline.accessibilityIdentifier = "model.panel.offline"
@@ -484,7 +484,7 @@ final class MacThinkingSteps: UIControl {
         relabel()
         fast.supported = next.fastSupported
         fast.on = next.fastSupported && next.fastOn
-        fast.tipText = next.fastSupported ? "Fast: the model's quicker tier, in this chat" : "Not on this model"
+        fast.tipText = next.fastSupported ? String(localized: "Fast: the model's quicker tier, in this chat") : String(localized: "Not on this model")
         yolo.on = next.yolo
         showApprovals()
         facts.parts = ModelPanelModel.factParts(next.facts)
@@ -516,8 +516,8 @@ final class MacThinkingSteps: UIControl {
     private func relabel() {
         let level = bar.level
         let name = level.map { ModelNames.effortLabel($0) }
-        let line = level.map { state.efforts.count == 1 ? ModelPanelModel.effortLine($0) + " · its only level" : ModelPanelModel.effortLine($0) }
-            ?? "This model answers without a thinking step"
+        let line = level.map { state.efforts.count == 1 ? String(localized: "\(ModelPanelModel.effortLine($0)) · its only level") : ModelPanelModel.effortLine($0) }
+            ?? String(localized: "This model answers without a thinking step")
         let text = NSMutableAttributedString()
         if let name {
             text.append(NSAttributedString(string: name, attributes: [.font: MacType.row.pagesWeight(.semibold), .foregroundColor: ChatPalette.label]))
@@ -536,13 +536,13 @@ final class MacThinkingSteps: UIControl {
             approvalIcon.image = UIImage(systemName: shield.symbol + ".fill")
             approvalIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(font: MacType.row.pagesWeight(.semibold))
             approvalIcon.tintColor = shield.warning ? ChatPalette.orange : ChatPalette.tint
-            approvalName.text = "Approvals"
-            approvalReach.text = exec.canEdit ? "this gateway" : "this gateway · admin only"
-            let words = exec.saving ? "Saving…" : exec.summary
+            approvalName.text = String(localized: "Approvals")
+            approvalReach.text = exec.canEdit ? String(localized: "this gateway") : String(localized: "this gateway · admin only")
+            let words = exec.saving ? String(localized: "Saving…") : exec.summary
             approvalButton.configuration?.attributedTitle = AttributedString(words, attributes: AttributeContainer([.font: MacType.row]))
             approvalButton.accessibilityLabel = String(localized: "Approvals")
-            approvalButton.accessibilityValue = [words, "This gateway", exec.error].compactMap { $0 }.joined(separator: ", ")
-            approvalButton.toolTip = "When this gateway asks before a command runs"
+            approvalButton.accessibilityValue = [words, String(localized: "This gateway"), exec.error].compactMap { $0 }.joined(separator: ", ")
+            approvalButton.toolTip = String(localized: "When this gateway asks before a command runs")
             execError.text = exec.error
             execError.isHidden = exec.error == nil
             // A UILabel has no `toolTip`; its words are already shown in full under the row.
@@ -550,14 +550,14 @@ final class MacThinkingSteps: UIControl {
             return
         }
         execError.isHidden = true
-        approvalName.text = "Approval Mode"
+        approvalName.text = String(localized: "Approval Mode")
         let mode = state.approvalMode
         approvalIcon.image = UIImage(systemName: mode == "off" ? "exclamationmark.shield.fill" : "checkmark.shield.fill")
         approvalIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(font: MacType.row.pagesWeight(.semibold))
         approvalIcon.tintColor = mode == "off" ? ChatPalette.orange : ChatPalette.tint
         let reach = ModelPanelView.approvalsReach(bot: actions.bot?.name)
         // "Every chat with Otto" reads "all Otto chats" beside the name (the pop-up's heading keeps the long form).
-        approvalReach.text = actions.bot.map { "all \($0.name) chats" } ?? "all this bot’s chats"
+        approvalReach.text = actions.bot.map { String(localized: "all \($0.name) chats") } ?? String(localized: "all this bot’s chats")
         // Not known yet (an older Hermes, read once it opens): the card's row showed no word then, only its ⌃⌄.
         if let value = ModelPanelModel.approvalValue(mode: mode) {
             approvalButton.configuration?.attributedTitle = AttributedString(value, attributes: AttributeContainer([.font: MacType.row]))
@@ -971,7 +971,7 @@ final class MacFactsLine: UIView {
             button.accessibilityIdentifier = "model.panel.fact.\(part.title == ModelPanelState.Fact.contextTitle ? "context" : part.title.lowercased().replacingOccurrences(of: " ", with: "-"))"
             if let page {
                 button.accessibilityTraits = .button
-                button.accessibilityHint = "Opens \(page.name)"
+                button.accessibilityHint = String(localized: "Opens \(page.name)")
                 button.toolTip = page.name
                 button.addAction(UIAction { _ in page.open() }, for: .primaryActionTriggered)
             } else {

@@ -424,7 +424,7 @@ extension UIBarButtonItem {
         // colour: Done stayed mid-grey in both looks, luminance 93 against the title's 35). The word is now the item's
         // own button with its own foreground, which no tint reaches: the label colour, Done semibold as the Mac's default
         // button, Cancel regular, label 3 while switched off.
-        let word = item == .cancel ? "Cancel" : "Done"
+        let word = item == .cancel ? String(localized: "Cancel") : String(localized: "Done")
         let close = MacCloseItem(word: word, semibold: item != .cancel, action: action)
         close.title = word
         return close
@@ -452,8 +452,8 @@ extension UIBarButtonItem {
     static func hqDone(action: UIAction?) -> UIBarButtonItem {
         #if targetEnvironment(macCatalyst)
         guard MacCloseItem.drawsPrimary(semibold: true) else { return UIBarButtonItem(systemItem: .done, primaryAction: action) }
-        let done = MacCloseItem(word: "Done", semibold: true, action: action)
-        done.title = "Done"
+        let done = MacCloseItem(word: String(localized: "Done"), semibold: true, action: action)
+        done.title = String(localized: "Done")
         return done
         #else
         return portalDone(action: action) ?? UIBarButtonItem(systemItem: .done, primaryAction: action)
@@ -466,7 +466,7 @@ extension UIBarButtonItem {
     private static func portalDone(action: UIAction?) -> UIBarButtonItem? {
         guard PortalChrome.drawsControls(ThemeTable.current.state) else { return nil }
         var config = UIButton.Configuration.plain()
-        config.title = "Done"
+        config.title = String(localized: "Done")
         config.baseForegroundColor = HQPalette.tintText
         config.contentInsets = NSDirectionalEdgeInsets(top: dp(4), leading: dp(8), bottom: dp(4), trailing: dp(8))
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
@@ -479,7 +479,7 @@ extension UIBarButtonItem {
         button.sizeToFit()
         let item = UIBarButtonItem(customView: button)
         item.hidesSharedBackground = true
-        item.title = "Done"
+        item.title = String(localized: "Done")
         return item
     }
     #endif

@@ -19,7 +19,7 @@ import Foundation
 nonisolated enum ProactivityBeta {
     static let pluginName = "hermes-hq-proactive"
     static let pluginSource = "mrcharlesiv/hermes-hq-plugins/hermes-hq-proactive"
-    static let pageLabel = "Proactivity (Beta)"
+    static var pageLabel: String { String(localized: "Proactivity (Beta)") }
     static let route = "/api/plugins/hermes-hq-proactive"
     /// The SF Symbol for Proactivity everywhere in Settings (a sunrise: it checks in each morning).
     static let symbol = "sun.horizon"
@@ -356,8 +356,8 @@ nonisolated enum ProactivityBeta {
 
         func subtitle(now: Date = Date(), zone: TimeZone = .current, locale: Locale = .current) -> String? {
             if let dueAt {
-                if dueAt < now { return "Overdue" }
-                return "Due \(ProactivityBeta.dayAndTime(dueAt, now: now, zone: zone, locale: locale))"
+                if dueAt < now { return String(localized: "Overdue") }
+                return String(localized: "Due \(ProactivityBeta.dayAndTime(dueAt, now: now, zone: zone, locale: locale))")
             }
             if let counterparty, !counterparty.isEmpty {
                 return kind == "waiting_on" ? String(localized: "Waiting on \(counterparty)") : counterparty
@@ -509,14 +509,14 @@ nonisolated enum ProactivityBeta {
     // MARK: - Words (one helper per phrase; the Windows pane and the plugin's page use the same words)
 
     /// The one sentence that says what Proactivity is.
-    static let featureSentence = "Proactivity lets your bot keep an eye on what you’ve left open (replies you owe, deadlines, trips) and tell you in its chat. It only reads; it never sends, books or changes anything for you."
+    static let featureSentence = String(localized: "Proactivity lets your bot keep an eye on what you’ve left open (replies you owe, deadlines, trips) and tell you in its chat. It only reads; it never sends, books or changes anything for you.")
     /// What it reads and where that goes: the catalog entry and every screen that turns it on.
     static var disclosure: String { String(localized: "It reads this bot’s 1:1 chats, its connected apps (calendar, mail, Slack, Notion) and, on your main bot, your chats with your other bots and their unanswered reports — read-only. It can optionally run read-only command-line tools. What it reads goes only to the model your bot already uses.") }
     /// The plugin's web page (records only); the native Settings page keeps "Proactivity (Beta)".
-    static let webPageLabel = "Proactivity"
-    static let openItemsHistoryTitle = "Open Items & History"
+    static let webPageLabel = String(localized: "Proactivity")
+    static let openItemsHistoryTitle = String(localized: "Open Items & History")
 
-    static let speakUpTitle = "Speak Up"
+    static let speakUpTitle = String(localized: "Speak Up")
     static let speakUpOffFooter = String(localized: "Keeping track quietly. Nothing is posted until you turn Speak Up back on.")
     static let pauseUntilTomorrowTitle = String(localized: "Pause Until Tomorrow")
     static let pausedUntilTomorrowWords = String(localized: "Paused until tomorrow")
@@ -601,7 +601,7 @@ nonisolated enum ProactivityBeta {
 
     /// What the switch says once it is on: the first check-in, and the first scan when the plugin started one.
     static func turnedOnWords(_ status: Status, botName: String, now: Date = Date(), locale: Locale = .current) -> String {
-        var parts = [firstCheckinWords(status, now: now, locale: locale) ?? "On for \(botName)."]
+        var parts = [firstCheckinWords(status, now: now, locale: locale) ?? String(localized: "On for \(botName).")]
         if status.firstScanStarted { parts.append(firstScanWords) }
         return parts.joined(separator: " ")
     }
@@ -610,20 +610,20 @@ nonisolated enum ProactivityBeta {
     static func missedCheckinWords(_ missed: MissedCheckin) -> String {
         let what: String
         switch missed.slot {
-        case "midday": what = "The midday check-in"
-        case "evening": what = "The night-before heads-up"
-        default: what = "The morning check-in"
+        case "midday": what = String(localized: "The midday check-in")
+        case "evening": what = String(localized: "The night-before heads-up")
+        default: what = String(localized: "The morning check-in")
         }
         switch missed.reason {
-        case "host_offline": return "\(what) didn’t run because Hermes was offline."
-        case "schedule_refused": return "\(what) didn’t run because Hermes refused its timer."
-        default: return "\(what) didn’t run."
+        case "host_offline": return String(localized: "\(what) didn’t run because Hermes was offline.")
+        case "schedule_refused": return String(localized: "\(what) didn’t run because Hermes refused its timer.")
+        default: return String(localized: "\(what) didn’t run.")
         }
     }
 
     /// A failed Check In Now in plain words. It never promises a retry: a manual check-in is not tried again.
     static func checkInFailureWords(_ detail: String?) -> String {
-        let fallback = "Couldn’t start a check-in. Try Check In Now again in a moment."
+        let fallback = String(localized: "Couldn’t start a check-in. Try Check In Now again in a moment.")
         guard let detail = detail?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty else { return fallback }
         // A raw code from an older plugin ("Could not start check-in (shared_chat).").
         if detail.hasPrefix("Could not start check-in (") { return fallback }
@@ -632,7 +632,7 @@ nonisolated enum ProactivityBeta {
         guard promises.contains(where: lower.contains) else { return detail }
         // Keep the cause ("You were talking to the bot"), drop the promise.
         let cause = detail.components(separatedBy: ", so ").first?.trimmingCharacters(in: CharacterSet(charactersIn: " .")) ?? ""
-        return cause.isEmpty ? fallback : "\(cause). Try Check In Now again in a moment."
+        return cause.isEmpty ? fallback : String(localized: "\(cause). Try Check In Now again in a moment.")
     }
 
     /// The real place differs from the pick (no chat delivery, no Ideas…): the plugin's own words for why.
@@ -683,13 +683,13 @@ nonisolated enum ProactivityBeta {
     /// nil (blank) before any status has been seen.
     static func rootRowValue(_ snapshot: RowSnapshot?, now: Date = Date(), locale: Locale = .current) -> String? {
         guard let snapshot else { return nil }
-        if !snapshot.enabled { return "Off" }
-        if snapshot.observe || (snapshot.pausedUntil.map { $0 > now } ?? false) { return "Paused" }
-        guard let next = snapshot.nextCheckinAt, next > now else { return "On" }
+        if !snapshot.enabled { return String(localized: "Off") }
+        if snapshot.observe || (snapshot.pausedUntil.map { $0 > now } ?? false) { return String(localized: "Paused") }
+        guard let next = snapshot.nextCheckinAt, next > now else { return String(localized: "On") }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = snapshot.zone.flatMap(TimeZone.init(identifier:)) ?? .current
         let parts = calendar.dateComponents([.hour, .minute], from: next)
-        return "On · Next \(clockWords(String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0), locale: locale))"
+        return String(localized: "On · Next \(clockWords(String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0), locale: locale))")
     }
 
     // MARK: Headline
@@ -735,9 +735,9 @@ nonisolated enum ProactivityBeta {
 
     /// The Speak Up switch's subtitle: where check-ins, heads-ups and nudges go, or that it keeps track quietly.
     static func speakUpSubtitle(_ status: Status, botName: String) -> String {
-        if status.isObserveOnly { return "Keeping track quietly" }
-        if pageOnly(status) { return "Check-ins, heads-ups and nudges stay on the Proactivity page" }
-        return "Check-ins, heads-ups and nudges in \(botName)’s chat"
+        if status.isObserveOnly { return String(localized: "Keeping track quietly") }
+        if pageOnly(status) { return String(localized: "Check-ins, heads-ups and nudges stay on the Proactivity page") }
+        return String(localized: "Check-ins, heads-ups and nudges in \(botName)’s chat")
     }
 
     /// True when only heads-ups are on (no morning or midday check-in): a deliberate setup, not a warning.
@@ -756,7 +756,7 @@ nonisolated enum ProactivityBeta {
         let next = nextCheckinSummary(status, now: now, locale: locale)
         if status.quietHoursActive {
             let until = String(localized: "Quiet until \(clockWords(status.quietEnd, locale: locale))")
-            return Headline(words: next.map { "\(until) · Next check-in \($0)" } ?? until, tone: .quiet)
+            return Headline(words: next.map { String(localized: "\(until) · Next check-in \($0)") } ?? until, tone: .quiet)
         }
         if let next {
             return Headline(words: String(localized: "On · Next check-in \(next)"), tone: .on)
@@ -897,7 +897,7 @@ nonisolated enum ProactivityBeta {
     }
 
     static func messagesADayWords(_ count: Int) -> String {
-        count <= 0 ? "None" : "\(count)"
+        count <= 0 ? String(localized: "None") : "\(count)"
     }
 
     /// Crisp hand-written relative time ("Just now", "5m ago", "2h ago", "Yesterday", "3d ago", "Not yet") matching
@@ -931,7 +931,7 @@ nonisolated enum ProactivityBeta {
     }
 
     static func looksWords(_ hours: Int) -> String {
-        lookChoices.first { $0.value == hours }?.title ?? "Every \(hours) hours"
+        lookChoices.first { $0.value == hours }?.title ?? String(localized: "Every \(hours) hours")
     }
 
     /// The first scan's reach (`scan_lookback_hours`), with the current value kept when it is off the list.
@@ -944,10 +944,10 @@ nonisolated enum ProactivityBeta {
     /// "1 day", "3 days", "1 week", "2 weeks", "36 hours".
     static func lookbackWords(_ hours: Int) -> String {
         switch hours {
-        case 168: return "1 week"
-        case 336: return "2 weeks"
-        case let h where h > 0 && h % 24 == 0: return h == 24 ? "1 day" : "\(h / 24) days"
-        default: return hours == 1 ? "1 hour" : "\(hours) hours"
+        case 168: return String(localized: "1 week")
+        case 336: return String(localized: "2 weeks")
+        case let h where h > 0 && h % 24 == 0: return h == 24 ? String(localized: "1 day") : String(localized: "\(h / 24) days")
+        default: return hours == 1 ? String(localized: "1 hour") : String(localized: "\(hours) hours")
         }
     }
 
@@ -1074,15 +1074,15 @@ nonisolated enum ProactivityBeta {
         var sentences: [String] = []
         switch (clashes.morning, clashes.midday) {
         case (true, true):
-            sentences.append("The morning and midday check-ins still post at their times, inside quiet hours.")
+            sentences.append(String(localized: "The morning and midday check-ins still post at their times, inside quiet hours."))
         case (true, false):
-            sentences.append("The morning check-in still posts at \(clockWords(status.checkinTime, locale: locale)), inside quiet hours.")
+            sentences.append(String(localized: "The morning check-in still posts at \(clockWords(status.checkinTime, locale: locale)), inside quiet hours."))
         case (false, true):
-            sentences.append("The midday check-in still posts at \(clockWords(status.middayTime, locale: locale)), inside quiet hours.")
+            sentences.append(String(localized: "The midday check-in still posts at \(clockWords(status.middayTime, locale: locale)), inside quiet hours."))
         case (false, false):
             break
         }
-        if clashes.evening { sentences.append("The night-before heads-up is skipped while quiet hours are on.") }
+        if clashes.evening { sentences.append(String(localized: "The night-before heads-up is skipped while quiet hours are on.")) }
         return sentences.isEmpty ? nil : sentences.joined(separator: " ")
     }
 

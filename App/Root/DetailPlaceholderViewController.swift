@@ -32,7 +32,7 @@ final class DetailPlaceholderViewController: UIViewController {
         takeColour(of: list)
         listIsEmpty = (list as? PaneListEmptiness)?.paneListIsEmpty ?? (list?.contentUnavailableConfiguration != nil)
         if DeviceWord.isMac { return followOnMac(list) }
-        let words = Self.projectWords(for: list) ?? (title: "Nothing Selected", detail: "Choose an item from the list.")
+        let words = Self.projectWords(for: list) ?? (title: String(localized: "Nothing Selected"), detail: String(localized: "Choose an item from the list."))
         HQEmptyState.styleSymbol(symbol, symbol: symbolName)
         heading.text = words.title
         detail.text = words.detail

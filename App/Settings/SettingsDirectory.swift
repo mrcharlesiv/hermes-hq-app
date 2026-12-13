@@ -17,13 +17,15 @@ struct SettingsDirectory {
 
     let groups: [Group]
 
-    private static let openClawGroups = [
-        Group(String(localized: "Agent Settings"), [.openClaw("models"), .openClaw("voice"), .openClaw("search"), .openClaw("approvals")]),
-        Group(String(localized: "Profile & Data"), [.openClaw("profile"), .openClaw("secrets"), .openClaw("memory-import")]),
-        Group(String(localized: "Gateway"), [.openClaw("config"), .openClaw("devices"), .openClaw("portals"), .openClaw("status"),
-                          .openClaw("labs"), .openClaw("debug")]),
-        Group(String(localized: "About"), [.openClaw("about"), .about]),
-    ]
+    private static var openClawGroups: [Group] {
+        [
+            Group(String(localized: "Agent Settings"), [.openClaw("models"), .openClaw("voice"), .openClaw("search"), .openClaw("approvals")]),
+            Group(String(localized: "Profile & Data"), [.openClaw("profile"), .openClaw("secrets"), .openClaw("memory-import")]),
+            Group(String(localized: "Gateway"), [.openClaw("config"), .openClaw("devices"), .openClaw("portals"), .openClaw("status"),
+                              .openClaw("labs"), .openClaw("debug")]),
+            Group(String(localized: "About"), [.openClaw("about"), .about]),
+        ]
+    }
 
     private static let setupPageIDs = Set(openClawGroups.flatMap(\.items).compactMap { item -> String? in
         guard case .openClaw(let id) = item else { return nil }

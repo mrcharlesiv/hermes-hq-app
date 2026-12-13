@@ -34,9 +34,9 @@ import UIKit.UIGestureRecognizerSubclass
     /// The exact words (R:src/bot-screen-menu.tsx:108,112); an ask says what the chat's card says (`BrowserCard.words`).
     nonisolated static func message(name: String, kind: Kind) -> String {
         switch kind {
-        case .browser: "\(name) is using its browser"
-        case .screen: "\(name) is using its screen"
-        case .browserAsk: "\(name) needs you in its browser"
+        case .browser: String(localized: "\(name) is using its browser")
+        case .screen: String(localized: "\(name) is using its screen")
+        case .browserAsk: String(localized: "\(name) needs you in its browser")
         }
     }
 
@@ -350,7 +350,7 @@ import UIKit.UIGestureRecognizerSubclass
             message.lineBreakMode = .byTruncatingTail
             message.setContentHuggingPriority(.defaultLow, for: .horizontal)
             message.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            watch.text = "Watch"
+            watch.text = String(localized: "Watch")
             watch.textColor = HQPalette.tint
             watch.setContentHuggingPriority(.required, for: .horizontal)
             watch.setContentCompressionResistancePriority(.required, for: .horizontal)   // never truncated
@@ -439,7 +439,7 @@ import UIKit.UIGestureRecognizerSubclass
             }
             accessibilityLabel = alert.message
             accessibilityHint = alert.hint
-            accessibilityValue = "Watch"
+            accessibilityValue = String(localized: "Watch")
         }
 
         override func accessibilityActivate() -> Bool { onTap?(); return true }

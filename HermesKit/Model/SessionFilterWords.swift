@@ -30,7 +30,7 @@ nonisolated struct SessionProjectEntry: Hashable, Sendable, Identifiable {
 nonisolated enum SessionProjects {
     /// The key and name of "no project" (the web's `isNoProject` bucket, `B/ui-lists-gates.ts:110-113`).
     static let homeKey = "home"
-    static let homeLabel = "Home"
+    static var homeLabel: String { String(localized: "Home") }
 
     /// Select whole characters, including composed letters and digits in non-Latin names.
     static func initials(_ label: String) -> String? {
@@ -201,9 +201,9 @@ nonisolated enum ProjectPageSort: String, Hashable, Sendable, CaseIterable {
     case needsMeFirst = "needs-me-first", newest, byStatus = "by-status"
     var title: String {
         switch self {
-        case .needsMeFirst: "Needs Me First"
-        case .newest: "Newest"
-        case .byStatus: "By Status"
+        case .needsMeFirst: String(localized: "Needs Me First")
+        case .newest: String(localized: "Newest")
+        case .byStatus: String(localized: "By Status")
         }
     }
 }
@@ -233,8 +233,8 @@ nonisolated enum SessionProjectState: Int, Hashable, Sendable, CaseIterable {
     /// VoiceOver's word for it; nil when quiet.
     var spoken: String? {
         switch self {
-        case .needsYou: "Needs you"
-        case .ready: "New"   // [sessions-ux] one word on the page for a reply not read yet
+        case .needsYou: String(localized: "Needs you")
+        case .ready: String(localized: "New")   // [sessions-ux] one word on the page for a reply not read yet
         case .working: String(localized: "Working")
         case .quiet: nil
         }
@@ -359,7 +359,7 @@ nonisolated enum SessionFilterWords {
     /// The button's accessible name (`filter-button.tsx:13-33`).
     static func buttonLabel(_ state: SessionFilterState) -> String {
         let count = filterCount(state)
-        return count == 0 ? "Filter and Sort" : "Filter and Sort, \(count) \(count == 1 ? "filter" : "filters") on"
+        return count == 0 ? String(localized: "Filter and Sort") : String(localized: "Filter and Sort, \(count) filters on")
     }
 
     /// The button's value (`filterToken`): the names when there are at most two, else "N Filters".
@@ -377,9 +377,9 @@ nonisolated enum SessionFilterWords {
     static func stripText(_ state: SessionFilterState) -> String? {
         let projects = countedProjects(state).count
         let names = SessionStatus.allCases.filter(state.prefs.statusFilter.contains).map(name)
-            + (projects == 0 ? [] : [projects == 1 ? String(localized: "Project") : "\(projects) Projects"])
+            + (projects == 0 ? [] : [projects == 1 ? String(localized: "Project") : String(localized: "\(projects) Projects")])
         guard !names.isEmpty else { return nil }
-        return names.count <= 2 ? names.joined(separator: " · ") : "\(names.count) Filters"
+        return names.count <= 2 ? names.joined(separator: " · ") : String(localized: "\(names.count) Filters")
     }
 
     /// "Any" (or `none`), one or two names joined ", ", else "N Selected" (`picked`, `filter-menu.ts:41-44`).
@@ -457,7 +457,7 @@ nonisolated enum SessionFilterWords {
         guard !SessionListPipeline.isFlat(state.prefs) else { return nil }
         switch state.prefs.groupBy {
         case .project: return state.projects.isEmpty ? nil : String(localized: "Reorder Projects…")
-        case .bot: return state.botCount > 1 ? "Reorder Bots…" : nil
+        case .bot: return state.botCount > 1 ? String(localized: "Reorder Bots…") : nil
         default: return nil
         }
     }
@@ -524,9 +524,9 @@ nonisolated enum SessionFilterMenuModel {
     static func end(_ state: SessionFilterState) -> End { SessionFilterWords.filtersActive(state) ? .clear : .readAll }
 
     /// [openclaw-chats] The menu's row, and the Mac list's foot row ("Manage sessions", no dots: it is a row there).
-    static let manageSessionsTitle = "Manage Sessions…"
-    static let manageSessionsSubtitle = "Keys, kinds, status and tokens"
-    static let manageSessionsRowTitle = "Manage sessions"
+    static var manageSessionsTitle: String { String(localized: "Manage Sessions…") }
+    static var manageSessionsSubtitle: String { String(localized: "Keys, kinds, status and tokens") }
+    static var manageSessionsRowTitle: String { String(localized: "Manage sessions") }
 
     static func nodes(_ state: SessionFilterState, end: End? = nil) -> [SessionFilterNode] {
         typealias W = SessionFilterWords

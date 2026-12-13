@@ -111,7 +111,7 @@ extension ChatViewController {
         var children: [UIMenuElement] = [copy]
         if voice.talkReadsAloud {
             let reading = voice.talkIsReading(messageId: member.messageId) == true
-            let read = UIAction(title: reading ? "Stop Reading" : "Read Aloud",
+            let read = UIAction(title: reading ? String(localized: "Stop Reading") : String(localized: "Read Aloud"),
                                 image: UIImage(systemName: reading ? "stop.circle" : "speaker.wave.2")) { [weak self] _ in
                 self?.voice.talkToggleRead(messageId: member.messageId, text: text)
             }

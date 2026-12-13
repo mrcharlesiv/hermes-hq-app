@@ -24,11 +24,11 @@ nonisolated enum MuteChoice: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .off: "Off"
-        case .hour: "For 1 Hour"
-        case .hours8: "For 8 Hours"
-        case .week: "For 1 Week"
-        case .always: "Always"
+        case .off: String(localized: "Off")
+        case .hour: String(localized: "For 1 Hour")
+        case .hours8: String(localized: "For 8 Hours")
+        case .week: String(localized: "For 1 Week")
+        case .always: String(localized: "Always")
         }
     }
 
@@ -46,7 +46,7 @@ nonisolated enum MuteChoice: String, CaseIterable, Sendable {
 
 nonisolated enum BotMutes {
     /// What a mute covers, as Bot Info's footer and the first mute's tip say it.
-    static var scope: String { "Only on this \(DeviceWord.name). Approval requests still notify you." }   // [m9/ipad]
+    static var scope: String { String(localized: "Only on this \(DeviceWord.name). Approval requests still notify you.") }   // [m9/ipad]
     /// The finished-reply kinds a mute silences (local kinds, the push plugin's `turnDone`, background work).
     static let silenced: Set<String> = ["message.complete", "turnDone", "backgroundDone"]
     /// At most this many mutes are kept (the web's native list cap).
@@ -70,8 +70,8 @@ nonisolated enum BotMutes {
 
     /// "Off", "Always", "Until 6:30 PM" (within 20 hours), "Until Tue, Oct 6": Mute Notifications' value.
     static func value(_ mute: BotMute?, now: Date = Date(), locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        guard let mute, mute.live(now) else { return "Off" }
-        guard !mute.always, let until = mute.until else { return "Always" }
+        guard let mute, mute.live(now) else { return String(localized: "Off") }
+        guard !mute.always, let until = mute.until else { return String(localized: "Always") }
         var style: Date.FormatStyle
         if until.timeIntervalSince(now) < 20 * 3600 {
             style = Date.FormatStyle(date: .omitted, time: .shortened)
@@ -80,7 +80,7 @@ nonisolated enum BotMutes {
         }
         style.locale = locale
         style.timeZone = timeZone
-        return "Until " + until.formatted(style)
+        return String(localized: "Until \(until.formatted(style))")
     }
 
     /// Whether an alert of `kind` from `profile` (on `account`) may show: false only for a finished reply from a muted bot.

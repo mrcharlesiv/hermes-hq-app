@@ -39,8 +39,8 @@ nonisolated extension PullRequestCard {
         /// What the row says under its name instead of a diff ("Binary file", "Too large to show here").
         var note: String? {
             switch body {
-            case .binary: return "Binary file"
-            case .tooLarge: return "Too large to show here"
+            case .binary: return String(localized: "Binary file")
+            case .tooLarge: return String(localized: "Too large to show here")
             case .patch, .none: return nil
             }
         }
@@ -52,9 +52,9 @@ nonisolated extension PullRequestCard {
         let total = checks.total
         let words: String
         switch checks.state {
-        case .passed: words = total == 1 ? "1 check passed" : "\(total) checks passed"
-        case .failed: words = "\(max(1, checks.failed)) of \(total) \(total == 1 ? "check" : "checks") failing"
-        case .running: words = "\(max(1, checks.running)) of \(total) \(total == 1 ? "check" : "checks") running"
+        case .passed: words = String(localized: "\(total) checks passed")
+        case .failed: words = String(localized: "\(max(1, checks.failed)) of \(total) checks failing")
+        case .running: words = String(localized: "\(max(1, checks.running)) of \(total) checks running")
         }
         let runs = checks.runs.flatMap { $0.isEmpty ? nil : $0 }
         return ChecksRow(words: words, state: checks.state, runs: runs)
@@ -63,8 +63,8 @@ nonisolated extension PullRequestCard {
     /// The Changes section's label: "Changes · 4 files · +128 −12" (from `size`), or "Changes" without one.
     var changesLabel: String? {
         guard !fileRows.isEmpty else { return nil }
-        guard let size = shown.size else { return "Changes" }
-        return "Changes · \(size.files == 1 ? "1 file" : "\(size.files) files") · \(PRVerdict.sizeWords(size))"
+        guard let size = shown.size else { return String(localized: "Changes") }
+        return String(localized: "Changes · \(size.files) files · \(PRVerdict.sizeWords(size))")
     }
 
     /// One row per file the answer lists (at most 50), in git's order. Shown for draft, open, and merged PRs when sent.
@@ -91,7 +91,7 @@ nonisolated extension PullRequestCard {
     var moreFilesWords: String? {
         let more = moreFiles
         guard more > 0 else { return nil }
-        return more == 1 ? "and 1 more file" : "and \(more) more files"
+        return String(localized: "and \(more) more files")
     }
 
     /// The words Ask to Fix Checks sends, while the checks of a numbered pull request fail. nil: no such action.
@@ -102,7 +102,7 @@ nonisolated extension PullRequestCard {
     }
 
     /// "Ask Otto to Fix Checks…"
-    var fixChecksTitle: String { "Ask \(botName) to Fix Checks…" }
+    var fixChecksTitle: String { String(localized: "Ask \(botName) to Fix Checks…") }
 
     /// The card's status with a fresh answer: the new status, unless the chat's code is gone from it (the card keeps
     /// what it showed).

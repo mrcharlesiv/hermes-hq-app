@@ -133,12 +133,12 @@ import UIKit
         unmoved = 0
         let body: [String: Any] = password.map { ["password": $0] } ?? [:]
         run = Task { [weak self] in
-            guard let self, let call = self.call else { self?.phase = .failed("Hermes’s add-on didn’t answer.", code: "failed"); return }
+            guard let self, let call = self.call else { self?.phase = .failed(String(localized: "Hermes’s add-on didn’t answer."), code: "failed"); return }
             let started = await call(OnePasswordAllowWire.route + "/allow", "POST", body)
             guard !Task.isCancelled else { return }
             guard started.status == 200, let first = OnePasswordAllowWire.job(started.body) else {
                 AppLog.note("vault", "1Password allow didn't start (\(started.status))")
-                self.phase = .failed(started.status == 0 ? "Hermes didn’t answer. Check your connection and try again."
+                self.phase = .failed(started.status == 0 ? String(localized: "Hermes didn’t answer. Check your connection and try again.")
                                                          : OnePasswordAllowWire.failure(started.body),
                                      code: started.body?["code"] as? String ?? "failed")
                 return
@@ -162,7 +162,7 @@ import UIKit
             let sent = await call(OnePasswordAllowWire.route + "/allow/" + job, "POST", body)
             guard !Task.isCancelled else { return }
             guard sent.status == 200 else {
-                self.phase = .failed(sent.status == 0 ? "Hermes didn’t answer. Check your connection and try again."
+                self.phase = .failed(sent.status == 0 ? String(localized: "Hermes didn’t answer. Check your connection and try again.")
                                                       : OnePasswordAllowWire.failure(sent.body),
                                      code: sent.body?["code"] as? String ?? "failed")
                 return
@@ -214,7 +214,7 @@ import UIKit
             let answer = await call(OnePasswordAllowWire.route + "/allow/" + job, "GET", nil)
             guard !Task.isCancelled else { return }
             if answer.status == 404 {
-                phase = .failed("Hermes restarted before this finished. Try again.", code: "gone")
+                phase = .failed(String(localized: "Hermes restarted before this finished. Try again."), code: "gone")
                 return
             }
             looks += 1
@@ -224,7 +224,7 @@ import UIKit
             if settled(now.job) { show(now.job); return }
             if case .moving = now.job { show(now.job) }   // how far it is
         }
-        if !Task.isCancelled { phase = .failed("1Password didn’t answer in time. Try again.", code: "timeout") }
+        if !Task.isCancelled { phase = .failed(String(localized: "1Password didn’t answer in time. Try again."), code: "timeout") }
     }
 
     private func show(_ job: OnePasswordAllowWire.Job) {
@@ -266,10 +266,10 @@ struct OnePasswordAllowView: View {
         List { Group {
             switch model.phase {
             case .signIn(let why): signIn(why)
-            case .asking: LoadingSection(text: model.byPassword ? "Signing in to 1Password…" : "Asking 1Password…")
-            case .waiting: if model.byPassword { LoadingSection(text: "Signing in to 1Password…") } else { waiting }
+            case .asking: LoadingSection(text: model.byPassword ? String(localized: String(localized: "Signing in to 1Password…")) : String(localized: "Asking 1Password…"))
+            case .waiting: if model.byPassword { LoadingSection(text: String(localized: "Signing in to 1Password…")) } else { waiting }
             case .choose(let vaults): choose(vaults)
-            case .making: LoadingSection(text: "Saving a key for your bots…")
+            case .making: LoadingSection(text: String(localized: "Saving a key for your bots…"))
             case .moving(let moved, let total): LoadingSection(text: OnePasswordAllowWire.movingLine(moved: moved, total: total))
             case .done(let bots, let vaults): finished(bots: bots, vaults: vaults)
             case .failed(let why, _): failed(why)
@@ -308,9 +308,9 @@ struct OnePasswordAllowView: View {
             Text("Sign In to 1Password, Once")
         } } footer: { HQSectionFooter {
             #if targetEnvironment(macCatalyst)
-            Text("Fill your 1Password password here. It’s used once on \(HostWord.phrase) to give your bots a read-only key, then dropped. After this, nothing is asked again.")
+            Text("Fill your 1Password password here. It’s used once on \(HostWord.localizedPhrase) to give your bots a read-only key, then dropped. After this, nothing is asked again.")
             #else
-            Text("Tap the key above the keyboard to fill it from 1Password. It’s used once on \(HostWord.phrase) to give your bots a read-only key, then dropped. After this, nothing is asked again.")
+            Text("Tap the key above the keyboard to fill it from 1Password. It’s used once on \(HostWord.localizedPhrase) to give your bots a read-only key, then dropped. After this, nothing is asked again.")
             #endif
         } }
         Section {
@@ -336,7 +336,7 @@ struct OnePasswordAllowView: View {
                 ProgressView()
                 VStack(alignment: .leading, spacing: dp(4)) {
                     Text("Click Allow in 1Password").font(Font.hq(.body, weight: .semibold))
-                    Text("1Password is asking on \(HostWord.phrase). Allow it there with a click or Touch ID.")
+                    Text("1Password is asking on \(HostWord.localizedPhrase). Allow it there with a click or Touch ID.")
                         .font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
                 }
             }
@@ -388,7 +388,7 @@ struct OnePasswordAllowView: View {
                     Haptics.play(.selection)
                     model.makeNew.toggle()
                 } label: {
-                    row("New “\(OnePasswordAllowWire.newVault)” Vault", detail: "Empty", on: model.makeNew)
+                    row(String(localized: "New “\(OnePasswordAllowWire.newVault)” Vault"), detail: String(localized: "Empty"), on: model.makeNew)
                 }
                 .accessibilityIdentifier("onepassword.vault.new")
                 .accessibilityAddTraits(model.makeNew ? .isSelected : [])

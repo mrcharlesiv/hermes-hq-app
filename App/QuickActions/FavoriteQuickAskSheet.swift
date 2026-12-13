@@ -9,7 +9,7 @@ enum FavoriteQuickAskSheet {
     static func make(bot: String, botName: String, defaultOpen: Bool,
                      onSend: @escaping (String, Bool) -> Void) -> UINavigationController {
         let host = FavoriteQuickAskHost(bot: bot, botName: botName, defaultOpen: defaultOpen, onSend: onSend)
-        let nav = ChatSheet.wrap(host, title: "Ask \(botName)", detents: [.medium(), .large()])
+        let nav = ChatSheet.wrap(host, title: String(localized: "Ask \(botName)"), detents: [.medium(), .large()])
         nav.view.accessibilityIdentifier = "favorites.quick-ask-sheet"
         return nav
     }
@@ -27,7 +27,7 @@ private final class FavoriteQuickAskHost: UIHostingController<HQScaledRoot<Favor
         let view = FavoriteQuickAskView(state: state) { weakSelf?.submit() }
         super.init(rootView: HQScaledRoot(view))
         weakSelf = self
-        title = "Ask \(botName)"
+        title = String(localized: "Ask \(botName)")
         navigationItem.largeTitleDisplayMode = .never
         let close = UIBarButtonItem.hqClose(.cancel, action: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
@@ -86,7 +86,7 @@ private struct FavoriteQuickAskView: View {
                         .frame(width: HQFont.scaled(32), height: HQFont.scaled(32))
                     VStack(alignment: .leading, spacing: dp(2)) {
                         Text(state.botName).font(Font.hq(.headline)).foregroundStyle(Color.hqLabel)
-                        Text(state.openChat ? "Opens chat after sending" : "Sends in background")
+                        Text(state.openChat ? String(localized: "Opens chat after sending") : String(localized: "Sends in background"))
                             .font(Font.hq(.caption)).foregroundStyle(Color.hqLabel2)
                     }
                 }
@@ -172,7 +172,7 @@ private struct FavoritePresetsView: View {
             Section {
                 Toggle("Replace Current Page", isOn: $replace)
             } footer: {
-                Text(replace ? "Replaces the tiles on this Favorites page." : "Adds the layout’s tiles below your current ones.")
+                Text(replace ? String(localized: "Replaces the tiles on this Favorites page.") : String(localized: "Adds the layout’s tiles below your current ones."))
                     .font(Font.hq(.footnote))
                     .foregroundStyle(Color.hqLabel2)
             }

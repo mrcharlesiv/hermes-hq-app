@@ -95,7 +95,7 @@ final class NewTodoModel {
     }
     var who: TodoWho { helper == nil ? .me : (alone ? .bot : .together) }
     var listName: String? { section.flatMap { id in store.sections.first { $0.id == id }?.name } }
-    var goalName: String? { goal.flatMap { id in store.goal(id)?.title }.flatMap { $0.isEmpty ? "Untitled Goal" : $0 } }
+    var goalName: String? { goal.flatMap { id in store.goal(id)?.title }.flatMap { $0.isEmpty ? String(localized: "Untitled Goal") : $0 } }
 
     var canAdd: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !saving }
 
@@ -213,7 +213,7 @@ final class NewTodoModel {
             guard let made else {
                 PagesHaptics.error()
                 // The gateway's own reason (it refused, read-only, …); the connection only when there's none.
-                self.failure = store.addFailure ?? "Check your connection, then try again."
+                self.failure = store.addFailure ?? String(localized: "Check your connection, then try again.")
                 return
             }
             PagesHaptics.success()
@@ -227,7 +227,7 @@ final class NewTodoModel {
             done?(made)
             self.startOver()
             self.addedCount += 1
-            let words = "Added “\(made.title)”"
+            let words = String(localized: "Added “\(made.title)”")
             self.added = words
             HQAnnounce.say(words)
             self.addedWork?.cancel()
@@ -335,7 +335,7 @@ final class NewTodoHost: UIHostingController<HQScaledRoot<NewTodoView>>, Editing
 
     override var keyCommands: [UIKeyCommand]? {
         var commands = super.keyCommands ?? []
-        if model.canAdd { commands.append(.save("Add", #selector(addFromKeyboard))) }
+        if model.canAdd { commands.append(.save(String(localized: "Add"), #selector(addFromKeyboard))) }
         let close = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(closeFromKeyboard))
         close.wantsPriorityOverSystemBehavior = true
         commands.append(close)
@@ -410,7 +410,7 @@ struct QuickAddButton: View {
     var saving: Bool
     var identifier: String
     /// What VoiceOver calls it ([goals] Update's says "Update").
-    var label = "Add"
+    var label = String(localized: "Add")
     var action: () -> Void
 
     var body: some View {
@@ -462,14 +462,14 @@ struct NewTodoView: View {
 
                     if parsedDifferent {
                         HStack(alignment: .firstTextBaseline, spacing: dp(8)) {
-                            Text(model.literalTitle ? "Using your title exactly as typed" : parsedSummary(read))
+                            Text(model.literalTitle ? String(localized: "Using your title exactly as typed") : parsedSummary(read))
                                 .font(Font.hq(.footnote))
                                 .foregroundStyle(Color.hqLabel2)
                                 .lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .accessibilityLabel(model.literalTitle ? "Using your title exactly as typed" : "Will be named \(read.title)")
+                                .accessibilityLabel(model.literalTitle ? String(localized: "Using your title exactly as typed") : String(localized: "Will be named \(read.title)"))
                                 .accessibilityIdentifier("tasks.new.read")
-                            Button(model.literalTitle ? "Read details" : "Keep literal") {
+                            Button(model.literalTitle ? String(localized: "Read details") : String(localized: "Keep literal")) {
                                 PagesHaptics.selection()
                                 model.literalTitle.toggle()
                             }
@@ -499,7 +499,7 @@ struct NewTodoView: View {
                     whoStrip
                     if let helper = model.helper {
                         // Through the looks' strip (ThemeLintTests): the Desktop Look draws its own segments. setWho plays the tick.
-                        HQSegmentedPicker("How to work", options: [("Work together", false), ("Give to \(model.botName(helper))", true)],
+                        HQSegmentedPicker(String(localized: "How to work"), options: [(String(localized: "Work together"), false), (String(localized: "Give to \(model.botName(helper))"), true)],
                                           selection: Binding(get: { model.alone }, set: { model.setWho(helper, alone: $0) }), ticks: false)
                         .padding(.vertical, dp(2))
                         .accessibilityIdentifier("tasks.new.mode")
@@ -646,7 +646,7 @@ struct NewTodoView: View {
             }
             if current != nil { Button("Don’t Repeat", role: .destructive) { PagesHaptics.selection(); model.repeatRule = nil } }
         } label: {
-            formRowLabel(title: "Repeat", symbol: "repeat", value: current.map { TodoWords.repeatLabel($0) } ?? "Never", set: current != nil)
+            formRowLabel(title: String(localized: "Repeat"), symbol: "repeat", value: current.map { TodoWords.repeatLabel($0) } ?? "Never", set: current != nil)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(current.map { "Repeats \(TodoWords.repeatLabel($0)). Change" } ?? "Repeat")
@@ -687,7 +687,7 @@ struct NewTodoView: View {
                          value: level > 0 ? TodoViews.priorityWord(level) : String(localized: "None"), set: level > 0)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(level > 0 ? "\(TodoViews.priorityWord(level)) priority. Change" : "Priority")
+        .accessibilityLabel(level > 0 ? String(localized: "\(TodoViews.priorityWord(level)) priority. Change") : String(localized: "Priority"))
         .accessibilityIdentifier("tasks.new.priority")
     }
 
@@ -702,7 +702,7 @@ struct NewTodoView: View {
             formRowLabel(title: String(localized: "Tags"), symbol: "tag", value: words, set: !active.isEmpty, chevron: "chevron.right")
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(active.isEmpty ? "Tags" : "Tags: \(active.joined(separator: ", ")). Change")
+        .accessibilityLabel(active.isEmpty ? String(localized: "Tags") : String(localized: "Tags: \(active.joined(separator: ", ")). Change"))
         .accessibilityIdentifier("tasks.new.tags")
     }
 

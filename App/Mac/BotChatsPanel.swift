@@ -167,7 +167,7 @@ final class BotChatsPanel: UIViewController, UITableViewDataSource, UITableViewD
         let currentId = onBotChat ? nil : live?.storedSessionId
         var out: [Row] = []
         if let bot {
-            out.append(Row(kind: .botChat, id: bot.canonicalSessionId ?? "", title: String(localized: "Bot Chat"), tip: "Your ongoing chat with \(bot.name)",
+            out.append(Row(kind: .botChat, id: bot.canonicalSessionId ?? "", title: String(localized: "Bot Chat"), tip: String(localized: "Your ongoing chat with \(bot.name)"),
                            working: bot.isWorking, unread: bot.unread && !onBotChat, current: onBotChat))
         }
         out.append(Row(kind: .newChat, id: "", title: String(localized: "New Chat")))
@@ -181,7 +181,7 @@ final class BotChatsPanel: UIViewController, UITableViewDataSource, UITableViewD
                 let current = chat.id == currentId
                 let unread = chat.unread && !current
                 let said = RosterPreview.cleanPreviewText(chat.preview)
-                let detail = needsInput ? "Needs Your Input" : working ? (chat.step ?? "Working…") : unread ? said : ""
+                let detail = needsInput ? String(localized: "Needs Your Input") : working ? (chat.step ?? String(localized: "Working…")) : unread ? said : ""
                 let title = SessionRowView.title(chat)
                 out.append(Row(kind: .chat, id: chat.id, title: title, detail: detail, time: working ? "" : ListTime.string(chat.lastActive),
                                tip: said.isEmpty ? title : title + "\n" + said, needsInput: needsInput, working: working, unread: unread, current: current,
@@ -356,7 +356,7 @@ private final class BotChatCell: UITableViewCell {
         tip.defaultToolTip = header || row.tip.isEmpty ? nil : row.tip
         isAccessibilityElement = true
         accessibilityLabel = header ? row.title
-            : [row.title, row.working ? "Working" : nil, row.unread ? "New reply" : nil, row.detail.isEmpty ? nil : row.detail,
+            : [row.title, row.working ? "Working" : nil, row.unread ? String(localized: "New reply") : nil, row.detail.isEmpty ? nil : row.detail,
                row.time.isEmpty ? nil : row.time].compactMap { $0 }.joined(separator: ", ")
         accessibilityTraits = header ? .header : row.current ? [.button, .selected] : .button
     }

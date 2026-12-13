@@ -324,7 +324,7 @@ extension LiveChatSession {
         let findings = (p["findings"]?.array ?? []).compactMap(\.string)
         let redacted = p["redacted"]?.bool ?? false
         let info = ToolOutputRisk(risk: risk, findings: findings, redacted: redacted)
-        let summary = redacted ? "Output redacted (\(risk))" : "Output risk: \(risk)"
+        let summary = redacted ? String(localized: "Output redacted (\(risk))") : String(localized: "Output risk: \(risk)")
         let targetId = turn.streamId ?? messages.last(where: { $0.role == .assistant })?.id
         guard let targetId else { return }
         updateMessage(targetId) { message in
@@ -626,7 +626,7 @@ extension LiveChatSession {
                 for i in m.parts.indices {
                     guard case .tool(let old) = m.parts[i], old.id == toolId else { continue }
                     // A running event for a call sealed without a result re-opens it.
-                    if old.state == .running || old.summary == "Result unavailable" { m.parts[i] = .tool(call) }
+                    if old.state == .running || old.summary == String(localized: "Result unavailable") { m.parts[i] = .tool(call) }
                 }
             }
             return
@@ -793,7 +793,7 @@ extension LiveChatSession {
                 // The stop never reached the turn: never drop a completed reply (§5.6 step 4).
                 AppLog.note("turn", "complete on \(lids): the stop never reached the turn; reply kept, \"Couldn't stop\" shown")
                 turn.interrupted = false
-                onNotice?("Couldn't stop — \(account.engine.displayName) finished the reply.")
+                onNotice?(String(localized: "Couldn't stop — \(account.engine.displayName) finished the reply."))
             } else {
                 // Extend-only, and only a real interrupted partial (04 §4.5 step 3): a stand-in's bare `complete`
                 // (or one racing the Stop) never adds a bubble the stored chat doesn't have.
@@ -855,7 +855,7 @@ extension LiveChatSession {
         AppLog.trace("turn", "complete on \(lids): final text → \(AppLog.tag(target)) (\(targetWhy)), error=\(isError), already shown=\(alreadyShown), live row \(AppLog.tag(turn.streamId)) sealed, warning=\(p["warning"]?.nonEmptyString != nil)")
         if let target {
             let partial = p["partial"]?.bool == true
-            let errorText = (p["error"]?.nonEmptyString) ?? (ChatText.trimmed(text).isEmpty ? "Hermes couldn't finish this turn." : text)
+            let errorText = (p["error"]?.nonEmptyString) ?? (ChatText.trimmed(text).isEmpty ? String(localized: "Hermes couldn't finish this turn.") : text)
             // Verify a foreign-started queued steer actually owns this completed turn: if `user_row_id` belongs to a
             // non-voice message (cron/bot DM/another device), unhide this reply and restore the queued steer.
             var foreignMismatch = false
@@ -886,7 +886,7 @@ extension LiveChatSession {
                     if !partial { m.parts.removeAll(where: TranscriptMerge.isText) }
                     m.error = errorText
                 }
-                LiveChatSession.sealTools(&m, summary: "Result unavailable")
+                LiveChatSession.sealTools(&m, summary: String(localized: "Result unavailable"))
                 if m.rowId == nil, let finalRow { m.rowId = finalRow }
             }
             if voiceTurn && isError {
@@ -898,7 +898,7 @@ extension LiveChatSession {
         }
         // The live bubble is always sealed, even when the final text landed elsewhere.
         if let sid = turn.streamId, sid != target, indexById[sid] != nil {
-            updateMessage(sid) { m in m.isStreaming = false; LiveChatSession.sealTools(&m, summary: "Result unavailable") }
+            updateMessage(sid) { m in m.isStreaming = false; LiveChatSession.sealTools(&m, summary: String(localized: "Result unavailable")) }
         }
         // `persisted_turn.user_row_id` belongs to this turn's own prompt only.
         let ownPrompt = heldBehindStop ? turn.stoppedAnchorId : turn.userAnchorId
@@ -1071,7 +1071,7 @@ extension LiveChatSession {
         var survived = false
         if let sid = turn.streamId, let index = indexById[sid] {
             if messages[index].hasVisibleContent || messages[index].interrupted || messages[index].error != nil {
-                updateMessage(sid) { m in m.isStreaming = false; LiveChatSession.sealTools(&m, summary: "Result unavailable") }
+                updateMessage(sid) { m in m.isStreaming = false; LiveChatSession.sealTools(&m, summary: String(localized: "Result unavailable")) }
                 turn.heartbeatSettledStreamId = sid
                 survived = true
             } else {
@@ -1088,7 +1088,7 @@ extension LiveChatSession {
     }
 
     private func onError(_ p: JSONValue) {
-        let message = p["message"]?.string ?? p["message"]?["message"]?.string ?? "Hermes couldn't finish this turn."
+        let message = p["message"]?.string ?? p["message"]?["message"]?.string ?? String(localized: "Hermes couldn't finish this turn.")
         let range = NSRange(message.startIndex..., in: message)
         if LiveChatSession.cancelledBeforeReady.firstMatch(in: message, range: range) != nil {
             AppLog.trace("turn", "error on \(logIds) is a cancel-before-ready: treated as a stop (stopped=\(turn.interrupted), busy=\(turn.busy))")
@@ -1096,7 +1096,7 @@ extension LiveChatSession {
             if turn.interrupted { stopTerminalReached(); releaseSendPastStop("the stopped turn's cancel"); return }
             if turn.busy {
                 if let sid = turn.streamId, indexById[sid] != nil {
-                    updateMessage(sid) { m in m.isStreaming = false; m.interrupted = true; LiveChatSession.sealTools(&m, summary: "Stopped") }
+                    updateMessage(sid) { m in m.isStreaming = false; m.interrupted = true; LiveChatSession.sealTools(&m, summary: String(localized: "Stopped")) }
                 } else {
                     localCounter += 1
                     var marker = ChatMessage(id: "local-stopped-\(localCounter)", role: .assistant, parts: [], timestamp: Date(), rowId: nil)
@@ -1128,7 +1128,7 @@ extension LiveChatSession {
         }
         AppLog.note("turn", "error on \(logIds) ends the turn: \(turn.streamId.flatMap { indexById[$0] } != nil ? "on live row \(AppLog.tag(turn.streamId))" : "new error card"); end read scheduled")
         if let sid = turn.streamId, indexById[sid] != nil {
-            updateMessage(sid) { m in m.isStreaming = false; m.error = message; LiveChatSession.sealTools(&m, summary: "Result unavailable") }
+            updateMessage(sid) { m in m.isStreaming = false; m.error = message; LiveChatSession.sealTools(&m, summary: String(localized: "Result unavailable")) }
         } else {
             localCounter += 1
             var card = ChatMessage(id: "local-error-\(localCounter)", role: .assistant, parts: [], timestamp: Date(), rowId: nil)
@@ -1149,7 +1149,7 @@ extension LiveChatSession {
         if (turn.busy || turn.streamId != nil) && turn.preparingSendId == nil {
             flushDeltas()
             if let sid = turn.streamId, indexById[sid] != nil {
-                updateMessage(sid) { m in m.isStreaming = false; LiveChatSession.sealTools(&m, summary: "Result unavailable") }
+                updateMessage(sid) { m in m.isStreaming = false; LiveChatSession.sealTools(&m, summary: String(localized: "Result unavailable")) }
             }
             settleFlags()
             changes.markState()

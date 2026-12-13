@@ -783,7 +783,7 @@ extension LiveChatSession {
                 retryFirstPageSoon(after: firstPageRetryDelays[firstPageTries])
             } else {
                 firstPageOwed = false
-                if messages.isEmpty { openError = "Couldn't load this chat." }
+                if messages.isEmpty { openError = String(localized: "Couldn't load this chat.") }
                 changes.markState()
                 scheduleFlush()
             }
@@ -950,7 +950,7 @@ extension LiveChatSession {
                 // The turn ended while we were away; the REST read already holds it.
                 AppLog.trace("turn", "snapshot \(logIds): the turn ended while away; live row \(AppLog.tag(turn.streamId)) sealed, settled")
                 if let sid = turn.streamId, indexById[sid] != nil {
-                    updateMessage(sid) { m in m.isStreaming = false; LiveChatSession.sealTools(&m, summary: "Result unavailable") }
+                    updateMessage(sid) { m in m.isStreaming = false; LiveChatSession.sealTools(&m, summary: String(localized: "Result unavailable")) }
                 }
                 settleFlags()
                 changes.markState()
@@ -1385,7 +1385,7 @@ extension LiveChatSession {
                     // Its live bubble is sealed (it takes its stored reply in the read), not carried as the new turn's.
                     flushDeltas()
                     if let sid = turn.streamId, indexById[sid] != nil {
-                        updateMessage(sid) { m in m.isStreaming = false; LiveChatSession.sealTools(&m, summary: "Result unavailable") }
+                        updateMessage(sid) { m in m.isStreaming = false; LiveChatSession.sealTools(&m, summary: String(localized: "Result unavailable")) }
                     }
                     turn.streamId = nil
                     turn.openPart = nil
@@ -1527,7 +1527,7 @@ extension LiveChatSession {
             flushDeltas()
             if let sid = turn.streamId, let index = indexById[sid] {
                 if messages[index].hasVisibleContent {
-                    updateMessage(sid) { m in m.isStreaming = false; LiveChatSession.sealTools(&m, summary: "Result unavailable") }
+                    updateMessage(sid) { m in m.isStreaming = false; LiveChatSession.sealTools(&m, summary: String(localized: "Result unavailable")) }
                 } else {
                     removeMessage(sid)
                 }
@@ -1550,7 +1550,7 @@ extension LiveChatSession {
                     localCounter += 1
                     AppLog.note("turn", "watchdog \(logIds): no reply after the read; \"ended this turn without a reply\" card shown\(sentSince != nil ? " above the message sent since" : "")")
                     var card = ChatMessage(id: "local-error-\(localCounter)", role: .assistant, parts: [], timestamp: Date(), rowId: nil)
-                    card.error = "Hermes ended this turn without a reply."
+                    card.error = String(localized: "Hermes ended this turn without a reply.")
                     insertMessage(card, at: end)
                 }
             }

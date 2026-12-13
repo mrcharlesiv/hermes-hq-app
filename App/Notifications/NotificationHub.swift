@@ -329,7 +329,7 @@ import UIKit
                 about = NotificationText.preview(params["risk"]?.string ?? params["description"]?.string ?? "")
             case "network":
                 let site = NotificationText.preview(params["label"]?.string ?? params["host"]?.string ?? "")
-                text = site.isEmpty ? "Website access needed" : "Website access needed: \(site)"
+                text = site.isEmpty ? String(localized: "Website access needed") : String(localized: "Website access needed: \(site)")
                 about = NotificationText.preview(params["risk"]?.string ?? params["description"]?.string ?? "")
             default:
                 text = NotificationText.commandSummary(params["command"]?.string ?? "")
@@ -443,7 +443,7 @@ import UIKit
         // The same words the system's banner would carry: the reply as plain text (masked, clipped) and the chat's title.
         let copy = NotificationText.notification(kind: "message.complete", who: entry.who, text: body)
         let resolvedFace = entry.accountId == nil ? face?(entry.profile) : entry.accountId.flatMap { scopedFace?($0, entry.profile) }
-        let alert = PeekAlert(name: name.isEmpty ? "New reply" : name, body: body.isEmpty ? "" : copy.body, chat: copy.subtitle,
+        let alert = PeekAlert(name: name.isEmpty ? String(localized: "New reply") : name, body: body.isEmpty ? "" : copy.body, chat: copy.subtitle,
                               session: entry.stored, profile: entry.profile, accountId: entry.accountId, face: resolvedFace)
         PresenceNotice.shared.dismiss(up: true)   // [presence] one banner at the banner spot: the newer one wins
         showRoutePeek(alert, in: window)

@@ -21,10 +21,10 @@ struct OpenClawDevicesTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: dp(wide ? 16 : 14)) {
             if !model.isAdmin {
-                OCNotice("Generating setup codes requires operator.admin scope.", tone: .warn, systemImage: "lock")
+                OCNotice(String(localized: "Generating setup codes requires operator.admin scope."), tone: .warn, systemImage: "lock")
             }
             if !model.canPair {
-                OCNotice("Browsing only. Device changes require operator.pairing access.")
+                OCNotice(String(localized: "Browsing only. Device changes require operator.pairing access."))
             }
             header
             inventory
@@ -76,7 +76,7 @@ struct OpenClawDevicesTab: View {
             titleVisibility: .visible
         ) {
             if let action = tokenAction {
-                Button(action.revokes ? "Revoke" : "Rotate", role: .destructive) {
+                Button(action.revokes ? String(localized: "Revoke") : String(localized: "Rotate"), role: .destructive) {
                     tokenAction = nil
                     Task {
                         if action.revokes {
@@ -108,7 +108,7 @@ struct OpenClawDevicesTab: View {
     @ViewBuilder
     private var header: some View {
         let title = VStack(alignment: .leading, spacing: dp(2)) {
-            OCLabel("Paired devices")
+            OCLabel(String(localized: "Paired devices"))
             OCHint(countLine)
         }
         if wide {
@@ -160,7 +160,7 @@ struct OpenClawDevicesTab: View {
                         Text("Loading devices…").font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
                     }
                 } else {
-                    OCEmpty("No paired devices.")
+                    OCEmpty(String(localized: "No paired devices."))
                 }
             }
         } else {
@@ -223,13 +223,13 @@ struct OpenClawDevicesTab: View {
 
     /// Why a request is waiting, in the web page's words.
     private func pendingNote(_ request: OpenClawGatewayControlModel.PendingDevice) -> String {
-        guard !request.isNode else { return "new node pairing request" }
+        guard !request.isNode else { return String(localized: "new node pairing request") }
         guard let id = request.deviceId, let known = model.pairedDevices.first(where: { $0.id == id }) else {
-            return "new device pairing request"
+            return String(localized: "new device pairing request")
         }
-        if !Set(request.roles).isSubset(of: Set(known.roles)) { return "role upgrade requires approval" }
-        if !Set(request.scopes).isSubset(of: Set(known.scopes)) { return "scope upgrade requires approval" }
-        return "reconnect details changed; approval required"
+        if !Set(request.roles).isSubset(of: Set(known.roles)) { return String(localized: "role upgrade requires approval") }
+        if !Set(request.scopes).isSubset(of: Set(known.scopes)) { return String(localized: "scope upgrade requires approval") }
+        return String(localized: "reconnect details changed; approval required")
     }
 
     // MARK: Approvals link
@@ -241,7 +241,7 @@ struct OpenClawDevicesTab: View {
             } label: {
                 OCRow(
                     "Exec approvals and node binding",
-                    subtitle: "Allowlist and approval policy for exec host=gateway/node. HQ edits these on its Approvals page.",
+                    subtitle: String(localized: "Allowlist and approval policy for exec host=gateway/node. HQ edits these on its Approvals page."),
                     value: wide ? "Open Approvals" : nil,
                     chevron: true
                 )
@@ -266,11 +266,11 @@ struct OpenClawDeviceTokenAction: Identifiable {
     }
 
     var message: String {
-        if revokes { return "This token stops working immediately and cannot be restored." }
+        if revokes { return String(localized: "This token stops working immediately and cannot be restored.") }
         if device.isSelf && role == "operator" {
-            return "The gateway will briefly disconnect this session and reconnect with the newly saved token."
+            return String(localized: "The gateway will briefly disconnect this session and reconnect with the newly saved token.")
         }
-        return "The previous token for this role will be invalidated immediately."
+        return String(localized: "The previous token for this role will be invalidated immediately.")
     }
 }
 
@@ -356,7 +356,7 @@ private struct OpenClawPendingDeviceRow: View {
                     Text(request.displayName)
                         .font(Font.hq(.subheadline, weight: .semibold))
                         .foregroundStyle(Color.hqLabel)
-                    OCChip("Pending approval", tone: .warn, dot: true)
+                    OCChip(String(localized: "Pending approval"), tone: .warn, dot: true)
                 }
                 Text(meta)
                     .font(OCLook.rowNote)
@@ -413,7 +413,7 @@ private struct OpenClawGatewayDeviceRow: View {
                 HStack(alignment: .top, spacing: dp(8)) {
                     OCChipFlow {
                         Text(name).font(Font.hq(.subheadline, weight: .semibold)).foregroundStyle(Color.hqLabel)
-                        OCChip("gateway", tone: .accent, dot: true)
+                        OCChip(String(localized: "gateway"), tone: .accent, dot: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     actions
@@ -536,11 +536,11 @@ private struct OpenClawDeviceRow: View {
                 .font(Font.hq(.subheadline, weight: .semibold))
                 .foregroundStyle(Color.hqLabel)
             if entry.connected {
-                OCChip("connected", tone: .ok, dot: true)
+                OCChip(String(localized: "connected"), tone: .ok, dot: true)
             } else {
-                OCChip("offline", dot: true)
+                OCChip(String(localized: "offline"), dot: true)
             }
-            if entry.isSelf { OCChip("This device") }
+            if entry.isSelf { OCChip(String(localized: "This device")) }
         }
     }
 
@@ -548,16 +548,16 @@ private struct OpenClawDeviceRow: View {
 
     private var details: some View {
         VStack(alignment: .leading, spacing: dp(4)) {
-            fact("Device ID", entry.id, mono: true)
-            if let ip = entry.remoteIp { fact("Remote IP", ip, mono: true) }
-            if !entry.roles.isEmpty { fact("Approved access", entry.roles.joined(separator: ", ")) }
-            if let scopes = entry.device?.scopes, !scopes.isEmpty { fact("Scopes", scopes.joined(separator: ", "), mono: true) }
+            fact(String(localized: "Device ID"), entry.id, mono: true)
+            if let ip = entry.remoteIp { fact(String(localized: "Remote IP"), ip, mono: true) }
+            if !entry.roles.isEmpty { fact(String(localized: "Approved access"), entry.roles.joined(separator: ", ")) }
+            if let scopes = entry.device?.scopes, !scopes.isEmpty { fact(String(localized: "Scopes"), scopes.joined(separator: ", "), mono: true) }
             if let tokens = entry.device?.tokens, !tokens.isEmpty {
-                fact("Tokens", tokens.map { "\($0.role) \($0.isRevoked ? "revoked" : "active")" }.joined(separator: " · "))
+                fact(String(localized: "Tokens"), tokens.map { "\($0.role) \($0.isRevoked ? "revoked" : "active")" }.joined(separator: " · "))
             }
-            if let slots = entry.node?.workerSlotsSummary { fact("Worker slots", slots) }
+            if let slots = entry.node?.workerSlotsSummary { fact(String(localized: "Worker slots"), slots) }
             if let commands = entry.node?.commands, !commands.isEmpty {
-                fact("Commands", commands.joined(separator: ", "), mono: true)
+                fact(String(localized: "Commands"), commands.joined(separator: ", "), mono: true)
             }
             Button("Tokens and more…") { model.selectedEntry = entry }
                 .ocButton()
@@ -620,7 +620,7 @@ private struct OpenClawDeviceRow: View {
         }
         Button {
             UIPasteboard.general.string = entry.id
-            model.noticeMessage = "Device ID copied"
+            model.noticeMessage = String(localized: "Device ID copied")
         } label: {
             Label("Copy device ID", systemImage: "doc.on.doc")
         }
@@ -669,7 +669,7 @@ struct OpenClawCapabilityChips: View {
         "mcp": ("MCP", "powerplug"),
         "local-inference": ("Local inference", "cpu"),
         "camera": ("Camera", "camera"),
-        "talk": ("Talk", "mic"),
+        "talk": (String(localized: "Talk"), "mic"),
         "location": ("Location", "location"),
         "notifications": ("Notifications", "bell"),
         "contacts": ("Contacts", "person.2"),

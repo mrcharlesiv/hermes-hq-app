@@ -10,7 +10,7 @@ import UIKit
     /// Set by the activity stream at launch: its tool-call settings screen ("Tool Calls" / "Chat Display").
     static var toolCallsScreen: (() -> UIViewController)?
     /// The row's title (the activity stream calls its screen "Chat Display").
-    static var toolCallsTitle = "Tool Calls"
+    static var toolCallsTitle = String(localized: "Tool Calls")
     /// e.g. "Rows" or "At the Bottom" — shown as the row's value.
     static var toolCallsSummary: (() -> String)?
     /// Set once something calls `CompletionCue.turnEnded(sessionKey:)` for every live `message.complete` (§3.7).
@@ -29,9 +29,9 @@ enum KanbanTabOverride: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .auto: "Automatic"
-        case .on: "On"
-        case .off: "Off"
+        case .auto: String(localized: "Automatic")
+        case .on: String(localized: "On")
+        case .off: String(localized: "Off")
         }
     }
 

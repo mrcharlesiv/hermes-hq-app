@@ -68,14 +68,14 @@ nonisolated struct ChatErrorSurface: Equatable, Sendable {
         switch code {
         case "free_plan_limit":
             #if APP_STORE
-            return "You reached the free plan limit. Your plan and credits are managed in your Nous account."
+            return String(localized: "You reached the free plan limit. Your plan and credits are managed in your Nous account.")
             #else
             return billingURL != nil
-                ? "You reached the free plan limit. Upgrade or add credits on Nous Portal to continue."
-                : "You reached the free plan limit."
+                ? String(localized: "You reached the free plan limit. Upgrade or add credits on Nous Portal to continue.")
+                : String(localized: "You reached the free plan limit.")
             #endif
         case "data_policy_denied":
-            return "Blocked by your provider’s data policy settings."
+            return String(localized: "Blocked by your provider’s data policy settings.")
         default:
             return nil
         }

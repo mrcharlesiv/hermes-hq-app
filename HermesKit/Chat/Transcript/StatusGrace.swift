@@ -11,7 +11,7 @@ nonisolated struct StatusGrace: Sendable {
     /// How long a waiting word must stand before it shows. Zero: no grace (every word shows at once).
     var grace: Duration = StatusGrace.standard
     /// The waiting-only words.
-    static let waitingOnly: Set<String> = ["Waking up…", "Still waking up…", "Connecting…", "Reconnecting…"]
+    static var waitingOnly: Set<String> { [String(localized: "Waking up…"), String(localized: "Still waking up…"), String(localized: "Connecting…"), String(localized: "Reconnecting…")] }
 
     init(grace: Duration = StatusGrace.standard) { self.grace = grace }
 

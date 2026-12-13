@@ -207,7 +207,7 @@ import UIKit
     /// moving), so the chat says what the switch is now; the Chat menu's item carries the tick too.
     func saySwitch() {
         guard DeviceWord.isMac else { return }
-        screen?.showNotice(TalkController.readsRepliesAloud ? "Read Replies Aloud is on" : "Read Replies Aloud is off")
+        screen?.showNotice(TalkController.readsRepliesAloud ? String(localized: "Read Replies Aloud is on") : String(localized: "Read Replies Aloud is off"))
     }
 
     static func repliesItem(on: Bool, toggle: @escaping () -> Void) -> UIAction {
@@ -381,7 +381,7 @@ final class ReadAloudStrip: UIView {
         }
         stopButton.configuration = stop
         stopButton.maximumContentSizeCategory = .accessibilityMedium
-        stopButton.accessibilityLabel = "Stop reading"
+        stopButton.accessibilityLabel = String(localized: "Stop reading")
         stopButton.accessibilityIdentifier = "read.strip.stop"
         stopButton.addAction(UIAction { [weak self] _ in
             Haptics.play(.light)
@@ -421,7 +421,7 @@ final class ReadAloudStrip: UIView {
         spinner.isHidden = !preparing
         if preparing { spinner.startAnimating() } else { spinner.stopAnimating() }
         bars.isHidden = preparing
-        label.text = preparing ? "Preparing audio" : "Reading aloud"
+        label.text = preparing ? String(localized: "Preparing audio") : String(localized: "Reading aloud")
         spoken = label.text ?? ""
         label.accessibilityLabel = spoken
         bars.setLevel(level)

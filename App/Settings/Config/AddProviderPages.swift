@@ -26,21 +26,21 @@ struct AddProviderChooser: View {
             } header: { HQSectionLabel {
                 Text("Popular")
             } } footer: { HQSectionFooter {
-                Text(sentence("Fills in the name and address; you paste your key"))
+                Text(sentence(String(localized: "Fills in the name and address; you paste your key")))
             } }
             Section {
                 ForEach(ProviderPreset.local) { presetRow($0, vars: vars, mine: mine) }
             } header: { HQSectionLabel {
                 Text("On Your Network")
             } } footer: { HQSectionFooter {
-                Text(sentence("127.0.0.1 is the computer Hermes runs on. If the model server is on another computer, change the address to that computer’s"))
+                Text(sentence(String(localized: "127.0.0.1 is the computer Hermes runs on. If the model server is on another computer, change the address to that computer’s")))
             } }
             Section {
                 choiceRow(title: String(localized: "Other Service…"), detail: String(localized: "Any OpenAI-compatible address"), added: false, id: "add-provider.other") {
                     open(.custom(CustomProviderDraft()), title: String(localized: "New Provider"))
                 }
             } footer: { HQSectionFooter {
-                Text(sentence("A company proxy, a self-hosted server or any service that speaks the OpenAI API"))
+                Text(sentence(String(localized: "A company proxy, a self-hosted server or any service that speaks the OpenAI API")))
             } }
             builtInSection
         }.hqMacSettingsRowInsets() }
@@ -75,7 +75,7 @@ struct AddProviderChooser: View {
                 } header: { HQSectionLabel {
                     Text("Built Into Hermes")
                 } } footer: { HQSectionFooter {
-                    Text(sentence("Hermes knows these services’ models already. Paste the key from your account with them"))
+                    Text(sentence(String(localized: "Hermes knows these services’ models already. Paste the key from your account with them")))
                 } }
             }
         }
@@ -138,7 +138,7 @@ struct AddProviderChooser: View {
         .fixedSize()
     }
 
-    private func sentence(_ text: String) -> String { DeviceWord.isMac ? ConfigUnits.sentence(text) : text + "." }
+    private func sentence(_ text: String) -> String { text.hasSuffix("。") ? text : DeviceWord.isMac ? ConfigUnits.sentence(text) : text + "." }
 
     /// The page that adds it, in the chooser's place: Back (or saving) goes to Providers, not back here.
     private func open(_ route: ProviderAddRoute, title: String) {

@@ -114,7 +114,7 @@ nonisolated enum SettingsSearch {
     static let swipeLeftLabel = String(localized: "Swipe Left in a Bot's Chat")   // [swipe-left]
     static let openLinksInLabel = String(localized: "Open Links In")   // [links-browser]
     static let sessionsPageTitle = String(localized: "Archiving & Project Folder")   // UX study 2026-10-21 #117: the page's two sections
-    static let markLabel = "Mark a Slow Moment"
+    static let markLabel = String(localized: "Mark a Slow Moment")
     static let liveActivitiesLabel = String(localized: "Show Progress on Lock Screen")   // [live]
     static let groupLiveActivitiesLabel = String(localized: "Group Into One Card")       // [live-grouped]
     static let autoPluginUpdateChecksLabel = String(localized: "Automatic Plugin Update Checks")
@@ -123,7 +123,7 @@ nonisolated enum SettingsSearch {
     #if targetEnvironment(macCatalyst)
     static let hasHaptics = false, soundsSection = "Sounds"
     #else
-    static let hasHaptics = true, soundsSection = "Sounds & Haptics"
+    static let hasHaptics = true, soundsSection = String(localized: "Sounds & Haptics")
     #endif
     /// [kanban-tab-one] The Kanban Tab picker's result: Settings › Appearance › Tabs, scrolled to the picker and marked.
     static let kanbanTabTarget = "tab-order:kanban"
@@ -131,7 +131,7 @@ nonisolated enum SettingsSearch {
     /// Gateway page links to for the Hermes version, Restart Gateway and Update Hermes. Listed only while the gateway
     /// can open it (`SettingsRootModel.searchResults`).
     static let statusTarget = "status-maintenance"
-    static let statusEntry = SettingsSearchEntry(id: "page:status-maintenance", label: CommandCenterNames.page, context: "Gateway",
+    static let statusEntry = SettingsSearchEntry(id: "page:status-maintenance", label: CommandCenterNames.page, context: String(localized: "Gateway"),
         keywords: ["version", "hermes version", "update", "update hermes", "upgrade", "restart", "restart gateway", "doctor",
                    "recent logs", "maintenance", "status"],
         target: .root(statusTarget), isPage: true)
@@ -273,22 +273,22 @@ nonisolated enum SettingsSearch {
                                     "models", "rename model", "hide model", "show model", "model names", "custom provider"]),
         ("keys", "Keys", ["api keys", "tools", "tokens", "environment", "env"]),
         ("vault", "Passwords", ["vault", "passwords", "logins", "cards", "addresses", "keychain", "1password", "bitwarden"]),
-        ("shopping", "Shopping & Payments", ["shopping", "payments", "checkout", "wallet", "stripe", "link", "stripe link", "shop pay", "shop", "shopify", "buy", "order", "orders", "cards", "credit card", "pay"]),
+        ("shopping", String(localized: "Shopping & Payments"), ["shopping", "payments", "checkout", "wallet", "stripe", "link", "stripe link", "shop pay", "shop", "shopify", "buy", "order", "orders", "cards", "credit card", "pay"]),
         ("billing", "Billing", ["balance", "credits", "plan", "nous portal", "usage"]),
-        ("browser-use-cloud", "Browser Use Cloud", ["browser use", "cloud browser", "api key", "all bots", "watch", "take over"]),
-        ("phone-calls", "Phone Calls (Beta)", ["phone", "calls", "samplehost", "samplehst", "api key", "calling", "dial", "caller id",
+        ("browser-use-cloud", String(localized: "Browser Use Cloud"), ["browser use", "cloud browser", "api key", "all bots", "watch", "take over"]),
+        ("phone-calls", String(localized: "Phone Calls (Beta)"), ["phone", "calls", "samplehost", "samplehst", "api key", "calling", "dial", "caller id",
                                                "voicemail", "voice calls", "voice connection", "call control", "call history", "record calls"]),
         ("sessions", sessionsPageTitle, ["sessions", "archive", "chats", "project folder", "chat folder", "retention"]),
         ("capabilities", "Capabilities", ["abilities", "what bots can do"]),   // [cap-pages]
         // [tile-models] The model the tiles' jobs run, and their fallback.
-        ("tile-model", "Tile Model", ["tiles", "tile model", "dashboard", "fallback", "jobs model", "cron model"]),
+        ("tile-model", String(localized: "Tile Model"), ["tiles", "tile model", "dashboard", "fallback", "jobs model", "cron model"]),
         ("composio", "Composio", ["connect apps", "api key", "gmail", "slack", "apps"]),   // [composio-row]
         ("about", "About", ["version", "support", "privacy", "build", "app version"]),
-        ("backup-reset", "Backup & Reset", ["backup", "factory"]),
+        ("backup-reset", String(localized: "Backup & Reset"), ["backup", "factory"]),
         // [macpass-settings2] Device Access was not found at all ("contacts", "location", "health" found nothing).
-        ("device-access", "Device Access", ["device", "contacts", "calendar", "calendars", "reminders", "location", "health",
+        ("device-access", String(localized: "Device Access"), ["device", "contacts", "calendar", "calendars", "reminders", "location", "health",
                                             "photos", "permissions", "what bots can use"]),
-        ("proactivity-beta", "Proactivity (Beta)", ["proactive", "proactivity", "beta", "open loops", "daily brief", "follow up",
+        ("proactivity-beta", String(localized: "Proactivity (Beta)"), ["proactive", "proactivity", "beta", "open loops", "daily brief", "follow up",
                                                     "morning check-in", "midday check-in", "check-in", "check in", "quiet hours",
                                                     "open items", "daytime looks", "messages a day", "extra messages", "pace",
                                                     "watch for", "leave alone", "what it may read", "where it tells you",
@@ -307,13 +307,13 @@ nonisolated enum SettingsSearch {
                                   "hourly check", "small model", "recent 1:1 chats", "initial chat lookback", "lookback",
                                   "open items per message", "stale nudge", "repeated requests", "read mail and calendar directly",
                                   "command-line", "cli", "teammate bots", "watch bots"]),
-        ("morning", "Morning Check-In", ["morning check-in", "check-in time", "quiet morning", "all-clear", "daily brief"]),
-        ("quiet-hours", "Quiet Hours", ["quiet hours", "do not disturb", "night"]),
-        ("sources", "What It May Read", ["what it may read", "connected apps", "1:1 chats", "other bots", "sources", "gbrain", "knowledge base"]),
-        ("delivery", "Where It Tells You", ["where it tells you", "only on the proactivity page", "ideas", "look into it first",
+        ("morning", String(localized: "Morning Check-In"), ["morning check-in", "check-in time", "quiet morning", "all-clear", "daily brief"]),
+        ("quiet-hours", String(localized: "Quiet Hours"), ["quiet hours", "do not disturb", "night"]),
+        ("sources", String(localized: "What It May Read"), ["what it may read", "connected apps", "1:1 chats", "other bots", "sources", "gbrain", "knowledge base"]),
+        ("delivery", String(localized: "Where It Tells You"), ["where it tells you", "only on the proactivity page", "ideas", "look into it first",
                                             "dashboard only"]),
-        ("guidance", "Watch For & Leave Alone", ["watch for", "leave alone", "ignore", "highlight"]),
-        ("history", "Open Items & History", ["open items", "history", "check-in history", "past items", "cards",
+        ("guidance", String(localized: "Watch For & Leave Alone"), ["watch for", "leave alone", "ignore", "highlight"]),
+        ("history", String(localized: "Open Items & History"), ["open items", "history", "check-in history", "past items", "cards",
                                              "proactivity dashboard", "dashboard", "proactivity page"]),
     ].map { SettingsSearchEntry(id: "page:proactivity-beta:\($0.0)", label: $0.1, context: "Proactivity (Beta)", keywords: $0.2,
                                 target: .root("proactivity-beta:\($0.0)"), isPage: true) }
@@ -326,7 +326,7 @@ nonisolated enum SettingsSearch {
     ].map { SettingsSearchEntry(id: "page:\($0.0)", label: $0.1, context: "Capabilities", keywords: $0.2, target: .root($0.0), isPage: true) }
 
     /// Backup & Reset is its own section on both iOS and Mac in-window Settings; Clear Model Favorites lives under Chat.
-    private static let actionsContext = "Backup & Reset"
+    private static let actionsContext = String(localized: "Backup & Reset")
 
     static let actions: [SettingsSearchEntry] = [
         .init(id: "action:export", label: String(localized: "Export Settings…"), context: actionsContext, keywords: ["export", "backup", "save settings", "download"], target: .action("export")),
@@ -450,61 +450,61 @@ nonisolated enum SettingsSearch {
         .init(id: "openclaw:about", label: OpenClawPageTitle.about, context: "OpenClaw",
               keywords: ["about openclaw", "about", "version", "runtime", "docs", "github", "changelog", "diagnostics"],
               target: .root("openclaw:about"), isPage: true),
-        .init(id: "openclaw:secrets", label: OpenClawPageTitle.secrets, context: "Secrets & Profile",
+        .init(id: "openclaw:secrets", label: OpenClawPageTitle.secrets, context: String(localized: "Secrets & Profile"),
               keywords: ["secrets", "env", "environment", "api keys", "credentials", "dotenv", "vault"],
               target: .root("openclaw:secrets"), isPage: true),
-        .init(id: "openclaw:profile", label: OpenClawPageTitle.profile, context: "Secrets & Profile",
+        .init(id: "openclaw:profile", label: OpenClawPageTitle.profile, context: String(localized: "Secrets & Profile"),
               keywords: ["profile, github & artifacts", "profile", "github", "artifacts", "users", "avatar", "display name", "personal"],
               target: .root("openclaw:profile"), isPage: true),
-        .init(id: "openclaw:skills", label: OpenClawPageTitle.skills, context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:skills", label: OpenClawPageTitle.skills, context: String(localized: "Skills, Plugins & Tools"),
               keywords: ["skills, workshop & tools", "skills", "clawhub", "library", "tools", "catalog"],
               target: .root("openclaw:skills"), isPage: true),
-        .init(id: "openclaw:skill-workshop", label: OpenClawPageTitle.skillWorkshop, context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:skill-workshop", label: OpenClawPageTitle.skillWorkshop, context: String(localized: "Skills, Plugins & Tools"),
               keywords: ["workshop", "proposals", "self-learning", "skill proposals"],
               target: .root("openclaw:skill-workshop"), isPage: true),
-        .init(id: "openclaw:plugins", label: OpenClawPageTitle.plugins, context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:plugins", label: OpenClawPageTitle.plugins, context: String(localized: "Skills, Plugins & Tools"),
               keywords: ["plugins", "extensions", "marketplace", "add-ons"],
               target: .root("openclaw:plugins"), isPage: true),
-        .init(id: "openclaw:mcp", label: OpenClawPageTitle.mcp, context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:mcp", label: OpenClawPageTitle.mcp, context: String(localized: "Skills, Plugins & Tools"),
               keywords: ["mcp servers & apps", "mcp", "servers", "apps", "connectors", "oauth"],
               target: .root("openclaw:mcp"), isPage: true),
-        .init(id: "openclaw:channels", label: OpenClawPageTitle.channels, context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:channels", label: OpenClawPageTitle.channels, context: String(localized: "Skills, Plugins & Tools"),
               keywords: ["channels & pairing", "channels", "whatsapp", "telegram", "discord", "slack", "signal", "imessage", "pairing", "qr"],
               target: .root("openclaw:channels"), isPage: true),
-        .init(id: "openclaw:dreaming", label: OpenClawPageTitle.dreaming, context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:dreaming", label: OpenClawPageTitle.dreaming, context: String(localized: "Skills, Plugins & Tools"),
               keywords: ["dreaming", "dreams", "dream diary", "sleep", "consolidate", "memory health", "embeddings"],
               target: .root("openclaw:dreaming"), isPage: true),
-        .init(id: "openclaw:memory", label: OpenClawPageTitle.memory, context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:memory", label: OpenClawPageTitle.memory, context: String(localized: "Skills, Plugins & Tools"),
               keywords: ["memory", "wiki", "search", "embeddings", "active memory", "memory engine"],
               target: .root("openclaw:memory"), isPage: true),
-        .init(id: "openclaw:memory-import", label: OpenClawPageTitle.memoryImport, context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:memory-import", label: OpenClawPageTitle.memoryImport, context: String(localized: "Skills, Plugins & Tools"),
               keywords: ["memory import", "migration", "claude", "codex", "backfill", "session backfill"],
               target: .root("openclaw:memory-import"), isPage: true),
-        .init(id: "openclaw:workboard", label: OpenClawPageTitle.workboard, context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:workboard", label: OpenClawPageTitle.workboard, context: String(localized: "Skills, Plugins & Tools"),
               keywords: ["workboard", "kanban", "board", "cards", "tasks", "sessions board"],
               target: .root("openclaw:workboard"), isPage: true),
-        .init(id: "openclaw:dashboards", label: OpenClawPageTitle.dashboards, context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:dashboards", label: OpenClawPageTitle.dashboards, context: String(localized: "Skills, Plugins & Tools"),
               keywords: ["dashboards", "widgets", "boards", "progress cards"],
               target: .root("openclaw:dashboards"), isPage: true),
-        .init(id: "openclaw:activity", label: OpenClawPageTitle.activity, context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:activity", label: OpenClawPageTitle.activity, context: String(localized: "Skills, Plugins & Tools"),
               keywords: ["activity", "audit", "runs", "suggestions", "timeline"],
               target: .root("openclaw:activity"), isPage: true),
-        .init(id: "openclaw:systems", label: OpenClawPageTitle.systems, context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:systems", label: OpenClawPageTitle.systems, context: String(localized: "Skills, Plugins & Tools"),
               keywords: ["systems, workers & worktrees", "systems", "cloud workers", "crabbox", "worktrees", "backup", "storage", "portals", "environments"],
               target: .root("openclaw:systems"), isPage: true),
-        .init(id: "openclaw:portals", label: OpenClawPageTitle.portals, context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:portals", label: OpenClawPageTitle.portals, context: String(localized: "Skills, Plugins & Tools"),
               keywords: ["portals", "preview", "localhost", "web app", "port", "tunnel"],
               target: .root("openclaw:portals"), isPage: true),
-        .init(id: "openclaw:live", label: OpenClawPageTitle.live, context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:live", label: OpenClawPageTitle.live, context: String(localized: "Skills, Plugins & Tools"),
               keywords: ["terminal, browser & desktop", "terminal", "browser", "desktop", "shell", "screencast", "live workspace"],
               target: .root("openclaw:live"), isPage: true),
-        .init(id: "openclaw:custodian", label: OpenClawPageTitle.custodian, context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:custodian", label: OpenClawPageTitle.custodian, context: String(localized: "Skills, Plugins & Tools"),
               keywords: ["ask openclaw (custodian)", "custodian", "ask openclaw", "system agent", "assistant", "changes"],
               target: .root("openclaw:custodian"), isPage: true),
-        .init(id: "openclaw:meetings", label: OpenClawPageTitle.meetings, context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:meetings", label: OpenClawPageTitle.meetings, context: String(localized: "Skills, Plugins & Tools"),
               keywords: ["meetings & logbook", "meetings", "transcripts", "logbook", "standup", "timeline"],
               target: .root("openclaw:meetings"), isPage: true),
-        .init(id: "openclaw:files", label: OpenClawPageTitle.files, context: "Skills, Plugins & Tools",
+        .init(id: "openclaw:files", label: OpenClawPageTitle.files, context: String(localized: "Skills, Plugins & Tools"),
               keywords: ["agent files & workspace", "agent files", "soul", "memory.md", "workspace", "bootstrap", "files"],
               target: .root("openclaw:files"), isPage: true),
     ]
@@ -527,7 +527,7 @@ nonisolated enum SettingsSearch {
     // Local controls remain available offline. Keep OpenClaw-only preferences out of the Hermes catalog
     // even if the saved theme side has not yet caught up with the selected gateway.
     private static let openClawLocalRows = index(side: .openClaw).filter(isAvailableOnOpenClaw) + [
-        SettingsSearchEntry(id: "app:show-task-progress", label: showTaskProgressLabel, context: "Chat",
+        SettingsSearchEntry(id: "app:show-task-progress", label: showTaskProgressLabel, context: String(localized: "Chat"),
                             keywords: ["OpenClaw", "progress cards", "progress pill", "task plan", "checklist", "hide"],
                             target: .root("row:show-task-progress")),
     ]
@@ -536,7 +536,7 @@ nonisolated enum SettingsSearch {
     // has its own picker directly on Appearance. Cache both so changing looks never leaves a stale target.
     private static let openClawLookRows = openClawLocalRows.map { entry in
         guard entry.id == "app:chat-background" else { return entry }
-        return SettingsSearchEntry(id: entry.id, label: entry.label, context: "Appearance",
+        return SettingsSearchEntry(id: entry.id, label: entry.label, context: String(localized: "Appearance"),
                                    keywords: ["OpenClaw Look", "plain", "contour lines", "wallpaper", "no background", "hide pattern"],
                                    target: .root("row:chat-background"))
     }

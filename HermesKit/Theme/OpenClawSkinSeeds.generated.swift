@@ -6,17 +6,17 @@ nonisolated extension SkinCatalog {
     /// [openclaw-themes] OpenClaw's built-in themes in its own order (owner 2026-12-07, "open claw themes, not the
     /// same themes that are on the Hermes agent side"). Ids carry "oc-" so they never meet a Hermes skin id.
     static let openClawMeta: [(id: String, label: String, description: String, sans: String?)] = [
-        (id: "oc-claw", label: "Claw", description: "Signature coral red and teal on charcoal or pale surfaces", sans: nil),
-        (id: "oc-knot", label: "Knot", description: "Crimson accents on true black or clean white", sans: nil),
-        (id: "oc-dash", label: "Dash", description: "Toasted caramel on deep cocoa or warm cream", sans: nil),
-        (id: "oc-absolutely", label: "Absolutely", description: "Terracotta clay on warm graphite or soft cream", sans: nil),
-        (id: "oc-tide", label: "Tide", description: "Steel cyan on cool slate or pale blue-gray", sans: nil),
-        (id: "oc-beacon", label: "Beacon", description: "High-visibility amber on black or white", sans: nil),
-        (id: "oc-phosphor", label: "Phosphor", description: "Luminous green on green-tinted black or pale green", sans: Skin.monospacedFamily),
-        (id: "oc-crt", label: "CRT", description: "White phosphor and amber on tube black", sans: Skin.monospacedFamily),
-        (id: "oc-manuscript", label: "Manuscript", description: "Lapis blue and gold on aged paper", sans: nil),
-        (id: "oc-rose", label: "Rosé", description: "Dried rose and gold on deep plum-gray or soft rose-tinted cream", sans: nil),
-        (id: "oc-miami", label: "Miami", description: "Hot magenta and cyan on violet-black or pale lavender", sans: nil),
+        (id: "oc-claw", label: "Claw", description: String(localized: "Signature coral red and teal on charcoal or pale surfaces"), sans: nil),
+        (id: "oc-knot", label: "Knot", description: String(localized: "Crimson accents on true black or clean white"), sans: nil),
+        (id: "oc-dash", label: "Dash", description: String(localized: "Toasted caramel on deep cocoa or warm cream"), sans: nil),
+        (id: "oc-absolutely", label: "Absolutely", description: String(localized: "Terracotta clay on warm graphite or soft cream"), sans: nil),
+        (id: "oc-tide", label: "Tide", description: String(localized: "Steel cyan on cool slate or pale blue-gray"), sans: nil),
+        (id: "oc-beacon", label: "Beacon", description: String(localized: "High-visibility amber on black or white"), sans: nil),
+        (id: "oc-phosphor", label: "Phosphor", description: String(localized: "Luminous green on green-tinted black or pale green"), sans: Skin.monospacedFamily),
+        (id: "oc-crt", label: "CRT", description: String(localized: "White phosphor and amber on tube black"), sans: Skin.monospacedFamily),
+        (id: "oc-manuscript", label: "Manuscript", description: String(localized: "Lapis blue and gold on aged paper"), sans: nil),
+        (id: "oc-rose", label: "Rosé", description: String(localized: "Dried rose and gold on deep plum-gray or soft rose-tinted cream"), sans: nil),
+        (id: "oc-miami", label: "Miami", description: String(localized: "Hot magenta and cyan on violet-black or pale lavender"), sans: nil),
     ]
 
     /// (light or only palette, dark palette) by skin id. Channels 0…255, alpha 0…1.

@@ -142,7 +142,7 @@ final class OpenClawGuidedSetupModel {
         let wm = OpenClawWizardModel(
             client: client,
             flow: "setup",
-            title: "Activate \(candidate.label)",
+            title: String(localized: "Activate \(candidate.label)"),
             startMethod: "openclaw.setup.activate.start",
             startParams: .object(params)
         )
@@ -249,12 +249,12 @@ struct OpenClawGuidedSetupContent: View {
     @State private var showsUnavailable = false
 
     var body: some View {
-        OpenClawModelsSectionHead("On this gateway",
-                                  hint: "What HQ found on this gateway. Activate a ready model, or sign in to finish one.") {
+        OpenClawModelsSectionHead(String(localized: "On this gateway"),
+                                  hint: String(localized: "What HQ found on this gateway. Activate a ready model, or sign in to finish one.")) {
             Button {
                 Task { await setup.detect() }
             } label: {
-                Label(setup.loading ? "Detecting…" : "Detect again", systemImage: "arrow.clockwise")
+                Label(setup.loading ? String(localized: "Detecting…") : String(localized: "Detect again"), systemImage: "arrow.clockwise")
             }
             .ocButton()
             .disabled(setup.loading || setup.busy)
@@ -278,7 +278,7 @@ struct OpenClawGuidedSetupContent: View {
         HStack {
             Spacer(minLength: 0)
             Button("Run full CLI onboarding wizard…") {
-                launch(OpenClawWizardModel(client: setup.client, flow: "setup", title: "OpenClaw Onboarding"))
+                launch(OpenClawWizardModel(client: setup.client, flow: "setup", title: String(localized: "OpenClaw Onboarding")))
             }
             .ocButton(.ghost)
             .accessibilityIdentifier("openclaw.models.setup.onboarding")
@@ -287,14 +287,14 @@ struct OpenClawGuidedSetupContent: View {
 
     private var route: some View {
         OCRows {
-            OCRow("Active model", value: setup.configuredModel ?? "None configured", monoValue: setup.configuredModel != nil)
-            OCRow("Setup status", trailing: {
-                OCChip(setup.setupComplete ? "Complete" : "Needs setup", tone: setup.setupComplete ? .ok : .warn, dot: true)
+            OCRow(String(localized: "Active model"), value: setup.configuredModel ?? String(localized: "None configured"), monoValue: setup.configuredModel != nil)
+            OCRow(String(localized: "Setup status"), trailing: {
+                OCChip(setup.setupComplete ? String(localized: "Complete") : String(localized: "Needs setup"), tone: setup.setupComplete ? .ok : .warn, dot: true)
             })
             Button {
                 Task { await setup.verify() }
             } label: {
-                OCRow(setup.busy ? "Verifying…" : "Verify active inference route", value: setup.verifySummary, leading: {
+                OCRow(setup.busy ? String(localized: "Verifying…") : String(localized: "Verify active inference route"), value: setup.verifySummary, leading: {
                     OCRowIcon(systemName: "checkmark.seal")
                 })
             }
@@ -306,7 +306,7 @@ struct OpenClawGuidedSetupContent: View {
 
     private var ready: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            OpenClawModelsSectionHead("Ready candidates", count: setup.candidates.count)
+            OpenClawModelsSectionHead(String(localized: "Ready candidates"), count: setup.candidates.count)
             OCRows {
                 ForEach(setup.candidates) { c in
                     OpenClawSetupRow(title: c.label, mark: c.recommended ? "Recommended" : nil,
@@ -322,7 +322,7 @@ struct OpenClawGuidedSetupContent: View {
 
     private var signIns: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            OpenClawModelsSectionHead("Sign in / connect provider")
+            OpenClawModelsSectionHead(String(localized: "Sign in / connect provider"))
             OCRows {
                 ForEach(setup.authOptions) { opt in
                     OpenClawSetupRow(title: opt.label, detail: opt.hint) {
@@ -340,13 +340,13 @@ struct OpenClawGuidedSetupContent: View {
 
     private var prepares: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            OpenClawModelsSectionHead("Prepare runtime / CLI")
+            OpenClawModelsSectionHead(String(localized: "Prepare runtime / CLI"))
             OCRows {
                 ForEach(setup.prepareOptions) { opt in
                     OpenClawSetupRow(title: opt.label, detail: opt.hint) {
                         Button("Prepare…") {
                             launch(setup.makeAuthWizard(method: "openclaw.setup.prepare.start", authChoice: opt.id,
-                                                        title: "Prepare \(opt.label)", modelTarget: opt.modelTarget))
+                                                        title: String(localized: "Prepare \(opt.label)"), modelTarget: opt.modelTarget))
                         }
                         .ocButton()
                         .accessibilityLabel("Prepare \(opt.label)")
@@ -357,7 +357,7 @@ struct OpenClawGuidedSetupContent: View {
     }
 
     private var unavailable: some View {
-        OCFold("Unavailable candidates", summary: setup.unavailableCandidates.count.formatted(), isOpen: $showsUnavailable) {
+        OCFold(String(localized: "Unavailable candidates"), summary: setup.unavailableCandidates.count.formatted(), isOpen: $showsUnavailable) {
             ForEach(Array(setup.unavailableCandidates.enumerated()), id: \.element.id) { index, u in
                 if index > 0 { OCDivider().padding(.leading, dp(16)) }
                 OpenClawSetupRow(title: u.label, code: nil, detail: u.reason.isEmpty ? u.detail : u.reason, detailTone: .warn) {

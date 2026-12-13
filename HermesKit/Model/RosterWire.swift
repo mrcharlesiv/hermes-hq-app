@@ -257,7 +257,7 @@ nonisolated struct RosterSnapshot: Sendable, Hashable {
 
     nonisolated enum DecodeError: Error, CustomStringConvertible {
         case notARoster
-        var description: String { "The gateway's bot list was not readable." }
+        var description: String { String(localized: "The gateway's bot list was not readable.") }
     }
 
     init(profiles: [RosterProfile], botModeProtocol: Bool? = nil, installId: String? = nil) {

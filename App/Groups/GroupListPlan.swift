@@ -128,5 +128,5 @@ nonisolated enum GroupList {
         }
     }
 
-    static let dropHint = "Drop a group chat here."
+    static let dropHint = String(localized: "Drop a group chat here.")
 }

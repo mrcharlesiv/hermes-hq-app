@@ -57,42 +57,42 @@ struct OpenClawMemoryOverviewCards: View {
 
     private var hero: Hero {
         if model.memorySlot.isOff {
-            return Hero(title: "Memory is hibernating", line: "Choose a memory engine in Settings to wake it up.", tone: .neutral)
+            return Hero(title: String(localized: "Memory is hibernating"), line: String(localized: "Choose a memory engine in Settings to wake it up."), tone: .neutral)
         }
         if let owner = model.slotOwnerPlugin, !owner.enabled {
-            return Hero(title: "Memory is hibernating",
-                        line: "The selected memory engine is disabled. Re-enable it in Settings.", tone: .neutral)
+            return Hero(title: String(localized: "Memory is hibernating"),
+                        line: String(localized: "The selected memory engine is disabled. Re-enable it in Settings."), tone: .neutral)
         }
         guard let status = model.memoryStatus else {
             return model.loading
-                ? Hero(title: "Waking memory…", line: "Checking this agent's memory engine and dream cycle.", tone: .neutral)
-                : Hero(title: "Memory status unavailable", line: "Pull to refresh to check this agent.", tone: .neutral)
+                ? Hero(title: String(localized: "Waking memory…"), line: String(localized: "Checking this agent's memory engine and dream cycle."), tone: .neutral)
+                : Hero(title: String(localized: "Memory status unavailable"), line: String(localized: "Pull to refresh to check this agent."), tone: .neutral)
         }
         switch status {
         case .noSearchRuntime(_, let error):
-            return Hero(title: "Host memory search is unavailable",
+            return Hero(title: String(localized: "Host memory search is unavailable"),
                         line: error ?? "\(engineName) does not provide a host memory search runtime.", tone: .warn)
         case .probeError(_, let message):
-            return Hero(title: "Memory needs attention", line: message, tone: .warn)
+            return Hero(title: String(localized: "Memory needs attention"), line: message, tone: .warn)
         case .providerRuntime(let runtime):
             let name = runtime.provider.isEmpty ? engineName : runtime.provider
             switch runtime.healthStatus {
             case "ready":
-                return Hero(title: "Memory is awake", line: runtime.healthMessage ?? "\(name) · provider runtime", tone: .accent)
+                return Hero(title: String(localized: "Memory is awake"), line: runtime.healthMessage ?? "\(name) · provider runtime", tone: .accent)
             case "degraded":
-                return Hero(title: "Memory needs attention", line: runtime.healthMessage ?? "\(name) reported degraded health.", tone: .warn)
+                return Hero(title: String(localized: "Memory needs attention"), line: runtime.healthMessage ?? "\(name) reported degraded health.", tone: .warn)
             default:
-                return Hero(title: "Memory needs attention", line: runtime.healthMessage ?? "\(name) runtime is unavailable.", tone: .bad)
+                return Hero(title: String(localized: "Memory needs attention"), line: runtime.healthMessage ?? "\(name) runtime is unavailable.", tone: .bad)
             }
         case .builtIn(let builtIn):
             if builtIn.hasEmbeddingFailure {
-                return Hero(title: "Memory needs attention",
+                return Hero(title: String(localized: "Memory needs attention"),
                             line: builtIn.embeddingError ?? "\(engineName) · keyword search (no embeddings)", tone: .warn)
             }
             if let storeError = builtIn.dreaming?.storeError {
-                return Hero(title: "Memory needs attention", line: storeError, tone: .warn)
+                return Hero(title: String(localized: "Memory needs attention"), line: storeError, tone: .warn)
             }
-            return Hero(title: "Memory is awake", line: "\(engineName) · hybrid search", tone: .accent)
+            return Hero(title: String(localized: "Memory is awake"), line: String(localized: "\(engineName) · hybrid search"), tone: .accent)
         }
     }
 
@@ -115,7 +115,7 @@ struct OpenClawMemoryOverviewCards: View {
                     .font(Font.hq(.footnote))
                     .foregroundStyle(Color.hqLabel2)
                     .fixedSize(horizontal: false, vertical: true)
-                Button(model.loading ? "Refreshing…" : "Refresh status") {
+                Button(model.loading ? String(localized: "Refreshing…") : String(localized: "Refresh status")) {
                     Task { await model.loadStatus() }
                 }
                 .ocButton()
@@ -162,9 +162,9 @@ struct OpenClawMemoryOverviewCards: View {
         guard let raw, raw > 0 else { return nil }
         let delta = seconds(raw) - Date().timeIntervalSince1970
         guard delta > 0 else { return nil }
-        if delta < 3600 { return "next in \(max(1, Int(delta / 60)))m" }
-        if delta < 86_400 { return "next in \(Int((delta / 3600).rounded()))h" }
-        return "next in \(Int((delta / 86_400).rounded()))d"
+        if delta < 3600 { return String(localized: "next in \(max(1, Int(delta / 60)))m") }
+        if delta < 86_400 { return String(localized: "next in \(Int((delta / 3600).rounded()))h") }
+        return String(localized: "next in \(Int((delta / 86_400).rounded()))d")
     }
 
     private var sweepLine: String? {
@@ -203,7 +203,7 @@ struct OpenClawMemoryOverviewCards: View {
     }
 
     private var scheduleSection: some View {
-        OCMemorySection("Sleep schedule") {
+        OCMemorySection(String(localized: "Sleep schedule")) {
             if let line = sweepLine { OCHint(line) }
         } content: {
             OCRows {
@@ -216,7 +216,7 @@ struct OpenClawMemoryOverviewCards: View {
                 ForEach(orderedPhases) { phase in
                     phaseRow(phase)
                 }
-                OCRow("How dreaming works", trailing: {
+                OCRow(String(localized: "How dreaming works"), trailing: {
                     Button("Open dreaming guide") {
                         if let url = URL(string: Self.dreamingGuide) { openURL(url) }
                     }
@@ -254,7 +254,7 @@ struct OpenClawMemoryOverviewCards: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: dp(6)) {
                 OCDot(phase.enabled ? .ok : .neutral)
-                Text(phase.enabled ? "Enabled" : "Off")
+                Text(phase.enabled ? String(localized: "Enabled") : "Off")
                     .font(Font.hq(.footnote))
                     .foregroundStyle(Color.hqLabel2)
                     .lineLimit(1)
@@ -276,18 +276,18 @@ struct OpenClawMemoryOverviewCards: View {
 
     private var activitySection: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            OCMemorySection("Activity") {
+            OCMemorySection(String(localized: "Activity")) {
                 if let dreaming {
                     OCRows {
-                        OCRow("Promoted today", value: dreaming.promotedToday.formatted(), monoValue: true)
-                        OCRow("Promoted total", value: dreaming.promotedTotal.formatted(), monoValue: true)
-                        OCRow("Pending short-term entries", value: dreaming.shortTermCount.formatted(), monoValue: true)
-                        OCRow("Phase signals", value: dreaming.phaseSignalCount.formatted(), monoValue: true)
-                        OCRow("Light-phase hits", value: dreaming.lightPhaseHitCount.formatted(), monoValue: true)
-                        OCRow("REM-phase hits", value: dreaming.remPhaseHitCount.formatted(), monoValue: true)
+                        OCRow(String(localized: "Promoted today"), value: dreaming.promotedToday.formatted(), monoValue: true)
+                        OCRow(String(localized: "Promoted total"), value: dreaming.promotedTotal.formatted(), monoValue: true)
+                        OCRow(String(localized: "Pending short-term entries"), value: dreaming.shortTermCount.formatted(), monoValue: true)
+                        OCRow(String(localized: "Phase signals"), value: dreaming.phaseSignalCount.formatted(), monoValue: true)
+                        OCRow(String(localized: "Light-phase hits"), value: dreaming.lightPhaseHitCount.formatted(), monoValue: true)
+                        OCRow(String(localized: "REM-phase hits"), value: dreaming.remPhaseHitCount.formatted(), monoValue: true)
                     }
                 } else {
-                    OCCard { OCHint("This memory engine does not report dreaming activity.") }
+                    OCCard { OCHint(String(localized: "This memory engine does not report dreaming activity.")) }
                 }
             }
             if let line = signalsLine {
@@ -299,28 +299,28 @@ struct OpenClawMemoryOverviewCards: View {
     // MARK: Engine health
 
     private var healthSection: some View {
-        OCMemorySection("Engine health") {
+        OCMemorySection(String(localized: "Engine health")) {
             OCRows {
                 switch model.memoryStatus {
                 case .builtIn(let builtIn):
-                    OCRow("Provider", value: builtIn.provider.isEmpty ? "Unknown" : builtIn.provider, monoValue: true)
-                    OCRow("Engine slot", value: model.memorySlot.pluginId ?? "off", monoValue: true)
+                    OCRow(String(localized: "Provider"), value: builtIn.provider.isEmpty ? String(localized: "Unknown") : builtIn.provider, monoValue: true)
+                    OCRow(String(localized: "Engine slot"), value: model.memorySlot.pluginId ?? String(localized: "off"), monoValue: true)
                     if let runtime = builtIn.embeddingRuntime, !runtime.summaryLine.isEmpty {
-                        OCRow("Embedding runtime", value: runtime.summaryLine, monoValue: true)
+                        OCRow(String(localized: "Embedding runtime"), value: runtime.summaryLine, monoValue: true)
                     }
                     embeddingsRow(builtIn)
                 case .providerRuntime(let runtime):
-                    OCRow("Provider", value: runtime.provider.isEmpty ? "Provider runtime" : runtime.provider, monoValue: true)
-                    OCRow("Health", subtitle: runtime.healthMessage, trailing: {
+                    OCRow(String(localized: "Provider"), value: runtime.provider.isEmpty ? "Provider runtime" : runtime.provider, monoValue: true)
+                    OCRow(String(localized: "Health"), subtitle: runtime.healthMessage, trailing: {
                         stateMark(runtime.healthStatus.capitalized,
                                   tone: runtime.healthStatus == "ready" ? .ok : (runtime.healthStatus == "degraded" ? .warn : .bad))
                     })
                 case .noSearchRuntime(_, let error):
-                    OCRow("Status", subtitle: error, value: "No search runtime")
+                    OCRow(String(localized: "Status"), subtitle: error, value: String(localized: "No search runtime"))
                 case .probeError(_, let message):
-                    OCRow("Status", subtitle: message, value: "Probe error")
+                    OCRow(String(localized: "Status"), subtitle: message, value: String(localized: "Probe error"))
                 case nil:
-                    OCRow(model.loading ? "Checking…" : "Not loaded yet")
+                    OCRow(model.loading ? String(localized: "Checking…") : String(localized: "Not loaded yet"))
                 }
             }
         }
@@ -344,9 +344,9 @@ struct OpenClawMemoryOverviewCards: View {
             return ("Unavailable", builtIn.embeddingError, builtIn.embeddingError, .warn)
         }()
         // Only built-in engines honour the probe; a provider runtime ignores it.
-        return OCRow("Embeddings", subtitle: state.error, trailing: {
+        return OCRow(String(localized: "Embeddings"), subtitle: state.error, trailing: {
             stateMark(state.text, tone: state.tone)
-            Button(model.probing ? "Testing…" : "Test") {
+            Button(model.probing ? String(localized: "Testing…") : String(localized: "Test")) {
                 Task { await model.probeEmbeddings() }
             }
             .ocButton()
@@ -367,7 +367,7 @@ struct OpenClawMemoryOverviewCards: View {
     }
 
     private var exploreSection: some View {
-        OCMemorySection("Explore memory") {
+        OCMemorySection(String(localized: "Explore memory")) {
             OCRows {
                 exploreRow("Search memories", "magnifyingglass") { model.tab = .search }
                 exploreRow("Read the dream diary", "moon.stars") { model.openDreaming() }

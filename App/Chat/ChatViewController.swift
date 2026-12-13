@@ -884,7 +884,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     private var retiredRestore = false
     private var chatUnavailable: Bool { retiredRestore || (session as? LiveChatSession)?.chatGone == true }
-    private static let goneReason = "This chat is no longer on your gateway."
+    private static let goneReason = String(localized: "This chat is no longer on your gateway.")
 
     /// Lock before starting the pop: queued actions may outlive the transition.
     func retireRestoredChat() {
@@ -3172,8 +3172,8 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     /// buttons, from the edge in, are the trailing items in order.
     private func tipHeader(tries: Int = 6) {
         titleView.tip = titleMenu != nil ? nil
-            : session is ChatRoomSurface ? "Group Info"
-            : (session as? LiveChatSession)?.isBotChat == true ? String(localized: "Bot Info") : "Chat Info"
+            : session is ChatRoomSurface ? String(localized: "Group Info")
+            : (session as? LiveChatSession)?.isBotChat == true ? String(localized: "Bot Info") : String(localized: "Chat Info")
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             guard self.applyHeaderTips() else {
@@ -3244,15 +3244,15 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     private func makeReadAloudButton() -> UIBarButtonItem {
-        let off = UIAction(title: "Stop Reading Replies Aloud", image: UIImage(systemName: "speaker.slash")) { [weak self] _ in
+        let off = UIAction(title: String(localized: "Stop Reading Replies Aloud"), image: UIImage(systemName: "speaker.slash")) { [weak self] _ in
             Haptics.play(.selection)
             TalkController.readsRepliesAloud = false
-            self?.showNotice("Read Replies Aloud is off")
+            self?.showNotice(String(localized: "Read Replies Aloud is off"))
         }
         off.accessibilityIdentifier = "chat.readAloud.off"
         let item = UIBarButtonItem(image: Self.headerImage("speaker.wave.2"),
-                                   menu: UIMenu(title: "Replies are read aloud", children: [off]))
-        item.accessibilityLabel = "Read Replies Aloud is on"
+                                   menu: UIMenu(title: String(localized: "Replies are read aloud"), children: [off]))
+        item.accessibilityLabel = String(localized: "Read Replies Aloud is on")
         item.accessibilityIdentifier = "chat.readAloud"
         return item
     }
@@ -3338,7 +3338,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
 
     /// ⋯ › Share Transcript: the system share sheet with the chat as text.
     func shareTranscript(_ text: String) {
-        guard !text.isEmpty else { showNotice("Nothing to share yet."); return }
+        guard !text.isEmpty else { showNotice(String(localized: "Nothing to share yet.")); return }
         let share = UIActivityViewController(activityItems: [text], applicationActivities: nil)
         share.popoverPresentationController?.sourceItem = moreBarItem
         present(share, animated: true)
@@ -4371,7 +4371,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             titleView.menu = titleMenu
             return
         }
-        let infoTitle = (session as? ChatSessionActions)?.isBotChat == true ? String(localized: "Bot Info") : "Chat Info"
+        let infoTitle = (session as? ChatSessionActions)?.isBotChat == true ? String(localized: "Bot Info") : String(localized: "Chat Info")
         titleView.showsMenuChevron = false
         if headerModelMenuInstalledInfoTitle != infoTitle || titleView.menu == nil {
             headerModelMenuInstalledInfoTitle = infoTitle
@@ -4397,7 +4397,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
         if !(session is ChatRoomSurface), titleOverride == nil {
             if session.isRunning {
                 var parts = [subtitle].compactMap { $0 }
-                parts.append("Working…")
+                parts.append(String(localized: "Working…"))
                 subtitle = parts.joined(separator: " · ")
             } else if let state = (session as? ChatModelControlling)?.modelState, !state.model.isEmpty {
                 let shortName = ModelNames.headerBadgeName(state.model, provider: state.provider)
@@ -6647,7 +6647,7 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
                 // [locked-chat] The gateway won't open this chat: the same bot's new chat opens in its place, with the
                 // words that couldn't go here in its field.
                 guard let live = self.session as? LiveChatSession, let open = live.slashHooks.newChat else { return }
-                if !open(self.composer.text) { HQAnnounce.say("Couldn’t open a new chat.", priority: .high, coalesce: true) }
+                if !open(self.composer.text) { HQAnnounce.say(String(localized: "Couldn’t open a new chat."), priority: .high, coalesce: true) }
             }
         }
         sendFailureCard.onClose = { [weak self] in (self?.session as? ChatComposerNotices)?.dismissSendFailure() }
@@ -6892,10 +6892,10 @@ final class ChatViewController: UIViewController, UITableViewDataSource, UITable
             case true?: Haptics.play(.success)
             case false?:
                 Haptics.play(.warning)
-                self.showNotice("\(HostWord.sentence) doesn’t have this message yet.")
+                self.showNotice(String(localized: "\(HostWord.sentence) doesn’t have this message yet."))
             case nil:
                 Haptics.play(.error)
-                self.showNotice("Couldn’t check right now. Try again in a moment.")
+                self.showNotice(String(localized: "Couldn’t check right now. Try again in a moment."))
             }
         }
     }

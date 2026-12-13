@@ -103,7 +103,7 @@ nonisolated enum ChangedFiles {
     }
 
     /// "1 file changed" / "3 files changed".
-    static func title(_ count: Int) -> String { count == 1 ? "1 file changed" : "\(count) files changed" }
+    static func title(_ count: Int) -> String { count == 1 ? String(localized: "1 file changed") : String(localized: "\(count) files changed") }
 
     /// A card row's file in the Changes list: the exact path, then a suffix match on the repo-relative path.
     static func match(_ file: String, in listed: [String]) -> String? {

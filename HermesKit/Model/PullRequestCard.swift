@@ -81,16 +81,16 @@ nonisolated struct PullRequestCard: Hashable, Sendable {
     }
 
     /// The sheet's title: "Pull Request", or "Branch" when there is no number.
-    var title: String { shown.number == nil ? "Branch" : "Pull Request" }
+    var title: String { shown.number == nil ? String(localized: "Branch") : String(localized: "Pull Request") }
 
     /// Whether the owner's manual Closed mark applies to the focused item (the lead only, never secondary items).
     var isLeadManual: Bool { (focus == .lead || focus == Self.leadFocus(status)) && status.manual }
 
     /// The state's words. The owner's own Closed mark on the lead says so.
     var stateWords: String {
-        if isLeadManual { return "Closed, marked by you" }
+        if isLeadManual { return String(localized: "Closed, marked by you") }
         switch shown.state {
-        case .unknown: return "Status Unknown"
+        case .unknown: return String(localized: "Status Unknown")
         default: return shown.status.label
         }
     }
@@ -120,7 +120,7 @@ nonisolated struct PullRequestCard: Hashable, Sendable {
     var name: String {
         if let title = shown.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty { return title }
         let chat = chatTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        return chat.isEmpty ? "Untitled Chat" : chat
+        return chat.isEmpty ? String(localized: "Untitled Chat") : chat
     }
 
     /// "example/app · fix/reconnect-crash → main", each part only when known (no arrow without a base). nil: nothing.
@@ -146,14 +146,14 @@ nonisolated struct PullRequestCard: Hashable, Sendable {
 
     /// Warning title for the merge confirmation alert when merging now carries risk; nil for a clean open PR.
     func mergeConfirmTitle(chatWorking: Bool = false) -> String {
-        if shown.checks?.state == .failed { return "Checks Are Failing — Merge Anyway?" }
-        if shown.state == .draft { return shown.number == nil ? "Merge Unopened Branch?" : "Merge Draft Pull Request?" }
-        if chatWorking { return "\(botName) Is Still Working — Merge?" }
+        if shown.checks?.state == .failed { return String(localized: "Checks Are Failing — Merge Anyway?") }
+        if shown.state == .draft { return shown.number == nil ? String(localized: "Merge Unopened Branch?") : String(localized: "Merge Draft Pull Request?") }
+        if chatWorking { return String(localized: "\(botName) Is Still Working — Merge?") }
         return mergeTitle.replacingOccurrences(of: "…", with: "")
     }
 
     /// "Ask Otto to Merge…"
-    var mergeTitle: String { "Ask \(botName) to Merge…" }
+    var mergeTitle: String { String(localized: "Ask \(botName) to Merge…") }
 
     /// The words Ask to Merge sends: "Merge pull request #24." for a pull request with a number, else "Merge the branch
     /// <branch> into <base>." ("Merge the branch <branch>." without a known base). nil: nothing to name.

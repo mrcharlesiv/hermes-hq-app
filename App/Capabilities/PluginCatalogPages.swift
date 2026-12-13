@@ -27,10 +27,10 @@ extension CapabilitiesModel {
     func noteInstalled(_ result: PluginResult, name: String) {
         var text: String
         if !result.missingEnv.isEmpty {
-            text = "\(name) is installed but needs a key before it can work: \(result.missingEnv.joined(separator: ", ")). Add it now, or the plugin’s tools will fail."
+            text = String(localized: "\(name) is installed but needs a key before it can work: \(result.missingEnv.joined(separator: ", ")). Add it now, or the plugin’s tools will fail.")
             pluginNoticeAction = .setUp(plugin: name)
         } else {
-            text = "Installed “\(name)”." + (result.needsRestart ? " Restart your gateway to finish." : "")
+            text = String(localized: "Installed “\(name)”.") + (result.needsRestart ? String(localized: " Restart your gateway to finish.") : "")
             pluginNoticeAction = nil
         }
         if !result.warnings.isEmpty {
@@ -410,7 +410,7 @@ final class PluginCatalogEntryModel {
     /// [marketplace] The README at the reviewed commit, formatted.
     func readReadme(_ url: URL) {
         guard let navigation = host?.navigationController else { return }
-        let page = ArtifactTextViewController(title: "\(entry.title) README", markdown: true, language: nil) {
+        let page = ArtifactTextViewController(title: String(localized: "\(entry.title) README"), markdown: true, language: nil) {
             var request = URLRequest(url: url, timeoutInterval: 20)
             request.cachePolicy = .returnCacheDataElseLoad
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -471,7 +471,7 @@ struct PluginCatalogEntryView: View {
                         .padding(.vertical, dp(4))
                         .accessibilityIdentifier("plugin-catalog.shares")
                 } header: { HQSectionLabel { Text("What It Shares") } } footer: { HQSectionFooter {
-                    Text(entry.fromHQ ? "As HQ, who made it, describes it." : "From the plugin’s catalog listing, which Nous checks.")
+                    Text(entry.fromHQ ? String(localized: "As HQ, who made it, describes it.") : String(localized: "From the plugin’s catalog listing, which Nous checks."))
                 } }
             }
             detailsSection
@@ -488,13 +488,13 @@ struct PluginCatalogEntryView: View {
                         Button {
                             router.push(MarketplaceController(model: page.parent, router: router, kind: .plugins, query: entry.maintainer))
                         } label: {
-                            BrowseRowLabel(title: "All by \(entry.maintainer)", count: all)
+                            BrowseRowLabel(title: String(localized: "All by \(entry.maintainer)"), count: all)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("plugin-catalog.all-by-maker")
                     }
                 } header: { HQSectionLabel { Text("More by \(entry.maintainer)") } } footer: { HQSectionFooter {
-                    Text("\(page.allByMaker.count) \(page.allByMaker.count == 1 ? "plugin" : "plugins") by \(entry.maintainer) in the catalog.")
+                    Text("\(page.allByMaker.count) \(page.allByMaker.count == 1 ? String(localized: "plugin") : String(localized: "plugins")) by \(entry.maintainer) in the catalog.")
                 } }
             }
         }
@@ -529,7 +529,7 @@ struct PluginCatalogEntryView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                     if long {
-                        Button(page.expanded ? "Less" : "More") { HQMotion.withAnimation(.snappy) { page.expanded.toggle() } }
+                        Button(page.expanded ? "Less" : String(localized: "More")) { HQMotion.withAnimation(.snappy) { page.expanded.toggle() } }
                             .font(Font.hq(.subheadline, weight: .semibold))
                             .buttonStyle(.borderless)
                             .foregroundStyle(Color.hqTint)
@@ -546,7 +546,7 @@ struct PluginCatalogEntryView: View {
     }
 
     private var kindText: some View {
-        Text(entry.maintainer.isEmpty ? entry.category.title : "\(entry.category.title) · by \(entry.maintainer)")
+        Text(entry.maintainer.isEmpty ? entry.category.title : String(localized: "\(entry.category.title) · by \(entry.maintainer)"))
             .font(Font.hq(.caption)).foregroundStyle(Color.hqLabel2).lineLimit(1)
     }
 
@@ -643,17 +643,17 @@ struct PluginCatalogEntryView: View {
 
     private var detailsSection: some View {
         Section {
-            if !entry.maintainer.isEmpty { detail("Made by", entry.maintainer) }
+            if !entry.maintainer.isEmpty { detail(String(localized: "Made by"), entry.maintainer) }
             if !entry.version.isEmpty || !entry.sha.isEmpty {
-                detail("Version", [entry.version, entry.sha.isEmpty ? "" : "commit \(entry.sha.prefix(7))"].filter { !$0.isEmpty }.joined(separator: " · "))
+                detail(String(localized: "Version"), [entry.version, entry.sha.isEmpty ? "" : "commit \(entry.sha.prefix(7))"].filter { !$0.isEmpty }.joined(separator: " · "))
             }
-            if let stars = entry.stars { detail("GitHub stars", stars.formatted()) }
-            detail("Works on", entry.platformWords ?? "Every system Hermes runs on")
-            if let hermes = entry.hermesWords { detail("Needs Hermes", hermes) }
+            if let stars = entry.stars { detail(String(localized: "GitHub stars"), stars.formatted()) }
+            detail(String(localized: "Works on"), entry.platformWords ?? String(localized: "Every system Hermes runs on"))
+            if let hermes = entry.hermesWords { detail(String(localized: "Needs Hermes"), hermes) }
             if !entry.requiresEnv.isEmpty { detail(entry.requiresEnv.count == 1 ? "Key it needs" : "Keys it needs", entry.requiresEnv.joined(separator: ", ")) }
             if !entry.providesTools.isEmpty {
                 let tools = entry.providesTools.prefix(10).joined(separator: ", ")
-                detail("Tools it adds", entry.providesTools.count > 10 ? "\(tools) and \(entry.providesTools.count - 10) more" : tools)
+                detail(String(localized: "Tools it adds"), entry.providesTools.count > 10 ? "\(tools) and \(entry.providesTools.count - 10) more" : tools)
             }
             if let updated = entry.updatedAt ?? entry.addedAt {
                 detail(entry.updatedAt != nil && entry.updatedAt != entry.addedAt ? "Updated" : "Listed", updated.formatted(date: .abbreviated, time: .omitted))
@@ -667,11 +667,11 @@ struct PluginCatalogEntryView: View {
 
     private var trustWords: String {
         if entry.fromHQ {
-            return "Made by HQ. It is not in the Hermes Marketplace, so Nous has not reviewed it. Hermes installs the newest version from HQ’s public repository."
+            return String(localized: "Made by HQ. It is not in the Hermes Marketplace, so Nous has not reviewed it. Hermes installs the newest version from HQ’s public repository.")
         }
-        if entry.isOfficial { return "An official plugin, made by Nous. Hermes installs the exact version listed here." }
-        if entry.isVerified { return "Certified: made by the company behind the service, checked by Nous. Hermes installs the exact version Nous reviewed." }
-        return "Made by the Hermes community. Nous reviewed this exact version before listing it, and Hermes installs only that version."
+        if entry.isOfficial { return String(localized: "An official plugin, made by Nous. Hermes installs the exact version listed here.") }
+        if entry.isVerified { return String(localized: "Certified: made by the company behind the service, checked by Nous. Hermes installs the exact version Nous reviewed.") }
+        return String(localized: "Made by the Hermes community. Nous reviewed this exact version before listing it, and Hermes installs only that version.")
     }
 
     private func detail(_ label: String, _ value: String) -> some View {

@@ -534,7 +534,7 @@ struct OpenClawWizardSheet: View {
                                 }
                                 .disabled(model.busy)
                             } else {
-                                Button(model.busy ? "Working…" : "Continue") {
+                                Button(model.busy ? String(localized: "Working…") : String(localized: "Continue")) {
                                     Task { await model.submit() }
                                 }
                                 .disabled(model.busy)
@@ -558,7 +558,7 @@ struct OpenClawWizardSheet: View {
             .interactiveDismissDisabled(!model.done && model.sessionId != nil)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(model.done ? "Done" : "Cancel") {
+                    Button(model.done ? String(localized: "Done") : String(localized: "Cancel")) {
                         Task {
                             if !model.done { await model.cancel() }
                             onClose()

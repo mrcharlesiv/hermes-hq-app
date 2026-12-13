@@ -64,7 +64,7 @@ final class OpenClawPluginsModel {
         case official = "official"
         case bundled = "bundled"
         var id: String { rawValue }
-        var label: String { rawValue.capitalized }
+        var label: String { String(localized: LocalizedStringResource(stringLiteral: rawValue.capitalized)) }
         var symbol: String {
             switch self {
             case .all: "square.grid.2x2"
@@ -557,14 +557,14 @@ final class OpenClawPluginsModel {
         do {
             let res = try await client.openClawNativeRequest("plugins.setEnabled", params: .object(params), timeout: .seconds(45))
             let restart = res["restartRequired"]?.bool == true ? " (restart recommended)" : ""
-            noticeMessage = "\(enabled ? "Enabled" : "Disabled") \(plugin.name)\(restart)."
+            noticeMessage = "\(enabled ? String(localized: "Enabled") : String(localized: "Disabled")) \(plugin.name)\(restart)."
             await loadInstalled()
         } catch {
             if let consent = OpenClawPluginsSupport.extractCapabilityConsent(error),
                let token = consent.reviewToken {
                 let insp = try? await fetchInspection(pluginId: consent.pluginId ?? plugin.id)
                 consentPrompt = ConsentPrompt(
-                    title: "Approve Capabilities for \(plugin.name)",
+                    title: String(localized: "Approve Capabilities for \(plugin.name)"),
                     widened: consent.widened,
                     reviewToken: token,
                     inspection: insp,
@@ -573,7 +573,7 @@ final class OpenClawPluginsModel {
                     }
                 )
             } else if let rpc = error as? RPCError, rpc.isTimeout {
-                noticeMessage = "Updating \(plugin.name) is still running on the gateway. Pull to refresh shortly."
+                noticeMessage = String(localized: "Updating \(plugin.name) is still running on the gateway. Pull to refresh shortly.")
             } else {
                 errorMessage = OpenClawErrors.message(for: error)
             }
@@ -596,7 +596,7 @@ final class OpenClawPluginsModel {
             acknowledgePolicyWarning: acknowledgePolicyWarning,
             reviewToken: reviewToken
         ) else {
-            errorMessage = "\(item.name) is unavailable for installation on this gateway."
+            errorMessage = String(localized: "\(item.name) is unavailable for installation on this gateway.")
             return
         }
 
@@ -627,7 +627,7 @@ final class OpenClawPluginsModel {
                let token = consent.reviewToken {
                 let insp = try? await fetchInspection(pluginId: consent.pluginId ?? item.pluginId, catalogId: item.id)
                 consentPrompt = ConsentPrompt(
-                    title: "Approve Capabilities for \(item.name)",
+                    title: String(localized: "Approve Capabilities for \(item.name)"),
                     widened: consent.widened,
                     reviewToken: token,
                     inspection: insp,
@@ -644,7 +644,7 @@ final class OpenClawPluginsModel {
                     }
                 )
             } else if let rpc = error as? RPCError, rpc.isTimeout {
-                noticeMessage = "Install of \(item.name) is still running on the gateway. Pull to refresh shortly."
+                noticeMessage = String(localized: "Install of \(item.name) is still running on the gateway. Pull to refresh shortly.")
             } else {
                 errorMessage = OpenClawErrors.message(for: error)
             }
@@ -698,7 +698,7 @@ final class OpenClawPluginsModel {
             _ = try await client.openClawNativeRequest("plugins.uninstall", params: .object(params), timeout: .seconds(45))
             uninstallCandidate = nil
             inspection = nil
-            noticeMessage = "Uninstalled \(plugin.name)."
+            noticeMessage = String(localized: "Uninstalled \(plugin.name).")
             await loadInstalled()
             // Leave the plugin page once the uninstall sheet has had the list's read to finish closing.
             closeDetail()
@@ -715,7 +715,7 @@ final class OpenClawPluginsModel {
             _ = try await client.openClawNativeRequest("plugins.reload", params: .object([
                 "plugins": .array([.object(["pluginId": .string(pluginId)])]),
             ]), timeout: .seconds(45))
-            noticeMessage = "Reloaded plugin \(pluginId)."
+            noticeMessage = String(localized: "Reloaded plugin \(pluginId).")
             await loadInstalled()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -725,7 +725,7 @@ final class OpenClawPluginsModel {
     /// The navigation bar's menu row: the head's button only shows to a device that may change plugins.
     func refreshRegistryIfAllowed() async {
         guard mayMutate else {
-            errorMessage = "This device can't change plugins on this gateway."
+            errorMessage = String(localized: "This device can't change plugins on this gateway.")
             return
         }
         guard !mutationInFlight else { return }
@@ -738,7 +738,7 @@ final class OpenClawPluginsModel {
         defer { mutationInFlight = false }
         do {
             _ = try await client.openClawNativeRequest("plugins.refresh", params: .object([:]), timeout: .seconds(45))
-            noticeMessage = "Refreshed plugin inventory."
+            noticeMessage = String(localized: "Refreshed plugin inventory.")
             await loadInstalled()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -864,7 +864,7 @@ struct OpenClawPluginsView: View {
                 if DeviceWord.isMac { OCPluginsHeadActions(model: model) }
             }
             OCSkillsHubTabs(current: .plugins) { model.openHub($0) }
-            OCSearchField("Search plugins", text: $model.searchQuery)
+            OCSearchField(String(localized: "Search plugins"), text: $model.searchQuery)
                 .submitLabel(.search)
                 .onSubmit { Task { await model.browseCatalog(append: false) } }
                 .accessibilityIdentifier("openclaw.plugins.search")
@@ -1034,7 +1034,7 @@ struct OCPluginsBanners: View {
                     Button("Try Again") { Task { await model.browseCatalog() } }.ocButton()
                 }
             } else if let remote = model.catalogRemoteError {
-                OCNotice("Catalog warning: \(remote)", tone: .warn)
+                OCNotice(String(localized: "Catalog warning: \(remote)"), tone: .warn)
             }
         }
     }
@@ -1072,8 +1072,8 @@ enum OCPluginsShelf: String {
 
     var title: String {
         switch self {
-        case .featured: "Featured"
-        case .trending: "Trending"
+        case .featured: String(localized: "Featured")
+        case .trending: String(localized: "Trending")
         }
     }
 
@@ -1156,7 +1156,7 @@ private struct OCPluginsShelves: View {
         if model.loading && all.isEmpty {
             OCPluginsLoading(text: String(localized: "Loading plugins…"))
         } else if all.isEmpty {
-            OCCard { OCEmpty("No optional plugins installed", systemImage: "puzzlepiece.extension") }
+            OCCard { OCEmpty(String(localized: "No optional plugins installed"), systemImage: "puzzlepiece.extension") }
         } else {
             OCPluginsCardGrid(wide: wide) {
                 ForEach(shown) { plugin in OCPluginsInstalledCard(model: model, plugin: plugin) }
@@ -1206,7 +1206,7 @@ private struct OCPluginsResults: View {
     var wide: Bool
 
     private var title: String {
-        if !model.trimmedQuery.isEmpty { return "Results" }
+        if !model.trimmedQuery.isEmpty { return String(localized: "Results") }
         if let slug = model.selectedCategory { return model.categories.first { $0.id == slug }?.label ?? "Results" }
         return model.selectedIntent.label
     }
@@ -1224,10 +1224,10 @@ private struct OCPluginsResults: View {
             }
         }
         if waiting {
-            OCPluginsLoading(text: "Searching plugins…")
+            OCPluginsLoading(text: String(localized: "Searching plugins…"))
         } else if installed.isEmpty && items.isEmpty && model.catalogError == nil {
             OCCard {
-                OCEmpty("No matching plugins", systemImage: "magnifyingglass") {
+                OCEmpty(String(localized: "No matching plugins"), systemImage: "magnifyingglass") {
                     Button("Clear Filters") { model.clearFilters() }.ocButton()
                 }
             }
@@ -1244,7 +1244,7 @@ private struct OCPluginsLoadMore: View {
 
     var body: some View {
         if model.catalogNextCursor != nil && model.trimmedQuery.isEmpty {
-            Button(model.browsing ? "Loading more…" : "Load more") {
+            Button(model.browsing ? String(localized: "Loading more…") : String(localized: "Load more")) {
                 Task { await model.browseCatalog(append: true) }
             }
             .ocButton(.secondary, fullWidth: !wide)
@@ -1293,7 +1293,7 @@ enum OCPluginsState {
         let state = (plugin.runtimeState ?? plugin.state).lowercased()
         if plugin.error?.isEmpty == false || state == "error" { return ("Needs attention", .bad) }
         if plugin.state.lowercased() == "needs-setup" || state == "needs-setup" { return ("Setup required", .warn) }
-        if plugin.enabled { return ("Enabled", .ok) }
+        if plugin.enabled { return (String(localized: "Enabled"), .ok) }
         return ("Installed · Disabled", .neutral)
     }
 }
@@ -1396,7 +1396,7 @@ struct OCPluginsCatalogCard: View {
     var item: OpenClawPluginsModel.CatalogItem
 
     private var source: String {
-        let publisher = item.official ? "Official" : (item.author ?? "Community")
+        let publisher = item.official ? "Official" : (item.author ?? String(localized: "Community"))
         let installs = item.downloads.map { "\($0.formatted(.number.notation(.compactName))) installs" }
         return [publisher, installs].compactMap { $0 }.joined(separator: " · ")
     }
@@ -1408,9 +1408,9 @@ struct OCPluginsCatalogCard: View {
             Text(source)
         } trailing: {
             if item.installed {
-                OCChip("Installed", tone: .ok)
+                OCChip(String(localized: "Installed"), tone: .ok)
             } else if item.localAction == "unavailable" {
-                OCChip("Unavailable")
+                OCChip(String(localized: "Unavailable"))
             } else if model.mayMutate {
                 Button("Install") { Task { await model.installCatalogItem(item) } }
                     .ocButton(.outline)

@@ -90,7 +90,7 @@ enum QuickLookPresenter {
     /// for data already in memory that is only saved to disk), the preview only once the file is on disk, and a
     /// "Couldn’t Open in Quick Look" alert (with Try Again) when it isn't.
     @MainActor
-    static func open(from controller: UIViewController, busy: String? = "Downloading…",
+    static func open(from controller: UIViewController, busy: String? = String(localized: "Downloading…"),
                      load: @escaping @MainActor () async throws -> URL) {
         let hud = busy.flatMap { MenusHUD.show($0, symbol: nil, in: controller.view, seconds: nil) }
         Task { @MainActor [weak controller] in
@@ -102,7 +102,7 @@ enum QuickLookPresenter {
                 MenusHUD.hide(hud)
                 guard let controller else { return }
                 FailureAlert.present(title: String(localized: "Couldn’t Open in Quick Look"),
-                                     reason: (error as? LocalizedError)?.errorDescription ?? "The file didn’t download.",
+                                     reason: (error as? LocalizedError)?.errorDescription ?? String(localized: "The file didn’t download."),
                                      detail: "\(error)", from: controller) { [weak controller] in
                     if let controller { open(from: controller, busy: busy, load: load) }
                 }

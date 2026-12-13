@@ -169,24 +169,24 @@ nonisolated enum BotChatsDrawerRules {
     /// Header subtitle in Threads.
     static func threadsSubtitle(count: Int) -> String {
         switch count {
-        case 0: "No threads yet"
-        case 1: "1 thread"
-        default: "\(count) threads"
+        case 0: String(localized: "No threads yet")
+        case 1: String(localized: "1 thread")
+        default: String(localized: "\(count) threads")
         }
     }
 
     /// Subtitle shown under the bot's name in the drawer header.
     static func subtitle(otherChatCount: Int, projectCount: Int = 0) -> String {
         if projectCount > 0 {
-            let projects = projectCount == 1 ? "1 project" : "\(projectCount) projects"
+            let projects = projectCount == 1 ? String(localized: "1 project") : String(localized: "\(projectCount) projects")
             guard otherChatCount > 0 else { return projects }
-            let chats = otherChatCount == 1 ? "1 chat" : "\(otherChatCount) chats"
-            return "\(chats) · \(projects)"
+            let chats = otherChatCount == 1 ? String(localized: "1 chat") : String(localized: "\(otherChatCount) chats")
+            return String(localized: "\(chats) · \(projects)")
         }
         return switch otherChatCount {
-        case 0: "No other chats yet"
-        case 1: "1 other chat"
-        default: "\(otherChatCount) other chats"
+        case 0: String(localized: "No other chats yet")
+        case 1: String(localized: "1 other chat")
+        default: String(localized: "\(otherChatCount) other chats")
         }
     }
 }
@@ -1039,7 +1039,7 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
         scrim.alpha = 0
         scrim.accessibilityIdentifier = "bot-chats-drawer.scrim"
         scrim.isAccessibilityElement = true
-        scrim.accessibilityLabel = "Close Chats Drawer"
+        scrim.accessibilityLabel = String(localized: "Close Chats Drawer")
         scrim.accessibilityTraits = .button
         scrim.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(scrimTapped)))
         addSubview(scrim)
@@ -1105,7 +1105,7 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
         titlePill.contentView.addSubview(projectIcon)
         titlePill.contentView.addSubview(textStack)
 
-        newChatButton.accessibilityLabel = "New Chat"
+        newChatButton.accessibilityLabel = String(localized: "New Chat")
         newChatButton.accessibilityIdentifier = "bot-chats-drawer.new"
         newChatButton.minimumContentSizeCategory = SheetCloseDisc.smallest
         newChatButton.maximumContentSizeCategory = SheetCloseDisc.largest
@@ -1395,10 +1395,10 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
             let threads = (screen.threadsHost?.threads() ?? []).sorted {
                 ($0.messages.last?.timestamp ?? $0.startedAt) > ($1.messages.last?.timestamp ?? $1.startedAt)
             }
-            titleLabel.text = "Threads"
+            titleLabel.text = String(localized: "Threads")
             subtitleLabel.text = BotChatsDrawerRules.threadsSubtitle(count: threads.count)
             newChatButton.isHidden = true
-            let message = threads.isEmpty ? "No threads in this chat yet.\nHold a message and choose Reply in Thread." : nil
+            let message = threads.isEmpty ? String(localized: "No threads in this chat yet.\nHold a message and choose Reply in Thread.") : nil
             apply([Section(rows: threads.map(Row.thread))], empty: message, initial: initial)
             return
         }
@@ -1432,18 +1432,18 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
             } == nil
             newChatButton.accessibilityLabel = String(localized: "New Chat with \(botName) in \(selected.entry.label)")
             chats = selected.chats
-            empty = chats.isEmpty ? "No recent chats in this project." : nil
+            empty = chats.isEmpty ? String(localized: "No recent chats in this project.") : nil
         } else {
             chats = SessionStrip.phoneChats(app: app, model: screen.session, hidden: hidden)
             titleLabel.text = botName
             subtitleLabel.text = BotChatsDrawerRules.subtitle(otherChatCount: chats.count, projectCount: projects.count)
-            newChatButton.accessibilityLabel = "New Chat"
+            newChatButton.accessibilityLabel = String(localized: "New Chat")
             next = [Section(rows: [.bot])]
             if !projects.isEmpty {
-                next.append(Section(title: "Projects", rows: projects.map(Row.project)))
+                next.append(Section(title: String(localized: "Projects"), rows: projects.map(Row.project)))
             }
             empty = chats.isEmpty && projects.isEmpty
-                ? "No other chats with \(botName) yet.\nStart one with the New Chat button." : nil
+                ? String(localized: "No other chats with \(botName) yet.\nStart one with the New Chat button.") : nil
         }
         next += SessionStripRules.groups(chats).map { Section(title: $0.title, rows: $0.chats.map(Row.chat)) }
         if next.isEmpty { next = [Section(rows: [])] }
@@ -1567,7 +1567,7 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
     }
 
     private var botName: String {
-        guard let screen, let app else { return "Bot" }
+        guard let screen, let app else { return String(localized: "Bot") }
         let profile = screen.session.profile.isEmpty ? "default" : screen.session.profile
         return app.botStore?.bot(named: profile)?.name ?? screen.session.title
     }
@@ -1675,18 +1675,18 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
             let last = thread.messages.last { $0.role != .system }
             let time = ListTime.string(last?.timestamp ?? thread.startedAt)
             let preview = RosterPreview.cleanPreviewText(last?.plainText)
-            var look = DrawerRowLook(title: thread.title ?? "Thread", detail: preview.isEmpty ? nil : preview,
+            var look = DrawerRowLook(title: thread.title ?? String(localized: "Thread"), detail: preview.isEmpty ? nil : preview,
                                      detailColor: HQPalette.label2, time: time.isEmpty ? nil : time)
             if let problem = thread.problem {
                 look.detail = problem
                 look.detailColor = HQPalette.orange
                 look.mark = .dot(HQPalette.orange)
-                look.accessibilityValue = "Didn't Start"
+                look.accessibilityValue = String(localized: "Didn't Start")
             } else if thread.running {
-                look.detail = "Working…"
+                look.detail = String(localized: "Working…")
                 look.detailColor = SessionStrip.workingColor
                 look.mark = .dot(SessionStrip.workingColor)
-                look.accessibilityValue = "Working"
+                look.accessibilityValue = String(localized: "Working")
             }
             cell.configureChat(look)
             cell.accessibilityIdentifier = "bot-chats-drawer.thread.\(thread.id)"
@@ -1697,22 +1697,22 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
             let isCurrent = onBotChat
             let working = bot?.isWorking == true
             let unread = bot?.unread == true && !isCurrent
-            var look = DrawerRowLook(title: "Bot Chat", detail: nil, detailColor: HQPalette.label2)
+            var look = DrawerRowLook(title: String(localized: "Bot Chat"), detail: nil, detailColor: HQPalette.label2)
             look.current = isCurrent
             if working {
-                look.detail = "Working…"
+                look.detail = String(localized: "Working…")
                 look.detailColor = SessionStrip.workingColor
                 look.mark = .dot(SessionStrip.workingColor)
-                look.accessibilityValue = "Working"
+                look.accessibilityValue = String(localized: "Working")
             } else if unread {
-                look.detail = "New reply"
+                look.detail = String(localized: "New reply")
                 look.mark = .dot(SessionStrip.unreadColor)
                 look.emphasized = true
-                look.accessibilityValue = "Unread"
+                look.accessibilityValue = String(localized: "Unread")
             } else {
-                look.detail = "Main chat with \(botName)"
+                look.detail = String(localized: "Main chat with \(botName)")
             }
-            if isCurrent { look.accessibilityValue = [look.accessibilityValue, "Current"].compactMap { $0 }.joined(separator: ", ") }
+            if isCurrent { look.accessibilityValue = [look.accessibilityValue, String(localized: "Current")].compactMap { $0 }.joined(separator: ", ") }
             cell.configureBot(look)
             cell.accessibilityIdentifier = "bot-chats-drawer.bot"
         } else if case .chat(let chat) = row {
@@ -1729,21 +1729,21 @@ private final class DrawerOverlayView: UIView, UITableViewDataSource, UITableVie
                                      pinned: chat.pinned)
             look.current = isCurrent
             if needsInput {
-                look.detail = "Needs Your Input"
+                look.detail = String(localized: "Needs Your Input")
                 look.detailColor = HQPalette.orange
                 look.mark = .dot(HQPalette.orange)
-                look.accessibilityValue = "Needs Your Input"
+                look.accessibilityValue = String(localized: "Needs Your Input")
             } else if working {
-                look.detail = chat.step ?? "Working…"
+                look.detail = chat.step ?? String(localized: "Working…")
                 look.detailColor = SessionStrip.workingColor
                 look.mark = .dot(SessionStrip.workingColor)
-                look.accessibilityValue = "Working"
+                look.accessibilityValue = String(localized: "Working")
             } else if unread {
                 look.mark = .dot(SessionStrip.unreadColor)
                 look.emphasized = true
-                look.accessibilityValue = "Unread"
+                look.accessibilityValue = String(localized: "Unread")
             }
-            if isCurrent { look.accessibilityValue = [look.accessibilityValue, "Current"].compactMap { $0 }.joined(separator: ", ") }
+            if isCurrent { look.accessibilityValue = [look.accessibilityValue, String(localized: "Current")].compactMap { $0 }.joined(separator: ", ") }
             if projectKey != nil, let owner = app?.sessionStore?.ownerName(for: chat) {
                 look.detail = [owner, look.detail].compactMap { $0 }.joined(separator: " · ")
             }
@@ -2182,7 +2182,7 @@ private final class DrawerEdgeGrabber: UIView {
 
         isAccessibilityElement = true
         accessibilityTraits = .button
-        accessibilityLabel = "Chats"
+        accessibilityLabel = String(localized: "Chats")
         accessibilityHint = ChatSwipeLeft.chats.hint
         accessibilityIdentifier = "bot-chats-drawer.grabber"
         applyLook()
@@ -2265,7 +2265,7 @@ private final class DrawerEdgeGrabber: UIView {
         guard next != status || nextUnread != unreadCount else { return }
         status = next
         unreadCount = nextUnread
-        accessibilityValue = nextUnread > 0 ? (nextUnread == 1 ? "1 unread chat" : "\(nextUnread) unread chats") : nil
+        accessibilityValue = nextUnread > 0 ? (nextUnread == 1 ? String(localized: "1 unread chat") : String(localized: "\(nextUnread) unread chats")) : nil
         applyChevronAndDotLook()
     }
 

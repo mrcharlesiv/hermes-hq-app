@@ -195,7 +195,7 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
                 inspector?.closeBrowser()
                 chat?.refreshInAppBrowserButton()
             }
-            inspector.showBrowser(viewer, title: "\(viewer.name)’s Browser", popOut: { [weak viewer, weak inspector, weak presenter, weak chat] in
+            inspector.showBrowser(viewer, title: String(localized: "\(viewer.name)’s Browser"), popOut: { [weak viewer, weak inspector, weak presenter, weak chat] in
                 guard let viewer, !viewer.closing else { return }
                 viewer.poppingOut = true
                 inspector?.closeBrowser()
@@ -204,7 +204,7 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
                 viewer.poppingOut = false
                 viewer.view.backgroundColor = HQPalette.groupedPage
                 chat?.refreshInAppBrowserButton()
-                let opened = ViewerWindow.open(viewer, title: "\(viewer.name)’s Browser") { [weak viewer, weak presenter] in
+                let opened = ViewerWindow.open(viewer, title: String(localized: "\(viewer.name)’s Browser")) { [weak viewer, weak presenter] in
                     guard let viewer, !viewer.closing else { return }
                     guard let presenter, presenter.viewIfLoaded?.window != nil else { viewer.close(); return }
                     PaneViewer.present(UINavigationController(rootViewController: viewer), from: presenter)
@@ -237,7 +237,7 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
         #endif
         // [#351] Mac: a window of its own, resizable, zoomable and full screen; over the right pane only if the Mac
         // gives no window.
-        let opened = ViewerWindow.open(viewer, title: "\(viewer.name)’s Browser") { [weak viewer, weak presenter] in
+        let opened = ViewerWindow.open(viewer, title: String(localized: "\(viewer.name)’s Browser")) { [weak viewer, weak presenter] in
             guard let viewer, !viewer.closing else { return }
             guard let presenter, presenter.viewIfLoaded?.window != nil else { viewer.close(); return }
             PaneViewer.present(UINavigationController(rootViewController: viewer), from: presenter)
@@ -249,7 +249,7 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
     init(service: BrowserService, scope: BrowserScope) {
         self.service = service
         self.scope = scope
-        let shownName = scope.title.isEmpty ? "This bot" : scope.title
+        let shownName = scope.title.isEmpty ? String(localized: "This bot") : scope.title
         keyFields = Dictionary(uniqueKeysWithValues: BrowserKeyboardSlot.allCases.map { ($0, BrowserKeyField(slot: $0, name: shownName)) })
         super.init(nibName: nil, bundle: nil)
     }
@@ -273,7 +273,7 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
         // title floating over no bar).
         view.backgroundColor = HQPalette.plainPage
         if DeviceWord.isMac { view.backgroundColor = isDocked ? HQPalette.page : HQPalette.groupedPage }   // [mac] docked beside chat matches page background
-        title = "\(name)’s Browser"   // [#351] also its Mac window's name (present)
+        title = String(localized: "\(name)’s Browser")   // [#351] also its Mac window's name (present)
         if let account = service.accountId, let saved = BrowserLastPages.shared.page(account: account, profile: scope.profile),
            saved.fits(scope) {
             lastPage = saved
@@ -319,8 +319,8 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
         address.autocorrectionType = .no
         address.spellCheckingType = .no
         address.clearButtonMode = .whileEditing
-        address.placeholder = "Search or enter address"
-        address.accessibilityLabel = "Address"
+        address.placeholder = String(localized: "Search or enter address")
+        address.accessibilityLabel = String(localized: "Address")
         address.accessibilityIdentifier = "browser.address"
 
         var tabsCfg = UIButton.Configuration.plain()
@@ -391,7 +391,7 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
         view.addSubview(empty)
 
         let blankTitle = UILabel()
-        blankTitle.text = "No Page Open"
+        blankTitle.text = String(localized: "No Page Open")
         blankTitle.font = HQFont.preferred(.headline)
         blankTitle.adjustsFontForContentSizeCategory = true
         let blankBody = UILabel()
@@ -613,7 +613,7 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
             } catch {
                 guard !Task.isCancelled else { return }
                 if BrowserService.isMissing(error) { self.setup = .missing }
-                else { self.setup = .failed((error as? LocalizedError)?.errorDescription ?? "Check your connection, then try again.") }
+                else { self.setup = .failed((error as? LocalizedError)?.errorDescription ?? String(localized: "Check your connection, then try again.")) }
                 AppLog.note("browser", "viewer setup \(BrowserService.isMissing(error) ? "missing" : "failed")")
             }
             self.updateShown()
@@ -657,7 +657,7 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
             // swapped in under the person. The next open shows the setup page.
             if let session, session.view != nil, !session.ended {
                 AppLog.note("browser", "viewer setup update (rechecked, kept the page)")
-                showNotice("The browser add\u{2011}on on \(HostWord.phrase) needs an update. You can keep watching for now.", warning: false)
+                showNotice(String(localized: "The browser add\u{2011}on on \(HostWord.phrase) needs an update. You can keep watching for now."), warning: false)
                 return
             }
             setup = .update
@@ -810,16 +810,16 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
         switch setup {
         case .checking: emptyState = EmptyState(true, false, "", "", nil)
         case .failed(let message):
-            emptyState = EmptyState(false, false, "Couldn’t Reach \(name)", message, EmptyAction("Try Again", { [weak self] in self?.check(preferCache: false) }))
+            emptyState = EmptyState(false, false, String(localized: "Couldn’t Reach \(name)"), message, EmptyAction(String(localized: "Try Again"), { [weak self] in self?.check(preferCache: false) }))
         case .missing where cloudGateway:
-            emptyState = EmptyState(false, true, "Bots Browse in the Cloud Here",
-                          "On Hermes Cloud, a bot uses a cloud browser that can’t be shown live. To watch your bots and take over, switch them to your own Browser Use account in Settings › Browser Use Cloud. You can still follow each page a bot visits in its steps.", nil)
+            emptyState = EmptyState(false, true, String(localized: "Bots Browse in the Cloud Here"),
+                          String(localized: "On Hermes Cloud, a bot uses a cloud browser that can’t be shown live. To watch your bots and take over, switch them to your own Browser Use account in Settings › Browser Use Cloud. You can still follow each page a bot visits in its steps."), nil)
         case .missing, .update:
             let update = setup == .update
-            emptyState = EmptyState(false, true, update ? "Update Browser Watching" : "Watch Your Bots Browse",
-                          update ? "\(HostWord.sentence) has an older browser add\u{2011}on from a test build. The new one leaves your bots’ own browser tools alone and needs no Chrome extension."
-                                 : "See the browser a bot is using, live, and take over when it needs you to sign in or enter a code. It needs a small add\u{2011}on on \(HostWord.phrase).",
-                          askToInstall == nil ? nil : EmptyAction(asking ? "Asking…" : "Ask \(helper) to Install It", { [weak self] in self?.install() }))
+            emptyState = EmptyState(false, true, update ? String(localized: "Update Browser Watching") : String(localized: "Watch Your Bots Browse"),
+                          update ? String(localized: "\(HostWord.sentence) has an older browser add\u{2011}on from a test build. The new one leaves your bots’ own browser tools alone and needs no Chrome extension.")
+                                 : String(localized: "See the browser a bot is using, live, and take over when it needs you to sign in or enter a code. It needs a small add\u{2011}on on \(HostWord.phrase)."),
+                          askToInstall == nil ? nil : EmptyAction(asking ? String(localized: "Asking…") : String(localized: "Ask \(helper) to Install It"), { [weak self] in self?.install() }))
         case .drift(let copy):
             // No "Ask … to Install It": reinstalling brings back the same version, still off. [browser-update] An
             // older add-on that switched itself off is fixed by the update: the same sheet Settings runs.
@@ -828,36 +828,36 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
                 if updateAddOn != nil {
                     action = EmptyAction(BrowserEmptyCopy.updateButton, { [weak self] in self?.startUpdate() })
                 } else if askToInstall != nil {
-                    action = EmptyAction(asking ? "Asking…" : "Ask \(helper) to Update It", { [weak self] in self?.install(BrowserSetupPrompt.update) })
+                    action = EmptyAction(asking ? String(localized: "Asking…") : String(localized: "Ask \(helper) to Update It"), { [weak self] in self?.install(BrowserSetupPrompt.update) })
                 }
             }
             emptyState = EmptyState(false, true, copy.title, copy.body, action)
         case .ready:
             if let session, session.ended {
                 if lastPage != nil { last = true }
-                else { emptyState = EmptyState(false, true, "Browser Closed", "When \(name) opens a web page, you’ll see it here live.", nil) }
+                else { emptyState = EmptyState(false, true, String(localized: "Browser Closed"), String(localized: "When \(name) opens a web page, you’ll see it here live."), nil) }
             } else if session == nil {
                 if !service.activity.connected {
-                    emptyState = EmptyState(true, false, "Connecting…", "", nil)
+                    emptyState = EmptyState(true, false, String(localized: "Connecting…"), "", nil)
                 } else if lastPage != nil, BrowserLastPage.replaces(own) {
                     last = true
                 } else {
                     let why = BrowserEmptyCopy.noBrowser(own, name: name)
                     var action: EmptyAction?
                     if plugin?.legacy == true && askToInstall != nil {
-                        action = EmptyAction(asking ? "Asking…" : "Ask \(helper) to Update It", { [weak self] in self?.install() })
+                        action = EmptyAction(asking ? String(localized: "Asking…") : String(localized: "Ask \(helper) to Update It"), { [weak self] in self?.install() })
                     } else if why.action == .plugins, openPlugins != nil {
-                        action = EmptyAction("Open \(name)’s Plugins", { [weak self] in self?.showPlugins() })
+                        action = EmptyAction(String(localized: "Open \(name)’s Plugins"), { [weak self] in self?.showPlugins() })
                     }
                     if action == nil && !why.waiting {
-                        action = EmptyAction("Refresh", { [weak self] in self?.refreshDiscovery() })
+                        action = EmptyAction(String(localized: "Refresh"), { [weak self] in self?.refreshDiscovery() })
                     }
                     emptyState = EmptyState(why.waiting, !why.waiting, why.title, why.body, action)
                 }
             } else if !live {
                 let stalled = session?.link == .stalled
-                emptyState = EmptyState(true, false, stalled ? "\(name)’s Browser Isn’t Responding" : "",
-                              stalled ? "It may be busy or restarting. HQ keeps trying." : (session?.link == .reconnecting ? "Reconnecting…" : "Connecting…"), nil)
+                emptyState = EmptyState(true, false, stalled ? String(localized: "\(name)’s Browser Isn’t Responding") : "",
+                              stalled ? String(localized: "It may be busy or restarting. HQ keeps trying.") : (session?.link == .reconnecting ? String(localized: "Reconnecting…") : String(localized: "Connecting…")), nil)
             }
         }
         showingLast = last
@@ -890,20 +890,20 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
         let tab = state?.currentTab
         let site = BrowserAddress(last ? lastPage?.url : tab?.url ?? row?.url)
         if !editingAddress {
-            address.text = site.host.isEmpty ? (live || last ? "" : "Loading…") : site.host
+            address.text = site.host.isEmpty ? (live || last ? "" : String(localized: "Loading…")) : site.host
             address.showsLock = site.secure
         }
         let blank = live && tab.map { BrowserAddress.isBlank($0.url) } == true && !editingAddress
         blankNote.isHidden = !blank
-        (blankNote.viewWithTag(1) as? UILabel)?.text = mine ? "Type an address above to open a page." : "\(name) hasn’t opened a page in its browser."
+        (blankNote.viewWithTag(1) as? UILabel)?.text = mine ? String(localized: "Type an address above to open a page.") : String(localized: "\(name) hasn’t opened a page in its browser.")
         // The bot's question (browser_ask_user), while it still drives.
         let ask = state?.ask ?? row?.ask
         let asking = hasPage && !last && ask != nil && (state?.control.state ?? .bot) == .bot
         askHidden?.isActive = !asking
         askCard.isHidden = !asking
-        askTitle.text = "\(name) needs you"
+        askTitle.text = String(localized: "\(name) needs you")
         askBody.text = ask
-        askCard.accessibilityLabel = asking ? "\(name) needs you. \(ask ?? "")" : nil
+        askCard.accessibilityLabel = asking ? String(localized: "\(name) needs you. \(ask ?? "")") : nil
         renderDialog(hasPage ? state?.dialog : nil, held: mine && state?.control.state == .person)
         stage.showsCursor = mine && live
         if !mine { resignTyping() }
@@ -949,8 +949,8 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
         }
         followFieldFocus()
         renderBar(live: live, hasPage: hasPage, last: last ? lastPage.map { BrowserLastPage.caption(name: name, at: $0.at) } : nil)
-        if session?.link == .reconnecting && live && notice.isHidden { showNotice("Reconnecting…", warning: false, keep: true) }
-        if session?.link == .live, notice.text == "Reconnecting…" { hideNotice() }
+        if session?.link == .reconnecting && live && notice.isHidden { showNotice(String(localized: "Reconnecting…"), warning: false, keep: true) }
+        if session?.link == .live, (notice.text == "Reconnecting…" || notice.text == String(localized: "Reconnecting…")) { hideNotice() }
     }
 
     private struct EmptyState {
@@ -1001,9 +1001,9 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
             icons.alignment = .center
             icons.spacing = dp(8)
             icons.maximumContentSizeCategory = .accessibilityMedium
-            icons.addArrangedSubview(icon("chevron.left", "Back", "browser.back") { [weak self] in self?.session?.input(.nav("back")) })
-            icons.addArrangedSubview(icon("chevron.right", "Forward", "browser.forward") { [weak self] in self?.session?.input(.nav("forward")) })
-            icons.addArrangedSubview(icon("arrow.clockwise", "Reload", "browser.reload") { [weak self] in self?.session?.input(.nav("reload")) })
+            icons.addArrangedSubview(icon("chevron.left", String(localized: "Back"), "browser.back") { [weak self] in self?.session?.input(.nav("back")) })
+            icons.addArrangedSubview(icon("chevron.right", String(localized: "Forward"), "browser.forward") { [weak self] in self?.session?.input(.nav("forward")) })
+            icons.addArrangedSubview(icon("arrow.clockwise", String(localized: "Reload"), "browser.reload") { [weak self] in self?.session?.input(.nav("reload")) })
             let keyboard = icon("keyboard", typing ? ControlWords.hideKeyboard : ControlWords.showKeyboard, "browser.keyboard") { [weak self] in self?.toggleKeyboard() }
             keyboard.isSelected = typing
             icons.addArrangedSubview(keyboard)
@@ -1040,13 +1040,13 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
             spinner.startAnimating()
             bar.addArrangedSubview(spinner)
             let label = UILabel()
-            label.text = "\(name) is finishing a step…"
+            label.text = String(localized: "\(name) is finishing a step…")
             label.font = HQFont.preferred(.footnote)
             label.textColor = HQPalette.label2
             label.numberOfLines = 0
             bar.addArrangedSubview(label)
             let cancel = UIButton(configuration: .hqGlass()).hqPad()
-            cancel.configuration?.title = "Cancel"
+            cancel.configuration?.title = String(localized: "Cancel")
             cancel.accessibilityIdentifier = "browser.cancelTake"
             cancel.addAction(UIAction { [weak self] _ in
                 Haptics.play(.selection)   // the ask taken back, as Give Back
@@ -1070,7 +1070,7 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
             }, for: .primaryActionTriggered)
             take.widthAnchor.constraint(greaterThanOrEqualToConstant: dp(220)).isActive = true
             bar.addArrangedSubview(take)
-            caption.text = "\(name) pauses its browser while you use it."
+            caption.text = String(localized: "\(name) pauses its browser while you use it.")
             caption.isHidden = false
         }
     }
@@ -1091,7 +1091,7 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
     }
 
     private func clipboardButton() -> UIButton {
-        let button = icon("doc.on.clipboard", "Copy and Paste", "browser.clipboard") {}
+        let button = icon("doc.on.clipboard", String(localized: "Copy and Paste"), "browser.clipboard") {}
         button.menu = UIMenu(children: [
             UIAction(title: String(localized: "Paste"), image: UIImage(systemName: "doc.on.clipboard")) { [weak self] _ in self?.paste() },
             UIAction(title: String(localized: "Copy"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.session?.input(.copy) },
@@ -1105,10 +1105,10 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
         let follow = UIAction(title: String(localized: "Follow \(name)"),
                               image: UIImage(systemName: "arrow.triangle.turn.up.right.circle"),
                               state: state.follow ? .on : .off) { [weak self] _ in self?.session?.follow() }
-        follow.accessibilityHint = "Shows the tab it’s using"
+        follow.accessibilityHint = String(localized: "Shows the tab it’s using")
         let tabs = state.tabs.map { tab in
             let host = BrowserAddress(tab.url).host
-            let raw = tab.title.isEmpty ? (host.isEmpty ? "New Tab" : host) : tab.title
+            let raw = tab.title.isEmpty ? (host.isEmpty ? String(localized: "New Tab") : host) : tab.title
             let title = raw.count > 34 ? String(raw.prefix(33)) + "…" : raw
             let action = UIAction(title: title,
                                   state: !state.follow && tab.id == state.tab ? .on : .off) { [weak self] _ in self?.session?.showTab(tab.id) }
@@ -1197,7 +1197,7 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
         } catch {
             asking = false
             AppLog.note("browser", "install: can't ask the main bot")
-            let words = (error as? LocalizedError)?.errorDescription ?? "Couldn’t send the request to the bot. Try again."
+            let words = (error as? LocalizedError)?.errorDescription ?? String(localized: "Couldn’t send the request to the bot. Try again.")
             if prompt == BrowserSetupPrompt.update { showNotice(words, warning: true); return }   // no empty screen to say it on
             emptyProblemText = words
             render()
@@ -1218,9 +1218,9 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
                     try await askToInstall(prompt)
                 } catch {
                     // The viewer has gone, so there is no button to say it under (DECISION D11).
-                    let words = (error as? LocalizedError)?.errorDescription ?? "Couldn’t send the request to the bot. Try again."
+                    let words = (error as? LocalizedError)?.errorDescription ?? String(localized: "Couldn’t send the request to the bot. Try again.")
                     AppLog.note("browser", "ask the main bot failed")
-                    FailureAlert.present(title: "Couldn’t Ask \(helper)", reason: words, from: MainTabController.current)
+                    FailureAlert.present(title: String(localized: "Couldn’t Ask \(helper)"), reason: words, from: MainTabController.current)
                 }
             }
         }
@@ -1246,9 +1246,9 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
     private func copied(_ text: String) {
         guard !text.isEmpty else {
             #if targetEnvironment(macCatalyst)
-            showNotice("Nothing is selected. Double-click a word, or drag across text, then Copy.", warning: true)   // [mac]
+            showNotice(String(localized: "Nothing is selected. Double-click a word, or drag across text, then Copy."), warning: true)   // [mac]
             #else
-            showNotice("Nothing is selected. Double-tap a word, or hold then drag across text, then Copy.", warning: true)
+            showNotice(String(localized: "Nothing is selected. Double-tap a word, or hold then drag across text, then Copy."), warning: true)
             #endif
             return
         }
@@ -1324,7 +1324,7 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
 
     override func validate(_ command: UICommand) {
         super.validate(command)
-        if command.action == KeyCommands.closeChat { command.title = "Close"; command.attributes = [] }
+        if command.action == KeyCommands.closeChat { command.title = String(localized: "Close"); command.attributes = [] }
         if command.action == KeyCommands.escape { command.attributes = [] }
     }
     #else
@@ -1341,15 +1341,15 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
         else { return }
         defaults.set(version, forKey: BrowserHealth.popupsOfferKey)
         AppLog.note("browser", "offered the popups update")
-        let alert = UIAlertController(title: "Update the Browser Add-on?",
-                                      message: "Sign-in windows and boxes a page pops up, like “Sign in with Google” or “Leave this page?”, can show here once the browser add\u{2011}on on \(HostWord.phrase) is updated. Until then they stay out of sight. Hermes can update it; this closes the browser and Hermes restarts for a moment.",
+        let alert = UIAlertController(title: String(localized: "Update the Browser Add-on?"),
+                                      message: String(localized: "Sign-in windows and boxes a page pops up, like “Sign in with Google” or “Leave this page?”, can show here once the browser add\u{2011}on on \(HostWord.phrase) is updated. Until then they stay out of sight. Hermes can update it; this closes the browser and Hermes restarts for a moment."),
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Not Now", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Not Now"), style: .cancel))
         // [browser-update] The same update Settings runs, where it can; asking the bot otherwise.
         let sheet = updateAddOn != nil && BrowserAddOn.need(plugin.health) != nil
         let ask = sheet
-            ? UIAlertAction(title: "Update", style: .default) { [weak self] _ in self?.startUpdate() }
-            : UIAlertAction(title: "Ask \(helper) to Update It", style: .default) { [weak self] _ in self?.install(BrowserSetupPrompt.update) }
+            ? UIAlertAction(title: String(localized: "Update"), style: .default) { [weak self] _ in self?.startUpdate() }
+            : UIAlertAction(title: String(localized: "Ask \(helper) to Update It"), style: .default) { [weak self] _ in self?.install(BrowserSetupPrompt.update) }
         alert.addAction(ask)
         alert.preferredAction = ask
         alert.view.accessibilityIdentifier = "browser.popups-update"
@@ -1376,8 +1376,10 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
         guard held else {
             if noticedDialog != dialog.id {
                 noticedDialog = dialog.id
-                let what = [.accounts, .signin].contains(dialog.kind) ? "is asking which account to sign in with" : "is showing a message"
-                showNotice("\(dialog.site ?? "The page") \(what). Take control to answer it.", warning: false, keep: true)
+                let site = dialog.site ?? String(localized: "The page")
+                showNotice([.accounts, .signin].contains(dialog.kind)
+                    ? String(localized: "\(site) is asking which account to sign in with. Take control to answer it.")
+                    : String(localized: "\(site) is showing a message. Take control to answer it."), warning: false, keep: true)
             }
             return
         }
@@ -1403,39 +1405,39 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
         switch dialog.kind {
         case .alert:
             alert = UIAlertController(title: says, message: message, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in answer(true, nil, nil) })
+            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { _ in answer(true, nil, nil) })
         case .confirm:
             alert = UIAlertController(title: says, message: message, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in answer(false, nil, nil) })
-            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in answer(true, nil, nil) })
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in answer(false, nil, nil) })
+            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { _ in answer(true, nil, nil) })
         case .prompt:
             alert = UIAlertController(title: says, message: message, preferredStyle: .alert)
             alert.addTextField { $0.text = dialog.defaultText }
             alert.addAction(.hqCancel { answer(false, nil, nil) })   // [mac] #17: Escape from the field answers Cancel too
-            let ok = UIAlertAction(title: "OK", style: .default) { [weak alert] _ in
+            let ok = UIAlertAction(title: String(localized: "OK"), style: .default) { [weak alert] _ in
                 answer(true, alert?.textFields?.first?.text ?? "", nil)
             }
             alert.addAction(ok)
             alert.preferredAction = ok   // Return answers OK
         case .leave:
-            alert = UIAlertController(title: "Leave This Page?", message: "Changes you made may not be saved.", preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Stay", style: .cancel) { _ in answer(false, nil, nil) })
-            alert.addAction(UIAlertAction(title: "Leave", style: .destructive) { _ in answer(true, nil, nil) })
+            alert = UIAlertController(title: String(localized: "Leave This Page?"), message: String(localized: "Changes you made may not be saved."), preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: String(localized: "Stay"), style: .cancel) { _ in answer(false, nil, nil) })
+            alert.addAction(UIAlertAction(title: String(localized: "Leave"), style: .destructive) { _ in answer(true, nil, nil) })
         case .accounts:
-            alert = UIAlertController(title: dialog.title ?? "Sign In", message: message, preferredStyle: .alert)
+            alert = UIAlertController(title: dialog.title ?? String(localized: "Sign In"), message: message, preferredStyle: .alert)
             for (index, account) in dialog.accounts.enumerated() {
                 let who = account.email.isEmpty ? account.name : account.email
-                let title = dialog.accounts.count == 1 ? "Continue as \(account.name.isEmpty ? who : account.name)" : who
+                let title = dialog.accounts.count == 1 ? String(localized: "Continue as \(account.name.isEmpty ? who : account.name)") : who
                 alert.addAction(UIAlertAction(title: title, style: .default) { _ in answer(true, nil, index) })
             }
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in answer(false, nil, nil) })
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in answer(false, nil, nil) })
         case .signin:
-            alert = UIAlertController(title: dialog.title ?? "Sign In", message: message, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in answer(false, nil, nil) })
-            alert.addAction(UIAlertAction(title: "Continue", style: .default) { _ in answer(true, nil, nil) })
+            alert = UIAlertController(title: dialog.title ?? String(localized: "Sign In"), message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in answer(false, nil, nil) })
+            alert.addAction(UIAlertAction(title: String(localized: "Continue"), style: .default) { _ in answer(true, nil, nil) })
         case .signinError:
-            alert = UIAlertController(title: dialog.title ?? "Couldn’t Sign In", message: message, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in answer(true, nil, nil) })
+            alert = UIAlertController(title: dialog.title ?? String(localized: "Couldn’t Sign In"), message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default) { _ in answer(true, nil, nil) })
         }
         alert.view.accessibilityIdentifier = "browser.dialog"
         return alert
@@ -1495,7 +1497,7 @@ final class BrowserViewerController: UIViewController, BrowserStageHost, UITextF
     func stageWatchTap() {
         if showingLast { return }   // [last-page] a still picture: nothing to take control of
         // [mac] A pinch brings no touches on the Mac, so there is no zoom to offer.
-        showHint("\(DeviceWord.Tap) Take Control to click, scroll and type on this page." + (DeviceWord.isMac ? "" : " Pinch to zoom."))
+        showHint(String(localized: "\(DeviceWord.Tap) Take Control to click, scroll and type on this page.") + (DeviceWord.isMac ? "" : String(localized: " Pinch to zoom.")))
     }
 
     private var lastMine = false

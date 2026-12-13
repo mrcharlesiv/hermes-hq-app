@@ -25,10 +25,10 @@ nonisolated enum TodoListIcons {
 
     /// "briefcase" → "Briefcase": what VoiceOver says for an icon.
     static func spoken(_ icon: String) -> String {
-        let words: [String: String] = ["list.bullet": "List", "house": "Home", "cart": "Shopping", "dollarsign.circle": "Money",
-                                       "person.2": "People", "wrench.and.screwdriver": "Tools", "graduationcap": "School",
-                                       "pawprint": "Pets"]
-        return words[icon] ?? icon.split(separator: ".").first.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "Icon"
+        let words: [String: String] = ["list.bullet": String(localized: "List"), "house": String(localized: "Home"), "cart": String(localized: "Shopping"), "dollarsign.circle": String(localized: "Money"),
+                                       "person.2": String(localized: "People"), "wrench.and.screwdriver": String(localized: "Tools"), "graduationcap": String(localized: "School"),
+                                       "pawprint": String(localized: "Pets")]
+        return words[icon] ?? icon.split(separator: ".").first.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? String(localized: "Icon")
     }
 }
 
@@ -345,11 +345,11 @@ nonisolated enum TodoLists {
     static func keeperLine(_ section: TodoUserSection, now: Date, calendar: Calendar = .current,
                            botName: (String?) -> String) -> String? {
         guard let bot = section.bot else { return nil }
-        var line = "Kept by \(botName(bot))"
+        var line = String(localized: "Kept by \(botName(bot))")
         if let checked = TodoDates.moment(section.checkedAt) {
             let when = calendar.isDate(checked, inSameDayAs: now) ? TodoWords.clock(checked, calendar: calendar)
                 : TodoWords.day(checked, now: now, calendar: calendar)
-            line += " · checked \(when)"
+            line += String(localized: " · checked \(when)")
         }
         return line
     }
@@ -359,7 +359,7 @@ nonisolated enum TodoLists {
     static func watchedBy(_ task: TodoTask, sections: [TodoUserSection], botName: (String?) -> String) -> String? {
         guard !task.isDone, task.whoKind == .me, let id = task.section,
               let bot = sections.first(where: { $0.id == id })?.bot else { return nil }
-        return "watched by \(botName(bot))"
+        return String(localized: "watched by \(botName(bot))")
     }
 
     // MARK: Where a task came from
@@ -393,7 +393,7 @@ nonisolated enum TodoLists {
     /// The row's second line: "Otto: looks done · Ivy confirmed by email".
     static func closeLine(_ offer: TodoCloseOffer, botName: (String?) -> String) -> String {
         let why = offer.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return why.isEmpty ? "\(botName(offer.by)) thinks this is done" : "\(botName(offer.by)): looks done · \(why)"
+        return why.isEmpty ? String(localized: "\(botName(offer.by)) thinks this is done") : String(localized: "\(botName(offer.by)): looks done · \(why)")
     }
 
     // MARK: A bot offers a list or a batch of tasks
@@ -409,22 +409,22 @@ nonisolated enum TodoLists {
     static func waiting(_ all: [TodoOffer]) -> [TodoOffer] { all.filter { !$0.isGoal && ($0.isWaiting || $0.asksMove) } }
 
     /// "3 tasks", "1 task".
-    static func count(_ n: Int) -> String { n == 1 ? "1 task" : "\(n) tasks" }
+    static func count(_ n: Int) -> String { n == 1 ? String(localized: "1 task") : String(localized: "\(n) tasks") }
 
     /// The card's title: "Otto suggests a Work list", "Otto has 3 tasks for Work", "Move 2 tasks to Work?".
     static func offerTitle(_ offer: TodoOffer, botName: (String?) -> String) -> String {
         let name = botName(offer.bot)
-        if offer.asksMove { return "Move \(count(offer.move.count)) to \(offer.list)?" }
+        if offer.asksMove { return String(localized: "Move \(count(offer.move.count)) to \(offer.list)?") }
         if offer.isNew { return String(localized: "\(name) suggests a \(offer.list) list") }
-        if offer.tasks.isEmpty { return "\(name) would move \(count(offer.move.count)) to \(offer.list)" }
-        return "\(name) has \(count(offer.tasks.count)) for \(offer.list)"
+        if offer.tasks.isEmpty { return String(localized: "\(name) would move \(count(offer.move.count)) to \(offer.list)") }
+        return String(localized: "\(name) has \(count(offer.tasks.count)) for \(offer.list)")
     }
 
     /// The card's buttons, the main one first; empty once it is fully answered.
     static func offerButtons(_ offer: TodoOffer) -> [TodoOfferButton] {
         if offer.asksMove {
-            return [TodoOfferButton(title: "Move \(offer.move.count) to \(offer.list)", action: .move, main: true),
-                    TodoOfferButton(title: "Leave Them", action: .leave)]
+            return [TodoOfferButton(title: String(localized: "Move \(offer.move.count) to \(offer.list)"), action: .move, main: true),
+                    TodoOfferButton(title: String(localized: "Leave Them"), action: .leave)]
         }
         guard offer.isWaiting else { return [] }
         let n = offer.tasks.count
@@ -437,10 +437,10 @@ nonisolated enum TodoLists {
         }
         if n == 0 {
             // Only tasks to move: accepting is the move.
-            return [TodoOfferButton(title: "Move \(offer.move.count) to \(offer.list)", action: .accept, main: true),
-                    TodoOfferButton(title: "Leave Them", action: .decline)]
+            return [TodoOfferButton(title: String(localized: "Move \(offer.move.count) to \(offer.list)"), action: .accept, main: true),
+                    TodoOfferButton(title: String(localized: "Leave Them"), action: .decline)]
         }
-        return [TodoOfferButton(title: "Add \(n) to \(offer.list)", action: .accept, main: true),
+        return [TodoOfferButton(title: String(localized: "Add \(n) to \(offer.list)"), action: .accept, main: true),
                 TodoOfferButton(title: String(localized: "Not Now"), action: .decline)]
     }
 
@@ -452,14 +452,14 @@ nonisolated enum TodoLists {
             let n = offer.added.count
             var parts: [String] = []
             if offer.isNew, offer.listed != false {
-                parts.append(n > 0 ? "Made \(offer.list) and added \(count(n))" : "Made \(offer.list)")
+                parts.append(n > 0 ? String(localized: "Made \(offer.list) and added \(count(n))") : String(localized: "Made \(offer.list)"))
             } else if n > 0 {
-                parts.append(offer.listed == false ? "Added \(count(n)), no list" : "Added \(count(n)) to \(offer.list)")
+                parts.append(offer.listed == false ? String(localized: "Added \(count(n)), no list") : String(localized: "Added \(count(n)) to \(offer.list)"))
             }
             if offer.moveState == "moved" { parts.append("\(parts.isEmpty ? "Moved" : "moved") \(count(offer.move.count))\(parts.isEmpty ? " to \(offer.list)" : "")") }
-            return parts.isEmpty ? "Done" : parts.joined(separator: ", ")
-        case "declined": return "Not now"
-        case "undone": return "Undone"
+            return parts.isEmpty ? String(localized: "Done") : parts.joined(separator: ", ")
+        case "declined": return String(localized: "Not now")
+        case "undone": return String(localized: "Undone")
         default: return nil
         }
     }
@@ -478,12 +478,12 @@ nonisolated enum TodoLists {
     /// button or one line of words, then a row of quiet buttons.
     static func chatFoot(_ offer: TodoOffer, past: Bool) -> TodoOfferFoot {
         // Answered more than a day ago (the gateway has let it go): it says so, and offers nothing.
-        if past { return TodoOfferFoot(line: "Answered", opensTasks: true) }
+        if past { return TodoOfferFoot(line: String(localized: "Answered"), opensTasks: true) }
         let buttons = offerButtons(offer)
         if let main = buttons.first {
             return TodoOfferFoot(main: main, others: Array(buttons.dropFirst().prefix(2)), undo: offer.asksMove)
         }
-        return TodoOfferFoot(line: offerDone(offer) ?? "Answered", good: offer.state == "accepted",
+        return TodoOfferFoot(line: offerDone(offer) ?? String(localized: "Answered"), good: offer.state == "accepted",
                              undo: canUndo(offer), opensTasks: true)
     }
 }

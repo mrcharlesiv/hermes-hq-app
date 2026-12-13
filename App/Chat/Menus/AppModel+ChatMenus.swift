@@ -46,7 +46,7 @@ extension AppModel: ChatMenuHosting {
 
     func setPinned(_ pinned: Bool, chat: any ChatSessionModel) async throws {
         if isBotChat(chat) {
-            guard let botStore, let bot = botStore.bot(named: chat.profile) else { throw MenusError("This bot isn’t in the list yet.") }
+            guard let botStore, let bot = botStore.bot(named: chat.profile) else { throw MenusError(String(localized: "This bot isn’t in the list yet.")) }
             try await botStore.setPinned(name: bot.id, display: bot.name, pinned)
             return
         }
@@ -118,7 +118,7 @@ extension AppModel: ChatMenuHosting {
 
     func openBranch(_ result: ChatBranchResult, of chat: any ChatSessionModel, replacing screen: UIViewController) {
         let parent = chat.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let summary = SessionSummary(id: result.storedId, profile: chat.profile, title: parent.isEmpty ? "Branch" : "Branch of \(parent)",
+        let summary = SessionSummary(id: result.storedId, profile: chat.profile, title: parent.isEmpty ? String(localized: "Branch") : String(localized: "Branch of \(parent)"),
                                      preview: nil, lastActive: Date(), source: nil, unread: false, isRunning: false)
         // The chat opens as any listed chat does (its resume binds the runtime the branch already started).
         let model = self.chat(for: summary)
@@ -131,7 +131,7 @@ extension AppModel: ChatMenuHosting {
         stack.append(next)
         navigation.setViewControllers(stack, animated: true)
         Self.markPane(navigation)
-        (next as? ChatViewController)?.showNotice("Branched into a new chat.")
+        (next as? ChatViewController)?.showNotice(String(localized: "Branched into a new chat."))
         refreshSessions()
     }
 
@@ -140,7 +140,7 @@ extension AppModel: ChatMenuHosting {
     func openOpenClawParent(of chat: LiveChatSession, replacing screen: UIViewController) {
         guard let parentId = chat.openClawParentId else { return }
         var parent = sessions.first { $0.id == parentId }
-            ?? SessionSummary(id: parentId, profile: chat.profile, title: chat.openClawParentTitle ?? "Main chat",
+            ?? SessionSummary(id: parentId, profile: chat.profile, title: chat.openClawParentTitle ?? String(localized: "Main chat"),
                               preview: nil, lastActive: nil, source: nil, unread: false, isRunning: false)
         if parent.title == "Main chat" || OpenClawWorkspaceParser.isMainSessionKey(parentId) { parent.isMainChat = true }
         let next = makeChatScreen(self.chat(for: parent))

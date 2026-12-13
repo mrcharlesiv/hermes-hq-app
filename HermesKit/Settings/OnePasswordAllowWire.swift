@@ -74,7 +74,7 @@ nonisolated enum OnePasswordAllowWire {
         (body["vaults"] as? [Any] ?? []).compactMap { row in
             guard let row = row as? [String: Any], let id = row["id"] as? String, !id.isEmpty else { return nil }
             let name = (row["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return Vault(id: id, name: name.isEmpty ? "Vault" : name, items: (row["items"] as? NSNumber)?.intValue)
+            return Vault(id: id, name: name.isEmpty ? String(localized: "Vault") : name, items: (row["items"] as? NSNumber)?.intValue)
         }
     }
 
@@ -130,7 +130,7 @@ nonisolated enum OnePasswordAllowWire {
         case "found":
             let found: [Match] = (body["matches"] as? [Any] ?? []).compactMap { row in
                 guard let row = row as? [String: Any], let item = row["id"] as? String, !item.isEmpty else { return nil }
-                return Match(id: item, title: row["title"] as? String ?? "Login", user: row["user"] as? String ?? "",
+                return Match(id: item, title: row["title"] as? String ?? String(localized: "Login"), user: row["user"] as? String ?? "",
                              vault: row["vault"] as? String ?? "")
             }
             return (id, .found(found))
@@ -151,8 +151,8 @@ nonisolated enum OnePasswordAllowWire {
 
     /// Exactly what the approval does, said before it is done.
     static func moveLine(_ match: Match, to vault: String) -> String {
-        let from = match.vault.isEmpty ? "its vault" : "your \(match.vault) vault"
-        return "Moves “\(match.title)” out of \(from) into your \(vault) vault, where your bots can read it. Only this login. It stays yours, and you can move it back in 1Password."
+        let from = match.vault.isEmpty ? String(localized: "its vault") : String(localized: "your \(match.vault) vault")
+        return String(localized: "Moves “\(match.title)” out of \(from) into your \(vault) vault, where your bots can read it. Only this login. It stays yours, and you can move it back in 1Password.")
     }
 
     // MARK: Every login in the main vault
@@ -163,44 +163,44 @@ nonisolated enum OnePasswordAllowWire {
     // nothing and the row isn't shown.
 
     /// The vault the Private vault's logins move to (the add-on makes it when there is none).
-    static let mainVault = "Main"
+    static let mainVault = String(localized: "Main")
 
     /// The Private vault in a job's answer: its name and how many logins it holds. Nil when it holds none.
     static func privateVault(_ body: [String: Any]?) -> (name: String, logins: Int)? {
         guard let found = body?["private"] as? [String: Any], let logins = (found["logins"] as? NSNumber)?.intValue, logins > 0 else { return nil }
         let name = (found["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return (name.isEmpty ? "Private" : name, logins)
+        return (name.isEmpty ? String(localized: "Private") : name, logins)
     }
 
     /// Logins that wouldn't move, in a finished job's answer.
     static func unmoved(_ body: [String: Any]?) -> Int { (body?["unmoved"] as? NSNumber)?.intValue ?? 0 }
 
-    static func logins(_ count: Int) -> String { count == 1 ? "1 login" : "\(count) logins" }
+    static func logins(_ count: Int) -> String { count == 1 ? String(localized: "1 login") : String(localized: "\(count) logins") }
 
     /// The row's title: what the tick does, in its own words.
-    static func moveTitle(_ name: String) -> String { "Move \(name) Logins to \(mainVault)" }
+    static func moveTitle(_ name: String) -> String { String(localized: "Move \(name) Logins to \(mainVault)") }
 
     /// Exactly what the tick does, said before anything moves.
     static func moveWords(name: String, logins count: Int) -> String {
-        "1Password never lets a key read your \(name) vault. Turn this on and its \(logins(count)) move into a vault of your own named \(mainVault), which your bots can read, so they can fill every login you have. Nothing is deleted or shared with anyone, everything else stays in \(name), and you can move logins back in 1Password. Save new logins in \(mainVault) from then on."
+        String(localized: "1Password never lets a key read your \(name) vault. Turn this on and its \(logins(count)) move into a vault of your own named \(mainVault), which your bots can read, so they can fill every login you have. Nothing is deleted or shared with anyone, everything else stays in \(name), and you can move logins back in 1Password. Save new logins in \(mainVault) from then on.")
     }
 
     /// The button: it says so when logins will move.
     static func giveTitle(moving count: Int?) -> String {
-        guard let count else { return "Give Access" }
-        return "Move \(logins(count)) and Give Access"
+        guard let count else { return String(localized: "Give Access") }
+        return String(localized: "Move \(logins(count)) and Give Access")
     }
 
-    static func movingLine(moved: Int, total: Int) -> String { "Moving logins to \(mainVault)… \(min(moved, total)) of \(total)" }
+    static func movingLine(moved: Int, total: Int) -> String { String(localized: "Moving logins to \(mainVault)… \(min(moved, total)) of \(total)") }
 
     static func unmovedLine(_ count: Int, name: String) -> String {
-        count == 1 ? " 1 login wouldn’t move and is still in \(name)." : " \(count) logins wouldn’t move and are still in \(name)."
+        count == 1 ? String(localized: " 1 login wouldn’t move and is still in \(name).") : String(localized: " \(count) logins wouldn’t move and are still in \(name).")
     }
 
     /// Why it didn't work, from a job or a refused call.
     static func failure(_ body: [String: Any]?) -> String {
         let said = (body?["detail"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return said.isEmpty ? "1Password couldn’t be asked." : said
+        return said.isEmpty ? String(localized: "1Password couldn’t be asked.") : said
     }
 
     // MARK: Words
@@ -216,19 +216,19 @@ nonisolated enum OnePasswordAllowWire {
 
     static func vaultDetail(_ vault: Vault) -> String? {
         guard let items = vault.items else { return nil }
-        return items == 1 ? "1 item" : "\(items) items"
+        return items == 1 ? String(localized: "1 item") : String(localized: "\(items) items")
     }
 
     /// The Passwords page's line under 1Password once a key is saved.
     static func connectedLine(_ status: Status) -> String {
-        guard status.ours, !status.vaults.isEmpty else { return "On: bots fill logins from it. Allowed with a key." }
-        return "On: bots fill logins from \(list(status.vaults)). Allowed for good."
+        guard status.ours, !status.vaults.isEmpty else { return String(localized: "On: bots fill logins from it. Allowed with a key.") }
+        return String(localized: "On: bots fill logins from \(list(status.vaults)). Allowed for good.")
     }
 
     static func doneLine(bots: Int, vaults: [String]) -> String {
-        let who = bots == 1 ? "This bot" : "Your \(bots) bots"
-        let from = vaults.isEmpty ? "1Password" : (vaults.count == 1 ? "the \(vaults[0]) vault" : "\(list(vaults))")
-        return "\(who) can fill logins from \(from) from now on. Nobody is asked again."
+        let who = bots == 1 ? String(localized: "This bot") : String(localized: "Your \(bots) bots")
+        let from = vaults.isEmpty ? "1Password" : (vaults.count == 1 ? String(localized: "the \(vaults[0]) vault") : "\(list(vaults))")
+        return String(localized: "\(who) can fill logins from \(from) from now on. Nobody is asked again.")
     }
 
     /// The vault rows start with nothing ticked unless there is exactly one, or one already named Hermes.

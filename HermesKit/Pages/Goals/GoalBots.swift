@@ -45,13 +45,13 @@ nonisolated extension GoalViews {
     }
 
     /// The card's orange second line, and the page's card's head: "Nothing has moved in 16 days".
-    static func stallLine(_ stall: GoalStall) -> String { "Nothing has moved in \(stall.days) days" }
+    static func stallLine(_ stall: GoalStall) -> String { String(localized: "Nothing has moved in \(stall.days) days") }
 
     /// "The next task, “Finish lesson 2”, has been open since Nov 28. Still want this one?"
     static func stallQuestion(_ stall: GoalStall, now: Date, calendar: Calendar = .current) -> String {
-        guard let task = stall.task else { return "Still want this one?" }
+        guard let task = stall.task else { return String(localized: "Still want this one?") }
         let since = stall.since.map { " since " + TodoWords.monthDay($0, now: now, calendar: calendar) } ?? ""
-        return "The next task, “\(task.title)”, has been open\(since). Still want this one?"
+        return String(localized: "The next task, “\(task.title)”, has been open\(since). Still want this one?")
     }
 }
 
@@ -64,16 +64,16 @@ nonisolated enum GoalBots {
 
     /// The who row: "Led by Hermes"; with no lead but helpers, "Helped by Ivy"; nil with no bot.
     static func whoLine(_ goal: Goal, botName: (String?) -> String) -> String? {
-        if let lead = goal.lead { return "Led by \(botName(lead))" }
+        if let lead = goal.lead { return String(localized: "Led by \(botName(lead))") }
         guard let first = goal.helpers.first else { return nil }
-        return goal.helpers.count == 1 ? "Helped by \(botName(first))" : "Helped by \(botName(first)) and \(goal.helpers.count - 1) more"
+        return goal.helpers.count == 1 ? String(localized: "Helped by \(botName(first))") : String(localized: "Helped by \(botName(first)) and \(goal.helpers.count - 1) more")
     }
 
     /// What VoiceOver hears for the who row: "Led by Hermes, with Ivy and Wren".
     static func whoSpoken(_ goal: Goal, botName: (String?) -> String) -> String? {
         guard let line = whoLine(goal, botName: botName) else { return nil }
         let helpers = goal.lead == nil ? [] : goal.helpers.map { botName($0) }
-        return helpers.isEmpty ? line : line + ", with " + ListFormatter.localizedString(byJoining: helpers)
+        return helpers.isEmpty ? line : String(localized: "\(line), with \(ListFormatter.localizedString(byJoining: helpers))")
     }
 
     /// [goals step 4] The check-in's push carries `request` "goal:<id>" (kind "task", hermes-hq-push 0.9.66): the goal to
@@ -90,9 +90,9 @@ nonisolated enum GoalBots {
         guard !team.isEmpty else { return "" }
         let names = team.map { botName($0) }
         let who = led
-            ? "Led by \(names[0])" + (names.count > 1 ? ", with " + ListFormatter.localizedString(byJoining: Array(names.dropFirst())) : "")
-            : "Helped by " + ListFormatter.localizedString(byJoining: names)
-        return who + (waits ? ". Waiting for your answer." : ".")
+            ? (names.count > 1 ? String(localized: "Led by \(names[0]), with \(ListFormatter.localizedString(byJoining: Array(names.dropFirst())))") : String(localized: "Led by \(names[0])"))
+            : String(localized: "Helped by \(ListFormatter.localizedString(byJoining: names))")
+        return waits ? String(localized: "\(who). Waiting for your answer.") : String(localized: "\(who).")
     }
 
     /// The lead's dot is orange while something of that goal waits for you: an offer for it, or the lead's "this looks
@@ -103,7 +103,11 @@ nonisolated enum GoalBots {
 
     // MARK: The check-in's slot
 
-    static let weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    /// Monday first, in the reader's language (the system's weekday names, rotated).
+    static var weekdays: [String] {
+        let names = ListTime.formatter("EEE", calendar: .current).weekdaySymbols ?? JobWords.days
+        return Array(names.dropFirst()) + Array(names.prefix(1))
+    }
     /// The times Edit Goal offers.
     static let reviewTimes = ["07:00", "08:00", "09:00", "12:00", "17:00", "18:00", "20:00"]
 
@@ -111,22 +115,22 @@ nonisolated enum GoalBots {
     static func time(_ hhmm: String) -> String {
         let parts = hhmm.split(separator: ":").compactMap { Int($0) }
         guard parts.count == 2 else { return hhmm }
-        let hour = parts[0] % 24, minute = parts[1]
-        let twelve = hour % 12 == 0 ? 12 : hour % 12
-        return (minute == 0 ? "\(twelve)" : String(format: "%d:%02d", twelve, minute)) + (hour < 12 ? " AM" : " PM")
+        guard parts[1] == 0 else { return JobWords.clock(parts[0], parts[1]) }
+        let twelve = parts[0] % 12 == 0 ? 12 : parts[0] % 12
+        return parts[0] % 24 < 12 ? String(localized: "\(twelve) AM") : String(localized: "\(twelve) PM")
     }
 
     /// "Mondays 8 AM"; "Off" with no check-in.
     static func reviewWords(_ review: GoalReview?) -> String {
-        guard let review, weekdays.indices.contains(review.day) else { return "Off" }
-        return "\(weekdays[review.day])s \(time(review.time))"
+        guard let review, weekdays.indices.contains(review.day) else { return String(localized: "Off") }
+        return String(localized: "\(weekdays[review.day])s \(time(review.time))")
     }
 
     // MARK: The number's source
 
     /// Edit Goal's Number From: "TestFlight · Hermes", or "You".
     static func numberFromWords(_ measure: GoalMeasure, botName: (String?) -> String) -> String {
-        guard let bot = measure.source.bot else { return "You" }
+        guard let bot = measure.source.bot else { return String(localized: "You") }
         let what = measure.source.what.trimmingCharacters(in: .whitespacesAndNewlines)
         return what.isEmpty ? botName(bot) : "\(what) · \(botName(bot))"
     }
@@ -156,12 +160,12 @@ nonisolated enum GoalBots {
     static func looksDoneText(_ offer: GoalDoneOffer, goal: Goal, botName: (String?) -> String) -> String {
         let why = offer.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let reason = why.isEmpty ? "." : ": " + (why.hasSuffix(".") ? String(why.dropLast()) : why) + "."
-        if offer.what == "goal" { return "\(botName(offer.by)) thinks this goal is achieved\(reason) Mark it achieved?" }
-        let name = goal.milestone(offer.what)?.title ?? "this milestone"
-        return "\(botName(offer.by)) thinks \(name) looks done\(reason) Mark it done?"
+        if offer.what == "goal" { return String(localized: "\(botName(offer.by)) thinks this goal is achieved\(reason) Mark it achieved?") }
+        let name = goal.milestone(offer.what)?.title ?? String(localized: "this milestone")
+        return String(localized: "\(botName(offer.by)) thinks \(name) looks done\(reason) Mark it done?")
     }
 
-    static func looksDoneYes(_ offer: GoalDoneOffer) -> String { offer.what == "goal" ? "Mark Achieved" : "Mark Done" }
+    static func looksDoneYes(_ offer: GoalDoneOffer) -> String { offer.what == "goal" ? String(localized: "Mark Achieved") : String(localized: "Mark Done") }
 
     // MARK: Where it stands
 
@@ -315,9 +319,9 @@ nonisolated enum GoalOffers {
     /// The quiet word after the goal's name: "new goal", "plan", "add 2 tasks?"; the check-in has its own head.
     static func tag(_ offer: TodoOffer) -> String {
         switch offer.kind {
-        case "goal": return "new goal"
+        case "goal": return String(localized: "new goal")
         case "plan": return "plan"
-        case "tasks": return "add \(TodoLists.count(offer.tasks.count))?"
+        case "tasks": return String(localized: "add \(TodoLists.count(offer.tasks.count))?")
         default: return ""
         }
     }
@@ -331,20 +335,20 @@ nonisolated enum GoalOffers {
             let index = (calendar.component(.weekday, from: at) + 5) % 7   // Sunday 1 → 6, Monday 2 → 0
             day = GoalBots.weekdays[index]
         } else {
-            day = "Weekly"
+            day = String(localized: "Weekly")
         }
-        return "\(botName(offer.bot)) · \(day) check-in"
+        return String(localized: "\(botName(offer.bot)) · \(day) check-in")
     }
 
     /// "5 milestones", "1 milestone".
-    static func milestoneCount(_ n: Int) -> String { n == 1 ? "1 milestone" : "\(n) milestones" }
+    static func milestoneCount(_ n: Int) -> String { n == 1 ? String(localized: "1 milestone") : String(localized: "\(n) milestones") }
 
     // MARK: [goals set-up] What a plan rests on and what it sets
 
     /// The heading over a plan's `built_on` lines.
-    static let builtOnHeader = "Built on"
+    static let builtOnHeader = String(localized: "Built on")
     /// The heading over the rows a plan also sets on the goal.
-    static let setupHeader = "Also sets"
+    static let setupHeader = String(localized: "Also sets")
     /// A plan card shows at most this many lines of what it rests on (the add-on keeps three).
     static let builtOnShown = 3
 
@@ -366,15 +370,15 @@ nonisolated enum GoalOffers {
     static func setupRows(_ offer: TodoOffer, now: Date, calendar: Calendar = .current) -> [GoalSetupRow] {
         guard offer.kind == "plan", let setup = offer.setup else { return [] }
         var rows: [GoalSetupRow] = []
-        if let name = setup.name { rows.append(GoalSetupRow(key: "name", label: "Name", value: name)) }
-        if let why = setup.why { rows.append(GoalSetupRow(key: "why", label: "Why", value: why)) }
+        if let name = setup.name { rows.append(GoalSetupRow(key: "name", label: String(localized: "Name"), value: name)) }
+        if let why = setup.why { rows.append(GoalSetupRow(key: "why", label: String(localized: "Why"), value: why)) }
         if let m = setup.measure {
             let words = GoalViews.measureWords(GoalMeasure(unit: m.unit, start: m.start, target: m.target), unit: true)
-            rows.append(GoalSetupRow(key: "measure", label: "Number", value: words))
+            rows.append(GoalSetupRow(key: "measure", label: String(localized: "Number"), value: words))
         }
         if let due = setup.due,
            let row = GoalViews.dateRow(Goal(id: "", title: "", due: due), now: now, calendar: calendar) {
-            rows.append(GoalSetupRow(key: "due", label: "By", value: String(row.dropFirst(3))))   // "By Sun, Jan 31" → "Sun, Jan 31"
+            rows.append(GoalSetupRow(key: "due", label: String(localized: "By"), value: String(row.dropFirst(3))))   // "By Sun, Jan 31" → "Sun, Jan 31"
         }
         return rows
     }
@@ -399,14 +403,14 @@ nonisolated enum GoalOffers {
 
     /// A task's who: "You", or the bot's name.
     static func who(_ task: TodoOfferTask, offer: TodoOffer, botName: (String?) -> String) -> String {
-        task.botFor(offer).map { botName($0) } ?? "You"
+        task.botFor(offer).map { botName($0) } ?? String(localized: "You")
     }
 
     /// Under a tasks card from a bot that isn't on the goal: "Hermes leads this goal and sees them at Monday's check-in."
     static func leadNote(_ offer: TodoOffer, goal: Goal?, botName: (String?) -> String) -> String? {
         guard offer.kind == "tasks", let goal, let lead = goal.lead, offer.bot != lead, !goal.helpers.contains(offer.bot) else { return nil }
-        guard let review = goal.review, GoalBots.weekdays.indices.contains(review.day) else { return "\(botName(lead)) leads this goal." }
-        return "\(botName(lead)) leads this goal and sees them at \(GoalBots.weekdays[review.day])’s check-in."
+        guard let review = goal.review, GoalBots.weekdays.indices.contains(review.day) else { return String(localized: "\(botName(lead)) leads this goal.") }
+        return String(localized: "\(botName(lead)) leads this goal and sees them at \(GoalBots.weekdays[review.day])’s check-in.")
     }
 
     /// The card's answers, the filled one first. `change` is not an answer: it puts the cursor in the goal's chat.
@@ -415,23 +419,23 @@ nonisolated enum GoalOffers {
         let hasPlan = !offer.milestones.isEmpty || !offer.tasks.isEmpty
         switch offer.kind {
         case "goal":
-            var out = [GoalOfferButton(title: "Make This Goal", action: .accept, main: true),
-                       GoalOfferButton(title: "Not Now", action: .decline)]
-            if hasPlan { out.append(GoalOfferButton(title: "Keep the Goal, No Plan", action: .accept, plan: false, quiet: true)) }
+            var out = [GoalOfferButton(title: String(localized: "Make This Goal"), action: .accept, main: true),
+                       GoalOfferButton(title: String(localized: "Not Now"), action: .decline)]
+            if hasPlan { out.append(GoalOfferButton(title: String(localized: "Keep the Goal, No Plan"), action: .accept, plan: false, quiet: true)) }
             return out
         case "plan":
-            return [GoalOfferButton(title: "Use This Plan", action: .accept, main: true),
-                    GoalOfferButton(title: "Change It", action: nil),
-                    GoalOfferButton(title: "Keep the Goal, No Plan", action: .accept, plan: false, quiet: true)]
+            return [GoalOfferButton(title: String(localized: "Use This Plan"), action: .accept, main: true),
+                    GoalOfferButton(title: String(localized: "Change It"), action: nil),
+                    GoalOfferButton(title: String(localized: "Keep the Goal, No Plan"), action: .accept, plan: false, quiet: true)]
         case "checkin":
             let n = offer.tasks.count
-            return [GoalOfferButton(title: n == 0 ? "Got It" : "Add These \(n)", action: .accept, main: true),
-                    GoalOfferButton(title: "Change", action: nil),
-                    GoalOfferButton(title: "Not Now", action: .decline)]
+            return [GoalOfferButton(title: n == 0 ? String(localized: "Got It") : String(localized: "Add These \(n)"), action: .accept, main: true),
+                    GoalOfferButton(title: String(localized: "Change"), action: nil),
+                    GoalOfferButton(title: String(localized: "Not Now"), action: .decline)]
         default:   // tasks
-            return [GoalOfferButton(title: "Add to Goal", action: .accept, main: true),
-                    GoalOfferButton(title: "Just Tasks", action: .accept, inGoal: false),
-                    GoalOfferButton(title: "No", action: .decline)]
+            return [GoalOfferButton(title: String(localized: "Add to Goal"), action: .accept, main: true),
+                    GoalOfferButton(title: String(localized: "Just Tasks"), action: .accept, inGoal: false),
+                    GoalOfferButton(title: String(localized: "No"), action: .decline)]
         }
     }
 
@@ -443,32 +447,32 @@ nonisolated enum GoalOffers {
         case "accepted":
             switch offer.kind {
             case "goal":
-                if offer.plan == false { return "Made the goal, no plan" }
-                return n > 0 ? "Made the goal and added \(TodoLists.count(n))" : "Made the goal"
+                if offer.plan == false { return String(localized: "Made the goal, no plan") }
+                return n > 0 ? String(localized: "Made the goal and added \(TodoLists.count(n))") : String(localized: "Made the goal")
             case "plan":
                 let m = offer.madeMilestones.count
                 let parts = [m > 0 ? milestoneCount(m) : nil, n > 0 ? TodoLists.count(n) : nil].compactMap { $0 }
-                return parts.isEmpty ? "Plan added" : "Added " + parts.joined(separator: " and ")
+                return parts.isEmpty ? String(localized: "Plan added") : String(localized: "Added \(ListFormatter.localizedString(byJoining: parts))")
             case "checkin":
-                return n > 0 ? "Added \(TodoLists.count(n))" : "Seen"
+                return n > 0 ? String(localized: "Added \(TodoLists.count(n))") : String(localized: "Seen")
             default:
-                if offer.inGoal == false { return "Added \(TodoLists.count(n)), no goal" }
-                return "Added \(TodoLists.count(n)) to the goal"
+                if offer.inGoal == false { return String(localized: "Added \(TodoLists.count(n)), no goal") }
+                return String(localized: "Added \(TodoLists.count(n)) to the goal")
             }
-        case "declined": return offer.kind == "plan" ? "Kept the goal, no plan" : "Not now"
-        case "undone": return offer.kept.isEmpty ? "Undone" : "Undone, except what you changed"
+        case "declined": return offer.kind == "plan" ? String(localized: "Kept the goal, no plan") : String(localized: "Not now")
+        case "undone": return offer.kept.isEmpty ? String(localized: "Undone") : String(localized: "Undone, except what you changed")
         default: return nil
         }
     }
 
     /// The card's foot as the offer stands now. `past`: answered more than a day ago (the gateway let it go).
     static func foot(_ offer: TodoOffer, past: Bool) -> GoalOfferFoot {
-        if past { return GoalOfferFoot(line: "Answered") }
+        if past { return GoalOfferFoot(line: String(localized: "Answered")) }
         let buttons = buttons(offer)
         if let main = buttons.first(where: \.main) {
             return GoalOfferFoot(main: main, others: buttons.filter { !$0.main && !$0.quiet }, quiet: buttons.first(where: \.quiet))
         }
-        return GoalOfferFoot(line: done(offer) ?? "Answered", good: offer.state == "accepted", undo: offer.state == "accepted")
+        return GoalOfferFoot(line: done(offer) ?? String(localized: "Answered"), good: offer.state == "accepted", undo: offer.state == "accepted")
     }
 
     /// The rows a card lists, at most `shown` (the rest are "N more ›").
@@ -476,12 +480,12 @@ nonisolated enum GoalOffers {
 
     /// What VoiceOver hears for a card's head.
     static func spoken(_ offer: TodoOffer, goal: Goal?, botName: (String?) -> String) -> String {
-        let name = offer.title.isEmpty ? (goal?.title ?? "a goal") : offer.title
+        let name = offer.title.isEmpty ? (goal?.title ?? String(localized: "a goal")) : offer.title
         switch offer.kind {
-        case "goal": return "\(botName(offer.bot)) suggests a goal: \(name)"
-        case "plan": return "\(botName(offer.bot))’s plan for \(name)"
+        case "goal": return String(localized: "\(botName(offer.bot)) suggests a goal: \(name)")
+        case "plan": return String(localized: "\(botName(offer.bot))’s plan for \(name)")
         case "checkin": return checkinHead(offer, goal: goal, botName: botName) + ", \(name)"
-        default: return "\(botName(offer.bot)) has \(TodoLists.count(offer.tasks.count)) for \(name)"
+        default: return String(localized: "\(botName(offer.bot)) has \(TodoLists.count(offer.tasks.count)) for \(name)")
         }
     }
 }

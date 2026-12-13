@@ -19,7 +19,7 @@ nonisolated struct ToolScreenshot: Sendable, Hashable {
 }
 
 nonisolated enum ToolScreenshots {
-    static let expiredNote = "This screenshot has expired: the gateway keeps only its 20 most recent screenshots."
+    static let expiredNote = String(localized: "This screenshot has expired: the gateway keeps only its 20 most recent screenshots.")
 
     static func isScreenshotTool(_ name: String?) -> Bool {
         guard let name else { return false }

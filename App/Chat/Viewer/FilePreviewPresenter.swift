@@ -173,7 +173,7 @@ import AVFoundation
 
     static func alert(_ message: String, on vc: UIViewController) {
         Haptics.play(.error)   // as `FailureAlert`
-        let alert = UIAlertController(title: "Couldn’t Open File", message: message, preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "Couldn’t Open File"), message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
         vc.present(alert, animated: true)
     }
@@ -234,7 +234,7 @@ import AVFoundation
         let comment: ((String, String) -> Void)? = session.map { session in { [weak session] text, display in
             if let live = session as? LiveChatSession { live.send(text, display: display) } else { session?.send(text) }
         } }
-        return HTMLPageSheet.Source(path: path, context: context, send: send, botName: chat?.botName ?? "the bot", comment: comment)
+        return HTMLPageSheet.Source(path: path, context: context, send: send, botName: chat?.botName ?? String(localized: "the bot"), comment: comment)
     }
 
     /// Quick Look takes the type; a movie or a sound must also be one AVFoundation can play (a file named .mov that

@@ -82,6 +82,6 @@ nonisolated enum GroupPhoto {
 
     /// The alert for an image that could not be read or made small enough.
     static func failed(from host: UIViewController) {
-        FailureAlert.present(title: "Couldn’t Use That Photo", reason: "The photo could not be read. Choose another one.", from: host)
+        FailureAlert.present(title: String(localized: "Couldn’t Use That Photo"), reason: String(localized: "The photo could not be read. Choose another one."), from: host)
     }
 }

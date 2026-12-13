@@ -660,6 +660,96 @@
           }
         }
       }
+    },
+    "Your gateway said: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关回复：%@"
+          }
+        }
+      }
+    },
+    "Share at most 10 photos and 10 files at a time.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一次最多分享 10 张照片和 10 个文件。"
+          }
+        }
+      }
+    },
+    "Your gateway has no folder for uploads.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关没有可用于上传的文件夹。"
+          }
+        }
+      }
+    },
+    "Your gateway couldn’t open this bot’s chat.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关无法打开此智能体的聊天。"
+          }
+        }
+      }
+    },
+    "Your gateway didn’t accept “%@”.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关未接受「%@」。"
+          }
+        }
+      }
+    },
+    "Your gateway refused a file this large.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关拒绝了这么大的文件。"
+          }
+        }
+      }
+    },
+    "Your gateway answered in a way HQ doesn’t understand.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关的回复 HQ 无法理解。"
+          }
+        }
+      }
+    },
+    "Your gateway didn’t store “%@”.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关未保存「%@」。"
+          }
+        }
+      }
+    },
+    "Your gateway didn’t open a connection.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网关未建立连接。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

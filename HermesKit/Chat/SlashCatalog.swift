@@ -119,45 +119,45 @@ nonisolated struct SlashSpec: Hashable, Sendable {
 
 nonisolated enum SlashCatalog {
     /// `DESKTOP_COMMAND_SPECS` (V:lib/desktop-slash-commands.ts:179-304).
-    static let localSpecs: [SlashSpec] = [
-        SlashSpec(name: "/new", description: "Start a new chat", aliases: ["/reset", "/clear"], surface: .action("new")),
-        SlashSpec(name: "/stop", description: "Stop the active turn and background processes", surface: .action("stop")),
-        SlashSpec(name: "/branch", description: "Branch the latest message into a new chat", aliases: ["/fork"], surface: .action("branch")),
-        SlashSpec(name: "/yolo", description: "Toggle YOLO — auto-approve dangerous commands", surface: .action("yolo")),
-        SlashSpec(name: "/reasoning", description: "Reasoning effort or display [<level> [--global]|show|hide|full|clamp]",
+    static var localSpecs: [SlashSpec] { [
+        SlashSpec(name: "/new", description: String(localized: "Start a new chat"), aliases: ["/reset", "/clear"], surface: .action("new")),
+        SlashSpec(name: "/stop", description: String(localized: "Stop the active turn and background processes"), surface: .action("stop")),
+        SlashSpec(name: "/branch", description: String(localized: "Branch the latest message into a new chat"), aliases: ["/fork"], surface: .action("branch")),
+        SlashSpec(name: "/yolo", description: String(localized: "Toggle YOLO — auto-approve dangerous commands"), surface: .action("yolo")),
+        SlashSpec(name: "/reasoning", description: String(localized: "Reasoning effort or display [<level> [--global]|show|hide|full|clamp]"),
                   surface: .action("reasoning"), argumentMode: "options"),
-        SlashSpec(name: "/wake", description: "Control the desktop wake-word listener [on|off|status]", surface: .action("wake"),
+        SlashSpec(name: "/wake", description: String(localized: "Control the desktop wake-word listener [on|off|status]"), surface: .action("wake"),
                   argumentMode: "options"),
-        SlashSpec(name: "/handoff", description: "Hand off this session to a messaging platform", surface: .action("handoff"),
+        SlashSpec(name: "/handoff", description: String(localized: "Hand off this session to a messaging platform"), surface: .action("handoff"),
                   argumentMode: "options"),
-        SlashSpec(name: "/profile", description: "Switch the active Hermes profile", surface: .action("profile")),
-        SlashSpec(name: "/skin", description: "Switch desktop theme or cycle to the next one", surface: .action("skin"), argumentMode: "options"),
-        SlashSpec(name: "/title", description: "Rename the current session", surface: .action("title"), argumentMode: "text"),
-        SlashSpec(name: "/help", description: "Show desktop slash commands", aliases: ["/commands"], surface: .action("help")),
-        SlashSpec(name: "/browser", description: "Manage browser CDP connection [connect|disconnect|status] (local gateway only)",
+        SlashSpec(name: "/profile", description: String(localized: "Switch the active Hermes profile"), surface: .action("profile")),
+        SlashSpec(name: "/skin", description: String(localized: "Switch desktop theme or cycle to the next one"), surface: .action("skin"), argumentMode: "options"),
+        SlashSpec(name: "/title", description: String(localized: "Rename the current session"), surface: .action("title"), argumentMode: "text"),
+        SlashSpec(name: "/help", description: String(localized: "Show desktop slash commands"), aliases: ["/commands"], surface: .action("help")),
+        SlashSpec(name: "/browser", description: String(localized: "Manage browser CDP connection [connect|disconnect|status] (local gateway only)"),
                   surface: .action("browser"), argumentMode: "options"),
-        SlashSpec(name: "/journey", description: "Open the memory graph — skills + memories over time", aliases: ["/learning", "/memory-graph"],
+        SlashSpec(name: "/journey", description: String(localized: "Open the memory graph — skills + memories over time"), aliases: ["/learning", "/memory-graph"],
                   surface: .action("journey")),
-        SlashSpec(name: "/model", description: "Switch the model for this session", surface: .picker("model"), hidden: true),
-        SlashSpec(name: "/resume", description: "Resume a saved session", aliases: ["/sessions", "/switch"], surface: .picker("session"),
+        SlashSpec(name: "/model", description: String(localized: "Switch the model for this session"), surface: .picker("model"), hidden: true),
+        SlashSpec(name: "/resume", description: String(localized: "Resume a saved session"), aliases: ["/sessions", "/switch"], surface: .picker("session"),
                   argumentMode: "mixed"),
-        SlashSpec(name: "/compress", description: "Compress this conversation context", aliases: ["/compact"], surface: .action("compress"),
+        SlashSpec(name: "/compress", description: String(localized: "Compress this conversation context"), aliases: ["/compact"], surface: .action("compress"),
                   argumentMode: "text"),
-        SlashSpec(name: "/queue", description: "Queue a prompt for the next turn", aliases: ["/q"], surface: .action("queue"),
+        SlashSpec(name: "/queue", description: String(localized: "Queue a prompt for the next turn"), aliases: ["/q"], surface: .action("queue"),
                   argumentMode: "text"),
-        SlashSpec(name: "/btw", description: "Ask a side question about this conversation without interrupting it", aliases: ["/side"], surface: .action("btw"),
+        SlashSpec(name: "/btw", description: String(localized: "Ask a side question about this conversation without interrupting it"), aliases: ["/side"], surface: .action("btw"),
                   argumentMode: "text"),
-        SlashSpec(name: "/bg", description: "Run a prompt in a background session", aliases: ["/background"], surface: .action("background"),
+        SlashSpec(name: "/bg", description: String(localized: "Run a prompt in a background session"), aliases: ["/background"], surface: .action("background"),
                   argumentMode: "text"),
-        SlashSpec(name: "/pet", description: "Toggle or adopt a petdex mascot (/pet, /pet list, /pet boba)", surface: .action("pet"),
+        SlashSpec(name: "/pet", description: String(localized: "Toggle or adopt a petdex mascot (/pet, /pet list, /pet boba)"), surface: .action("pet"),
                   argumentMode: "options"),
-        SlashSpec(name: "/hatch", description: "Generate a new pet (opens the pet generator)", aliases: ["/generate-pet"],
+        SlashSpec(name: "/hatch", description: String(localized: "Generate a new pet (opens the pet generator)"), aliases: ["/generate-pet"],
                   surface: .action("hatch")),
-        SlashSpec(name: "/save", description: "Save the current transcript to JSON", surface: .rpc("session.save")),
-        SlashSpec(name: "/status", description: "Show current session status", surface: .rpc("session.status")),
-    ]
+        SlashSpec(name: "/save", description: String(localized: "Save the current transcript to JSON"), surface: .rpc("session.save")),
+        SlashSpec(name: "/status", description: String(localized: "Show current session status"), surface: .rpc("session.status")),
+    ] }
 
-    static let specByName: [String: SlashSpec] = Dictionary(localSpecs.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+    static var specByName: [String: SlashSpec] { Dictionary(localSpecs.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a }) }
     static let aliasToCanonical: [String: String] = {
         var out: [String: String] = [:]
         for spec in localSpecs { for alias in spec.aliases { out[alias] = spec.name } }
@@ -279,78 +279,78 @@ nonisolated enum SlashCatalog {
     static func unavailableMessage(_ reason: String, command: String) -> String {
         switch reason {
         case "advanced":
-            return "\(command) is not shown in the desktop slash palette. Use the relevant desktop control or terminal interface instead."
+            return String(localized: "\(command) is not shown in the desktop slash palette. Use the relevant desktop control or terminal interface instead.")
         case "composer-voice":
-            return "Voice chat lives in the composer here: click the microphone button and choose \"Start voice chat\", or use the voice shortcut from Settings → Keyboard Shortcuts."
-        case "messaging": return "\(command) is only used from messaging platforms."
-        case "settings": return "\(command) is managed from the desktop sidebar."
-        default: return "\(command) is only available in the terminal interface."
+            return String(localized: "Voice chat lives in the composer here: click the microphone button and choose \"Start voice chat\", or use the voice shortcut from Settings → Keyboard Shortcuts.")
+        case "messaging": return String(localized: "\(command) is only used from messaging platforms.")
+        case "settings": return String(localized: "\(command) is managed from the desktop sidebar.")
+        default: return String(localized: "\(command) is only available in the terminal interface.")
         }
     }
 
     // MARK: Descriptions
 
     /// `composer.commandDescs` (V:i18n/en.ts:3845-3918), keyed by canonical command.
-    static let commandDescriptions: [String: String] = [
-        "/help": "Show desktop slash commands", "/clear": "start a new session", "/resume": "Resume a saved session",
-        "/details": "control transcript detail level", "/copy": "copy selection or last assistant message", "/quit": "exit hermes",
-        "/start": "Acknowledge platform start pings without a reply", "/new": "Start a new chat",
-        "/topic": "Enable or inspect Telegram DM topic sessions", "/save": "Save the current transcript to JSON",
-        "/retry": "Retry the last message (resend to agent)", "/prompt": "Compose your next prompt in $EDITOR (markdown), then send it",
-        "/undo": "Back up N user turns and re-prompt (default 1)", "/title": "Rename the current session",
-        "/handoff": "Hand off this session to a messaging platform", "/branch": "Branch the latest message into a new chat",
-        "/worktree": "Show, list, create, or prune isolated git worktrees", "/compress": "Compress this conversation context",
-        "/rollback": "List or restore filesystem checkpoints (restores keep your hand-edits; --all overrides)",
-        "/export": "Export a profile (config, skills, theme) to a shareable archive",
-        "/import": "Import a shared profile archive as a new profile",
-        "/backup": "Export or import a profile archive (/backup export|import)",
-        "/mute": "Mute or unmute notifications and voice output",
-        "/verbose": "Toggle verbose tool output and diagnostics",
-        "/billing": "View or manage Nous billing (/billing, /billing topup, /billing upgrade)",
-        "/reload": "Reload skills or MCP servers (/reload skills|mcp)",
-        "/platforms": "Inspect or manage connected messaging platforms",
-        "/stop": "Stop the active turn and background processes",
-        "/pause": "Pause new work globally (emergency stop); '/pause off' resumes",
-        "/bg": "Run a prompt in a separate background session",
-        "/btw": "Ask a side question about this conversation without interrupting it",
-        "/agents": "Show active agents and running tasks", "/journey": "Open the memory graph — skills + memories over time",
-        "/steer": "Inject a message after the next tool call without interrupting",
-        "/goal": "Set a standing goal Hermes works on across turns until achieved",
-        "/heartbeat": "Set a recurring prompt that re-enters this session when idle",
-        "/refine": "Review this conversation now and save lessons to memory/skills",
-        "/review": "Spawn an independent subagent to review the work just discussed (PR, code, docs)",
-        "/loop": "Re-run a prompt on a recurring interval in this session",
-        "/plan": "Write a markdown implementation plan to .hermes/plans/ without executing anything",
-        "/moa": "Run one prompt through the default Mixture of Agents preset, then restore your model",
-        "/subgoal": "Add or manage extra criteria on the active goal", "/status": "Show current session status",
-        "/egress": "Show Docker egress proxy status",
-        "/context": "Show detailed context window view with usage gauge, category breakdown, compression stats, and throughput",
-        "/whoami": "Show your slash command access (admin / user)", "/profile": "Switch the active Hermes profile",
-        "/codex-runtime": "Toggle codex app-server runtime for OpenAI/Codex models", "/personality": "Set a predefined personality",
-        "/battery": "Toggle a color-coded battery indicator in the status bar",
-        "/timestamps": "Toggle [HH:MM] timestamps on messages and /history", "/diff": "Show git changes in the working directory",
-        "/focus": "Toggle focus view — show only your prompt and the final response",
-        "/yolo": "Toggle YOLO — auto-approve dangerous commands",
-        "/approvals": "Show or set the persistent dangerous-command approval mode",
-        "/reasoning": "Reasoning effort or display [<level> [--global]|show|hide|full|clamp]",
-        "/skin": "Switch desktop theme or cycle to the next one", "/wake": "Control the desktop wake-word listener [on|off|status]",
-        "/tools": "Manage tools: /tools [list|disable|enable] [name...]", "/memory": "Review pending memory writes / toggle the approval gate",
-        "/bundles": "List skill bundles (aliases /<name> for multiple skills)",
-        "/pet": "Toggle or adopt a petdex mascot (/pet, /pet list, /pet boba)", "/hatch": "Generate a new pet (opens the pet generator)",
-        "/learn": "Learn a reusable skill from anything you describe (dirs, URLs, this chat, notes)",
-        "/init": "Generate or update AGENTS.md project instructions from a repo scan",
-        "/suggestions": "Review suggested automations (accept/dismiss)", "/blueprint": "Set up an automation from a blueprint template",
-        "/browser": "Manage browser CDP connection [connect|disconnect|status] (local gateway only)",
-        "/palette": "Open the fuzzy command palette (also Ctrl+P)",
-        "/usage": "Show token usage and rate limits; `reset` redeems a banked Codex limit reset",
-        "/subscription": "View your Nous plan and change it in the browser",
-        "/topup": "Show your Nous balance and manage billing on the portal",
-        "/platform": "Pause, resume, or list a failing gateway platform", "/version": "Show Hermes Agent version",
-        "/debug": "Upload debug report (system info + logs) and get shareable links", "/model": "Switch the model for this session",
-    ]
+    static var commandDescriptions: [String: String] { [
+        "/help": String(localized: "Show desktop slash commands"), "/clear": String(localized: "start a new session"), "/resume": String(localized: "Resume a saved session"),
+        "/details": String(localized: "control transcript detail level"), "/copy": String(localized: "copy selection or last assistant message"), "/quit": String(localized: "exit hermes"),
+        "/start": String(localized: "Acknowledge platform start pings without a reply"), "/new": String(localized: "Start a new chat"),
+        "/topic": String(localized: "Enable or inspect Telegram DM topic sessions"), "/save": String(localized: "Save the current transcript to JSON"),
+        "/retry": String(localized: "Retry the last message (resend to agent)"), "/prompt": String(localized: "Compose your next prompt in $EDITOR (markdown), then send it"),
+        "/undo": String(localized: "Back up N user turns and re-prompt (default 1)"), "/title": String(localized: "Rename the current session"),
+        "/handoff": String(localized: "Hand off this session to a messaging platform"), "/branch": String(localized: "Branch the latest message into a new chat"),
+        "/worktree": String(localized: "Show, list, create, or prune isolated git worktrees"), "/compress": String(localized: "Compress this conversation context"),
+        "/rollback": String(localized: "List or restore filesystem checkpoints (restores keep your hand-edits; --all overrides)"),
+        "/export": String(localized: "Export a profile (config, skills, theme) to a shareable archive"),
+        "/import": String(localized: "Import a shared profile archive as a new profile"),
+        "/backup": String(localized: "Export or import a profile archive (/backup export|import)"),
+        "/mute": String(localized: "Mute or unmute notifications and voice output"),
+        "/verbose": String(localized: "Toggle verbose tool output and diagnostics"),
+        "/billing": String(localized: "View or manage Nous billing (/billing, /billing topup, /billing upgrade)"),
+        "/reload": String(localized: "Reload skills or MCP servers (/reload skills|mcp)"),
+        "/platforms": String(localized: "Inspect or manage connected messaging platforms"),
+        "/stop": String(localized: "Stop the active turn and background processes"),
+        "/pause": String(localized: "Pause new work globally (emergency stop); '/pause off' resumes"),
+        "/bg": String(localized: "Run a prompt in a separate background session"),
+        "/btw": String(localized: "Ask a side question about this conversation without interrupting it"),
+        "/agents": String(localized: "Show active agents and running tasks"), "/journey": String(localized: "Open the memory graph — skills + memories over time"),
+        "/steer": String(localized: "Inject a message after the next tool call without interrupting"),
+        "/goal": String(localized: "Set a standing goal Hermes works on across turns until achieved"),
+        "/heartbeat": String(localized: "Set a recurring prompt that re-enters this session when idle"),
+        "/refine": String(localized: "Review this conversation now and save lessons to memory/skills"),
+        "/review": String(localized: "Spawn an independent subagent to review the work just discussed (PR, code, docs)"),
+        "/loop": String(localized: "Re-run a prompt on a recurring interval in this session"),
+        "/plan": String(localized: "Write a markdown implementation plan to .hermes/plans/ without executing anything"),
+        "/moa": String(localized: "Run one prompt through the default Mixture of Agents preset, then restore your model"),
+        "/subgoal": String(localized: "Add or manage extra criteria on the active goal"), "/status": "Show current session status",
+        "/egress": String(localized: "Show Docker egress proxy status"),
+        "/context": String(localized: "Show detailed context window view with usage gauge, category breakdown, compression stats, and throughput"),
+        "/whoami": String(localized: "Show your slash command access (admin / user)"), "/profile": String(localized: "Switch the active Hermes profile"),
+        "/codex-runtime": String(localized: "Toggle codex app-server runtime for OpenAI/Codex models"), "/personality": String(localized: "Set a predefined personality"),
+        "/battery": String(localized: "Toggle a color-coded battery indicator in the status bar"),
+        "/timestamps": String(localized: "Toggle [HH:MM] timestamps on messages and /history"), "/diff": String(localized: "Show git changes in the working directory"),
+        "/focus": String(localized: "Toggle focus view — show only your prompt and the final response"),
+        "/yolo": String(localized: "Toggle YOLO — auto-approve dangerous commands"),
+        "/approvals": String(localized: "Show or set the persistent dangerous-command approval mode"),
+        "/reasoning": String(localized: "Reasoning effort or display [<level> [--global]|show|hide|full|clamp]"),
+        "/skin": String(localized: "Switch desktop theme or cycle to the next one"), "/wake": String(localized: "Control the desktop wake-word listener [on|off|status]"),
+        "/tools": String(localized: "Manage tools: /tools [list|disable|enable] [name...]"), "/memory": String(localized: "Review pending memory writes / toggle the approval gate"),
+        "/bundles": String(localized: "List skill bundles (aliases /<name> for multiple skills)"),
+        "/pet": String(localized: "Toggle or adopt a petdex mascot (/pet, /pet list, /pet boba)"), "/hatch": String(localized: "Generate a new pet (opens the pet generator)"),
+        "/learn": String(localized: "Learn a reusable skill from anything you describe (dirs, URLs, this chat, notes)"),
+        "/init": String(localized: "Generate or update AGENTS.md project instructions from a repo scan"),
+        "/suggestions": String(localized: "Review suggested automations (accept/dismiss)"), "/blueprint": String(localized: "Set up an automation from a blueprint template"),
+        "/browser": String(localized: "Manage browser CDP connection [connect|disconnect|status] (local gateway only)"),
+        "/palette": String(localized: "Open the fuzzy command palette (also Ctrl+P)"),
+        "/usage": String(localized: "Show token usage and rate limits; `reset` redeems a banked Codex limit reset"),
+        "/subscription": String(localized: "View your Nous plan and change it in the browser"),
+        "/topup": String(localized: "Show your Nous balance and manage billing on the portal"),
+        "/platform": String(localized: "Pause, resume, or list a failing gateway platform"), "/version": String(localized: "Show Hermes Agent version"),
+        "/debug": String(localized: "Upload debug report (system info + logs) and get shareable links"), "/model": String(localized: "Switch the model for this session"),
+    ] }
 
     /// Native's /help opens this sheet (spec 1x §7.2 ⚑ DECISION).
-    static let helpDescription = "Show the commands list"
+    static var helpDescription: String { String(localized: "Show the commands list") }
 
     private static let usageSuffix = try! NSRegularExpression(pattern: #"\s+\(usage:\s+(.+)\)$"#, options: [.dotMatchesLineSeparators])
 
@@ -369,8 +369,8 @@ nonisolated enum SlashCatalog {
     private static func appStoreDescriptionOverride(_ command: String) -> String? {
         #if APP_STORE
         switch command {
-        case "/subscription": return "Show your Nous plan"
-        case "/topup": return "Show your Nous balance"
+        case "/subscription": return String(localized: "Show your Nous plan")
+        case "/topup": return String(localized: "Show your Nous balance")
         default: return nil
         }
         #else
@@ -379,14 +379,14 @@ nonisolated enum SlashCatalog {
     }
 
     /// Known commands in plain words (S:fe-convo-r5.ts:200-206).
-    static let plainWords: [String: String] = [
-        "reasoning": "Reasoning effort, or show or hide the reasoning", "usage": "Token usage and rate limits",
-        "tools": "Turn tools on or off", "rollback": "List or restore file checkpoints", "bundles": "List skill bundles",
-        "pet": "Show or adopt a pet mascot", "browser": "Connect the gateway’s browser", "pause": "Pause all new work (emergency stop)",
-        "undo": "Go back and re-prompt", "queue": "Queue a prompt for the next turn",
-        "platform": "Pause, resume or list a messaging platform", "prompt": "Compose your next prompt, then send it",
-        "clear": "Start a new session", "details": "Transcript detail level", "copy": "Copy the last reply", "quit": "Exit Hermes",
-    ]
+    static var plainWords: [String: String] { [
+        "reasoning": String(localized: "Reasoning effort, or show or hide the reasoning"), "usage": String(localized: "Token usage and rate limits"),
+        "tools": String(localized: "Turn tools on or off"), "rollback": String(localized: "List or restore file checkpoints"), "bundles": String(localized: "List skill bundles"),
+        "pet": String(localized: "Show or adopt a pet mascot"), "browser": String(localized: "Connect the gateway’s browser"), "pause": String(localized: "Pause all new work (emergency stop)"),
+        "undo": String(localized: "Go back and re-prompt"), "queue": String(localized: "Queue a prompt for the next turn"),
+        "platform": String(localized: "Pause, resume or list a messaging platform"), "prompt": String(localized: "Compose your next prompt, then send it"),
+        "clear": String(localized: "Start a new session"), "details": String(localized: "Transcript detail level"), "copy": String(localized: "Copy the last reply"), "quit": String(localized: "Exit Hermes"),
+    ] }
 
     private static let backticks = try! NSRegularExpression(pattern: "`([^`]*)`")
     private static let commandParens = try! NSRegularExpression(
@@ -479,9 +479,9 @@ nonisolated enum SlashCatalog {
             return Row(command: withSlash(command), description: plainDescription(command, described), skill: skill)
         }
         let groups: [(name: String, pairs: [(String, String)])] = (catalog.categories?.isEmpty == false)
-            ? catalog.categories! : [("Commands", catalog.pairs ?? [])]
+            ? catalog.categories! : [(String(localized: "Commands"), catalog.pairs ?? [])]
         var out: [Section] = groups.map { group in
-            Section(title: group.name.isEmpty ? "Commands" : group.name,
+            Section(title: group.name.isEmpty ? String(localized: "Commands") : group.name,
                     rows: group.pairs.filter { isListed($0.0, catalog: catalog, isBotChat: isBotChat, forDrawer: forDrawer) }.map { row($0.0, $0.1, skill: false) })
         }
         let extensions = (catalog.pairs ?? []).filter { command, _ in
@@ -489,7 +489,7 @@ nonisolated enum SlashCatalog {
                 && isListed(command, catalog: catalog, isBotChat: isBotChat, forDrawer: forDrawer)
         }
         let skills = rankSkills(extensions, skills: catalog.skills, catalog: catalog, pruneUnusedBuiltins: true)
-        if !skills.isEmpty { out.append(Section(title: "Skills", rows: skills.map { row($0.0, $0.1, skill: true) })) }
+        if !skills.isEmpty { out.append(Section(title: String(localized: "Skills"), rows: skills.map { row($0.0, $0.1, skill: true) })) }
         return out.filter { !$0.rows.isEmpty }
     }
 
@@ -513,7 +513,7 @@ nonisolated enum SlashCatalog {
     }
 
     /// [favorite-commands] The section starred commands lead both lists with (docs/spec/3x-composer.md §9.7).
-    static let favoritesTitle = "Favorites"
+    static var favoritesTitle: String { String(localized: "Favorites") }
 
     /// The starred rows in starred order, taken from `sections` (a starred command this chat doesn't list isn't
     /// shown); nil when none is listed. The rows stay in their own sections too, as starred models do.
@@ -601,14 +601,14 @@ nonisolated enum SlashCatalog {
     static func confirmation(_ command: String, yoloOn: Bool) -> PickConfirmation? {
         switch bareName(command) {
         case "yolo":
-            yoloOn ? nil : PickConfirmation(title: "Turn On YOLO?",
-                                            message: "Dangerous commands will run without asking you first, until you run /yolo again.",
-                                            button: "Turn On")
+            yoloOn ? nil : PickConfirmation(title: String(localized: "Turn On YOLO?"),
+                                            message: String(localized: "Dangerous commands will run without asking you first, until you run /yolo again."),
+                                            button: String(localized: "Turn On"))
         case "pause":
-            PickConfirmation(title: "Pause All Work?", message: "New work stops until it’s resumed.", button: "Pause")
+            PickConfirmation(title: String(localized: "Pause All Work?"), message: String(localized: "New work stops until it’s resumed."), button: String(localized: "Pause"))
         case "undo":
-            PickConfirmation(title: "Undo the Last Turn?", message: "Your last message and its reply are taken back, so you can prompt again.",
-                             button: "Undo")
+            PickConfirmation(title: String(localized: "Undo the Last Turn?"), message: String(localized: "Your last message and its reply are taken back, so you can prompt again."),
+                             button: String(localized: "Undo"))
         default: nil
         }
     }

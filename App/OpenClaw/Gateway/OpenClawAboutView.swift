@@ -32,7 +32,7 @@ enum OpenClawAboutScreen {
             let copy = UIBarButtonItem(image: UIImage(systemName: "doc.on.doc"), primaryAction: UIAction { [weak model] _ in
                 model?.copyDiagnosticsSummary()
             })
-            copy.accessibilityLabel = "Copy diagnostics summary"
+            copy.accessibilityLabel = String(localized: "Copy diagnostics summary")
             copy.accessibilityIdentifier = "openclaw.about.copy-diagnostics.bar"
             page.navigationItem.rightBarButtonItems = [copy]
         }
@@ -120,7 +120,7 @@ struct OpenClawAboutView: View {
                 OpenClawGatewayBanners(notice: control.noticeMessage, error: control.errorMessage)
             }
             HStack(spacing: dp(12)) {
-                OCTabs(Tab.allCases, selection: $tab, identifier: "openclaw.about.tabs") { $0.rawValue }
+                OCTabs(Tab.allCases, selection: $tab, identifier: "openclaw.about.tabs") { String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)) }
                 if DeviceWord.isMac {
                     OpenClawGatewayRefreshButton(busy: tab == .updates && control.loading) {
                         Task { await reload() }
@@ -205,31 +205,31 @@ struct OpenClawAboutView: View {
     }
 
     private var appSection: some View {
-        OpenClawGatewaySection("HQ", hint: "This app's own build.") {
+        OpenClawGatewaySection("HQ", hint: String(localized: "This app's own build.")) {
             OCRows {
-                OCRow("Version", value: model.appVersionText, monoValue: true)
+                OCRow(String(localized: "Version"), value: model.appVersionText, monoValue: true)
             }
         }
     }
 
     private var gatewaySection: some View {
-        OpenClawGatewaySection("Connected gateway", hint: "Reported by the active Gateway connection; separate from this app's build.") {
+        OpenClawGatewaySection(String(localized: "Connected gateway"), hint: String(localized: "Reported by the active Gateway connection; separate from this app's build.")) {
             OCRows {
-                OCRow("Server version", value: model.handshake?.serverVersion.nilIfEmpty ?? "—", monoValue: true)
+                OCRow(String(localized: "Server version"), value: model.handshake?.serverVersion.nilIfEmpty ?? "—", monoValue: true)
                 if let runtime = model.runtimeVersion {
-                    OCRow("Runtime version", value: runtime, monoValue: true)
+                    OCRow(String(localized: "Runtime version"), value: runtime, monoValue: true)
                 }
                 if let os = model.osLabel {
-                    OCRow("Host OS", value: os)
+                    OCRow(String(localized: "Host OS"), value: os)
                 }
                 if let node = model.nodeVersion {
-                    OCRow("Node runtime", value: node, monoValue: true)
+                    OCRow(String(localized: "Node runtime"), value: node, monoValue: true)
                 }
                 if let auth = model.handshake?.authMethod, !auth.isEmpty {
-                    OCRow("Auth method", value: auth)
+                    OCRow(String(localized: "Auth method"), value: auth)
                 }
                 if let gatewayId = model.gatewayDeviceId {
-                    OCRow("Gateway device ID", value: String(gatewayId.prefix(16)) + "…", monoValue: true)
+                    OCRow(String(localized: "Gateway device ID"), value: String(gatewayId.prefix(16)) + "…", monoValue: true)
                 }
             }
         }
@@ -238,13 +238,13 @@ struct OpenClawAboutView: View {
     @ViewBuilder
     private var diagnosticsSection: some View {
         if let handshake = model.handshake {
-            OpenClawGatewaySection("Capabilities & diagnostics", hint: "What this session was granted at sign-in.") {
+            OpenClawGatewaySection(String(localized: "Capabilities & diagnostics"), hint: String(localized: "What this session was granted at sign-in.")) {
                 OCRows {
-                    OCRow("Protocol", value: "v\(OpenClawFrame.protocolVersion)", monoValue: true)
+                    OCRow(String(localized: "Protocol"), value: "v\(OpenClawFrame.protocolVersion)", monoValue: true)
                     if let tick = handshake.tickIntervalMs {
-                        OCRow("Tick interval", value: "\(tick) ms", monoValue: true)
+                        OCRow(String(localized: "Tick interval"), value: String(localized: "\(tick) ms"), monoValue: true)
                     }
-                    OCRow("Advertised methods", value: "\(handshake.advertisedMethods.count)", monoValue: true)
+                    OCRow(String(localized: "Advertised methods"), value: "\(handshake.advertisedMethods.count)", monoValue: true)
                     if !handshake.grantedScopes.isEmpty {
                         VStack(alignment: .leading, spacing: dp(8)) {
                             Text("Granted scopes").font(OCLook.rowTitle).foregroundStyle(Color.hqLabel)
@@ -259,7 +259,7 @@ struct OpenClawAboutView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     let copyHelp = "Versions, host, sign-in method and scopes as plain text."
-                    OCRow("Copy diagnostics summary", trailing: {
+                    OCRow(String(localized: "Copy diagnostics summary"), trailing: {
                         Button { model.copyDiagnosticsSummary() } label: { Label("Copy", systemImage: "doc.on.doc") }
                             .ocButton()
                             .accessibilityLabel("Copy diagnostics summary")
@@ -269,7 +269,7 @@ struct OpenClawAboutView: View {
                     })
                 }
                 if model.copiedNotice {
-                    OCNotice("Copied diagnostics summary to clipboard.", tone: .ok, systemImage: "checkmark.circle.fill")
+                    OCNotice(String(localized: "Copied diagnostics summary to clipboard."), tone: .ok, systemImage: "checkmark.circle.fill")
                 }
             }
         }

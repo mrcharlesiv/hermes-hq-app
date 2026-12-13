@@ -21,7 +21,7 @@ extension ArtifactsViewController {
         commands.append(refreshCmd)
         if showsPages, pins.pages.count > 1 {
             for index in 0..<min(9, pins.pages.count) {
-                let cmd = UIKeyCommand(title: "Show \(pins.pages[index].name)", action: #selector(keySwitchDashboardPage(_:)),
+                let cmd = UIKeyCommand(title: String(localized: "Show \(pins.pages[index].name)"), action: #selector(keySwitchDashboardPage(_:)),
                                        input: "\(index + 1)", modifierFlags: .command)
                 cmd.wantsPriorityOverSystemBehavior = true
                 commands.append(cmd)
@@ -68,12 +68,12 @@ extension ArtifactsViewController {
         guard let path = pin.gatewayPath else { return }
         let traits = traitCollection
         let shape = pinPictureShape(pin)
-        PagesHUD.show("Rendering Image…", symbol: "photo", from: host)
+        PagesHUD.show(String(localized: "Rendering Image…"), symbol: "photo", from: host)
         PageSnapshots.shared.picture(path: path, name: pin.label, context: pinPictures.context(pin), traits: traits, shape: shape) { [weak self, weak host, weak anchor] image in
             guard let self, let host else { return }
             guard let image else {
                 PagesHaptics.error()
-                PagesHUD.show("Couldn’t Render Tile Image", symbol: "exclamationmark.triangle", from: host)
+                PagesHUD.show(String(localized: "Couldn’t Render Tile Image"), symbol: "exclamationmark.triangle", from: host)
                 return
             }
             self.presentImageShare(image, name: self.pins.name(pin), from: host, anchor: anchor)

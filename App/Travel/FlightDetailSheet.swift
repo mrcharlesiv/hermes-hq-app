@@ -169,10 +169,10 @@ private struct FlightDetailView: View {
                 .foregroundStyle(Color.hqLabel2)
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: dp(8)) {
-                if !flight.carryOn.isEmpty { ruleRow(icon: "bag", title: "Carry-on", value: flight.carryOn) }
-                if !flight.checkedBag.isEmpty { ruleRow(icon: "suitcase", title: "Checked Bag", value: flight.checkedBag) }
+                if !flight.carryOn.isEmpty { ruleRow(icon: "bag", title: String(localized: "Carry-on"), value: flight.carryOn) }
+                if !flight.checkedBag.isEmpty { ruleRow(icon: "suitcase", title: String(localized: "Checked Bag"), value: flight.checkedBag) }
                 if !flight.changeRule.isEmpty { ruleRow(icon: "arrow.triangle.2.circlepath", title: "Changes", value: flight.changeRule) }
-                if !flight.refundRule.isEmpty { ruleRow(icon: "arrow.uturn.backward.circle", title: "Refunds", value: flight.refundRule) }
+                if !flight.refundRule.isEmpty { ruleRow(icon: "arrow.uturn.backward.circle", title: String(localized: "Refunds"), value: flight.refundRule) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -8,7 +8,7 @@ import UIKit
         let list = PhoneBotChatsController(screen: screen, app: app)
         let profile = screen.session.profile.isEmpty ? "default" : screen.session.profile
         let name = app.botStore?.bot(named: profile)?.name ?? screen.session.title
-        let navigation = MenusSheet.wrap(list, title: "Chats with \(name)", closeWord: .done)
+        let navigation = MenusSheet.wrap(list, title: String(localized: "Chats with \(name)"), closeWord: .done)
         // Unlike a picker this is a list to browse: Done explicitly closes it.
         list.navigationItem.leftBarButtonItem = nil
         let done = UIBarButtonItem.hqDone(action: UIAction { [weak list] _ in
@@ -95,7 +95,7 @@ private final class PhoneBotChatsController: UIViewController, UITableViewDataSo
     }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        section == 0 && groups.isEmpty ? "No other chats yet." : nil
+        section == 0 && groups.isEmpty ? String(localized: "No other chats yet.") : nil
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
@@ -109,7 +109,7 @@ private final class PhoneBotChatsController: UIViewController, UITableViewDataSo
         content.textProperties.numberOfLines = 2
         content.secondaryTextProperties.numberOfLines = 2
         if indexPath.section == 0 {
-            content.text = "New Chat"
+            content.text = String(localized: "New Chat")
             content.image = UIImage(systemName: "square.and.pencil")
             content.imageProperties.tintColor = HQPalette.tint
             cell.accessibilityIdentifier = "phone-bot-chats.new"
@@ -120,13 +120,13 @@ private final class PhoneBotChatsController: UIViewController, UITableViewDataSo
             content.text = chat.title
             let time = ListTime.string(chat.lastActive)
             if needsInput {
-                content.secondaryText = "Needs Your Input"
+                content.secondaryText = String(localized: "Needs Your Input")
                 content.image = SessionStrip.dot(HQPalette.orange)
             } else if working {
-                content.secondaryText = chat.step ?? "Working…"
+                content.secondaryText = chat.step ?? String(localized: "Working…")
                 content.image = SessionStrip.dot(SessionStrip.workingColor)
             } else if chat.unread {
-                content.secondaryText = time.isEmpty ? "Unread" : "Unread · \(time)"
+                content.secondaryText = time.isEmpty ? String(localized: "Unread") : String(localized: "Unread · \(time)")
                 content.image = SessionStrip.dot(SessionStrip.unreadColor)
             } else {
                 content.secondaryText = time.isEmpty ? nil : time
@@ -134,7 +134,7 @@ private final class PhoneBotChatsController: UIViewController, UITableViewDataSo
                 content.imageProperties.tintColor = HQPalette.label2
             }
             cell.accessibilityIdentifier = "phone-bot-chats.chat.\(chat.id)"
-            cell.accessibilityValue = needsInput ? "Needs Your Input" : working ? "Working" : chat.unread ? "Unread" : nil
+            cell.accessibilityValue = needsInput ? String(localized: "Needs Your Input") : working ? String(localized: "Working") : chat.unread ? String(localized: "Unread") : nil
             cell.accessoryType = .disclosureIndicator
         }
         cell.contentConfiguration = content

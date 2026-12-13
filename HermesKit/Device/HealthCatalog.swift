@@ -21,19 +21,19 @@ nonisolated enum HealthCatalog {
 
         var title: String {
             switch self {
-            case .activity: "Activity"
-            case .bodyMeasurements: "Body Measurements"
-            case .cycleTracking: "Cycle Tracking"
-            case .hearing: "Hearing"
-            case .heart: "Heart"
-            case .mentalWellbeing: "Mental Wellbeing"
-            case .mobility: "Mobility"
-            case .nutrition: "Nutrition"
-            case .respiratory: "Respiratory"
-            case .sleep: "Sleep"
-            case .symptoms: "Symptoms"
-            case .vitals: "Vitals"
-            case .other: "Other Data"
+            case .activity: String(localized: "Activity")
+            case .bodyMeasurements: String(localized: "Body Measurements")
+            case .cycleTracking: String(localized: "Cycle Tracking")
+            case .hearing: String(localized: "Hearing")
+            case .heart: String(localized: "Heart")
+            case .mentalWellbeing: String(localized: "Mental Wellbeing")
+            case .mobility: String(localized: "Mobility")
+            case .nutrition: String(localized: "Nutrition")
+            case .respiratory: String(localized: "Respiratory")
+            case .sleep: String(localized: "Sleep")
+            case .symptoms: String(localized: "Symptoms")
+            case .vitals: String(localized: "Vitals")
+            case .other: String(localized: "Other Data")
             }
         }
 
@@ -419,9 +419,11 @@ nonisolated enum HealthCatalog {
 
     // MARK: Words
 
-    /// A type's name for the bot or the page, from the catalog or, for a key it doesn't have, made from the key itself.
+    /// A type's name for the page (the wire keeps `Item.name` in English), from the catalog or, for a key it
+    /// doesn't have, made from the key itself.
     static func name(_ key: String) -> String {
-        byKey[key]?.name ?? legacyNames[key] ?? key
+        guard let english = byKey[key]?.name ?? legacyNames[key] else { return key }
+        return Bundle.main.localizedString(forKey: english, value: english, table: nil)
     }
 
     /// A workout's activity, by HKWorkoutActivityType raw value (HKWorkoutActivityType.h), as the bot reads it.

@@ -181,7 +181,7 @@ final class SettingsRootModel {
     }
 
     func newChatKeyProjectTitle(_ key: String) -> String {
-        if key.isEmpty { return "No Project" }
+        if key.isEmpty { return String(localized: "No Project") }
         return (services as? AppModel)?.sessionStore?.projectEntries().first { $0.key == key }?.label ?? (key as NSString).lastPathComponent
     }
 
@@ -296,7 +296,7 @@ final class SettingsRootModel {
             entries += SettingsRootView.movedFromMore().map { row in
                 let native = openClaw ? SettingsSearch.openClawMoreKeywords[row.id] ?? [] : []
                 let keywords = MorePages.keywords(for: row.id) + (MoreSearch.pageKeywords[row.id] ?? []) + native
-                return SettingsSearchEntry(id: "more:\(row.id)", label: row.title, context: "Bots & Channels",
+                return SettingsSearchEntry(id: "more:\(row.id)", label: row.title, context: String(localized: "Bots & Channels"),
                                            keywords: keywords, target: .root("more:\(row.id)"), isPage: true)
             }
         }
@@ -992,7 +992,7 @@ struct SettingsRootView: View {
                 // [Mac AAA 2026-11-16] The app's empty state, as Tools' and Voice's no-result pages draw it (and System
                 // Settings' search), not one grey line in a card at the top of a blank pane.
                 Section {
-                    HQEmptyStateView(symbol: "magnifyingglass", title: String(localized: "No Results for “\(model.query.trimmingCharacters(in: .whitespaces))”"), text: "Check the spelling or try other words.", placement: .row)
+                    HQEmptyStateView(symbol: "magnifyingglass", title: String(localized: "No Results for “\(model.query.trimmingCharacters(in: .whitespaces))”"), text: String(localized: "Check the spelling or try other words."), placement: .row)
                     .listRowBackground(Color.clear)
                     .hqMacEmptyPlacement()
                     .hqMacListedEmptyState(above: 40)
@@ -1455,7 +1455,7 @@ struct SettingsCategoryColumn: View {
                     .foregroundStyle(Color.hqTintText)
                     .frame(width: dp(30))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(model.gatewayName.isEmpty ? "Gateway" : model.gatewayName)
+                    Text(model.gatewayName.isEmpty ? String(localized: "Gateway") : model.gatewayName)
                         .font(Font.hq(.headline))
                         .foregroundStyle(Color.hqLabel)
                         .lineLimit(2)

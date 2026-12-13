@@ -228,13 +228,13 @@ nonisolated enum ScreenWire {
     /// A failed call in words a person can read.
     static func message(_ error: Error) -> String {
         if let rpc = error as? RPCError {
-            if rpc.isTimeout { return "The gateway took too long to answer." }
-            if rpc.isConnectionLost || rpc.isNotConnected { return "The connection to the gateway was lost." }
+            if rpc.isTimeout { return String(localized: "The gateway took too long to answer.") }
+            if rpc.isConnectionLost || rpc.isNotConnected { return String(localized: "The connection to the gateway was lost.") }
             let text = plain(rpc.message)
-            return text.isEmpty ? "The gateway refused the request." : text
+            return text.isEmpty ? String(localized: "The gateway refused the request.") : text
         }
         if let failure = error as? GatewayFailure, let text = failure.errorDescription { return text }
-        if error is CancellationError { return "The request was cancelled." }
+        if error is CancellationError { return String(localized: "The request was cancelled.") }
         return plain(error.localizedDescription)
     }
 

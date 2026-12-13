@@ -40,8 +40,10 @@ nonisolated enum QuickTileKind: String, CaseIterable, Sendable {
     case kanban
     /// Live Gateway Status & Maintenance glance card.
     case gatewayStatus = "gateway-status"
-    /// Live Usage tokens/cost + daily sparkline card.
+    /// Live Usage tokens/cost + daily sparkline card (the page is "Token Usage").
     case usage
+    /// Live plan allowance card (Usage & Limits): the tightest allowance and when it resets; a tap opens the sheet.
+    case limits
     /// Live Approvals & Clarify Questions card with inline Allow / Deny & answer taps.
     case approvals
     /// Live Active Runs & Subagents (`SpawnTree`) ticker card.
@@ -84,7 +86,7 @@ nonisolated enum QuickTileKind: String, CaseIterable, Sendable {
 
     /// Native live card rendered by `FavoriteLiveCards` (not a static icon square).
     var isLiveCard: Bool {
-        [.tasks, .goal, .needsYou, .botCard, .groupChat, .chatSession, .jobCard, .kanban, .gatewayStatus, .usage,
+        [.tasks, .goal, .needsYou, .botCard, .groupChat, .chatSession, .jobCard, .kanban, .gatewayStatus, .usage, .limits,
          .approvals, .activeRuns, .inlineAsk, .livePeek, .proactivity].contains(self)
     }
 
@@ -133,7 +135,8 @@ nonisolated enum QuickTileKind: String, CaseIterable, Sendable {
         case .jobCard: job.flatMap { $0.isEmpty ? nil : $0 } ?? "Upcoming Jobs"
         case .kanban: page.flatMap { $0.isEmpty ? nil : $0 } ?? "Kanban"
         case .gatewayStatus: "Gateway"
-        case .usage: "Usage"
+        case .usage: "Token Usage"
+        case .limits: "Limits"
         case .approvals: "Approvals"
         case .activeRuns: "Active Now"
         case .inlineAsk: bot.flatMap { $0.isEmpty ? nil : "Ask \($0)" } ?? "Inline Ask"
@@ -173,6 +176,7 @@ nonisolated enum QuickTileKind: String, CaseIterable, Sendable {
         case .kanban: ("rectangle.split.3x1.fill", .yellow)
         case .gatewayStatus: ("gauge.with.dots.needle.67percent", .gray)
         case .usage: ("chart.bar.fill", .accent)
+        case .limits: ("gauge.with.dots.needle.33percent", .accent)
         case .approvals: ("checkmark.shield.fill", .orange)
         case .activeRuns: ("bolt.horizontal.circle.fill", .accent)
         case .inlineAsk: ("text.bubble.fill", .indigo)
@@ -672,6 +676,7 @@ nonisolated struct QuickTile: Codable, Equatable, Identifiable, Sendable {
             return boardName ?? "board"
         case .gatewayStatus: return "status"
         case .usage: return "\(days ?? 7) days"
+        case .limits: return "allowances"
         case .approvals: return "approvals"
         case .activeRuns: return "running"
         case .inlineAsk: return who.isEmpty ? "ask inline" : "ask \(who)"
@@ -766,6 +771,7 @@ nonisolated enum QuickTileRoute: Equatable, Sendable {
     case kanban(board: String?, status: String?)
     case gatewayStatus
     case usage
+    case limits
     case approvals
     case activeRuns
     case inlineAsk(profile: String)
@@ -815,7 +821,8 @@ nonisolated enum QuickTileRoute: Equatable, Sendable {
             return .quickAsk(profile: bot, defaultOpen: tile.flag ?? true)
         case .addTask: return .newTask(bot: tile.bot?.nilIfEmpty)
         case .runJob: return .runJob(key: tile.job ?? "", name: tile.jobName ?? tile.name)
-        case .page: return .page(id: tile.page ?? "")
+        // [usage-limits] A page tile of the Usage & Limits row opens its sheet, as the Limits tile does (no page to push).
+        case .page: return tile.page == CommandCenterNames.limitsPageID ? .limits : .page(id: tile.page ?? "")
         case .search: return .search
         case .dashboardTile: return .dashboardTile(id: tile.pin ?? "")
         case .tasks: return .tasksView(key: tile.taskView?.nilIfEmpty ?? "today")
@@ -827,6 +834,7 @@ nonisolated enum QuickTileRoute: Equatable, Sendable {
         case .kanban: return .kanban(board: tile.boardSlug?.nilIfEmpty, status: tile.columnStatus?.nilIfEmpty)
         case .gatewayStatus: return .gatewayStatus
         case .usage: return .usage
+        case .limits: return .limits
         case .approvals: return .approvals
         case .activeRuns: return .activeRuns
         case .inlineAsk: return .inlineAsk(profile: bot)
@@ -880,6 +888,10 @@ nonisolated enum QuickTileRules {
             guard let page = tile.page, !page.isEmpty else { return "Choose a page for this action in Edit." }
             if let pages = world.pages, pages[page] == nil { return "\(tile.pageName ?? tile.name) isn’t on this gateway." }
         }
+        // [usage-limits] A gateway with no More row for it (OpenClaw has no plan usage) has no Limits tile either.
+        if kind == .limits, let pages = world.pages, pages[CommandCenterNames.limitsPageID] == nil {
+            return "\(CommandCenterNames.limits) isn’t on this gateway."
+        }
         if kind == .dashboardTile {
             guard let pin = tile.pin, !pin.isEmpty else { return notOnDashboard(tile) }
             if let pins = world.pins, pins[pin] == nil { return notOnDashboard(tile) }
@@ -930,7 +942,7 @@ nonisolated enum QuickTileRules {
             return true
         }
         if let kind = tile.known, kind.isSection || kind == .link || kind == .search || kind == .needsYou
-            || kind == .gatewayStatus || kind == .usage || kind == .approvals || kind == .activeRuns || kind == .livePeek
+            || kind == .gatewayStatus || kind == .usage || kind == .limits || kind == .approvals || kind == .activeRuns || kind == .livePeek
             || (kind == .proactivity && (tile.bot ?? "").isEmpty) {
             return false
         }
@@ -1340,7 +1352,7 @@ nonisolated enum FavoritePreset: String, CaseIterable, Identifiable, Sendable {
         case .commandCenter: "Needs You, Today’s tasks, live bot, quick strip, and status."
         case .dailyFocus: "Today’s tasks, active goal, quick capture, and voice."
         case .voiceFirst: "One-tap Memo, Talk, Quick Ask, and Add Task."
-        case .builderOps: "Gateway, Usage, Active Now, Upcoming Jobs, and Kanban."
+        case .builderOps: "Gateway, Token Usage, Active Now, Upcoming Jobs, and Kanban."
         }
     }
 
@@ -1395,7 +1407,7 @@ nonisolated enum FavoritePreset: String, CaseIterable, Identifiable, Sendable {
                 out.append(botTile)
             }
             out.append(stamp(QuickTile(kind: .gatewayStatus, name: "Gateway", size: .small)))
-            var usage = stamp(QuickTile(kind: .usage, name: "Usage", size: .small))
+            var usage = stamp(QuickTile(kind: .usage, name: CommandCenterNames.usage, size: .small))
             usage.days = 7
             out.append(usage)
             return out
@@ -1442,7 +1454,7 @@ nonisolated enum FavoritePreset: String, CaseIterable, Identifiable, Sendable {
             var out: [QuickTile] = [
                 stamp(QuickTile(kind: .gatewayStatus, name: "Gateway", size: .small)),
             ]
-            var usage = stamp(QuickTile(kind: .usage, name: "Usage", size: .small))
+            var usage = stamp(QuickTile(kind: .usage, name: CommandCenterNames.usage, size: .small))
             usage.days = 7
             out.append(usage)
             out.append(stamp(QuickTile(kind: .activeRuns, name: "Active Now", size: .wide)))

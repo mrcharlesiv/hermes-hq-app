@@ -47,7 +47,8 @@ struct QuickActionChoice: Identifiable {
         choice(.jobCard, "Job Status / Upcoming", "live status and Run Now"),
         choice(.kanban, "Kanban Board", "live column counts & cards"),
         choice(.gatewayStatus, "Gateway Status", "health, sessions, platforms"),
-        choice(.usage, "Usage Overview", "tokens, cost & sparkline"),
+        choice(.usage, "Token Usage", "tokens, cost & sparkline"),
+        choice(.limits, "Usage & Limits", "tightest plan allowance & reset"),
     ]
 
     static let shortcuts: [QuickActionChoice] = [
@@ -135,7 +136,7 @@ struct QuickActionChoice: Identifiable {
             tile.name = firstGoal.title
             tile.wide = true
         }
-        if kind == .needsYou || kind == .botCard || kind == .kanban || kind == .usage || kind == .jobCard
+        if kind == .needsYou || kind == .botCard || kind == .kanban || kind == .usage || kind == .limits || kind == .jobCard
             || kind == .approvals || kind == .activeRuns || kind == .inlineAsk || kind == .livePeek || kind == .proactivity {
             tile.wide = true
         }
@@ -797,6 +798,7 @@ struct QuickActionSetupView: View {
                 case .kanban: FavoriteKanbanCard(tile: draft.tile, model: draft.previewLive, size: size, dimmed: false)
                 case .gatewayStatus: FavoriteGatewayStatusCard(tile: draft.tile, model: draft.previewLive, size: size)
                 case .usage: FavoriteUsageCard(tile: draft.tile, model: draft.previewLive, size: size)
+                case .limits: FavoriteLimitsCard(tile: draft.tile, model: draft.previewLive, size: size, dimmed: false)
                 case .approvals: FavoriteApprovalsCard(tile: draft.tile, model: draft.previewLive, size: size, onOpenBot: { _ in })
                 case .activeRuns: FavoriteActiveRunsCard(tile: draft.tile, model: draft.previewLive, size: size, onOpenBot: { _ in })
                 case .inlineAsk: FavoriteInlineAskCard(tile: draft.tile, model: draft.previewLive, size: size, dimmed: false, onOpenChat: { _ in })
@@ -1035,7 +1037,7 @@ struct QuickActionSetupView: View {
                     HQSegmentedPicker("Period", options: [("7d", 7), ("30d", 30), ("90d", 90)], selection: $draft.days, wholeLabels: true)
                         .fixedSize()
                 }
-            } header: { HQSectionLabel { Text("Usage") } }
+            } header: { HQSectionLabel { Text(CommandCenterNames.usage) } }
             .hqSheetRows()
         }
 

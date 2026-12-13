@@ -1146,7 +1146,7 @@ struct FavoriteUsageCard: View {
     var body: some View {
         let _ = Theme.touch()
         let report = model.usageByDays[days]
-        let title = tile.name.isEmpty ? "Usage" : tile.name
+        let title = CommandCenterNames.usageTileTitle(tile.name)
 
         VStack(alignment: .leading, spacing: dp(8)) {
             LiveCardHeader(symbol: "chart.bar.fill", tint: Color.hqTint, title: title) {
@@ -1228,6 +1228,87 @@ struct FavoriteUsageCard: View {
         }
         .padding(dp(14))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+// MARK: - 10b. Live Limits Card (Usage & Limits at a glance)
+
+/// [usage-limits] #1243: the tightest current plan allowance of the bot the sheet would open for ("Today 56% left ·
+/// resets 7:26 PM"), coloured as the sheet colours its bars; a tap opens Usage & Limits (QuickActionsRouter).
+struct FavoriteLimitsCard: View {
+    var tile: QuickTile
+    var model: FavoritesLiveModel
+    var size: QuickTileSize
+    var dimmed: Bool
+
+    private func tint(_ glance: UsageGlance) -> Color {
+        switch glance.level {
+        case .low: Color.hqRed
+        case .warning: Color.hqOrange
+        case .fine: Color.hqTint
+        }
+    }
+
+    var body: some View {
+        let _ = Theme.touch()
+        let _ = model.tick
+        let glance = dimmed ? nil : model.limitsGlance
+        let title = tile.name.isEmpty ? "Limits" : tile.name
+
+        VStack(alignment: .leading, spacing: dp(8)) {
+            LiveCardHeader(symbol: "gauge.with.dots.needle.33percent", tint: glance.map(tint) ?? Color.hqTint, title: title)
+
+            if let glance {
+                let now = Date()
+                VStack(alignment: .leading, spacing: dp(2)) {
+                    Text(glance.title)
+                        .font(Font.hq(.caption, weight: .semibold))
+                        .foregroundStyle(Color.hqLabel2)
+                        .lineLimit(1)
+                    HStack(alignment: .firstTextBaseline, spacing: dp(4)) {
+                        Text(glance.percent)
+                            .font(Font.hq(.title3, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(tint(glance))
+                        Text("left")
+                            .font(Font.hq(.caption))
+                            .foregroundStyle(Color.hqLabel2)
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    if let reset = glance.resetLine(now: now) {
+                        Text(reset)
+                            .font(Font.hq(.caption))
+                            .foregroundStyle(Color.hqLabel2)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                }
+                Spacer(minLength: 0)
+                UsageBar(left: glance.left, height: dp(6))
+                    .accessibilityHidden(true)
+            } else {
+                Spacer(minLength: 0)
+                if dimmed {
+                    Text("Not on this gateway")
+                        .font(Font.hq(.footnote))
+                        .foregroundStyle(Color.hqLabel2)
+                } else if model.limitsLoading && !model.limitsRead {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Text(model.isGatewayOnline ? "No limits reported" : "Offline")
+                        .font(Font.hq(.footnote))
+                        .foregroundStyle(Color.hqLabel2)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(dp(14))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(glance?.line(now: Date()) ?? "")
     }
 }
 

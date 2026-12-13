@@ -10,8 +10,23 @@ import Foundation
 /// name in its ids and types (`command-center`, `CommandCenter…`): saved tabs, row availability and tests use them.
 nonisolated enum CommandCenterNames {
     static let page = "Status & Maintenance"
-    /// Its Usage tab, now a page of its own beside it.
-    static let usage = "Usage"
+    /// Its Usage tab, now a page of its own beside it. [usage-limits] "Token Usage": the page is token and cost
+    /// analytics; "Usage & Limits" (plan allowances and their resets) is another page, so the two names differ.
+    /// The row id stays `usage`, so saved tabs, layouts and links keep working.
+    static let usage = "Token Usage"
+    /// The name tiles and rows were saved with before the rename; a card shows it as `usage`.
+    static let usageBefore = "Usage"
+    /// Plan allowances and when they reset: the chat ⋯ menu's sheet, also a More row and a Favorites tile.
+    static let limits = "Usage & Limits"
+    /// Its More row's id (no tab, no sidebar place: it opens the sheet).
+    static let limitsPageID = "usage-limits"
+
+    /// A Favorites Usage tile's title: a tile saved with the old default name follows the rename, a name the person
+    /// chose stays.
+    static func usageTileTitle(_ saved: String) -> String {
+        let name = saved.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty || name == usageBefore ? usage : name
+    }
 }
 
 // MARK: - Status

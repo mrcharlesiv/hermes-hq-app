@@ -31,7 +31,7 @@ final class CommandCenterUITests: MorePagesCase {
     /// More › Usage, from More's list (callers go Back to it first).
     @MainActor private func openUsage() {
         openMore("usage")
-        XCTAssertTrue(app.navigationBars["Usage"].waitForExistence(timeout: 10), "the Usage page's small title")
+        XCTAssertTrue(app.navigationBars["Token Usage"].waitForExistence(timeout: 10), "the Token Usage page's small title")
     }
 
     /// Scrolls the page down until `element` is clear of the tab bar (`reach` alone stops at a row not yet made).

@@ -80,7 +80,9 @@ nonisolated enum MoreSearch {
         "quick-actions": ["quick actions", "shortcuts", "launcher", "action button", "favorites", "favourites", "quick access"],
         "review": ["review", "changes", "diff", "git"],
         "command-center": ["command center", "system", "status", "maintenance", "updates", "logs", "devices", "nodes"],
-        "usage": ["usage", "tokens", "cost", "quotas", "spend"],
+        "usage": ["token usage", "usage", "tokens", "cost", "spend"],
+        // [usage-limits] #1243
+        "usage-limits": ["limits", "allowance", "quota", "quotas", "reset", "plan", "usage", "rate limit", "credits"],
         "passwords": ["passwords", "logins", "cards", "addresses", "keys", "vault", "keychain", "1password", "bitwarden"],   // [passwords-page]
         "shopping": ["shopping", "payments", "checkout", "wallet", "stripe", "link", "stripe link", "shop pay", "shop", "shopify", "cards"],   // [shopping-payments]
         "composio": ["composio", "connect apps", "api key", "gmail", "slack", "apps"],   // [composio-row]

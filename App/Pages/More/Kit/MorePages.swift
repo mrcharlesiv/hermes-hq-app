@@ -66,7 +66,12 @@ enum MorePages {
              section: "insights", header: "Insights & Status", order: 10, keywords: ["command center", "system", "status", "maintenance", "logs", "doctor"]),
         // [status-page] Its Usage tab, a row of its own under it (owner 2026-11-03: one home per page).
         Page(id: "usage", title: CommandCenterNames.usage, symbol: "chart.bar.fill", tile: 0x0A84FF, section: "insights", header: "Insights & Status",
-             order: 15, keywords: ["usage", "tokens", "cost", "spend", "analytics"]),
+             order: 15, keywords: ["token usage", "usage", "tokens", "cost", "spend", "analytics"]),
+        // [usage-limits] #1243: the chat ⋯ menu's Usage & Limits, from here. A sheet, so no tab and no sidebar place;
+        // not on OpenClaw (no plan usage). `usage` stays the token analytics page's id.
+        Page(id: CommandCenterNames.limitsPageID, title: CommandCenterNames.limits, symbol: "gauge.with.dots.needle.33percent", tile: 0xFF9F0A,
+             section: "insights", header: "Insights & Status", order: 16,
+             keywords: ["limits", "allowance", "allowances", "quota", "quotas", "reset", "resets", "plan", "usage", "rate limit", "credits", "session", "weekly"]),
         Page(id: "spawn-tree", title: "Spawn Tree", symbol: "point.3.connected.trianglepath.dotted", tile: 0x00A2B8,
              section: "insights", header: "Insights & Status", order: 20, keywords: ["subagents", "agents", "helpers", "delegation"]),
         // [mac] Mac polish #64: a star on the Mac, where its place is a sidebar Tool (sparkles there is Skills and making
@@ -112,6 +117,8 @@ enum MorePages {
         installCommandCenter()   // [command-center]
 
         installUsage()   // [status-page]
+
+        installUsageLimits()   // [usage-limits]
 
         installSpawnTree()   // [spawn-tree]
 

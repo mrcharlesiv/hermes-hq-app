@@ -108,6 +108,10 @@ final class FavoritesLiveModel {
     private(set) var statusLoading = false
     private(set) var usageByDays: [Int: UsageReport] = [:]
     private(set) var usageLoadingDays: Set<Int> = []
+    /// [usage-limits] The Limits tile's allowance (nil: nothing reported yet or none to report) and whether it is being read.
+    private(set) var limitsGlance: UsageGlance?
+    private(set) var limitsLoading = false
+    private(set) var limitsRead = false
     private(set) var activeSubagents: Int?
     private(set) var activeSubagentItems: [ActiveRunItem] = []
     private(set) var proactivityByProfile: [String: ProactivityPhase] = [:]
@@ -145,6 +149,7 @@ final class FavoritesLiveModel {
     @ObservationIgnored private var lastAccountId = ""
     @ObservationIgnored private var lastStatusAt: Date?
     @ObservationIgnored private var lastUsageAt: [Int: Date] = [:]
+    @ObservationIgnored private var lastLimitsAt: Date?
     @ObservationIgnored private var lastSpawnAt: Date?
     @ObservationIgnored private var lastProactivityAt: [String: Date] = [:]
     @ObservationIgnored private var proactivityCheckinPollTasks: [String: Task<Void, Never>] = [:]
@@ -196,6 +201,7 @@ final class FavoritesLiveModel {
         for tile in observedTiles where tile.known == .usage {
             await loadUsage(days: tile.days ?? 7, force: true)
         }
+        if kinds.contains(.limits) { await loadLimits(force: true) }
         let proactivityProfiles = Set(observedTiles.filter { $0.known == .proactivity }.map { resolvedProactivityProfile(for: $0.bot) })
         for profile in proactivityProfiles {
             await loadProactivity(profile: profile, force: true)
@@ -209,6 +215,9 @@ final class FavoritesLiveModel {
         lastAccountId = accountId
         gatewayStatus = nil
         usageByDays = [:]
+        limitsGlance = nil
+        limitsRead = false
+        lastLimitsAt = nil
         activeSubagents = nil
         proactivityByProfile = [:]
         proactivityLoadingProfiles = []
@@ -1128,6 +1137,9 @@ final class FavoritesLiveModel {
         for days in usageDays {
             Task { await loadUsage(days: days, force: force) }
         }
+        if kinds.contains(.limits) {
+            Task { await loadLimits(force: force) }
+        }
         let proactivityProfiles = Set(observedTiles.filter { $0.known == .proactivity }.map { resolvedProactivityProfile(for: $0.bot) })
         for profile in proactivityProfiles {
             Task { await loadProactivity(profile: profile, force: force) }
@@ -1259,6 +1271,33 @@ final class FavoritesLiveModel {
             usageByDays[days] = report
             lastUsageAt[days] = Date()
             bump()
+        }
+    }
+
+    /// [usage-limits] The tightest allowance of the bot the sheet would open for. The catalog some chat already read
+    /// shows at once; `model.options` (the sheet's own read, with no chat) follows when it is over five minutes old,
+    /// and is kept for the sheet to open on.
+    private func loadLimits(force: Bool) async {
+        guard let context = MorePages.context, !context.account.isOpenClaw else { return }
+        let profile = UsageLimitsLauncher.glanceProfile(context: context)
+        let key = ModelCatalogCache.Key(account: context.account.id, profile: profile, scope: "global")
+        if limitsGlance == nil, let cached = ModelCatalogCache.shared.cached(key)
+            ?? ModelCatalogCache.shared.latest(account: context.account.id, normalizedProfile: SidebarUsage.normalizeProfile(profile)) {
+            limitsGlance = UsageGlances.tightest(cached, provider: cached.provider)
+            limitsRead = true
+            bump()
+        }
+        if !force, let last = lastLimitsAt, Date().timeIntervalSince(last) < 300 { return }
+        guard !limitsLoading, context.isOnline else { return }
+        limitsLoading = true
+        defer { limitsLoading = false; limitsRead = true; bump() }
+        var params: [String: JSONValue] = ["explicit_only": true]
+        if !profile.isEmpty { params["profile"] = .string(profile) }
+        if let answer = try? await context.client.call("model.options", .object(params), timeout: ModelMenuContext.optionsTimeout) {
+            let options = ModelOptions(json: answer)
+            ModelCatalogCache.shared.store(options, for: key)
+            limitsGlance = UsageGlances.tightest(ModelCatalogCache.shared.cached(key) ?? options, provider: options.provider)
+            lastLimitsAt = Date()
         }
     }
 

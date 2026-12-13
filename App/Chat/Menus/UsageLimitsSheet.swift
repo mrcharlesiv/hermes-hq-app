@@ -11,11 +11,15 @@ import UserNotifications
 
 @MainActor
 enum UsageLimitsSheet {
-    static func make(context: ModelMenuContext, chat: LiveChatSession) -> UINavigationController {
+    /// `standalone` ([usage-limits] #1243): opened from More or Favorites for a bot, with no chat on screen: the sheet
+    /// holds the chat it was given (nothing else does) and leaves out what asks a running chat (Full Usage Report).
+    static func make(context: ModelMenuContext, chat: LiveChatSession, standalone: Bool = false,
+                     keeping: [AnyObject] = []) -> UINavigationController {
         let model = UsageLimitsPageModel(context: context, chat: chat)
+        model.standalone = standalone
         let page = MorePageController(title: "Usage & Limits", identifier: "usage.page", UsageLimitsView(model: model))
         model.host = page
-        page.retained = [model]
+        page.retained = standalone ? [model, chat] + keeping : [model]
         page.onAppear = { [weak model] in model?.appear() }
         page.keyRefresh = { [weak model] in Task { await model?.reload() } }   // ⌘R, as a pull
         return ChatSheet.wrap(page, title: "Usage & Limits", detents: [.large()])
@@ -29,6 +33,8 @@ final class UsageLimitsPageModel {
     @ObservationIgnored let context: ModelMenuContext
     @ObservationIgnored weak var chat: LiveChatSession?
     @ObservationIgnored weak var host: UIViewController?
+    /// [usage-limits] Opened for a bot with no chat on screen (More, Favorites): no "this chat" and no Full Usage Report.
+    @ObservationIgnored var standalone = false
 
     private(set) var load: Load = .loading
     private(set) var blocks: [UsageBlock] = []
@@ -439,27 +445,29 @@ struct UsageLimitsView: View {
             }
             // Only logins with no balance: one folded row at the foot of the page, under what has numbers.
             if shownBalances.isEmpty, !quietBalances.isEmpty { balanceSection }
-            Section {
-                Button {
-                    model.openReport()
-                } label: {
-                    HStack {
-                        // [mac] Stress test 2026-10-28 #75: a plain action row on the Mac; the leading icon was a
-                        // style no other row in these sheets uses.
-                        if DeviceWord.isMac {
-                            Text("Full Usage Report").foregroundStyle(Color.hqTint)
-                        } else {
-                            Label("Full Usage Report", systemImage: "doc.text.magnifyingglass").foregroundStyle(Color.hqTint)
+            if !model.standalone {
+                Section {
+                    Button {
+                        model.openReport()
+                    } label: {
+                        HStack {
+                            // [mac] Stress test 2026-10-28 #75: a plain action row on the Mac; the leading icon was a
+                            // style no other row in these sheets uses.
+                            if DeviceWord.isMac {
+                                Text("Full Usage Report").foregroundStyle(Color.hqTint)
+                            } else {
+                                Label("Full Usage Report", systemImage: "doc.text.magnifyingglass").foregroundStyle(Color.hqTint)
+                            }
+                            Spacer()
+                            if model.reportBusy { ProgressView().controlSize(.small) }
                         }
-                        Spacer()
-                        if model.reportBusy { ProgressView().controlSize(.small) }
                     }
-                }
-                .accessibilityIdentifier("usage.report")
-            } footer: { HQSectionFooter {
-                Text("Hermes’s full usage report for this chat, asked live from its provider.")
-                    .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
-            } }
+                    .accessibilityIdentifier("usage.report")
+                } footer: { HQSectionFooter {
+                    Text("Hermes’s full usage report for this chat, asked live from its provider.")
+                        .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
+                } }
+            }
         }
         .hqGroupedPage()
         .listStyle(.insetGrouped)
@@ -547,11 +555,11 @@ struct UsageLimitsView: View {
                 HQSectionLabel {
                     HStack(spacing: dp(8)) {
                         Text([block.title, block.account].compactMap { $0 }.joined(separator: " · "))
-                        if block.current { UsageThisChatBadge() }
+                        if block.current { UsageThisChatBadge(word: model.standalone ? "This Bot" : "This Chat") }
                     }
                     // Read as one line, as it was written before the badge: "OpenRouter · This Chat".
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel([block.title, block.account, block.current ? "This Chat" : nil].compactMap { $0 }.joined(separator: " · "))
+                    .accessibilityLabel([block.title, block.account, block.current ? (model.standalone ? "This Bot" : "This Chat") : nil].compactMap { $0 }.joined(separator: " · "))
                 }
                 // [tester batch 3] On the header only: on the Section it reached every row and hid each one's own (the
                 // gauges', the Credits balance row's).
@@ -778,8 +786,11 @@ struct UsageBar: View {
 
 /// A small tinted capsule beside a block's name: this chat's provider.
 struct UsageThisChatBadge: View {
+    /// [usage-limits] "This Bot" when the sheet was opened from More or Favorites, with no chat on screen.
+    var word = "This Chat"
+
     var body: some View {
-        Text("This Chat")
+        Text(word)
             .font(Font.hq(.caption2, weight: .semibold))
             .textCase(nil)
             .tracking(0)   // Desktop Look's headers are letter-spaced capitals; the badge stays a word

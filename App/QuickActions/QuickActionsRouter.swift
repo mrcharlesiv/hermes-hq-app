@@ -372,7 +372,10 @@ import UIKit
         case .gatewayStatus:
             if !openPage("command-center", root: root) { notice("Status & Maintenance isn’t available.", root: root) }
         case .usage:
-            if !openPage("usage", root: root) { notice("Usage isn’t available.", root: root) }
+            if !openPage("usage", root: root) { notice("Token Usage isn’t available.", root: root) }
+        case .limits:
+            guard let context = MorePages.context, !context.account.isOpenClaw else { return notice("Usage & Limits isn’t available on this gateway.", root: root) }
+            UsageLimitsLauncher.openForTile(context: context)   // the page's own sheet is closed above: the sheet goes over the window
         case .approvals:
             if let first = (root.services as? AppModel)?.serverRequests?.allOpenPrompts().first,
                let profile = first.profile, let record = voiceRecord(profile) {

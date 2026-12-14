@@ -139,14 +139,14 @@ nonisolated enum ChatCardRules {
         return (running, waiting, blocked, done)
     }
 
-    /// The overview row's value: "2 running · 1 blocked", "1 waiting", "3 done".
+    /// The overview row's value: "1 blocked · 2 running", "1 waiting", "1 running · 1 done".
     static func value(_ cards: [ChatCard]) -> String {
         let c = counts(cards)
         var parts: [String] = []
         if c.blocked > 0 { parts.append("\(c.blocked) blocked") }
         if c.running > 0 { parts.append("\(c.running) running") }
         if c.waiting > 0 { parts.append("\(c.waiting) waiting") }
-        if parts.isEmpty, c.done > 0 { parts.append("\(c.done) done") }
+        if c.done > 0 { parts.append("\(c.done) done") }
         return parts.joined(separator: " · ")
     }
 

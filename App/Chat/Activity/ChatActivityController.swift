@@ -284,6 +284,16 @@ import UIKit
                 if open == "cards" { self.openPieces = [.cards] }
                 self.updateShelf(animated: false)
             }
+            // `-HQDemoShelfShot <path.png>`: the window as a picture 5 s after the chat opens (the Mac can't be recorded).
+            if let path = UserDefaults.standard.string(forKey: "HQDemoShelfShot") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5.5) { [weak self] in
+                    guard let window = self?.chat?.view.window else { return }
+                    let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                        _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+                    }
+                    try? image.pngData()?.write(to: URL(fileURLWithPath: path))
+                }
+            }
         }
         #endif
     }

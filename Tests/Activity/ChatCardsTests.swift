@@ -130,6 +130,7 @@ struct ChatCardRulesTests {
         #expect(ChatCardRules.pillWords([card("a", "running")]) == "1 card")
         #expect(ChatCardRules.pillWords([card("a", "done", done: 1)]) == "Card done")
         #expect(ChatCardRules.value([card("a", "done", done: 1), card("b", "done", done: 1)]) == "2 done")
+        #expect(ChatCardRules.value(cards + [card("d", "done", done: 1)]) == "1 blocked · 2 running · 1 done")
         #expect(ChatCardRules.runTime(1000, now: 1012) == "12s")
         #expect(ChatCardRules.runTime(1000, now: 1000 + 4 * 60 + 5) == "4m")
         #expect(ChatCardRules.runTime(1000, now: 1000 + 3600 + 300) == "1h 5m")

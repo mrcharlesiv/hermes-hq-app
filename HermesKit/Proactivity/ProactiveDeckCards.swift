@@ -28,7 +28,7 @@ nonisolated enum ProactiveDeckCards {
     static let tool = "proactive_task_deck"
     static let maxArgsBytes = 64_000
     static let maxTasks = 4
-    static let defaultIntro = "Tasks I could help with:"
+    static var defaultIntro: String { String(localized: "Tasks I could help with:") }
 
     static let pluginRoute = "/api/plugins/hermes-hq-proactive"
     static let cardsPath = "/api/plugins/hermes-hq-proactive/cards"
@@ -103,10 +103,10 @@ nonisolated enum ProactiveDeckCards {
         var text = body.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if text.hasPrefix("proactivity ") { text.removeFirst("proactivity ".count) }
         switch text {
-        case "check-in": return ("Proactivity", name == "proactivity midday" ? "Midday check-in" : "Morning check-in")
-        case "check-in (morning)": return ("Proactivity", "Morning check-in")
-        case "check-in (midday)": return ("Proactivity", "Midday check-in")
-        case "check-in (manual)": return ("Proactivity", "Check-in you asked for")
+        case "check-in": return (String(localized: "Proactivity"), name == "proactivity midday" ? String(localized: "Midday check-in") : String(localized: "Morning check-in"))
+        case "check-in (morning)": return (String(localized: "Proactivity"), String(localized: "Morning check-in"))
+        case "check-in (midday)": return (String(localized: "Proactivity"), String(localized: "Midday check-in"))
+        case "check-in (manual)": return (String(localized: "Proactivity"), String(localized: "Check-in you asked for"))
         default: return nil
         }
     }
@@ -385,7 +385,7 @@ nonisolated enum ProactiveDeckCards {
         for line in lines.dropFirst() where !line.isEmpty && !line.hasPrefix(planLead) {
             return line
         }
-        return "Started task"
+        return String(localized: "Started task")
     }
 
     /// Card IDs started in this chat's messages or currently sitting in the outgoing message queue.

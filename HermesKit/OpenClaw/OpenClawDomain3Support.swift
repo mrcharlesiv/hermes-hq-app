@@ -266,7 +266,7 @@ nonisolated enum OpenClawWorkboardSupport {
             let body = cm["body"]?.string ?? cm["text"]?.string ?? ""
             guard !body.isEmpty else { return nil }
             let cid = cm["id"]?.string ?? "\(id)-c-\(idx)"
-            let author = RosterText.trimmed(cm["author"]) ?? RosterText.trimmed(cm["actor"]) ?? "Operator"
+            let author = RosterText.trimmed(cm["author"]) ?? RosterText.trimmed(cm["actor"]) ?? String(localized: "Operator")
             return CardComment(id: cid, author: author, body: body, createdAtMs: cm["createdAt"]?.double)
         }
 
@@ -287,7 +287,7 @@ nonisolated enum OpenClawWorkboardSupport {
             return CardProof(
                 id: pid,
                 status: pf["status"]?.string ?? "recorded",
-                label: RosterText.trimmed(pf["label"]) ?? RosterText.trimmed(pf["command"]) ?? "Proof",
+                label: RosterText.trimmed(pf["label"]) ?? RosterText.trimmed(pf["command"]) ?? String(localized: "Proof"),
                 command: RosterText.trimmed(pf["command"]),
                 url: RosterText.trimmed(pf["url"]),
                 note: RosterText.trimmed(pf["note"])
@@ -404,20 +404,20 @@ nonisolated enum OpenClawWorkboardSupport {
         let failures = res["startFailures"]?.array ?? []
 
         var parts: [String] = []
-        if started > 0 { parts.append("\(started) started") }
-        if promoted > 0 { parts.append("\(promoted) promoted") }
-        if reclaimed > 0 { parts.append("\(reclaimed) reclaimed") }
-        if orchestrated > 0 { parts.append("\(orchestrated) orchestrated") }
-        if blocked > 0 { parts.append("\(blocked) blocked") }
+        if started > 0 { parts.append(String(localized: "\(started) started")) }
+        if promoted > 0 { parts.append(String(localized: "\(promoted) promoted")) }
+        if reclaimed > 0 { parts.append(String(localized: "\(reclaimed) reclaimed")) }
+        if orchestrated > 0 { parts.append(String(localized: "\(orchestrated) orchestrated")) }
+        if blocked > 0 { parts.append(String(localized: "\(blocked) blocked")) }
         if !failures.isEmpty {
             let firstReason = RosterText.trimmed(failures.first?["error"]) ?? RosterText.trimmed(failures.first?["reason"])
             if let firstReason {
-                parts.append("\(failures.count) failed (\(firstReason))")
+                parts.append(String(localized: "\(failures.count) failed (\(firstReason))"))
             } else {
-                parts.append("\(failures.count) failed")
+                parts.append(String(localized: "\(failures.count) failed"))
             }
         }
-        return parts.isEmpty ? "Dispatch checked (no ready cards started)." : "Dispatch: \(parts.joined(separator: ", "))."
+        return parts.isEmpty ? String(localized: "Dispatch checked (no ready cards started).") : String(localized: "Dispatch: \(parts.joined(separator: ", ")).")
     }
 }
 
@@ -438,11 +438,11 @@ nonisolated enum OpenClawDashboardsSupport {
         revision: Int,
         instanceId: String?
     ) -> Result<JSONValue, ValidationError> {
-        guard !sessionKey.isEmpty else { return .failure(ValidationError(message: "Session key is required.")) }
-        guard !widgetName.isEmpty else { return .failure(ValidationError(message: "Widget name is required.")) }
-        guard revision >= 1 else { return .failure(ValidationError(message: "Widget revision must be >= 1.")) }
+        guard !sessionKey.isEmpty else { return .failure(ValidationError(message: String(localized: "Session key is required."))) }
+        guard !widgetName.isEmpty else { return .failure(ValidationError(message: String(localized: "Widget name is required."))) }
+        guard revision >= 1 else { return .failure(ValidationError(message: String(localized: "Widget revision must be >= 1."))) }
         guard let inst = instanceId?.trimmingCharacters(in: .whitespacesAndNewlines), !inst.isEmpty else {
-            return .failure(ValidationError(message: "Widget instanceId is missing; refresh the board before granting."))
+            return .failure(ValidationError(message: String(localized: "Widget instanceId is missing; refresh the board before granting.")))
         }
         var p: [String: JSONValue] = [
             "sessionKey": .string(sessionKey),
@@ -677,9 +677,9 @@ nonisolated enum OpenClawActivitySupport {
         }
 
         let detailParts: [String] = [
-            errorCode.map { "Error: \($0)" },
-            reasonCode.map { "Reason: \($0)" },
-            failureStage.map { "Stage: \($0)" },
+            errorCode.map { String(localized: "Error: \($0)") },
+            reasonCode.map { String(localized: "Reason: \($0)") },
+            failureStage.map { String(localized: "Stage: \($0)") },
             RosterText.trimmed(e["sessionKey"]),
         ].compactMap { $0 }
 
@@ -819,29 +819,29 @@ nonisolated enum OpenClawLabsEngine {
 
         var title: String {
             switch self {
-            case .decisionAssistance: "Decision Assistance"
-            case .codeMode: "Code Mode"
-            case .toolSearch: "Tool Search"
-            case .customPluginUi: "Custom Plugin UI"
-            case .hostDesktop: "Host Desktop Control"
-            case .workerDesktop: "Cloud Worker Desktop"
+            case .decisionAssistance: String(localized: "Decision Assistance")
+            case .codeMode: String(localized: "Code Mode")
+            case .toolSearch: String(localized: "Tool Search")
+            case .customPluginUi: String(localized: "Custom Plugin UI")
+            case .hostDesktop: String(localized: "Host Desktop Control")
+            case .workerDesktop: String(localized: "Cloud Worker Desktop")
             }
         }
 
         var description: String {
             switch self {
             case .decisionAssistance:
-                "Allow agents to ask structured follow-up questions when requirements are ambiguous."
+                String(localized: "Allow agents to ask structured follow-up questions when requirements are ambiguous.")
             case .codeMode:
-                "Let capable models execute short local tool-composition scripts instead of serial tool calls."
+                String(localized: "Let capable models execute short local tool-composition scripts instead of serial tool calls.")
             case .toolSearch:
-                "Load large tool catalogs dynamically on demand instead of injecting every schema into context."
+                String(localized: "Load large tool catalogs dynamically on demand instead of injecting every schema into context.")
             case .customPluginUi:
-                "Enable experimental plugin-provided custom Control UI surfaces and dashboard widgets."
+                String(localized: "Enable experimental plugin-provided custom Control UI surfaces and dashboard widgets.")
             case .hostDesktop:
-                "Allow interactive observation and control of the gateway host desktop session."
+                String(localized: "Allow interactive observation and control of the gateway host desktop session.")
             case .workerDesktop:
-                "Provision interactive desktop views on managed cloud worker environments."
+                String(localized: "Provision interactive desktop views on managed cloud worker environments.")
             }
         }
 

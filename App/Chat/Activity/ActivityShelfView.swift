@@ -85,7 +85,7 @@ final class ActivityShelfView: UIView {
         collapseAll.contentHorizontalAlignment = .right
         collapseAll.isHidden = true
         collapseAll.accessibilityIdentifier = "chat.shelf.collapse"
-        collapseAll.accessibilityLabel = "Collapse Activity"
+        collapseAll.accessibilityLabel = String(localized: "Collapse Activity")
         collapseAll.addTarget(self, action: #selector(collapseAllTapped), for: .touchUpInside)
         // Owner 2026-11-19: "The little hover thing over the close arrow is messed up". The Mac's hover disc took the
         // 44 pt tap area, whose glyph sits at its trailing edge, so it sat beside the ⌃ over the card's corner; a circle
@@ -226,7 +226,7 @@ final class ActivityShelfView: UIView {
         summaryHeader.requiresFullText = direct != nil || (expanded && summary.needsAttention)
         let color: UIColor? = direct == nil && summary.isRunning && !inDetail ? ChatPalette.label2 : nil
         let showsSummary = !inDetail || summary.needsAttention
-        let words = !expanded || summary.needsAttention ? summary.words() : "Activity"
+        let words = !expanded || summary.needsAttention ? summary.words() : String(localized: "Activity")
         summaryHeader.set(words: words, spinner: color)
         if !expanded {
             var segments = summary.current.count
@@ -238,10 +238,10 @@ final class ActivityShelfView: UIView {
         // ⌄ turns to ⌃ as the shelf opens (the spring itself is the controller's), only when the state changes.
         summaryHeader.setOpen(expanded, animated: window != nil && turnedExpanded != nil && turnedExpanded != expanded)
         turnedExpanded = expanded
-        summaryHeader.accessibilityLabel = showsSummary ? summary.accessibilityLabel : "All activity"
-        summaryHeader.accessibilityValue = detail != nil ? "detail" : expanded ? "expanded" : "collapsed"
-        summaryHeader.accessibilityHint = direct != nil ? "Opens the call"
-            : detail != nil ? "Returns to activity categories" : expanded ? "Collapses activity" : "Shows activity categories"
+        summaryHeader.accessibilityLabel = showsSummary ? summary.accessibilityLabel : String(localized: "All activity")
+        summaryHeader.accessibilityValue = detail != nil ? String(localized: "detail") : expanded ? String(localized: "expanded") : String(localized: "collapsed")
+        summaryHeader.accessibilityHint = direct != nil ? String(localized: "Opens the call")
+            : detail != nil ? String(localized: "Returns to activity categories") : expanded ? String(localized: "Collapses activity") : String(localized: "Shows activity categories")
     }
 
     func height(for width: CGFloat) -> CGFloat {
@@ -646,11 +646,11 @@ final class ShelfHeader: UIControl {
         more.setImage(UIImage(systemName: "ellipsis"), for: .normal)
         more.tintColor = ChatPalette.label2
         more.isHidden = true
-        more.accessibilityLabel = "Goal Actions"
+        more.accessibilityLabel = String(localized: "Goal Actions")
         more.showsMenuAsPrimaryAction = true
         isAccessibilityElement = true
         accessibilityTraits = .button
-        accessibilityHint = "Shows details"
+        accessibilityHint = String(localized: "Shows details")
         updateFonts()
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: ShelfHeader, _) in
             view.updateFonts()
@@ -711,7 +711,7 @@ final class ShelfHeader: UIControl {
         }
         spokenWords = spoken ?? words + (value.map { " " + $0 } ?? "")
         accessibilityLabel = spokenWords + (color != nil ? ", running" : "")
-        accessibilityValue = open ? "expanded" : "collapsed"
+        accessibilityValue = open ? String(localized: "expanded") : String(localized: "collapsed")
     }
 
     func setOpen(_ open: Bool, animated: Bool) {
@@ -723,7 +723,7 @@ final class ShelfHeader: UIControl {
         if more.isHidden != hideMore { more.isHidden = hideMore }
         let hideDot = !(showsLeadingDot && open)
         if leadingDot.isHidden != hideDot { leadingDot.isHidden = hideDot }
-        accessibilityValue = open ? "expanded" : "collapsed"
+        accessibilityValue = open ? String(localized: "expanded") : String(localized: "collapsed")
         let angle: CGFloat = switch chevronStyle { case .disclosure: open ? .pi / 2 : 0; case .expand: open ? .pi : 0; case .back, .hidden: 0 }
         let target = CGAffineTransform(rotationAngle: angle)
         if chevron.transform != target {

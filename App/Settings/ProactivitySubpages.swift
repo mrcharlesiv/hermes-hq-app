@@ -122,7 +122,7 @@ struct ProactivitySwitchTimeRow: View {
         })
         let options = ProactivityBeta.halfHours(including: time)
         if DeviceWord.isMac {
-            MacPopUp(label: "\(title) Time", selection: binding, options: options) { ProactivityBeta.clockWords($0) }
+            MacPopUp(label: String(localized: "\(title) Time"), selection: binding, options: options) { ProactivityBeta.clockWords($0) }
                 .accessibilityIdentifier("\(id)-time")
                 .hqMacSettingsControl()
                 .fixedSize()
@@ -309,7 +309,7 @@ struct ProactivityMorningPage: View {
         List { Group {
             if let status = model.status {
                 Section {
-                    let morningHelp = "One short summary in \(model.botName)’s chat each morning."
+                    let morningHelp = String(localized: "One short summary in \(model.botName)’s chat each morning.")
                     Toggle(isOn: Binding(
                         get: { status.morningCheckin },
                         set: { next in
@@ -318,7 +318,7 @@ struct ProactivityMorningPage: View {
                         }
                     )) {
                         SettingsRowLabel(
-                            title: "Morning Check-In",
+                            title: String(localized: "Morning Check-In"),
                             systemImage: ProactivityBeta.symbol
                         )
                     }
@@ -332,10 +332,10 @@ struct ProactivityMorningPage: View {
                 if status.morningCheckin {
                     // [proactivity-080] Only while it posts (not with Speak Up off or only on the Proactivity page).
                     let clash = ProactivityBeta.quietClashes(status).morning
-                    let quietMorningHelp = "Send a one-line all-clear when nothing needs you."
+                    let quietMorningHelp = String(localized: "Send a one-line all-clear when nothing needs you.")
                     Section {
                         ProactivityChoiceRow(
-                            label: "Time",
+                            label: String(localized: "Time"),
                             symbol: "clock",
                             id: "proactivity.checkin-time",
                             selection: status.checkinTime,
@@ -353,7 +353,7 @@ struct ProactivityMorningPage: View {
                             }
                         )) {
                             SettingsRowLabel(
-                                title: "Say So on a Quiet Morning",
+                                title: String(localized: "Say So on a Quiet Morning"),
                                 systemImage: "checkmark.circle"
                             )
                         }
@@ -391,7 +391,6 @@ struct ProactivityMorningPage: View {
     }
 }
 
-// MARK: - 2. Quiet Hours
 
 struct ProactivityQuietHoursPage: View {
     @Bindable var model: ProactivityBetaModel
@@ -401,7 +400,7 @@ struct ProactivityQuietHoursPage: View {
             if let status = model.status {
                 Section {
                     ProactivityChoiceRow(
-                        label: "Quiet From",
+                        label: String(localized: "Quiet From"),
                         symbol: "moon",
                         id: "proactivity.quiet-start",
                         selection: status.quietStart,
@@ -412,7 +411,7 @@ struct ProactivityQuietHoursPage: View {
                     }
 
                     ProactivityChoiceRow(
-                        label: "Quiet Until",
+                        label: String(localized: "Quiet Until"),
                         symbol: "sunrise",
                         id: "proactivity.quiet-end",
                         selection: status.quietEnd,
@@ -471,7 +470,7 @@ struct ProactivitySourcesPage: View {
         List { Group {
             if let status = model.status {
                 Section {
-                    let chatsHelp = "Private chats with \(model.botName). Never group chats, scheduled jobs, or helper agents."
+                    let chatsHelp = String(localized: "Private chats with \(model.botName). Never group chats, scheduled jobs, or helper agents.")
                     Toggle(isOn: Binding(
                         get: { status.scanRecentChats },
                         set: { next in
@@ -480,7 +479,7 @@ struct ProactivitySourcesPage: View {
                         }
                     )) {
                         SettingsRowLabel(
-                            title: "Your 1:1 Chats",
+                            title: String(localized: "Your 1:1 Chats"),
                             systemImage: "bubble.left.and.bubble.right"
                         )
                     }
@@ -488,7 +487,7 @@ struct ProactivitySourcesPage: View {
                     .help(chatsHelp)
                     .accessibilityIdentifier("proactivity.source-chats")
 
-                    let appsHelp = "Calendar, email, docs, and chat apps connected to \(model.botName). Needed for Daytime Heads-Ups."
+                    let appsHelp = String(localized: "Calendar, email, docs, and chat apps connected to \(model.botName). Needed for Daytime Heads-Ups.")
                     Toggle(isOn: Binding(
                         get: { status.scoutToolsEnabled },
                         set: { next in
@@ -497,7 +496,7 @@ struct ProactivitySourcesPage: View {
                         }
                     )) {
                         SettingsRowLabel(
-                            title: "Connected Apps",
+                            title: String(localized: "Connected Apps"),
                             systemImage: "square.grid.2x2"
                         )
                     }
@@ -506,7 +505,7 @@ struct ProactivitySourcesPage: View {
                     .accessibilityIdentifier("proactivity.source-apps")
 
                     if model.isMainBot {
-                        let botsHelp = "Summarizes unanswered updates from your other bots so you hear everything in one place."
+                        let botsHelp = String(localized: "Summarizes unanswered updates from your other bots so you hear everything in one place.")
                         Toggle(isOn: Binding(
                             get: { status.watchAllBots },
                             set: { next in
@@ -515,7 +514,7 @@ struct ProactivitySourcesPage: View {
                             }
                         )) {
                             SettingsRowLabel(
-                                title: "Your Other Bots",
+                                title: String(localized: "Your Other Bots"),
                                 systemImage: "person.crop.rectangle.stack"
                             )
                         }
@@ -615,7 +614,7 @@ struct ProactivityDeliveryPage: View {
                 }
 
                 if status.findsGoTo == "chat" {
-                    let lookupHelp = "Before messaging about something urgent, does a quick read-only lookup first."
+                    let lookupHelp = String(localized: "Before messaging about something urgent, does a quick read-only lookup first.")
                     Section {
                         Toggle(isOn: Binding(
                             get: { status.chatLookup },
@@ -625,7 +624,7 @@ struct ProactivityDeliveryPage: View {
                             }
                         )) {
                             SettingsRowLabel(
-                                title: "Look Into It First",
+                                title: String(localized: "Look Into It First"),
                                 systemImage: "doc.text.magnifyingglass"
                             )
                         }
@@ -671,7 +670,7 @@ struct ProactivityGuidancePage: View {
                     .lineLimit(3...6)
                     .font(Font.hq(.body))
                     .foregroundStyle(Color.hqLabel)
-                    .accessibilityLabel("Watch for")
+                    .accessibilityLabel(String(localized: "Watch for"))
                     .accessibilityIdentifier("proactivity.focus-note")
                     .onChange(of: focusDraft) { _, next in
                         guard initialized else { return }
@@ -713,7 +712,7 @@ struct ProactivityGuidancePage: View {
                     .lineLimit(3...6)
                     .font(Font.hq(.body))
                     .foregroundStyle(Color.hqLabel)
-                    .accessibilityLabel("Leave alone")
+                    .accessibilityLabel(String(localized: "Leave alone"))
                     .accessibilityIdentifier("proactivity.skip-note")
                     .onChange(of: skipDraft) { _, next in
                         guard initialized else { return }
@@ -772,7 +771,7 @@ struct ProactivityGuidancePage: View {
     private func saveFocus(_ text: String, debounceMs: UInt64) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed != (model.status?.focusNote ?? "") else { return }
-        model.set("focus_note", .string(trimmed), at: .guidance, note: "Saved.", debounceMs: debounceMs) {
+        model.set("focus_note", .string(trimmed), at: .guidance, note: String(localized: "Saved."), debounceMs: debounceMs) {
             $0.focusNote = trimmed
         }
     }
@@ -780,7 +779,7 @@ struct ProactivityGuidancePage: View {
     private func saveSkip(_ text: String, debounceMs: UInt64) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed != (model.status?.skipNote ?? "") else { return }
-        model.set("skip_note", .string(trimmed), at: .guidance, note: "Saved.", debounceMs: debounceMs) {
+        model.set("skip_note", .string(trimmed), at: .guidance, note: String(localized: "Saved."), debounceMs: debounceMs) {
             $0.skipNote = trimmed
         }
     }
@@ -825,7 +824,7 @@ struct ProactivityAdvancedPage: View {
         List { Group {
             if let status = model.status {
                 Section {
-                    let overdueHelp = status.isObserveOnly ? "Turn on Speak Up first." : "Marks overdue items time-sensitive and brings them up first."
+                    let overdueHelp = status.isObserveOnly ? String(localized: "Turn on Speak Up first.") : String(localized: "Marks overdue items time-sensitive and brings them up first.")
                     toggle(ProactivityBeta.overdueFirstTitle, symbol: "exclamationmark.circle",
                            hint: overdueHelp,
                            isOn: status.overdueFirst, id: "proactivity.overdue-first") { next in
@@ -838,56 +837,56 @@ struct ProactivityAdvancedPage: View {
                     // Saves and errors from every row on this page show here, at the top, where they are seen.
                     ProactivitySectionFooter(model: model, place: .advanced) {
                         HQSectionFooter {
-                            Text(status.isObserveOnly ? "Turn on Speak Up first." : "Marks overdue items time-sensitive and brings them up first.")
+                            Text(status.isObserveOnly ? String(localized: "Turn on Speak Up first.") : String(localized: "Marks overdue items time-sensitive and brings them up first."))
                         }
                     }
                 }
 
                 Section {
-                    toggle("Go One Step Further in Chats", symbol: "sparkles",
-                           hint: "Does the one obvious read-only check in its reply instead of only suggesting it.",
+                    toggle(String(localized: "Go One Step Further in Chats"), symbol: "sparkles",
+                           hint: String(localized: "Does the one obvious read-only check in its reply instead of only suggesting it."),
                            isOn: status.inTurnEnabled, id: "proactivity.in-turn") { next in
                         model.set("in_turn_enabled", .bool(next), at: .advanced) { $0.inTurnEnabled = next }
                     }
-                    stepper("Open Items per Message", symbol: "list.number",
-                            hint: "The most it brings into one ordinary reply",
+                    stepper(String(localized: "Open Items per Message"), symbol: "list.number",
+                            hint: String(localized: "The most it brings into one ordinary reply"),
                             value: status.maxContextLoops, range: 0...8, key: "max_context_loops") { status, next in
                         status.maxContextLoops = next
                     }
-                    toggle("Notice Repeated Requests", symbol: "repeat",
-                           hint: "Suggests turning something you ask for again and again into a skill or a scheduled job.",
+                    toggle(String(localized: "Notice Repeated Requests"), symbol: "repeat",
+                           hint: String(localized: "Suggests turning something you ask for again and again into a skill or a scheduled job."),
                            isOn: status.patternDetection, id: "proactivity.pattern-detection") { next in
                         model.set("pattern_detection_enabled", .bool(next), at: .advanced) { $0.patternDetection = next }
                     }
                 } header: {
-                    HQSectionLabel { Text("In Chats") }
+                    HQSectionLabel { Text(String(localized: "In Chats")) }
                 } footer: {
                     HQSectionFooter {
-                        Text("Controls read-only follow-ups, how many open items enter an ordinary reply, and repeated-request suggestions.")
+                        Text(String(localized: "Controls read-only follow-ups, how many open items enter an ordinary reply, and repeated-request suggestions."))
                     }
                 }
 
                 Section {
-                    toggle("Hourly Chat Check", symbol: "clock.arrow.circlepath",
-                           hint: "Reads new messages each hour to keep open items current. It never posts.",
+                    toggle(String(localized: "Hourly Chat Check"), symbol: "clock.arrow.circlepath",
+                           hint: String(localized: "Reads new messages each hour to keep open items current. It never posts."),
                            isOn: status.idleSweepEnabled, id: "proactivity.idle-sweep") { next in
                         model.set("idle_sweep_enabled", .bool(next), at: .advanced) { $0.idleSweepEnabled = next }
                     }
-                    toggle("Let the Hourly Check Use a Small Model", symbol: "cpu",
-                           hint: "Off: fixed rules only, at no model cost.",
+                    toggle(String(localized: "Let the Hourly Check Use a Small Model"), symbol: "cpu",
+                           hint: String(localized: "Off: fixed rules only, at no model cost."),
                            isOn: status.allowLLMInSweep, id: "proactivity.sweep-model") { next in
                         model.set("allow_llm_in_sweep", .bool(next), at: .advanced) { $0.allowLLMInSweep = next }
                     }
                     .disabled(!status.idleSweepEnabled)
-                    toggle("Read Your Recent 1:1 Chats", symbol: "bubble.left.and.bubble.right",
-                           hint: "Private chats with \(model.botName). Never group chats, scheduled jobs or helper agents.",
+                    toggle(String(localized: "Read Your Recent 1:1 Chats"), symbol: "bubble.left.and.bubble.right",
+                           hint: String(localized: "Private chats with \(model.botName). Never group chats, scheduled jobs or helper agents."),
                            isOn: status.scanRecentChats, id: "proactivity.scan-chats") { next in
                         model.set("scan_recent_chats", .bool(next), at: .advanced) { $0.scanRecentChats = next }
                     }
                     ProactivityChoiceRow(
-                        label: "Initial Chat Lookback",
+                        label: String(localized: "Initial Chat Lookback"),
                         symbol: "clock",
-                        hint: "How far back the first scan reads",
+                        hint: String(localized: "How far back the first scan reads"),
                         id: "proactivity.lookback",
                         selection: status.scanLookbackHours,
                         options: ProactivityBeta.lookbackChoices(including: status.scanLookbackHours),
@@ -895,8 +894,8 @@ struct ProactivityAdvancedPage: View {
                     ) { next in
                         model.set("scan_lookback_hours", .number(Double(next)), at: .advanced) { $0.scanLookbackHours = next }
                     }
-                    stepper("Days Before a Stale Nudge", symbol: "hourglass",
-                            hint: "How long something you’re waiting on sits quiet before a check-in mentions it",
+                    stepper(String(localized: "Days Before a Stale Nudge"), symbol: "hourglass",
+                            hint: String(localized: "How long something you’re waiting on sits quiet before a check-in mentions it"),
                             value: status.staleWaitingDays, range: 1...30, key: "stale_waiting_days") { status, next in
                         status.staleWaitingDays = next
                     }
@@ -909,7 +908,7 @@ struct ProactivityAdvancedPage: View {
                 }
 
                 Section {
-                    let cliHelp = "Lets check-ins run a few read-only command-line tools. Never a shell, never a write."
+                    let cliHelp = String(localized: "Lets check-ins run a few read-only command-line tools. Never a shell, never a write.")
                     toggle(ProactivityBeta.readMailCalendarTitle, symbol: "terminal",
                            hint: cliHelp,
                            isOn: status.cliReadEnabled, id: "proactivity.cli-read") { next in
@@ -957,8 +956,8 @@ struct ProactivityAdvancedPage: View {
             } footer: {
                 HQSectionFooter {
                     Text(model.isMainBot
-                         ? "None picked: it reads all your other bots while Your Other Bots is on. Pick some to read only those."
-                         : "None picked: it reads only \(model.botName). Pick bots to include your chats with them and their unanswered reports.")
+                         ? String(localized: "None picked: it reads all your other bots while Your Other Bots is on. Pick some to read only those.")
+                         : String(localized: "None picked: it reads only \(model.botName). Pick bots to include your chats with them and their unanswered reports."))
                 }
             }
         }

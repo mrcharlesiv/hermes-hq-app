@@ -137,7 +137,7 @@ extension ChatViewController {
     private func beginAskReplyEdit(_ card: AskCardRow, index: Int, reply: String) {
         (composer.editBanner as? ComposerEditBanner)?.onCancel?()
         let typed = composer.text
-        let banner = ComposerEditBanner(title: "Editing Reply", symbol: "pencil", note: nil, cancelLabel: "Cancel",
+        let banner = ComposerEditBanner(title: String(localized: "Editing Reply"), symbol: "pencil", note: nil, cancelLabel: "Cancel",
                                         identifier: "composer.editingReply", saves: true)
         let close: (ChatViewController) -> Void = { screen in
             screen.sendOverride = nil
@@ -202,7 +202,7 @@ extension ChatViewController {
         }
         let typed = composer.text
         let question = card.ask.question.count > 60 ? String(card.ask.question.prefix(59)).trimmingCharacters(in: .whitespaces) + "…" : card.ask.question
-        let banner = ComposerEditBanner(title: "Answering: \(question)", symbol: "arrowshape.turn.up.left", note: nil, cancelLabel: "Cancel",
+        let banner = ComposerEditBanner(title: String(localized: "Answering: \(question)"), symbol: "arrowshape.turn.up.left", note: nil, cancelLabel: "Cancel",
                                         identifier: "composer.answeringAsk", cancelInWords: true)
         let close: (ChatViewController, String) -> Void = { screen, restore in
             screen.sendOverride = nil

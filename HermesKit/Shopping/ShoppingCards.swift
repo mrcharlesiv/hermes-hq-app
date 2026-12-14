@@ -330,7 +330,7 @@ nonisolated enum ShoppingCards {
                 let v = String(part[part.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
                 if !k.isEmpty && !v.isEmpty { return Option(name: k, value: v) }
             }
-            return Option(name: idx == 0 ? "Option" : "Detail", value: part)
+            return Option(name: idx == 0 ? String(localized: "Option") : String(localized: "Detail"), value: part)
         }
     }
 
@@ -479,9 +479,9 @@ nonisolated enum ShoppingCards {
     static func stockText(_ stock: Stock) -> String? {
         switch stock {
         case .inStock: nil
-        case .out: "Out of stock"
-        case .preorder: "Pre-order"
-        case .backorder: "Back-ordered"
+        case .out: String(localized: "Out of stock")
+        case .preorder: String(localized: "Pre-order")
+        case .backorder: String(localized: "Back-ordered")
         }
     }
 
@@ -607,15 +607,15 @@ nonisolated enum ShoppingCards {
     /// Your bubble's words for an answer (the card above shows the rest): "Buy: Trail Runner 2", "Pay $140.39".
     static func bubbleWords(_ text: String) -> String? {
         if let found = orderAnswer(in: text) {
-            guard found.answer == .pay else { return "Cancel order" }
+            guard found.answer == .pay else { return String(localized: "Cancel order") }
             let line = secondLine(text)
             if line.hasPrefix(approveLead) {
                 // "Approve this order in Link: Example Outfitters, total $300.00. …" → "Approve in Link · $300.00".
-                var words = "Approve"
+                var words = String(localized: "Approve")
                 let rest = line.dropFirst(approveLead.count)
                 if rest.hasPrefix(" in "), let colon = rest.firstIndex(of: ":") {
                     let service = rest[rest.index(rest.startIndex, offsetBy: 4)..<colon].trimmingCharacters(in: .whitespaces)
-                    if !service.isEmpty { words += " in \(service)" }
+                    if !service.isEmpty { words = String(localized: "Approve in \(service)") }
                 }
                 if let at = line.range(of: ", total ", options: .backwards) {
                     let tail = line[at.upperBound...]
@@ -627,18 +627,18 @@ nonisolated enum ShoppingCards {
             if let at = line.range(of: ", total ", options: .backwards) {
                 let rest = line[at.upperBound...]
                 let total = rest.range(of: ". Pay exactly").map { String(rest[..<$0.lowerBound]) } ?? String(rest)
-                if !total.isEmpty { return "Pay \(total)" }
+                if !total.isEmpty { return String(localized: "Pay \(total)") }
             }
-            return "Pay"
+            return String(localized: "Pay")
         }
         guard let found = productAnswer(in: text) else { return nil }
         let line = secondLine(text)
         switch found.ask {
-        case .buy: return between(line, "Buy this for me: ", " from ").map { "Buy: \($0)" } ?? "Buy"
-        case .watchStock: return between(line, "Tell me when this is back in stock: ", " at ").map { "Notify me: \($0)" } ?? "Notify me"
+        case .buy: return between(line, "Buy this for me: ", " from ").map { String(localized: "Buy: \($0)") } ?? String(localized: "Buy")
+        case .watchStock: return between(line, "Tell me when this is back in stock: ", " at ").map { String(localized: "Notify me: \($0)") } ?? String(localized: "Notify me")
         case .watchPrice:
-            guard let colon = line.range(of: ": ") else { return "Notify me of a price drop" }
-            return between(String(line[colon.upperBound...]), "", " at ").map { "Notify me of a price drop: \($0)" } ?? "Notify me of a price drop"
+            guard let colon = line.range(of: ": ") else { return String(localized: "Notify me of a price drop") }
+            return between(String(line[colon.upperBound...]), "", " at ").map { String(localized: "Notify me of a price drop: \($0)") } ?? String(localized: "Notify me of a price drop")
         }
     }
 
@@ -744,13 +744,13 @@ nonisolated enum ShoppingCards {
     /// The line a settled order card shows.
     static func status(_ state: OrderState, _ o: Order, locale: Locale = .current, display: Bool = false) -> String? {
         // [shopping] Settled, as every status is: nothing here learns when the service approves it.
-        if state == .approved, let service = o.approveService { return "Sent to \(service) for approval" }
+        if state == .approved, let service = o.approveService { return String(localized: "Sent to \(service) for approval") }
         return switch state {
         case .waiting: nil
-        case .approved: "You approved \(totalText(o, locale: locale, display: display))"
-        case .cancelled: "Cancelled. Nothing was charged."
-        case .replaced: "A newer order replaced this one"
-        case .expired: "Expired. Ask for a fresh total."
+        case .approved: String(localized: "You approved \(totalText(o, locale: locale, display: display))")
+        case .cancelled: String(localized: "Cancelled. Nothing was charged.")
+        case .replaced: String(localized: "A newer order replaced this one")
+        case .expired: String(localized: "Expired. Ask for a fresh total.")
         }
     }
 
@@ -766,8 +766,8 @@ nonisolated enum ShoppingCards {
 
     /// The quiet line on a product's page once you asked for it.
     static func askedText(_ asks: Set<Ask>) -> String? {
-        if asks.contains(.buy) { return "Asked to buy" }
-        if asks.contains(.watchStock) || asks.contains(.watchPrice) { return "Watching" }
+        if asks.contains(.buy) { return String(localized: "Asked to buy") }
+        if asks.contains(.watchStock) || asks.contains(.watchPrice) { return String(localized: "Watching") }
         return nil
     }
 }
@@ -800,7 +800,7 @@ nonisolated enum PaymentApproval {
             guard path.hasPrefix(linkApprovePrefix) else { return nil }
             let tail = String(path.dropFirst(linkApprovePrefix.count))
             guard !tail.isEmpty, !tail.contains("/"), tail != ".", tail != ".." else { return nil }
-            return "Link"
+            return String(localized: "Link")
         }
         if host == "www.paypal.com" {
             let lower = path.lowercased()
@@ -823,8 +823,8 @@ nonisolated enum PaymentApproval {
     /// The words a raw approval link a bot pasted reads as ("Approve in Link"); nil for any other link. Only a Link
     /// spend request's page for now (https://app.link.com/activity/approve/…).
     static func linkTitle(_ url: URL) -> String? {
-        guard service(url) == "Link" else { return nil }
-        return "Approve in Link"
+        guard service(url) == String(localized: "Link") else { return nil }
+        return String(localized: "Approve in Link")
     }
 
     /// `linkTitle` for a written address.

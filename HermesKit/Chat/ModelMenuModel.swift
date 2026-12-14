@@ -38,9 +38,9 @@ nonisolated struct ModelMenuItem: Hashable, Sendable {
 
 /// "Model ▸" with its inline "Model for Next Reply" section, Reasoning ▸ and Fast.
 nonisolated struct ModelMenuNode: Sendable {
-    var title = "Model"
+    var title = String(localized: "Model")
     var subtitle: String
-    var quickTitle = "Model for Next Reply"
+    var quickTitle = String(localized: "Model for Next Reply")
     var quick: [ModelMenuItem]
     var reasoning: (subtitle: String, items: [ModelMenuItem])?
     var fast: ModelMenuItem?
@@ -55,7 +55,7 @@ nonisolated enum ModelMenuModel {
             guard input.offline else { return item }
             var disabled = item
             disabled.disabled = true
-            disabled.subtitle = "Offline"
+            disabled.subtitle = String(localized: "Offline")
             return disabled
         }
         var seen: Set<String> = [input.current.id]
@@ -75,7 +75,7 @@ nonisolated enum ModelMenuModel {
             let subtitle = row.provider != input.current.provider ? (row.providerName ?? row.provider) : nil
             quick.append(write(ModelMenuItem(action: .model(row), title: row.name, subtitle: subtitle)))
         }
-        quick.append(write(ModelMenuItem(action: .moreModels, title: "More Models…")))
+        quick.append(write(ModelMenuItem(action: .moreModels, title: String(localized: "More Models…"))))
 
         var node = ModelMenuNode(subtitle: "", quick: quick)
         if !input.reasoningLevels.isEmpty {
@@ -84,13 +84,13 @@ nonisolated enum ModelMenuModel {
             let items = levels.map { level in
                 write(ModelMenuItem(action: .reasoning(level), title: ModelNames.effortLabel(level), on: level == input.reasoningCurrent))
             }
-            node.reasoning = (input.offline ? "Offline" : ModelNames.effortLabel(input.reasoningCurrent), items)
+            node.reasoning = (input.offline ? String(localized: "Offline") : ModelNames.effortLabel(input.reasoningCurrent), items)
         }
         if input.fastSupported {
-            node.fast = write(ModelMenuItem(action: .fast(on: !input.fastOn), title: "Fast", on: input.fastOn))
+            node.fast = write(ModelMenuItem(action: .fast(on: !input.fastOn), title: String(localized: "Fast"), on: input.fastOn))
         }
         let effort = input.reasoningLevels.isEmpty ? "" : ModelNames.effortLabel(input.reasoningCurrent)
-        node.subtitle = input.offline ? "Offline" : [input.current.name, effort].filter { !$0.isEmpty }.joined(separator: " · ")
+        node.subtitle = input.offline ? String(localized: "Offline") : [input.current.name, effort].filter { !$0.isEmpty }.joined(separator: " · ")
         return node
     }
 }
@@ -103,8 +103,8 @@ nonisolated struct MenusError: LocalizedError, Sendable, Equatable {
 
     /// A whole sentence: it reads as an alert's reason and as the line under "Couldn’t load the models." (Usage & Limits,
     /// Model Prices), as the Models sheet says it.
-    static let offline = MenusError("You’re offline.")
-    static let loading = MenusError("This chat is still loading. Try again when it is ready.")
+    static var offline: MenusError { MenusError(String(localized: "You’re offline.")) }
+    static var loading: MenusError { MenusError(String(localized: "This chat is still loading. Try again when it is ready.")) }
 
     /// The words an alert or output row shows for any error: the gateway's own reason when it gave one in words, else
     /// plain words for what happened. Never an error page's HTML, a JSON body, a bare status number or a Swift error's
@@ -117,25 +117,25 @@ nonisolated struct MenusError: LocalizedError, Sendable, Equatable {
             // FastAPI's {"detail": "…"} (or an object's message, or {"error": "…"}), or a short plain-text body.
             if let detail = PagesREST.detail(http) { return detail }
             switch GatewayFailure.from(status: http.status, body: http.body) {
-            case .gatewayError: return "\(HostWord.sentence) couldn’t do that. Try again."
+            case .gatewayError: return String(localized: "\(HostWord.sentence) couldn’t do that. Try again.")
             case let failure: return failure.message
             }
         }
         if let failure = error as? GatewayFailure { return failure.message }
-        if error is CancellationError { return "Cancelled." }
+        if error is CancellationError { return String(localized: "Cancelled.") }
         if let transport = PagesREST.transportReason(error) { return transport }
-        if error is DecodingError { return "\(HostWord.sentence) sent an answer HQ couldn’t read." }
+        if error is DecodingError { return String(localized: "\(HostWord.sentence) sent an answer HQ couldn’t read.") }
         if let local = error as? LocalizedError, let text = local.errorDescription, !text.trimmingCharacters(in: .whitespaces).isEmpty {
             return text
         }
-        return "Something went wrong. Try again."
+        return String(localized: "Something went wrong. Try again.")
     }
 
     /// What Show Details shows: everything the error carries (the body as the gateway sent it, the status, the error).
     static func details(_ error: any Error) -> String {
         if let http = error as? HTTPError {
             let body = http.body?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return body.isEmpty ? "HTTP \(http.status)" : "HTTP \(http.status)\n\n\(String(body.prefix(4000)))"
+            return body.isEmpty ? String(localized: "HTTP \(http.status)") : String(localized: "HTTP \(http.status)\n\n\(String(body.prefix(4000)))")
         }
         if let rpc = error as? RPCError { return "\(rpc.message) (\(rpc.code))" }
         if let local = error as? LocalizedError, let text = local.errorDescription { return text }

@@ -12,7 +12,7 @@ nonisolated struct GroupAuthor: Codable, Hashable, Sendable {
     var source: String?
     var gateway: String?
 
-    static let you = GroupAuthor(kind: .user, name: "You", source: nil, gateway: nil)
+    static let you = GroupAuthor(kind: .user, name: String(localized: "You"), source: nil, gateway: nil)
 }
 
 nonisolated struct GroupMessage: Codable, Hashable, Sendable {

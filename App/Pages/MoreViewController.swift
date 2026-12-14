@@ -26,7 +26,7 @@ final class MoreViewController: UIViewController, UICollectionViewDelegate {
     init(sections: @escaping () -> [MoreSection]) {
         self.sections = sections
         super.init(nibName: nil, bundle: nil)
-        PageChrome.applyListHeader(to: self, title: "More")
+        PageChrome.applyListHeader(to: self, title: String(localized: "More"))
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -194,7 +194,7 @@ final class MoreViewController: UIViewController, UICollectionViewDelegate {
 
     private func pinActions(_ row: MoreRow) -> [UIAccessibilityCustomAction]? {
         guard MorePinning.canPin(row, in: self) else { return nil }
-        return [UIAccessibilityCustomAction(name: "Pin to Tab Bar") { [weak self] _ in
+        return [UIAccessibilityCustomAction(name: String(localized: "Pin to Tab Bar")) { [weak self] _ in
             guard let self else { return false }
             MorePinning.pin(row, in: self)
             return true
@@ -290,7 +290,7 @@ final class MoreViewController: UIViewController, UICollectionViewDelegate {
         searchUI = MoreSearchUI(host: self, menu: collectionView, sections: sections)   // [morepages] §18
         #if !targetEnvironment(macCatalyst)
         // Open the same editor as Settings › Appearance › Tabs, with Back leading directly to More.
-        let editTabs = UIBarButtonItem(title: "Edit Tabs", primaryAction: UIAction { [weak self] _ in
+        let editTabs = UIBarButtonItem(title: String(localized: "Edit Tabs"), primaryAction: UIAction { [weak self] _ in
             guard let self, let services = (self.tabBarController as? MainTabController)?.services ?? MorePages.context?.services else { return }
             SettingsNavigator.openRoot("tab-order", router: SettingsRouter(services: services, navigation: self.navigationController))
         })
@@ -399,7 +399,7 @@ final class MoreViewController: UIViewController, UICollectionViewDelegate {
         let grid = canUseTiles && !UserDefaults.standard.bool(forKey: MoreLauncher.listKey)
         layoutButton?.isHidden = !canUseTiles
         layoutButton?.image = UIImage(systemName: grid ? "list.bullet" : "square.grid.2x2")
-        layoutButton?.accessibilityLabel = grid ? "Show List" : "Show Grid"
+        layoutButton?.accessibilityLabel = grid ? String(localized: "Show List") : String(localized: "Show Grid")
         let compactAccount = canUseTiles && main != nil && MoreLauncher.titleFont.pointSize <= 18 && view.bounds.width >= 370
         let next = current.map { MoreLauncher.presentation(id: $0.section.id, rows: $0.rows, grid: grid, compactAccount: compactAccount) }
         let layoutChanged = phone && next != presentations
@@ -631,7 +631,7 @@ final class MoreLinksFooter: UICollectionReusableView {
     }
     /// Owner 2026-11-23: Discord beside Website and GitHub, where the Discord card at More's top says it stays.
     private static let links = [
-        Link(title: "Website", symbol: "globe", url: website, id: "more.link.website"),
+        Link(title: String(localized: "Website"), symbol: "globe", url: website, id: "more.link.website"),
         Link(title: "GitHub", symbol: "chevron.left.forwardslash.chevron.right", url: github, id: "more.link.github"),
         Link(title: "Discord", asset: "Platforms/discord", url: HQCommunity.discordInvite, id: "more.link.discord"),
     ]

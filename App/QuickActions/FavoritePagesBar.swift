@@ -81,7 +81,7 @@ struct FavoritePagesBand: View {
             }
         }
 
-        SessionPill(caption: "", name: "New Page", picked: false, identifier: "favorites.page.add", hasFace: true, lead: 10) {
+        SessionPill(caption: "", name: String(localized: "New Page"), picked: false, identifier: "favorites.page.add", hasFace: true, lead: 10) {
             actions.add()
         } face: {
             DashboardPagesBand.mark("plus")

@@ -131,7 +131,7 @@ nonisolated enum TodoRules {
                 next[i].status = p.status
             } else {
                 let content = p.content.map(trimmed) ?? ""
-                next.append(TodoItem(id: p.id, content: content.isEmpty ? "(no description)" : content, status: p.status))
+                next.append(TodoItem(id: p.id, content: content.isEmpty ? String(localized: "(no description)") : content, status: p.status))
                 index[p.id] = next.count - 1
             }
         }

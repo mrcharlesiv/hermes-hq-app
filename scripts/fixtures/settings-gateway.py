@@ -88,6 +88,9 @@ def sid(n):
     return f'20260929_120000_aabbcc0{n}'
 
 
+WITH_VOICE_SETTINGS = False
+
+
 def seed():
     now = int(time.time())
     def chat(n, count, last, preview):
@@ -138,7 +141,11 @@ def seed():
     for name in profiles:
         skills[name] = default_skills()
     mcp = {name: default_mcp() for name in profiles}
-    return {'config': cfg.current(), 'env': cfg.env(), 'model': {'provider': 'anthropic', 'model': 'claude-opus-5.5'}, 'models': {},
+    config = cfg.current()
+    if WITH_VOICE_SETTINGS:
+        config['stt'] = {'enabled': True, 'provider': 'local', 'local': {'model': 'base', 'language': 'zh'}}
+        config['tts'] = {'provider': 'edge', 'edge': {'voice': 'zh-CN-XiaoxiaoNeural'}}
+    return {'config': config, 'env': cfg.env(), 'model': {'provider': 'anthropic', 'model': 'claude-opus-5.5'}, 'models': {},
             'configs': {}, 'auxes': {}, 'aux': cfg.auxiliary(), 'moa': cfg.moa(), 'vault': cfg.vault(), 'logs': [], 'reveals': 0,
             'profiles': profiles, 'skills': skills, 'mcp': mcp, 'writes': [], 'prompts': [], 'rest': [], 'fail': [],
             'install_outcomes': {}, 'actions': {}, 'runtime': None, 'sessions': {}, 'reloads': 0,
@@ -1026,6 +1033,16 @@ def handler(gateway):
                 answer = onepassword_route('GET', path, {})
                 if answer is not None:
                     return self.reply(*answer)
+                if path == '/api/plugins/hermes-hq-proactive/status' and os.environ.get('HQN_FIXTURE_PROACTIVITY') == '1':
+                    return self.reply(200, {
+                        'version': '0.9.99', 'enabled': True, 'autonomy_mode': 'prep',
+                        'settings': {
+                            'morning_checkin': True, 'morning_all_clear': True, 'midday_checkin': True,
+                            'live_radar_hours': 3, 'scout_tools_enabled': True, 'scan_recent_chats': True,
+                            'watch_all_bots': True, 'finds_go_to': 'chat', 'focus_note': '',
+                            'skip_note': '', 'in_turn_enabled': True, 'quiet_start': '22:00', 'quiet_end': '08:00',
+                        },
+                    })
                 if path == '/api/profiles':
                     # More › Bot Profiles reads the roster over REST: this fixture's own bots, as its `profiles.list`
                     # gives them. Unanswered here, the reference fixture answered with its two (Hermes and Sam), so the
@@ -1545,7 +1562,7 @@ def handler(gateway):
 
 
 def main():
-    global LABEL, S, OWN_PROFILE_CONFIGS, ONEPASSWORD
+    global LABEL, S, OWN_PROFILE_CONFIGS, ONEPASSWORD, WITH_VOICE_SETTINGS
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--port', type=int, default=9738)
     parser.add_argument('--credentials', required=True)
@@ -1553,6 +1570,7 @@ def main():
     parser.add_argument('--label', default='', help="prefix this gateway's bot names and descriptions")
     parser.add_argument('--hermes-cookies', action='store_true', help="Hermes' hermes_session_at/rt session, renewed on any API read")
     parser.add_argument('--access-ttl', type=int, default=12 * 60 * 60)
+    parser.add_argument('--with-voice-settings', action='store_true', help='show the Voice transcription and speech fields')
     parser.add_argument('--own-profile-configs', action='store_true', help="each bot's /api/config?profile= is its own")
     parser.add_argument('--onepassword', choices=['ok', 'deny', 'hold'], default=None,
                         help="1Password under Password Managers, and the add-on's Allow in 1Password routes")
@@ -1561,6 +1579,7 @@ def main():
     args = parser.parse_args()
     LABEL = args.label
     OWN_PROFILE_CONFIGS = args.own_profile_configs
+    WITH_VOICE_SETTINGS = args.with_voice_settings
     voice.LABEL = args.label
     voice.ACCEPT_PROMPTS = True
     S = seed()

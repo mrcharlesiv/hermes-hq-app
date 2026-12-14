@@ -124,7 +124,7 @@ struct TalkToBotIntent: AppIntent {
 nonisolated enum NewChatShortcutError: Error, LocalizedError, CustomLocalizedStringResourceConvertible {
     case unavailableProject
 
-    var errorDescription: String? { "That project isn’t in HQ any more. Open Sessions so the list updates, then pick the project again." }
+    var errorDescription: String? { String(localized: "That project isn’t in HQ any more. Open Sessions so the list updates, then pick the project again.") }
     var localizedStringResource: LocalizedStringResource { "\(errorDescription ?? "")" }
 }
 
@@ -181,7 +181,7 @@ nonisolated enum NewChatShortcutError: Error, LocalizedError, CustomLocalizedStr
             if external && !holders.contains(where: { $0.profile == profile }) {
                 // Use only a verified existing folder. An external URL cannot register it with another bot.
                 guard let folder = holders.first?.project.root else {
-                    notice("That project is no longer available.", root: root)
+                    notice(String(localized: "That project is no longer available."), root: root)
                     return .kept
                 }
                 organizer.newChat(profile: profile, folder: folder)
@@ -273,9 +273,9 @@ nonisolated enum NewChatShortcutError: Error, LocalizedError, CustomLocalizedStr
     }
 
     static func externalTalkPrompt(botName: String) -> (title: String, message: String, action: String) {
-        ("Start voice conversation with \(botName)?",
+        (String(localized: "Start voice conversation with \(botName)?"),
          "A link asked to open your microphone and start a live voice conversation with \(botName).",
-         "Start Talking")
+         String(localized: "Start Talking"))
     }
 
     private static func confirmTalk(botName: String, root: MainTabController) async -> Bool {
@@ -283,7 +283,7 @@ nonisolated enum NewChatShortcutError: Error, LocalizedError, CustomLocalizedStr
         let prompt = externalTalkPrompt(botName: botName)
         return await withCheckedContinuation { continuation in
             let alert = UIAlertController(title: prompt.title, message: prompt.message, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in continuation.resume(returning: false) })
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in continuation.resume(returning: false) })
             alert.addAction(UIAlertAction(title: prompt.action, style: .default) { _ in continuation.resume(returning: true) })
             (FailureAlert.topmost(root) ?? root).present(alert, animated: true)
         }
@@ -322,14 +322,14 @@ nonisolated enum NewChatShortcutError: Error, LocalizedError, CustomLocalizedStr
         if choices.count > 1 {
             let suffixes = SessionProjects.pathSuffixes(entries)
             return await withCheckedContinuation { continuation in
-                let alert = UIAlertController(title: "Choose a Project", message: "Which folder should this chat use?", preferredStyle: .alert)
+                let alert = UIAlertController(title: String(localized: "Choose a Project"), message: String(localized: "Which folder should this chat use?"), preferredStyle: .alert)
                 for choice in choices {
                     let title = suffixes[choice.key] ?? choice.key
                     alert.addAction(UIAlertAction(title: title, style: .default) { _ in
                         continuation.resume(returning: choice.key)
                     })
                 }
-                alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in continuation.resume(returning: nil) })
+                alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in continuation.resume(returning: nil) })
                 (FailureAlert.topmost(root) ?? root).present(alert, animated: true)
             }
         }
@@ -341,7 +341,7 @@ nonisolated enum NewChatShortcutError: Error, LocalizedError, CustomLocalizedStr
     }
 
     private static func notice(_ message: String, root: MainTabController) {
-        let alert = UIAlertController(title: "Couldn’t Start a New Chat", message: message, preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "Couldn’t Start a New Chat"), message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .cancel))
         (FailureAlert.topmost(root) ?? root).present(alert, animated: true)
     }

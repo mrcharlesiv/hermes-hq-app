@@ -37,7 +37,7 @@ enum HealthAccess: DeviceAccessHandler {
         #if targetEnvironment(macCatalyst)
         nil
         #else
-        "If Health shows nothing, check Health › Sharing › Apps › \(AppIdentity.current.displayName)."
+        String(localized: "If Health shows nothing, check Health › Sharing › Apps › \(AppIdentity.current.displayName).")
         #endif
     }
 

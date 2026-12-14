@@ -21,15 +21,15 @@ nonisolated enum HelperStatusRows {
             var words: [String] = []
             func add(_ count: Int, _ state: String) {
                 guard count > 0 else { return }
-                let noun = words.isEmpty ? (count == 1 ? " helper" : " helpers") : ""
+                let noun = words.isEmpty ? (count == 1 ? String(localized: " helper") : String(localized: " helpers")) : ""
                 words.append("\(count)\(noun) \(state)")
             }
-            add(working, "working")
-            add(queued, "queued")
-            add(done, "done")
-            add(failed, "failed")
-            add(stopped, "stopped")
-            add(dispatched, "dispatched")
+            add(working, String(localized: "working"))
+            add(queued, String(localized: "queued"))
+            add(done, String(localized: "done"))
+            add(failed, String(localized: "failed"))
+            add(stopped, String(localized: "stopped"))
+            add(dispatched, String(localized: "dispatched"))
             return words.joined(separator: " · ")
         }
 
@@ -44,7 +44,7 @@ nonisolated enum HelperStatusRows {
         }
 
         var opened: UpdatesOpened {
-            UpdatesOpened(title: "Helper Reports & Steps", subtitle: title, members: members, fingerprint: fingerprint)
+            UpdatesOpened(title: String(localized: "Helper Reports & Steps"), subtitle: title, members: members, fingerprint: fingerprint)
         }
 
         func row(input: ChatRowBuilder.Input) -> ChatRow {
@@ -166,7 +166,7 @@ nonisolated enum HelperStatusRows {
                         groups[g].helpers.append(helper)
                     }
                     var member = UpdateMemberRow(id: "\(message.id)|helper-\(call.id)|in", messageId: message.id,
-                                                 mark: .glyph(.subagent), title: "Helper Batch", time: message.timestamp,
+                                                 mark: .glyph(.subagent), title: String(localized: "Helper Batch"), time: message.timestamp,
                                                  preview: goals.joined(separator: " · "), full: "")
                     member.steps = [call]
                     groups[g].members.append(member)

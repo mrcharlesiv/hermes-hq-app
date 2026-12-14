@@ -118,10 +118,10 @@ extension TodoSheetModel {
             let data = await Task.detached { try? Data(contentsOf: url, options: .mappedIfSafe) }.value
             guard let self else { return }
             defer { self.attaching = false }
-            guard let data else { PagesHaptics.error(); self.show("Couldn’t read that file."); return }
+            guard let data else { PagesHaptics.error(); self.show(String(localized: "Couldn’t read that file.")); return }
             if await self.store.attachFile(self.taskID, name: name, data: data) {
                 PagesHaptics.success()
-                HQAnnounce.say("Added \(name)")
+                HQAnnounce.say(String(localized: "Added \(name)"))
             } else {
                 PagesHaptics.error()
             }
@@ -131,8 +131,8 @@ extension TodoSheetModel {
     func addLink() {
         guard let controller else { return }
         PagesHaptics.selection()
-        let alert = UIAlertController(title: "Add Link", message: nil, preferredStyle: .alert)
-        let add = UIAlertAction(title: "Add", style: .default) { [weak self, weak alert] _ in
+        let alert = UIAlertController(title: String(localized: "Add Link"), message: nil, preferredStyle: .alert)
+        let add = UIAlertAction(title: String(localized: "Add"), style: .default) { [weak self, weak alert] _ in
             guard let self else { return }
             var text = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !text.isEmpty else { return }
@@ -155,7 +155,7 @@ extension TodoSheetModel {
                 add?.isEnabled = !(field?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             }, for: .editingChanged)
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(add)
         alert.preferredAction = add
         controller.present(alert, animated: true)

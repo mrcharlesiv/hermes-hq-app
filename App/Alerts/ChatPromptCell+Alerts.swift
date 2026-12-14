@@ -34,9 +34,9 @@ extension ChatPromptCell {
     func alertContextMenu() -> UIMenu? {
         guard let row = alertViews.row else { return nil }
         let alert = row.alert
-        var actions: [UIAction] = [copyAction("Copy Message", alert.copyableText, id: "alert.copyMessage")]
+        var actions: [UIAction] = [copyAction(String(localized: "Copy Message"), alert.copyableText, id: "alert.copyMessage")]
         if !alert.note.isEmpty && !alert.body.isEmpty {
-            actions.append(copyAction("Copy Bot Note", alert.note, id: "alert.copyNote", image: "text.bubble"))
+            actions.append(copyAction(String(localized: "Copy Bot Note"), alert.note, id: "alert.copyNote", image: "text.bubble"))
         }
         if alert.action != .none && !alert.action.buttonTitle.isEmpty {
             let symbol = alert.action.symbolName.isEmpty ? "arrowshape.turn.up.left" : alert.action.symbolName
@@ -49,11 +49,11 @@ extension ChatPromptCell {
             actions.append(UIAction(title: link.title, image: UIImage(systemName: icon)) { [weak self] _ in
                 self?.handler?.alertCardOpen(row)
             })
-            actions.append(copyAction("Copy Link", link.url.absoluteString, id: "alert.copyLink", image: "link"))
+            actions.append(copyAction(String(localized: "Copy Link"), link.url.absoluteString, id: "alert.copyLink", image: "link"))
         }
         // [alerts] A card read from the bot's plain text can be wrong; this puts the bot's own words back.
         if let key = MessageAlertRowsInput.originalKey(rowId: row.rowId, messageId: row.messageId) {
-            actions.append(UIAction(title: "Show Original", image: UIImage(systemName: "text.alignleft")) { [weak self] _ in
+            actions.append(UIAction(title: String(localized: "Show Original"), image: UIImage(systemName: "text.alignleft")) { [weak self] _ in
                 self?.handler?.alertCardToggle(rowId: row.rowId, key: key)
             })
         }

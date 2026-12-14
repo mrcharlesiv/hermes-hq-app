@@ -113,15 +113,15 @@ final class DeviceAccessSettingsModel {
     /// [health-all-types] Said under Health's groups while the gateway's add-on is older than 0.9.46.
     var healthGatewayNote: String? {
         guard gateway == .ready, !healthTypesOnGateway else { return nil }
-        return "The add-on on your gateway is older than 0.9.46, so your bots can read only steps, sleep, workouts and heart rate until it’s updated."
+        return String(localized: "The add-on on your gateway is older than 0.9.46, so your bots can read only steps, sleep, workouts and heart rate until it’s updated.")
     }
 
     /// A switch that can't be on here says why, and stays off.
     private func say(_ why: String, about kind: DeviceAccess.Kind, _ key: String) {
         guard let host = FailureAlert.topmost(navigation) else { return }
         let title = kind.scopes.first { $0.key == key }?.title ?? kind.title
-        let alert = UIAlertController(title: "\(title) Isn’t Available", message: why, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+        let alert = UIAlertController(title: String(localized: "\(title) Isn’t Available"), message: why, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
         host.present(alert, animated: true)
     }
 
@@ -171,13 +171,13 @@ final class DeviceAccessSettingsModel {
 
     var gatewayValue: String {
         switch gateway {
-        case .checking: "Checking…"
-        case .ready: center.settings.sharesAnything ? "On" : "Ready"
-        case .contactsOnly: "Contacts Only"
-        case .needsUpdate: "Update Needed"
-        case .missing: "Not Installed"
-        case .unreachable: "Can’t Check Now"
-        case .signedOut: "Not Signed In"
+        case .checking: String(localized: "Checking…")
+        case .ready: center.settings.sharesAnything ? String(localized: "On") : String(localized: "Ready")
+        case .contactsOnly: String(localized: "Contacts Only")
+        case .needsUpdate: String(localized: "Update Needed")
+        case .missing: String(localized: "Not Installed")
+        case .unreachable: String(localized: "Can’t Check Now")
+        case .signedOut: String(localized: "Not Signed In")
         }
     }
 
@@ -185,25 +185,25 @@ final class DeviceAccessSettingsModel {
         let phone = "this \(DeviceWord.name)", app = AppIdentity.current.displayName
         switch gateway {
         case .checking, .signedOut:
-            return "Bots on your gateway ask \(phone) when they need something you share."
+            return String(localized: "Bots on your gateway ask \(phone) when they need something you share.")
         case .ready:
             // [mac] Mac polish #142: a Mac app that has quit isn't woken; a running one is reached in another app's shadow.
             if DeviceWord.isMac {
                 return pushOn
-                    ? "A bot’s request reaches \(app) whenever it’s running, even while you’re in another app. One that comes while it’s quit waits until you next open \(app)."
-                    : "Turn on notifications so bots can reach \(phone) while you’re in another app. Until then, a request waits until you come back to \(app)."
+                    ? String(localized: "A bot’s request reaches \(app) whenever it’s running, even while you’re in another app. One that comes while it’s quit waits until you next open \(app).")
+                    : String(localized: "Turn on notifications so bots can reach \(phone) while you’re in another app. Until then, a request waits until you come back to \(app).")
             }
             return pushOn
-                ? "A bot’s request wakes \(app) while it’s closed, when iOS allows. One it can’t reach waits until you next open \(app)."
-                : "Turn on notifications so bots can reach \(phone) while \(app) is closed. Until then, a request waits until you open the app."
+                ? String(localized: "A bot’s request wakes \(app) while it’s closed, when iOS allows. One it can’t reach waits until you next open \(app).")
+                : String(localized: "Turn on notifications so bots can reach \(phone) while \(app) is closed. Until then, a request waits until you open the app.")
         case .contactsOnly:
-            return "The HQ add-on on your server takes only Contacts. Everything else needs version 0.9.21 or later; until it’s updated, bots can’t ask \(phone) for it."
+            return String(localized: "The HQ add-on on your server takes only Contacts. Everything else needs version 0.9.21 or later; until it’s updated, bots can’t ask \(phone) for it.")
         case .needsUpdate:
-            return "The HQ add-on on your server is out of date: Device Access needs version 0.9.21 or later. Until it’s updated, bots can’t ask \(phone) for anything."
+            return String(localized: "The HQ add-on on your server is out of date: Device Access needs version 0.9.21 or later. Until it’s updated, bots can’t ask \(phone) for anything.")
         case .missing:
-            return "Device Access needs the HQ add-on (version 0.9.21 or later) on your server, and it isn’t installed there. Until it is, bots can’t ask \(phone) for anything."
+            return String(localized: "Device Access needs the HQ add-on (version 0.9.21 or later) on your server, and it isn’t installed there. Until it is, bots can’t ask \(phone) for anything.")
         case .unreachable:
-            return "Couldn’t reach your gateway to check. Your switches are kept here and take effect once it’s back."
+            return String(localized: "Couldn’t reach your gateway to check. Your switches are kept here and take effect once it’s back.")
         }
     }
 
@@ -224,7 +224,7 @@ final class DeviceAccessSettingsModel {
 
     var recentValue: String {
         let count = center.recent.count
-        return count == 0 ? "None" : "\(count)"
+        return count == 0 ? String(localized: "None") : "\(count)"
     }
 }
 
@@ -240,27 +240,27 @@ final class DeviceAccessSettingsModel {
     /// Which way things go. Audit 09-14: drafts come to this device from the bots (nothing of the person's goes up),
     /// and with Alarms the bots set alarms here, and only those come back.
     static func message(_ kind: DeviceAccess.Kind) -> String {
-        let provider = "the AI model provider your gateway uses (for example OpenAI or Anthropic)"
-        let rest = "The makers of HQ never receive it. You can turn this off anytime."
+        let provider = String(localized: "the AI model provider your gateway uses (for example OpenAI or Anthropic)")
+        let rest = String(localized: "The makers of HQ never receive it. You can turn this off anytime.")
         let here = "this \(DeviceWord.name)"
         switch kind {
         case .drafts:
-            return "Your bots will be able to write emails and text messages that wait on \(here) as drafts. What they write comes "
-                + "from your Hermes gateway and \(provider), and nothing is sent until you \(DeviceWord.tap) Send. The makers of HQ never "
-                + "receive it. You can turn this off anytime."
+            return String(localized: "Your bots will be able to write emails and text messages that wait on \(here) as drafts. What they write comes ")
+                + String(localized: "from your Hermes gateway and \(provider), and nothing is sent until you \(DeviceWord.tap) Send. The makers of HQ never ")
+                + String(localized: "receive it. You can turn this off anytime.")
         case .alarms:
-            return "Your bots will be able to set alarms and timers on \(here). The ones they set, and only those, will be sent to "
-                + "your Hermes gateway when a bot asks for them, and from there to \(provider). Your own alarms stay private. \(rest)"
+            return String(localized: "Your bots will be able to set alarms and timers on \(here). The ones they set, and only those, will be sent to ")
+                + String(localized: "your Hermes gateway when a bot asks for them, and from there to \(provider). Your own alarms stay private. \(rest)")
         default:
-            return "Your \(kind.title) will be sent to your Hermes gateway when a bot asks for it, and from there to \(provider). \(rest)"
+            return String(localized: "Your \(kind.title) will be sent to your Hermes gateway when a bot asks for it, and from there to \(provider). \(rest)")
         }
     }
 
     static func ask(_ kind: DeviceAccess.Kind, from navigation: UINavigationController?, then allow: @escaping () -> Void) {
         guard let host = FailureAlert.topmost(navigation) else { return }
-        let alert = UIAlertController(title: "Share \(kind.title) With Your Bots?", message: message(kind), preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Allow", style: .default) { _ in
+        let alert = UIAlertController(title: String(localized: "Share \(kind.title) With Your Bots?"), message: message(kind), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Allow"), style: .default) { _ in
             UserDefaults.standard.set(true, forKey: prefix + kind.rawValue)
             allow()
         })
@@ -302,7 +302,7 @@ class DeviceAccessPageController<Page: View>: UIHostingController<HQScaledRoot<P
 final class DeviceAccessSettingsController: DeviceAccessPageController<DeviceAccessSettingsView> {
     init() {
         let model = DeviceAccessSettingsModel()
-        super.init(model: model, title: "Device Access", page: DeviceAccessSettingsView(model: model))
+        super.init(model: model, title: String(localized: "Device Access"), page: DeviceAccessSettingsView(model: model))
     }
 
     @MainActor required dynamic init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -327,7 +327,7 @@ final class DeviceAccessHealthCategoryController: DeviceAccessPageController<Dev
 
 final class DeviceAccessRecentController: DeviceAccessPageController<DeviceAccessRecentView> {
     init(model: DeviceAccessSettingsModel) {
-        super.init(model: model, title: "Recent Requests", page: DeviceAccessRecentView(model: model))
+        super.init(model: model, title: String(localized: "Recent Requests"), page: DeviceAccessRecentView(model: model))
     }
 
     @MainActor required dynamic init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -352,7 +352,7 @@ struct DeviceAccessSettingsView: View {
             } }
 
             Section {
-                NavRow(title: "Recent Requests", systemImage: "clock.arrow.circlepath", value: model.recentValue) { model.openRecent() }
+                NavRow(title: String(localized: "Recent Requests"), systemImage: "clock.arrow.circlepath", value: model.recentValue) { model.openRecent() }
                     .accessibilityIdentifier("device-access.recent")
             }
 
@@ -504,7 +504,7 @@ struct DeviceAccessKindView: View {
     @ViewBuilder private var locationSections: some View {
         let levels = kind.scopes.filter { DeviceAccess.locationLevels.contains($0.key) }
         Section {
-            precisionRow(title: "Off", detail: "Bots can’t ask where you are.", key: nil)
+            precisionRow(title: String(localized: "Off"), detail: String(localized: "Bots can’t ask where you are."), key: nil)
             ForEach(levels, id: \.key) { scope in
                 precisionRow(title: scope.title, detail: Self.precisionDetail(scope.key), key: scope.key)
             }
@@ -512,7 +512,7 @@ struct DeviceAccessKindView: View {
 
         Section {
             Toggle(isOn: Binding(get: { settings.has(.location, "locked") }, set: { model.set(.location, "locked", on: $0) })) {
-                SettingsRowLabel(title: "While Locked", systemImage: "lock")
+                SettingsRowLabel(title: String(localized: "While Locked"), systemImage: "lock")
             }
             .disabled((denied && !settings.has(.location, "locked")) || settings.precision == nil)
             .accessibilityIdentifier("device-access.location.locked")
@@ -526,16 +526,16 @@ struct DeviceAccessKindView: View {
     static var lockedFooter: String {
         let app = AppIdentity.current.displayName
         if DeviceWord.isMac {
-            return "With While Locked on, a bot can also ask while \(app) is minimized or hidden, or \(DeviceWord.subject) is locked, as long as \(app) is running."
+            return String(localized: "With While Locked on, a bot can also ask while \(app) is minimized or hidden, or \(DeviceWord.subject) is locked, as long as \(app) is running.")
         }
-        return "With While Locked on, a bot can ask while \(app) is closed or this \(DeviceWord.name) is locked. iOS asks you to allow Location “Always”, and now and then reminds you that \(app) used it in the background."
+        return String(localized: "With While Locked on, a bot can ask while \(app) is closed or this \(DeviceWord.name) is locked. iOS asks you to allow Location “Always”, and now and then reminds you that \(app) used it in the background.")
     }
 
     private static func precisionDetail(_ key: String) -> String {
         switch key {
         case "city": "The city or town, nothing closer."
-        case "address": "The nearest street address."
-        default: "Your exact position, as Maps shows it."
+        case "address": String(localized: "The nearest street address.")
+        default: String(localized: "Your exact position, as Maps shows it.")
         }
     }
 
@@ -585,15 +585,15 @@ struct DeviceAccessHealthCategoryView: View {
     var body: some View {
         List { Group {
             Section {
-                Button(allOn ? "Turn Off All" : "Turn On All") {
+                Button(allOn ? String(localized: "Turn Off All") : String(localized: "Turn On All")) {
                     model.setHealth(keys, on: !allOn)
                 }
                 .hqMacFormButton()
                 .disabled(denied && !allOn)
                 .accessibilityIdentifier("device-access.health.\(category.rawValue).all")
             } footer: { HQSectionFooter {
-                Text(allOn ? "Your bots can read every kind of \(category.title) data below."
-                     : "Turn On All asks iOS about every kind below at once.")
+                Text(allOn ? String(localized: "Your bots can read every kind of \(category.title) data below.")
+                     : String(localized: "Turn On All asks iOS about every kind below at once."))
             } }
 
             Section {
@@ -696,8 +696,8 @@ private struct DeviceAccessRecentRow: View {
         case "done": entry.count.map { "Answered (\($0))" } ?? "Answered"
         // Audit 09-13: also the app closed, the device locked, or something this device can't do, not only a switch off.
         case "unavailable": "Unavailable"
-        case DeviceAccess.LogEntry.undelivered: "Answer Not Sent"
-        default: "Failed"
+        case DeviceAccess.LogEntry.undelivered: String(localized: "Answer Not Sent")
+        default: String(localized: "Failed")
         }
     }
 

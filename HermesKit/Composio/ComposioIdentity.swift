@@ -98,7 +98,7 @@ extension ComposioAccount {
     func title(number: Int, identity: ComposioIdentity?) -> String {
         if !alias.isEmpty { return ComposioAlias.shown(alias) }
         if let email = identity?.email, !email.isEmpty { return email }
-        return "Account \(number)"
+        return String(localized: "Account \(number)")
     }
 
     /// The address under the name, when the name is the alias (an address as the title isn't repeated).

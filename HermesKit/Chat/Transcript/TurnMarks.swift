@@ -19,12 +19,18 @@ nonisolated enum TurnDuration {
     static func spoken(_ seconds: Double) -> String? {
         guard seconds.isFinite, seconds >= 1 else { return nil }
         let total = Int(seconds.rounded())
-        func unit(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
+        func unit(_ n: Int, _ word: String) -> String {
+            switch word {
+            case "hour": return String(localized: "\(n) hours")
+            case "minute": return String(localized: "\(n) minutes")
+            default: return String(localized: "\(n) seconds")
+            }
+        }
         var parts: [String] = []
         if total >= 3600 { parts.append(unit(total / 3600, "hour")) }
         if total >= 60, (total % 3600) / 60 > 0 { parts.append(unit((total % 3600) / 60, "minute")) }
         if total < 3600, total % 60 > 0 { parts.append(unit(total % 60, "second")) }
-        return "Took " + parts.joined(separator: " ")
+        return String(localized: "Took \(parts.joined(separator: " "))")
     }
 }
 

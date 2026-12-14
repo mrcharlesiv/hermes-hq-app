@@ -173,7 +173,7 @@ final class ArtifactTextViewController: UIViewController, UITextViewDelegate {
                                      loadingLabel.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
                                      loadingLabel.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor)])
         let share = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), primaryAction: UIAction { [weak self] _ in self?.share() })
-        share.accessibilityLabel = "Share"
+        share.accessibilityLabel = String(localized: "Share")
         share.isEnabled = false
         navigationItem.rightBarButtonItem = share
         shareButton = share
@@ -233,12 +233,12 @@ final class ArtifactTextViewController: UIViewController, UITextViewDelegate {
     private func showFailure(_ error: Error) {
         var config = HQEmptyState.configuration(symbol: "doc.questionmark", title: failureTitle ?? "Couldn’t Open This File", text: ArtifactFiles.failureText(error, image: false))
         var retry = UIButton.Configuration.hqEmptyAction()   // [mac] Stress test 2026-10-28 #55 (round 6)
-        retry.title = "Try Again"
+        retry.title = String(localized: "Try Again")
         config.button = retry
         config.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.reload() }
         if let openInQuickLook, !ArtifactFiles.isMissing(error) {
             var ql = UIButton.Configuration.plain()
-            ql.title = "Open in Quick Look"
+            ql.title = String(localized: "Open in Quick Look")
             config.secondaryButton = ql
             config.secondaryButtonProperties.primaryAction = UIAction { _ in openInQuickLook() }
         }
@@ -272,7 +272,7 @@ final class ArtifactTextViewController: UIViewController, UITextViewDelegate {
             control = host.view
         } else {
             nextHost = nil
-            let segments = HQSegmentedControl(items: ["Preview", "Source"])
+            let segments = HQSegmentedControl(items: [String(localized: "Preview"), String(localized: "Source")])
             segments.selectedSegmentIndex = mode.index
             segments.addAction(UIAction { [weak self, weak segments] _ in
                 guard let self, let segments else { return }
@@ -370,7 +370,7 @@ final class ArtifactTextViewController: UIViewController, UITextViewDelegate {
             guard let self, let url = self.htmlPreview else { return }
             HTMLPageSheet.present(url, title: self.title, from: self)
         })
-        item.accessibilityLabel = "Open in Window"
+        item.accessibilityLabel = String(localized: "Open in Window")
         item.accessibilityIdentifier = "artifact.page.window"
         return item
     }()
@@ -439,7 +439,7 @@ final class ArtifactTextViewController: UIViewController, UITextViewDelegate {
         let target = (askBotName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let who = target.isEmpty ? "bot" : target
         let lift = askBar.map { max(0, view.bounds.height - $0.frame.minY - view.safeAreaInsets.bottom + dp(8)) } ?? 0
-        HQToast.show("Sent to \(who)", in: self, lift: lift, identifier: "artifact.ask.sent")
+        HQToast.show(String(localized: "Sent to \(who)"), in: self, lift: lift, identifier: "artifact.ask.sent")
     }
 
     override func viewDidLayoutSubviews() {
@@ -697,7 +697,7 @@ private struct ArtifactModeStrip: View {
     let changed: () -> Void
 
     var body: some View {
-        DesktopSegmentStrip(options: [("Preview", 0), ("Source", 1)],
+        DesktopSegmentStrip(options: [(String(localized: "Preview"), 0), (String(localized: "Source"), 1)],
                             selection: Binding(get: { choice.index }, set: { choice.index = $0; changed() }), wholeLabels: true)
             .frame(minWidth: dp(180))
     }

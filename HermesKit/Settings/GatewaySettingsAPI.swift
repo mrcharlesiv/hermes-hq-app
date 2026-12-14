@@ -107,7 +107,7 @@ nonisolated struct GatewaySettingsAPI: Sendable {
         if confirm { body["confirm_expensive_model"] = true }
         let answer = try await json("POST", "/api/model/set", query: profileQuery, body: .object(body))
         if answer["confirm_required"]?.bool == true {
-            throw ModelSetError.confirm(ModelSwitchWording.plain(answer["confirm_message"]?.string ?? "This model costs more than most. Use it anyway?"))
+            throw ModelSetError.confirm(ModelSwitchWording.plain(answer["confirm_message"]?.string ?? String(localized: "This model costs more than most. Use it anyway?")))
         }
         if answer["ok"]?.bool == false { throw SettingsSaveError.refused }
         return answer
@@ -350,7 +350,7 @@ nonisolated enum SettingsSaveError: Error, LocalizedError, Equatable {
     case message(String)
     var errorDescription: String? {
         switch self {
-        case .refused: "Your gateway didn’t accept the change."
+        case .refused: String(localized: "Your gateway didn’t accept the change.")
         case .message(let text): text
         }
     }
@@ -433,9 +433,9 @@ nonisolated struct AuxiliaryAssignment: Sendable, Hashable, Identifiable {
     var followsMain: Bool { ["", "auto", "main"].contains(provider.lowercased()) }
 
     static let titles: [String: String] = [
-        "vision": "Vision", "compression": "Compression", "skills_hub": "Skills Hub", "approval": "Approvals", "mcp": "Connectors",   /* Stress test 2026-10-28 #59, round 2 (both) */
-        "title_generation": "Chat Titles", "review": "Review", "triage_specifier": "Triage", "kanban_decomposer": "Kanban Planning",
-        "profile_describer": "Bot Descriptions", "curator": "Curator",
+        "vision": String(localized: "Vision"), "compression": String(localized: "Compression"), "skills_hub": String(localized: "Skills Hub"), "approval": String(localized: "Approvals"), "mcp": String(localized: "Connectors"),   /* Stress test 2026-10-28 #59, round 2 (both) */
+        "title_generation": String(localized: "Chat Titles"), "review": String(localized: "Review"), "triage_specifier": String(localized: "Triage"), "kanban_decomposer": String(localized: "Kanban Planning"),
+        "profile_describer": String(localized: "Bot Descriptions"), "curator": String(localized: "Curator"),
     ]
 
     static func title(_ task: String) -> String { titles[task] ?? ConfigText.pretty(task) }
@@ -582,9 +582,9 @@ nonisolated struct OAuthProviderRow: Sendable, Hashable, Identifiable {
 
     var isPKCE: Bool { flow.lowercased() == "pkce" }
     var isSavedModelCompletion: Bool { completion?.lowercased() == "saved_model" }
-    var effectiveSignInLabel: String { signInLabel ?? "Sign In" }
-    var effectiveSignOutLabel: String { signOutLabel ?? "Sign Out" }
-    var effectiveDisconnectLabel: String { disconnectLabel ?? "Disconnect" }
+    var effectiveSignInLabel: String { signInLabel ?? String(localized: "Sign In") }
+    var effectiveSignOutLabel: String { signOutLabel ?? String(localized: "Sign Out") }
+    var effectiveDisconnectLabel: String { disconnectLabel ?? String(localized: "Disconnect") }
 
     init(id: String, name: String, connected: Bool, detail: String? = nil, canSignOut: Bool = false,
          flow: String = "external", cliCommand: String? = nil, docsURL: String? = nil,
@@ -640,7 +640,7 @@ nonisolated enum SettingsErrorText {
                let detail = json["detail"]?.string ?? json["error"]?.string ?? json["message"]?.string {
                 return detail
             }
-            return "HTTP \(http.status)"
+            return String(localized: "HTTP \(http.status)")
         }
         if let rpc = error as? RPCError { return rpc.message }
         return (error as? LocalizedError)?.errorDescription ?? String(describing: error)
@@ -658,22 +658,22 @@ nonisolated enum SettingsErrorText {
     /// Why a Settings list didn't load, in words (never the transport string).
     static func load(_ error: Error) -> String {
         if let failure = error as? GatewayFailure { return failure.localizedDescription }
-        if let rpc = error as? RPCError, rpc.isNotConnected { return "HQ can’t reach your gateway right now. It tries again when the connection is back." }
+        if let rpc = error as? RPCError, rpc.isNotConnected { return String(localized: "HQ can’t reach your gateway right now. It tries again when the connection is back.") }
         let text = raw(error)
-        if timeout(text) { return "Your gateway didn’t answer in time. It may be busy; try again in a moment." }
-        if network(text) { return "HQ can’t reach your gateway right now. It tries again when the connection is back." }
+        if timeout(text) { return String(localized: "Your gateway didn’t answer in time. It may be busy; try again in a moment.") }
+        if network(text) { return String(localized: "HQ can’t reach your gateway right now. It tries again when the connection is back.") }
         if (error as? HTTPError)?.status == 404 { return MoreWire.olderHermes }   // Mac UX stress test #10
         return text.count <= 180 && text.range(of: "[{}<>]", options: .regularExpression) == nil && !text.hasPrefix("HTTP ")
-            ? text : "Your gateway couldn’t send this list. Try again in a moment."
+            ? text : String(localized: "Your gateway couldn’t send this list. Try again in a moment.")
     }
 
     /// Why a save didn't reach the gateway, in words.
     static func save(_ error: Error) -> String {
         if let failure = error as? GatewayFailure { return failure.localizedDescription }
         let text = raw(error)
-        if timeout(text) { return "Your gateway didn’t answer in time. Try again in a moment." }
-        if network(text) || (error as? RPCError)?.isNotConnected == true { return "HQ can’t reach your gateway right now. Try again when it’s back." }
+        if timeout(text) { return String(localized: "Your gateway didn’t answer in time. Try again in a moment.") }
+        if network(text) || (error as? RPCError)?.isNotConnected == true { return String(localized: "HQ can’t reach your gateway right now. Try again when it’s back.") }
         return text.count <= 180 && text.range(of: "[{}<>]", options: .regularExpression) == nil && !text.hasPrefix("HTTP ")
-            ? text : "Your gateway didn’t accept the change."
+            ? text : String(localized: "Your gateway didn’t accept the change.")
     }
 }

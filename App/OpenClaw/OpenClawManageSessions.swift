@@ -11,7 +11,7 @@ import UIKit
             services?.refreshSessions()
         }
         let navigation = UINavigationController()
-        let page = MorePageController(title: "Manage Sessions", identifier: "openclaw.manage.page",
+        let page = MorePageController(title: String(localized: "Manage Sessions"), identifier: "openclaw.manage.page",
             SessionDirectoryView(model: model) { [weak navigation, weak host, weak services] session in
                 model.clearSaveError()
                 let detail = ManagedSessionDetail(model: model, session: session) { [weak navigation, weak host, weak services] in
@@ -24,7 +24,7 @@ import UIKit
                     navigation?.pushViewController(OpenClawSessionWorkspaceScreen.make(
                         client: client, account: client.account, sessionKey: session.id, title: session.title), animated: true)
                 }
-                let controller = MorePageController(title: "Session", identifier: "openclaw.manage.detail", detail)
+                let controller = MorePageController(title: String(localized: "Session"), identifier: "openclaw.manage.detail", detail)
                 navigation?.pushViewController(controller, animated: true)
             })
         page.keyRefresh = { [weak model] in Task { await model?.load() } }
@@ -47,22 +47,22 @@ private struct SessionDirectoryView: View {
     var body: some View {
         let matches = model.filtered
         OCPage {
-            OCSearchField("Search names, keys or models", text: $model.query)
+            OCSearchField(String(localized: "Search names, keys or models"), text: $model.query)
                 .disabled(model.applying)
                 .accessibilityIdentifier("openclaw.manage.search")
-            OCSeg("Sessions", options: OpenClawSessionDirectory.Scope.allCases.map { ($0.rawValue, $0) },
+            OCSeg(String(localized: "Sessions"), options: OpenClawSessionDirectory.Scope.allCases.map { (String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)), $0) },
                   selection: $model.scope, fills: true)
             .disabled(model.applying)
             if let error = model.selectionError { OCNotice(error, tone: .warn) }
             if let error = model.loadError {
-                OCNotice(model.loaded ? "Showing saved sessions. \(error)" : error, tone: .warn) {
+                OCNotice(model.loaded ? String(localized: "Showing saved sessions. \(error)") : error, tone: .warn) {
                     Button("Try Again") { Task { await model.load() } }.ocButton(.outline).disabled(model.loading)
                 }
             }
             if model.loaded {
-                OCSection(model.scope == .all ? "Sessions" : model.scope.rawValue, count: matches.count) {
+                OCSection(model.scope == .all ? String(localized: "Sessions") : String(localized: LocalizedStringResource(stringLiteral: model.scope.rawValue)), count: matches.count) {
                     if model.selecting || (model.canSelect && matches.contains { !$0.row.isMain }) {
-                        Button(model.selecting ? "Cancel" : "Select") {
+                        Button(model.selecting ? String(localized: "Cancel") : String(localized: "Select")) {
                             if model.selecting { model.endSelection() } else { model.beginSelection() }
                         }
                         .accessibilityIdentifier("openclaw.manage.select")
@@ -71,16 +71,16 @@ private struct SessionDirectoryView: View {
                     }
                     Menu {
                         Picker("Sort by", selection: $model.sort) {
-                            ForEach(OpenClawSessionDirectory.Sort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                            ForEach(OpenClawSessionDirectory.Sort.allCases, id: \.self) { Text(String(localized: LocalizedStringResource(stringLiteral: $0.rawValue))).tag($0) }
                         }
                     } label: {
                         HStack(spacing: dp(4)) {
                             Image(systemName: "arrow.up.arrow.down")
-                            if !typeSize.isAccessibilitySize { Text(model.sort.rawValue) }
+                            if !typeSize.isAccessibilitySize { Text(String(localized: LocalizedStringResource(stringLiteral: model.sort.rawValue))) }
                         }
                         .font(OCLook.rowNote).frame(minHeight: dp(DeviceWord.isMac ? 28 : 44))
                     }
-                    .accessibilityLabel("Sort by \(model.sort.rawValue)")
+                    .accessibilityLabel(String(localized: "Sort by \(String(localized: LocalizedStringResource(stringLiteral: model.sort.rawValue)))"))
                 } content: {
                     if !matches.isEmpty {
                         let repeated = Dictionary(grouping: matches, by: { $0.title.lowercased() }).filter { $0.value.count > 1 }
@@ -91,10 +91,10 @@ private struct SessionDirectoryView: View {
                             }
                         }.ocCardBack()
                     } else if model.rows.isEmpty {
-                        OCCard { OCEmpty("No sessions yet", message: "Chats and automation runs on this gateway will appear here.", systemImage: "bubble.left.and.bubble.right") }
+                        OCCard { OCEmpty(String(localized: "No sessions yet"), message: String(localized: "Chats and automation runs on this gateway will appear here."), systemImage: "bubble.left.and.bubble.right") }
                     } else {
                         OCCard {
-                            OCEmpty("No matching sessions", message: model.hasMore ? "Search covers the sessions loaded so far." : nil,
+                            OCEmpty(String(localized: "No matching sessions"), message: model.hasMore ? "Search covers the sessions loaded so far." : nil,
                                     systemImage: "magnifyingglass") {
                                 if !model.query.isEmpty {
                                     Button("Clear Search") { model.query = "" }.ocButton()
@@ -110,7 +110,7 @@ private struct SessionDirectoryView: View {
                     }
                 }
             } else if showProgress && model.loading {
-                MoreSkeleton(label: "Loading sessions…")
+                MoreSkeleton(label: String(localized: "Loading sessions…"))
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -120,7 +120,7 @@ private struct SessionDirectoryView: View {
                         Text("Select up to 100 open or archived sessions. Main chats stay open.")
                             .font(OCLook.rowNote).foregroundStyle(Color.hqLabel2)
                     } else {
-                        let action = model.restoring ? "Unarchive" : "Archive"
+                        let action = model.restoring ? String(localized: "Unarchive") : String(localized: "Archive")
                         Button {
                             Task { await model.applyArchive() }
                         } label: {
@@ -205,7 +205,7 @@ private struct SessionDirectoryRow: View {
                 OCChipFlow {
                     let summary = [agent, session.kind, session.tokenText].compactMap { $0 }.joined(separator: " · ")
                     Text(summary).monospacedDigit().foregroundStyle(Color.hqLabel2)
-                    if session.status != "Idle" { OCChip(session.status, tone: session.tone, dot: session.working) }
+                    if session.status != String(localized: "Idle") { OCChip(session.status, tone: session.tone, dot: session.working) }
                 }.font(OCLook.rowNote)
             }
             if !expanded && !selecting {
@@ -221,15 +221,15 @@ private struct SessionDirectoryRow: View {
 
 private extension OpenClawManagedSession {
     var tone: OCTone {
-        if status == "Needs you" { return .warn }
-        if ["Failed", "Error"].contains(status) { return .bad }
+        if status == String(localized: "Needs you") { return .warn }
+        if [String(localized: "Failed"), String(localized: "Error")].contains(status) { return .bad }
         return working && !row.isArchived ? .ok : .neutral
     }
 
     var tokenText: String? {
         guard let tokens else { return nil }
         let amount = tokens.formatted(.number.notation(.compactName))
-        return "\(estimated ? "≈" : "")\(amount) tokens"
+        return String(localized: "\(estimated ? "≈" : "")\(amount) tokens")
     }
 }
 
@@ -254,15 +254,15 @@ private struct ManagedSessionDetail: View {
                         VStack(alignment: .leading, spacing: dp(8)) { actions }
                     }
                 }
-                OCSection("Session details") {
+                OCSection(String(localized: "Session details")) {
                     OCRows {
-                        if let model = current.model { OCRow("Model", value: model) }
-                        if let group = current.row.customGroupId { OCRow("Group", value: group) }
-                        if let channel = current.row.channelSource { OCRow("Channel", value: channel) }
+                        if let model = current.model { OCRow(String(localized: "Model"), value: model) }
+                        if let group = current.row.customGroupId { OCRow(String(localized: "Group"), value: group) }
+                        if let channel = current.row.channelSource { OCRow(String(localized: "Channel"), value: channel) }
                         if let updated = current.row.updatedAt {
-                            OCRow("Updated", value: Date(timeIntervalSince1970: updated).formatted(date: .abbreviated, time: .shortened))
+                            OCRow(String(localized: "Updated"), value: Date(timeIntervalSince1970: updated).formatted(date: .abbreviated, time: .shortened))
                         }
-                        if let path = current.row.workspacePath { OCRow("Workspace", subtitle: path) }
+                        if let path = current.row.workspacePath { OCRow(String(localized: "Workspace"), subtitle: path) }
                         if let used = current.tokens {
                             VStack(alignment: .leading, spacing: dp(6)) {
                                 let capacity = current.capacity.map { " of \($0.formatted())" } ?? ""
@@ -276,7 +276,7 @@ private struct ManagedSessionDetail: View {
                     }
                 }
                 if let error = model.saveError { OCNotice(error, tone: .bad) }
-                OCSection("Session settings", hint: model.allows(.thinkingLevel)
+                OCSection(String(localized: "Session settings"), hint: model.allows(.thinkingLevel)
                           ? "Changes apply to this session. Default uses the gateway setting." : "This connection can view session settings only.") {
                     OCRows {
                         ForEach(OpenClawSessionOption.allCases, id: \.self) { field in
@@ -285,7 +285,7 @@ private struct ManagedSessionDetail: View {
                     }
                 }
             } else {
-                OCCard { OCEmpty("This session changed", message: "Go back to the list to open the latest session.", systemImage: "arrow.clockwise") }
+                OCCard { OCEmpty(String(localized: "This session changed"), message: String(localized: "Go back to the list to open the latest session."), systemImage: "arrow.clockwise") }
             }
         }
     }
@@ -297,8 +297,8 @@ private struct ManagedSessionDetail: View {
             UIPasteboard.general.string = session.id
             copied = true
             Haptics.play(.success)
-            HQAnnounce.say("Session key copied")
-        } label: { Label(copied ? "Copied" : "Copy Key", systemImage: copied ? "checkmark" : "doc.on.doc").labelStyle(.iconOnly) }
+            HQAnnounce.say(String(localized: "Session key copied"))
+        } label: { Label(copied ? String(localized: "Copied") : String(localized: "Copy Key"), systemImage: copied ? "checkmark" : "doc.on.doc").labelStyle(.iconOnly) }
         .ocButton(.secondary, iconOnly: true)
         .task(id: copied) {
             guard copied else { return }

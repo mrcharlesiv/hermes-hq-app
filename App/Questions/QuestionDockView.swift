@@ -91,7 +91,7 @@ final class QuestionDockView: UIView, KeepsKeyboardOnTap {
 
     /// "otto stopped waiting · your answers will be sent as a message"
     static func stoppedWaitingNote(_ who: String) -> String {
-        "\(who) stopped waiting · your answers will be sent as a message"
+        String(localized: "\(who) stopped waiting · your answers will be sent as a message")
     }
 
     init(prompt: ClarifyPrompt, draft: ClarifyDraft, later: Bool = false, note: String? = nil) {
@@ -169,7 +169,7 @@ final class QuestionDockView: UIView, KeepsKeyboardOnTap {
         layer.addSublayer(hairline)
         card.isAccessibilityElement = false
         card.accessibilityContainerType = .semanticGroup
-        card.accessibilityLabel = prompt.questions.count > 1 ? "Questions, \(draft.page + 1) of \(prompt.questions.count)" : "Question"
+        card.accessibilityLabel = prompt.questions.count > 1 ? String(localized: "Questions, \(draft.page + 1) of \(prompt.questions.count)") : String(localized: "Question")
 
         stepLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: HQFont.system(ofSize: 13, weight: .semibold))
         stepLabel.adjustsFontForContentSizeCategory = true
@@ -179,7 +179,7 @@ final class QuestionDockView: UIView, KeepsKeyboardOnTap {
         stepLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         var skip = UIButton.Configuration.plain()
         // Skip answers {} (spec 1x-questions.md: cancel-all), so on several questions it says it skips them all.
-        skip.title = later ? "Cancel" : prompt.questions.count > 1 ? "Skip All" : "Skip"
+        skip.title = later ? String(localized: "Cancel") : prompt.questions.count > 1 ? String(localized: "Skip All") : String(localized: "Skip")
         skip.baseForegroundColor = ChatPalette.tintText
         skip.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: dp(12), bottom: 0, trailing: 0)
         skip.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { a in
@@ -187,7 +187,7 @@ final class QuestionDockView: UIView, KeepsKeyboardOnTap {
         }
         skipButton.configuration = skip
         skipButton.accessibilityIdentifier = "question.skip"
-        if prompt.questions.count > 1 && !later { skipButton.accessibilityLabel = "Skip All Questions" }
+        if prompt.questions.count > 1 && !later { skipButton.accessibilityLabel = String(localized: "Skip All Questions") }
         skipButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         skipButton.setContentHuggingPriority(.required, for: .horizontal)
         skipButton.addAction(UIAction { [weak self] _ in self.map { $0.delegate?.dockSkip($0) } }, for: .primaryActionTriggered)
@@ -197,8 +197,8 @@ final class QuestionDockView: UIView, KeepsKeyboardOnTap {
         minimize.baseForegroundColor = ChatPalette.tintText
         minimizeButton.configuration = minimize
         minimizeButton.accessibilityIdentifier = "question.minimize"
-        minimizeButton.accessibilityLabel = "Minimize question"
-        minimizeButton.accessibilityHint = "Keeps your answers so you can read the conversation."
+        minimizeButton.accessibilityLabel = String(localized: "Minimize question")
+        minimizeButton.accessibilityHint = String(localized: "Keeps your answers so you can read the conversation.")
         minimizeButton.addAction(UIAction { [weak self] _ in self.map { $0.delegate?.dockMinimize($0) } }, for: .primaryActionTriggered)
 
         let head = UIView()
@@ -246,8 +246,8 @@ final class QuestionDockView: UIView, KeepsKeyboardOnTap {
         backButton.accessibilityIdentifier = "question.back"
         backButton.addAction(UIAction { [weak self] _ in self?.go(by: -1) }, for: .primaryActionTriggered)
         explainButton.accessibilityIdentifier = "question.explain"
-        explainButton.accessibilityLabel = "Explain First"
-        explainButton.accessibilityHint = "Asks for the context in chat before choosing."
+        explainButton.accessibilityLabel = String(localized: "Explain First")
+        explainButton.accessibilityHint = String(localized: "Asks for the context in chat before choosing.")
         explainButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         explainButton.addAction(UIAction { [weak self] _ in self.map { $0.delegate?.dockExplain($0) } }, for: .primaryActionTriggered)
         primaryButton.accessibilityIdentifier = "question.primary"
@@ -371,7 +371,7 @@ final class QuestionDockView: UIView, KeepsKeyboardOnTap {
     /// Back: the look's plain tinted words; on glass a solid capsule (the words would sit on bare glass).
     private func configureBack(desktop: Bool) {
         var back = desktop ? UIButton.Configuration.plain() : UIButton.Configuration.filled()
-        back.title = "Back"
+        back.title = String(localized: "Back")
         back.image = UIImage(systemName: "chevron.left", withConfiguration: UIImage.SymbolConfiguration(textStyle: .body, scale: .medium))
         back.imagePadding = 4
         back.baseForegroundColor = ChatPalette.tintText
@@ -392,7 +392,7 @@ final class QuestionDockView: UIView, KeepsKeyboardOnTap {
     /// the bot for the missing context in chat instead of getting stuck in Skip.
     private func configureExplain(desktop: Bool) {
         var explain = desktop ? UIButton.Configuration.plain() : UIButton.Configuration.filled()
-        explain.title = "Explain First"
+        explain.title = String(localized: "Explain First")
         explain.baseForegroundColor = ChatPalette.tintText
         if desktop {
             explain.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 0, bottom: 0, trailing: dp(12))
@@ -487,7 +487,7 @@ final class QuestionDockView: UIView, KeepsKeyboardOnTap {
         }
         for (i, fit) in pageFits.enumerated() { fit.isActive = i == index }
         if focus, typing, !next.isFieldOnly { endEditing(true) }
-        card.accessibilityLabel = prompt.questions.count > 1 ? "Questions, \(index + 1) of \(prompt.questions.count)" : "Question"
+        card.accessibilityLabel = prompt.questions.count > 1 ? String(localized: "Questions, \(index + 1) of \(prompt.questions.count)") : String(localized: "Question")
         pagesScroll.setContentOffset(.zero, animated: false)
         updateChrome()
     }
@@ -634,12 +634,12 @@ final class QuestionDockView: UIView, KeepsKeyboardOnTap {
     private func updateChrome() {
         let count = prompt.questions.count
         // The bars say "question"; the words are the place. VoiceOver and the tests still hear "Question 2 of 3".
-        stepLabel.text = count > 1 ? (stepBars.shows ? "\(draft.page + 1) of \(count)" : "Question \(draft.page + 1) of \(count)") : "Question"
-        stepLabel.accessibilityLabel = count > 1 ? "Question \(draft.page + 1) of \(count)" : "Question"
+        stepLabel.text = count > 1 ? (stepBars.shows ? String(localized: "\(draft.page + 1) of \(count)") : String(localized: "Question \(draft.page + 1) of \(count)")) : String(localized: "Question")
+        stepLabel.accessibilityLabel = count > 1 ? String(localized: "Question \(draft.page + 1) of \(count)") : String(localized: "Question")
         if let note {
             // The bars keep the place beside the note; with too many questions for bars the words keep it.
-            stepLabel.text = count > 1 && !stepBars.shows ? "Question \(draft.page + 1) of \(count) · \(note)" : note
-            stepLabel.accessibilityLabel = count > 1 ? "\(note). Question \(draft.page + 1) of \(count)" : note
+            stepLabel.text = count > 1 && !stepBars.shows ? String(localized: "Question \(draft.page + 1) of \(count) · \(note)") : note
+            stepLabel.accessibilityLabel = count > 1 ? String(localized: "\(note). Question \(draft.page + 1) of \(count)") : note
         }
         stepBars.current = draft.page
         updateFoot()
@@ -660,10 +660,10 @@ final class QuestionDockView: UIView, KeepsKeyboardOnTap {
         }
         let dictating = isDictating   // [question-dictate] its words aren't in the field yet
         if isLastPage {
-            c.title = sending == .send ? "Sending…" : "Send"
+            c.title = sending == .send ? String(localized: "Sending…") : String(localized: "Send")
             primaryButton.isEnabled = sending == .none && answeredCount > 0 && !dictating
         } else {
-            c.title = "Next"
+            c.title = String(localized: "Next")
             primaryButton.isEnabled = sending == .none && !dictating
         }
         primaryButton.configuration = c
@@ -915,7 +915,7 @@ final class QuestionPageView: UIView, UITextViewDelegate, UITextFieldDelegate {
             hint.font = HQFont.preferred(.footnote)
             hint.adjustsFontForContentSizeCategory = true
             hint.textColor = ChatPalette.label2
-            hint.text = "Choose any that apply."
+            hint.text = String(localized: "Choose any that apply.")
             stack.setCustomSpacing(dp(4), after: title)
             stack.addArrangedSubview(hint)
             stack.setCustomSpacing(Self.answersGap, after: hint)
@@ -923,7 +923,7 @@ final class QuestionPageView: UIView, UITextViewDelegate, UITextFieldDelegate {
             stack.setCustomSpacing(Self.answersGap, after: title)
         }
         guard let choices = question.choices, !choices.isEmpty else {
-            let f = DockTextField(placeholder: asksCode ? "Verification code" : "Type your answer…",
+            let f = DockTextField(placeholder: asksCode ? String(localized: "Verification code") : String(localized: "Type your answer…"),
                                   accessibility: question.question, oneTimeCode: asksCode)
             f.text = stage.draft
             configure(f)
@@ -1002,8 +1002,8 @@ final class QuestionPageView: UIView, UITextViewDelegate, UITextFieldDelegate {
     /// "Something else…" becomes an inline field, focused in the same frame (the keyboard rises once).
     private func showOtherField(focus: Bool) {
         guard let other = otherRow, field == nil else { return }
-        let f = DockTextField(placeholder: asksCode ? "Verification code" : "Type an answer or ask a question…",
-                              accessibility: "Something else", inline: true, multi: question.multiSelect,
+        let f = DockTextField(placeholder: asksCode ? String(localized: "Verification code") : String(localized: "Type an answer or ask a question…"),
+                              accessibility: String(localized: "Something else"), inline: true, multi: question.multiSelect,
                               oneTimeCode: asksCode)
         f.text = stage.draft
         configure(f)
@@ -1142,7 +1142,7 @@ final class ChoiceRow: UIControl {
             label.text = ClarifyText.bareChoice(choice)
             label.textColor = ChatPalette.label
         } else {
-            label.text = "Something else…"
+            label.text = String(localized: "Something else…")
             label.textColor = ChatPalette.label2
         }
         textStack.addArrangedSubview(label)
@@ -1180,9 +1180,9 @@ final class ChoiceRow: UIControl {
             textStack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -dp(10)),
         ])
         isAccessibilityElement = true
-        accessibilityLabel = choice.map(ClarifyText.bareChoice) ?? "Something else"
-        if let choice, ClarifyText.isRecommended(choice) { accessibilityValue = "Recommended" }
-        if multi && choice != nil { accessibilityHint = "Choose any that apply." }
+        accessibilityLabel = choice.map(ClarifyText.bareChoice) ?? String(localized: "Something else")
+        if let choice, ClarifyText.isRecommended(choice) { accessibilityValue = String(localized: "Recommended") }
+        if multi && choice != nil { accessibilityHint = String(localized: "Choose any that apply.") }
         updateTraits()
     }
 
@@ -1230,7 +1230,7 @@ final class RecommendedTag: UIView {
         super.init(frame: frame)
         label.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: HQFont.system(ofSize: HQFont.legibleLiteral(12), weight: .semibold))
         label.adjustsFontForContentSizeCategory = true
-        label.text = "Recommended"
+        label.text = String(localized: "Recommended")
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
         NSLayoutConstraint.activate([
@@ -1430,8 +1430,8 @@ final class DockTextField: UIView {
         mic.baseForegroundColor = ChatPalette.tintText
         micButton.configuration = mic
         micButton.accessibilityIdentifier = "question.dictate"
-        micButton.accessibilityLabel = "Dictate"
-        micButton.accessibilityHint = "Say your answer. The words go in this field."
+        micButton.accessibilityLabel = String(localized: "Dictate")
+        micButton.accessibilityHint = String(localized: "Say your answer. The words go in this field.")
         micButton.isHidden = true
         micButton.translatesAutoresizingMaskIntoConstraints = false
         micButton.addAction(UIAction { [weak self] _ in self?.onDictate?() }, for: .primaryActionTriggered)

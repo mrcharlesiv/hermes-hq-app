@@ -97,18 +97,18 @@ nonisolated struct SessionSearchScope: Equatable, Sendable {
 
     func fieldWords(botName: String?) -> (scope: String, placeholder: String) {
         if projects.count == 1, statuses.isEmpty, chip == nil, pullRequest == nil, pipelineBucket == nil, bot == nil {
-            return ("This project", "Search this project")
+            return (String(localized: "This project"), String(localized: "Search this project"))
         }
         if let chip, projects.isEmpty, statuses.isEmpty, bot == nil {
             return switch chip {
-            case .needsYou: ("Needs You", "Search chats needing input")
-            case .working: ("Working", "Search working chats")
-            case .new: ("New", "Search new chats")
-            case .done: ("Done", "Search archived chats")
+            case .needsYou: (String(localized: "Needs You"), String(localized: "Search chats needing input"))
+            case .working: (String(localized: "Working"), String(localized: "Search working chats"))
+            case .new: (String(localized: "New"), String(localized: "Search new chats"))
+            case .done: (String(localized: "Done"), String(localized: "Search archived chats"))
             }
         }
         if projects.isEmpty, statuses.isEmpty, chip == nil, pullRequest == nil, let botName { return (botName, SessionsSearchWords.placeholder(botName: botName)) }
-        return ("Current filters", "Search filtered chats")
+        return (String(localized: "Current filters"), String(localized: "Search filtered chats"))
     }
 }
 
@@ -188,7 +188,7 @@ nonisolated enum SessionSearch {
         if let title = title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty { return title }
         if let first = firstMessage?.trimmingCharacters(in: .whitespacesAndNewlines), !first.isEmpty,
            let raw = firstMessage, !preamble.test(raw) { return first }
-        return source == "cron" ? "Scheduled job run" : nil
+        return source == "cron" ? String(localized: "Scheduled job run") : nil
     }
 
     // MARK: Snippets (`S/search-snippet.ts`)
@@ -370,7 +370,9 @@ nonisolated enum SessionColors {
 
     static func name(_ index: Int?) -> String? {
         guard let index, names.indices.contains(index) else { return nil }
-        return names[index]
+        return [String(localized: "Red"), String(localized: "Orange"), String(localized: "Yellow"), String(localized: "Lime"),
+                String(localized: "Green"), String(localized: "Mint"), String(localized: "Teal"), String(localized: "Sky"),
+                String(localized: "Blue"), String(localized: "Purple"), String(localized: "Magenta"), String(localized: "Pink")][index]
     }
 
     /// The swatch as RGB 0…1 (`hslRgb`).

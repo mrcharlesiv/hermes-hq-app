@@ -59,8 +59,8 @@ import UIKit
                       rightItems: item.rightBarButtonItems, leftItemsSupplementBackButton: item.leftItemsSupplementBackButton)
         let cancel = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.onCancel() })
         cancel.accessibilityIdentifier = "nav-edit.cancel"
-        let save = UIBarButtonItem(title: "Save", style: .prominent, target: nil, action: nil)
-        save.primaryAction = UIAction(title: "Save") { [weak self] _ in self?.onSave() }
+        let save = UIBarButtonItem(title: String(localized: "Save"), style: .prominent, target: nil, action: nil)
+        save.primaryAction = UIAction(title: String(localized: "Save")) { [weak self] _ in self?.onSave() }
         save.style = .prominent
         save.accessibilityIdentifier = "nav-edit.save"
         cancelItem = cancel
@@ -76,16 +76,16 @@ import UIKit
     }
 
     /// Save is enabled only while `dirty` and not `saving`; while `saving` it reads `savingLabel` and Cancel is off too.
-    func update(dirty: Bool, saving: Bool, savingLabel: String = "Saving…") {
+    func update(dirty: Bool, saving: Bool, savingLabel: String = String(localized: "Saving…")) {
         self.dirty = dirty
         self.saving = saving
         apply(savingLabel)
     }
 
-    private func apply(_ savingLabel: String = "Saving…") {
+    private func apply(_ savingLabel: String = String(localized: "Saving…")) {
         guard isEditing else { return }
         cancelItem?.isEnabled = !saving
-        let title = saving ? savingLabel : "Save"
+        let title = saving ? savingLabel : String(localized: "Save")
         if saveItem?.title != title { saveItem?.title = title }
         saveItem?.setProminentEnabled(dirty && !saving)   // disabled it is a plain dimmed item, as on every other edit bar
         saveItem?.accessibilityLabel = title

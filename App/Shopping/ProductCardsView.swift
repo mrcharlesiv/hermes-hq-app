@@ -105,7 +105,7 @@ nonisolated enum ProductCardsLayout {
 
     /// The list's last line: what is still folded away ("7 more ›", the grouped lines' wording), or Show Less.
     static func seeAllTitle(count: Int, expanded: Bool) -> String {
-        expanded ? "Show Less" : "\(count - listFirst) more ›"
+        expanded ? String(localized: "Show Less") : String(localized: "\(count - listFirst) more ›")
     }
 
     static func geometry(_ card: ProductsCardRow, gap: CGFloat, width: CGFloat, category: UIContentSizeCategory,
@@ -368,18 +368,18 @@ nonisolated enum ProductCardsLayout {
     static func spokenName(_ p: ShoppingCards.Product) -> String {
         var parts = [p.title]
         if let price = ShoppingCards.priceText(p, display: true) { parts.append(price) }
-        if let was = ShoppingCards.wasText(p, display: true) { parts.append("was \(was)") }
+        if let was = ShoppingCards.wasText(p, display: true) { parts.append(String(localized: "was \(was)")) }
         if let stock = ShoppingCards.stockText(p.stock) { parts.append(stock) }
         parts.append(p.store)
-        if let rating = p.rating { parts.append(String(format: "rated %.1f of 5", rating)) }
+        if let rating = p.rating { parts.append(String(localized: "rated \(String(format: "%.1f", rating)) of 5")) }
         if !p.badge.isEmpty { parts.append(p.badge) }
         return parts.joined(separator: ", ")
     }
 
     /// The single card's button: Buy, or Notify Me when out of stock; once asked, the page's own quiet words.
     static func buttonTitle(_ p: ShoppingCards.Product, asks: Set<ShoppingCards.Ask>) -> (title: String, ask: ShoppingCards.Ask, done: Bool) {
-        if p.buyable { return asks.contains(.buy) ? ("Asked to buy", .buy, true) : ("Buy", .buy, false) }
-        return asks.contains(.watchStock) ? ("Watching", .watchStock, true) : ("Notify Me", .watchStock, false)
+        if p.buyable { return asks.contains(.buy) ? (String(localized: "Asked to buy"), .buy, true) : (String(localized: "Buy"), .buy, false) }
+        return asks.contains(.watchStock) ? (String(localized: "Watching"), .watchStock, true) : (String(localized: "Notify Me"), .watchStock, false)
     }
 }
 
@@ -421,7 +421,7 @@ final class ProductCardsView: UIView, UIScrollViewDelegate {
         strip.delaysContentTouches = false
         #endif
         addSubview(strip)
-        arrows = ChatCarouselArrows(in: self, identifier: "shopping.products", itemNoun: "products") { [weak self] forward in
+        arrows = ChatCarouselArrows(in: self, identifier: "shopping.products", itemNoun: String(localized: "products")) { [weak self] forward in
             self?.stepStrip(forward: forward)
         }
         listCard.layer.cornerRadius = ChatMetrics.insetCardRadius
@@ -526,7 +526,7 @@ final class ProductCardsView: UIView, UIScrollViewDelegate {
             seeAll.configuration = c
             seeAll.contentHorizontalAlignment = .leading
             seeAll.frame = s.frame
-            seeAll.accessibilityLabel = row.expanded ? "Show Less" : "Show \(row.count - ProductCardsLayout.listFirst) more"
+            seeAll.accessibilityLabel = row.expanded ? String(localized: "Show Less") : String(localized: "Show \(row.count - ProductCardsLayout.listFirst) more")
             seeAllRule.backgroundColor = ChatPalette.separator
             seeAllRule.frame = CGRect(x: column, y: s.frame.minY, width: s.frame.width - column,
                                       height: HQShape.pixel(traitCollection.displayScale))
@@ -651,7 +651,7 @@ final class ProductCardView: UIControl {
         #endif
         isAccessibilityElement = true
         accessibilityTraits = .button
-        accessibilityHint = "Opens the product’s page"
+        accessibilityHint = String(localized: "Opens the product’s page")
         accessibilityIdentifier = "shopping.card"
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeGenerationTrait.self]) { (view: ProductCardView, _) in
             view.styleCard(list: view.mode == .list)
@@ -788,12 +788,12 @@ final class CardLinkMenu: NSObject, UIContextMenuInteractionDelegate {
                                 configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
         guard let url else { return nil }
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            let open = UIAction(title: "Open \(LinkPreviewParsing.displayHost(url))", image: UIImage(systemName: "safari")) { _ in
+            let open = UIAction(title: String(localized: "Open \(LinkPreviewParsing.displayHost(url))"), image: UIImage(systemName: "safari")) { _ in
                 guard let host = HQToast.controller(for: self?.view) ?? HQToast.frontController() else { return }
                 LinkOpener.open(url, from: host)
             }
             open.accessibilityIdentifier = "card.link.open"
-            let copy = UIAction(title: "Copy Link", image: UIImage(systemName: "doc.on.doc")) { _ in
+            let copy = UIAction(title: String(localized: "Copy Link"), image: UIImage(systemName: "doc.on.doc")) { _ in
                 UIPasteboard.general.url = url
                 Haptics.play(.success)
                 HQToast.copied(over: self?.view)

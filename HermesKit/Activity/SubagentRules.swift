@@ -210,7 +210,7 @@ nonisolated enum SubagentRules {
     static func timeoutSummary(_ p: [String: JSONValue]) -> String {
         guard ActivityJSON.str(p["status"]) == "timeout" else { return "" }
         let seconds = ActivityJSON.num(p["duration_seconds"]).map(ActivityJSON.jsNumber) ?? "?"
-        return "Timed out after \(seconds)s"
+        return String(localized: "Timed out after \(seconds)s")
     }
 
     static func stream(_ p: [String: JSONValue], status: SubagentStatus, eventType: String, at: Double) -> [SubagentStreamEntry] {
@@ -279,7 +279,7 @@ nonisolated enum SubagentRules {
         return SubagentProgress(
             id: prev?.id ?? idOf(p),
             parentId: nonEmpty(ActivityJSON.str(p["parent_id"])) ?? prev?.parentId,
-            goal: nonEmpty(ActivityJSON.str(p["goal"])) ?? nonEmpty(prev?.goal ?? "") ?? "Helper",
+            goal: nonEmpty(ActivityJSON.str(p["goal"])) ?? nonEmpty(prev?.goal ?? "") ?? String(localized: "Helper"),
             sessionId: nonEmpty(ActivityJSON.str(p["child_session_id"])) ?? prev?.sessionId,
             delegationId: nonEmpty(ActivityJSON.str(p["delegation_id"])) ?? prev?.delegationId,
             model: model,
@@ -343,7 +343,7 @@ nonisolated enum SubagentRules {
                 .map(ActivityJSON.str).first { !$0.isEmpty } ?? ""
             // Completion need not repeat args. An empty goal lets the roster retain the start event's title.
             let goal = [task["goal"], row["goal"], args["goal"], payload["context"]]
-                .map(ActivityJSON.str).first { !$0.isEmpty } ?? (complete ? "" : "Delegated task")
+                .map(ActivityJSON.str).first { !$0.isEmpty } ?? (complete ? "" : String(localized: "Delegated task"))
             let routeLabel = [rowRoute["label"], task["option"], task["profile"], args["option"], args["profile"]]
                 .map(ActivityJSON.str).first { !$0.isEmpty } ?? ""
             let model = [row["model"], rowRoute["model"]].map(ActivityJSON.str).first { !$0.isEmpty } ?? ""
@@ -392,10 +392,10 @@ nonisolated enum SubagentRules {
     /// `fmtAge`: "now" under 2 s, "Ns ago", "Nm ago", then unbounded hours "Nh ago".
     static func formatAge(_ seconds: Double) -> String {
         let s = max(0, Int(seconds.rounded()))
-        if s < 2 { return "now" }
-        if s < 60 { return "\(s)s ago" }
+        if s < 2 { return String(localized: "now") }
+        if s < 60 { return String(localized: "\(s)s ago") }
         let m = s / 60
-        return m < 60 ? "\(m)m ago" : "\(m / 60)h ago"
+        return m < 60 ? String(localized: "\(m)m ago") : String(localized: "\(m / 60)h ago")
     }
 
     /// `compactNumber` (apps/shared/src/format.ts): 999 → "999", 1230 → "1.2k", 1_500_000 → "1.5M".
@@ -417,15 +417,15 @@ nonisolated enum SubagentRules {
         let duration = s.durationSeconds.map { max(0, $0.rounded()) } ?? elapsed
         let tokens = (s.inputTokens ?? 0) + (s.outputTokens ?? 0)
         let parts = [s.model ?? "", formatDuration(duration),
-                     (s.toolCount ?? 0) > 0 ? "\(ActivityJSON.jsNumber(s.toolCount ?? 0)) tools" : "",
-                     tokens > 0 ? "\(compactNumber(tokens)) tok" : "",
-                     "updated \(formatAge(now - s.updatedAt))"]
+                     (s.toolCount ?? 0) > 0 ? String(localized: "\(ActivityJSON.jsNumber(s.toolCount ?? 0)) tools") : "",
+                     tokens > 0 ? String(localized: "\(compactNumber(tokens)) tok") : "",
+                     String(localized: "updated \(formatAge(now - s.updatedAt))")]
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// "1 helper" / "2 helpers": the chip's word, as its "Helpers finished" and the work line say (owner, 2026-10-28:
     /// "subagent" is a developer's word).
-    static func chipWords(liveCount: Int) -> String { liveCount == 1 ? "1 helper" : "\(liveCount) helpers" }
+    static func chipWords(liveCount: Int) -> String { liveCount == 1 ? String(localized: "1 helper") : String(localized: "\(liveCount) helpers") }
 
     /// Short live-work phrase for a Bots or Sessions row when helpers or background commands keep a chat working
     /// without an active parent-turn tool step (`LiveSteps.line` capitalises and adds "…"). Keeps private helper goals
@@ -438,13 +438,13 @@ nonisolated enum SubagentRules {
         var parts: [String] = []
         if helpers > 0 {
             if running > 0 {
-                parts.append(helpers == 1 ? "1 helper working" : "\(helpers) helpers working")
+                parts.append(helpers == 1 ? String(localized: "1 helper working") : String(localized: "\(helpers) helpers working"))
             } else {
-                parts.append(queued == 1 ? "1 helper queued" : "\(queued) helpers queued")
+                parts.append(queued == 1 ? String(localized: "1 helper queued") : String(localized: "\(queued) helpers queued"))
             }
         }
         if bg > 0 {
-            parts.append(bg == 1 ? "1 background task" : "\(bg) background tasks")
+            parts.append(bg == 1 ? String(localized: "1 background task") : String(localized: "\(bg) background tasks"))
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }

@@ -187,7 +187,7 @@ struct AppReviewView: View {
                     }
                 }
             } label: {
-                Text(hasRequestedReview ? "Write a review" : "Continue")
+                Text(hasRequestedReview ? String(localized: "Write a review") : String(localized: "Continue"))
                     .font(Font.hq(.headline))
                     .foregroundStyle(Color.hqPage)
                     .frame(maxWidth: .infinity)

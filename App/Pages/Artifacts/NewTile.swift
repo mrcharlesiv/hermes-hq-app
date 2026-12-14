@@ -16,8 +16,8 @@ nonisolated enum TileScheduleChoice: Equatable, Hashable, Sendable {
 
     var title: String {
         switch self {
-        case .auto: "Automatic"
-        case .oneTime: "One-Time (Static)"
+        case .auto: String(localized: "Automatic")
+        case .oneTime: String(localized: "One-Time (Static)")
         case .every(let freq): freq.title
         }
     }
@@ -98,7 +98,7 @@ enum NewTileSheet {
         let model = NewTileModel(services: services, bot: bot, pages: pages, currentPage: currentPage)
         model.onMake = onMake
         let host = NewTileHostController(model: model)
-        let nav = ChatSheet.wrap(host, title: "New Tile")
+        let nav = ChatSheet.wrap(host, title: String(localized: "New Tile"))
         host.installClose()
         SheetEditGuard.install(on: nav)   // [Mac UI check 2026-11-13] typed words ask before Cancel, Escape or ⌘W drop them
         nav.sheetPresentationController?.selectedDetentIdentifier = .large
@@ -114,8 +114,8 @@ final class NewTileHostController: UIHostingController<HQScaledRoot<NewTileView>
         self.model = model
         super.init(rootView: HQScaledRoot(NewTileView(model: model)))
         model.controller = self
-        title = "New Tile"
-        makeItem = UIBarButtonItem(title: "Make", primaryAction: UIAction { [weak self] _ in self?.model.make() })
+        title = String(localized: "New Tile")
+        makeItem = UIBarButtonItem(title: String(localized: "Make"), primaryAction: UIAction { [weak self] _ in self?.model.make() })
         makeItem.style = .prominent
         makeItem.accessibilityIdentifier = "tile.new.make"
         navigationItem.rightBarButtonItem = makeItem
@@ -124,7 +124,7 @@ final class NewTileHostController: UIHostingController<HQScaledRoot<NewTileView>
 
     @MainActor required dynamic init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    override var keyCommands: [UIKeyCommand]? { (super.keyCommands ?? []) + (model.canMake ? [.save("Make", #selector(makeFromKeyboard))] : []) }
+    override var keyCommands: [UIKeyCommand]? { (super.keyCommands ?? []) + (model.canMake ? [.save(String(localized: "Make"), #selector(makeFromKeyboard))] : []) }
     override var canBecomeFirstResponder: Bool { true }
     @objc private func makeFromKeyboard() { model.make() }
 
@@ -360,7 +360,7 @@ final class TileMaker {
             let chat = services.chat(for: summary)
             let maker = TileMaker(chat: chat, bot: bot, accountId: accountId, page: page,
                                   dashboardPage: item.dashboardPage, desiredSize: item.desiredSize, restoredId: item.id)
-            if let pinId = item.pinId { maker.changing = (pinId, item.pinName ?? "Tile") }
+            if let pinId = item.pinId { maker.changing = (pinId, item.pinName ?? String(localized: "Tile")) }
             maker.acting = item.acting
             maker.path = item.path
             maker.what = item.what
@@ -397,7 +397,7 @@ final class TileMaker {
     private(set) var acting = false
     /// The making row's title: what was asked, or for a change, the tile and the change.
     var rowTitle: String {
-        if acting, let changing { return "Updating \(changing.name): \(what)" }
+        if acting, let changing { return String(localized: "Updating \(changing.name): \(what)") }
         return changing.map { "\($0.name): \(what)" } ?? what
     }
     /// The row's identity on the Tiles page.
@@ -425,7 +425,7 @@ final class TileMaker {
     var stepWords: String {
         if let step = (chat as? ChatActivityProviding)?.liveStep { return step.statusWords }
         if let words = chat.statusText, !words.isEmpty { return words }
-        return chat.isRunning ? "Working…" : "Starting…"
+        return chat.isRunning ? String(localized: "Working…") : String(localized: "Starting…")
     }
 
     /// What the bot is asked: the skill, the person's words, the hand-over line the app looks for, and the rules in
@@ -449,7 +449,7 @@ final class TileMaker {
     }
 
     /// What the chat's bubble shows instead of the whole instruction.
-    nonisolated static func display(_ what: String) -> String { "New tile: \(what)" }
+    nonisolated static func display(_ what: String) -> String { String(localized: "New tile: \(what)") }
 
     /// [tiles] Change…: the same file changed in place, its name, job id and the rest of its look kept, and the job that
     /// rewrites it changed too (or the next update would undo the change).
@@ -469,7 +469,7 @@ final class TileMaker {
         """
     }
 
-    nonisolated static func changeDisplay(name: String, what: String) -> String { "Change tile \(name): \(what)" }
+    nonisolated static func changeDisplay(name: String, what: String) -> String { String(localized: "Change tile \(name): \(what)") }
 
     /// [live-tiles] A tile's button, as its bot gets it: the page's own words, and which file to update so the tile shows
     /// the outcome (the bot answers a widget by rewriting its page, as the desktop's `::preview` widgets do).
@@ -571,7 +571,7 @@ final class TileMaker {
                               dashboardPage: ArtifactPins.of(accountId: accountId).pageId(of: pin),
                               desiredSize: pin.tileSize)
         maker.customPrompt = TileJobs.duplicatePrompt(sourcePath: sourcePath, sourceName: pin.name, what: what, size: pin.tileSize)
-        maker.customDisplay = "Duplicate \(pin.name): \(what)"
+        maker.customDisplay = String(localized: "Duplicate \(pin.name): \(what)")
         active.append(maker)
         maker.begin(what)
         return maker
@@ -585,7 +585,7 @@ final class TileMaker {
         maker.changing = (pin.id, pin.name)
         maker.path = path
         maker.customPrompt = TileJobs.schedulePrompt(path: path, name: pin.name, frequency: frequency)
-        maker.customDisplay = "Keep \(pin.name) updated \(frequency.short)"
+        maker.customDisplay = String(localized: "Keep \(pin.name) updated \(frequency.short)")
         active.append(maker)
         maker.begin("update \(frequency.short)")
         return maker
@@ -731,7 +731,7 @@ final class TileMaker {
                 // The tile shows it; a turn that failed is said, as "Updating…" goes.
                 if problem != nil, let page, page.viewIfLoaded?.window != nil {
                     PagesHaptics.error()
-                    PagesHUD.show("Couldn’t Update \(changing.name)", symbol: "exclamationmark.triangle", from: page)
+                    PagesHUD.show(String(localized: "Couldn’t Update \(changing.name)"), symbol: "exclamationmark.triangle", from: page)
                 }
                 return
             }
@@ -745,14 +745,14 @@ final class TileMaker {
             if let problem {
                 AppLog.note("pages", "tile change by \(AppLog.tag(bot.id)) failed")
                 Haptics.play(.error)
-                offerChat(title: "Couldn’t Change \(changing.name)",
-                          "\(bot.name) stopped with a problem: \(Self.firstLine(problem)) Open the chat to see what happened, or ask again.",
+                offerChat(title: String(localized: "Couldn’t Change \(changing.name)"),
+                          String(localized: "\(bot.name) stopped with a problem: \(Self.firstLine(problem)) Open the chat to see what happened, or ask again."),
                           retry: { [what] page in page.changeTile(id: changing.id, what: what) })
                 return
             }
             guard done else {
                 AppLog.note("pages", "tile change by \(AppLog.tag(bot.id)) ended without naming the page\(waitingForReply ? " (waited \(Int(Self.replyGrace)) s)" : "")")
-                offerChat("\(bot.name) didn’t say the change is done. It may have a question for you. Open the chat to see what it said.")
+                offerChat(String(localized: "\(bot.name) didn’t say the change is done. It may have a question for you. Open the chat to see what it said."))
                 return
             }
             Haptics.play(.success)
@@ -764,10 +764,10 @@ final class TileMaker {
             AppLog.note("pages", "new tile from \(AppLog.tag(bot.id)): the reply named no page\(waitingForReply ? " (waited \(Int(Self.replyGrace)) s)" : "")")
             if let problem {
                 Haptics.play(.error)
-                offerChat(title: "Couldn’t Make the Tile",
-                          "\(bot.name) stopped with a problem: \(Self.firstLine(problem)) Open the chat to see what happened.")
+                offerChat(title: String(localized: "Couldn’t Make the Tile"),
+                          String(localized: "\(bot.name) stopped with a problem: \(Self.firstLine(problem)) Open the chat to see what happened."))
             } else {
-                offerChat("\(bot.name) didn’t hand over a tile yet. Open the chat to see what it said.")
+                offerChat(String(localized: "\(bot.name) didn’t hand over a tile yet. Open the chat to see what it said."))
             }
             return
         }
@@ -779,7 +779,7 @@ final class TileMaker {
             // Audit 863 (08b-6): every pin is taken; the page is made, in the chat, and said.
             Haptics.play(.error)
             AppLog.note("pages", "new tile from \(AppLog.tag(bot.id)) not pinned: \(ArtifactPins.limit) pinned")
-            offerChat("\(PinActions.fullWords). \(PinActions.fullDetail) Your new page is in the chat.")
+            offerChat(String(localized: "\(PinActions.fullWords). \(PinActions.fullDetail) Your new page is in the chat."))
             return
         }
         let pinId = ArtifactPin.key(profile: record.profile, value: record.value)
@@ -808,17 +808,17 @@ final class TileMaker {
     /// Again (the same ask, in a new chat).
     private func offerChat(title: String? = nil, _ words: String, retry: ((ArtifactsViewController) -> Void)? = nil) {
         guard let page, page.viewIfLoaded?.window != nil else { return }
-        let alert = UIAlertController(title: title ?? "\(bot.name) Needs You", message: words, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Not Now", style: .cancel))
+        let alert = UIAlertController(title: title ?? String(localized: "\(bot.name) Needs You"), message: words, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Not Now"), style: .cancel))
         // The chat is held, not the maker: a finished maker leaves `active` before this alert shows, so a weak maker was
         // gone by the time Open Chat was pressed and the button did nothing (Mac pass round 3).
-        let open = UIAlertAction(title: "Open Chat", style: .default) { [chat, weak page] _ in
+        let open = UIAlertAction(title: String(localized: "Open Chat"), style: .default) { [chat, weak page] _ in
             guard let page else { return }
             (page as? ArtifactsViewController)?.openTileChat(chat)
         }
         alert.addAction(open)
         if let retry, let tiles = page as? ArtifactsViewController {
-            alert.addAction(UIAlertAction(title: "Try Again", style: .default) { [weak tiles] _ in
+            alert.addAction(UIAlertAction(title: String(localized: "Try Again"), style: .default) { [weak tiles] _ in
                 if let tiles { retry(tiles) }
             })
         }
@@ -875,7 +875,7 @@ final class TileMakingCell: UICollectionViewCell {
                                    withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(18), weight: .regular))
         stopConfig.contentInsets = NSDirectionalEdgeInsets(top: dp(6), leading: dp(6), bottom: dp(6), trailing: dp(6))
         stopButton.configuration = stopConfig
-        stopButton.accessibilityLabel = "Stop"
+        stopButton.accessibilityLabel = String(localized: "Stop")
         stopButton.accessibilityIdentifier = "tile.making.stop"
         stopButton.setContentHuggingPriority(.required, for: .horizontal)
         stopButton.addAction(UIAction { [weak self] _ in self?.onStop?() }, for: .primaryActionTriggered)
@@ -955,10 +955,10 @@ final class TileMakingCell: UICollectionViewCell {
         chevron.tintColor = HQPalette.label3
         spinner.color = HQPalette.label2
         spinner.startAnimating()
-        accessibilityLabel = (changing ? "Changing a tile: " : "Making a tile: ") + what
+        accessibilityLabel = (changing ? String(localized: "Changing a tile: ") : String(localized: "Making a tile: ")) + what
         accessibilityValue = words
         if let onStop {
-            accessibilityCustomActions = [UIAccessibilityCustomAction(name: changing ? "Stop changing tile" : "Stop making tile") { _ in
+            accessibilityCustomActions = [UIAccessibilityCustomAction(name: changing ? String(localized: "Stop changing tile") : String(localized: "Stop making tile")) { _ in
                 onStop(); return true
             }]
         } else {

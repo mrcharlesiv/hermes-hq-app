@@ -148,12 +148,12 @@ nonisolated enum TileJobs {
     }
 
     static let frequencies: [Frequency] = [
-        Frequency(title: "Every 15 Minutes", short: "every 15 min", cron: "*/15 * * * *", minutes: 15),
-        Frequency(title: "Every 30 Minutes", short: "every 30 min", cron: "*/30 * * * *", minutes: 30),
-        Frequency(title: "Every Hour", short: "hourly", cron: "0 * * * *", minutes: 60),
-        Frequency(title: "Every 3 Hours", short: "every 3 hours", cron: "0 */3 * * *", minutes: 180),
-        Frequency(title: "Every 6 Hours", short: "every 6 hours", cron: "0 */6 * * *", minutes: 360),
-        Frequency(title: "Once a Day", short: "daily", cron: "0 8 * * *", minutes: 1440),
+        Frequency(title: String(localized: "Every 15 Minutes"), short: String(localized: "every 15 min"), cron: "*/15 * * * *", minutes: 15),
+        Frequency(title: String(localized: "Every 30 Minutes"), short: String(localized: "every 30 min"), cron: "*/30 * * * *", minutes: 30),
+        Frequency(title: String(localized: "Every Hour"), short: "hourly", cron: "0 * * * *", minutes: 60),
+        Frequency(title: String(localized: "Every 3 Hours"), short: String(localized: "every 3 hours"), cron: "0 */3 * * *", minutes: 180),
+        Frequency(title: String(localized: "Every 6 Hours"), short: String(localized: "every 6 hours"), cron: "0 */6 * * *", minutes: 360),
+        Frequency(title: String(localized: "Once a Day"), short: "daily", cron: "0 8 * * *", minutes: 1440),
     ]
 
     /// The job keeping `path` (of bot `profile`) up to date: the one the page names, else the best of the bot's jobs
@@ -208,23 +208,23 @@ nonisolated enum TileJobs {
     static func howOften(_ job: CronJob) -> String {
         if let hit = frequency(of: job) { return hit.short }
         let shown = (job.scheduleDisplay ?? job.schedule?.display ?? job.schedule?.expr ?? "").trimmingCharacters(in: .whitespaces)
-        guard !shown.isEmpty else { return "on a schedule" }
+        guard !shown.isEmpty else { return String(localized: "on a schedule") }
         return shown.prefix(1).lowercased() + shown.dropFirst()
     }
 
     /// The tile's update line: "Updated 5 min ago · every 15 min", "Updates paused", "Not updated yet · hourly".
     static func status(_ job: CronJob, now: Date = Date()) -> String {
-        if isPaused(job) { return "Updates paused" }
+        if isPaused(job) { return String(localized: "Updates paused") }
         let often = howOften(job)
-        guard let last = PagesDate.parse(job.lastRunAt) else { return "Not updated yet · " + often }
+        guard let last = PagesDate.parse(job.lastRunAt) else { return String(localized: "Not updated yet · \(often)") }
         let failed = ["error", "failed"].contains(job.lastStatus?.lowercased() ?? "")
-        return (failed ? "Update failed " : "Updated ") + ago(last, now: now) + " · " + often
+        return failed ? String(localized: "Update failed \(ago(last, now: now)) · \(often)") : String(localized: "Updated \(ago(last, now: now)) · \(often)")
     }
 
     /// The opened tile's line under its name, after the file name: "updated 5 min ago", "updates paused".
     static func shortStatus(_ job: CronJob, now: Date = Date()) -> String {
-        if isPaused(job) { return "updates paused" }
-        guard let last = PagesDate.parse(job.lastRunAt) else { return "not updated yet" }
+        if isPaused(job) { return String(localized: "updates paused") }
+        guard let last = PagesDate.parse(job.lastRunAt) else { return String(localized: "not updated yet") }
         return "updated " + ago(last, now: now)
     }
 
@@ -264,20 +264,20 @@ nonisolated enum TileJobs {
     /// `botModel`: the bot's own model's name, for a job that names none.
     static func modelWords(_ job: CronJob, botName: String, botModel: String?) -> String {
         if job.noAgent || ((job.prompt ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !(job.script ?? "").isEmpty) {
-            return "A script, no model"
+            return String(localized: "A script, no model")
         }
         if let model = job.model?.trimmingCharacters(in: .whitespaces), !model.isEmpty { return ModelNames.displayModelName(model) }
-        if let botModel, !botModel.isEmpty { return "\(botModel) (\(botName)’s model)" }
-        return "\(botName)’s own model"
+        if let botModel, !botModel.isEmpty { return String(localized: "\(botModel) (\(botName)’s model)") }
+        return String(localized: "\(botName)’s own model")
     }
 
     static func ago(_ date: Date, now: Date) -> String {
         let seconds = max(0, now.timeIntervalSince(date))
-        if seconds < 60 { return "just now" }
-        if seconds < 3600 { return "\(Int(seconds / 60)) min ago" }
-        if seconds < 86_400 { let h = Int(seconds / 3600); return h == 1 ? "1 hour ago" : "\(h) hours ago" }
+        if seconds < 60 { return String(localized: "just now") }
+        if seconds < 3600 { return String(localized: "\(Int(seconds / 60)) min ago") }
+        if seconds < 86_400 { let h = Int(seconds / 3600); return h == 1 ? String(localized: "1 hour ago") : String(localized: "\(h) hours ago") }
         let d = Int(seconds / 86_400)
-        return d == 1 ? "yesterday" : "\(d) days ago"
+        return d == 1 ? "yesterday" : String(localized: "\(d) days ago")
     }
 
     static func date(_ text: String) -> Date? { PagesDate.parse(text) }
@@ -323,10 +323,10 @@ nonisolated enum TileJobs {
     /// [tiles-v2] Default Change Tile prefill when recovering from a failed tile update.
     static func fixPrefill(error: String?) -> String {
         let trimmed = error?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if trimmed.isEmpty { return "Fix why this tile’s last update failed and verify the refresh job runs cleanly" }
+        if trimmed.isEmpty { return String(localized: "Fix why this tile’s last update failed and verify the refresh job runs cleanly") }
         let line = trimmed.split(whereSeparator: \.isNewline).first.map(String.init) ?? trimmed
         let short = line.count > 140 ? String(line.prefix(139)) + "…" : line
-        return "Fix why this tile’s update failed (“\(short)”) and verify the refresh job runs cleanly"
+        return String(localized: "Fix why this tile’s update failed (“\(short)”) and verify the refresh job runs cleanly")
     }
 
     /// [tiles-v2] Prompt asking the bot to create a new tile modeled on an existing one.

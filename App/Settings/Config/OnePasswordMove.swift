@@ -47,7 +47,7 @@ import UIKit
             let started = await call(OnePasswordAllowWire.route + "/move", "POST", body)
             guard !Task.isCancelled else { return }
             guard started.status == 200, let first = OnePasswordAllowWire.moveJob(started.body) else {
-                self.fail(started.status == 0 ? "Hermes didn’t answer. Check your connection and try again."
+                self.fail(started.status == 0 ? String(localized: "Hermes didn’t answer. Check your connection and try again.")
                                               : OnePasswordAllowWire.failure(started.body), started.body?["code"] as? String ?? "failed")
                 return
             }
@@ -66,7 +66,7 @@ import UIKit
             let sent = await call(OnePasswordAllowWire.route + "/move/" + job, "POST", ["item": picked])
             guard !Task.isCancelled else { return }
             guard sent.status == 200 else {
-                self.fail(sent.status == 0 ? "Hermes didn’t answer. Check your connection and try again."
+                self.fail(sent.status == 0 ? String(localized: "Hermes didn’t answer. Check your connection and try again.")
                                            : OnePasswordAllowWire.failure(sent.body), sent.body?["code"] as? String ?? "failed")
                 return
             }
@@ -94,7 +94,7 @@ import UIKit
             guard !Task.isCancelled else { return }
             let answer = await call(OnePasswordAllowWire.route + "/move/" + job, "GET", nil)
             guard !Task.isCancelled else { return }
-            if answer.status == 404 { phase = .failed("Hermes restarted before this finished. Try again.", code: "gone"); return }
+            if answer.status == 404 { phase = .failed(String(localized: "Hermes restarted before this finished. Try again."), code: "gone"); return }
             looks += 1
             guard answer.status == 200, let now = OnePasswordAllowWire.moveJob(answer.body) else { continue }
             switch now.job {
@@ -112,7 +112,7 @@ import UIKit
                 return
             }
         }
-        if !Task.isCancelled { phase = .failed("1Password didn’t answer in time. Try again.", code: "timeout") }
+        if !Task.isCancelled { phase = .failed(String(localized: "1Password didn’t answer in time. Try again."), code: "timeout") }
     }
 }
 
@@ -129,9 +129,9 @@ struct OnePasswordMoveView: View {
         List { Group {
             switch model.phase {
             case .signIn(let why): signIn(why)
-            case .finding: LoadingSection(text: "Looking in 1Password…")
+            case .finding: LoadingSection(text: String(localized: "Looking in 1Password…"))
             case .found(let matches): found(matches)
-            case .moving: LoadingSection(text: "Moving it…")
+            case .moving: LoadingSection(text: String(localized: "Moving it…"))
             case .done(let vault):
                 Section { Label("Moved to \(vault)", systemImage: "checkmark.circle.fill").foregroundStyle(Color.hqLabel) }
             case .failed(let why, _): failed(why)
@@ -221,7 +221,7 @@ struct OnePasswordMoveView: View {
                 .accessibilityAddTraits(model.picked == match.id ? .isSelected : [])
             }
         } header: { HQSectionLabel {
-            Text(matches.count == 1 ? "Your \(model.site) Login" : "Your \(model.site) Logins")
+            Text(matches.count == 1 ? String(localized: "Your \(model.site) Login") : String(localized: "Your \(model.site) Logins"))
         } } footer: { HQSectionFooter {
             if let match = matches.first(where: { $0.id == model.picked }) {
                 Text(OnePasswordAllowWire.moveLine(match, to: model.vault))

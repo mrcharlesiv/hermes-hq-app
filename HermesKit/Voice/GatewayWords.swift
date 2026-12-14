@@ -200,7 +200,7 @@ nonisolated struct GatewayWordsLink: Sendable {
         key = "\(client.account.id)|\(profile ?? "")"
         offered = VoiceGateway.knownConfig(client: client, profile: profile)?.liveWordsOffered
         open = {
-            guard let sockets = client as? any GatewayVoiceSockets else { throw VoiceFailure(reason: "This gateway can’t stream speech.", detail: nil) }
+            guard let sockets = client as? any GatewayVoiceSockets else { throw VoiceFailure(reason: String(localized: "This gateway can’t stream speech."), detail: nil) }
             let task = try await sockets.voiceSocket(path: GatewayWordsWire.path, query: VoiceWire.profileQuery(profile))
             task.resume()
             return GatewayWordsTask(task: task)

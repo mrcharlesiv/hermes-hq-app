@@ -594,9 +594,9 @@ final class OpenClawSkillsModel {
         do {
             _ = try await client.openClawNativeRequest("skills.update", params: params, timeout: .seconds(20))
             if apiKey == "" {
-                noticeMessage = "Removed stored API key for \(skill.name)."
+                noticeMessage = String(localized: "Removed stored API key for \(skill.name).")
             } else {
-                noticeMessage = "Updated configuration for \(skill.name)."
+                noticeMessage = String(localized: "Updated configuration for \(skill.name).")
             }
             await loadAll()
             if let refreshed = skills.first(where: { $0.id == skill.id }) { detailSkill = refreshed }
@@ -621,7 +621,7 @@ final class OpenClawSkillsModel {
             noticeMessage = res["message"]?.string ?? "Installed \(skill.name)."
             await loadAll()
         } catch let err as RPCError where err.isTimeout {
-            noticeMessage = "Install for \(skill.name) is still running on the gateway. Pull to refresh shortly."
+            noticeMessage = String(localized: "Install for \(skill.name) is still running on the gateway. Pull to refresh shortly.")
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
         }
@@ -637,7 +637,7 @@ final class OpenClawSkillsModel {
             slug: slug,
             all: all
         ) else {
-            errorMessage = "Specify a skill slug or choose Update All."
+            errorMessage = String(localized: "Specify a skill slug or choose Update All.")
             return
         }
         do {
@@ -645,7 +645,7 @@ final class OpenClawSkillsModel {
             noticeMessage = all ? "Updated ClawHub skills." : "Updated \(slug ?? "skill")."
             await loadAll()
         } catch let err as RPCError where err.isTimeout {
-            noticeMessage = "ClawHub update is still running on the gateway. Pull to refresh shortly."
+            noticeMessage = String(localized: "ClawHub update is still running on the gateway. Pull to refresh shortly.")
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
         }
@@ -677,7 +677,7 @@ final class OpenClawSkillsModel {
 
     func inspectClawHubItem(_ item: HubItem) async {
         guard item.canFetchDetail else {
-            noticeMessage = "External or install-only skills do not provide a ClawHub detail card; use Install directly."
+            noticeMessage = String(localized: "External or install-only skills do not provide a ClawHub detail card; use Install directly.")
             return
         }
         busyKey = item.installRef
@@ -722,7 +722,7 @@ final class OpenClawSkillsModel {
             detailClawHub = nil
             await loadAll()
         } catch let err as RPCError where err.isTimeout {
-            noticeMessage = "Installing \(item.displayName) is still running on the gateway. Pull to refresh shortly."
+            noticeMessage = String(localized: "Installing \(item.displayName) is still running on the gateway. Pull to refresh shortly.")
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
         }
@@ -732,7 +732,7 @@ final class OpenClawSkillsModel {
         let cleanSlug = slug.lowercased().replacingOccurrences(of: "[^a-z0-9-]+", with: "-", options: .regularExpression)
             .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
         guard OpenClawSkillsSupport.isValidLibrarySlug(cleanSlug) else {
-            errorMessage = "Invalid Skill Library slug \"\(cleanSlug)\"."
+            errorMessage = String(localized: "Invalid Skill Library slug \"\(cleanSlug)\".")
             return
         }
         busyKey = installRef
@@ -746,7 +746,7 @@ final class OpenClawSkillsModel {
                 "slug": .string(cleanSlug),
                 "source": .object(src),
             ]), timeout: .seconds(45))
-            noticeMessage = "Imported \"\(cleanSlug)\" into Skill Library."
+            noticeMessage = String(localized: "Imported \"\(cleanSlug)\" into Skill Library.")
             detailClawHub = nil
             await loadLibrary()
         } catch {
@@ -795,7 +795,7 @@ final class OpenClawSkillsModel {
         let slug = newLibrarySlug.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let content = newLibraryContent.trimmingCharacters(in: .whitespacesAndNewlines)
         guard OpenClawSkillsSupport.isValidLibrarySlug(slug), !content.isEmpty else {
-            errorMessage = "Slug must match [a-z0-9][a-z0-9-]{0,62} and content must not be empty."
+            errorMessage = String(localized: "Slug must match [a-z0-9][a-z0-9-]{0,62} and content must not be empty.")
             return
         }
         busyKey = "__lib_create__"
@@ -809,7 +809,7 @@ final class OpenClawSkillsModel {
             ]), timeout: .seconds(25))
             showCreateLibrarySheet = false
             newLibrarySlug = ""
-            noticeMessage = "Created library skill \"\(slug)\"."
+            noticeMessage = String(localized: "Created library skill \"\(slug)\".")
             await loadLibrary()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -840,7 +840,7 @@ final class OpenClawSkillsModel {
         do {
             _ = try await client.openClawNativeRequest("skills.library.save", params: .object(params), timeout: .seconds(25))
             editingLibraryDetail = nil
-            noticeMessage = "Saved library skill \"\(detail.slug)\"."
+            noticeMessage = String(localized: "Saved library skill \"\(detail.slug)\".")
             await loadLibrary()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -862,7 +862,7 @@ final class OpenClawSkillsModel {
         do {
             _ = try await client.openClawNativeRequest("skills.library.mutate", params: .object(params), timeout: .seconds(20))
             editingLibraryDetail = nil
-            noticeMessage = "Completed library action: \(action)."
+            noticeMessage = String(localized: "Completed library action: \(action).")
             await loadLibrary()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -894,11 +894,11 @@ final class OpenClawSkillsModel {
 
     func proposalAction(_ prop: ProposalRow, method: String, label: String) async {
         guard prop.degradedState == nil else {
-            errorMessage = "Proposal draft file is missing; inspect in Skill Workshop."
+            errorMessage = String(localized: "Proposal draft file is missing; inspect in Skill Workshop.")
             return
         }
         guard let hash = prop.revisionHash, !hash.isEmpty else {
-            errorMessage = "Proposal revision hash is unavailable; pull to refresh."
+            errorMessage = String(localized: "Proposal revision hash is unavailable; pull to refresh.")
             return
         }
         busyKey = prop.id
@@ -916,7 +916,7 @@ final class OpenClawSkillsModel {
             await loadAll()
         } catch {
             if OpenClawWorkshopSupport.isRevisionChanged(error) {
-                errorMessage = "Proposal changed remotely. Reloading latest proposals…"
+                errorMessage = String(localized: "Proposal changed remotely. Reloading latest proposals…")
                 await loadProposals()
             } else {
                 errorMessage = OpenClawErrors.message(for: error)
@@ -1248,7 +1248,7 @@ struct OpenClawSkillsView: View {
 
     var body: some View {
         OCPage {
-            OCPageHead(subtitle: "Manage your agent’s skills and tools.",
+            OCPageHead(subtitle: String(localized: "Manage your agent’s skills and tools."),
                        learnMore: URL(string: OCSkillsHub.skillsDocs),
                        openHelp: { model.openExternalURL(OCSkillsHub.skillsDocs) }) {
                 if wide { wideHeadActions }
@@ -1269,7 +1269,7 @@ struct OpenClawSkillsView: View {
         #if DEBUG
         .task {
             if let section = OpenClawPageDebugHook.wantedTab(among: OpenClawSkillsModel.Tab.allCases,
-                                                             bar: "openclaw.skills.sections", title: { $0.rawValue }) {
+                                                             bar: "openclaw.skills.sections", title: { String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)) }) {
                 model.tab = section
             }
         }
@@ -1311,7 +1311,7 @@ struct OpenClawSkillsView: View {
     @ViewBuilder private var wideHeadActions: some View {
         if model.availableAgentIds.count > 1 {
             Menu { agentPicker } label: {
-                OCMenuLabel(text: "Agent: \(agentTitle)", systemImage: "person.crop.square")
+                OCMenuLabel(text: String(localized: "Agent: \(agentTitle)"), systemImage: "person.crop.square")
             }
             .accessibilityIdentifier("openclaw.skills.agent")
         }
@@ -1323,7 +1323,7 @@ struct OpenClawSkillsView: View {
             }
         } else if model.tab == .installed, canUpdateAll {
             Button { Task { await model.updateClawHubSkills(all: true) } } label: {
-                Label(model.busyKey == "__update_all__" ? "Updating ClawHub Skills…" : "Update All ClawHub Skills",
+                Label(model.busyKey == "__update_all__" ? String(localized: "Updating ClawHub Skills…") : String(localized: "Update All ClawHub Skills"),
                       systemImage: "arrow.triangle.2.circlepath")
             }
             .ocButton()
@@ -1354,16 +1354,16 @@ struct OpenClawSkillsView: View {
     // MARK: Section pills, search, filter chips
 
     private var sectionOptions: [(title: String, value: OpenClawSkillsModel.Tab)] {
-        OpenClawSkillsModel.Tab.allCases.map { (title: $0.rawValue, value: $0) }
+        OpenClawSkillsModel.Tab.allCases.map { (title: String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)), value: $0) }
     }
 
     private var sectionPills: some View {
-        OCSeg("Section", options: sectionOptions, selection: $model.tab)
+        OCSeg(String(localized: "Section"), options: sectionOptions, selection: $model.tab)
     }
 
     /// With the look off on a phone the section control spans the column, as the hub's control above it does.
     private var sectionPillsFull: some View {
-        HQSegmentedPicker("Section", options: sectionOptions, selection: $model.tab, wholeLabels: true)
+        HQSegmentedPicker(String(localized: "Section"), options: sectionOptions, selection: $model.tab, wholeLabels: true)
             .frame(maxWidth: .infinity)
     }
 
@@ -1371,17 +1371,17 @@ struct OpenClawSkillsView: View {
         switch model.tab {
         case .discover:
             HStack(spacing: dp(8)) {
-                OCSearchField("Search ClawHub skills…", text: $model.searchQuery)
+                OCSearchField(String(localized: "Search ClawHub skills…"), text: $model.searchQuery)
                     .submitLabel(.search)
                     .onSubmit { Task { await model.searchHub() } }
                 Button("Search") { Task { await model.searchHub() } }.ocButton()
             }
         case .installed:
-            OCSearchField("Search skills", text: $model.installedSearch)
+            OCSearchField(String(localized: "Search skills"), text: $model.installedSearch)
         case .library:
-            OCSearchField("Search library", text: $model.librarySearch)
+            OCSearchField(String(localized: "Search library"), text: $model.librarySearch)
         case .tools:
-            OCSearchField("Search tools and groups", text: $model.toolSearch)
+            OCSearchField(String(localized: "Search tools and groups"), text: $model.toolSearch)
         }
     }
 
@@ -1402,11 +1402,11 @@ struct OpenClawSkillsView: View {
         case .discover:
             EmptyView()
         case .library:
-            OCHint("\(model.libraryEntries.count) in the Skill Library")
+            OCHint(String(localized: "\(model.libraryEntries.count) in the Skill Library"))
         case .tools:
             if model.toolsError == nil && !model.toolsLoading && !model.loading {
                 let tools = model.toolGroups.reduce(0) { $0 + $1.tools.count }
-                OCHint("\(tools) tools in \(model.toolGroups.count) groups")
+                OCHint(String(localized: "\(tools) tools in \(model.toolGroups.count) groups"))
             }
         }
     }
@@ -1458,17 +1458,17 @@ private struct OCSkillsInstalledSection: View {
         let shown = model.filteredSkills
         VStack(alignment: .leading, spacing: dp(12)) {
             if model.loading && model.skills.isEmpty {
-                OCSkillsLoading(text: "Loading skills…")
+                OCSkillsLoading(text: String(localized: "Loading skills…"))
             } else if model.skills.isEmpty {
                 if model.errorMessage != nil {
                     Button("Try Again") { Task { await model.loadAll() } }.ocButton()
                 } else {
-                    OCEmpty("No installed skills", message: "Browse ClawHub to find skills for this agent.", systemImage: "square.grid.2x2") {
+                    OCEmpty(String(localized: "No installed skills"), message: String(localized: "Browse ClawHub to find skills for this agent."), systemImage: "square.grid.2x2") {
                         Button("Browse ClawHub") { model.tab = .discover }.ocButton(.primary)
                     }
                 }
             } else if shown.isEmpty {
-                OCEmpty("No matching skills", systemImage: "magnifyingglass") {
+                OCEmpty(String(localized: "No matching skills"), systemImage: "magnifyingglass") {
                     Button("Clear Filters") {
                         model.installedSearch = ""
                         model.installedFilter = .all
@@ -1493,22 +1493,22 @@ extension OpenClawSkillsModel.SkillItem {
 
     /// Why the dot is grey, in two words.
     var missingWord: String? {
-        if !missing.bins.isEmpty || !missing.anyBins.isEmpty { return "Missing bin" }
-        if !missing.env.isEmpty { return "Missing key" }
-        if !missing.config.isEmpty { return "Missing config" }
-        if !missing.os.isEmpty { return "Other system" }
-        if blockedByAllowlist || blockedByAgentFilter { return "Blocked" }
+        if !missing.bins.isEmpty || !missing.anyBins.isEmpty { return String(localized: "Missing bin") }
+        if !missing.env.isEmpty { return String(localized: "Missing key") }
+        if !missing.config.isEmpty { return String(localized: "Missing config") }
+        if !missing.os.isEmpty { return String(localized: "Other system") }
+        if blockedByAllowlist || blockedByAgentFilter { return String(localized: "Blocked") }
         return nil
     }
 
-    var stateWord: String { !enabled ? "Disabled" : (eligible ? "Ready" : "Needs setup") }
+    var stateWord: String { !enabled ? String(localized: "Disabled") : (eligible ? "Ready" : "Needs setup") }
 
     var sourceTitle: String {
         switch source {
-        case "openclaw-bundled": "Bundled with OpenClaw"
-        case "openclaw-managed": "Managed by OpenClaw"
-        case "openclaw-workspace": "Agent workspace"
-        case "openclaw-extra": "Additional skills"
+        case "openclaw-bundled": String(localized: "Bundled with OpenClaw")
+        case "openclaw-managed": String(localized: "Managed by OpenClaw")
+        case "openclaw-workspace": String(localized: "Agent workspace")
+        case "openclaw-extra": String(localized: "Additional skills")
         default: source
         }
     }
@@ -1563,9 +1563,9 @@ private struct OCSkillsInstalledCard: View {
     private var foot: some View {
         HStack(spacing: dp(8)) {
             if !skill.enabled {
-                OCChip("Disabled")
+                OCChip(String(localized: "Disabled"))
             } else {
-                OCChip("Needs setup", tone: .warn)
+                OCChip(String(localized: "Needs setup"), tone: .warn)
                 if let word = skill.missingWord {
                     Text(word).font(Font.hq(.caption)).foregroundStyle(Color.hqLabel2).lineLimit(1)
                 }
@@ -1578,7 +1578,7 @@ private struct OCSkillsInstalledCard: View {
             Button {
                 Task { await model.toggle(skill, enabled: !skill.enabled) }
             } label: {
-                Label(skill.enabled ? "Disable" : "Enable", systemImage: skill.enabled ? "pause.circle" : "play.circle")
+                Label(skill.enabled ? String(localized: "Disable") : String(localized: "Enable"), systemImage: skill.enabled ? "pause.circle" : "play.circle")
             }
             .disabled(model.busyKey != nil)
             ForEach(skill.matchingInstallOptions) { option in
@@ -1598,18 +1598,18 @@ private struct OCSkillsHubSection: View {
     var model: OpenClawSkillsModel
 
     var body: some View {
-        OCSection("ClawHub Registry") {
+        OCSection(String(localized: "ClawHub Registry")) {
             if model.searchingHub || model.displayedHubQuery != model.hubQuery {
-                OCSkillsLoading(text: "Searching ClawHub…")
+                OCSkillsLoading(text: String(localized: "Searching ClawHub…"))
             } else if let error = model.hubError {
-                OCEmpty("Couldn’t search ClawHub", message: error, systemImage: "exclamationmark.circle") {
+                OCEmpty(String(localized: "Couldn’t search ClawHub"), message: error, systemImage: "exclamationmark.circle") {
                     Button("Try Again") { Task { await model.searchHub() } }.ocButton()
                 }
             } else if model.hubResults.isEmpty {
                 if model.hubQuery.isEmpty {
-                    OCEmpty("No featured skills", message: "Search ClawHub by name or keyword.", systemImage: "magnifyingglass")
+                    OCEmpty(String(localized: "No featured skills"), message: String(localized: "Search ClawHub by name or keyword."), systemImage: "magnifyingglass")
                 } else {
-                    OCEmpty("No matching skills", systemImage: "magnifyingglass") {
+                    OCEmpty(String(localized: "No matching skills"), systemImage: "magnifyingglass") {
                         Button("Clear Search") { model.searchQuery = "" }.ocButton()
                     }
                 }
@@ -1658,7 +1658,7 @@ private struct OCSkillsHubCard: View {
                 }
                 Spacer(minLength: 0)
                 if model.isAdmin {
-                    Button(model.busyKey == item.installRef ? "Installing…" : "Install") {
+                    Button(model.busyKey == item.installRef ? String(localized: "Installing…") : String(localized: "Install")) {
                         Task { await model.installFromClawHub(item) }
                     }
                     .ocButton(.outline)
@@ -1734,7 +1734,7 @@ private struct OCSkillsLibrarySection: View {
 
     private var listColumn: some View {
         VStack(alignment: .leading, spacing: dp(10)) {
-            OCSeg("Scope", options: [(title: "All", value: "all"), (title: "Mine", value: "mine"), (title: "Team", value: "team")],
+            OCSeg(String(localized: "Scope"), options: [(title: String(localized: "All"), value: "all"), (title: String(localized: "Mine"), value: "mine"), (title: String(localized: "Team"), value: "team")],
                   selection: $model.libraryScope)
                 .onChange(of: model.libraryScope) { _, _ in Task { await model.loadLibrary() } }
             if let error = model.sessionListError {
@@ -1751,7 +1751,7 @@ private struct OCSkillsLibrarySection: View {
                         }
                     }
                 } label: {
-                    OCMenuLabel(text: "Pin for session: \(sessionTitle)")
+                    OCMenuLabel(text: String(localized: "Pin for session: \(sessionTitle)"))
                 }
                 .onChange(of: model.librarySessionKey) { _, _ in Task { await model.loadLibrary() } }
                 .accessibilityIdentifier("openclaw.skills.library.session")
@@ -1764,12 +1764,12 @@ private struct OCSkillsLibrarySection: View {
             }
             let shown = model.visibleLibraryEntries
             if model.libraryEntries.isEmpty && model.loading {
-                OCSkillsLoading(text: "Loading library…")
+                OCSkillsLoading(text: String(localized: "Loading library…"))
             } else if model.libraryEntries.isEmpty {
-                OCEmpty("Nothing in the library", message: "No personal or team skills saved in the Skill Library yet.",
+                OCEmpty(String(localized: "Nothing in the library"), message: String(localized: "No personal or team skills saved in the Skill Library yet."),
                         systemImage: "books.vertical")
             } else if shown.isEmpty {
-                OCEmpty("No matching library skills", systemImage: "magnifyingglass") {
+                OCEmpty(String(localized: "No matching library skills"), systemImage: "magnifyingglass") {
                     Button("Clear Search") { model.librarySearch = "" }.ocButton()
                 }
             } else {
@@ -1788,7 +1788,7 @@ private struct OCSkillsLibrarySection: View {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .ocCardBack()
         } else {
-            OCEmpty("Pick a skill", message: "Choose a library skill to read or edit it.", systemImage: "book")
+            OCEmpty(String(localized: "Pick a skill"), message: String(localized: "Choose a library skill to read or edit it."), systemImage: "book")
                 .ocCardBack()
         }
     }
@@ -1800,10 +1800,10 @@ private struct OCSkillsLibraryCard: View {
     var chosen: Bool
 
     private var source: String {
-        [entry.shared ? "Team" : "Personal",
+        [entry.shared ? String(localized: "Team") : String(localized: "Personal"),
          entry.ownerLabel.isEmpty ? nil : entry.ownerLabel,
          entry.revision.isEmpty ? nil : "rev \(entry.revision.prefix(8))",
-         entry.enabled ? nil : "Disabled"].compactMap { $0 }.joined(separator: " · ")
+         entry.enabled ? nil : String(localized: "Disabled")].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func open() {
@@ -1826,11 +1826,11 @@ private struct OCSkillsLibraryCard: View {
                 }
                 Spacer(minLength: 0)
                 if canPin {
-                    Button(pinned ? "Pinned" : "Pin") { Task { await model.toggleSessionPin(row: entry) } }
+                    Button(pinned ? String(localized: "Pinned") : String(localized: "Pin")) { Task { await model.toggleSessionPin(row: entry) } }
                         .ocButton(pinned ? OCButtonKind.outline : OCButtonKind.secondary, iconOnly: false)
                         .disabled(model.busyKey != nil)
                 }
-                Button(entry.canEdit ? "Edit" : "Open") { open() }
+                Button(entry.canEdit ? String(localized: "Edit") : String(localized: "Open")) { open() }
                     .ocButton(.ghost)
                     .disabled(model.busyKey != nil)
             }
@@ -1855,10 +1855,10 @@ private struct OCSkillsLibraryCard: View {
         .contentShape(Rectangle())
         .onTapGesture { open() }
         .contextMenu {
-            Button { open() } label: { Label(entry.canEdit ? "Edit" : "Open", systemImage: "square.and.pencil") }
+            Button { open() } label: { Label(entry.canEdit ? String(localized: "Edit") : String(localized: "Open"), systemImage: "square.and.pencil") }
             if canPin {
                 Button { Task { await model.toggleSessionPin(row: entry) } } label: {
-                    Label(pinned ? "Unpin from session" : "Pin for session", systemImage: pinned ? "pin.slash" : "pin")
+                    Label(pinned ? String(localized: "Unpin from session") : String(localized: "Pin for session"), systemImage: pinned ? "pin.slash" : "pin")
                 }
             }
         }
@@ -1879,9 +1879,9 @@ private struct OCSkillsNewLibrarySheet: View {
         NavigationStack {
             OCPage {
                 OCSkillsNotices(model: model)
-                OCSection("New library skill") {
+                OCSection(String(localized: "New library skill")) {
                     OCCard {
-                        OCFieldGroup("Slug", hint: "Small letters, numbers and dashes, for example code-review.") {
+                        OCFieldGroup(String(localized: "Slug"), hint: String(localized: "Small letters, numbers and dashes, for example code-review.")) {
                             TextField("code-review", text: $model.newLibrarySlug)
                                 .autocorrectionDisabled()
                                 .textInputAutocapitalization(.never)
@@ -1889,8 +1889,8 @@ private struct OCSkillsNewLibrarySheet: View {
                         }
                     }
                 }
-                OCSection("SKILL.md content") {
-                    OCSkillsEditor(text: $model.newLibraryContent, minHeight: 220, label: "SKILL.md content")
+                OCSection(String(localized: "SKILL.md content")) {
+                    OCSkillsEditor(text: $model.newLibraryContent, minHeight: 220, label: String(localized: "SKILL.md content"))
                 }
             }
             .navigationTitle("New Library Skill")
@@ -1926,12 +1926,12 @@ private struct OCSkillsToolsSection: View {
                     Button("Retry") { Task { await model.loadTools() } }.ocButton()
                 }
             } else if model.toolsLoading || (model.toolGroups.isEmpty && model.loading) {
-                OCSkillsLoading(text: "Loading tools…")
+                OCSkillsLoading(text: String(localized: "Loading tools…"))
             } else if model.toolGroups.isEmpty {
-                OCEmpty("No tools", message: model.selectedEffectiveSessionKey.isEmpty
+                OCEmpty(String(localized: "No tools"), message: model.selectedEffectiveSessionKey.isEmpty
                         ? "This agent’s catalog is empty." : "No tools are available in this session.", systemImage: "wrench.and.screwdriver")
             } else if groups.isEmpty {
-                OCEmpty("No matching tools", systemImage: "magnifyingglass") {
+                OCEmpty(String(localized: "No matching tools"), systemImage: "magnifyingglass") {
                     Button("Clear Search") { model.toolSearch = "" }.ocButton()
                 }
             } else {
@@ -2023,7 +2023,7 @@ private struct OCSkillsToolCard: View {
                 Spacer(minLength: 0)
                 if tool.deniedBySession { OCSkillsMark(text: "DENIED", tone: .bad) }
                 if let risk = tool.risk { OCSkillsMark(text: risk.uppercased(), tone: riskTone) }
-                if tool.optional { OCSkillsMark(text: "opt") }
+                if tool.optional { OCSkillsMark(text: String(localized: "opt")) }
                 if tool.hasDetails {
                     Image(systemName: isOpen ? "chevron.up" : "chevron.down")
                         .font(Font.hq(.caption)).foregroundStyle(Color.hqLabel3).accessibilityHidden(true)

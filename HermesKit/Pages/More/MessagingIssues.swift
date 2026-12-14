@@ -20,7 +20,7 @@ nonisolated enum MessagingIssues {
     static func rowWords(_ platforms: [MessagingPlatform]) -> RowWords? {
         let failing = failing(platforms)
         guard !failing.isEmpty else { return nil }
-        let text = failing.count == 1 ? "1 Issue" : "\(failing.count) Issues"
+        let text = failing.count == 1 ? String(localized: "1 Issue") : String(localized: "\(failing.count) Issues")
         let spoken = failing.map { "\($0.name.isEmpty ? $0.id : $0.name): \(MessagingStatus($0).text)" }.joined(separator: ". ")
         return RowWords(text: text, spoken: spoken)
     }

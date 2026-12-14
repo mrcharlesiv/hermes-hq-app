@@ -9,7 +9,7 @@ enum FavoriteQuickAskSheet {
     static func make(bot: String, botName: String, defaultOpen: Bool,
                      onSend: @escaping (String, Bool) -> Void) -> UINavigationController {
         let host = FavoriteQuickAskHost(bot: bot, botName: botName, defaultOpen: defaultOpen, onSend: onSend)
-        let nav = ChatSheet.wrap(host, title: "Ask \(botName)", detents: [.medium(), .large()])
+        let nav = ChatSheet.wrap(host, title: String(localized: "Ask \(botName)"), detents: [.medium(), .large()])
         nav.view.accessibilityIdentifier = "favorites.quick-ask-sheet"
         return nav
     }
@@ -27,13 +27,13 @@ private final class FavoriteQuickAskHost: UIHostingController<HQScaledRoot<Favor
         let view = FavoriteQuickAskView(state: state) { weakSelf?.submit() }
         super.init(rootView: HQScaledRoot(view))
         weakSelf = self
-        title = "Ask \(botName)"
+        title = String(localized: "Ask \(botName)")
         navigationItem.largeTitleDisplayMode = .never
         let close = UIBarButtonItem.hqClose(.cancel, action: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
         })
         navigationItem.hqPlaceFormClose(close)
-        let send = UIBarButtonItem(title: "Send", primaryAction: UIAction { [weak self] _ in self?.submit() })
+        let send = UIBarButtonItem(title: String(localized: "Send"), primaryAction: UIAction { [weak self] _ in self?.submit() })
         send.style = .prominent
         send.accessibilityIdentifier = "favorites.quick-ask.send"
         navigationItem.rightBarButtonItem = send
@@ -42,7 +42,7 @@ private final class FavoriteQuickAskHost: UIHostingController<HQScaledRoot<Favor
     @MainActor required dynamic init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override var keyCommands: [UIKeyCommand]? {
-        (super.keyCommands ?? []) + [UIKeyCommand(title: "Send", action: #selector(submitFromKey), input: "\r", modifierFlags: .command)]
+        (super.keyCommands ?? []) + [UIKeyCommand(title: String(localized: "Send"), action: #selector(submitFromKey), input: "\r", modifierFlags: .command)]
     }
     override var canBecomeFirstResponder: Bool { true }
     @objc private func submitFromKey() { submit() }
@@ -86,7 +86,7 @@ private struct FavoriteQuickAskView: View {
                         .frame(width: HQFont.scaled(32), height: HQFont.scaled(32))
                     VStack(alignment: .leading, spacing: dp(2)) {
                         Text(state.botName).font(Font.hq(.headline)).foregroundStyle(Color.hqLabel)
-                        Text(state.openChat ? "Opens chat after sending" : "Sends in background")
+                        Text(state.openChat ? String(localized: "Opens chat after sending") : String(localized: "Sends in background"))
                             .font(Font.hq(.caption)).foregroundStyle(Color.hqLabel2)
                     }
                 }
@@ -130,7 +130,7 @@ private struct FavoriteQuickAskView: View {
 enum FavoritePresetsSheet {
     static func make(pageId: String, onApply: @escaping ([QuickTile], Bool) -> Void) -> UINavigationController {
         let host = FavoritePresetsHost(pageId: pageId, onApply: onApply)
-        let nav = ChatSheet.wrap(host, title: "Starter Layouts", detents: [.large()])
+        let nav = ChatSheet.wrap(host, title: String(localized: "Starter Layouts"), detents: [.large()])
         nav.sheetPresentationController?.selectedDetentIdentifier = .large
         nav.view.accessibilityIdentifier = "favorites.presets-sheet"
         return nav
@@ -154,7 +154,7 @@ private final class FavoritePresetsHost: UIHostingController<HQScaledRoot<Favori
         }
         super.init(rootView: HQScaledRoot(view))
         weakSelf = self
-        title = "Starter Layouts"
+        title = String(localized: "Starter Layouts")
         navigationItem.largeTitleDisplayMode = .never
         let close = UIBarButtonItem.hqClose(.cancel, action: UIAction { [weak self] _ in self?.dismiss(animated: true) })
         navigationItem.hqPlaceFormClose(close)
@@ -172,7 +172,7 @@ private struct FavoritePresetsView: View {
             Section {
                 Toggle("Replace Current Page", isOn: $replace)
             } footer: {
-                Text(replace ? "Replaces the tiles on this Favorites page." : "Adds the layout’s tiles below your current ones.")
+                Text(replace ? String(localized: "Replaces the tiles on this Favorites page.") : String(localized: "Adds the layout’s tiles below your current ones."))
                     .font(Font.hq(.footnote))
                     .foregroundStyle(Color.hqLabel2)
             }

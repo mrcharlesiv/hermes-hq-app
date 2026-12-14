@@ -11,32 +11,32 @@ nonisolated enum GroupRowWords {
         var tone: Tone
     }
 
-    static func bots(_ count: Int) -> String { count == 1 ? "1 bot" : "\(count) bots" }
+    static func bots(_ count: Int) -> String { count == 1 ? String(localized: "1 bot") : String(localized: "\(count) bots") }
 
     /// `Ivy is replying…` / `Ivy and Research are replying…` / `Ivy, Research and 2 more are replying…`.
     static func replying(_ names: [String]) -> String {
         switch names.count {
-        case 0: return "Replying…"
-        case 1: return "\(names[0]) is replying…"
-        case 2: return "\(names[0]) and \(names[1]) are replying…"
-        default: return "\(names[0]), \(names[1]) and \(names.count - 2) more are replying…"
+        case 0: return String(localized: "Replying…")
+        case 1: return String(localized: "\(names[0]) is replying…")
+        case 2: return String(localized: "\(names[0]) and \(names[1]) are replying…")
+        default: return String(localized: "\(names[0]), \(names[1]) and \(names.count - 2) more are replying…")
         }
     }
 
-    static func paused(_ names: [String]) -> String { names.count == 1 ? "\(names[0]) is paused" : "\(names.count) bots paused" }
+    static func paused(_ names: [String]) -> String { names.count == 1 ? String(localized: "\(names[0]) is paused") : String(localized: "\(names.count) bots paused") }
 
     /// The room's title-bar line when nothing runs: the members' names, or `N bots` when that is long.
     /// An empty room's second line: every name, or `No bots yet`.
-    static func membersOrNone(_ names: [String]) -> String { names.isEmpty ? "No bots yet" : names.joined(separator: ", ") }
+    static func membersOrNone(_ names: [String]) -> String { names.isEmpty ? String(localized: "No bots yet") : names.joined(separator: ", ") }
 
     static func members(_ names: [String]) -> String {
         let joined = names.joined(separator: ", ")
-        return joined.isEmpty ? "No bots yet" : (joined.count > 32 ? bots(names.count) : joined)
+        return joined.isEmpty ? String(localized: "No bots yet") : (joined.count > 32 ? bots(names.count) : joined)
     }
 
     /// `You: <text>` / `Ivy: <text>`, Markdown stripped, `…` when it has no words.
     static func preview(_ entry: GroupMessage, labels: [String: String]) -> String {
-        let who = entry.from.kind == .user ? "You" : (labels[entry.from.name] ?? entry.from.name)
+        let who = entry.from.kind == .user ? String(localized: "You") : (labels[entry.from.name] ?? entry.from.name)
         let said = VoiceMemo.parse(entry.text)?.transcriptLine ?? entry.text   // a voice memo: "Voice Memo: <words>"
         let flat = RosterPreview.stripMarkdown(said).split(whereSeparator: { $0.isNewline || $0.isWhitespace }).joined(separator: " ")
         let text = String(flat.prefix(160))
@@ -46,9 +46,9 @@ nonisolated enum GroupRowWords {
     /// The row's second line, first state that applies (§7.1's table).
     static func secondLine(waitingOnUser: Bool, replying names: [String], available: Int, driven: Int, offline: Bool,
                            last: GroupMessage?, labels: [String: String], memberCount: Int) -> Line {
-        if waitingOnUser { return Line(text: "Waiting for your reply", tone: .orange) }
+        if waitingOnUser { return Line(text: String(localized: "Waiting for your reply"), tone: .orange) }
         if !names.isEmpty { return Line(text: replying(names), tone: .tint) }
-        if driven > 0, offline || available < driven { return Line(text: "\(offline ? 0 : available) of \(driven) available", tone: .orange) }
+        if driven > 0, offline || available < driven { return Line(text: String(localized: "\(offline ? 0 : available) of \(driven) available"), tone: .orange) }
         if let last { return Line(text: preview(last, labels: labels), tone: .secondary) }
         return Line(text: bots(memberCount), tone: .secondary)
     }
@@ -62,21 +62,21 @@ nonisolated enum GroupRowWords {
     /// One Activity line (§7.2's table). `name` is the member's display name.
     static func activity(_ event: GroupActivityEvent, name: String) -> ActivityLine {
         switch event.kind {
-        case .queued: return ActivityLine(text: "You sent a message", symbol: "bubble.left")
-        case .working: return ActivityLine(text: "\(name) is working…", symbol: "arrow.triangle.2.circlepath")
-        case .replied: return ActivityLine(text: "\(name) replied", symbol: "checkmark")
-        case .passed: return ActivityLine(text: "\(name) passed", symbol: "circle")
-        case .timedOut: return ActivityLine(text: "\(name) took too long", symbol: "clock", red: true)
+        case .queued: return ActivityLine(text: String(localized: "You sent a message"), symbol: "bubble.left")
+        case .working: return ActivityLine(text: String(localized: "\(name) is working…"), symbol: "arrow.triangle.2.circlepath")
+        case .replied: return ActivityLine(text: String(localized: "\(name) replied"), symbol: "checkmark")
+        case .passed: return ActivityLine(text: String(localized: "\(name) passed"), symbol: "circle")
+        case .timedOut: return ActivityLine(text: String(localized: "\(name) took too long"), symbol: "clock", red: true)
         case .failed:
             let reason = (event.detail ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if reason == "no-slot" { return ActivityLine(text: "\(name) couldn't start — too many bots running", symbol: "exclamationmark.circle", red: true) }
-            return ActivityLine(text: reason.isEmpty ? "\(name) hit an error" : "\(name) hit an error — \(reason)", symbol: "exclamationmark.circle", red: true)
-        case .cancelled: return ActivityLine(text: "Turn interrupted by a newer message", symbol: "xmark")
-        case .settled: return ActivityLine(text: "Turn settled", symbol: "checkmark.circle")
-        case .capped: return ActivityLine(text: "Turn stopped at the round/message cap", symbol: "forward.end")
-        case .delivered: return ActivityLine(text: "\(name) delivered a late reply", symbol: "envelope.open")
-        case .held: return ActivityLine(text: "\(name) is held (stopped by you) — @mention it or say resume to release", symbol: "pause")
-        case .stopped: return ActivityLine(text: "You stopped the room — remaining turns are held until resumed", symbol: "stop")
+            if reason == "no-slot" { return ActivityLine(text: String(localized: "\(name) couldn't start — too many bots running"), symbol: "exclamationmark.circle", red: true) }
+            return ActivityLine(text: reason.isEmpty ? String(localized: "\(name) hit an error") : String(localized: "\(name) hit an error — \(reason)"), symbol: "exclamationmark.circle", red: true)
+        case .cancelled: return ActivityLine(text: String(localized: "Turn interrupted by a newer message"), symbol: "xmark")
+        case .settled: return ActivityLine(text: String(localized: "Turn settled"), symbol: "checkmark.circle")
+        case .capped: return ActivityLine(text: String(localized: "Turn stopped at the round/message cap"), symbol: "forward.end")
+        case .delivered: return ActivityLine(text: String(localized: "\(name) delivered a late reply"), symbol: "envelope.open")
+        case .held: return ActivityLine(text: String(localized: "\(name) is held (stopped by you) — @mention it or say resume to release"), symbol: "pause")
+        case .stopped: return ActivityLine(text: String(localized: "You stopped the room — remaining turns are held until resumed"), symbol: "stop")
         }
     }
 
@@ -85,10 +85,10 @@ nonisolated enum GroupRowWords {
                                    hidden: Bool = false) -> String {
         var parts = [name, line]
         if !time.isEmpty { parts.append(time) }
-        if unread { parts.append("Unread") }
-        if pinned { parts.append("Pinned") }
-        if muted { parts.append("Muted") }
-        if hidden { parts.append("Hidden") }   // as a hidden bot's row is read (audit 05-10)
+        if unread { parts.append(String(localized: "Unread")) }
+        if pinned { parts.append(String(localized: "Pinned")) }
+        if muted { parts.append(String(localized: "Muted")) }
+        if hidden { parts.append(String(localized: "Hidden")) }   // as a hidden bot's row is read (audit 05-10)
         // A line that already ends its own sentence ("…the notes.", "Ivy is replying…") gets no second full stop.
         return parts.enumerated().map { index, part in
             index == parts.count - 1 || part.last.map { ".…?!".contains($0) } == true ? part : part + "."

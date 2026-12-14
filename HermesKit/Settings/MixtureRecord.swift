@@ -98,8 +98,8 @@ nonisolated enum MixtureRecord {
     /// Why a typed name can't be a new preset's; nil when it can.
     static func nameProblem(_ typed: String, in record: JSONValue) -> String? {
         let name = slug(typed)
-        if name.isEmpty { return typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : "Use letters or numbers in the name." }
-        if presets(record).keys.contains(where: { $0.lowercased() == name }) { return "There is already a preset with that name." }
+        if name.isEmpty { return typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : String(localized: "Use letters or numbers in the name.") }
+        if presets(record).keys.contains(where: { $0.lowercased() == name }) { return String(localized: "There is already a preset with that name.") }
         return nil
     }
 
@@ -143,13 +143,13 @@ nonisolated enum MixtureRecord {
         let fanout = (preset?["fanout"]?.string ?? "user_turn").lowercased()
         let often: String
         if fanout == "per_iteration" {
-            often = "at every step"
+            often = String(localized: "at every step")
         } else if fanout.hasPrefix("every_n:"), let steps = Int(fanout.dropFirst("every_n:".count)), steps >= 2 {
-            often = "every \(steps) steps"
+            often = String(localized: "every \(steps) steps")
         } else {
-            often = "once per message"
+            often = String(localized: "once per message")
         }
-        return "The aggregator answers and uses the tools. The reference models advise it \(often)."
+        return String(localized: "The aggregator answers and uses the tools. The reference models advise it \(often).")
     }
 
     // MARK: What the provider page left behind

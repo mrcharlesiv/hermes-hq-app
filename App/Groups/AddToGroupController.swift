@@ -22,8 +22,8 @@ nonisolated enum GroupJoinRules {
     static func subtitle(member: Bool, count: Int) -> String {
         switch state(member: member, count: count) {
         case .open: GroupRowWords.bots(count)
-        case .full: "Full (6 bots)"
-        case .floor: "Needs at least 2 bots"
+        case .full: String(localized: "Full (6 bots)")
+        case .floor: String(localized: "Needs at least 2 bots")
         }
     }
 
@@ -33,8 +33,8 @@ nonisolated enum GroupJoinRules {
     }
 
     static func emptyLine(bot: String, anyRooms: Bool) -> String {
-        anyRooms ? "\(bot) isn’t in any of these group chats yet. Turn one on, or name a new one."
-            : "\(bot) isn’t in any group chats yet. Name one below to create it."
+        anyRooms ? String(localized: "\(bot) isn’t in any of these group chats yet. Turn one on, or name a new one.")
+            : String(localized: "\(bot) isn’t in any group chats yet. Name one below to create it.")
     }
 }
 
@@ -100,7 +100,7 @@ final class AddToGroupModel {
                 try await store.setMembership(profile: profile, room: key, member: member, botName: name)
             } catch {
                 // The switch reads the store, so it is back where it was.
-                FailureAlert.present(error, fallbackTitle: "Couldn’t Change \(name)’s Group Chats", from: host) {
+                FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Change \(name)’s Group Chats"), from: host) {
                     guard let now = self.rows.first(where: { $0.id == key }) else { return }
                     self.set(now, member: member)
                 }
@@ -124,7 +124,7 @@ final class AddToGroupModel {
                 problem = taken.errorDescription
                 Haptics.play(.warning)
             } catch {
-                FailureAlert.present(error, fallbackTitle: "Couldn’t Change \(bot)’s Group Chats", from: host) { self.createAndJoin() }
+                FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Change \(bot)’s Group Chats"), from: host) { self.createAndJoin() }
             }
         }
     }
@@ -132,10 +132,10 @@ final class AddToGroupModel {
     /// Asked first: it leaves every room at once.
     func confirmRemoveAll() {
         guard online, canRemoveAll, let host else { return }
-        let sheet = UIAlertController(title: "Remove \(botName) from all group chats?",
-                                      message: "The group chats and their history are kept.", preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "Remove from All Group Chats", style: .destructive) { [weak self] _ in self?.removeAll() })
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        let sheet = UIAlertController(title: String(localized: "Remove \(botName) from all group chats?"),
+                                      message: String(localized: "The group chats and their history are kept."), preferredStyle: .actionSheet)
+        sheet.addAction(UIAlertAction(title: String(localized: "Remove from All Group Chats"), style: .destructive) { [weak self] _ in self?.removeAll() })
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         if let popover = sheet.popoverPresentationController {
             popover.sourceView = host.view
             popover.sourceRect = CGRect(x: host.view.bounds.midX, y: host.view.bounds.maxY - dp(80), width: 0, height: 0)
@@ -153,7 +153,7 @@ final class AddToGroupModel {
                 for key in keys { try await store.setMembership(profile: profile, room: key, member: false, botName: name) }
                 Haptics.play(.success)
             } catch {
-                FailureAlert.present(error, fallbackTitle: "Couldn’t Change \(name)’s Group Chats", from: host) { self.removeAll() }
+                FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Change \(name)’s Group Chats"), from: host) { self.removeAll() }
             }
         }
     }
@@ -185,7 +185,7 @@ final class AddToGroupController: UIHostingController<HQScaledRoot<AddToGroupVie
         self.model = model
         super.init(rootView: HQScaledRoot(AddToGroupView(model: model)))
         model.host = self
-        title = "\(bot.name) · Groups"
+        title = String(localized: "\(bot.name) · Groups")
         navigationItem.largeTitleDisplayMode = .never
         if !inSheet {
             let done = UIBarButtonItem.hqClose(.done, action: UIAction { [weak self] _ in self?.dismiss(animated: true) })

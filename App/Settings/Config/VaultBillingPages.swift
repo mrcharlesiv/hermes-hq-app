@@ -32,9 +32,9 @@ nonisolated struct VaultItem: Identifiable, Sendable, Hashable {
 
     var kindTitle: String {
         switch kind {
-        case "login": "Login"
-        case "payment": "Card"
-        case "address": "Address"
+        case "login": String(localized: "Login")
+        case "payment": String(localized: "Card")
+        case "address": String(localized: "Address")
         default: ConfigText.pretty(kind)
         }
     }
@@ -43,9 +43,9 @@ nonisolated struct VaultItem: Identifiable, Sendable, Hashable {
 nonisolated struct VaultSource: Identifiable, Sendable, Hashable {
     /// The password manager row's subtitle: what its switch does, then whether it can fill now (stress test #87).
     static func subtitle(_ source: VaultSource) -> String {
-        guard source.installed else { return "Not installed on \(HostWord.phrase)" }
-        guard source.enabled else { return "Off: bots don’t fill logins from it." }
-        return source.unlocked ? "On: bots fill logins from it. Unlocked." : "On, but locked: unlock it so bots can fill logins."
+        guard source.installed else { return String(localized: "Not installed on \(HostWord.localizedPhrase)") }
+        guard source.enabled else { return String(localized: "Off: bots don’t fill logins from it.") }
+        return source.unlocked ? String(localized: "On: bots fill logins from it. Unlocked.") : String(localized: "On, but locked: unlock it so bots can fill logins.")
     }
 
 
@@ -175,7 +175,7 @@ struct VaultAddView: View {
     var body: some View {
         Form {
             Section {
-                HQSegmentedPicker("Kind", options: [("Login", "login"), ("Card", "payment"), ("Address", "address")],
+                HQSegmentedPicker(String(localized: "Kind"), options: [(String(localized: "Login"), "login"), (String(localized: "Card"), "payment"), (String(localized: "Address"), "address")],
                                   selection: $kind)   // [desktoplook3]
                 TextField("Name (e.g. My Bank)", text: $label).accessibilityIdentifier("vault-add.label")
                 TextField("Website", text: $origin)
@@ -215,7 +215,7 @@ struct VaultAddView: View {
                 Section { Text(error).foregroundStyle(Color.hqRed) }
             }
             Section {
-                Button(saving ? "Saving…" : "Save") { save() }
+                Button(saving ? String(localized: "Saving…") : String(localized: "Save")) { save() }
                     .keyboardShortcut(.return, modifiers: .command)   // ⌘Return saves, as in New Job
                     .disabled(saving)
                     .accessibilityIdentifier("vault-add.save")
@@ -226,13 +226,13 @@ struct VaultAddView: View {
     }
 
     private func save() {
-        guard !label.trimmingCharacters(in: .whitespaces).isEmpty else { error = "Give it a name."; return }
-        guard VaultModel.validOrigin(origin) else { error = "Type the website’s address, starting with https://."; return }
+        guard !label.trimmingCharacters(in: .whitespaces).isEmpty else { error = String(localized: "Give it a name."); return }
+        guard VaultModel.validOrigin(origin) else { error = String(localized: "Type the website’s address, starting with https://."); return }
         var secret: [String: String]
         switch kind {
         case "login":
             guard !identifier.trimmingCharacters(in: .whitespaces).isEmpty, !password.isEmpty else {
-                error = "A login needs an email or username and a password."
+                error = String(localized: "A login needs an email or username and a password.")
                 return
             }
             secret = ["identifier_type": identifier.contains("@") ? "email" : "username",
@@ -296,7 +296,7 @@ struct BillingPageView: View {
     var body: some View {
         List { Group {
             if let error, state == nil {
-                LoadFailureSection(title: "Couldn’t Load Billing", text: error) { Task { await load() } }
+                LoadFailureSection(title: String(localized: "Couldn’t Load Billing"), text: error) { Task { await load() } }
             } else if let state {
                 content(state)
             } else {
@@ -315,44 +315,44 @@ struct BillingPageView: View {
         let usage = state["usage"]
         if state["free_tier_account"]?.bool == true {
             Section {
-                Text("This gateway uses Nous’s free tier\(RosterText.trimmed(state["free_tier_model"]).map { " (\($0))" } ?? ""). There’s no account or balance to show.")
+                Text(RosterText.trimmed(state["free_tier_model"]).map { String(localized: "This gateway uses Nous’s free tier (\($0)). There’s no account or balance to show.") } ?? String(localized: "This gateway uses Nous’s free tier. There’s no account or balance to show."))
                     .foregroundStyle(Color.hqLabel2)
             }
         } else if state["logged_in"]?.bool != true {
             Section {
-                Text(RosterText.trimmed(state["error"]) ?? "Your gateway isn’t signed in to a Nous account, so there’s no billing to show.")
+                Text(RosterText.trimmed(state["error"]) ?? String(localized: "Your gateway isn’t signed in to a Nous account, so there’s no billing to show."))
                     .foregroundStyle(Color.hqLabel2)
             } footer: { HQSectionFooter {
-                Text("Sign in to Nous Portal on \(HostWord.phrase) to see your balance here.")
+                Text("Sign in to Nous Portal on \(HostWord.localizedPhrase) to see your balance here.")
             } }
         } else {
             Section {
-                if let org = RosterText.trimmed(state["org_name"]) { InfoRow("Account", value: org) }
+                if let org = RosterText.trimmed(state["org_name"]) { InfoRow(String(localized: "Account"), value: org) }
                 if let planState = SubscriptionPlanState.parse(state), let paid = planState.paidPlan {
-                    InfoRow("Plan Type", value: paid ? "Paid" : "Free")
+                    InfoRow(String(localized: "Plan Type"), value: paid ? String(localized: "Paid") : String(localized: "Free"))
                 }
                 if let balance = RosterText.trimmed(state["balance_display"]) {
-                    InfoRow("Balance", value: BillingText.money(balance)).accessibilityIdentifier("billing.balance")
+                    InfoRow(String(localized: "Balance"), value: BillingText.money(balance)).accessibilityIdentifier("billing.balance")
                 }
                 if let card = RosterText.trimmed(state["card"]?["display"]) ?? RosterText.trimmed(state["card"]?["masked"]) {
-                    InfoRow("Payment Method", value: card).accessibilityIdentifier("billing.card")
+                    InfoRow(String(localized: "Payment Method"), value: card).accessibilityIdentifier("billing.card")
                 }
                 if let reload = state["auto_reload"], !reload.isNull {
-                    InfoRow("Auto Reload", value: reload["enabled"]?.bool == true
-                                   ? BillingText.money("To \(RosterText.trimmed(reload["reload_to_display"]) ?? "")") : "Off")
+                    InfoRow(String(localized: "Auto Reload"), value: reload["enabled"]?.bool == true
+                                   ? BillingText.money(String(localized: "To \(RosterText.trimmed(reload["reload_to_display"]) ?? "")")) : String(localized: "Off"))
                 }
             } header: { HQSectionLabel {
                 Text("Nous Portal")
             } }
             if let usage, usage["available"]?.bool == true {
                 Section {
-                    if let plan = RosterText.trimmed(usage["plan_name"]) { InfoRow("Plan", value: plan) }
-                    if let renews = RosterText.trimmed(usage["renews_display"]) { InfoRow("Renews", value: renews) }
+                    if let plan = RosterText.trimmed(usage["plan_name"]) { InfoRow(String(localized: "Plan"), value: plan) }
+                    if let renews = RosterText.trimmed(usage["renews_display"]) { InfoRow(String(localized: "Renews"), value: renews) }
                     // Stress test 2026-10-28 #86 (both): two rows were called "Plan" ("Plus", and "$12.50 of $20.00 left").
-                    if let bar = usage["plan_bar"], !bar.isNull { usageBar("Plan Allowance", bar) }
-                    if let bar = usage["topup_bar"], !bar.isNull { usageBar("Top-Up", bar) }
+                    if let bar = usage["plan_bar"], !bar.isNull { usageBar(String(localized: "Plan Allowance"), bar) }
+                    if let bar = usage["topup_bar"], !bar.isNull { usageBar(String(localized: "Top-Up"), bar) }
                     if let total = RosterText.trimmed(usage["total_spendable_display"]) {
-                        InfoRow("Available", value: BillingText.money(total))
+                        InfoRow(String(localized: "Available"), value: BillingText.money(total))
                     }
                 } header: { HQSectionLabel {
                     Text("Usage")
@@ -383,7 +383,7 @@ struct BillingPageView: View {
             HStack {
                 Text(title).foregroundStyle(Color.hqLabel)
                 Spacer()
-                Text(BillingText.money("\(RosterText.trimmed(bar["remaining_display"]) ?? "") of \(RosterText.trimmed(bar["total_display"]) ?? "") left"))
+                Text(BillingText.money(String(localized: "\(RosterText.trimmed(bar["remaining_display"]) ?? "") of \(RosterText.trimmed(bar["total_display"]) ?? "") left")))
                     .foregroundStyle(Color.hqLabel2)
             }
             ProgressView(value: 1 - fraction).tint(Color.hqTint)
@@ -421,13 +421,13 @@ struct SessionsSettingsView: View {
             ConfigFailureSection(store: store)
             if store.config == nil {
                 if case .failed(let text) = store.phase {
-                    LoadFailureSection(title: "Couldn’t Load Settings", text: text) { Task { await store.load(force: true) } }
+                    LoadFailureSection(title: String(localized: "Couldn’t Load Settings"), text: text) { Task { await store.load(force: true) } }
                 } else {
                     LoadingSection()
                 }
             } else {
                 Section {
-                    SwitchRow(title: "Auto-Archive Stale Chats", isOn: Binding(get: { enabled }, set: { on in
+                    SwitchRow(title: String(localized: "Auto-Archive Stale Chats"), isOn: Binding(get: { enabled }, set: { on in
                         Haptics.play(.selection)
                         // Sparse: both keys, as the web writes them.
                         store.set("sessions.auto_archive", .bool(on))
@@ -460,12 +460,12 @@ struct SessionsSettingsView: View {
                             DefaultProjectFolderField(router: router, account: account.id, folder: $folder)
                         } else {
                         Button {
-                            router.push("Default Project Folder", DefaultProjectFolderPage(router: router, account: account.id) { folder = $0 ?? "" })
+                            router.push(String(localized: "Default Project Folder"), DefaultProjectFolderPage(router: router, account: account.id) { folder = $0 ?? "" })
                         } label: {
                             HStack {
                                 Text("Folder").foregroundStyle(Color.hqLabel)
                                 Spacer(minLength: 12)
-                                Text(folder.isEmpty ? "Not Set" : folder).foregroundStyle(Color.hqLabel2)
+                                Text(folder.isEmpty ? String(localized: "Not Set") : folder).foregroundStyle(Color.hqLabel2)
                                     .lineLimit(1).truncationMode(.middle)
                                     .accessibilityIdentifier("sessions.default-folder")
                                 SettingsChevron()  // [mac] Stress test 2026-10-28 #51: no › on the Mac
@@ -476,7 +476,7 @@ struct SessionsSettingsView: View {
                     } header: { HQSectionLabel {
                         Text("Default Project Folder")
                     } } footer: { HQSectionFooter {
-                        Text("New chats start in this folder on \(HostWord.phrase) unless you pick another. Leave it empty to use the folder set in Settings › Workspace › Projects.")
+                        Text("New chats start in this folder on \(HostWord.localizedPhrase) unless you pick another. Leave it empty to use the folder set in Settings › Workspace › Projects.")
                     } }
                 }
             }
@@ -519,7 +519,7 @@ struct DefaultProjectFolderField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        MacFormRow(label: "Folder") {
+        MacFormRow(label: String(localized: "Folder")) {
             VStack(alignment: .leading, spacing: dp(4)) {
                 HStack(spacing: dp(6)) {
                     TextField("Folder", text: $text, prompt: MacField.prompt("/Users/you/Projects/app"))
@@ -561,7 +561,7 @@ struct DefaultProjectFolderField: View {
             guard let api = router.gatewaySettings?.settingsAPI else { throw CancellationError() }
             guard try await api.folderExists(path) else {
                 Haptics.play(.error)
-                problem = "Couldn’t open the folder."
+                problem = String(localized: "Couldn’t open the folder.")
                 return
             }
             DefaultProjectFolder.set(path, account: account)
@@ -570,7 +570,7 @@ struct DefaultProjectFolderField: View {
         } catch {
             AppLog.note("settings", "default folder check failed: \(type(of: error))")
             Haptics.play(.error)
-            problem = "Couldn’t update the default folder."
+            problem = String(localized: "Couldn’t update the default folder.")
         }
     }
 }
@@ -604,7 +604,7 @@ struct DefaultProjectFolderPage: View {
                         .accessibilityIdentifier("sessions.default-folder.problem")
                 }
             } footer: { HQSectionFooter {
-                Text("New chats start in this folder on \(HostWord.phrase) unless you pick another. Leave it empty to use the folder set in Settings › Workspace › Projects.")
+                Text("New chats start in this folder on \(HostWord.localizedPhrase) unless you pick another. Leave it empty to use the folder set in Settings › Workspace › Projects.")
             } }
             if saved != nil {
                 Section {
@@ -648,7 +648,7 @@ struct DefaultProjectFolderPage: View {
             guard let api = router.gatewaySettings?.settingsAPI else { throw CancellationError() }
             guard try await api.folderExists(path) else {
                 Haptics.play(.error)
-                problem = "Couldn’t open the folder."
+                problem = String(localized: "Couldn’t open the folder.")
                 return
             }
             DefaultProjectFolder.set(path, account: account)
@@ -659,7 +659,7 @@ struct DefaultProjectFolderPage: View {
         } catch {
             AppLog.note("settings", "default folder check failed: \(type(of: error))")
             Haptics.play(.error)
-            problem = "Couldn’t update the default folder"
+            problem = String(localized: "Couldn’t update the default folder")
         }
     }
 }

@@ -119,7 +119,7 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
         }
         current = min(max(TerminalSettings.selectedTab(account.id), 0), tabs.count - 1)
         super.init(nibName: nil, bundle: nil)
-        title = "Terminal"
+        title = String(localized: "Terminal")
         navigationItem.largeTitleDisplayMode = .never
         hidesBottomBarWhenPushed = false
         #if targetEnvironment(macCatalyst)
@@ -414,9 +414,9 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
     /// Why Face ID can't be asked for at all.
     private static var cantCheck: String {
         #if targetEnvironment(macCatalyst)
-        "This Mac can’t check \(TerminalUnlock.means) right now. You can turn off Require \(TerminalUnlock.name) in the ⋯ menu."
+        String(localized: "This Mac can’t check \(TerminalUnlock.means) right now. You can turn off Require \(TerminalUnlock.name) in the ⋯ menu.")
         #else
-        "This device can’t check Face ID or its passcode right now. You can turn off Require Face ID in the ⋯ menu."
+        String(localized: "This device can’t check Face ID or its passcode right now. You can turn off Require Face ID in the ⋯ menu.")
         #endif
     }
 
@@ -499,8 +499,8 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
     private func renderCover() {
         guard isViewLoaded else { return }
         if relocked {
-            cover.configuration = card("lock.fill", "Terminal Locked", relockWhy ?? "Unlock with \(TerminalUnlock.means) to see the shell again.",
-                                       button: "Unlock") { [weak self] in Task { await self?.unlockAgain() } }
+            cover.configuration = card("lock.fill", String(localized: "Terminal Locked"), relockWhy ?? String(localized: "Unlock with \(TerminalUnlock.means) to see the shell again."),
+                                       button: String(localized: "Unlock")) { [weak self] in Task { await self?.unlockAgain() } }
             if terminal.isFirstResponder { _ = terminal.resignFirstResponder() }
             navigationItem.subtitle = nil
         } else {
@@ -525,7 +525,7 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
         state = .off
     }
 
-    private var computerName: String { account.label.isEmpty ? "This Computer" : account.label }
+    private var computerName: String { account.label.isEmpty ? String(localized: "This Computer") : account.label }
 
     enum AddOn: Equatable { case ready, needsUpdate, unsupported, off, unknown }
 
@@ -678,20 +678,20 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
         // SECURITY: Always require explicit user confirmation showing the exact command before writing `\r` to the PTY.
         guard presentedViewController == nil else { return }
         let alert = UIAlertController(
-            title: "Run Command in Terminal?",
-            message: "Confirm running this command on \(HostWord.phrase):\n\n\(command)",
+            title: String(localized: "Run Command in Terminal?"),
+            message: String(localized: "Confirm running this command on \(HostWord.localizedPhrase):\n\n\(command)"),
             preferredStyle: .alert
         )
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak self] _ in
             self?.focus()
         })
-        alert.addAction(UIAlertAction(title: "Prefill Only", style: .default) { [weak self, weak tab] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Prefill Only"), style: .default) { [weak self, weak tab] _ in
             guard let self, let tab, tab.phase == .live, !self.relocked else { return }
             tab.connection?.send(Data(command.utf8))
             AppLog.note("terminal", "prefilled initial command without executing")
             self.focus()
         })
-        let run = UIAlertAction(title: "Run Command", style: .default) { [weak self, weak tab] _ in
+        let run = UIAlertAction(title: String(localized: "Run Command"), style: .default) { [weak self, weak tab] _ in
             guard let self, let tab, tab.phase == .live, !self.relocked else { return }
             tab.connection?.send(Data((command + "\r").utf8))
             Haptics.play(.light)
@@ -706,17 +706,17 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
     private func confirmOverflowCommand(_ command: String, in tab: TerminalTab) {
         guard presentedViewController == nil else { return }
         let alert = UIAlertController(
-            title: "Run in Current Tab?",
-            message: "All \(TerminalSettings.maxTabs) terminal tabs are open. Run “\(command)” in this tab, or copy it to paste into an idle shell.",
+            title: String(localized: "Run in Current Tab?"),
+            message: String(localized: "All \(TerminalSettings.maxTabs) terminal tabs are open. Run “\(command)” in this tab, or copy it to paste into an idle shell."),
             preferredStyle: .alert
         )
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.focus() })
-        alert.addAction(UIAlertAction(title: "Copy Command", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak self] _ in self?.focus() })
+        alert.addAction(UIAlertAction(title: String(localized: "Copy Command"), style: .default) { [weak self] _ in
             UIPasteboard.general.string = command
             Haptics.play(.success)
             self?.focus()
         })
-        let run = UIAlertAction(title: "Run Here", style: .default) { [weak self, weak tab] _ in
+        let run = UIAlertAction(title: String(localized: "Run Here"), style: .default) { [weak self, weak tab] _ in
             tab?.connection?.send(Data((command + "\r").utf8))
             Haptics.play(.light)
             self?.focus()
@@ -793,7 +793,7 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
         AppLog.note("terminal", "new tab (\(tabs.count) open)")
         if shellsOpen { connect(tab) }
         select(tabs.count - 1)
-        HQAnnounce.say("Shell \(tabs.count)")
+        HQAnnounce.say(String(localized: "Shell \(tabs.count)"))
     }
 
     /// Closing a tab ends its shell (asked first while it runs). The last tab isn't closed: End Shell is.
@@ -802,10 +802,10 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
         let tab = tabs[index]
         guard !tab.closing, tabs.filter({ !$0.closing }).count > 1 else { return }
         guard tab.phase == .live else { Haptics.play(.light); return remove(tab) }
-        let alert = UIAlertController(title: "Close This Tab?", message: "Its shell ends, with anything still running in it.",
+        let alert = UIAlertController(title: String(localized: "Close This Tab?"), message: String(localized: "Its shell ends, with anything still running in it."),
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.focus() })
-        alert.addAction(UIAlertAction(title: "Close Tab", style: .destructive) { [weak self, weak tab] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak self] _ in self?.focus() })
+        alert.addAction(UIAlertAction(title: String(localized: "Close Tab"), style: .destructive) { [weak self, weak tab] _ in
             guard let self, let tab, !tab.closing, self.tabs.filter({ !$0.closing }).count > 1 else { return }
             Haptics.play(.rigid)   // a running shell stopped, as Stop
             tab.closing = true
@@ -852,18 +852,18 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
     private func renameTab(at index: Int) {
         guard tabs.indices.contains(index) else { return }
         let tab = tabs[index]
-        let alert = UIAlertController(title: "Rename Tab", message: "Leave it empty to name it after what runs in it.", preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "Rename Tab"), message: String(localized: "Leave it empty to name it after what runs in it."), preferredStyle: .alert)
         alert.addTextField { field in
             field.text = tab.customName
-            field.placeholder = tab.name ?? "Shell \(index + 1)"
+            field.placeholder = tab.name ?? String(localized: "Shell \(index + 1)")
             field.clearButtonMode = .whileEditing
             field.autocapitalizationType = .none
             field.autocorrectionType = .no
             field.returnKeyType = .done
             field.accessibilityIdentifier = "terminal.tab.name"
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.focus() })
-        let rename = UIAlertAction(title: "Rename", style: .default) { [weak self, weak alert, weak tab] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak self] _ in self?.focus() })
+        let rename = UIAlertAction(title: String(localized: "Rename"), style: .default) { [weak self, weak alert, weak tab] _ in
             guard let self, let tab else { return }
             let text = (alert?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             tab.customName = String(text.prefix(40))
@@ -888,7 +888,7 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
         saveTabs()
         showTabs()
         Haptics.play(.selection)
-        HQAnnounce.say("Moved to position \(to + 1) of \(tabs.count)")
+        HQAnnounce.say(String(localized: "Moved to position \(to + 1) of \(tabs.count)"))
         AppLog.note("terminal", "moved tab \(from + 1) to \(to + 1)")
     }
 
@@ -914,7 +914,7 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
         config.contentInsets = NSDirectionalEdgeInsets(top: dp(12), leading: dp(12), bottom: dp(12), trailing: dp(12))
         keyboardButton.configuration = config
         keyboardButton.translatesAutoresizingMaskIntoConstraints = false
-        keyboardButton.accessibilityLabel = "Show Keyboard"
+        keyboardButton.accessibilityLabel = String(localized: "Show Keyboard")
         keyboardButton.accessibilityIdentifier = "terminal.keyboard"
         keyboardButton.isHidden = true
         keyboardButton.addAction(UIAction { [weak self] _ in self?.showKeyboard() }, for: .primaryActionTriggered)
@@ -1003,8 +1003,8 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
             // [mac] Audit 2026-11-02 #6: never the bare page (SwiftTerm's cursor alone in the corner) while the Mac asks
             // for Touch ID or its password.
             config = TerminalSettings.requiresUnlock
-                ? card("lock.fill", "Unlock the Terminal", "Use \(TerminalUnlock.means) to open a shell on \(computerName).")
-                : loading("Connecting…")
+                ? card("lock.fill", String(localized: "Unlock the Terminal"), String(localized: "Use \(TerminalUnlock.means) to open a shell on \(computerName)."))
+                : loading(String(localized: "Connecting…"))
             #else
             config = .empty()
             #endif
@@ -1013,24 +1013,24 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
             // shape of Screen Control's setup card, in place of one paragraph.
             let means = TerminalSettings.requiresUnlock ? TerminalUnlock.means.prefix(1).uppercased() + TerminalUnlock.means.dropFirst() : nil
             let points = TerminalConsentWords.points(unlock: means)
-            config = card("terminal", "Open a Terminal on \(computerName)?", points.map { $0.lead + $0.rest }.joined(separator: " "),
-                          button: "Turn On", secondary: ("Not Now", { [weak self] in self?.notNow() })) { [weak self] in self?.turnOn() }
+            config = card("terminal", String(localized: "Open a Terminal on \(computerName)?"), points.map { $0.lead + $0.rest }.joined(separator: " "),
+                          button: String(localized: "Turn On"), secondary: (String(localized: "Not Now"), { [weak self] in self?.notNow() })) { [weak self] in self?.turnOn() }
             config?.secondaryAttributedText = TerminalConsentWords.attributed(points)
         case .off:
             config = card("terminal", "Terminal Is Off",
-                          "Turn it on to type commands on \(computerName). They run with the same access Hermes has there.",
-                          button: "Turn On") { [weak self] in Task { await self?.open() } }
+                          String(localized: "Turn it on to type commands on \(computerName). They run with the same access Hermes has there."),
+                          button: String(localized: "Turn On")) { [weak self] in Task { await self?.open() } }
         case .locked(let why):
-            config = card("lock.fill", "Terminal Locked", why ?? "Unlock with \(TerminalUnlock.means) to open the shell.",
-                          button: "Unlock") { [weak self] in Task { await self?.open() } }
+            config = card("lock.fill", "Terminal Locked", why ?? String(localized: "Unlock with \(TerminalUnlock.means) to open the shell."),
+                          button: String(localized: "Unlock")) { [weak self] in Task { await self?.open() } }
         case .checking:
             config = loading("Connecting…")
         case .needsAddOn:
             config = card("arrow.down.circle", "Update the Add-on",
                           updateAsked
-                            ? "Once the HQ add-on on \(computerName) is updated and Hermes has restarted, try again."
-                            : "The Terminal needs version 0.9.25 or later of the HQ add-on on \(computerName).",
-                          button: updateAsked ? "Try Again" : "Update Add-on") { [weak self] in self?.updateAddOn() }
+                            ? String(localized: "Once the HQ add-on on \(computerName) is updated and Hermes has restarted, try again.")
+                            : String(localized: "The Terminal needs version 0.9.25 or later of the HQ add-on on \(computerName)."),
+                          button: updateAsked ? String(localized: "Try Again") : String(localized: "Update Add-on")) { [weak self] in self?.updateAddOn() }
         case .connection(let phase):
             let tab = self.frontTab
             switch phase {
@@ -1042,8 +1042,8 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
                 bannerText = "Reconnecting…"
             case .ended(let code):
                 let why = tab.endedHere ? "You ended this shell." : code.map { "It exited with code \($0)." } ?? "The shell has closed."
-                config = card("checkmark.circle", "Shell Ended", why,
-                              button: "New Shell", dim: true) { [weak self] in self?.newShell(confirm: false) }
+                config = card("checkmark.circle", String(localized: "Shell Ended"), why,
+                              button: String(localized: "New Shell"), dim: true) { [weak self] in self?.newShell(confirm: false) }
             case .stopped(let ending):
                 config = stopped(ending, in: tab)
             }
@@ -1088,29 +1088,29 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
         switch ending {
         case .replaced:
             return card("rectangle.on.rectangle", "Open in Another Window",
-                        "This shell was opened somewhere else in the app.", button: "Open Here", action: retry)
+                        String(localized: "This shell was opened somewhere else in the app."), button: "Open Here", action: retry)
         case .off:
             return card("terminal", "Turned Off on \(computerName)",
-                        "The Terminal was turned off on that computer. To turn it back on, delete terminal.off from the HQ add-on’s data folder there.")
+                        String(localized: "The Terminal was turned off on that computer. To turn it back on, delete terminal.off from the HQ add-on’s data folder there."))
         case .unsupported:
-            return card("exclamationmark.triangle", "No Terminal Here",
-                        "\(computerName) can’t open a terminal. On a Windows computer, run hermes pm repair there, then restart Hermes.")
+            return card("exclamationmark.triangle", String(localized: "No Terminal Here"),
+                        String(localized: "\(computerName) can’t open a terminal. On a Windows computer, run hermes pm repair there, then restart Hermes."))
         case .full:
             return card("square.stack.3d.up", "Too Many Shells Open",
-                        "\(computerName) has \(TerminalSettings.maxTabs) shells open. Close a tab or end one in another window, or wait a few minutes.", button: "Try Again", action: retry)
+                        String(localized: "\(computerName) has \(TerminalSettings.maxTabs) shells open. Close a tab or end one in another window, or wait a few minutes."), button: String(localized: "Try Again"), action: retry)
         case .refused(let reason):
-            return card("exclamationmark.triangle", "Couldn’t Open a Shell", reason, button: "Try Again", action: retry)
+            return card("exclamationmark.triangle", String(localized: "Couldn’t Open a Shell"), reason, button: String(localized: "Try Again"), action: retry)
         case .blocked:
             // The Hermes HQ edge from before 2026-11-02 answered /terminal 404; the connect command updates it.
-            return card("shield.lefthalf.filled", "Terminal Blocked on the Way",
-                        "Something between this \(DeviceWord.name) and \(computerName) turned the Terminal away. If you set up the connection with the HQ connect command, run that command again on \(computerName) to update it, then try again.",
-                        button: "Try Again", action: retry)
+            return card("shield.lefthalf.filled", String(localized: "Terminal Blocked on the Way"),
+                        String(localized: "Something between this \(DeviceWord.name) and \(computerName) turned the Terminal away. If you set up the connection with the HQ connect command, run that command again on \(computerName) to update it, then try again."),
+                        button: String(localized: "Try Again"), action: retry)
         case .unreachable:
-            return card("exclamationmark.triangle", "Can’t Reach the Shell",
-                        "\(computerName) didn’t open a shell after several tries. Check that Hermes is running there, then try again.",
-                        button: "Try Again", action: retry)
+            return card("exclamationmark.triangle", String(localized: "Can’t Reach the Shell"),
+                        String(localized: "\(computerName) didn’t open a shell after several tries. Check that Hermes is running there, then try again."),
+                        button: String(localized: "Try Again"), action: retry)
         case .retry, .ended:
-            return card("exclamationmark.triangle", "Disconnected", "The link to \(computerName) closed.", button: "Try Again", action: retry)
+            return card("exclamationmark.triangle", String(localized: "Disconnected"), String(localized: "The link to \(computerName) closed."), button: String(localized: "Try Again"), action: retry)
         }
     }
 
@@ -1204,7 +1204,7 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
         let item = navigationItem.rightBarButtonItems?.first { $0.accessibilityIdentifier == "terminal.more" }
             ?? UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: menu)
         item.menu = menu
-        item.accessibilityLabel = "More"
+        item.accessibilityLabel = String(localized: "More")
         item.accessibilityIdentifier = "terminal.more"
         if navigationItem.rightBarButtonItems?.contains(where: { $0 === item }) != true {
             navigationItem.rightBarButtonItems = [item] + (navigationItem.rightBarButtonItems ?? [])
@@ -1212,7 +1212,7 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
         // + opens another shell in a new tab, once the shells are open.
         let add = navigationItem.rightBarButtonItems?.first { $0.accessibilityIdentifier == "terminal.newTab" }
             ?? UIBarButtonItem(image: UIImage(systemName: "plus"), primaryAction: UIAction { [weak self] _ in self?.newTab() })
-        add.accessibilityLabel = "New Tab"
+        add.accessibilityLabel = String(localized: "New Tab")
         add.accessibilityIdentifier = "terminal.newTab"
         add.isEnabled = shellsOpen && tabs.count < TerminalSettings.maxTabs
         if navigationItem.rightBarButtonItems?.contains(where: { $0 === add }) != true, let items = navigationItem.rightBarButtonItems,
@@ -1228,25 +1228,25 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
     private func menuItems() -> [UIMenuElement] {
         let live = isLive
         let hasText = shellsOpen
-        let paste = UIAction(title: "Paste", image: UIImage(systemName: "doc.on.clipboard"),
+        let paste = UIAction(title: String(localized: "Paste"), image: UIImage(systemName: "doc.on.clipboard"),
                              attributes: live && UIPasteboard.general.hasStrings ? [] : .disabled) { [weak self] _ in
             guard let text = UIPasteboard.general.string else { return }
             self?.paste(text)
         }
-        let copyAll = UIAction(title: "Copy All", image: UIImage(systemName: "doc.on.doc"),
+        let copyAll = UIAction(title: String(localized: "Copy All"), image: UIImage(systemName: "doc.on.doc"),
                                attributes: hasText ? [] : .disabled) { [weak self] _ in self?.copyAll() }
-        let select = UIAction(title: "Select Text…", image: UIImage(systemName: "text.cursor"),
+        let select = UIAction(title: String(localized: "Select Text…"), image: UIImage(systemName: "text.cursor"),
                               attributes: hasText ? [] : .disabled) { [weak self] _ in self?.showText() }
-        let size = UIMenu(title: "Text Size", options: .displayInline, children: [
-            UIAction(title: "Bigger", image: UIImage(systemName: "textformat.size.larger"),
+        let size = UIMenu(title: String(localized: "Text Size"), options: .displayInline, children: [
+            UIAction(title: String(localized: "Bigger"), image: UIImage(systemName: "textformat.size.larger"),
                      attributes: TerminalSettings.fontSize < TerminalSettings.sizes.upperBound ? [] : .disabled) { [weak self] _ in self?.textSize(+1) },
-            UIAction(title: "Smaller", image: UIImage(systemName: "textformat.size.smaller"),
+            UIAction(title: String(localized: "Smaller"), image: UIImage(systemName: "textformat.size.smaller"),
                      attributes: TerminalSettings.fontSize > TerminalSettings.sizes.lowerBound ? [] : .disabled) { [weak self] _ in self?.textSize(-1) },
-            UIAction(title: "Default Size", attributes: TerminalSettings.fontSize == TerminalSettings.defaultSize ? .disabled : []) { [weak self] _ in
+            UIAction(title: String(localized: "Default Size"), attributes: TerminalSettings.fontSize == TerminalSettings.defaultSize ? .disabled : []) { [weak self] _ in
                 self?.textSize(0)
             },
             {
-                let font = UIMenu(title: "Font", image: UIImage(systemName: "textformat"),
+                let font = UIMenu(title: String(localized: "Font"), image: UIImage(systemName: "textformat"),
                                   children: TerminalSettings.Face.allCases.map { face in
                                       UIAction(title: face.title, state: face == TerminalSettings.face ? .on : .off) { [weak self] _ in self?.setFace(face) }
                                   })
@@ -1254,7 +1254,7 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
                 return font
             }(),
         ])
-        let lock = UIAction(title: "Require \(TerminalUnlock.name)", image: UIImage(systemName: TerminalUnlock.symbol),
+        let lock = UIAction(title: String(localized: "Require \(TerminalUnlock.name)"), image: UIImage(systemName: TerminalUnlock.symbol),
                             state: TerminalSettings.requiresUnlock ? .on : .off) { [weak self] _ in
             self?.toggleLock()
         }
@@ -1262,26 +1262,26 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
         if relocked { return [size, UIMenu(options: .displayInline, children: [lock])] }
         var shell: [UIMenuElement] = []
         if shellsOpen {
-            shell.append(UIAction(title: "New Tab", image: UIImage(systemName: "plus.square.on.square"),
+            shell.append(UIAction(title: String(localized: "New Tab"), image: UIImage(systemName: "plus.square.on.square"),
                                   attributes: tabs.count < TerminalSettings.maxTabs ? [] : .disabled) { [weak self] _ in self?.newTab() })
         }
         if tabs.count > 1 {
-            shell.append(UIAction(title: "Rename Tab…", image: UIImage(systemName: "pencil")) { [weak self] _ in
+            shell.append(UIAction(title: String(localized: "Rename Tab…"), image: UIImage(systemName: "pencil")) { [weak self] _ in
                 guard let self else { return }
                 renameTab(at: current)
             })
-            shell.append(UIAction(title: "Close Tab", image: UIImage(systemName: "xmark.square")) { [weak self] _ in
+            shell.append(UIAction(title: String(localized: "Close Tab"), image: UIImage(systemName: "xmark.square")) { [weak self] _ in
                 guard let self else { return }
                 closeTab(at: current)
             })
         }
         if case .connection(let phase) = state, phase != .connecting {
-            shell.append(UIAction(title: "New Shell", image: UIImage(systemName: "plus.rectangle")) { [weak self] _ in
+            shell.append(UIAction(title: String(localized: "New Shell"), image: UIImage(systemName: "plus.rectangle")) { [weak self] _ in
                 self?.newShell(confirm: live)
             })
         }
         if live {
-            shell.append(UIAction(title: "End Shell", image: UIImage(systemName: "xmark.rectangle"), attributes: .destructive) { [weak self] _ in
+            shell.append(UIAction(title: String(localized: "End Shell"), image: UIImage(systemName: "xmark.rectangle"), attributes: .destructive) { [weak self] _ in
                 self?.endShell()
             })
         }
@@ -1391,18 +1391,18 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
             }
         }
         guard confirm else { return start() }
-        let alert = UIAlertController(title: "Start a New Shell?", message: "The shell open now ends, with anything still running in it.",
+        let alert = UIAlertController(title: String(localized: "Start a New Shell?"), message: String(localized: "The shell open now ends, with anything still running in it."),
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "New Shell", style: .destructive) { _ in Haptics.play(.rigid); start() })   // the open one stops
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "New Shell"), style: .destructive) { _ in Haptics.play(.rigid); start() })   // the open one stops
         present(alert, animated: true)
     }
 
     private func endShell() {
-        let alert = UIAlertController(title: "End This Shell?", message: "Anything still running in it stops.", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.focus() })
+        let alert = UIAlertController(title: String(localized: "End This Shell?"), message: String(localized: "Anything still running in it stops."), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak self] _ in self?.focus() })
         let tab = self.frontTab
-        alert.addAction(UIAlertAction(title: "End Shell", style: .destructive) { [weak tab] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "End Shell"), style: .destructive) { [weak tab] _ in
             Haptics.play(.rigid)   // a running shell stopped, as Stop
             tab?.endedHere = true
             tab?.connection?.endShell()
@@ -1427,7 +1427,7 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
         // [Mac AAA 2026-11-17] Owner's call Q10: the tab keys are the Window menu's items now (`KeyCommands.windowItems`),
         // as in Apple's Terminal, so they are not offered here as hidden keys too.
         guard state == .consent else { return super.keyCommands }
-        let on = UIKeyCommand(title: "Turn On", action: #selector(turnOn), input: "\r", modifierFlags: [])
+        let on = UIKeyCommand(title: String(localized: "Turn On"), action: #selector(turnOn), input: "\r", modifierFlags: [])
         on.wantsPriorityOverSystemBehavior = true
         return (super.keyCommands ?? []) + [on]
     }
@@ -1444,10 +1444,10 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
     #else
     /// A hardware keyboard's ⌘+ ⌘− ⌘0 (the Mac has them in its View menu).
     override var keyCommands: [UIKeyCommand]? {
-        ([UIKeyCommand(title: "Bigger", action: #selector(bigger), input: "+", modifierFlags: .command),
-          UIKeyCommand(title: "Bigger", action: #selector(bigger), input: "=", modifierFlags: .command),
-          UIKeyCommand(title: "Smaller", action: #selector(smaller), input: "-", modifierFlags: .command),
-          UIKeyCommand(title: "Default Size", action: #selector(defaultSize), input: "0", modifierFlags: .command)]
+        ([UIKeyCommand(title: String(localized: "Bigger"), action: #selector(bigger), input: "+", modifierFlags: .command),
+          UIKeyCommand(title: String(localized: "Bigger"), action: #selector(bigger), input: "=", modifierFlags: .command),
+          UIKeyCommand(title: String(localized: "Smaller"), action: #selector(smaller), input: "-", modifierFlags: .command),
+          UIKeyCommand(title: String(localized: "Default Size"), action: #selector(defaultSize), input: "0", modifierFlags: .command)]
             .map { $0.wantsPriorityOverSystemBehavior = true; return $0 }) + tabCommands
     }
 
@@ -1490,9 +1490,9 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
     /// ⌘T a new tab, ⇧⌘] and ⇧⌘[ the next and previous, as in Terminal.app.
     private var tabCommands: [UIKeyCommand] {
         guard shellsOpen else { return [] }
-        return [UIKeyCommand(title: "New Tab", action: #selector(newTabKey), input: "t", modifierFlags: .command),
-                UIKeyCommand(title: "Show Next Tab", action: #selector(nextTab), input: "]", modifierFlags: [.command, .shift]),
-                UIKeyCommand(title: "Show Previous Tab", action: #selector(previousTab), input: "[", modifierFlags: [.command, .shift])]
+        return [UIKeyCommand(title: String(localized: "New Tab"), action: #selector(newTabKey), input: "t", modifierFlags: .command),
+                UIKeyCommand(title: String(localized: "Show Next Tab"), action: #selector(nextTab), input: "]", modifierFlags: [.command, .shift]),
+                UIKeyCommand(title: String(localized: "Show Previous Tab"), action: #selector(previousTab), input: "[", modifierFlags: [.command, .shift])]
             .map { $0.wantsPriorityOverSystemBehavior = true; return $0 }
     }
 
@@ -1565,7 +1565,7 @@ final class TerminalViewController: UIViewController, TerminalViewDelegate {
             TerminalOSCPolicy.copyLocalOnly(text)
             AppLog.trace("terminal", "a program copied \(content.count) bytes (local-only)")
             if let self {
-                HQToast.copied("Copied by the Shell", in: self)
+                HQToast.copied(String(localized: "Copied by the Shell"), in: self)
                 self.focus()
             }
         }, onCancel: { [weak self] in
@@ -1690,7 +1690,7 @@ final class TerminalTextController: UIViewController {
     init(text: String) {
         self.text = text
         super.init(nibName: nil, bundle: nil)
-        title = "Select Text"
+        title = String(localized: "Select Text")
     }
 
     @MainActor required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -1724,7 +1724,7 @@ final class TerminalTextController: UIViewController {
         let done = UIBarButtonItem.hqClose(.done, action: UIAction { [weak self] _ in self?.dismiss(animated: true) })
         done.accessibilityIdentifier = "terminal.text.done"
         navigationItem.hqPlaceClose(done)
-        let copy = UIBarButtonItem(title: "Copy All", primaryAction: UIAction { [weak self] _ in
+        let copy = UIBarButtonItem(title: String(localized: "Copy All"), primaryAction: UIAction { [weak self] _ in
             guard let self else { return }
             UIPasteboard.general.string = text
             Haptics.play(.success)
@@ -1756,7 +1756,7 @@ enum TerminalConsentWords {
     static func points(unlock: String?) -> [Point] {
         var out = [
             Point(symbol: "exclamationmark.triangle.fill", lead: "What you type runs on that computer,",
-                  rest: " with the same access Hermes has there, including its files.", warning: true),
+                  rest: String(localized: " with the same access Hermes has there, including its files."), warning: true),
             Point(symbol: "checkmark.shield", lead: "Turn it on only for a computer you trust.", rest: ""),
         ]
         if let unlock { out.append(Point(symbol: "lock", lead: "\(unlock) is asked", rest: " each time the Terminal opens.")) }
@@ -1878,12 +1878,12 @@ nonisolated enum TerminalOSCPolicy {
 
     @MainActor static func presentOpenLinkAlert(for url: URL, from host: UIViewController, onCancel: (() -> Void)? = nil) {
         let alert = UIAlertController(
-            title: "Open Link from Terminal?",
+            title: String(localized: "Open Link from Terminal?"),
             message: displayDestination(for: url),
             preferredStyle: .alert
         )
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in onCancel?() })
-        let open = UIAlertAction(title: "Open", style: .default) { [weak host] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in onCancel?() })
+        let open = UIAlertAction(title: String(localized: "Open"), style: .default) { [weak host] _ in
             guard let host else { return }
             LinkOpener.open(url, from: host)
         }
@@ -1900,12 +1900,12 @@ nonisolated enum TerminalOSCPolicy {
             ? "A program in the terminal wants to copy \(sizeText) to this device’s clipboard (local only)."
             : "A program in the terminal wants to copy \(sizeText) to this device’s clipboard (local only):\n\n\(preview)"
         let alert = UIAlertController(
-            title: "Allow Shell to Copy?",
+            title: String(localized: "Allow Shell to Copy?"),
             message: message,
             preferredStyle: .alert
         )
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in onCancel?() })
-        let copy = UIAlertAction(title: "Copy", style: .default) { _ in onConfirm() }
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in onCancel?() })
+        let copy = UIAlertAction(title: String(localized: "Copy"), style: .default) { _ in onConfirm() }
         alert.addAction(copy)
         alert.preferredAction = copy
         host.present(alert, animated: true)
@@ -1914,12 +1914,12 @@ nonisolated enum TerminalOSCPolicy {
     @MainActor static func presentMultiLinePasteAlert(lineCount: Int, from host: UIViewController,
                                                       onConfirm: @escaping () -> Void, onCancel: (() -> Void)? = nil) {
         let alert = UIAlertController(
-            title: lineCount == 1 ? "Paste and Run?" : "Paste \(lineCount) Lines?",
-            message: "Each line runs as soon as it’s pasted, as if you typed it and pressed Return.",
+            title: lineCount == 1 ? String(localized: "Paste and Run?") : String(localized: "Paste \(lineCount) Lines?"),
+            message: String(localized: "Each line runs as soon as it’s pasted, as if you typed it and pressed Return."),
             preferredStyle: .alert
         )
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in onCancel?() })
-        let go = UIAlertAction(title: "Paste", style: .default) { _ in onConfirm() }
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in onCancel?() })
+        let go = UIAlertAction(title: String(localized: "Paste"), style: .default) { _ in onConfirm() }
         alert.addAction(go)
         alert.preferredAction = go
         host.present(alert, animated: true)

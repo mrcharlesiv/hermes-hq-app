@@ -47,7 +47,7 @@ import UIKit
             }
         } catch {
             AppLog.swallowed("browser", "read this bot's browser choice", error)
-            loadFailure = (error as? LocalizedError)?.errorDescription ?? "Couldn’t read this bot’s browser. Try again."
+            loadFailure = (error as? LocalizedError)?.errorDescription ?? String(localized: "Couldn’t read this bot’s browser. Try again.")
         }
     }
 
@@ -63,12 +63,12 @@ import UIKit
     func apply(_ change: BrowserChoice.Change) {
         guard working == nil else { return }
         working = switch change {
-        case .copy: "Copying your Chrome profile…"
-        case .refresh: "Copying your sign-ins again…"
-        case .own: choice?.hosted == true ? "Switching back to Hermes Cloud’s browser…" : "Switching back to its own profile…"
-        case .window: "Restarting \(bot.name)’s browser…"
-        case .takeOver: "Setting up \(bot.name)’s browser…"
-        case .cloud: "Switching to Browser Use Cloud…"
+        case .copy: String(localized: "Copying your Chrome profile…")
+        case .refresh: String(localized: "Copying your sign-ins again…")
+        case .own: choice?.hosted == true ? String(localized: "Switching back to Hermes Cloud’s browser…") : String(localized: "Switching back to its own profile…")
+        case .window: String(localized: "Restarting \(bot.name)’s browser…")
+        case .takeOver: String(localized: "Setting up \(bot.name)’s browser…")
+        case .cloud: String(localized: "Switching to Browser Use Cloud…")
         }
         Task {
             defer { working = nil }
@@ -79,11 +79,11 @@ import UIKit
                 if (change == .takeOver || change == .own) && choice?.hosted != true { await settle() }
             } catch let error as HTTPError {
                 AppLog.note("browser", Self.outcome(change, status: error.status))
-                failure = Self.detail(error.body) ?? "\(HostWord.sentence) didn’t make that change. Try again."
+                failure = Self.detail(error.body) ?? String(localized: "\(HostWord.sentence) didn’t make that change. Try again.")
                 Haptics.play(.warning)
             } catch {
                 AppLog.note("browser", Self.outcome(change, status: 0))
-                failure = (error as? LocalizedError)?.errorDescription ?? "\(HostWord.sentence) didn’t make that change. Try again."
+                failure = (error as? LocalizedError)?.errorDescription ?? String(localized: "\(HostWord.sentence) didn’t make that change. Try again.")
                 Haptics.play(.warning)
             }
         }
@@ -112,9 +112,9 @@ import UIKit
     /// The API key prompt (the app's own typing alert), to add or change the key.
     func askKey(thenSwitch: Bool) {
         TextPrompt.present(
-            title: cloud?.keySet == true ? "Change the Browser Use API Key" : "Browser Use API Key",
-            message: "Paste a key from your Browser Use account (browser-use.com). It’s saved on \(HostWord.phrase) only, and bots there use it to open cloud browsers that Browser Use bills to you.",
-            placeholder: "API key", action: "Save", identifier: "browser.cloud.keyField",
+            title: cloud?.keySet == true ? String(localized: "Change the Browser Use API Key") : String(localized: "Browser Use API Key"),
+            message: String(localized: "Paste a key from your Browser Use account (browser-use.com). It’s saved on \(HostWord.phrase) only, and bots there use it to open cloud browsers that Browser Use bills to you."),
+            placeholder: String(localized: "API key"), action: String(localized: "Save"), identifier: "browser.cloud.keyField",
             autocapitalization: .none, autocorrection: .no, from: presenter) { [weak self] key in
             self?.saveKey(key, thenSwitch: thenSwitch)
         }
@@ -123,7 +123,7 @@ import UIKit
     func saveKey(_ typed: String, thenSwitch switching: Bool) {
         let key = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty, working == nil else { return }
-        working = "Checking the key with Browser Use…"
+        working = String(localized: "Checking the key with Browser Use…")
         Task {
             do {
                 cloud = try await service.saveCloudKey(key)
@@ -135,7 +135,7 @@ import UIKit
                 let status = (error as? HTTPError)?.status ?? 0
                 AppLog.note("browser", status > 0 ? "cloud key: refused (HTTP \(status))" : "cloud key: failed")
                 failure = Self.detail((error as? HTTPError)?.body) ?? (error as? LocalizedError)?.errorDescription
-                    ?? "\(HostWord.sentence) couldn’t check the key. Try again."
+                    ?? String(localized: "\(HostWord.sentence) couldn’t check the key. Try again.")
                 Haptics.play(.warning)
             }
         }
@@ -143,7 +143,7 @@ import UIKit
 
     func forgetKey() {
         guard working == nil else { return }
-        working = "Removing the key…"
+        working = String(localized: "Removing the key…")
         Task {
             defer { working = nil }
             do {
@@ -151,7 +151,7 @@ import UIKit
                 AppLog.note("browser", "cloud key: removed")
             } catch {
                 AppLog.swallowed("browser", "remove the Browser Use key", error)
-                failure = "\(HostWord.sentence) couldn’t remove the key. Try again."
+                failure = String(localized: "\(HostWord.sentence) couldn’t remove the key. Try again.")
             }
         }
     }
@@ -177,49 +177,49 @@ import UIKit
         // [cloud-hosted] Nothing is wrong there: the page offers the two browsers a hosted bot can have.
         if choice.hosted, choice.blocked == "hosted" { return nil }
         return switch choice.blocked {
-        case "real_profile": "\(name) is set to use your real Chrome profile through Hermes’s own setting, so HQ doesn’t run its browser."
-        case "released": "\(name)’s browser was turned off in its Hermes settings."
-        case "external", "fixed": "\(name) is connected to a Chrome you started yourself, so HQ doesn’t run its browser."
-        case "remote": "\(name) uses a browser on another computer, so HQ leaves it alone."
-        case "camofox": "\(name) browses through Camofox, so HQ leaves it alone."
-        case "off": "HQ’s browser add\u{2011}on is switched off for \(name), so its browser can’t be changed here."
-        case "no_browser": "\(name) doesn’t use a browser. Its browser tools are turned off in Hermes."
-        case "starting": "HQ is still starting \(name)’s browser. This takes a moment."
-        default: "HQ doesn’t run \(name)’s browser, so its profile and window can’t be changed here."
+        case "real_profile": String(localized: "\(name) is set to use your real Chrome profile through Hermes’s own setting, so HQ doesn’t run its browser.")
+        case "released": String(localized: "\(name)’s browser was turned off in its Hermes settings.")
+        case "external", "fixed": String(localized: "\(name) is connected to a Chrome you started yourself, so HQ doesn’t run its browser.")
+        case "remote": String(localized: "\(name) uses a browser on another computer, so HQ leaves it alone.")
+        case "camofox": String(localized: "\(name) browses through Camofox, so HQ leaves it alone.")
+        case "off": String(localized: "HQ’s browser add\u{2011}on is switched off for \(name), so its browser can’t be changed here.")
+        case "no_browser": String(localized: "\(name) doesn’t use a browser. Its browser tools are turned off in Hermes.")
+        case "starting": String(localized: "HQ is still starting \(name)’s browser. This takes a moment.")
+        default: String(localized: "HQ doesn’t run \(name)’s browser, so its profile and window can’t be changed here.")
         }
     }
 
     /// Bot Info's one-word summary beside "Profile and Window".
     static func summary(_ choice: BrowserChoice) -> String {
-        if choice.changeable { return choice.copy.map { "Copy of \($0.name)" } ?? "Its Own" }
+        if choice.changeable { return choice.copy.map { String(localized: "Copy of \($0.name)") } ?? String(localized: "Its Own") }
         return switch choice.blocked {
-        case "cloud": "Browser Use Cloud"
+        case "cloud": String(localized: "Browser Use Cloud")
         case "hosted": "Hermes Cloud"
-        case "real_profile": "Real Chrome"
-        case "released", "off": "Off"
-        case "no_browser": "No Browser"
-        case "external", "fixed": "Your Chrome"
-        case "remote": "Another Computer"
+        case "real_profile": String(localized: "Real Chrome")
+        case "released", "off": String(localized: "Off")
+        case "no_browser": String(localized: "No Browser")
+        case "external", "fixed": String(localized: "Your Chrome")
+        case "remote": String(localized: "Another Computer")
         case "camofox": "Camofox"
-        case "starting": "Starting"
-        default: "Not Set Up"
+        case "starting": String(localized: "Starting")
+        default: String(localized: "Not Set Up")
         }
     }
 
     /// The take-over button's title, when the plugin offers it.
     static func takeOverTitle(_ choice: BrowserChoice, name: String) -> String? {
-        choice.canTakeOver && !choice.changeable && !choice.cloud ? "Let HQ Run \(name)’s Browser" : nil
+        choice.canTakeOver && !choice.changeable && !choice.cloud ? String(localized: "Let HQ Run \(name)’s Browser") : nil
     }
 
     /// What taking over changes, for the confirm alert.
     static func takeOverMessage(_ choice: BrowserChoice, name: String) -> String {
         let change = switch choice.blocked {
-        case "real_profile": "its “use real Chrome profile” setting in Hermes is turned off"
-        case "released": "its browser setting in Hermes is turned back on"
-        default: "it stops using the Chrome you started yourself"
+        case "real_profile": String(localized: "its “use real Chrome profile” setting in Hermes is turned off")
+        case "released": String(localized: "its browser setting in Hermes is turned back on")
+        default: String(localized: "it stops using the Chrome you started yourself")
         }
-        return "HQ will run a Chrome just for \(name) on \(HostWord.phrase), and \(change). Then you can give it a copy of "
-            + "your Chrome profile and watch it here. You can switch back in Hermes’s settings at any time."
+        return String(localized: "HQ will run a Chrome just for \(name) on \(HostWord.phrase), and \(change). Then you can give it a copy of ")
+            + String(localized: "your Chrome profile and watch it here. You can switch back in Hermes’s settings at any time.")
     }
 
     /// FastAPI's `{"detail": "…"}`, the plugin's plain-words reason.
@@ -230,12 +230,12 @@ import UIKit
 
     static func unsupported(_ reason: String?, program: String? = nil) -> String {
         switch reason {
-        case "no_chrome": "Google Chrome isn’t installed on \(HostWord.phrase)."
+        case "no_chrome": String(localized: "Google Chrome isn’t installed on \(HostWord.phrase).")
         case "no_access":
-            "Your Mac is blocking Hermes from reading Chrome’s profiles. On the Mac, open System Settings › Privacy & Security › "
-                + "Full Disk Access, click +, press Command-Shift-G and add "
-                + (program.map { "“\($0)”" } ?? "Hermes’s Python") + ", then quit and reopen Hermes."
-        default: "No Chrome profiles were found on \(HostWord.phrase). Open Chrome there once, then come back."
+            String(localized: "Your Mac is blocking Hermes from reading Chrome’s profiles. On the Mac, open System Settings › Privacy & Security › ")
+                + String(localized: "Full Disk Access, click +, press Command-Shift-G and add ")
+                + (program.map { "“\($0)”" } ?? String(localized: "Hermes’s Python")) + String(localized: ", then quit and reopen Hermes.")
+        default: String(localized: "No Chrome profiles were found on \(HostWord.phrase). Open Chrome there once, then come back.")
         }
     }
 }
@@ -285,7 +285,7 @@ struct BrowserChoiceView: View {
         .alert("Couldn’t Change the Browser", isPresented: Binding(get: { model.failure != nil }, set: { if !$0 { model.failure = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(model.failure ?? "") }
-        .alert(model.confirming.map { "Use a copy of “\($0.name)”?" } ?? "",
+        .alert(model.confirming.map { String(localized: "Use a copy of “\($0.name)”?") } ?? "",
                isPresented: Binding(get: { model.confirming != nil }, set: { if !$0 { model.confirming = nil } }),
                presenting: model.confirming) { profile in
             Button("Use a Copy") { model.apply(.copy(profile.dir)) }
@@ -306,8 +306,8 @@ struct BrowserChoiceView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(model.choice?.hosted == true
-                 ? "Bots set to Browser Use Cloud can’t open a browser until you add a key again or switch them back to Hermes Cloud’s browser."
-                 : "Bots set to Browser Use Cloud can’t open a browser until you add a key again or switch them back to their own.")
+                 ? String(localized: "Bots set to Browser Use Cloud can’t open a browser until you add a key again or switch them back to Hermes Cloud’s browser.")
+                 : String(localized: "Bots set to Browser Use Cloud can’t open a browser until you add a key again or switch them back to their own."))
         }
         .alert("Let HQ Run \(model.bot.name)’s Browser?", isPresented: $model.confirmingTakeOver,
                presenting: model.choice) { _ in
@@ -337,11 +337,11 @@ struct BrowserChoiceView: View {
 
     @ViewBuilder private func profileSection(_ choice: BrowserChoice) -> some View {
         Section {
-            row(title: "Its Own Profile", value: nil, hint: "Signed in only where \(model.bot.name) signed in", selected: choice.copy == nil && !choice.cloud,
+            row(title: String(localized: "Its Own Profile"), value: nil, hint: String(localized: "Signed in only where \(model.bot.name) signed in"), selected: choice.copy == nil && !choice.cloud,
                 enabled: choice.changeable || choice.cloud, id: "browser.choice.own") { if choice.copy != nil || choice.cloud { model.apply(.own) } }
             if !choice.cloud, let profiles = model.profiles, profiles.supported {
                 ForEach(profiles.profiles) { profile in
-                    row(title: "Copy of \(profile.name)", value: profile.account, hint: profile.account, selected: choice.copy?.dir == profile.dir,
+                    row(title: String(localized: "Copy of \(profile.name)"), value: profile.account, hint: profile.account, selected: choice.copy?.dir == profile.dir,
                         enabled: choice.changeable, id: "browser.choice.profile.\(profile.dir)") {
                         if choice.copy?.dir != profile.dir { model.confirming = profile }
                     }
@@ -371,7 +371,7 @@ struct BrowserChoiceView: View {
     /// [cloud-hosted] On Hermes Cloud a bot has no Chrome of its own: the first choice is the browser Hermes Cloud gives it.
     @ViewBuilder private func hostedSection(_ choice: BrowserChoice) -> some View {
         Section {
-            row(title: "Hermes Cloud’s Browser", value: nil, hint: "The cloud browser Hermes Cloud sets up", selected: !choice.cloud,
+            row(title: String(localized: "Hermes Cloud’s Browser"), value: nil, hint: String(localized: "The cloud browser Hermes Cloud sets up"), selected: !choice.cloud,
                 enabled: choice.cloud, id: "browser.choice.hosted") { if choice.cloud { model.apply(.own) } }
         } header: { HQSectionLabel {
             Text("Browser")
@@ -386,7 +386,7 @@ struct BrowserChoiceView: View {
     @ViewBuilder private func cloudSection(_ choice: BrowserChoice) -> some View {
         let offered = choice.cloud || !["off", "no_browser"].contains(choice.blocked ?? "")
         Section {
-            row(title: "Browser Use Cloud", value: nil, hint: "A cloud browser on your Browser Use account", selected: choice.cloud,
+            row(title: String(localized: "Browser Use Cloud"), value: nil, hint: String(localized: "A cloud browser on your Browser Use account"), selected: choice.cloud,
                 enabled: offered, id: "browser.choice.cloud") { model.chooseCloud() }
                 .disabled(!offered)
             Button {
@@ -395,7 +395,7 @@ struct BrowserChoiceView: View {
                 HStack {
                     Text("API Key").foregroundStyle(Color.hqLabel)
                     Spacer()
-                    Text(model.cloud?.keySet == true ? (model.cloud?.keyHint ?? "Saved") : "Add").foregroundStyle(Color.hqLabel2)
+                    Text(model.cloud?.keySet == true ? (model.cloud?.keyHint ?? String(localized: "Saved")) : String(localized: "Add")).foregroundStyle(Color.hqLabel2)
                 }
                 .contentShape(Rectangle())
             }
@@ -411,8 +411,8 @@ struct BrowserChoiceView: View {
                 Text("\(model.bot.name) browses in a cloud browser that Browser Use bills to your account by the minute. Sites it signs in to stay signed in. You can watch it and take over here as before.")
             } else {
                 Text(choice.hosted
-                     ? "\(model.bot.name) browses in a cloud browser on your own Browser Use account instead. Browser Use bills your account by the minute. Sites it signs in to stay signed in, and you can watch it and take over here."
-                     : "\(model.bot.name) browses in a cloud browser instead of a Chrome on \(HostWord.phrase). Browser Use bills your account by the minute. Sites it signs in to stay signed in, and you can watch it and take over here as before.")
+                     ? String(localized: "\(model.bot.name) browses in a cloud browser on your own Browser Use account instead. Browser Use bills your account by the minute. Sites it signs in to stay signed in, and you can watch it and take over here.")
+                     : String(localized: "\(model.bot.name) browses in a cloud browser instead of a Chrome on \(HostWord.phrase). Browser Use bills your account by the minute. Sites it signs in to stay signed in, and you can watch it and take over here as before."))
             }
         } }
     }
@@ -462,7 +462,7 @@ final class BrowserChoiceController: UIHostingController<HQScaledRoot<BrowserCho
         let model = BrowserChoiceModel(service: service, bot: bot)
         super.init(rootView: HQScaledRoot(BrowserChoiceView(model: model)))
         model.presenter = self
-        title = "Browser"
+        title = String(localized: "Browser")
         navigationItem.largeTitleDisplayMode = .never
     }
 

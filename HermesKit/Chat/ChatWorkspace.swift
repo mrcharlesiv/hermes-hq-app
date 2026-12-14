@@ -33,13 +33,13 @@ nonisolated struct WorkspaceChange: Hashable, Sendable {
     /// The status in words ("Changed", "Added", "New file", …): plain words, not git's (UX study #116).
     var statusName: String {
         switch status.uppercased() {
-        case "A": return "Added"
-        case "D": return "Deleted"
-        case "R": return "Renamed"
-        case "C": return "Copied"
-        case "U": return "Conflict"
-        case "?": return "New file"
-        default: return "Changed"
+        case "A": return String(localized: "Added")
+        case "D": return String(localized: "Deleted")
+        case "R": return String(localized: "Renamed")
+        case "C": return String(localized: "Copied")
+        case "U": return String(localized: "Conflict")
+        case "?": return String(localized: "New file")
+        default: return String(localized: "Changed")
         }
     }
 }
@@ -124,7 +124,7 @@ nonisolated struct ChatWorkspace: Sendable {
                let detail = json["detail"]?.nonEmptyString {
                 throw MenusError(detail)
             }
-            throw MenusError("Renaming files isn’t supported on this workspace filesystem.")
+            throw MenusError(String(localized: "Renaming files isn’t supported on this workspace filesystem."))
         }
     }
 

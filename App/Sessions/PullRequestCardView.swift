@@ -40,10 +40,10 @@ import UIKit
                 self.error = nil
             } catch SessionStore.PRDetailError.unsupported {
                 guard let self else { return }
-                self.error = "Checks and file diffs require the HQ add-on."
+                self.error = String(localized: "Checks and file diffs require the HQ add-on.")
             } catch {
                 guard let self else { return }
-                self.error = "Couldn’t load latest checks and changes."
+                self.error = String(localized: "Couldn’t load latest checks and changes.")
             }
         }
     }
@@ -194,7 +194,7 @@ struct PullRequestCardView: View {
                             .accessibilityIdentifier("prcard.openChat")
                     }
                     if let markToggle, let onMarkClosed {
-                        Button(markToggle ? "Mark as Closed" : "Reopen") { onMarkClosed(markToggle) }
+                        Button(markToggle ? String(localized: "Mark as Closed") : String(localized: "Reopen")) { onMarkClosed(markToggle) }
                             .foregroundStyle(markToggle ? Color.hqLabel : Color.hqTintText)
                             .disabled(model.marking)
                             .accessibilityIdentifier(markToggle ? "prcard.markClosed" : "prcard.reopen")
@@ -386,7 +386,7 @@ struct PullRequestCardView: View {
     private static func spokenCounts(_ file: PullRequestCard.FileRow) -> String {
         let parts = (file.counts ?? "").split(separator: " ")
         let added = parts.first.map { String($0.dropFirst()) } ?? "0", removed = parts.dropFirst().first.map { String($0.dropFirst()) } ?? "0"
-        return "\(added) added, \(removed) removed"
+        return String(localized: "\(added) added, \(removed) removed")
     }
 
     /// The state line, the name and the place, on the page (no card), as the board draws them.
@@ -400,7 +400,7 @@ struct PullRequestCardView: View {
                 if model.loading {
                     // [pr-card-detail] Asking for the checks and files: a quiet mark, the content stays.
                     ProgressView().controlSize(.mini).tint(Color.hqLabel3)
-                        .accessibilityLabel("Loading")
+                        .accessibilityLabel(String(localized: "Loading"))
                         .accessibilityIdentifier("prcard.loading")
                 }
             }
@@ -524,7 +524,7 @@ struct PullRequestGlyph: View {
                         Haptics.play(.success)
                     } catch {
                         guard let host else { return }
-                        FailureAlert.present(title: closed ? "Couldn’t Mark as Closed" : "Couldn’t Reopen",
+                        FailureAlert.present(title: closed ? String(localized: "Couldn’t Mark as Closed") : String(localized: "Couldn’t Reopen"),
                                              reason: SessionActionText.reason(error), from: host)
                     }
                 }
@@ -552,7 +552,7 @@ struct PullRequestGlyph: View {
             let pushed = UIHostingController(rootView: PullRequestRunsPage(runs: runs, onOpen: { url in
                 UIApplication.shared.open(url)
             }))
-            pushed.title = "Checks"
+            pushed.title = String(localized: "Checks")
             pushed.navigationItem.largeTitleDisplayMode = .never
             sheet()?.pushViewController(pushed, animated: true)
         }, onFile: { file in
@@ -579,8 +579,8 @@ struct PullRequestGlyph: View {
     /// The exact words, then Cancel or Send. Nothing is sent without Send.
     static func confirm(_ words: String, title: String, from host: UIViewController, send: @escaping () -> Void) {
         let alert = UIAlertController(title: title.replacingOccurrences(of: "…", with: ""), message: words, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Send", style: .default) { _ in send() })
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Send"), style: .default) { _ in send() })
         alert.view.accessibilityIdentifier = "prcard.confirm"
         host.present(alert, animated: true)
     }
@@ -605,16 +605,16 @@ struct PullRequestGlyph: View {
             var top: UIViewController = root
             while let presented = top.presentedViewController, !presented.isBeingDismissed { top = presented }
             let alert = UIAlertController(
-                title: "Couldn’t Send Message",
-                message: "The chat didn’t open in time, so nothing was sent:\n\n\(words)",
+                title: String(localized: "Couldn’t Send Message"),
+                message: String(localized: "The chat didn’t open in time, so nothing was sent:\n\n\(words)"),
                 preferredStyle: .alert
             )
-            alert.addAction(UIAlertAction(title: "Copy Message", style: .default) { _ in
+            alert.addAction(UIAlertAction(title: String(localized: "Copy Message"), style: .default) { _ in
                 UIPasteboard.general.string = words
                 Haptics.play(.success)
             })
-            alert.addAction(UIAlertAction(title: "Open Chat", style: .default) { _ in open() })
-            alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+            alert.addAction(UIAlertAction(title: String(localized: "Open Chat"), style: .default) { _ in open() })
+            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
             top.present(alert, animated: true)
         }
     }

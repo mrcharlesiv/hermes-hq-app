@@ -14,10 +14,10 @@ nonisolated enum OpenClawSessionZone: String, CaseIterable, Codable, Sendable, H
 
     var title: String {
         switch self {
-        case .other: "Other"
-        case .messages: "Messages"
-        case .groups: "Groups"
-        case .coding: "Coding"
+        case .other: String(localized: "Other")
+        case .messages: String(localized: "Messages")
+        case .groups: String(localized: "Groups")
+        case .coding: String(localized: "Coding")
         }
     }
 
@@ -39,10 +39,10 @@ nonisolated enum OpenClawSessionStatusFilter: String, CaseIterable, Codable, Sen
 
     var title: String {
         switch self {
-        case .active: "Active"
-        case .snoozed: "Snoozed"
-        case .archived: "Archived"
-        case .all: "All"
+        case .active: String(localized: "Active")
+        case .snoozed: String(localized: "Snoozed")
+        case .archived: String(localized: "Archived")
+        case .all: String(localized: "All")
         }
     }
 }
@@ -54,9 +54,9 @@ nonisolated enum OpenClawSessionGroupBy: String, CaseIterable, Codable, Sendable
 
     var title: String {
         switch self {
-        case .customGroups: "Custom groups"
-        case .project: "Project"
-        case .none: "None"
+        case .customGroups: String(localized: "Custom groups")
+        case .project: String(localized: "Project")
+        case .none: String(localized: "None")
         }
     }
 }
@@ -67,8 +67,8 @@ nonisolated enum OpenClawSessionSortBy: String, CaseIterable, Codable, Sendable,
 
     var title: String {
         switch self {
-        case .updated: "Updated"
-        case .created: "Created"
+        case .updated: String(localized: "Updated")
+        case .created: String(localized: "Created")
         }
     }
 }
@@ -80,9 +80,9 @@ nonisolated enum OpenClawHideEmptyGroups: String, CaseIterable, Codable, Sendabl
 
     var title: String {
         switch self {
-        case .whenFiltering: "When filtering"
-        case .always: "Always"
-        case .never: "Never"
+        case .whenFiltering: String(localized: "When filtering")
+        case .always: String(localized: "Always")
+        case .never: String(localized: "Never")
         }
     }
 }
@@ -98,11 +98,11 @@ nonisolated enum OpenClawSnoozePreset: String, CaseIterable, Sendable, Hashable,
 
     var title: String {
         switch self {
-        case .oneHour: "In 1 hour"
-        case .threeHours: "In 3 hours"
-        case .thisEvening: "This evening"
-        case .tomorrow: "Tomorrow"
-        case .nextWeek: "Next week"
+        case .oneHour: String(localized: "In 1 hour")
+        case .threeHours: String(localized: "In 3 hours")
+        case .thisEvening: String(localized: "This evening")
+        case .tomorrow: String(localized: "Tomorrow")
+        case .nextWeek: String(localized: "Next week")
         }
     }
 
@@ -163,22 +163,22 @@ nonisolated enum OpenClawGatewayPageID: String, CaseIterable, Codable, Sendable,
 
     var title: String {
         switch self {
-        case .automations: "Automations"
-        case .workboard: "Workboard"
-        case .activity: "Activity"
-        case .skills: "Skills"
-        case .skillWorkshop: "Skill Workshop"
-        case .channels: "Channels"
-        case .memoryWiki: "Memory & Wiki"
-        case .dreaming: "Dreaming"
-        case .systems: "Systems"
-        case .models: "Models & Search"
-        case .plugins: "Plugins & MCP"
-        case .gatewayControl: "Gateway Control"
-        case .configSecrets: "Config & Secrets"
-        case .voice: "Voice & Talk"
-        case .debug: "Debug"
-        case .agents: "Agents"
+        case .automations: String(localized: "Automations")
+        case .workboard: String(localized: "Workboard")
+        case .activity: String(localized: "Activity")
+        case .skills: String(localized: "Skills")
+        case .skillWorkshop: String(localized: "Skill Workshop")
+        case .channels: String(localized: "Channels")
+        case .memoryWiki: String(localized: "Memory & Wiki")
+        case .dreaming: String(localized: "Dreaming")
+        case .systems: String(localized: "Systems")
+        case .models: String(localized: "Models & Search")
+        case .plugins: String(localized: "Plugins & MCP")
+        case .gatewayControl: String(localized: "Gateway Control")
+        case .configSecrets: String(localized: "Config & Secrets")
+        case .voice: String(localized: "Voice & Talk")
+        case .debug: String(localized: "Debug")
+        case .agents: String(localized: "Agents")
         }
     }
 
@@ -308,7 +308,7 @@ nonisolated struct OpenClawSessionRow: Identifiable, Equatable, Hashable, Sendab
     var updatedAt: Double?
 
     var displayTitle: String {
-        if isMain { return "Home" }
+        if isMain { return String(localized: "Home") }
         if let customName, !customName.isEmpty { return customName }
         if let generatedTitle, !generatedTitle.isEmpty { return generatedTitle }
         return fallbackTitle
@@ -373,7 +373,7 @@ nonisolated enum OpenClawWorkspaceParser {
         "signal": "Signal",
         "googlechat": "Google Chat",
         "nostr": "Nostr",
-        "wechat": "WeChat",
+        "wechat": String(localized: "WeChat"),
     ]
 
     static func isMainSessionKey(_ key: String, mainKey: String = "main") -> Bool {
@@ -437,10 +437,10 @@ nonisolated enum OpenClawWorkspaceParser {
     }
 
     static func fallbackDisplayName(forKey key: String) -> String {
-        if isMainSessionKey(key) { return "Home" }
+        if isMainSessionKey(key) { return String(localized: "Home") }
         let low = key.lowercased()
-        if low.contains(":subagent:") { return "Subagent" }
-        if low.hasPrefix("cron:") || low.contains(":cron:") { return "Cron Job" }
+        if low.contains(":subagent:") { return String(localized: "Subagent") }
+        if low.hasPrefix("cron:") || low.contains(":cron:") { return String(localized: "Cron Job") }
 
         let parts = key.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
         // agent:<id>:<channel>:direct:<peer>
@@ -452,10 +452,10 @@ nonisolated enum OpenClawWorkspaceParser {
         // agent:<id>:<channel>:group:<id>
         if parts.count >= 5, parts[0] == "agent", parts[3].lowercased() == "group" {
             let ch = channelLabels[parts[2].lowercased()] ?? parts[2].capitalized
-            return "\(ch) Group"
+            return String(localized: "\(ch) Group")
         }
         for (ch, label) in channelLabels where low == ch || low.hasPrefix("\(ch):") {
-            return "\(label) Session"
+            return String(localized: "\(label) Session")
         }
         if parts.count >= 3, parts[0] == "agent" {
             let rest = parts[2...].joined(separator: ":")
@@ -561,7 +561,7 @@ nonisolated enum OpenClawWorkspaceParser {
 
     private static func parseAttention(from row: JSONValue, sessionKey: String) -> OpenClawAttentionPreview? {
         if let q = row["pendingQuestion"], q != .null {
-            let text = RosterText.trimmed(q["question"]) ?? RosterText.trimmed(q["title"]) ?? "Question waiting"
+            let text = RosterText.trimmed(q["question"]) ?? RosterText.trimmed(q["title"]) ?? String(localized: "Question waiting")
             let count = max(1, row["pendingQuestionCount"]?.int ?? 1)
             return OpenClawAttentionPreview(
                 kind: .question, title: text, detail: RosterText.trimmed(q["detail"]),
@@ -569,7 +569,7 @@ nonisolated enum OpenClawWorkspaceParser {
             )
         }
         if let a = row["pendingApproval"], a != .null {
-            let text = RosterText.trimmed(a["title"]) ?? RosterText.trimmed(a["command"]) ?? "Approval needed"
+            let text = RosterText.trimmed(a["title"]) ?? RosterText.trimmed(a["command"]) ?? String(localized: "Approval needed")
             let count = max(1, row["pendingApprovalCount"]?.int ?? 1)
             return OpenClawAttentionPreview(
                 kind: .approval, title: text, detail: RosterText.trimmed(a["command"]),
@@ -577,7 +577,7 @@ nonisolated enum OpenClawWorkspaceParser {
             )
         }
         if let f = row["childFailure"], f != .null {
-            let text = RosterText.trimmed(f["title"]) ?? RosterText.trimmed(f["message"]) ?? "Subagent failed"
+            let text = RosterText.trimmed(f["title"]) ?? RosterText.trimmed(f["message"]) ?? String(localized: "Subagent failed")
             return OpenClawAttentionPreview(
                 kind: .childFailure, title: text, detail: RosterText.trimmed(f["detail"]),
                 count: max(1, f["count"]?.int ?? 1),
@@ -647,7 +647,7 @@ nonisolated enum OpenClawWorkspaceParser {
         if agents.isEmpty {
             let mainSessionKey = OpenClawTranslation.canonicalSessionKey(agentId: defaultId, mainKey: mainKey)
             agents.append(OpenClawAgentSummary(
-                id: defaultId, name: "Assistant", emoji: nil, avatarUrl: nil, theme: nil,
+                id: defaultId, name: String(localized: "Assistant"), emoji: nil, avatarUrl: nil, theme: nil,
                 model: nil, isDefault: true, mainSessionKey: mainSessionKey,
                 isWorking: false, lastActive: nil, homePreview: nil, unreadCount: 0, attention: nil
             ))

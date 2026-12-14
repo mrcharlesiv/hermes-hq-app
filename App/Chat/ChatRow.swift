@@ -81,7 +81,7 @@ nonisolated struct ContextLineRow: Hashable {
     /// The whole line as it reads (VoiceOver, tests): "Replying to Ivy: Is the release ready…", "Ivy · via Telegram".
     var words: String {
         switch what {
-        case .replyingTo: return "Replying to \(name)" + (rest.isEmpty ? "" : ": " + rest)
+        case .replyingTo: return rest.isEmpty ? String(localized: "Replying to \(name)") : String(localized: "Replying to \(name): \(rest)")
         case .source: return name.isEmpty ? rest : "\(name) · \(rest)"
         }
     }
@@ -266,7 +266,7 @@ nonisolated enum ToolNowRows {
     /// ("messaging Ivy", not its handle).
     static func phrase(_ call: ToolCall, bots: [DeliveryMessages.Seat]) -> String {
         guard call.name == BotDMs.tool, let target = ToolArgs.parse(call.argsText)["target"]?.string else { return ToolNow.phrase(call) }
-        return "messaging " + ToolNow.short(BotDMs.sender(target, roster: bots).name)
+        return String(localized: "messaging \(ToolNow.short(BotDMs.sender(target, roster: bots).name))")
     }
 
     /// The step the row names: the reply's newest step, running or just finished, until the reply writes. A finished
@@ -581,7 +581,7 @@ nonisolated enum ChatRowBuilder {
                     rows.append(userTextRow(id: "\(item.bubbleID)|b\(item.memo == nil ? 0 : 1)", messageId: inlineTailMessageId,
                                             text: item.text, pending: true, input: input))
                 }
-                let words = "Waiting…"
+                let words = String(localized: "Waiting…")
                 rows.append(ChatRow(id: "\(item.bubbleID)|send", messageId: inlineTailMessageId, scope: input.scope,
                                     fingerprint: RowHash.of(words), kind: .sendState(SendStateRow(text: words, actionable: false)),
                                     gapAbove: 2, variant: 0))
@@ -608,7 +608,7 @@ nonisolated enum ChatRowBuilder {
         let waiting = messageId == inlineTailMessageId
         let bubble = BubbleRow(mine: true, text: text, markdown: true, partIndex: 0, joinsAbove: false,
                                joinsBelow: false, tail: waiting, time: nil, pending: pending,
-                               streaming: false, speaker: "You", expanded: input.expanded.contains(id))
+                               streaming: false, speaker: String(localized: "You"), expanded: input.expanded.contains(id))
         return ChatRow(id: id, messageId: messageId, scope: input.scope, fingerprint: bubbleFingerprint(text, mine: true, speaker: "You"),
                        kind: .bubble(bubble), gapAbove: ChatMetrics.turnGap, variant: waiting ? bubble.expanded.hashValue : 0)
     }
@@ -617,7 +617,7 @@ nonisolated enum ChatRowBuilder {
         let info = MemoBubbleInfo.make(memo, pending: pending, failed: failed, open: input.expanded.contains(id))
         var bubble = BubbleRow(mine: true, text: info.wordsText, markdown: false, partIndex: 0, joinsAbove: false,
                                joinsBelow: false, tail: false, time: nil, pending: pending, streaming: false,
-                               speaker: "You", expanded: true)
+                               speaker: String(localized: "You"), expanded: true)
         bubble.memo = info
         var hasher = Hasher()
         hasher.combine(bubbleFingerprint(bubble.text, mine: true, speaker: "You"))
@@ -633,7 +633,8 @@ nonisolated enum ChatRowBuilder {
         // [toolnow] The newest step, in a few words ("Ivy is reading package.json…"), else "is thinking…" (before the first).
         let call = ToolNowRows.latest(input.messages.last)
         let step = call.map { ToolNowRows.phrase($0, bots: input.bots) }
-        let label = ActivityRows.waitingLabel("\(input.speakerName) is \(step ?? "thinking")…", input: input)   // [activity] §8.2
+        let words = step.map { String(localized: "\(input.speakerName) is \($0)…") } ?? String(localized: "\(input.speakerName) is thinking…")
+        let label = ActivityRows.waitingLabel(words, input: input)
         // No face on it (owner, 2026-10-27): the typing dots and the words only.
         var row = WaitingRow(label: label, since: TurnClock.start(turn))
         // Only a running step keeps its own words past 60 s; a finished one held through a long think doesn't.
@@ -644,7 +645,9 @@ nonisolated enum ChatRowBuilder {
         }
         // A provider's own wait line ("Retrying in 8s…") stays as it is.
         if input.activity.providerWait?.isEmpty ?? true {
-            row.longLabel = "\(input.speakerName) is still \(call == nil ? "thinking" : "working")…"
+            row.longLabel = call == nil
+                ? String(localized: "\(input.speakerName) is still thinking…")
+                : String(localized: "\(input.speakerName) is still working…")
         }
         return ChatRow(id: "waiting", messageId: "waiting", scope: input.scope,
                        fingerprint: RowHash.of(label + "|" + (row.longLabel ?? "") + (row.opensSteps ? "|steps" : "")),
@@ -674,7 +677,7 @@ nonisolated enum ChatRowBuilder {
         case .user:
             guard rows[start...].contains(where: { if case .bubble(let b) = $0.kind { return b.mine } else { return false } }),
                   let source = MessageThreading.shownSource(m) else { return }
-            let line = ContextLineRow(what: .source, name: source.name ?? "", rest: "via \(source.channel)", mine: true)
+            let line = ContextLineRow(what: .source, name: source.name ?? "", rest: String(localized: "via \(source.channel)"), mine: true)
             rows.append(ChatRow(id: "\(m.id)|src", messageId: m.id, scope: input.scope, fingerprint: line.hashValue,
                                 kind: .contextLine(line), gapAbove: 2, variant: 0))
         case .system:
@@ -687,11 +690,11 @@ nonisolated enum ChatRowBuilder {
     static func replyLine(at index: Int, input: Input) -> ContextLineRow? {
         guard let at = MessageThreading.shownTarget(of: index, in: input.messages) else { return nil }
         let target = input.messages[at]
-        let name = target.role == .user ? (target.source?.name ?? "you") : input.speakerName
+        let name = target.role == .user ? (target.source?.name ?? String(localized: "you")) : input.speakerName
         var words = target.plainText
         if let memo = VoiceMemo.parse(words) { words = memo.rest.isEmpty ? memo.title : memo.rest }
         var excerpt = MessageThreading.excerpt(words)
-        if excerpt.isEmpty, !(input.media.attachments[target.id] ?? []).isEmpty { excerpt = "Attachment" }
+        if excerpt.isEmpty, !(input.media.attachments[target.id] ?? []).isEmpty { excerpt = String(localized: "Attachment") }
         return ContextLineRow(what: .replyingTo, name: name, rest: excerpt, mine: false)
     }
 
@@ -745,7 +748,7 @@ nonisolated enum ChatRowBuilder {
                     // [botdm] With that bot's face and roster name, as a delivery's line.
                     let sender = DeliverySender.parse(result).map { DeliveryMessages.sender(for: $0, roster: input.bots) }
                     // "From Hermes", as a delivery's line reads (owner, 2026-10-28: "to that bot or from that bot").
-                    row.title = "From " + BackgroundResults.botName(sender?.name ?? bot.name)
+                    row.title = String(localized: "From \(BackgroundResults.botName(sender?.name ?? bot.name))")
                     row.result = bot.body
                     row.delivery = true
                     row.cron = false
@@ -846,7 +849,7 @@ nonisolated enum ChatRowBuilder {
                 // [updates] "From": the line names the direction, as "To Hermes" does (owner, 2026-10-28).
                 let id = "\(m.id)|dl"
                 let expanded = input.expanded.contains(id)
-                let title = DeliveryRows.title(sender: "From " + BackgroundResults.botName(sender.name), text: text)
+                let title = DeliveryRows.title(sender: String(localized: "From \(BackgroundResults.botName(sender.name))"), text: text)
                 var h = Hasher()
                 RowHash.add(title, to: &h)
                 RowHash.add(text, to: &h)
@@ -971,18 +974,18 @@ nonisolated enum ChatRowBuilder {
             if let room = input.room, room.undelivered[m.id] != nil || room.retrying.contains(m.id) {
                 // [groups] No member took this send (§7.13): "Not Delivered" and Try Again, "Sending…" while it is retried.
                 let trying = room.retrying.contains(m.id)
-                let words = trying ? "Sending…" : "Not Delivered · Try Again"
+                let words = trying ? String(localized: "Sending…") : String(localized: "Not Delivered · Try Again")
                 rows.append(ChatRow(id: "\(m.id)|send", messageId: m.id, scope: input.scope, fingerprint: RowHash.of(words),
                                     kind: .sendState(SendStateRow(text: words, actionable: !trying)), gapAbove: 2, variant: 0))
             } else if m.error != nil {
                 // The send may not have reached the gateway (spec 04 §2.5): say so under the bubble, with a read-only Check.
                 let checking = input.expanded.contains(ChatRowBuilder.checkingKey(m.id))
-                let words = checking ? "Checking Delivery…" : "Delivery Unconfirmed · Check"
+                let words = checking ? String(localized: "Checking Delivery…") : String(localized: "Delivery Unconfirmed · Check")
                 rows.append(ChatRow(id: "\(m.id)|send", messageId: m.id, scope: input.scope, fingerprint: RowHash.of(words),
                                     kind: .sendState(SendStateRow(text: words, actionable: !checking)), gapAbove: 2, variant: 0))
             } else if m.isPending, let sent = m.timestamp, input.now.timeIntervalSince(sent) >= ChatRowBuilder.sendingDelay {
                 // Nothing for the first 2 s of a send, then "Sending…" (spec 06 §5.6.4, `SENDING_DELAY`).
-                let words = "Sending…"
+                let words = String(localized: "Sending…")
                 rows.append(ChatRow(id: "\(m.id)|send", messageId: m.id, scope: input.scope, fingerprint: RowHash.of(words),
                                     kind: .sendState(SendStateRow(text: words, actionable: false)), gapAbove: 2, variant: 0))
             }
@@ -1435,7 +1438,7 @@ nonisolated enum ChatRowBuilder {
         let produced = rows.count > before
         let name = input.speakerName
         if let error = m.error, !input.expanded.contains(ChatRowBuilder.dismissedErrorKey(m.id)) {
-            var title = "\(name) couldn’t finish this reply"
+            var title = String(localized: "\(name) couldn’t finish this reply")
             var retry = retryPrompt(forErrorAt: index, input: input) != nil
             var chooseModel = false
             var reason = errorReason(error, retry: retry, bot: name)
@@ -1465,9 +1468,9 @@ nonisolated enum ChatRowBuilder {
         } else if m.interrupted {
             if produced {
                 rows.append(ChatRow(id: "\(m.id)|stopped", messageId: m.id, scope: input.scope, fingerprint: RowHash.of("Stopped"),
-                                    kind: .caption("Stopped"), gapAbove: 4, variant: 0))
+                                    kind: .caption(String(localized: "Stopped")), gapAbove: 4, variant: 0))
             } else {
-                let text = "Stopped before \(name) replied"
+                let text = String(localized: "Stopped before \(name) replied")
                 let retry = retryPrompt(forStoppedAt: index, input: input) != nil
                 rows.append(ChatRow(id: "\(m.id)|stopped", messageId: m.id, scope: input.scope, fingerprint: RowHash.of(text + (retry ? "|retry" : "")),
                                     kind: .stoppedEarly(text, retry: retry), gapAbove: ChatMetrics.turnGap, variant: 0))
@@ -1497,23 +1500,23 @@ nonisolated enum ChatRowBuilder {
             // [updates] Subagents at work, even after the reply has written: what they are, not a card each.
             if helping.count == 1 {
                 let goal = ChatText.trimmed(helping[0].goal)
-                title = "Helper working" + (goal.isEmpty ? "" : ": " + (goal.count > 40 ? String(goal.prefix(39)) + "…" : goal))
+                title = String(localized: "Helper working") + (goal.isEmpty ? "" : ": " + (goal.count > 40 ? String(goal.prefix(39)) + "…" : goal))
             } else {
-                title = "\(helping.count) helpers working"
+                title = String(localized: "\(helping.count) helpers working")
             }
             glyph = .subagent
         } else if working, case .reasoning? = latest {
-            title = "Thinking"
+            title = String(localized: "Thinking")
             glyph = .thinking
         } else if working, let step = steps.last, ToolNowRows.speaksFor(m, input: input) {
             // [toolnow] The thinking row under it names the step that runs; this line doesn't say it twice.
-            title = "Working"
+            title = String(localized: "Working")
             glyph = ChatRunSummary.glyph(forSummary: ChatRunSummary.summarize([step], live: true))
-            if steps.count > 1 { meta = "\(steps.count) steps" }
+            if steps.count > 1 { meta = String(localized: "\(steps.count) steps") }
         } else if working, let step = steps.last {
             title = ChatRunSummary.summarize([step], live: true)   // still working: present tense between steps too
             glyph = ChatRunSummary.glyph(forSummary: title)
-            if steps.count > 1 { meta = "\(steps.count) steps" }   // a long run reads as getting on
+            if steps.count > 1 { meta = String(localized: "\(steps.count) steps") }   // a long run reads as getting on
         } else if steps.isEmpty {
             title = ActivityRows.thoughtTitle(m, part: firstThought ?? 0, live: false, input: input)
             glyph = .thinking
@@ -1522,34 +1525,34 @@ nonisolated enum ChatRowBuilder {
             let seconds = input.turnSeconds[m.id] ?? (timed ? steps.reduce(0) { $0 + ($1.durationSeconds ?? 0) } : nil)
             if let seconds {
                 let whole = Int(seconds.rounded())
-                title = whole < 1 ? "Worked briefly" : "Worked for \(SubagentRules.formatElapsed(whole))"
+                title = whole < 1 ? String(localized: "Worked briefly") : String(localized: "Worked for \(SubagentRules.formatElapsed(whole))")
                 // [updates] The helpers are counted apart, not as steps.
                 let own = steps.count - (helpers.isEmpty ? 0 : steps.filter { $0.name == "delegate_task" }.count)
                 // [openclaw-chat] On an OpenClaw gateway the line names what the steps were, the web chat's way
                 // ("3 commands, 1 read"), one step too; elsewhere it counts them.
                 let counted = input.openClaw
                     ? UpdateGroups.stepCounts(helpers.isEmpty ? steps : steps.filter { $0.name != "delegate_task" }) : ""
-                if !counted.isEmpty { title += " · " + counted } else if own > 1 { title += " · \(own) steps" }
+                if !counted.isEmpty { title += " · " + counted } else if own > 1 { title = String(localized: "\(title) · \(own) steps") }
             } else if input.openClaw, case let counted = UpdateGroups.stepCounts(
                 helpers.isEmpty ? steps : steps.filter { $0.name != "delegate_task" }), !counted.isEmpty {
                 // [openclaw-chat] A turn read back from history has no time: the line still names what its steps were.
-                title = "Worked · " + counted
+                title = String(localized: "Worked · \(counted)")
             } else {
                 title = ChatRunSummary.summarize(steps, live: false)
                 // The summary can be cut short on its one line; the count sits apart, where it never is.
-                if steps.count > 1 { meta = "\(steps.count) steps" }
+                if steps.count > 1 { meta = String(localized: "\(steps.count) steps") }
                 // [chat-refine] …and where the summary doesn't fit at all, the count is the line.
-                if steps.count > 1 { short = "\(steps.count) steps" }
+                if steps.count > 1 { short = String(localized: "\(steps.count) steps") }
             }
             glyph = .worked
             if !helpers.isEmpty {
-                let words = helpers.count == 1 ? "1 helper" : "\(helpers.count) helpers"
+                let words = helpers.count == 1 ? String(localized: "1 helper") : String(localized: "\(helpers.count) helpers")
                 if short != nil { short = (short ?? "") + " · " + words }
                 if meta == nil { title += " · " + words } else { meta = (meta ?? "") + " · " + words }
                 let failed = helpers.filter { $0.status == .failed }.count
                 if failed > 0 {
-                    title += " · \(failed) failed"
-                    if short != nil { short = (short ?? "") + " · \(failed) failed" }
+                    title = String(localized: "\(title) · \(failed) failed")
+                    if short != nil { short = String(localized: "\(short ?? "") · \(failed) failed") }
                 }
             }
         }
@@ -1616,13 +1619,13 @@ nonisolated enum ChatRowBuilder {
         let trimmed = error.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty || trimmed == "Hermes ended this turn without a reply." {
             // `no_reply` (spec 06 §5.6.2): the gateway's sentence always says Hermes; the card says which bot.
-            return retry ? "\(bot) ended this turn without a reply. \(DeviceWord.Tap) Try Again to send it again." : "\(bot) ended this turn without a reply."
+            return retry ? String(localized: "\(bot) ended this turn without a reply. \(DeviceWord.Tap) Try Again to send it again.") : String(localized: "\(bot) ended this turn without a reply.")
         }
         // The app's own stand-in when the gateway sent no words: it says "Hermes" under a title that names the bot.
         let ownFallback = trimmed == "Hermes couldn't finish this turn." || trimmed == "Hermes couldn’t finish this turn."
         if !ownFallback && trimmed.count <= 160 && !trimmed.contains(where: \.isNewline) { return trimmed }
-        return retry ? "Something went wrong while \(bot) was replying. Try again, or copy the details if it keeps happening."
-            : "Something went wrong while \(bot) was replying. Copy the details if it keeps happening."
+        return retry ? String(localized: "Something went wrong while \(bot) was replying. Try again, or copy the details if it keeps happening.")
+            : String(localized: "Something went wrong while \(bot) was replying. Copy the details if it keeps happening.")
     }
 
     /// The prompt the error card at `index` sends again, when it offers Retry (spec 06 §5.6.1, M1 DECISION): the card is
@@ -1859,8 +1862,10 @@ nonisolated enum ChatRowBuilder {
     /// "Today", "Yesterday", "Sep 26" (year added when not this year).
     static func dayName(_ current: Date, now: Date) -> String {
         let cal = Calendar.autoupdatingCurrent
-        if cal.isDate(current, inSameDayAs: now) { return "Today" }
-        if let y = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(current, inSameDayAs: y) { return "Yesterday" }
+        if cal.isDate(current, inSameDayAs: now) { return String(localized: "Today") }
+        if let y = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(current, inSameDayAs: y) {
+            return String(localized: "Yesterday")
+        }
         if cal.component(.year, from: current) == cal.component(.year, from: now) { return dayFormatter.string(from: current) }
         return dayYearFormatter.string(from: current)
     }

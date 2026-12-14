@@ -27,7 +27,7 @@ import Foundation
             case .unsupported:
                 "For an SSH preview, use an HTTP address like http://localhost:5173 on the remote computer."
             case .disconnected:
-                "Couldn’t open this preview through SSH. Check the gateway connection and the development server’s port, then try again."
+                String(localized: "Couldn’t open this preview through SSH. Check the gateway connection and the development server’s port, then try again.")
             }
         }
     }

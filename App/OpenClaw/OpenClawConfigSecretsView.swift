@@ -272,7 +272,7 @@ final class OpenClawConfigModel {
             let place = OpenClawConfigWebLayout.place(of: key)
             let val = effectiveConfig[key]
             let preview: String = {
-                guard let val, !val.isNull else { return "Default" }
+                guard let val, !val.isNull else { return String(localized: "Default") }
                 if let obj = val.object {
                     return obj.isEmpty ? "Default" : (obj.count == 1 ? "1 setting" : "\(obj.count) settings")
                 }
@@ -280,7 +280,7 @@ final class OpenClawConfigModel {
                 if let b = val.bool { return b ? "On" : "Off" }
                 if let s = val.string { return s == OpenClawConfigSchemaSupport.redactedSentinel ? "••••••••" : s }
                 if let n = val.double { return String(n) }
-                return "Configured"
+                return String(localized: "Configured")
             }()
             return TopSection(
                 id: key,
@@ -304,11 +304,11 @@ final class OpenClawConfigModel {
     ) async -> Bool {
         guard !busy, !isDirty, isAdmin else { return false }
         guard valid else {
-            errorMessage = "Gateway config currently has validation issues; switch to Raw to repair and save."
+            errorMessage = String(localized: "Gateway config currently has validation issues; switch to Raw to repair and save.")
             return false
         }
         guard let hash = baseHash, !hash.isEmpty else {
-            errorMessage = "Gateway config hash unavailable; refresh before saving."
+            errorMessage = String(localized: "Gateway config hash unavailable; refresh before saving.")
             return false
         }
         saving = true
@@ -331,7 +331,7 @@ final class OpenClawConfigModel {
             return true
         } catch {
             if (error as? RPCError)?.data?["persistedConfig"]?.bool == true {
-                noticeMessage = "Saved to disk, but the gateway could not apply immediately: \(OpenClawErrors.message(for: error))"
+                noticeMessage = String(localized: "Saved to disk, but the gateway could not apply immediately: \(OpenClawErrors.message(for: error))")
                 await refreshSnapshot()
                 return true
             }
@@ -367,16 +367,16 @@ final class OpenClawConfigModel {
             if await waitForApplyReconnect(previousHash: prevHash) {
                 originalText = submitted
                 remoteChangedWhileDirty = false
-                noticeMessage = "Configuration applied (gateway restarted)."
+                noticeMessage = String(localized: "Configuration applied (gateway restarted).")
                 if !isDirty { await refreshSnapshot() }
             } else {
-                errorMessage = "Gateway disconnected during apply; refresh to verify whether changes were applied."
+                errorMessage = String(localized: "Gateway disconnected during apply; refresh to verify whether changes were applied.")
             }
         } catch {
             if (error as? RPCError)?.data?["persistedConfig"]?.bool == true {
                 originalText = submitted
                 remoteChangedWhileDirty = false
-                noticeMessage = "Saved to disk, but live reload did not finish: \(OpenClawErrors.message(for: error))"
+                noticeMessage = String(localized: "Saved to disk, but live reload did not finish: \(OpenClawErrors.message(for: error))")
                 if !isDirty { await refreshSnapshot() }
                 return
             }
@@ -451,21 +451,21 @@ nonisolated enum OpenClawConfigWebLayout {
     }
 
     static let groups: [Group] = [
-        Group(id: "core", title: "Core", symbol: "gearshape",
+        Group(id: "core", title: String(localized: "Core"), symbol: "gearshape",
               keys: ["env", "auth", "update", "meta", "logging", "diagnostics", "cli", "secrets", "wizard"]),
-        Group(id: "ai", title: "Agent Defaults", symbol: "cube",
+        Group(id: "ai", title: String(localized: "Agent Defaults"), symbol: "cube",
               keys: ["agents", "models", "skills", "tools", "memory", "session"]),
-        Group(id: "communication", title: "Communication", symbol: "bubble.left",
+        Group(id: "communication", title: String(localized: "Communication"), symbol: "bubble.left",
               keys: ["channels", "messages", "broadcast", "talk", "tts", "transcripts"]),
-        Group(id: "security", title: "Privacy & Security", symbol: "shield", keys: ["security", "approvals"]),
-        Group(id: "automation", title: "Automation", symbol: "terminal",
+        Group(id: "security", title: String(localized: "Privacy & Security"), symbol: "shield", keys: ["security", "approvals"]),
+        Group(id: "automation", title: String(localized: "Automation"), symbol: "terminal",
               keys: ["commands", "hooks", "bindings", "cron", "plugins"]),
-        Group(id: "infrastructure", title: "Infrastructure", symbol: "globe",
+        Group(id: "infrastructure", title: String(localized: "Infrastructure"), symbol: "globe",
               keys: ["gateway", "browser", "nodeHost", "discovery", "acp", "mcp"]),
-        Group(id: "appearance", title: "Appearance", symbol: "sun.max", keys: ["ui"]),
+        Group(id: "appearance", title: String(localized: "Appearance"), symbol: "sun.max", keys: ["ui"]),
     ]
 
-    static let other = Group(id: "other", title: "Other", symbol: "doc", keys: [])
+    static let other = Group(id: "other", title: String(localized: "Other"), symbol: "doc", keys: [])
     static let allGroups: [Group] = groups + [other]
 
     /// Sections Show Advanced adds to Core.
@@ -509,11 +509,11 @@ struct OpenClawConfigView: View {
                 banners
                 if model.mode == .form { formBody } else { rawBody }
             } else if let error = model.errorMessage {
-                OCEmpty("Couldn’t load configuration", message: error, systemImage: "exclamationmark.triangle") {
+                OCEmpty(String(localized: "Couldn’t load configuration"), message: error, systemImage: "exclamationmark.triangle") {
                     Button("Try Again") { Task { await model.requestReload() } }.ocButton(.primary)
                 }
             } else {
-                MoreSkeleton(rows: 5, label: "Loading configuration…")
+                MoreSkeleton(rows: 5, label: String(localized: "Loading configuration…"))
             }
         }
         .refreshable { await model.requestReload() }
@@ -540,7 +540,7 @@ struct OpenClawConfigView: View {
     // MARK: Head
 
     private var modeSwitch: some View {
-        OCSeg("Editor", options: OpenClawConfigModel.Mode.allCases.map { (title: $0.rawValue, value: $0) }, selection: $model.mode)
+        OCSeg(String(localized: "Editor"), options: OpenClawConfigModel.Mode.allCases.map { (title: String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)), value: $0) }, selection: $model.mode)
             .accessibilityIdentifier("openclaw.config.mode")
     }
 
@@ -558,7 +558,7 @@ struct OpenClawConfigView: View {
 
     @ViewBuilder private var headActions: some View {
         if model.mode == .form {
-            OCSearchField("Search sections…", text: $model.searchQuery)
+            OCSearchField(String(localized: "Search sections…"), text: $model.searchQuery)
                 .frame(width: dp(220))
         }
         modeSwitch
@@ -586,7 +586,7 @@ struct OpenClawConfigView: View {
                 if model.mode == .form {
                     if typeSize.isAccessibilitySize {
                         Button(action: toggleSearch) {
-                            Label(showSearch ? "Close search" : "Search sections", systemImage: showSearch ? "xmark" : "magnifyingglass")
+                            Label(showSearch ? String(localized: "Close search") : String(localized: "Search sections"), systemImage: showSearch ? "xmark" : "magnifyingglass")
                         }
                     }
                     Toggle("Show advanced sections", isOn: $model.showAdvanced)
@@ -611,7 +611,7 @@ struct OpenClawConfigView: View {
     }
 
     private var validityChip: some View {
-        OCChip(model.valid ? "Valid" : "Invalid", tone: model.valid ? .ok : .bad, dot: true)
+        OCChip(model.valid ? String(localized: "Valid") : String(localized: "Invalid"), tone: model.valid ? .ok : .bad, dot: true)
     }
 
     private var compactModeRow: some View {
@@ -632,23 +632,23 @@ struct OpenClawConfigView: View {
                 }
             }
             if (showSearch || !model.searchQuery.isEmpty) && model.mode == .form {
-                OCSearchField("Search sections…", text: $model.searchQuery)
+                OCSearchField(String(localized: "Search sections…"), text: $model.searchQuery)
             }
         }
     }
 
     private static func shortHash(_ hash: String?) -> String {
-        guard let hash, !hash.isEmpty else { return "Unknown" }
+        guard let hash, !hash.isEmpty else { return String(localized: "Unknown") }
         guard hash.count > 10 else { return hash }
         return "\(hash.prefix(4))…\(hash.suffix(4))"
     }
 
     private var statTiles: some View {
         OCGrid(minimum: 150) {
-            OCStat("File", value: model.path.isEmpty ? "Unknown" : model.path)
-            OCStat("Validation", value: model.valid ? "Valid" : "Invalid", tone: model.valid ? .ok : .bad)
-            OCStat("On disk", value: Self.shortHash(model.configRevisionHash))
-            OCStat("Running", value: Self.shortHash(model.appliedConfigHash), tone: model.hasUnappliedChanges ? .warn : .neutral)
+            OCStat(String(localized: "File"), value: model.path.isEmpty ? String(localized: "Unknown") : model.path)
+            OCStat(String(localized: "Validation"), value: model.valid ? String(localized: "Valid") : String(localized: "Invalid"), tone: model.valid ? .ok : .bad)
+            OCStat(String(localized: "On disk"), value: Self.shortHash(model.configRevisionHash))
+            OCStat(String(localized: "Running"), value: Self.shortHash(model.appliedConfigHash), tone: model.hasUnappliedChanges ? .warn : .neutral)
         }
     }
 
@@ -656,13 +656,13 @@ struct OpenClawConfigView: View {
 
     @ViewBuilder private var banners: some View {
         if !model.isAdmin {
-            OCNotice("Read-only: editing gateway config needs the operator.admin scope.", systemImage: "lock")
+            OCNotice(String(localized: "Read-only: editing gateway config needs the operator.admin scope."), systemImage: "lock")
         }
         if model.exists && model.baseHash == nil && model.isAdmin {
-            OCNotice("The gateway didn’t return a configuration hash. Reload before saving.", tone: .warn)
+            OCNotice(String(localized: "The gateway didn’t return a configuration hash. Reload before saving."), tone: .warn)
         }
         if model.mode == .form && model.isDirty {
-            OpenClawConfigBanner(text: "Save or discard your raw edits before changing settings here.", tone: .warn) {
+            OpenClawConfigBanner(text: String(localized: "Save or discard your raw edits before changing settings here."), tone: .warn) {
                 Button("Review edits") { model.mode = .raw }.ocButton()
             }
         }
@@ -673,10 +673,10 @@ struct OpenClawConfigView: View {
             OCNotice(err, tone: .bad)
         }
         if let writeErr = model.writeError {
-            OCNotice("Config write error: \(writeErr)", tone: .bad)
+            OCNotice(String(localized: "Config write error: \(writeErr)"), tone: .bad)
         }
         if let schemaErr = model.schemaError {
-            OpenClawConfigBanner(text: "Could not load config schema: \(schemaErr)", tone: .bad) {
+            OpenClawConfigBanner(text: String(localized: "Could not load config schema: \(schemaErr)"), tone: .bad) {
                 if model.mode == .form {
                     Button("Open Raw editor") { model.mode = .raw }.ocButton()
                 }
@@ -690,7 +690,7 @@ struct OpenClawConfigView: View {
         }
         if model.hasUnappliedChanges && model.isAdmin && !model.isDirty {
             OpenClawConfigBanner(
-                text: "Pending unapplied changes. Config on disk differs from the running gateway.",
+                text: String(localized: "Pending unapplied changes. Config on disk differs from the running gateway."),
                 tone: .warn, systemImage: "arrow.triangle.2.circlepath"
             ) {
                 Button("View pending changes") {
@@ -698,7 +698,7 @@ struct OpenClawConfigView: View {
                     pendingOpen = true
                 }
                 .ocButton(.ghost)
-                Button(model.saving ? "Applying…" : "Apply changes") {
+                Button(model.saving ? String(localized: "Applying…") : String(localized: "Apply changes")) {
                     Task { await model.saveRaw(apply: true) }
                 }
                 .ocButton(.outline)
@@ -709,7 +709,7 @@ struct OpenClawConfigView: View {
     }
 
     private var invalidBanner: some View {
-        let text = "Your configuration is invalid. Some settings may not work as expected. "
+        let text = String(localized: "Your configuration is invalid. Some settings may not work as expected. ")
             + (model.mode == .form ? "Form editing is paused until this is fixed in Raw." : "Form editing is paused until this is fixed here in Raw.")
         return OpenClawConfigBanner(text: text, tone: .bad) {
             if !model.issues.isEmpty {
@@ -724,7 +724,7 @@ struct OpenClawConfigView: View {
 
     private var changedElsewhereBanner: some View {
         OpenClawConfigBanner(
-            text: "Settings changed elsewhere. You have unsaved raw edits.",
+            text: String(localized: "Settings changed elsewhere. You have unsaved raw edits."),
             tone: .warn, systemImage: "arrow.triangle.2.circlepath"
         ) {
             Button("Reload latest from gateway") {
@@ -742,9 +742,9 @@ struct OpenClawConfigView: View {
             EmptyView()
         } else if model.sections.isEmpty {
             if model.loading {
-                OCEmpty("Loading schema…") { ProgressView() }
+                OCEmpty(String(localized: "Loading schema…")) { ProgressView() }
             } else {
-                OCEmpty("No sections", message: "The gateway sent no config schema. Raw still works.", systemImage: "doc")
+                OCEmpty(String(localized: "No sections"), message: String(localized: "The gateway sent no config schema. Raw still works."), systemImage: "doc")
             }
         } else {
             if !model.rawOnlySections.isEmpty { rawOnlyNotice }
@@ -768,7 +768,7 @@ struct OpenClawConfigView: View {
         let names = model.rawOnlySections
         let count = names.count == 1 ? "1 section" : "\(names.count) sections"
         return OpenClawConfigBanner(
-            text: "Form view can't safely edit some fields. \(count) in this config can only be edited as text: \(names.joined(separator: ", "))",
+            text: String(localized: "Form view can't safely edit some fields. \(count) in this config can only be edited as text: \(names.joined(separator: ", "))"),
             tone: .accent
         ) {
             Button("Open Raw editor") { model.mode = .raw }.ocButton()
@@ -779,7 +779,7 @@ struct OpenClawConfigView: View {
         let groups = model.groupedSections
         if groups.isEmpty {
             OCCard {
-                OCEmpty("No matching sections", message: "Try a different section name or setting.", systemImage: "magnifyingglass") {
+                OCEmpty(String(localized: "No matching sections"), message: String(localized: "Try a different section name or setting."), systemImage: "magnifyingglass") {
                     Button("Clear Search") { model.searchQuery = "" }.ocButton()
                 }
             }
@@ -803,7 +803,7 @@ struct OpenClawConfigView: View {
     private func groupCard(_ group: OpenClawConfigModel.SectionGroup) -> some View {
         OCFold(group.title, systemImage: group.symbol, summary: group.items.count.formatted(), isOpen: isOpen(group.id)) {
             if group.items.isEmpty {
-                OCRow("No sections on this gateway", titleTone: .neutral, leading: {
+                OCRow(String(localized: "No sections on this gateway"), titleTone: .neutral, leading: {
                     Color.clear.frame(width: dp(24), height: dp(1))
                 })
                 .accessibilityIdentifier("openclaw.config.group.\(group.id).empty")
@@ -831,7 +831,7 @@ struct OpenClawConfigView: View {
 
     private var advancedRow: some View {
         Toggle(isOn: $model.showAdvanced) {
-            OCHint("Show advanced (adds Meta and Setup)")
+            OCHint(String(localized: "Show advanced (adds Meta and Setup)"))
         }
         .ocSwitch()
         .padding(.horizontal, dp(4))
@@ -842,7 +842,7 @@ struct OpenClawConfigView: View {
             OpenClawConfigNodeEditor(model: model, path: [key], showsErrors: false)
                 .id(key)
         } else {
-            OCCard { OCEmpty("Pick a section", message: "Its settings open here.", systemImage: "slider.horizontal.3") }
+            OCCard { OCEmpty(String(localized: "Pick a section"), message: String(localized: "Its settings open here."), systemImage: "slider.horizontal.3") }
         }
     }
 
@@ -867,12 +867,12 @@ struct OpenClawConfigView: View {
     }
 
     private var saveHint: some View {
-        OCHint("Save & apply reloads the gateway (config.apply). Save to disk only writes the file (config.set).")
+        OCHint(String(localized: "Save & apply reloads the gateway (config.apply). Save to disk only writes the file (config.set)."))
     }
 
     @ViewBuilder private var diagnostics: some View {
         if !model.issues.isEmpty {
-            OCSection("Validation issues", count: model.issues.count) {
+            OCSection(String(localized: "Validation issues"), count: model.issues.count) {
                 OCCard {
                     ForEach(Array(model.issues.enumerated()), id: \.element.id) { index, issue in
                         if index > 0 { OCDivider() }
@@ -882,7 +882,7 @@ struct OpenClawConfigView: View {
             }
         }
         if !model.warnings.isEmpty || !model.legacyIssues.isEmpty {
-            OCSection("Warnings & legacy", count: model.warnings.count + model.legacyIssues.count) {
+            OCSection(String(localized: "Warnings & legacy"), count: model.warnings.count + model.legacyIssues.count) {
                 OCCard {
                     ForEach(model.warnings) { warning in
                         VStack(alignment: .leading, spacing: dp(2)) {
@@ -893,7 +893,7 @@ struct OpenClawConfigView: View {
                         }
                     }
                     ForEach(model.legacyIssues, id: \.self) { legacy in
-                        OCHint("Legacy: \(legacy)")
+                        OCHint(String(localized: "Legacy: \(legacy)"))
                     }
                 }
             }
@@ -910,7 +910,7 @@ struct OpenClawConfigView: View {
                 .foregroundStyle(Color.hqLabel)
                 .fixedSize(horizontal: false, vertical: true)
             if !issue.allowedValues.isEmpty {
-                OCHint("Allowed: \(issue.allowedValues.joined(separator: ", "))")
+                OCHint(String(localized: "Allowed: \(issue.allowedValues.joined(separator: ", "))"))
             }
         }
     }
@@ -918,7 +918,7 @@ struct OpenClawConfigView: View {
     private var rawEditorColumn: some View {
         VStack(alignment: .leading, spacing: dp(10)) {
             HStack(spacing: dp(8)) {
-                OCLabel("Raw config (JSON/JSON5)")
+                OCLabel(String(localized: "Raw config (JSON/JSON5)"))
                 Spacer(minLength: 0)
                 if model.redactedCount > 0 {
                     OCChip(model.redactedCount == 1 ? "1 secret · redacted" : "\(model.redactedCount) secrets · redacted")
@@ -936,7 +936,7 @@ struct OpenClawConfigView: View {
                 .ocCardBack(.control, fill: OCColor.inset)
                 .disabled(!model.isAdmin || model.busy)
                 .accessibilityIdentifier("openclaw.config.raw")
-            OCHint("Redacted secrets appear as \(OpenClawConfigSchemaSupport.redactedSentinel). Leave that text as it is to keep the stored secret.")
+            OCHint(String(localized: "Redacted secrets appear as \(OpenClawConfigSchemaSupport.redactedSentinel). Leave that text as it is to keep the stored secret."))
             pendingChangesFold
             rawButtons
         }
@@ -953,7 +953,7 @@ struct OpenClawConfigView: View {
                         .foregroundStyle(Color.hqLabel3)
                         .rotationEffect(.degrees(pendingOpen ? 90 : 0))
                         .accessibilityHidden(true)
-                    OCLabel("View pending changes")
+                    OCLabel(String(localized: "View pending changes"))
                 }
                 .contentShape(Rectangle())
             }
@@ -966,26 +966,26 @@ struct OpenClawConfigView: View {
     @ViewBuilder private var pendingChangesList: some View {
         if !model.isDirty {
             if model.hasUnappliedChanges {
-                OCHint("No unsaved raw edits. The file on disk (\(Self.shortHash(model.configRevisionHash))) differs from the running gateway (\(Self.shortHash(model.appliedConfigHash))). Apply changes to reload it.")
+                OCHint(String(localized: "No unsaved raw edits. The file on disk (\(Self.shortHash(model.configRevisionHash))) differs from the running gateway (\(Self.shortHash(model.appliedConfigHash))). Apply changes to reload it."))
             } else {
-                OCHint("No unsaved raw edits.")
+                OCHint(String(localized: "No unsaved raw edits."))
             }
         } else if let changes = model.pendingChanges {
             if changes.isEmpty {
-                OCHint("Only spacing or comments changed.")
+                OCHint(String(localized: "Only spacing or comments changed."))
             } else {
                 VStack(alignment: .leading, spacing: dp(8)) {
                     ForEach(changes.prefix(100)) { change in
                         VStack(alignment: .leading, spacing: dp(2)) {
                             Text(change.path).foregroundStyle(Color.hqLabel2)
-                            Text("\(Text(change.old ?? "not set").foregroundStyle(Color.hqRed)) → \(Text(change.new ?? "removed").foregroundStyle(Color.hqGreen))")
+                            Text("\(Text(change.old ?? String(localized: "not set")).foregroundStyle(Color.hqRed)) → \(Text(change.new ?? "removed").foregroundStyle(Color.hqGreen))")
                                 .foregroundStyle(Color.hqLabel2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .font(Font.hqSystem(.caption, design: .monospaced))
                         .accessibilityElement(children: .combine)
                     }
-                    if changes.count > 100 { OCHint("And \(changes.count - 100) more.") }
+                    if changes.count > 100 { OCHint(String(localized: "And \(changes.count - 100) more.")) }
                 }
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -994,7 +994,7 @@ struct OpenClawConfigView: View {
                 .ocCardBack(.control, fill: OCColor.inset)
             }
         } else {
-            OCHint("Changes detected (JSON diff not available)")
+            OCHint(String(localized: "Changes detected (JSON diff not available)"))
         }
     }
 
@@ -1031,7 +1031,7 @@ struct OpenClawConfigView: View {
     }
 
     private func diskButton(fullWidth: Bool) -> some View {
-        Button(model.saving ? "Saving…" : "Save to disk only") {
+        Button(model.saving ? String(localized: "Saving…") : String(localized: "Save to disk only")) {
             Task { await model.saveRaw(apply: false) }
         }
         .ocButton(.secondary, fullWidth: fullWidth)
@@ -1040,7 +1040,7 @@ struct OpenClawConfigView: View {
     }
 
     private func applyButton(fullWidth: Bool) -> some View {
-        Button(model.saving ? "Applying…" : "Save & apply") {
+        Button(model.saving ? String(localized: "Applying…") : String(localized: "Save & apply")) {
             Task { await model.saveRaw(apply: true) }
         }
         .ocButton(.primary, fullWidth: fullWidth)

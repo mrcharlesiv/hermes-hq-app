@@ -186,16 +186,16 @@ nonisolated enum AttachmentHydration {
             let encoded = value[value.index(after: comma)...]
             // Decoded size ≈ ¾ of the text: refuse before decoding anything too big.
             if encoded.utf8.count / 4 * 3 > InlineMediaStore.maxBytes {
-                return MessageAttachment(kind: .image, source: .tooLarge, name: "Photo")
+                return MessageAttachment(kind: .image, source: .tooLarge, name: String(localized: "Photo"))
             }
             guard let data = Data(base64Encoded: String(encoded), options: .ignoreUnknownCharacters), !data.isEmpty else { return nil }
             let key = InlineMediaStore.current.store(data)         // the folded account's folder (spec §8.1)
             let size = PhotoNormalizer.pixelSize(of: data)
-            return MessageAttachment(kind: .image, source: .inline(mediaKey: key), name: "Photo", pixelWidth: size?.0,
+            return MessageAttachment(kind: .image, source: .inline(mediaKey: key), name: String(localized: "Photo"), pixelWidth: size?.0,
                                      pixelHeight: size?.1, byteSize: Int64(data.count))
         }
         if let url = URL(string: value), url.scheme?.lowercased() == "https" {
-            return MessageAttachment(kind: .image, source: .remote(url), name: url.lastPathComponent.isEmpty ? "Photo" : url.lastPathComponent)
+            return MessageAttachment(kind: .image, source: .remote(url), name: url.lastPathComponent.isEmpty ? String(localized: "Photo") : url.lastPathComponent)
         }
         if value.hasPrefix("/") || value.hasPrefix("~") {
             return MessageAttachment(kind: .image, source: .gateway(path: value), name: MediaKinds.name(ofPath: value, image: true))

@@ -46,8 +46,8 @@ nonisolated enum MemoBeginError: Error, Sendable, Equatable {
 
     var message: String? {
         switch self {
-        case .startFailed(let words): "Couldn’t start the voice memo: \(words)."
-        case .tooSmall: "The attachment size limit is too small for a voice memo."
+        case .startFailed(let words): String(localized: "Couldn’t start the voice memo: \(words).")
+        case .tooSmall: String(localized: "The attachment size limit is too small for a voice memo.")
         default: nil
         }
     }

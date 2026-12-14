@@ -20,9 +20,9 @@ nonisolated enum LinkTarget: Equatable, Sendable {
 nonisolated enum LinkTargets {
     /// `device`: "iPhone" or "iPad" (the web says "your phone").
     static func loopbackNotice(device: String) -> String {
-        "This page runs on \(HostWord.phrase), so it can’t open on your \(device)."
+        String(localized: "This page runs on \(HostWord.phrase), so it can’t open on your \(device).")
     }
-    static let refusedNotice = "This link can’t be opened here."
+    static var refusedNotice: String { String(localized: "This link can’t be opened here.") }
 
     static func isLoopback(host: String) -> Bool {
         var h = host.lowercased()
@@ -328,7 +328,14 @@ nonisolated enum SpokenMarkdown {
         let lines = markdown.components(separatedBy: "\n")
         var out: [String] = []
         var i = 0
-        func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
+        func plural(_ n: Int, _ word: String) -> String {
+            switch word {
+            case "line": return String(localized: "\(n) lines")
+            case "row": return String(localized: "\(n) rows")
+            case "column": return String(localized: "\(n) columns")
+            default: return "\(n) \(word)s"
+            }
+        }
         func cells(_ line: String) -> [String] {
             line.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "|"))
                 .components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }
@@ -353,10 +360,10 @@ nonisolated enum SpokenMarkdown {
                 // [mermaid-a11y] A diagram reads as what it is ("Flowchart diagram"), never its syntax.
                 if MermaidParser.isMermaidLanguage(String(trimmed.dropFirst(mark.count))) {
                     let kind = MermaidParser.parse(body.joined(separator: "\n"))?.kindLabel
-                    out.append(kind.map { $0.lowercased().hasSuffix("diagram") ? $0 : "\($0) diagram" } ?? "Diagram")
+                    out.append(kind.map { $0.lowercased().hasSuffix("diagram") ? $0 : String(localized: "\($0) diagram") } ?? String(localized: "Diagram"))
                     continue
                 }
-                let head = "Code, " + (language.map { "\($0), " } ?? "") + plural(body.count, "line")
+                let head = String(localized: "Code") + ", " + (language.map { "\($0), " } ?? "") + plural(body.count, "line")
                 let code = body.joined(separator: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ")
                 out.append(head + ": " + String(code.prefix(codePreview)))
                 continue
@@ -370,7 +377,7 @@ nonisolated enum SpokenMarkdown {
                     j += 1
                 }
                 let named = header.filter { !$0.isEmpty }
-                out.append("Table, " + plural(rows, "row") + ", " + plural(header.count, "column")
+                out.append(String(localized: "Table") + ", " + plural(rows, "row") + ", " + plural(header.count, "column")
                            + (named.isEmpty ? "" : ". " + named.joined(separator: ", ")))
                 i = j
                 continue

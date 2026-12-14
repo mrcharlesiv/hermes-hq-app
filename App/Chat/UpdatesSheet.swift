@@ -26,14 +26,14 @@ final class HelperStatusSheetViewController: UIViewController {
         scroll.translatesAutoresizingMaskIntoConstraints = false
         body.translatesAutoresizingMaskIntoConstraints = false
         body.accessibilityIdentifier = "chat.helpers.details"
-        reportsButton.setTitle("Reports & Steps", for: .normal)
+        reportsButton.setTitle(String(localized: "Reports & Steps"), for: .normal)
         reportsButton.titleLabel?.font = HQFont.preferred(.body)
         reportsButton.titleLabel?.adjustsFontForContentSizeCategory = true
         reportsButton.contentHorizontalAlignment = .leading
         reportsButton.accessibilityIdentifier = "chat.helpers.reports"
         reportsButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
-            self.reports.title = "Reports & Steps"
+            self.reports.title = String(localized: "Reports & Steps")
             self.navigationController?.pushViewController(self.reports, animated: true)
         }, for: .touchUpInside)
         reportsButton.translatesAutoresizingMaskIntoConstraints = false
@@ -533,11 +533,11 @@ final class UpdateCardCell: UITableViewCell, UIContextMenuInteractionDelegate {
             wordsClip.isHidden = false
             more.isHidden = !long
             var config = more.configuration
-            config?.attributedTitle = AttributedString(whole ? "Show Less" : "Show More", attributes: AttributeContainer([
+            config?.attributedTitle = AttributedString(whole ? String(localized: "Show Less") : String(localized: "Show More"), attributes: AttributeContainer([
                 .font: HQFont.style(.footnote, weight: .semibold),
             ]))
             more.configuration = config
-            more.accessibilityValue = whole ? "Expanded" : "Collapsed"
+            more.accessibilityValue = whole ? String(localized: "Expanded") : String(localized: "Collapsed")
         } else {
             words.set(layout: nil)
             wordsClip.isHidden = true
@@ -570,7 +570,7 @@ final class UpdateCardCell: UITableViewCell, UIContextMenuInteractionDelegate {
         var lines: [Line] = []
         if !member.files.isEmpty {
             lines = member.files.map { Line(glyph: .file, title: $0.name, detail: UpdateCardCell.fileCounts($0)) }
-            lines.append(Line(glyph: .explore, title: "Review Changes", detail: nil, action: true))
+            lines.append(Line(glyph: .explore, title: String(localized: "Review Changes"), detail: nil, action: true))
         } else if !member.steps.isEmpty {
             for call in Self.shownSteps(member) {
                 let title = ChatRunSummary.summarize([call], live: false)
@@ -578,7 +578,7 @@ final class UpdateCardCell: UITableViewCell, UIContextMenuInteractionDelegate {
                                   failed: call.state == .failed))
             }
             if member.steps.count > Self.stepLimit {
-                lines.append(Line(glyph: .other, title: "All \(member.steps.count) Steps", detail: nil, action: true))
+                lines.append(Line(glyph: .other, title: String(localized: "All \(member.steps.count) Steps"), detail: nil, action: true))
             }
         }
         rows.isHidden = lines.isEmpty
@@ -703,7 +703,7 @@ final class UpdateCardCell: UITableViewCell, UIContextMenuInteractionDelegate {
         // With part of the words selected, Copy Selection takes that part, ahead of the member's own menu.
         if let selected = textSelector?.selectedText {
             held.map(ChatTextSelector.nameWholeCopy)
-            let copy = UIAction(title: "Copy Selection", image: UIImage(systemName: "text.cursor")) { _ in
+            let copy = UIAction(title: String(localized: "Copy Selection"), image: UIImage(systemName: "text.cursor")) { _ in
                 UIPasteboard.general.string = selected
                 Haptics.play(.success)
             }
@@ -798,7 +798,7 @@ final class UpdateStepRow: UIControl {
         words.lineBreakMode = .byTruncatingTail
         words.adjustsFontForContentSizeCategory = true
         words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        failedLabel.text = "Failed"
+        failedLabel.text = String(localized: "Failed")
         failedLabel.font = HQFont.style(.footnote)
         failedLabel.adjustsFontForContentSizeCategory = true
         failedLabel.textColor = ChatPalette.red
@@ -869,7 +869,7 @@ final class UpdateStepRow: UIControl {
         // [a11y] At the accessibility sizes one line holds two words: it wraps there.
         words.numberOfLines = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? 3 : 1
         failedLabel.isHidden = !failed
-        accessibilityLabel = [title, detail, failed ? "Failed" : nil].compactMap { $0 }.joined(separator: ", ")
+        accessibilityLabel = [title, detail, failed ? String(localized: "Failed") : nil].compactMap { $0 }.joined(separator: ", ")
         paint()
     }
 

@@ -34,25 +34,25 @@ struct TileModelView: View {
         List { Group {
             Section { Text("All bots on this gateway").foregroundStyle(Color.hqLabel2) }
             Section {
-                choiceRow(TileModels.eachBotsModel, subtitle: nil, selected: chosen == nil, id: "tile-model.default.bots") { setDefault(nil) }
-                choiceRow(chosen.map(TileModels.name) ?? "Choose a Model…", subtitle: chosen.map { catalog.providerName($0.provider) },
+                choiceRow(String(localized: "Each Bot’s Own Model"), subtitle: nil, selected: chosen == nil, id: "tile-model.default.bots") { setDefault(nil) }
+                choiceRow(chosen.map(TileModels.name) ?? String(localized: "Choose a Model…"), subtitle: chosen.map { catalog.providerName($0.provider) },
                           selected: chosen != nil, id: "tile-model.default.pick") { openChooser(fallback: false) }
             } header: { HQSectionLabel { Text("Default Model") } } footer: { HQSectionFooter {
                 // Owner 2026-11-18: "I'm using a powerful model for my bots' default, but for quick recurring tasks I'd
                 // use a cheaper model." The tiles' model is its own choice, apart from the bots' chat model.
-                Text(TileModels.defaultFooter).accessibilityIdentifier("tile-model.default.footer")
+                Text(String(localized: "Separate from your bots’ chat model. A cheaper, faster model usually handles tile updates well.")).accessibilityIdentifier("tile-model.default.footer")
             } }
             Section {
-                choiceRow(TileModels.eachBotsFallback, subtitle: nil, selected: fallback == nil, id: "tile-model.fallback.bots") { setFallback(nil) }
-                choiceRow(fallback.map(TileModels.name) ?? "Choose a Model…", subtitle: fallback.map { catalog.providerName($0.provider) },
+                choiceRow(String(localized: "Each Bot’s Own Fallback"), subtitle: nil, selected: fallback == nil, id: "tile-model.fallback.bots") { setFallback(nil) }
+                choiceRow(fallback.map(TileModels.name) ?? String(localized: "Choose a Model…"), subtitle: fallback.map { catalog.providerName($0.provider) },
                           selected: fallback != nil, id: "tile-model.fallback.pick") { openChooser(fallback: true) }
             } header: { HQSectionLabel { Text("Fallback Model") } } footer: { HQSectionFooter {
-                Text(TileModels.footer(default: chosen, fallback: fallback)).accessibilityIdentifier("tile-model.footer")
+                Text(Self.localizedFooter(default: chosen, fallback: fallback)).accessibilityIdentifier("tile-model.footer")
             } }
             if let activity, activity.totalJobs > 0 {
                 Section {
                     // Uniform 1-line rows in Tile Activity; detail summary lives in the section footer.
-                    Text(activity.headline)
+                    Text(Self.localizedHeadline(activity))
                         .font(Font.hq(.body, weight: .medium))
                         .foregroundStyle(Color.hqLabel)
                         .hqMacFormRowHeight()
@@ -63,7 +63,7 @@ struct TileModelView: View {
                             toggleAllUpdates(pause: willPause)
                         } label: {
                             HStack {
-                                Label(willPause ? "Pause All Tile Updates" : "Resume All Tile Updates",
+                                Label(willPause ? String(localized: "Pause All Tile Updates") : String(localized: "Resume All Tile Updates"),
                                       systemImage: willPause ? "pause.circle" : "play.circle")
                                     .foregroundStyle(Color.hqTint)
                                 Spacer()
@@ -76,7 +76,7 @@ struct TileModelView: View {
                     }
                 } header: { HQSectionLabel { Text("Tile Activity") } } footer: { HQSectionFooter {
                     if let detail = activity.detail {
-                        Text(detail)
+                        Text(Self.localizedDetail(activity) ?? detail)
                             .foregroundStyle(activity.failingJobs > 0 ? Color.hqRed : Color.hqLabel2)
                     }
                 } }
@@ -101,6 +101,72 @@ struct TileModelView: View {
             await loadActivity()
         }
         .accessibilityIdentifier("tile-model.list")
+    }
+
+    // MARK: Localized words for the HermesKit tile rules (`TileModels` / `TileActivitySummary` build English
+    // strings there; the same lines are said here through the string catalog).
+
+    private static func localizedFooter(default chosen: TileModelPick?, fallback: TileModelPick?) -> String {
+        var lines: [String] = []
+        if chosen == nil {
+            lines.append(String(localized: "Each tile’s job runs its bot’s own model and falls back as that bot does. A tile’s own model (hold the tile › Updates › Model) still wins."))
+        } else {
+            lines.append(String(localized: "Tiles run this model unless a tile has its own (hold the tile › Updates › Model). A model set on a job by hand or by its bot is kept."))
+        }
+        if fallback != nil, chosen == nil {
+            lines.append(String(localized: "This fallback goes only with a picked model: a tile given its own model falls back to it. Tiles on their bot’s own model use that bot’s fallbacks."))
+        }
+        if fallback != nil {
+            lines.append(String(localized: "The fallback goes with a picked model. Until your gateway’s Hermes can carry a fallback for each job, a tile on a picked model won’t fall back: if its model fails, the update fails."))
+        } else if chosen != nil {
+            lines.append(String(localized: "A tile on a picked model doesn’t use its bot’s fallbacks: if its model fails, the update fails. Pick a fallback to add one."))
+        }
+        return lines.joined(separator: "\n\n")
+    }
+
+    private static func localizedAppliedWords(changed: Int, failed: [String]) -> String {
+        if let first = failed.first {
+            let head = failed.count == 1 ? String(localized: "Couldn’t change 1 tile: \(first)")
+                : String(localized: "Couldn’t change \(failed.count) tiles: \(first)")
+            let done = changed == 0 ? "" : changed == 1 ? String(localized: " 1 other tile was changed.")
+                : String(localized: " \(changed) other tiles were changed.")
+            return head + done
+        }
+        switch changed {
+        case 0: return String(localized: "No tile’s job needed a change.")
+        case 1: return String(localized: "1 tile’s job changed.")
+        default: return String(localized: "\(changed) tiles’ jobs changed.")
+        }
+    }
+
+    private static func localizedHeadline(_ activity: TileActivitySummary) -> String {
+        guard activity.totalJobs > 0 else { return String(localized: "No scheduled tiles yet") }
+        let activeWord = activity.activeJobs == 1 ? String(localized: "1 active tile")
+            : String(localized: "\(activity.activeJobs) active tiles")
+        if activity.activeJobs == 0 {
+            return activity.pausedJobs == 1 ? String(localized: "1 tile paused")
+                : String(localized: "\(activity.pausedJobs) tiles paused")
+        }
+        if activity.estimatedModelRunsPerDay > 0 {
+            return String(localized: "\(activeWord) · ~\(activity.estimatedModelRunsPerDay) model runs/day")
+        }
+        return activity.scriptJobs == activity.activeJobs
+            ? String(localized: "\(activeWord) (scripts only)") : activeWord
+    }
+
+    private static func localizedDetail(_ activity: TileActivitySummary) -> String? {
+        var parts: [String] = []
+        if activity.failingJobs > 0 {
+            parts.append(activity.failingJobs == 1 ? String(localized: "1 failing")
+                : String(localized: "\(activity.failingJobs) failing"))
+        }
+        if activity.pausedJobs > 0 && activity.activeJobs > 0 {
+            parts.append(String(localized: "\(activity.pausedJobs) paused"))
+        }
+        if activity.scriptJobs > 0 && activity.scriptJobs < activity.activeJobs {
+            parts.append(String(localized: "\(activity.scriptJobs) script-only"))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func choiceRow(_ title: String, subtitle: String?, selected: Bool, id: String, action: @escaping () -> Void) -> some View {
@@ -150,9 +216,9 @@ struct TileModelView: View {
 
     private func openChooser(fallback isFallback: Bool) {
         let current = isFallback ? fallback : chosen
-        let title = isFallback ? "Fallback Model" : "Default Model"
+        let title = isFallback ? String(localized: "Fallback Model") : String(localized: "Default Model")
         let view = ModelChooserView(catalog: catalog, title: title, currentProvider: current?.provider ?? "", currentModel: current?.model ?? "",
-                                    note: isFallback ? "Tried when a tile’s picked model fails." : "Every tile’s job runs this unless the tile has its own.") {
+                                    note: isFallback ? String(localized: "Tried when a tile’s picked model fails.") : String(localized: "Every tile’s job runs this unless the tile has its own.")) {
             provider, model in
             router.closeChooser()
             let pick = TileModelPick(provider: provider, model: model)
@@ -184,7 +250,7 @@ struct TileModelView: View {
         Task {
             let result = await TileModelSync.shared.reconcileAll(accountId: accountId, client: JobsStore.current?.client)
             applying = false
-            status = TileModels.appliedWords(changed: result.changed, failed: result.failed)
+            status = Self.localizedAppliedWords(changed: result.changed, failed: result.failed)
             statusIsIssue = !result.failed.isEmpty
             if result.failed.isEmpty { Haptics.play(.success) } else { Haptics.play(.error) }
             await loadActivity()

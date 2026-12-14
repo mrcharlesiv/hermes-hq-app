@@ -150,7 +150,7 @@ struct TaskPlainView: View {
             }
             .buttonStyle(.plain)
             .disabled(model.gone)
-            .hqIconLabel(task.isDone ? "Done. Open it again" : "Mark Done")
+            .hqIconLabel(task.isDone ? String(localized: "Done. Open it again") : String(localized: "Mark Done"))
             .accessibilityIdentifier("task.check")
         } text: {
             if model.editingTitle {
@@ -166,7 +166,7 @@ struct TaskPlainView: View {
                     .padding(.vertical, dp(4))
                     .accessibilityIdentifier("task.title.field")
             } else {
-                Text(task.title.isEmpty ? "Untitled Task" : task.title)
+                Text(task.title.isEmpty ? String(localized: "Untitled Task") : task.title)
                     .font(Font.hqSystem(.title3, design: .default, weight: .semibold))
                     .foregroundStyle(task.isDone ? Color.hqLabel2 : Color.hqLabel)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 4)
@@ -178,7 +178,7 @@ struct TaskPlainView: View {
                     .onTapGesture { if !model.gone { model.editTitle() } }
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityHint(model.gone ? "" : "Edits the title.")
-                    .accessibilityAction(named: "Rename Task") { model.editTitle() }
+                    .accessibilityAction(named: String(localized: "Rename Task")) { model.editTitle() }
                     .accessibilityIdentifier("task.title")
             }
         }
@@ -596,7 +596,7 @@ struct TaskPlainView: View {
             if !rest.isEmpty {
                 Menu {
                     ForEach(rest, id: \.self) { item in moreEntry(item) }
-                } label: { more("+ More") }
+                } label: { more(String(localized: "+ More")) }
                     .accessibilityLabel("More to Add")
                     .accessibilityIdentifier("task.more.add")
             }
@@ -611,7 +611,7 @@ struct TaskPlainView: View {
                 .accessibilityLabel("Add Notes")
                 .accessibilityIdentifier("task.notes.add")
         case .goal:
-            Menu { GoalChoiceItems(task: task, store: model.store) { id in openGoal(id) } } label: { more("+ Goal") }
+            Menu { GoalChoiceItems(task: task, store: model.store) { id in openGoal(id) } } label: { more(String(localized: "+ Goal")) }
                 .accessibilityLabel("Add to Goal")
                 .accessibilityIdentifier("task.goal.add")
         case .repeats:
@@ -631,7 +631,7 @@ struct TaskPlainView: View {
                 .accessibilityLabel("Start Date")
                 .accessibilityIdentifier("task.start.add")
         case .file:
-            Menu { fileChoices } label: { more(model.attaching ? "Adding…" : "+ File") }
+            Menu { fileChoices } label: { more(model.attaching ? String(localized: "Adding…") : String(localized: "+ File")) }
                 .disabled(model.attaching)
                 .accessibilityLabel("Add a File, Photo or Link")
                 .accessibilityIdentifier("task.file.add")
@@ -677,14 +677,14 @@ struct TaskPlainView: View {
             let long = !model.editingNotes && AttributedTextView.exceeds(
                 TodoRich.attributed(task.notes, style: .callout, category: UIContentSizeCategory(typeSize)), lines: Self.notesFold, width: notesWidth)
             TaskBand()
-            TaskSectionHead(title: "Notes", count: nil) {
+            TaskSectionHead(title: String(localized: "Notes"), count: nil) {
                 if long {
                     Button {
                         PagesHaptics.selection()
                         HQMotion.withAnimation(.snappy) { notesOpen.toggle() }
                     } label: {
                         HStack(spacing: dp(4)) {
-                            Text(notesOpen ? "Less" : "More")
+                            Text(notesOpen ? String(localized: "Less") : String(localized: "More"))
                             Image(systemName: notesOpen ? "chevron.up" : "chevron.down").imageScale(.small)
                         }
                         .font(Font.hq(.footnote))
@@ -693,7 +693,7 @@ struct TaskPlainView: View {
                         .contentShape(Rectangle().inset(by: -8))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(notesOpen ? "Show Less of the Notes" : "Show All the Notes")
+                    .accessibilityLabel(notesOpen ? String(localized: "Show Less of the Notes") : String(localized: "Show All the Notes"))
                     .accessibilityIdentifier("task.notes.more")
                 }
             }
@@ -714,7 +714,7 @@ struct TaskPlainView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { notesWidth = $0 }
                         .accessibilityHint("Edits the notes.")   // Mac pass 2026-11-14: no phone gesture in the words
-                    .accessibilityAction(named: "Edit Notes") { model.editNotes() }
+                    .accessibilityAction(named: String(localized: "Edit Notes")) { model.editNotes() }
                 }
             }
             .padding(.horizontal, TaskGrid.edge).padding(.bottom, dp(10))
@@ -730,7 +730,7 @@ struct TaskPlainView: View {
             // Your next open step on a task you share: its "You" in the accent.
             let yours = task.whoKind == .me ? nil : open.first { $0.who != "bot" }?.id
             TaskBand()
-            TaskSectionHead(title: "Steps", count: task.steps.isEmpty ? nil : "\(done.count)/\(task.steps.count)") { EmptyView() }
+            TaskSectionHead(title: String(localized: "Steps"), count: task.steps.isEmpty ? nil : "\(done.count)/\(task.steps.count)") { EmptyView() }
             ForEach(Array(open.enumerated()), id: \.element.id) { index, step in
                 stepRow(step, yours: step.id == yours, last: false, openIndex: index, openCount: open.count)
             }
@@ -787,7 +787,7 @@ struct TaskPlainView: View {
                     .contentShape(Rectangle().inset(by: -8))
             }
             .buttonStyle(.plain)
-            .hqIconLabel(step.done ? "Done" : "Not done")
+            .hqIconLabel(step.done ? String(localized: "Done") : String(localized: "Not done"))
         } text: {
             HStack(alignment: .center, spacing: dp(8)) {
                 if editing {
@@ -833,7 +833,7 @@ struct TaskPlainView: View {
                             .foregroundStyle(yours ? Color.hqTintText : Color.hqLabel2)
                             .lineLimit(1)
                             .fixedSize()
-                            .accessibilityLabel(yours ? "Yours, next" : "Yours")
+                            .accessibilityLabel(yours ? String(localized: "Yours, next") : String(localized: "Yours"))
                     }
                 }
                 if canReorder, !editing {
@@ -847,7 +847,7 @@ struct TaskPlainView: View {
         }
         .accessibilityElement(children: .combine)
         .contextMenu {
-            Button(step.done ? "Mark Not Done" : "Mark Done", systemImage: step.done ? "circle" : "checkmark.circle") { model.toggleStep(step) }
+            Button(step.done ? String(localized: "Mark Not Done") : String(localized: "Mark Done"), systemImage: step.done ? "circle" : "checkmark.circle") { model.toggleStep(step) }
             if !step.done, !model.gone, !task.isDone {
                 Button("Edit Step", systemImage: "pencil") { model.editStep(step) }
             }
@@ -892,7 +892,7 @@ struct TaskPlainView: View {
         if !made.isEmpty {
             let adds = model.canAttach
             TaskBand()
-            TaskSectionHead(title: "Files", count: "\(made.count)") { EmptyView() }
+            TaskSectionHead(title: String(localized: "Files"), count: "\(made.count)") { EmptyView() }
             ForEach(Array(made.enumerated()), id: \.element.id) { index, item in
                 Button { model.open(item) } label: {
                     TaskGridRow(last: index == made.count - 1 && !adds) {
@@ -922,7 +922,7 @@ struct TaskPlainView: View {
                     TaskGridRow(last: true) {
                         if model.attaching { ProgressView().controlSize(.small) } else { Image(systemName: "plus").foregroundStyle(Color.hqTintText) }
                     } text: {
-                        Text(model.attaching ? "Adding…" : "Add a file, photo or link").foregroundStyle(model.attaching ? Color.hqLabel2 : Color.hqTintText)
+                        Text(model.attaching ? String(localized: "Adding…") : String(localized: "Add a file, photo or link")).foregroundStyle(model.attaching ? Color.hqLabel2 : Color.hqTintText)
                     }
                 }
                 .buttonStyle(.plain)
@@ -974,7 +974,7 @@ struct TaskMessageLine: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: dp(10)) {
-                Text(draft ?? "Message \(name)")
+                Text(draft ?? String(localized: "Message \(name)"))
                     .font(Font.hq(.callout))
                     .foregroundStyle(draft == nil ? Color.hqLabel2 : Color.hqLabel)
                     .lineLimit(1)
@@ -1184,7 +1184,7 @@ struct TaskTeammate: View {
             Button { model.showChat() } label: {
                 HStack(spacing: dp(4)) {
                     if unread { Circle().fill(Color.hqTint).frame(width: dp(7), height: dp(7)).accessibilityHidden(true) }
-                    Text(unread ? "New reply" : (count > 0 ? "\(count) \(count == 1 ? "message" : "messages")" : "Open chat"))
+                    Text(unread ? String(localized: "New reply") : (count > 0 ? "\(count) \(count == 1 ? "message" : "messages")" : "Open chat"))
                     Image(systemName: "chevron.right").font(Font.hq(.caption2, weight: .semibold))
                 }
                 .font(Font.hq(.subheadline, weight: unread ? .semibold : .regular))

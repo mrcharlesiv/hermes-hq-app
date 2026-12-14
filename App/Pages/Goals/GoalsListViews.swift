@@ -46,7 +46,7 @@ struct GoalCardModel: Hashable {
                      offers: [TodoOffer] = [], look: GoalTeamLook = GoalTeamLook(), keptHere: Date? = nil) -> GoalCardModel {
         let active = goal.state == .active
         let next = active ? GoalViews.nextTask(goal, tasks: tasks) : nil
-        var card = GoalCardModel(id: goal.id, title: goal.title.isEmpty ? "Untitled Goal" : goal.title, color: goal.tint,
+        var card = GoalCardModel(id: goal.id, title: goal.title.isEmpty ? String(localized: "Untitled Goal") : goal.title, color: goal.tint,
                              fraction: GoalViews.fraction(goal, tasks: tasks),
                              line: active ? GoalViews.line(goal, tasks: tasks, now: now) : (GoalViews.statusLine(goal, now: now) ?? ""),
                              pace: GoalViews.pace(goal, tasks: tasks, now: now),
@@ -186,7 +186,7 @@ private struct GoalCardTickAction: ViewModifier {
 
     func body(content: Content) -> some View {
         if let next {
-            content.accessibilityAction(named: "Mark “\(next.title)” Done") { tick(next.id) }
+            content.accessibilityAction(named: String(localized: "Mark “\(next.title)” Done")) { tick(next.id) }
         } else {
             content
         }
@@ -220,7 +220,7 @@ struct GoalsEmptyRow: View {
 
     var body: some View {
         // [design-study step 2] The one empty state (`HQEmptyStateView`): Grok's title and one line, with New Goal.
-        HQEmptyStateView(symbol: "flag", title: "No Goals Yet", text: GoalViews.emptyText, placement: .inline) {
+        HQEmptyStateView(symbol: "flag", title: String(localized: "No Goals Yet"), text: GoalViews.emptyText, placement: .inline) {
             Button { add() } label: { Text("New Goal").padding(.horizontal, dp(6)) }
                 .buttonStyle(TaskCardButtons.style(main: true))
                 .disabled(!enabled)

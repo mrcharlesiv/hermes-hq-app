@@ -104,8 +104,8 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
         return page
     }
 
-    static let copyTitle = "Copy as Text"
-    static let copiedTitle = "Copied"
+    static let copyTitle = String(localized: "Copy as Text")
+    static let copiedTitle = String(localized: "Copied")
     /// Search shows from this many body rows.
     static let searchFrom = 8
 
@@ -161,7 +161,7 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
     /// "minimum 40 orders · 7 rows · 4 columns"), else "Table"; the subtitle counts the rows (those shown while
     /// searching) and columns.
     var titles: (title: String, subtitle: String) {
-        var title = table.caption ?? "Table"
+        var title = table.caption ?? String(localized: "Table")
         var aside: String?
         if title.hasSuffix(")"), let open = title.range(of: " (", options: .backwards) {
             let inner = title[open.upperBound..<title.index(before: title.endIndex)]
@@ -172,12 +172,12 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
             }
         }
         let total = table.rows.count
-        var rowsWord = query.isEmpty ? "\(total) \(total == 1 ? "row" : "rows")" : "\(order.count) of \(total) rows"
+        var rowsWord = query.isEmpty ? (total == 1 ? String(localized: "1 row") : String(localized: "\(total) rows")) : String(localized: "\(order.count) of \(total) rows")
         if let fileRows, fileRows > total, query.isEmpty {
-            rowsWord = "first \(total.formatted()) of \(fileRows.formatted()) rows"
+            rowsWord = String(localized: "first \(total.formatted()) of \(fileRows.formatted()) rows")
         }
         if aside == nil { aside = fileSheet }
-        let counts = "\(rowsWord) · \(columns) \(columns == 1 ? "column" : "columns")"
+        let counts = columns == 1 ? String(localized: "\(rowsWord) · 1 column") : String(localized: "\(rowsWord) · \(columns) columns")
         return (title, [aside, counts].compactMap { $0 }.joined(separator: " · "))
     }
 
@@ -192,8 +192,8 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.alwaysBounceVertical = true
         scroll.delegate = self
-        scroll.accessibilityLabel = "Table contents"
-        scroll.accessibilityHint = "Scroll across the table or copy its rows as tab-separated text."
+        scroll.accessibilityLabel = String(localized: "Table contents")
+        scroll.accessibilityHint = String(localized: "Scroll across the table or copy its rows as tab-separated text.")
         scroll.accessibilityIdentifier = "table.sheet.contents"
         view.addSubview(scroll)
         scroll.addSubview(content)
@@ -261,7 +261,7 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
         copyItem = UIBarButtonItem(title: Self.copyTitle, style: .prominent, target: self, action: #selector(copyTapped))
         copyItem.accessibilityIdentifier = "table.sheet.copy"
         shareItem = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), menu: nil)
-        shareItem.accessibilityLabel = "Share"
+        shareItem.accessibilityLabel = String(localized: "Share")
         shareItem.accessibilityIdentifier = "table.sheet.share"
         #if targetEnvironment(macCatalyst)
         // [mac] Mac polish #67: a plain glyph like the bar's ⋯, set on the item itself: the toolbar hooks
@@ -271,7 +271,7 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
         #endif
         toolbarItems = [shareItem, .flexibleSpace(), copyItem, .flexibleSpace()]
         moreItem = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: nil)
-        moreItem.accessibilityLabel = "Table Options"
+        moreItem.accessibilityLabel = String(localized: "Table Options")
         moreItem.accessibilityIdentifier = "table.sheet.more"
         navigationItem.rightBarButtonItems = (navigationItem.rightBarButtonItems ?? []) + [moreItem]
         if inPane {
@@ -290,7 +290,7 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
             search.searchResultsUpdater = self
             search.obscuresBackgroundDuringPresentation = false
             search.hidesNavigationBarDuringPresentation = false
-            search.searchBar.placeholder = "Search \(table.rows.count) Rows"
+            search.searchBar.placeholder = String(localized: "Search \(table.rows.count) Rows")
             search.searchBar.accessibilityIdentifier = "table.sheet.search"
             navigationItem.searchController = search
             PageSearchField.hidesOnScroll(navigationItem)
@@ -417,12 +417,12 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
                 let words = source.string
                 if header {
                     cell.accessibilityTraits = [.header, .button]
-                    cell.accessibilityLabel = words.isEmpty ? "Column \(c + 1)" : words
-                    cell.accessibilityHint = "Sorts the rows by this column."
+                    cell.accessibilityLabel = words.isEmpty ? String(localized: "Column \(c + 1)") : words
+                    cell.accessibilityHint = String(localized: "Sorts the rows by this column.")
                     cell.onActivate = { [weak self] in self?.cycleSort(c) }
                 } else {
                     let name = c < rows[0].count ? rows[0][c] : ""
-                    cell.accessibilityLabel = words.isEmpty ? "Empty" : name.isEmpty ? words : "\(name), \(words)"
+                    cell.accessibilityLabel = words.isEmpty ? String(localized: "Empty") : name.isEmpty ? words : String(localized: "\(name), \(words)")
                 }
                 line.append(cell)
             }
@@ -633,7 +633,7 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
         }
         stick()
         empty.isHidden = !order.isEmpty
-        empty.text = order.isEmpty ? "No rows contain “\(query)”." : nil
+        empty.text = order.isEmpty ? String(localized: "No rows contain “\(query)”.") : nil
         navigationItem.subtitle = titles.subtitle
         if virtual {
             virtualWindow = .null
@@ -708,7 +708,7 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
                 let words = texts[r][c]
                 cell.setText(TextKitLayout(words, width: max(1, widths[c])))
                 let name = c < rows[0].count ? rows[0][c] : ""
-                cell.accessibilityLabel = words.string.isEmpty ? "Empty" : name.isEmpty ? words.string : "\(name), \(words.string)"
+                cell.accessibilityLabel = words.string.isEmpty ? String(localized: "Empty") : name.isEmpty ? words.string : String(localized: "\(name), \(words.string)")
                 cell.accessibilityTraits = marked == r - 1 ? .selected : .none
                 cell.marks = needle.isEmpty ? [] : InlineCodeText.findRanges(of: needle, in: words.string)
                 (frozen && c == 0 ? columnLayer : bodyLayer).addSubview(cell)
@@ -733,7 +733,7 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
         Haptics.play(.selection)
         applyOrder(animated: true)
         let name = column < rows[0].count && !rows[0][column].isEmpty ? rows[0][column] : "column \(column + 1)"
-        HQAnnounce.say(sort.map { "Sorted by \(name), \($0.ascending ? "ascending" : "descending")" } ?? "Original order")
+        HQAnnounce.say(sort.map { $0.ascending ? String(localized: "Sorted by \(name), ascending") : String(localized: "Sorted by \(name), descending") } ?? String(localized: "Original order"))
     }
 
     private func setSort(_ next: (column: Int, ascending: Bool)?) {
@@ -834,7 +834,7 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
         guard isViewLoaded else { return }
         var viewing: [UIMenuElement] = []
         if canFit {
-            viewing.append(UIAction(title: "Fit to Screen", image: UIImage(systemName: "arrow.left.and.right.square"),
+            viewing.append(UIAction(title: String(localized: "Fit to Screen"), image: UIImage(systemName: "arrow.left.and.right.square"),
                                     state: fitted ? .on : .off) { [weak self] _ in
                 guard let self else { return }
                 self.setFitted(!self.fitted)
@@ -842,24 +842,24 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
         }
         var sorting: [UIMenuElement] = []
         if sort != nil {
-            sorting.append(UIAction(title: "Original Order", image: UIImage(systemName: "arrow.uturn.backward")) { [weak self] _ in
+            sorting.append(UIAction(title: String(localized: "Original Order"), image: UIImage(systemName: "arrow.uturn.backward")) { [weak self] _ in
                 self?.setSort(nil)
             })
         }
         let sortBy = (0..<columns).map { c -> UIAction in
-            let name = c < rows[0].count && !rows[0][c].isEmpty ? rows[0][c] : "Column \(c + 1)"
+            let name = c < rows[0].count && !rows[0][c].isEmpty ? rows[0][c] : String(localized: "Column \(c + 1)")
             let on = sort?.column == c
             let glyph = on ? UIImage(systemName: sort?.ascending == true ? "chevron.up" : "chevron.down") : nil
             return UIAction(title: name, image: glyph, state: on ? .on : .off) { [weak self] _ in self?.cycleSort(c) }
         }
-        sorting.append(UIMenu(title: "Sort By", image: UIImage(systemName: "arrow.up.arrow.down"), children: sortBy))
+        sorting.append(UIMenu(title: String(localized: "Sort By"), image: UIImage(systemName: "arrow.up.arrow.down"), children: sortBy))
         moreItem.menu = UIMenu(children: [UIMenu(options: .displayInline, children: viewing),
                                           UIMenu(options: .displayInline, children: sorting)])
         shareItem.menu = UIMenu(children: [
-            UIAction(title: "Copy as Markdown", image: UIImage(systemName: "doc.plaintext")) { [weak self] _ in self?.copyMarkdown() },
-            UIAction(title: "Copy as CSV", image: UIImage(systemName: "tablecells")) { [weak self] _ in self?.copyCSV() },
+            UIAction(title: String(localized: "Copy as Markdown"), image: UIImage(systemName: "doc.plaintext")) { [weak self] _ in self?.copyMarkdown() },
+            UIAction(title: String(localized: "Copy as CSV"), image: UIImage(systemName: "tablecells")) { [weak self] _ in self?.copyCSV() },
             UIMenu(options: .displayInline, children: [
-                UIAction(title: "Share CSV File…", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in self?.shareCSV() },
+                UIAction(title: String(localized: "Share CSV File…"), image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in self?.shareCSV() },
             ]),
         ] + (fileShare.isEmpty ? [] : [UIMenu(options: .displayInline, children: fileShare)]))
     }
@@ -888,10 +888,10 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
             default: return .natural
             }
         }
-        copied(TableData.markdown(shownRows, alignments: aligns), saying: "Copied as Markdown")
+        copied(TableData.markdown(shownRows, alignments: aligns), saying: String(localized: "Copied as Markdown"))
     }
 
-    private func copyCSV() { copied(TableData.csv(shownRows), saying: "Copied as CSV") }
+    private func copyCSV() { copied(TableData.csv(shownRows), saying: String(localized: "Copied as CSV")) }
 
     private func copied(_ text: String, saying words: String) {
         UIPasteboard.general.string = text
@@ -938,30 +938,30 @@ final class TableSheetController: UIViewController, UIScrollViewDelegate, UISear
             let column = self.shownRows.map { c < $0.count ? TableText.cell($0[c]) : "" }
             var items: [UIMenuElement] = []
             if let link {
-                items.append(UIAction(title: "Open Link", image: UIImage(systemName: "safari")) { [weak self] _ in
+                items.append(UIAction(title: String(localized: "Open Link"), image: UIImage(systemName: "safari")) { [weak self] _ in
                     guard let self else { return }
                     LinkOpener.open(link, from: self)
                 })
             }
             if r == 0 {
-                items.append(UIAction(title: "Sort Ascending", image: UIImage(systemName: "chevron.up")) { [weak self] _ in
+                items.append(UIAction(title: String(localized: "Sort Ascending"), image: UIImage(systemName: "chevron.up")) { [weak self] _ in
                     self?.setSort((c, true))
                 })
-                items.append(UIAction(title: "Sort Descending", image: UIImage(systemName: "chevron.down")) { [weak self] _ in
+                items.append(UIAction(title: String(localized: "Sort Descending"), image: UIImage(systemName: "chevron.down")) { [weak self] _ in
                     self?.setSort((c, false))
                 })
             } else if !word.isEmpty {
                 let short = word.count > 24 ? String(word.prefix(23)) + "…" : word
-                items.append(UIAction(title: "Copy “\(short)”", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
-                    self?.copied(TableText.cell(word), saying: "Copied")
+                items.append(UIAction(title: String(localized: "Copy “\(short)”"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+                    self?.copied(TableText.cell(word), saying: String(localized: "Copied"))
                 })
-                items.append(UIAction(title: "Copy Row", image: UIImage(systemName: "arrow.left.and.right.text.vertical")) { [weak self] _ in
+                items.append(UIAction(title: String(localized: "Copy Row"), image: UIImage(systemName: "arrow.left.and.right.text.vertical")) { [weak self] _ in
                     guard let self else { return }
-                    self.copied(TableText.text([self.rows[r]]), saying: "Copied the row")
+                    self.copied(TableText.text([self.rows[r]]), saying: String(localized: "Copied the row"))
                 })
             }
-            items.append(UIAction(title: "Copy Column", image: UIImage(systemName: "arrow.up.and.down.text.horizontal")) { [weak self] _ in
-                self?.copied(column.joined(separator: "\n"), saying: "Copied the column")
+            items.append(UIAction(title: String(localized: "Copy Column"), image: UIImage(systemName: "arrow.up.and.down.text.horizontal")) { [weak self] _ in
+                self?.copied(column.joined(separator: "\n"), saying: String(localized: "Copied the column"))
             })
             return UIMenu(children: items)
         }
@@ -1077,7 +1077,7 @@ final class TableSheetCell: UIView {
     func setSort(_ ascending: Bool?) {
         guard header else { return }
         chevron.isHidden = ascending == nil
-        accessibilityValue = ascending.map { $0 ? "Sorted ascending" : "Sorted descending" }
+        accessibilityValue = ascending.map { $0 ? String(localized: "Sorted ascending") : String(localized: "Sorted descending") }
         guard let ascending else { return }
         chevron.image = UIImage(systemName: ascending ? "chevron.up" : "chevron.down",
                                 withConfiguration: UIImage.SymbolConfiguration(pointSize: ((font?.pointSize ?? 13) * 0.75).rounded(), weight: .bold))

@@ -20,9 +20,9 @@ nonisolated enum InlineCameraLogic {
 
         var title: String {
             switch self {
-            case .auto: "Auto"
-            case .on: "On"
-            case .off: "Off"
+            case .auto: String(localized: "Auto")
+            case .on: String(localized: "On")
+            case .off: String(localized: "Off")
             }
         }
 
@@ -226,19 +226,19 @@ nonisolated enum InlineCameraLogic {
 
         // Top floating glass controls inside viewfinder
         configureGlassPill(closeButton, symbol: onBack == nil ? "xmark" : "chevron.left", title: nil)
-        closeButton.accessibilityLabel = onBack == nil ? "Close camera" : "Back"
+        closeButton.accessibilityLabel = onBack == nil ? String(localized: "Close camera") : String(localized: "Back")
         closeButton.accessibilityIdentifier = onBack == nil ? "inline-camera.close" : "inline-camera.back"
         closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
         viewfinderBox.addSubview(closeButton)
 
         configureGlassPill(flashButton, symbol: flashMode.symbolName, title: flashMode.title)
-        flashButton.accessibilityLabel = "Flash"
+        flashButton.accessibilityLabel = String(localized: "Flash")
         flashButton.accessibilityIdentifier = "inline-camera.flash"
         flashButton.addTarget(self, action: #selector(flashTapped), for: .touchUpInside)
         viewfinderBox.addSubview(flashButton)
 
         configureGlassPill(moreButton, symbol: "ellipsis", title: nil)
-        moreButton.accessibilityLabel = "More camera options"
+        moreButton.accessibilityLabel = String(localized: "More camera options")
         moreButton.accessibilityIdentifier = "inline-camera.more"
         moreButton.showsMenuAsPrimaryAction = true
         viewfinderBox.addSubview(moreButton)
@@ -265,19 +265,19 @@ nonisolated enum InlineCameraLogic {
         view.addSubview(controls)
 
         configureBottomDisc(fullCameraButton, symbol: "arrow.up.left.and.arrow.down.right")
-        fullCameraButton.accessibilityLabel = "Open full camera"
+        fullCameraButton.accessibilityLabel = String(localized: "Open full camera")
         fullCameraButton.accessibilityIdentifier = "inline-camera.full"
         fullCameraButton.addTarget(self, action: #selector(fullCameraTapped), for: .touchUpInside)
         controls.addSubview(fullCameraButton)
 
         shutterButton.translatesAutoresizingMaskIntoConstraints = false
-        shutterButton.accessibilityLabel = "Take photo"
+        shutterButton.accessibilityLabel = String(localized: "Take photo")
         shutterButton.accessibilityIdentifier = "inline-camera.shutter"
         shutterButton.addTarget(self, action: #selector(shutterTapped), for: .touchUpInside)
         controls.addSubview(shutterButton)
 
         configureBottomDisc(flipButton, symbol: "arrow.triangle.2.circlepath")
-        flipButton.accessibilityLabel = "Switch camera"
+        flipButton.accessibilityLabel = String(localized: "Switch camera")
         flipButton.accessibilityIdentifier = "inline-camera.flip"
         flipButton.addTarget(self, action: #selector(flipTapped), for: .touchUpInside)
         controls.addSubview(flipButton)
@@ -420,13 +420,13 @@ nonisolated enum InlineCameraLogic {
             preview.contentMode = .scaleAspectFill
             preview.clipsToBounds = true
             previewView.addSubview(preview)
-            statusLabel.text = "Demo capture · simulator"
+            statusLabel.text = String(localized: "Demo capture · simulator")
             shutterButton.isEnabled = true
             return
         }
         #endif
         guard !debugPreview, UIImagePickerController.isSourceTypeAvailable(.camera) else {
-            statusLabel.text = "Camera preview unavailable"
+            statusLabel.text = String(localized: "Camera preview unavailable")
             statusLabel.isHidden = false
             shutterButton.isEnabled = false
             return
@@ -440,7 +440,7 @@ nonisolated enum InlineCameraLogic {
             }
             return
         case .denied, .restricted:
-            statusLabel.text = "Allow camera access in \(PrivacySettingsLink.place)."
+            statusLabel.text = String(localized: "Allow camera access in \(PrivacySettingsLink.place).")
             statusLabel.isHidden = false
             shutterButton.isEnabled = false
             return
@@ -456,7 +456,7 @@ nonisolated enum InlineCameraLogic {
         guard let device = Self.bestCamera(for: position),
               let input = try? AVCaptureDeviceInput(device: device) else {
             Task { @MainActor [weak self] in
-                self?.statusLabel.text = "Couldn’t start the camera."
+                self?.statusLabel.text = String(localized: "Couldn’t start the camera.")
                 self?.statusLabel.isHidden = false
                 self?.shutterButton.isEnabled = false
             }
@@ -540,16 +540,16 @@ nonisolated enum InlineCameraLogic {
 
         gridView.isHidden = !showGrid
         moreButton.menu = UIMenu(children: [
-            UIAction(title: "Full Camera…", image: UIImage(systemName: "arrow.up.left.and.arrow.down.right")) { [weak self] _ in
+            UIAction(title: String(localized: "Full Camera…"), image: UIImage(systemName: "arrow.up.left.and.arrow.down.right")) { [weak self] _ in
                 self?.fullCameraTapped()
             },
-            UIAction(title: "Grid Overlay", image: UIImage(systemName: "grid"), state: showGrid ? .on : .off) { [weak self] _ in
+            UIAction(title: String(localized: "Grid Overlay"), image: UIImage(systemName: "grid"), state: showGrid ? .on : .off) { [weak self] _ in
                 guard let self else { return }
                 Haptics.play(.selection)
                 self.showGrid.toggle()
                 self.updateControls()
             },
-            UIAction(title: "Switch Camera", image: UIImage(systemName: "arrow.triangle.2.circlepath.camera")) { [weak self] _ in
+            UIAction(title: String(localized: "Switch Camera"), image: UIImage(systemName: "arrow.triangle.2.circlepath.camera")) { [weak self] _ in
                 self?.flipTapped()
             },
         ])
@@ -748,7 +748,7 @@ nonisolated enum InlineCameraLogic {
             guard let data, let image = UIImage(data: data) else {
                 self.shutterButton.isEnabled = true
                 AppLog.note("attach", "inline camera capture failed")
-                self.onError(AttachmentPrepareError.cameraNotSaved.errorDescription ?? "Couldn’t save the camera photo.")
+                self.onError(AttachmentPrepareError.cameraNotSaved.errorDescription ?? String(localized: "Couldn’t save the camera photo."))
                 return
             }
             AppLog.trace("attach", "inline camera photo captured")

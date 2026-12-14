@@ -13,10 +13,10 @@ nonisolated struct PhoneResources: Equatable, Sendable {
         async let assistants = api.assistants()
         let connections: [samplehostCallControlAppSummary]
         do { connections = try await apps }
-        catch { throw samplehostError.refused("Couldn’t load voice connections. " + phoneMessage(error)) }
+        catch { throw samplehostError.refused(String(localized: "Couldn’t load voice connections. ") + phoneMessage(error)) }
         let options: [samplehostAssistant]
         do { options = try await assistants }
-        catch { throw samplehostError.refused("Couldn’t load AI assistants. " + phoneMessage(error)) }
+        catch { throw samplehostError.refused(String(localized: "Couldn’t load AI assistants. ") + phoneMessage(error)) }
         var seenNumbers = Set<String>(), seenApps = Set<String>(), seenAssistants = Set<String>()
         return Self(numbers: numbers.filter { !$0.id.isEmpty && phoneIsE164($0.phone_number) && seenNumbers.insert($0.phone_number).inserted },
                     apps: connections.filter { !$0.id.isEmpty && seenApps.insert($0.id).inserted },
@@ -28,16 +28,16 @@ nonisolated struct PhoneResources: Equatable, Sendable {
     func verify(_ setup: PhoneSetup, using api: samplehostAPI) async throws -> samplehostAssistantDetail {
         guard let app = apps.first(where: { $0.id == setup.connectionID }), !PhoneConnectionResolver.needsFix(app),
               let profileID = app.outbound?.outbound_voice_profile_id, let assistantID = setup.assistantID else {
-            throw samplehostError.refused("Choose an active voice connection and assistant.")
+            throw samplehostError.refused(String(localized: "Choose an active voice connection and assistant."))
         }
         async let assistant = api.assistant(id: assistantID)
         let profile = try await api.voiceProfile(id: profileID)
         guard profile.id == profileID, profile.enabled == true else {
-            throw samplehostError.refused("The outbound voice profile isn’t active. Check the connection in samplehost or choose another one.")
+            throw samplehostError.refused(String(localized: "The outbound voice profile isn’t active. Check the connection in samplehost or choose another one."))
         }
         let detail = try await assistant
         guard detail.enabledFeatures.contains("telephony"), detail.telephony != nil else {
-            throw samplehostError.refused("Enable telephony for this assistant in samplehost or choose another assistant.")
+            throw samplehostError.refused(String(localized: "Enable telephony for this assistant in samplehost or choose another assistant."))
         }
         return detail
     }
@@ -137,30 +137,30 @@ nonisolated struct PhoneSettingsDraft: Equatable, Sendable {
         return verified && !changed && !controller.setupNeedsAttention && resources?.matches(saved) == true
     }
     var status: String {
-        if keyUnavailable { return "Can’t Access Keychain" }
-        guard let saved else { return "Not Connected" }
-        guard let resources else { return activity != nil ? "Checking Setup…" : "Couldn’t Check Setup" }
-        if ready { return "Ready" }
-        if saved.ready, !verified, activity != nil { return "Checking Setup…" }
-        if saved.ready && (!resources.matches(saved) || controller.setupNeedsAttention) { return "Setup Needs Attention" }
-        if saved.ready && changed { return "Unsaved Changes" }
-        if saved.ready && !verified { return "Couldn’t Check Setup" }
-        return "Finish Setup"
+        if keyUnavailable { return String(localized: "Can’t Access Keychain") }
+        guard let saved else { return String(localized: "Not Connected") }
+        guard let resources else { return activity != nil ? String(localized: "Checking Setup…") : String(localized: "Couldn’t Check Setup") }
+        if ready { return String(localized: "Ready") }
+        if saved.ready, !verified, activity != nil { return String(localized: "Checking Setup…") }
+        if saved.ready && (!resources.matches(saved) || controller.setupNeedsAttention) { return String(localized: "Setup Needs Attention") }
+        if saved.ready && changed { return String(localized: "Unsaved Changes") }
+        if saved.ready && !verified { return String(localized: "Couldn’t Check Setup") }
+        return String(localized: "Finish Setup")
     }
     var guidance: String? {
         guard let resources, saved != nil else { return nil }
-        if resources.numbers.isEmpty { return "No active phone numbers. Get a voice number in samplehost, then refresh here." }
-        if number == nil { return "Choose the number you want people to see when you call." }
-        if resources.apps.isEmpty { return "Create a voice connection for this number." }
-        if app == nil { return "Choose a Voice API connection for this number." }
-        if app?.active == false { return "This voice connection is off. Repair it or choose another connection." }
-        if needsFix { return "The voice connection needs an HTTPS webhook and an outbound voice profile." }
-        if resources.assistants.isEmpty { return "Create an assistant to speak on your calls." }
-        if assistant == nil { return "Choose the assistant that will speak on your calls." }
-        if needsLink { return "Save to link this number to the selected voice connection." }
-        if controller.setupNeedsAttention && !changed { return "Use Check My Setup to see which settings need attention." }
-        if canSave { return "Save these settings before placing a call." }
-        if ready { return "Open a chat and choose ⋯ › Phone Call, or ask your bot to call someone." }
+        if resources.numbers.isEmpty { return String(localized: "No active phone numbers. Get a voice number in samplehost, then refresh here.") }
+        if number == nil { return String(localized: "Choose the number you want people to see when you call.") }
+        if resources.apps.isEmpty { return String(localized: "Create a voice connection for this number.") }
+        if app == nil { return String(localized: "Choose a Voice API connection for this number.") }
+        if app?.active == false { return String(localized: "This voice connection is off. Repair it or choose another connection.") }
+        if needsFix { return String(localized: "The voice connection needs an HTTPS webhook and an outbound voice profile.") }
+        if resources.assistants.isEmpty { return String(localized: "Create an assistant to speak on your calls.") }
+        if assistant == nil { return String(localized: "Choose the assistant that will speak on your calls.") }
+        if needsLink { return String(localized: "Save to link this number to the selected voice connection.") }
+        if controller.setupNeedsAttention && !changed { return String(localized: "Use Check My Setup to see which settings need attention.") }
+        if canSave { return String(localized: "Save these settings before placing a call.") }
+        if ready { return String(localized: "Open a chat and choose ⋯ › Phone Call, or ask your bot to call someone.") }
         return nil
     }
 
@@ -192,8 +192,8 @@ nonisolated struct PhoneSettingsDraft: Equatable, Sendable {
             loaded = false
             resources = nil
             self.error = damagedSetup
-                ? "HQ couldn’t read the saved phone settings. Try again, or disconnect to start over."
-                : "HQ couldn’t read the saved key. Unlock this device and try again."
+                ? String(localized: "HQ couldn’t read the saved phone settings. Try again, or disconnect to start over.")
+                : String(localized: "HQ couldn’t read the saved key. Unlock this device and try again.")
             return
         }
         // Returning from Check My Setup can resolve an earlier failed read without a local edit.
@@ -207,7 +207,7 @@ nonisolated struct PhoneSettingsDraft: Equatable, Sendable {
         error = nil
         guard let current else { return }
         verified = false
-        activity = "Loading samplehost settings…"
+        activity = String(localized: "Loading samplehost settings…")
         defer { activity = nil }
         notice = nil
         do {
@@ -256,8 +256,8 @@ nonisolated struct PhoneSettingsDraft: Equatable, Sendable {
     /// Connect and Replace Key are read-only at samplehost. Keep the previous credential and choices
     /// until all reads have succeeded. A new key for another account requires reviewing the picks.
     func connect(_ input: String) async {
-        guard let key = Self.cleanedKey(input) else { error = "Paste the API key without spaces."; return }
-        await perform("Checking your key…") {
+        guard let key = Self.cleanedKey(input) else { error = String(localized: "Paste the API key without spaces."); return }
+        await perform(String(localized: "Checking your key…")) {
             let api = controller.makeAPI(key)
             let values = try await PhoneResources.read(api)
             let replacing = saved != nil
@@ -279,7 +279,7 @@ nonisolated struct PhoneSettingsDraft: Equatable, Sendable {
             draft.reconcile(with: values, saved: next)
             resetCreation()
             loaded = true
-            if replacing { notice = "Key replaced. Your local call history is unchanged." }
+            if replacing { notice = String(localized: "Key replaced. Your local call history is unchanged.") }
         }
     }
 
@@ -298,14 +298,14 @@ nonisolated struct PhoneSettingsDraft: Equatable, Sendable {
 
     func save() async {
         guard canSave else { return }
-        await perform("Saving call settings…") { try await saveSelection() }
+        await perform(String(localized: "Saving call settings…")) { try await saveSelection() }
     }
 
     private func saveSelection() async throws {
         guard let saved, let resources, let number, let app, !needsFix, let assistant else { return }
         let next = draft.applying(to: saved, assistantName: assistant.name)
         guard next.name.count <= PhoneProposal.maxName, !next.name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else {
-            throw samplehostError.refused("Use a short name on one line.")
+            throw samplehostError.refused(String(localized: "Use a short name on one line."))
         }
         let api = controller.makeAPI(next.apiKey)
         let detail: samplehostAssistantDetail
@@ -338,12 +338,12 @@ nonisolated struct PhoneSettingsDraft: Equatable, Sendable {
         self.saved = next
         verified = true
         draft = PhoneSettingsDraft(next)
-        notice = "Call settings saved."
+        notice = String(localized: "Call settings saved.")
     }
 
     func createAssistant() async {
         guard let saved, resources != nil else { return }
-        await perform("Creating assistant…") {
+        await perform(String(localized: "Creating assistant…")) {
             let created = try await controller.makeAPI(saved.apiKey).createAssistant(idempotencyKey: createKey)
             try controller.checkSetup(saved)
             guard !created.id.isEmpty else { throw samplehostError.unexpected(200) }
@@ -351,7 +351,7 @@ nonisolated struct PhoneSettingsDraft: Equatable, Sendable {
                 resources?.assistants.append(created)
             }
             draft.assistant = created.id
-            notice = "Created \(created.name)."
+            notice = String(localized: "Created \(created.name).")
             // The first dedicated assistant is already configured for this number. Never change
             // an existing number assignment, assistant or saved setup as a side effect of Create.
             if !saved.ready && number != nil && app != nil && !needsLink && !needsFix {
@@ -363,8 +363,8 @@ nonisolated struct PhoneSettingsDraft: Equatable, Sendable {
     func configureConnection(repair: Bool) async {
         guard let saved, let number, let resources, repair ? needsFix : resources.apps.isEmpty else { return }
         let url = needsWebhook ? webhook.trimmingCharacters(in: .whitespacesAndNewlines) : PhoneLimits.voiceWebhookURL
-        guard samplehostHasValidWebhookURL(url) else { error = "Enter an HTTPS webhook URL you control."; return }
-        await perform(repair ? "Repairing connection…" : "Creating connection…") {
+        guard samplehostHasValidWebhookURL(url) else { error = String(localized: "Enter an HTTPS webhook URL you control."); return }
+        await perform(repair ? String(localized: "Repairing connection…") : String(localized: "Creating connection…")) {
             let api = controller.makeAPI(saved.apiKey)
             do {
                 let connectionID: String
@@ -382,9 +382,9 @@ nonisolated struct PhoneSettingsDraft: Equatable, Sendable {
                 try controller.checkSetup(saved)
                 self.resources = updated
                 guard let app, !needsFix, !needsLink else {
-                    throw samplehostError.refused("samplehost hasn’t confirmed the new connection. Refresh and check the number link.")
+                    throw samplehostError.refused(String(localized: "samplehost hasn’t confirmed the new connection. Refresh and check the number link."))
                 }
-                notice = "Voice connection “\(app.application_name ?? app.id)” is linked."
+                notice = String(localized: "Voice connection “\(app.application_name ?? app.id)” is linked.")
                 if saved.ready && !updated.matches(saved) { controller.noteSetupProblem(true, for: saved) }
             } catch {
                 // The app may already exist even when linking its number failed. Re-read before
@@ -403,9 +403,9 @@ nonisolated struct PhoneSettingsDraft: Equatable, Sendable {
 
     func optimize() async {
         guard let saved, let id = saved.assistantID, !changed else { return }
-        await perform("Optimizing assistant…") {
+        await perform(String(localized: "Optimizing assistant…")) {
             try await controller.makeAPI(saved.apiKey).optimizeAssistant(id: id, recording: saved.records)
-            notice = "Assistant updated for smoother calls."
+            notice = String(localized: "Assistant updated for smoother calls.")
         }
     }
 

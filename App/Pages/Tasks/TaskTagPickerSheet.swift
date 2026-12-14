@@ -8,7 +8,7 @@ enum TaskTagPickerSheet {
     static func make(selected: [String], existing: [String], onSave: @escaping ([String]) -> Void) -> UIViewController {
         let model = TaskTagPickerModel(selected: selected, existing: existing, onSave: onSave)
         let host = TaskTagPickerHost(model: model)
-        let nav = ChatSheet.wrap(host, title: "Tags", detents: [.medium(), .large()])
+        let nav = ChatSheet.wrap(host, title: String(localized: "Tags"), detents: [.medium(), .large()])
         nav.preferredContentSize = CGSize(width: dp(440), height: dp(420))
         return nav
     }
@@ -101,8 +101,8 @@ final class TaskTagPickerHost: UIHostingController<HQScaledRoot<TaskTagPickerVie
         self.model = model
         super.init(rootView: HQScaledRoot(TaskTagPickerView(model: model)))
         model.controller = self
-        title = "Tags"
-        let save = UIBarButtonItem(title: "Save", primaryAction: UIAction { [weak self] _ in
+        title = String(localized: "Tags")
+        let save = UIBarButtonItem(title: String(localized: "Save"), primaryAction: UIAction { [weak self] _ in
             guard let self else { return }
             guard self.model.commit() else { return }
             self.dismiss(animated: true)
@@ -149,7 +149,7 @@ struct TaskTagPickerView: View {
                 }
             } footer: {
                 HQSectionFooter {
-                    Text(model.slots == 0 ? "No slots left. Remove a selected tag to add another, or clear the field to save." : "\(model.slots) of 10 slots left. Separate new tags with commas.")
+                    Text(model.slots == 0 ? String(localized: "No slots left. Remove a selected tag to add another, or clear the field to save.") : String(localized: "\(model.slots) of 10 slots left. Separate new tags with commas."))
                 }
             }
             .hqSheetRows()
@@ -183,7 +183,7 @@ struct TaskTagPickerView: View {
                     }
                     .padding(.vertical, dp(4))
                 } header: {
-                    HQSectionLabel { Text(model.selected.isEmpty ? "Existing Tags" : "Tags (\(model.selected.count)/10)") }
+                    HQSectionLabel { Text(model.selected.isEmpty ? String(localized: "Existing Tags") : String(localized: "Tags (\(model.selected.count)/10)")) }
                 }
                 .hqSheetRows()
             }

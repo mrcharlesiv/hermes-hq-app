@@ -18,14 +18,14 @@ nonisolated enum MemoWaveform {
         guard file.length > 0, format.sampleRate > 0, format.channelCount > 0, format.channelCount <= 8,
               Double(file.length) / format.sampleRate <= 660,
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4096) else {
-            throw Failure(description: "Audio is empty or exceeds the memo limit.")
+            throw Failure(description: String(localized: "Audio is empty or exceeds the memo limit."))
         }
         var peaks = [Double](repeating: 0, count: 48)
         var position: AVAudioFramePosition = 0
         while position < file.length {
             try Task.checkCancellation()
             try file.read(into: buffer, frameCount: AVAudioFrameCount(min(4096, file.length - position)))
-            guard buffer.frameLength > 0, let channels = buffer.floatChannelData else { throw Failure(description: "Audio could not be decoded.") }
+            guard buffer.frameLength > 0, let channels = buffer.floatChannelData else { throw Failure(description: String(localized: "Audio could not be decoded.")) }
             for frame in 0..<Int(buffer.frameLength) {
                 let bin = min(47, Int((position + Int64(frame)) * 48 / file.length))
                 for channel in 0..<Int(format.channelCount) {
@@ -53,10 +53,10 @@ nonisolated enum MemoWaveform {
             let answer = try JSONValue.parse(data)
             guard answer["schema"]?.string == "media.waveform.v1", let raw = answer["peaks"]?.array, raw.count == 48,
                   let seconds = answer["seconds"]?.double, seconds.isFinite, seconds > 0 else {
-                throw Failure(description: "Waveform unavailable")
+                throw Failure(description: String(localized: "Waveform unavailable"))
             }
             let peaks = raw.compactMap(\.double)
-            guard peaks.count == 48, peaks.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1 }) else { throw Failure(description: "Waveform unavailable") }
+            guard peaks.count == 48, peaks.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1 }) else { throw Failure(description: String(localized: "Waveform unavailable")) }
             return (peaks, seconds)
         } catch let error as HTTPError where error.status == 405 || error.status == 501 || (error.status == 404 && (error.body ?? "").contains("Not Found")) {
             WaveformRouteGate.shared.disable(account: account, epoch: epoch)

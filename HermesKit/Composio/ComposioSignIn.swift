@@ -38,6 +38,6 @@ nonisolated enum ComposioSignIn {
 
     /// The plain words for that refusal.
     static func ownAppMessage(_ name: String) -> String {
-        "Composio doesn’t provide a sign-in for \(name). To connect it, add your own \(name) developer app as an auth config in your Composio dashboard, then try again."
+        String(localized: "Composio doesn’t provide a sign-in for \(name). To connect it, add your own \(name) developer app as an auth config in your Composio dashboard, then try again.")
     }
 }

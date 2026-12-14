@@ -72,7 +72,7 @@ nonisolated struct GatewayActionsAPI: Sendable {
     func start(_ path: String, query: [URLQueryItem], fallback: String, body: JSONValue? = nil) async throws -> String {
         let answer = try await PagesREST.json(client, "POST", path, query: query, json: body, timeout: 30)
         if answer["ok"]?.bool == false {
-            let reason = answer["message"]?.string ?? answer["error"]?.string ?? "The gateway couldn’t start that."
+            let reason = answer["message"]?.string ?? answer["error"]?.string ?? String(localized: "The gateway couldn’t start that.")
             AppLog.note("config", "gateway action \(fallback) refused to start: \(reason)")
             throw PagesMessageError(reason)
         }

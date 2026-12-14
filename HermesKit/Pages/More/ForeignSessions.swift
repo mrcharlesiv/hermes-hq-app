@@ -73,7 +73,7 @@ nonisolated struct ForeignPreview: Equatable, Sendable {
     var cwd: String?
 
     init(_ json: JSONValue) throws {
-        guard json.object != nil else { throw PagesMessageError("The gateway’s answer could not be read.") }
+        guard json.object != nil else { throw PagesMessageError(String(localized: "The gateway’s answer could not be read.")) }
         messages = (json["messages"]?.array ?? []).compactMap { turn in
             guard let content = turn["content"]?.string, !content.isEmpty else { return nil }
             return ForeignTurn(role: turn["role"]?.string ?? "assistant", content: content)
@@ -91,7 +91,7 @@ nonisolated struct ForeignImportResult: Equatable, Sendable {
 
     init(_ json: JSONValue) throws {
         guard let id = json["session_id"]?.string, !id.isEmpty else {
-            throw PagesMessageError("The gateway did not say which chat it made.")
+            throw PagesMessageError(String(localized: "The gateway did not say which chat it made."))
         }
         sessionId = id
         alreadyImported = json["already_imported"]?.bool ?? false
@@ -121,7 +121,7 @@ nonisolated struct ForeignSessionsAPI: Sendable {
     func list(profile: String?, source: String?, offset: Int, limit: Int = pageSize) async throws -> ForeignPage {
         let json = try await client.call("session.foreign.list", Self.listParams(profile: profile, source: source, offset: offset, limit: limit),
                                          timeout: Self.timeout)
-        guard json.object != nil else { throw PagesMessageError("The gateway’s answer could not be read.") }
+        guard json.object != nil else { throw PagesMessageError(String(localized: "The gateway’s answer could not be read.")) }
         return ForeignPage(json)
     }
 
@@ -138,30 +138,30 @@ nonisolated struct ForeignSessionsAPI: Sendable {
 
 /// Pure rules and words.
 nonisolated enum ForeignSessions {
-    static let subtitle = "Bring a conversation into Hermes and pick up where you left off."
-    static let scanning = "Finding Conversations…"
-    static let emptyTitle = "No Conversations Found"
-    static let emptyText = "Claude Code and Codex sessions on \(HostWord.phrase) will appear here."   // UX study #24
-    static let scanErrorTitle = "Couldn’t Find Sessions"
-    static let scanHelpText = "Check your connection to Hermes, then try again. An older Hermes may need an update."
-    static let noMatchesTitle = "No Matching Conversations"
-    static let noMatchesText = "Try another title or folder, or load more sessions."
-    static let skipped = "Some logs were empty, unreadable, or too large to preview."
-    static let loadMore = "Load More Sessions"
-    static let searchPrompt = "Search Loaded Sessions"
-    static let previewLimit = "Preview shortened for readability. The complete conversation is imported."
-    static let copyNotice = "Copies conversation text. Source files stay unchanged. Tool output and reasoning are not carried over."
-    static let alreadyHere = "This conversation is already in Hermes. Open your existing copy to continue."
-    static let previewErrorTitle = "Preview Unavailable"
-    static let previewErrorText = "The source may have moved or changed. Refresh the list and try again."
-    static let importErrorTitle = "Couldn’t Import This Conversation"
-    static let emptyPreview = "This conversation has no messages to preview."
+    static let subtitle = String(localized: "Bring a conversation into Hermes and pick up where you left off.")
+    static let scanning = String(localized: "Finding Conversations…")
+    static let emptyTitle = String(localized: "No Conversations Found")
+    static let emptyText = String(localized: "Claude Code and Codex sessions on \(HostWord.phrase) will appear here.")   // UX study #24
+    static let scanErrorTitle = String(localized: "Couldn’t Find Sessions")
+    static let scanHelpText = String(localized: "Check your connection to Hermes, then try again. An older Hermes may need an update.")
+    static let noMatchesTitle = String(localized: "No Matching Conversations")
+    static let noMatchesText = String(localized: "Try another title or folder, or load more sessions.")
+    static let skipped = String(localized: "Some logs were empty, unreadable, or too large to preview.")
+    static let loadMore = String(localized: "Load More Sessions")
+    static let searchPrompt = String(localized: "Search Loaded Sessions")
+    static let previewLimit = String(localized: "Preview shortened for readability. The complete conversation is imported.")
+    static let copyNotice = String(localized: "Copies conversation text. Source files stay unchanged. Tool output and reasoning are not carried over.")
+    static let alreadyHere = String(localized: "This conversation is already in Hermes. Open your existing copy to continue.")
+    static let previewErrorTitle = String(localized: "Preview Unavailable")
+    static let previewErrorText = String(localized: "The source may have moved or changed. Refresh the list and try again.")
+    static let importErrorTitle = String(localized: "Couldn’t Import This Conversation")
+    static let emptyPreview = String(localized: "This conversation has no messages to preview.")
 
     static func sourceName(_ source: String) -> String {
         switch source {
         case "claude": return "Claude Code"
         case "codex": return "Codex"
-        default: return source.isEmpty ? "Another App" : source.capitalized
+        default: return source.isEmpty ? String(localized: "Another App") : source.capitalized
         }
     }
 
@@ -192,10 +192,10 @@ nonisolated enum ForeignSessions {
     static func title(_ session: ForeignSession) -> String {
         let title = oneLine(session.title)
         if !title.isEmpty { return title }
-        return session.label.isEmpty ? "Untitled Conversation" : "\(session.label) Conversation"
+        return session.label.isEmpty ? String(localized: "Untitled Conversation") : String(localized: "\(session.label) Conversation")
     }
 
-    static func messages(_ count: Int) -> String { count == 1 ? "1 message" : "\(count) messages" }
+    static func messages(_ count: Int) -> String { count == 1 ? String(localized: "1 message") : String(localized: "\(count) messages") }
 
     /// "site · 12 messages · 2 hours ago": the folder's name (when there is one), the turn count, how long ago.
     static func detail(_ session: ForeignSession, now: Date = Date(), locale: Locale = .current) -> String {
@@ -208,7 +208,7 @@ nonisolated enum ForeignSessions {
 
     static func relative(_ date: Date, now: Date, locale: Locale = .current) -> String {
         // Under a minute ago, or a gateway clock ahead of the phone's: never "in 3 minutes".
-        if now.timeIntervalSince(date) < 60 { return "just now" }
+        if now.timeIntervalSince(date) < 60 { return String(localized: "just now") }
         let formatter = RelativeDateTimeFormatter()
         formatter.locale = locale
         formatter.unitsStyle = .full
@@ -249,7 +249,7 @@ nonisolated enum ForeignSessions {
 
     static func readingFrom(_ host: String?) -> String {
         let name = friendlyHost(host)
-        return "Reading from \(name.isEmpty ? HostWord.phrase : name)"
+        return String(localized: "Reading from \(name.isEmpty ? HostWord.phrase : name)")
     }
 
     /// Why the list could not be read, from the error itself (`importScanHelp`): only a timeout is the slow scan; a
@@ -268,14 +268,14 @@ nonisolated enum ForeignSessions {
         let message = raw
         func has(_ pattern: String) -> Bool { message.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
         if has(#"\b(?:401|403)\b|authentication expired|rejected|sign in again"#) {
-            return "Your sign-in to Hermes has expired or was rejected. Sign in again, then try again."
+            return String(localized: "Your sign-in to Hermes has expired or was rejected. Sign in again, then try again.")
         }
-        if has(#"\b404\b"#) { return "This Hermes doesn’t offer importing sessions yet. Update Hermes on \(HostWord.updateTarget) to use it." }
+        if has(#"\b404\b"#) { return String(localized: "This Hermes doesn’t offer importing sessions yet. Update Hermes on \(HostWord.updateTarget) to use it.") }
         if has(#"timed? ?out|timeout|took too long|\b(?:408|504)\b"#) {
-            return "Reading the Claude Code and Codex logs on \(HostWord.phrase) took too long. Try again in a moment."
+            return String(localized: "Reading the Claude Code and Codex logs on \(HostWord.phrase) took too long. Try again in a moment.")
         }
         if has(#"offline|could not connect|couldn’t connect|can’t reach|connection was lost|not connected|network|failed to fetch|load failed"#) {
-            return "HQ can’t reach \(HostWord.phrase). Check the connection, then try again."
+            return String(localized: "HQ can’t reach \(HostWord.phrase). Check the connection, then try again.")
         }
         let detail = oneLine(message)
         return !detail.isEmpty && detail.count <= 160 ? "\(scanHelpText) (\(detail))" : scanHelpText
@@ -288,7 +288,7 @@ nonisolated enum ForeignSessions {
         func flush() {
             guard !run.isEmpty else { return }
             let names = run.map { $0.count > 1 ? "\($0.name) (\($0.count)×)" : $0.name }
-            out.append("Used " + ListFormatter.localizedString(byJoining: names))
+            out.append(String(localized: "Used \(ListFormatter.localizedString(byJoining: names))"))
             run = []
         }
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -308,7 +308,7 @@ nonisolated enum ForeignSessions {
     }
 
     /// Who said a turn: "You", or the app the conversation came from.
-    static func speaker(_ turn: ForeignTurn, label: String) -> String { turn.isUser ? "You" : (label.isEmpty ? "Assistant" : label) }
+    static func speaker(_ turn: ForeignTurn, label: String) -> String { turn.isUser ? String(localized: "You") : (label.isEmpty ? String(localized: "Assistant") : label) }
 }
 
 /// The list's state: which source and bot, the rows loaded so far, paging, and the first read's outcome.
@@ -317,7 +317,7 @@ final class ForeignSessionsStore {
     enum Source: String, CaseIterable, Identifiable, Sendable {
         case all, claude, codex
         var id: String { rawValue }
-        var title: String { self == .all ? "All" : ForeignSessions.sourceName(rawValue) }
+        var title: String { self == .all ? String(localized: "All") : ForeignSessions.sourceName(rawValue) }
         /// What goes on the wire: nothing for All.
         var wire: String? { self == .all ? nil : rawValue }
     }

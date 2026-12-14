@@ -48,29 +48,29 @@ final class ConnectAppsController: UIHostingController<HQScaledRoot<ConnectAppsR
             MainActor.assumeIsolated { done(self?.menuItems() ?? []) }
         }])
         let item = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: menu)
-        item.accessibilityLabel = "Account Options"
+        item.accessibilityLabel = String(localized: "Account Options")
         item.accessibilityIdentifier = "connect-apps.account"
         navigationItem.rightBarButtonItem = item
     }
 
     private func menuItems() -> [UIMenuElement] {
         guard model.phase == .ready else {
-            return [UIAction(title: "Open Composio", image: UIImage(systemName: "safari")) { _ in
+            return [UIAction(title: String(localized: "Open Composio"), image: UIImage(systemName: "safari")) { _ in
                 LinkOpener.openOutside(URL(string: "https://platform.composio.dev")!)
             }]
         }
         let status = model.keys.status()
-        let keyTitle = status.hint.isEmpty ? "Composio Key Saved" : "Composio Key · •••• \(status.hint)"
+        let keyTitle = status.hint.isEmpty ? String(localized: "Composio Key Saved") : String(localized: "Composio Key · •••• \(status.hint)")
         let key = UIAction(title: keyTitle,
                            image: UIImage(systemName: "key"), attributes: .disabled) { _ in }
-        let open = UIAction(title: "Open Composio", image: UIImage(systemName: "safari")) { _ in
+        let open = UIAction(title: String(localized: "Open Composio"), image: UIImage(systemName: "safari")) { _ in
             LinkOpener.openOutside(URL(string: "https://platform.composio.dev")!)
         }
-        let remove = UIAction(title: "Remove Composio", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+        let remove = UIAction(title: String(localized: "Remove Composio"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
             guard let self else { return }
-            TextPrompt.confirm(title: "Remove Composio?",
-                               message: "Your bots lose these apps, and this \(DeviceWord.name) forgets the key. Connected accounts stay in your Composio project.",
-                               action: "Remove", style: .actionSheet, from: self) {
+            TextPrompt.confirm(title: String(localized: "Remove Composio?"),
+                               message: String(localized: "Your bots lose these apps, and this \(DeviceWord.name) forgets the key. Connected accounts stay in your Composio project."),
+                               action: String(localized: "Remove"), style: .actionSheet, from: self) {
                 Task {
                     _ = await self.model.remove()
                     self.navigationController?.popToViewController(self, animated: true)
@@ -98,7 +98,7 @@ struct ConnectAppsRootView: View {
             case .failed(let reason):
                 // The real reason as the body, as on the other More pages; the connection advice only for a network
                 // failure (ComposioModel.start) (UX study #103).
-                MoreErrorState(title: "Couldn’t Load Composio", reason: reason) { Task { await model.start() } }
+                MoreErrorState(title: String(localized: "Couldn’t Load Composio"), reason: reason) { Task { await model.start() } }
             }
         }
         .background(Color.hqGroupedPage)
@@ -214,7 +214,7 @@ struct ConnectAppsSetupView: View {
             if model.gatewayKeyProfile != nil {
                 Section {
                     Button { triedGatewayKey = true; pasteNotice = nil; model.setUp(typed: nil) } label: {
-                        Text(model.settingUp ? "Setting Up…" : "Use the Key on Your Gateway").font(Font.hq(.body, weight: .semibold))
+                        Text(model.settingUp ? String(localized: "Setting Up…") : String(localized: "Use the Key on Your Gateway")).font(Font.hq(.body, weight: .semibold))
                             .frame(maxWidth: DeviceWord.isMac ? nil : .infinity, minHeight: DeviceWord.isMac ? nil : 30)
                     }
                     .hqProminentButtonStyle()
@@ -296,19 +296,19 @@ struct ConnectAppsSetupView: View {
         .onChange(of: model.phase) { key = "" }
     }
 
-    static let blurb = "All it takes is your Composio API key. Paste it to connect Gmail, Calendar, GitHub and hundreds more, then choose which bots can use them."
-    static let keyHeader = "Your Composio API Key"
-    static let noKeyTitle = "Don’t have a key?"
-    static let noKeyDetail = "Composio is free. Sign up, then copy a key from Settings › API Keys."
+    static let blurb = String(localized: "All it takes is your Composio API key. Paste it to connect Gmail, Calendar, GitHub and hundreds more, then choose which bots can use them.")
+    static let keyHeader = String(localized: "Your Composio API Key")
+    static let noKeyTitle = String(localized: "Don’t have a key?")
+    static let noKeyDetail = String(localized: "Composio is free. Sign up, then copy a key from Settings › API Keys.")
 
     private func paste() {
         model.setupNotice = nil
         triedGatewayKey = false
         guard UIPasteboard.general.hasStrings else {
-            pasteNotice = .init(title: "Nothing to Paste", message: "Copy your key in Composio first, then \(DeviceWord.tap) Paste.", isError: false); return
+            pasteNotice = .init(title: String(localized: "Nothing to Paste"), message: String(localized: "Copy your key in Composio first, then \(DeviceWord.tap) Paste."), isError: false); return
         }
         guard let text = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
-            pasteNotice = .init(title: "Couldn’t Paste", message: "\(DeviceWord.Tap) the field and paste the key there instead.", isError: false); return
+            pasteNotice = .init(title: String(localized: "Couldn’t Paste"), message: String(localized: "\(DeviceWord.Tap) the field and paste the key there instead."), isError: false); return
         }
         pasteNotice = nil
         key = text
@@ -333,13 +333,13 @@ struct ConnectAppsHomeView: View {
             } else {
                 header
                 Section {
-                    Button { push(UIHostingController(rootView: ConnectAppsBotsView(model: model)).titled("Bots")) } label: { botsRow }
+                    Button { push(UIHostingController(rootView: ConnectAppsBotsView(model: model)).titled(String(localized: "Bots"))) } label: { botsRow }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("connect-apps.bots-row")
                 }
                 if let error = model.connectedError {
                     Section {
-                        ConnectNotice(notice: .init(title: "Couldn’t Load Your Apps", message: error, isError: true))
+                        ConnectNotice(notice: .init(title: String(localized: "Couldn’t Load Your Apps"), message: error, isError: true))
                         Button("Try Again") { Task { await model.loadHome() } }
                     }
                 }
@@ -353,7 +353,7 @@ struct ConnectAppsHomeView: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("connect-category-\(category.id)")
                     }
-                    Button { push(SearchPageHost(rootView: ConnectAllAppsView(model: model, push: push)).titled("All Apps")) } label: {
+                    Button { push(SearchPageHost(rootView: ConnectAllAppsView(model: model, push: push)).titled(String(localized: "All Apps"))) } label: {
                         browseRow("All Apps", symbol: "square.grid.2x2.fill", color: Color(uiColor: UIColor(rgb: 0x636366)))
                     }
                     .buttonStyle(.plain)
@@ -473,7 +473,7 @@ struct ConnectAppsHomeView: View {
     @ViewBuilder private var results: some View {
         Section {
             if let error = model.searchError {
-                ConnectNotice(notice: .init(title: "Couldn’t Search", message: error, isError: true))
+                ConnectNotice(notice: .init(title: String(localized: "Couldn’t Search"), message: error, isError: true))
             } else if let results = model.results {
                 if results.isEmpty { Text("No Results for “\(model.query.trimmingCharacters(in: .whitespaces))”").foregroundStyle(Color.hqLabel2).padding(.vertical, dp(12)) }
                 ForEach(results) { ConnectAppRow(toolkit: $0, style: .list) { open($0) } }
@@ -541,7 +541,7 @@ struct ConnectCategoryView: View {
         List {
             Section {
                 if let error {
-                    ConnectNotice(notice: .init(title: "Couldn’t Load Apps", message: error, isError: true))
+                    ConnectNotice(notice: .init(title: String(localized: "Couldn’t Load Apps"), message: error, isError: true))
                     Button("Try Again") { Task { await load() } }
                 } else if let items {
                     let shown = (model.shown(items) ?? []).filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) }
@@ -591,7 +591,7 @@ struct ConnectAllAppsView: View {
         List {
             Section {
                 if let error, items == nil {
-                    ConnectNotice(notice: .init(title: "Couldn’t Load Apps", message: error, isError: true))
+                    ConnectNotice(notice: .init(title: String(localized: "Couldn’t Load Apps"), message: error, isError: true))
                     Button("Try Again") { Task { await load(reset: true) } }
                 } else if let items = model.shown(items) {
                     if items.isEmpty {
@@ -710,7 +710,7 @@ struct ConnectAppsBotsView: View {
             VStack(alignment: .leading, spacing: dp(6)) {
                 Text(bot.name).foregroundStyle(Color.hqLabel)
                 if case .failed(let on, let reason) = state {
-                    Text("Couldn’t turn \(on ? "on" : "off"): \(reason)").font(Font.hq(.caption)).foregroundStyle(Color.hqRed).fixedSize(horizontal: false, vertical: true)
+                    Text("Couldn’t turn \(on ? String(localized: "on") : String(localized: "off")): \(reason)").font(Font.hq(.caption)).foregroundStyle(Color.hqRed).fixedSize(horizontal: false, vertical: true)
                     if !model.readOnly {
                         Button("Try Again") { model.setBot(bot, on: on) }.hqBorderedButtonStyle().font(Font.hq(.footnote, weight: .semibold))
                             .accessibilityIdentifier("connect-bot-retry-\(bot.id)")
@@ -874,7 +874,7 @@ struct ConnectAppView: View {
                 case .unfinished: Text("Sign-in not finished. \(DeviceWord.Tap) Connect to try again.").accessibilityIdentifier("connect-app.outcome")
                 case .needsOwnApp: ownAppNotice
                 default:
-                    Label("You sign in to \(name) in a secure \(DeviceWord.isMac ? "browser window" : "Safari sheet"). Composio keeps the sign-in; HQ never sees your password.", systemImage: "lock.fill")
+                    Label("You sign in to \(name) in a secure \(DeviceWord.isMac ? String(localized: "browser window") : String(localized: "Safari sheet")). Composio keeps the sign-in; HQ never sees your password.", systemImage: "lock.fill")
                         .font(Font.hq(.footnote))
                 }
             }
@@ -932,7 +932,7 @@ struct ConnectAppView: View {
                 }
                 if tools.count > 3 {
                     Button {
-                        push(SearchPageHost(rootView: ConnectActionsView(tools: tools)).titled("\(name) Actions"))
+                        push(SearchPageHost(rootView: ConnectActionsView(tools: tools)).titled(String(localized: "\(name) Actions")))
                     } label: {
                         HStack {
                             Text("See All Actions").foregroundStyle(Color.hqLabel)
@@ -956,7 +956,7 @@ struct ConnectAppView: View {
             if model.botStates == nil {
                 SkeletonLine()
             } else if model.onBots.isEmpty {
-                Button { push(UIHostingController(rootView: ConnectAppsBotsView(model: model)).titled("Bots")) } label: {
+                Button { push(UIHostingController(rootView: ConnectAppsBotsView(model: model)).titled(String(localized: "Bots"))) } label: {
                     VStack(alignment: .leading, spacing: dp(4)) {
                         Text("No Bots Use Your Apps Yet").foregroundStyle(Color.hqLabel)
                         Text("Choose Bots").font(Font.hq(.subheadline)).foregroundStyle(Color.hqTint)
@@ -985,14 +985,14 @@ struct ConnectAppView: View {
                 Button { addAccount(list) } label: {
                     HStack(spacing: dp(8)) {
                         if adding, connect.phase != .idle { ProgressView() } else { Image(systemName: "plus.circle.fill").accessibilityHidden(true) }
-                        Text(adding ? connect.label ?? "Add Another Account" : "Add Another Account")
+                        Text(adding ? connect.label ?? String(localized: "Add Another Account") : String(localized: "Add Another Account"))
                     }
                 }
                 .disabled(connect.phase != .idle || busyAccount != nil)
                 .accessibilityIdentifier("connect-app.add-account")
             }
         } header: { HQSectionLabel {
-            Text(list.count == 1 ? "Account" : "Accounts")
+            Text(list.count == 1 ? String(localized: "Account") : String(localized: "Accounts"))
         } } footer: { HQSectionFooter {
             if let accountNotice {
                 Text(accountNotice).foregroundStyle(Color.hqRed).accessibilityIdentifier("connect-app.account-notice")
@@ -1038,7 +1038,7 @@ struct ConnectAppView: View {
                 ProgressView()
             } else {
                 Menu {
-                    Button(account.alias.isEmpty ? "Name This Account…" : "Rename…", systemImage: "pencil") { rename(account, number: number) }
+                    Button(account.alias.isEmpty ? String(localized: "Name This Account…") : String(localized: "Rename…"), systemImage: "pencil") { rename(account, number: number) }
                     if several {
                         Button("Disconnect", systemImage: "minus.circle", role: .destructive) { disconnect(account, title: title) }
                     }
@@ -1067,8 +1067,8 @@ struct ConnectAppView: View {
     @ViewBuilder private func disconnectSection(_ account: ComposioAccount) -> some View {
         Section {
             Button(disconnecting ? "Disconnecting…" : "Disconnect \(name)", role: .destructive) {
-                TextPrompt.confirm(title: "Disconnect \(name)?", message: "Your bots lose access to this \(name) account. You can connect it again anytime.",
-                                   action: "Disconnect", style: .actionSheet, from: host()) {
+                TextPrompt.confirm(title: String(localized: "Disconnect \(name)?"), message: String(localized: "Your bots lose access to this \(name) account. You can connect it again anytime."),
+                                   action: String(localized: "Disconnect"), style: .actionSheet, from: host()) {
                     disconnecting = true
                     disconnectError = nil
                     let start = ContinuousClock.now
@@ -1102,8 +1102,8 @@ struct ConnectAppView: View {
     /// Asks for the new account's name, then (moving to a multi-account session first if needed) signs in to it.
     private func addAccount(_ list: [ComposioAccount]) {
         accountNotice = nil
-        TextPrompt.present(title: "Add Another \(name) Account", message: "Give it a short name, like “work”. Your bots use the name to pick the account.",
-                           placeholder: "work", action: "Continue", maxLength: ComposioAlias.maxLength, identifier: "connect-app.alias",
+        TextPrompt.present(title: String(localized: "Add Another \(name) Account"), message: String(localized: "Give it a short name, like “work”. Your bots use the name to pick the account."),
+                           placeholder: "work", action: String(localized: "Continue"), maxLength: ComposioAlias.maxLength, identifier: "connect-app.alias",
                            autocapitalization: .none, autocorrection: .no, from: host()) { typed in
             guard let alias = ComposioAlias.normalized(typed) else { accountNotice = "Use letters or numbers in the name."; return }
             guard !list.contains(where: { $0.alias == alias }) else {
@@ -1130,8 +1130,8 @@ struct ConnectAppView: View {
 
     /// One of several accounts (with one, the Disconnect row does it).
     private func disconnect(_ account: ComposioAccount, title: String) {
-        TextPrompt.confirm(title: "Disconnect “\(title)”?", message: "Your bots lose access to this \(name) account. You can connect it again anytime.",
-                           action: "Disconnect", style: .actionSheet, from: host()) {
+        TextPrompt.confirm(title: String(localized: "Disconnect “\(title)”?"), message: String(localized: "Your bots lose access to this \(name) account. You can connect it again anytime."),
+                           action: String(localized: "Disconnect"), style: .actionSheet, from: host()) {
             accountNotice = nil
             busyAccount = account.id
             let start = ContinuousClock.now
@@ -1164,13 +1164,13 @@ struct ConnectAppView: View {
         let taken = Set(others.filter { $0.id != account.id }.map(\.alias).filter { !$0.isEmpty })
         let suggested = account.alias.isEmpty ? identity.flatMap { ComposioAlias.suggestion(email: $0.email, taken: taken) } : nil
         TextPrompt.present(title: account.alias.isEmpty ? "Name This Account" : "Rename \(account.title(number: number, identity: identity))",
-                           message: "A short name, like “work”. Your bots use the name to pick the account.", text: suggested ?? account.alias,
-                           placeholder: "work", action: "Save", maxLength: ComposioAlias.maxLength, requireChange: suggested == nil,
+                           message: String(localized: "A short name, like “work”. Your bots use the name to pick the account."), text: suggested ?? account.alias,
+                           placeholder: "work", action: String(localized: "Save"), maxLength: ComposioAlias.maxLength, requireChange: suggested == nil,
                            identifier: "connect-app.alias", selectText: true, autocapitalization: .none, autocorrection: .no,
                            from: host) { typed in
-            guard let alias = ComposioAlias.normalized(typed) else { notice("Use letters or numbers in the name."); return }
+            guard let alias = ComposioAlias.normalized(typed) else { notice(String(localized: "Use letters or numbers in the name.")); return }
             guard !taken.contains(alias) else {
-                notice("You already have a \(toolkit.name) account named “\(ComposioAlias.shown(alias))”."); return
+                notice(String(localized: "You already have a \(toolkit.name) account named “\(ComposioAlias.shown(alias))”.")); return
             }
             busy(true)
             let start = ContinuousClock.now
@@ -1183,7 +1183,7 @@ struct ConnectAppView: View {
                     AppLog.trace("connect", "composio \(toolkit.slug) account named in \(AppLog.ms(since: start)) ms, suggested=\(suggested != nil)")
                 } catch {
                     Haptics.play(.error)
-                    notice("Couldn’t save the name: \(error.message)")
+                    notice(String(localized: "Couldn’t save the name: \(error.message)"))
                     AppLog.note("connect", "composio \(toolkit.slug) account naming failed after \(AppLog.ms(since: start)) ms: \(error.kind)")
                 }
             }
@@ -1195,7 +1195,7 @@ final class ConnectAccountController: UIHostingController<HQScaledRoot<ConnectAc
     init(model: ComposioModel, toolkit: ComposioToolkit, accountID: String, connect: ComposioConnect,
          signIn: @escaping (UIWindow?) -> Void, changed: @escaping () async -> Void) {
         super.init(rootView: HQScaledRoot(ConnectAccountView(model: model, toolkit: toolkit, accountID: accountID, connect: connect, signIn: signIn, changed: changed)))
-        title = "Account"
+        title = String(localized: "Account")
         navigationItem.largeTitleDisplayMode = .never
         rootView.host = { [weak self] in self }
     }
@@ -1283,14 +1283,14 @@ struct ConnectAccountView: View {
             } footer: { HQSectionFooter {
                 if case .failed(let reason) = connect.outcome { Text(reason).foregroundStyle(Color.hqRed) }
                 else if connect.outcome == .needsOwnApp { Text(ComposioSignIn.ownAppMessage(toolkit.name)).foregroundStyle(Color.hqRed) }
-                else { Text("You sign in to \(toolkit.name) again in a secure \(DeviceWord.isMac ? "browser window" : "Safari sheet").") }
+                else { Text("You sign in to \(toolkit.name) again in a secure \(DeviceWord.isMac ? String(localized: "browser window") : String(localized: "Safari sheet")).") }
             } }
         }
         Section {
             HStack(spacing: dp(12)) {
                 field("Name", account.alias.isEmpty ? "Not Named" : ComposioAlias.shown(account.alias), dim: account.alias.isEmpty)
                 if busy { ProgressView() } else {
-                    Button(account.alias.isEmpty ? "Name This Account…" : "Rename…") {
+                    Button(account.alias.isEmpty ? String(localized: "Name This Account…") : String(localized: "Rename…")) {
                         notice = nil
                         ConnectAccountNaming.prompt(account, number: number, model: model, toolkit: toolkit, others: list, from: host(),
                                                     busy: { busy = $0 }, notice: { notice = $0 })
@@ -1315,7 +1315,7 @@ struct ConnectAccountView: View {
             }
         } }
         Section {
-            Button(disconnecting ? "Disconnecting…" : "Disconnect This Account", role: .destructive) { disconnect(account, title: title) }
+            Button(disconnecting ? String(localized: "Disconnecting…") : String(localized: "Disconnect This Account"), role: .destructive) { disconnect(account, title: title) }
                 .disabled(disconnecting || busy)
                 .hqMacFormButton(destructive: true)   // [macpass-settings2] as the app page's Disconnect
                 .accessibilityIdentifier("connect-account.disconnect")
@@ -1336,8 +1336,8 @@ struct ConnectAccountView: View {
 
     private func disconnect(_ account: ComposioAccount, title: String) {
         TextPrompt.confirm(title: list.count > 1 ? "Disconnect “\(title)”?" : "Disconnect \(toolkit.name)?",
-                           message: "Your bots lose access to this \(toolkit.name) account. You can connect it again anytime.",
-                           action: "Disconnect", style: .actionSheet, from: host()) {
+                           message: String(localized: "Your bots lose access to this \(toolkit.name) account. You can connect it again anytime."),
+                           action: String(localized: "Disconnect"), style: .actionSheet, from: host()) {
             notice = nil
             disconnecting = true
             let start = ContinuousClock.now
@@ -1351,7 +1351,7 @@ struct ConnectAccountView: View {
                     await changed()
                 } catch {
                     Haptics.play(.error)
-                    notice = "Couldn’t disconnect: \((error as? ComposioError)?.message ?? ComposioError.problem.message)"
+                    notice = String(localized: "Couldn’t disconnect: \((error as? ComposioError)?.message ?? ComposioError.problem.message)")
                     AppLog.note("connect", "composio disconnect \(toolkit.slug) account from its page failed after \(AppLog.ms(since: start)) ms")
                 }
             }
@@ -1390,7 +1390,7 @@ struct ConnectActionsView: View {
         // [m9/ipad] the signed-in tabs in either layout (the window root is the two-pane root).
         guard let tabs = MainTabController.current ?? host?.tabBarController as? MainTabController else {
             done()
-            FailureAlert.present(title: "Couldn’t Open \(bot.name)", reason: "Couldn’t open \(bot.name)’s chat.", from: host)
+            FailureAlert.present(title: String(localized: "Couldn’t Open \(bot.name)"), reason: String(localized: "Couldn’t open \(bot.name)’s chat."), from: host)
             return
         }
         tabs.select(.bots)
@@ -1400,7 +1400,7 @@ struct ConnectActionsView: View {
         settle(tabs, bot: bot.id, attempts: 40) { chat in
             done()
             guard let chat else {
-                FailureAlert.present(title: "Couldn’t Open \(bot.name)", reason: "Couldn’t put the message in \(bot.name)’s chat.", from: tabs)
+                FailureAlert.present(title: String(localized: "Couldn’t Open \(bot.name)"), reason: String(localized: "Couldn’t put the message in \(bot.name)’s chat."), from: tabs)
                 return
             }
             // An existing draft is kept: the prompt goes on a new line under it.

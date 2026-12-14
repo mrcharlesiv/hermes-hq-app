@@ -6,7 +6,7 @@ import UIKit
 
 @MainActor enum CopyFeedback {
     /// The "Copied" toast over `button`'s screen. `title` is kept for callers (the button's name doesn't change).
-    static func flash(_ button: UIButton, title: String = "Copy") {
+    static func flash(_ button: UIButton, title: String = String(localized: "Copy")) {
         HQToast.copied(over: button)
     }
 }

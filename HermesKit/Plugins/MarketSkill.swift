@@ -38,7 +38,7 @@ nonisolated struct MarketSkill: Sendable, Hashable, Identifiable, Codable {
 
     static func sourceWord(_ source: String) -> String {
         switch source {
-        case "built-in", "bundled": "Built into Hermes"
+        case "built-in", "bundled": String(localized: "Built into Hermes")
         case "optional", "official": "Nous"
         case "HuggingFace": "Hugging Face"
         default: source
@@ -46,7 +46,7 @@ nonisolated struct MarketSkill: Sendable, Hashable, Identifiable, Codable {
     }
 
     /// The badge a card wears: "Official" for Hermes' own, else who published it.
-    var badge: String { isOfficial ? "Official" : sourceWord }
+    var badge: String { isOfficial ? String(localized: "Official") : sourceWord }
 
     var title: String { name }
 

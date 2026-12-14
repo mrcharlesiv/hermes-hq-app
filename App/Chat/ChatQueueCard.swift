@@ -38,7 +38,7 @@ final class ChatQueueCard: UIView {
     private let header = UILabel()
     private lazy var resume: UIButton = {
         var config = UIButton.Configuration.hqGlass()   // [desktoplook3] outlined in the look
-        config.title = "Resume"
+        config.title = String(localized: "Resume")
         config.buttonSize = .small
         if !Theme.isDesktop { config.cornerStyle = .capsule }
         config.baseForegroundColor = ChatPalette.tint
@@ -51,7 +51,7 @@ final class ChatQueueCard: UIView {
             Haptics.play(.selection)
             self?.onResume?()
         }).hqPad()
-        button.accessibilityLabel = "Resume queue"
+        button.accessibilityLabel = String(localized: "Resume queue")
         button.accessibilityIdentifier = "queue.resume"
         button.setContentHuggingPriority(.required, for: .horizontal)
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -192,7 +192,7 @@ final class ChatQueueCard: UIView {
             stack.addArrangedSubview(scroll)
         }
         var config = UIButton.Configuration.plain()
-        config.title = expanded ? "Show Less" : "Show \(items.count - Self.shownRows) More"
+        config.title = expanded ? String(localized: "Show Less") : String(localized: "Show \(items.count - Self.shownRows) More")
         config.baseForegroundColor = ChatPalette.tintText
         config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
@@ -257,12 +257,12 @@ final class ChatQueueCard: UIView {
                 ?? ClarifyLate.bubbleWords(item.text) ?? (item.display ?? item.text).replacingOccurrences(of: "\n", with: " ")
             // Nothing at all to show (no words, nothing attached, no memo): the web's "Empty Message" (spec §15.3).
             if words.trimmingCharacters(in: .whitespaces).isEmpty, item.attachments.isEmpty, item.memo == nil {
-                return ("Empty Message", true)
+                return (String(localized: "Empty Message"), true)
             }
             return (words, false)
         }
         let display = item.display?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return (display.isEmpty ? "Continue toward goal" : display.replacingOccurrences(of: "\n", with: " "), true)
+        return (display.isEmpty ? String(localized: "Continue toward goal") : display.replacingOccurrences(of: "\n", with: " "), true)
     }
 
     private func row(_ item: QueuedMessage) -> UIView {
@@ -286,7 +286,7 @@ final class ChatQueueCard: UIView {
         }
         if let memo = item.memo {
             let firstLine = item.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-            text.text = "Voice Memo \(MemoPolicy.total(memo.seconds))" + (firstLine.isEmpty ? "" : " · " + firstLine)
+            text.text = String(localized: "Voice Memo \(MemoPolicy.total(memo.seconds))") + (firstLine.isEmpty ? "" : " · " + firstLine)
             let mic = UIImageView(image: UIImage(systemName: "mic", withConfiguration: UIImage.SymbolConfiguration(textStyle: .subheadline)))
             mic.tintColor = ChatPalette.label2
             mic.setContentHuggingPriority(.required, for: .horizontal)
@@ -298,7 +298,7 @@ final class ChatQueueCard: UIView {
         let isEditing = editing == item.id
         let captionText = QueueWords.caption(sending: isSending, editing: isEditing,
                                              attached: item.attachments.isEmpty || !typed ? nil : QueuedAttachmentSummary.words(item.attachments))
-            ?? (controls[item.id]?.server == true ? "Received by Hermes" : nil)
+            ?? (controls[item.id]?.server == true ? String(localized: "Received by Hermes") : nil)
         var column: [UIView] = [text]
         if let captionText {
             let caption = UILabel()
@@ -340,7 +340,7 @@ final class ChatQueueCard: UIView {
             return PointerEffects.Outline(rect: box.insetBy(dx: -dp(4), dy: -dp(2)), radius: HQShape.radius(6, .control), strong: false)
         }
         body.accessibilityLabel = spoken
-        body.accessibilityHint = "Shows what you can do with this message"
+        body.accessibilityHint = String(localized: "Shows what you can do with this message")
         body.accessibilityIdentifier = "queue.words"
         body.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         body.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -348,7 +348,7 @@ final class ChatQueueCard: UIView {
         var trailing: [UIView] = []
         if editing == nil, !isSending, controls[item.id]?.sendNow == true {
             var config = UIButton.Configuration.hqGlass()     // the Desktop Look's outlined button, not glass
-            config.title = "Send Now"
+            config.title = String(localized: "Send Now")
             config.buttonSize = .small
             if !Theme.isDesktop { config.cornerStyle = .capsule }
             config.baseForegroundColor = ChatPalette.tint
@@ -361,9 +361,9 @@ final class ChatQueueCard: UIView {
                 Haptics.play(.selection)
                 self?.onSendNow?(item.id)
             }).hqPad()
-            send.accessibilityLabel = "Send Now"
+            send.accessibilityLabel = String(localized: "Send Now")
             // While a reply runs, Send Now steers: the message joins that reply (owner-approved, one label).
-            send.accessibilityHint = running ? "Adds it to the current reply" : nil
+            send.accessibilityHint = running ? String(localized: "Adds it to the current reply") : nil
             send.accessibilityIdentifier = "queue.sendnow"
             send.setContentHuggingPriority(.required, for: .horizontal)
             send.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -398,29 +398,29 @@ final class ChatQueueCard: UIView {
         var children: [UIMenuElement] = []
         guard let row = controls[item.id] else { return UIMenu(children: []) }
         if !row.server, running, editing == nil, !sending, QueueThreadRule.allows(item), canSendInThread?(item) == true {
-            let thread = UIAction(title: "Send in a Thread", image: UIImage(systemName: "bubble.left.and.text.bubble.right")) { [weak self] _ in
+            let thread = UIAction(title: String(localized: "Send in a Thread"), image: UIImage(systemName: "bubble.left.and.text.bubble.right")) { [weak self] _ in
                 Haptics.play(.selection)
                 self?.onSendInThread?(item.id)
             }
-            thread.accessibilityHint = "Starts a new thread with this message"
+            thread.accessibilityHint = String(localized: "Starts a new thread with this message")
             thread.accessibilityIdentifier = "queue.thread"
             children.append(thread)
         }
         if row.sendNow, editing == nil, !sending {
-            let send = UIAction(title: "Send Now", image: UIImage(systemName: "arrow.up")) { [weak self] _ in self?.onSendNow?(item.id) }
-            if running { send.accessibilityHint = "Adds it to the current reply" }
+            let send = UIAction(title: String(localized: "Send Now"), image: UIImage(systemName: "arrow.up")) { [weak self] _ in self?.onSendNow?(item.id) }
+            if running { send.accessibilityHint = String(localized: "Adds it to the current reply") }
             children.append(send)
         }
         if !row.server, running, editing == nil, !sending {
-            let stopAndSend = UIAction(title: "Stop and Send", image: UIImage(systemName: "stop.fill")) { [weak self] _ in
+            let stopAndSend = UIAction(title: String(localized: "Stop and Send"), image: UIImage(systemName: "stop.fill")) { [weak self] _ in
                 Haptics.play(.rigid)
                 self?.onStopAndSend?(item.id)
             }
-            stopAndSend.accessibilityHint = "Stops the reply, then sends this"
+            stopAndSend.accessibilityHint = String(localized: "Stops the reply, then sends this")
             children.append(stopAndSend)
         }
         if !row.server, canEdit?(item) ?? false, editing != item.id {   // [activity] a goal continuation has no words of yours to edit
-            let edit = UIAction(title: "Edit", image: UIImage(systemName: "pencil"),
+            let edit = UIAction(title: String(localized: "Edit"), image: UIImage(systemName: "pencil"),
                                 attributes: editing != nil || sending ? .disabled : []) { [weak self] _ in
                 Haptics.play(.selection)
                 self?.onEdit?(item.id)
@@ -430,14 +430,14 @@ final class ChatQueueCard: UIView {
         }
         // [voice record] A voice chat's words always reach the bot: no Delete (owner, 2026-11-18).
         if row.delete, !VoiceChatRecord.isRecord(item.text) {
-            children.append(UIAction(title: "Delete", image: UIImage(systemName: "trash"),
+            children.append(UIAction(title: String(localized: "Delete"), image: UIImage(systemName: "trash"),
                                      attributes: sending ? [.destructive, .disabled] : .destructive) { [weak self] _ in
                 Haptics.play(.light)
                 self?.onDelete?(item.id)
             })
         }
         // A photo or a slash command can't join a running reply: the menu says why Send Now isn't offered.
-        return UIMenu(title: running && !row.sendNow && editing == nil ? "This can’t be added to the current reply" : "", children: children)
+        return UIMenu(title: running && !row.sendNow && editing == nil ? String(localized: "This can’t be added to the current reply") : "", children: children)
     }
 
     private func moreButton(_ menu: UIMenu, words: String) -> UIButton {
@@ -451,7 +451,7 @@ final class ChatQueueCard: UIView {
         button.showsMenuAsPrimaryAction = true
         // VoiceOver names the message it is for ("More, Fix the typo"); Voice Control still answers to "More".
         button.accessibilityLabel = QueueWords.moreLabel(words)
-        button.accessibilityUserInputLabels = ["More"]
+        button.accessibilityUserInputLabels = [String(localized: "More")]
         button.accessibilityIdentifier = "queue.more"
         button.widthAnchor.constraint(equalToConstant: dp(44)).isActive = true
         button.heightAnchor.constraint(equalToConstant: dp(36)).isActive = true

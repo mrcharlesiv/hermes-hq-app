@@ -104,23 +104,23 @@ nonisolated struct SessionBranch: Sendable, Hashable {
 }
 
 nonisolated enum SessionActionText {
-    static let archivedWayBack = "Find it in Filter and Sort › Show › Archived."
+    static let archivedWayBack = String(localized: "Find it in Filter and Sort › Show › Archived.")
     /// [three-piles] The same on a project's page, where an archived chat is in the Done pile.
-    static let doneWayBack = "Find it under Done, at the bottom of this project."
-    static let deleteMessage = "This chat and its history will be deleted from \(HostWord.phrase)."
-    static var branchUnsupported: String { "This gateway can’t branch chats yet. Update Hermes on \(HostWord.updateTarget), then try again." }
-    static var projectsUnsupported: String { "This gateway doesn’t have projects yet. Update Hermes on \(HostWord.updateTarget), then try again." }
+    static let doneWayBack = String(localized: "Find it under Done, at the bottom of this project.")
+    static let deleteMessage = String(localized: "This chat and its history will be deleted from \(HostWord.phrase).")
+    static var branchUnsupported: String { String(localized: "This gateway can’t branch chats yet. Update Hermes on \(HostWord.updateTarget), then try again.") }
+    static var projectsUnsupported: String { String(localized: "This gateway doesn’t have projects yet. Update Hermes on \(HostWord.updateTarget), then try again.") }
 
-    static let noAnswer = "Your gateway didn’t answer in time. Try again in a moment."
-    static let connectionLost = "The connection dropped before your gateway answered. Check that it went through, then try again."
+    static let noAnswer = String(localized: "Your gateway didn’t answer in time. Try again in a moment.")
+    static let connectionLost = String(localized: "The connection dropped before your gateway answered. Check that it went through, then try again.")
     /// Hermes's bare `permission_denied` on a chat edit (2026-10-24): it refuses a Nous sign-in its own chats until the
     /// Hermes HQ add-on 0.9.1 is installed and the gateway restarted (hermes-hq-push own_chats.py).
-    static let refused = "Hermes says this chat belongs to another sign-in. If you made it in HQ, update Hermes’s notification add-on in Settings › Notifications, then try again."
+    static let refused = String(localized: "Hermes says this chat belongs to another sign-in. If you made it in HQ, update Hermes’s notification add-on in Settings › Notifications, then try again.")
     /// The same refusal on a chat stamped `basic:<username>` (2026-10-25): the old password sign-in made it, and Hermes
     /// lets only that sign-in change it. Add-on 0.9.3 hands such chats to the one sign-in the computer's owner names
     /// (`hermes_hq.password_chats_owner`); it never guesses, since on a shared gateway that would give them to everyone.
     /// At most 160 characters, so the alert shows it whole (FailureAlert.twoLines).
-    static let refusedPasswordChat = "Only the old password sign-in can change this chat. Update the notification add-on in Settings › Notifications, then ask your bot to give these chats to you."
+    static let refusedPasswordChat = String(localized: "Only the old password sign-in can change this chat. Update the notification add-on in Settings › Notifications, then ask your bot to give these chats to you.")
 
     /// Hermes's refusal, said for whose chat it is (`SessionSummary.owner`).
     static func refused(owner: String?) -> String {
@@ -153,7 +153,7 @@ nonisolated enum SessionActionText {
         if let http = error as? HTTPError {
             if let body = http.body, let data = body.data(using: .utf8), let json = try? JSONValue.parse(data),
                let detail = RosterText.trimmed(json["detail"]) { return plain(detail, owner: owner) }
-            return http.status == 404 ? "The gateway couldn’t find this chat." : http.plainWords
+            return http.status == 404 ? String(localized: "The gateway couldn’t find this chat.") : http.plainWords
         }
         if let rpc = error as? RPCError {
             // Sent, but no answer: the transport's own line ("request timed out after 30s: projects.create") is for
@@ -714,7 +714,7 @@ extension SessionStore {
             // Not "couldn’t find this chat" for a 404 (a Hermes without the route): the folder, and the way round it.
             let why = http.status == 404 ? nil : SessionActionText.reason(http).trimmingCharacters(in: .whitespaces)
             let said = why.map { $0.hasSuffix(".") || $0.hasSuffix("!") || $0.hasSuffix("?") ? $0 : $0 + "." }
-            throw BotWriteError(title: "", reason: ["Couldn’t make the folder \(path).", said, "Type a folder to use instead."]
+            throw BotWriteError(title: "", reason: [String(localized: "Couldn’t make the folder \(path)."), said, String(localized: "Type a folder to use instead.")]
                 .compactMap { $0 }.joined(separator: " "))
         }
     }
@@ -790,7 +790,7 @@ extension SessionStore {
         }
         guard let id = RosterText.trimmed(answer["stored_session_id"]) ?? RosterText.trimmed(answer["session_id"]) else {
             AppLog.note("sessions", "branch \(parentTag): gateway made no new chat")
-            throw BotWriteError(title: "", reason: "The gateway didn’t make the new chat.")
+            throw BotWriteError(title: "", reason: String(localized: "The gateway didn’t make the new chat."))
         }
         AppLog.trace("sessions", "branch \(parentTag): new chat \(AppLog.tag(id))")
         Task { [weak self] in await self?.refresh() }
@@ -819,7 +819,7 @@ extension SessionStore {
         }
         guard let id = RosterText.trimmed(made["stored_session_id"]) ?? RosterText.trimmed(made["session_id"]) else {
             AppLog.note("sessions", "new chat (\(profile)): gateway made no new chat")
-            throw BotWriteError(title: "", reason: "The gateway didn’t make the new chat.")
+            throw BotWriteError(title: "", reason: String(localized: "The gateway didn’t make the new chat."))
         }
         AppLog.trace("sessions", "new chat (\(profile)): \(AppLog.tag(id))")
         return SessionBranch(storedId: id, profile: profile)
@@ -865,7 +865,7 @@ extension SessionStore {
                          URLQueryItem(name: "include_compacted", value: "true")]
             let data = try await client.rest("GET", request.core().path, query: query, body: nil)
             characters += data.count
-            if characters > ChatTranscript.characterCap { throw MenusError("This chat is too long to export from \(DeviceWord.subject).") }
+            if characters > ChatTranscript.characterCap { throw MenusError(String(localized: "This chat is too long to export from \(DeviceWord.subject).")) }
             let page = try HistoryAPI.decodePage(data, request: request)
             rows += page.rows
             if page.rows.isEmpty || page.pagination == nil || page.rows.count < ChatTranscript.pageLimit { break }
@@ -1078,7 +1078,7 @@ extension SessionStore {
             "idempotencyKey": .string(UUID().uuidString),
         ]), timeout: .seconds(20))
         guard let newKey = RosterText.trimmed(res["key"] ?? res["sessionKey"]), !newKey.isEmpty else {
-            throw BotWriteError(title: "Couldn’t Fork Chat", reason: "The gateway did not return a new session key.")
+            throw BotWriteError(title: String(localized: "Couldn’t Fork Chat"), reason: String(localized: "The gateway did not return a new session key."))
         }
         device.openClawForkParents[newKey] = session.id
         if device.openClawForkParents.count > 200 {

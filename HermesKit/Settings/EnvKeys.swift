@@ -82,26 +82,28 @@ nonisolated enum EnvKeys {
     ]
 
     private static let keyLabels: [(suffix: String, label: String)] = [
-        ("_ALLOW_ALL_USERS", "Allow All Users"), ("_HOME_CHANNEL_NAME", "Home Channel Name"), ("_HOME_CHANNEL", "Home Channel"),
-        ("_HOME_ADDRESS", "Home Address"), ("_THREAD_REQUIRE_MENTION", "Require Mention in Threads"),
-        ("_REQUIRE_MENTION", "Require Mention"), ("_DM_AUTO_THREAD", "Threads for Direct Messages"),
-        ("_AUTO_THREAD", "Automatic Threads"), ("_FREE_RESPONSE_ROOMS", "Answer Without Mention In"),
-        ("_FREE_RESPONSE_CHANNELS", "Answer Without Mention In"), ("_ALLOWED_CHANNELS", "Allowed Channels"),
-        ("_REPLY_TO_MODE", "Reply Style"), ("_REPLY_MODE", "Reply Style"), ("_PROXY", "Proxy"),
+        ("_ALLOW_ALL_USERS", String(localized: "Allow All Users")), ("_HOME_CHANNEL_NAME", String(localized: "Home Channel Name")), ("_HOME_CHANNEL", String(localized: "Home Channel")),
+        ("_HOME_ADDRESS", String(localized: "Home Address")), ("_THREAD_REQUIRE_MENTION", String(localized: "Require Mention in Threads")),
+        ("_REQUIRE_MENTION", String(localized: "Require Mention")), ("_DM_AUTO_THREAD", String(localized: "Threads for Direct Messages")),
+        ("_AUTO_THREAD", String(localized: "Automatic Threads")), ("_FREE_RESPONSE_ROOMS", String(localized: "Answer Without Mention In")),
+        ("_FREE_RESPONSE_CHANNELS", String(localized: "Answer Without Mention In")), ("_ALLOWED_CHANNELS", String(localized: "Allowed Channels")),
+        ("_REPLY_TO_MODE", String(localized: "Reply Style")), ("_REPLY_MODE", String(localized: "Reply Style")), ("_PROXY", "Proxy"),
     ]
 
     static let toolKeyLabels: [String: String] = [
-        "VOICE_TOOLS_OPENAI_KEY": "OpenAI for Voice", "HERMES_LANGFUSE_PUBLIC_KEY": "Langfuse Public Key",
-        "HERMES_LANGFUSE_SECRET_KEY": "Langfuse Secret Key", "HERMES_SIMPLEX_TEXT_BATCH_DELAY": "SimpleX: Message Batch Delay",
-        "TOOL_GATEWAY_SCHEME": "Tool Gateway Protocol", "TOOL_GATEWAY_USER_TOKEN": "Tool Gateway User Token",
-        "AGENT_BROWSER_ENGINE": "Browser Engine", "GATEWAY_PROXY_KEY": "Gateway Proxy Key",
+        "VOICE_TOOLS_OPENAI_KEY": String(localized: "OpenAI for Voice"), "HERMES_LANGFUSE_PUBLIC_KEY": String(localized: "Langfuse Public Key"),
+        "HERMES_LANGFUSE_SECRET_KEY": String(localized: "Langfuse Secret Key"), "HERMES_SIMPLEX_TEXT_BATCH_DELAY": String(localized: "SimpleX: Message Batch Delay"),
+        "TOOL_GATEWAY_SCHEME": String(localized: "Tool Gateway Protocol"), "TOOL_GATEWAY_USER_TOKEN": String(localized: "Tool Gateway User Token"),
+        "AGENT_BROWSER_ENGINE": String(localized: "Browser Engine"), "GATEWAY_PROXY_KEY": String(localized: "Gateway Proxy Key"),
         // Stress test 2026-10-28 #100, round 2 (both): "API Server Enabled" named a variable, not a setting.
-        "API_SERVER_ENABLED": "API Server",
+        "API_SERVER_ENABLED": String(localized: "API Server"),
+        "API_SERVER_PORT": String(localized: "API Server Port"),
+        "GATEWAY_PROXY_URL": String(localized: "Gateway Proxy URL"),
     ]
 
     /// Gateway descriptions reworded where they speak in developer terms (stress test 2026-10-28 #100, round 2).
     private static let plainDescriptions: [(String, String)] = [
-        ("Run the OpenAI-compatible API server", "Let other apps use your bots the way they use OpenAI’s API"),
+        (String(localized: "Run the OpenAI-compatible API server"), String(localized: "Let other apps use your bots the way they use OpenAI’s API")),
     ]
 
     private static let brandWords: [String: String] = [
@@ -162,10 +164,10 @@ nonisolated enum EnvKeys {
         guard !trimmed.isEmpty else { return nil }
         if key == "CLAUDE_CODE_OAUTH_TOKEN" {
             if !trimmed.hasPrefix("sk-ant-"), trimmed.contains("#") {
-                return "That looks like a one-time login code (code#state), not an OAuth token. Paste it into the Terminal prompt during claude auth login instead — or leave this key unset if you already signed in."
+                return String(localized: "That looks like a one-time login code (code#state), not an OAuth token. Paste it into the Terminal prompt during claude auth login instead — or leave this key unset if you already signed in.")
             }
             if !trimmed.hasPrefix("sk-ant-") {
-                return "Claude Code OAuth tokens start with sk-ant- (from claude setup-token). If you signed in with claude auth login, leave this key unset so it doesn’t override your login."
+                return String(localized: "Claude Code OAuth tokens start with sk-ant- (from claude setup-token). If you signed in with claude auth login, leave this key unset so it doesn’t override your login.")
             }
         }
         return nil
@@ -174,7 +176,7 @@ nonisolated enum EnvKeys {
     /// Fallback description shown in `EnvKeyEditor` when the gateway doesn't supply one for a known key.
     static func fallbackDescription(for key: String) -> String {
         if key == "CLAUDE_CODE_OAUTH_TOKEN" {
-            return "Only for a long-lived token from claude setup-token (starts with sk-ant-). Leave unset if you signed in with claude auth login — setting this key overrides that login."
+            return String(localized: "Only for a long-lived token from claude setup-token (starts with sk-ant-). Leave unset if you signed in with claude auth login — setting this key overrides that login.")
         }
         return ""
     }
@@ -220,19 +222,19 @@ nonisolated enum EnvKeys {
     /// A switch's description without the "(true/false)" its text field needed.
     static func switchDescription(_ text: String) -> String {
         var out = description(text)
-        out = out.replacingOccurrences(of: #"\s*\(true/false,\s*default:?\s*true\)"#, with: " (on by default)", options: [.regularExpression, .caseInsensitive])
-        out = out.replacingOccurrences(of: #"\s*\(true/false,\s*default:?\s*false\)"#, with: " (off by default)", options: [.regularExpression, .caseInsensitive])
-        out = out.replacingOccurrences(of: #"\(default:?\s*true\)"#, with: "(on by default)", options: [.regularExpression, .caseInsensitive])
-        out = out.replacingOccurrences(of: #"\(default:?\s*false\)"#, with: "(off by default)", options: [.regularExpression, .caseInsensitive])
+        out = out.replacingOccurrences(of: #"\s*\(true/false,\s*default:?\s*true\)"#, with: String(localized: " (on by default)"), options: [.regularExpression, .caseInsensitive])
+        out = out.replacingOccurrences(of: #"\s*\(true/false,\s*default:?\s*false\)"#, with: String(localized: " (off by default)"), options: [.regularExpression, .caseInsensitive])
+        out = out.replacingOccurrences(of: #"\(default:?\s*true\)"#, with: String(localized: "(on by default)"), options: [.regularExpression, .caseInsensitive])
+        out = out.replacingOccurrences(of: #"\(default:?\s*false\)"#, with: String(localized: "(off by default)"), options: [.regularExpression, .caseInsensitive])
         out = out.replacingOccurrences(of: #"\s*\(true/false\)"#, with: "", options: [.regularExpression, .caseInsensitive])
         return out
     }
 
     /// The words under a switch whose state isn't known.
     static func unknownNote(_ info: EnvVarInfo, revealed: String?) -> String {
-        guard info.isSet else { return "Not set here, so the gateway’s own allow-all setting decides." }
-        if let revealed, bool(revealed) == nil { return "Set to “\(revealed)”." }
-        return "Set on your gateway. Choose Show Current Value to see whether it’s on."
+        guard info.isSet else { return String(localized: "Not set here, so the gateway’s own allow-all setting decides.") }
+        if let revealed, bool(revealed) == nil { return String(localized: "Set to “\(revealed)”.") }
+        return String(localized: "Set on your gateway. Choose Show Current Value to see whether it’s on.")
     }
 
     // MARK: Redacted previews
@@ -287,44 +289,44 @@ nonisolated enum EnvKeys {
     }
 
     static let providerGroups: [ProviderGroup] = [
-        .init(prefix: "NOUS_", name: "Nous Portal", detail: "Hosted Hermes and Nous-trained models", docs: "https://portal.nousresearch.com", priority: 0),
-        .init(prefix: "FIREWORKS_", name: "Fireworks AI", detail: "OpenAI-compatible direct model API", docs: "https://app.fireworks.ai/settings/users/api-keys", priority: 1),
-        .init(prefix: "OPENROUTER_", name: "OpenRouter", detail: "Aggregator for hundreds of frontier models", docs: "https://openrouter.ai/keys", priority: 1),
-        .init(prefix: "ANTHROPIC_", name: "Anthropic", detail: "Claude API access (Sonnet, Opus, Haiku)", docs: "https://console.anthropic.com/settings/keys", priority: 2),
-        .init(prefix: "XAI_", name: "xAI", detail: "Grok models", docs: "https://console.x.ai/", priority: 3),
-        .init(prefix: "GOOGLE_", name: "Gemini", detail: "Google AI Studio, Gemini, and Solstice", docs: "https://aistudio.google.com/app/apikey", priority: 4),
+        .init(prefix: "NOUS_", name: "Nous Portal", detail: String(localized: "Hosted Hermes and Nous-trained models"), docs: "https://portal.nousresearch.com", priority: 0),
+        .init(prefix: "FIREWORKS_", name: "Fireworks AI", detail: String(localized: "OpenAI-compatible direct model API"), docs: "https://app.fireworks.ai/settings/users/api-keys", priority: 1),
+        .init(prefix: "OPENROUTER_", name: "OpenRouter", detail: String(localized: "Aggregator for hundreds of frontier models"), docs: "https://openrouter.ai/keys", priority: 1),
+        .init(prefix: "ANTHROPIC_", name: "Anthropic", detail: String(localized: "Claude API access (Sonnet, Opus, Haiku)"), docs: "https://console.anthropic.com/settings/keys", priority: 2),
+        .init(prefix: "XAI_", name: "xAI", detail: String(localized: "Grok models"), docs: "https://console.x.ai/", priority: 3),
+        .init(prefix: "GOOGLE_", name: "Gemini", detail: String(localized: "Google AI Studio, Gemini, and Solstice"), docs: "https://aistudio.google.com/app/apikey", priority: 4),
         .init(prefix: "GEMINI_", name: "Gemini", priority: 4),
         .init(prefix: "SOLSTICE_", name: "Gemini", priority: 4),
-        .init(prefix: "DEEPSEEK_", name: "DeepSeek", detail: "Direct DeepSeek API", docs: "https://platform.deepseek.com/api_keys", priority: 5),
-        .init(prefix: "DASHSCOPE_", name: "DashScope (Qwen)", detail: "Alibaba Cloud DashScope", docs: "https://modelstudio.console.alibabacloud.com/", priority: 6),
+        .init(prefix: "DEEPSEEK_", name: "DeepSeek", detail: String(localized: "Direct DeepSeek API"), docs: "https://platform.deepseek.com/api_keys", priority: 5),
+        .init(prefix: "DASHSCOPE_", name: "DashScope (Qwen)", detail: String(localized: "Alibaba Cloud DashScope"), docs: "https://modelstudio.console.alibabacloud.com/", priority: 6),
         .init(prefix: "HERMES_QWEN_", name: "DashScope (Qwen)", priority: 6),
-        .init(prefix: "GLM_", name: "GLM / Z.AI", detail: "Zhipu GLM and Z.AI endpoints", docs: "https://z.ai/", priority: 7),
+        .init(prefix: "GLM_", name: "GLM / Z.AI", detail: String(localized: "Zhipu GLM and Z.AI endpoints"), docs: "https://z.ai/", priority: 7),
         .init(prefix: "ZAI_", name: "GLM / Z.AI", priority: 7),
         .init(prefix: "Z_AI_", name: "GLM / Z.AI", priority: 7),
-        .init(prefix: "KIMI_", name: "Kimi / Moonshot", detail: "Moonshot Kimi endpoints", docs: "https://platform.moonshot.cn/", priority: 8),
-        .init(prefix: "KIMI_CN_", name: "Kimi (China)", detail: "Moonshot China endpoint", docs: "https://platform.moonshot.cn/", priority: 9),
-        .init(prefix: "MINIMAX_", name: "MiniMax", detail: "MiniMax international endpoints", docs: "https://www.minimax.io/", priority: 10),
-        .init(prefix: "MINIMAX_CN_", name: "MiniMax (China)", detail: "MiniMax mainland China endpoint", docs: "https://www.minimaxi.com/", priority: 11),
-        .init(prefix: "HF_", name: "Hugging Face", detail: "Inference Providers", docs: "https://huggingface.co/settings/tokens", priority: 12),
-        .init(prefix: "OPENCODE_ZEN_", name: "OpenCode Zen", detail: "Pay-as-you-go coding models", docs: "https://opencode.ai/auth", priority: 13),
-        .init(prefix: "OPENCODE_GO_", name: "OpenCode Go", detail: "Subscription for open coding models", docs: "https://opencode.ai/auth", priority: 14),
-        .init(prefix: "NVIDIA_", name: "NVIDIA NIM", detail: "build.nvidia.com or your own NIM endpoint", docs: "https://build.nvidia.com/", priority: 15),
-        .init(prefix: "OLLAMA_", name: "Ollama Cloud", detail: "Cloud-hosted open models", docs: "https://ollama.com/settings", priority: 16),
-        .init(prefix: "LM_", name: "LM Studio", detail: "Local LM Studio server", docs: "https://lmstudio.ai/docs/local-server", priority: 17),
+        .init(prefix: "KIMI_", name: "Kimi / Moonshot", detail: String(localized: "Moonshot Kimi endpoints"), docs: "https://platform.moonshot.cn/", priority: 8),
+        .init(prefix: "KIMI_CN_", name: "Kimi (China)", detail: String(localized: "Moonshot China endpoint"), docs: "https://platform.moonshot.cn/", priority: 9),
+        .init(prefix: "MINIMAX_", name: "MiniMax", detail: String(localized: "MiniMax international endpoints"), docs: "https://www.minimax.io/", priority: 10),
+        .init(prefix: "MINIMAX_CN_", name: "MiniMax (China)", detail: String(localized: "MiniMax mainland China endpoint"), docs: "https://www.minimaxi.com/", priority: 11),
+        .init(prefix: "HF_", name: "Hugging Face", detail: String(localized: "Inference Providers"), docs: "https://huggingface.co/settings/tokens", priority: 12),
+        .init(prefix: "OPENCODE_ZEN_", name: "OpenCode Zen", detail: String(localized: "Pay-as-you-go coding models"), docs: "https://opencode.ai/auth", priority: 13),
+        .init(prefix: "OPENCODE_GO_", name: "OpenCode Go", detail: String(localized: "Subscription for open coding models"), docs: "https://opencode.ai/auth", priority: 14),
+        .init(prefix: "NVIDIA_", name: "NVIDIA NIM", detail: String(localized: "build.nvidia.com or your own NIM endpoint"), docs: "https://build.nvidia.com/", priority: 15),
+        .init(prefix: "OLLAMA_", name: "Ollama Cloud", detail: String(localized: "Cloud-hosted open models"), docs: "https://ollama.com/settings", priority: 16),
+        .init(prefix: "LM_", name: "LM Studio", detail: String(localized: "Local LM Studio server"), docs: "https://lmstudio.ai/docs/local-server", priority: 17),
         .init(prefix: "STEPFUN_", name: "StepFun", priority: 18),
         .init(prefix: "XIAOMI_", name: "Xiaomi MiMo", priority: 19),
         .init(prefix: "ARCEEAI_", name: "Arcee AI", priority: 20),
         .init(prefix: "ARCEE_", name: "Arcee AI", priority: 20),
         .init(prefix: "GMI_", name: "GMI Cloud", priority: 21),
         .init(prefix: "AZURE_FOUNDRY_", name: "Azure Foundry", priority: 22),
-        .init(prefix: "AWS_", name: "AWS Bedrock", detail: "AWS profile and region", priority: 23),
+        .init(prefix: "AWS_", name: "AWS Bedrock", detail: String(localized: "AWS profile and region"), priority: 23),
     ]
 
     /// The provider a key belongs to: the gateway's own label first, then the longest prefix, else "Other".
     static func providerName(_ info: EnvVarInfo) -> String {
         if let label = info.providerLabel { return label }
         let best = providerGroups.filter { info.key.hasPrefix($0.prefix) }.max { $0.prefix.count < $1.prefix.count }
-        return best?.name ?? "Other"
+        return best?.name ?? String(localized: "Other")
     }
 
     static func providerPriority(_ name: String) -> Int { providerGroups.first { $0.name == name }?.priority ?? 99 }

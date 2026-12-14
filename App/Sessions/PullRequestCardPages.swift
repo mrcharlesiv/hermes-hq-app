@@ -61,7 +61,7 @@ struct PullRequestRunsPage: View {
             }
         }
         .contentShape(Rectangle())
-        let spoken = "\(run.name), \(Self.stateWord(run.state))"
+        let spoken = String(localized: "\(run.name), \(Self.stateWord(run.state))")
         if let url = run.url, let onOpen {
             Button { onOpen(url) } label: { content }
                 .buttonStyle(.plain)
@@ -78,9 +78,9 @@ struct PullRequestRunsPage: View {
 
     static func stateWord(_ state: SessionPRChecks.State) -> String {
         switch state {
-        case .passed: return "Passed"
-        case .failed: return "Failed"
-        case .running: return "Running"
+        case .passed: return String(localized: "Passed")
+        case .failed: return String(localized: "Failed")
+        case .running: return String(localized: "Running")
         }
     }
 }
@@ -240,7 +240,7 @@ private struct InteractivePullRequestDiffView: View {
             }
 
             if isSelected, let lineNum = line.number, let onComment {
-                let targetBot = botName ?? "Bot"
+                let targetBot = botName ?? String(localized: "Bot")
                 VStack(alignment: .leading, spacing: dp(8)) {
                     HStack(spacing: dp(6)) {
                         Text(verbatim: "\(fileName):\(lineNum)")

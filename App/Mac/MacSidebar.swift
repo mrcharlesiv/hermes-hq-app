@@ -2838,7 +2838,7 @@ extension MacSidebar: UIContextMenuInteractionDelegate, UIDragInteractionDelegat
                         MacTasksWindow.open()
                     })
                 }
-                items.append(UIAction(title: "Move to Sidebar", image: UIImage(systemName: "arrow.up.to.line")) { _ in
+                items.append(UIAction(title: String(localized: "Move to Sidebar"), image: UIImage(systemName: "arrow.up.to.line")) { _ in
                     SidebarEditing.add(choice)
                 })
                 return UIMenu(children: items)

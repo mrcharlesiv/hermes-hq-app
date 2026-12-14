@@ -341,7 +341,7 @@ enum TasksHub {
         case .reopen: ok = await store.setDone(id, false)
         }
         if ok, action == .reopen { TodoTaskStates.noteReopened(id) }
-        return (ok, ok ? nil : store.lastNotice ?? "Couldn’t save the change.")
+        return (ok, ok ? nil : store.lastNotice ?? String(localized: "Couldn’t save the change."))
     }
 
     // MARK: The task's own chat

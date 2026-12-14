@@ -36,13 +36,13 @@ nonisolated struct ManagedProvider: Sendable, Equatable, Identifiable {
 
     /// What it is, in a few words, under its name.
     var sourceLine: String {
-        if let endpoint { return "Your own · \(endpoint.shortAddress)" }
+        if let endpoint { return String(localized: "Your own · \(endpoint.shortAddress)") }
         if let badge = CredentialPoolSupport.providerListBadge(accountCount: poolCount) { return badge }
         if let account, account.connected {
             let who = account.detail.map { " · \($0)" } ?? ""
-            return hasKey ? "Signed in and key saved\(who)" : "Signed in\(who)"
+            return hasKey ? String(localized: "Signed in and key saved\(who)") : String(localized: "Signed in\(who)")
         }
-        return listedOnly ? "Set up in Hermes" : "Built into Hermes · Key saved"
+        return listedOnly ? String(localized: "Set up in Hermes") : String(localized: "Built into Hermes · Key saved")
     }
 
     /// The name shown: the owner's own for a built-in or an account, the endpoint's (renamed on the gateway) for one of
@@ -65,10 +65,10 @@ nonisolated struct ManagedProvider: Sendable, Equatable, Identifiable {
     var removal: Removal {
         if let endpoint {
             return endpoint.canDelete ? .deleteEndpoint
-                : .cannot("This is the default model’s own address, not a saved provider. Change the default model to remove it.")
+                : .cannot(String(localized: "This is the default model’s own address, not a saved provider. Change the default model to remove it."))
         }
         if listedOnly {
-            return .cannot("Hermes sets this one up itself, from a plug-in or a sign-in on \(HostWord.phrase), so there is no key here to remove. Turn it off to keep it out of your model menus.")
+            return .cannot(String(localized: "Hermes sets this one up itself, from a plug-in or a sign-in on \(HostWord.phrase), so there is no key here to remove. Turn it off to keep it out of your model menus."))
         }
         let setKeys = keys.filter(\.isSet).map(\.key)
         let canSignOut = account?.canSignOut == true
@@ -77,7 +77,7 @@ nonisolated struct ManagedProvider: Sendable, Equatable, Identifiable {
         case (false, false): return .removeKeys(setKeys)
         case (true, true): return .signOut
         case (true, false):
-            return .cannot("This sign-in belongs to another app on \(HostWord.phrase). Sign out of it there.")
+            return .cannot(String(localized: "This sign-in belongs to another app on \(HostWord.phrase). Sign out of it there."))
         }
     }
 }
@@ -181,12 +181,18 @@ nonisolated enum ProviderList {
     /// "2 of 3 models", or "No models" with `none` set (the row draws that in orange: nothing to pick from it).
     static func shownEdge(_ provider: ManagedProvider, catalog: [ModelProviderOption], prefs: ProviderPrefs) -> (text: String, none: Bool) {
         let all = allModels(provider, catalog: catalog, prefs: prefs)
-        guard !all.isEmpty else { return ("No models", true) }
+        guard !all.isEmpty else { return (String(localized: "No models"), true) }
         let shown = all.filter { !prefs.isHidden(provider: provider.id, model: $0) }.count
         // [moa-setup] Mixture of Agents' "models" are its presets, and its row says so.
-        let (one, many) = provider.id == MixtureRecord.provider ? ("preset", "presets") : ("model", "models")
-        if shown == all.count { return (shown == 1 ? "1 \(one)" : "\(shown) \(many)", false) }
-        return ("\(shown) of \(all.count) \(many)", false)
+        let presets = provider.id == MixtureRecord.provider
+        if shown == all.count {
+            if presets {
+                return (shown == 1 ? String(localized: "1 preset") : String(localized: "\(shown) presets"), false)
+            }
+            return (shown == 1 ? String(localized: "1 model") : String(localized: "\(shown) models"), false)
+        }
+        return (presets ? String(localized: "\(shown) of \(all.count) presets")
+            : String(localized: "\(shown) of \(all.count) models"), false)
     }
 
     /// [provider-off] The row's second line, now that the switch has the trailing edge: how many models show, then what
@@ -194,8 +200,8 @@ nonisolated enum ProviderList {
     /// pick from it though it is on (the row's dot and count are orange).
     static func rowLine(_ provider: ManagedProvider, catalog: [ModelProviderOption], prefs: ProviderPrefs)
         -> (count: String, source: String, off: Bool, none: Bool) {
-        let source = provider.endpoint?.isCurrent == true ? "\(provider.sourceLine) · Default" : provider.sourceLine
-        if prefs.isOff(provider.id) { return ("Off", source, true, false) }
+        let source = provider.endpoint?.isCurrent == true ? String(localized: "\(provider.sourceLine) · Default") : provider.sourceLine
+        if prefs.isOff(provider.id) { return (String(localized: "Off"), source, true, false) }
         let edge = shownEdge(provider, catalog: catalog, prefs: prefs)
         return (edge.text, source, false, edge.none)
     }
@@ -204,7 +210,7 @@ nonisolated enum ProviderList {
     static func onOffLine(_ providers: [ManagedProvider], prefs: ProviderPrefs) -> String? {
         let off = providers.filter { prefs.isOff($0.id) }.count
         guard off > 0 else { return nil }
-        return "\(providers.count - off) on · \(off) off"
+        return String(localized: "\(providers.count - off) on · \(off) off")
     }
 
     /// [provider-off] What a pick of several can do: which can be removed here (and how), which only turned off.
@@ -220,13 +226,13 @@ nonisolated enum ProviderList {
         let endpoints = can.filter { $0.removal == .deleteEndpoint }.count
         let signOuts = can.filter { if case .signOut = $0.removal { return true }; if case .removeKeysAndSignOut = $0.removal { return true }; return false }.count
         let keys = can.filter { if case .removeKeys = $0.removal { return true }; if case .removeKeysAndSignOut = $0.removal { return true }; return false }.count
-        if keys > 0 { parts.append(keys == 1 ? "1 key is removed from \(HostWord.phrase)" : "\(keys) keys are removed from \(HostWord.phrase)") }
-        if signOuts > 0 { parts.append(signOuts == 1 ? "Hermes signs out of 1 account" : "Hermes signs out of \(signOuts) accounts") }
-        if endpoints > 0 { parts.append(endpoints == 1 ? "1 of your own providers is deleted" : "\(endpoints) of your own providers are deleted") }
+        if keys > 0 { parts.append(keys == 1 ? String(localized: "1 key is removed from \(HostWord.phrase)") : String(localized: "\(keys) keys are removed from \(HostWord.phrase)")) }
+        if signOuts > 0 { parts.append(signOuts == 1 ? String(localized: "Hermes signs out of 1 account") : String(localized: "Hermes signs out of \(signOuts) accounts")) }
+        if endpoints > 0 { parts.append(endpoints == 1 ? String(localized: "1 of your own providers is deleted") : String(localized: "\(endpoints) of your own providers are deleted")) }
         var text = parts.joined(separator: ", ") + (can.count == 1 ? ". Bots that use it stop working until you add it again."
                                                                      : ". Bots that use them stop working until you add them again.")
         if kept > 0 {
-            text += kept == 1 ? " 1 can’t be removed here and is turned off instead." : " \(kept) can’t be removed here and are turned off instead."
+            text += kept == 1 ? String(localized: " 1 can’t be removed here and is turned off instead.") : String(localized: " \(kept) can’t be removed here and are turned off instead.")
         }
         return text.prefix(1).uppercased() + text.dropFirst()
     }
@@ -234,10 +240,10 @@ nonisolated enum ProviderList {
     /// "12 models shown", "1 model shown", "No models listed".
     static func shownLine(_ provider: ManagedProvider, catalog: [ModelProviderOption], prefs: ProviderPrefs) -> String {
         let all = allModels(provider, catalog: catalog, prefs: prefs)
-        guard !all.isEmpty else { return "No models listed" }
+        guard !all.isEmpty else { return String(localized: "No models listed") }
         let shown = all.filter { !prefs.isHidden(provider: provider.id, model: $0) }.count
         let (one, many) = provider.id == MixtureRecord.provider ? ("preset", "presets") : ("model", "models")
-        if shown == all.count { return shown == 1 ? "1 \(one) shown" : "\(shown) \(many) shown" }
-        return "\(shown) of \(all.count) \(many) shown"
+        if shown == all.count { return shown == 1 ? String(localized: "1 \(one) shown") : String(localized: "\(shown) \(many) shown") }
+        return String(localized: "\(shown) of \(all.count) \(many) shown")
     }
 }

@@ -89,7 +89,7 @@ struct PinCardView: View {
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                UIMenuButton(menu: menu, label: "Actions for \(pin.name)")
+                UIMenuButton(menu: menu, label: String(localized: "Actions for \(pin.name)"))
                     .frame(width: dp(44), height: dp(44))   // [ui-sizing] every other ⋯ is 44 × 44 (was 32 × 36)
                     .padding(.vertical, -dp(4))
             }
@@ -250,7 +250,7 @@ struct PinTileView: View {
                         }
                         .offset(x: -dp(16), y: -16)   // on the corner, as Home Screen's, off the tile's content
                         .buttonStyle(.plain)
-                        .hqIconLabel("Unpin \(pin.name)")
+                        .hqIconLabel(String(localized: "Unpin \(pin.name)"))
                         .accessibilityIdentifier("pin.unpin-badge")
                         .transition(.hqMotion(.scale.combined(with: .opacity)))
                     }
@@ -392,16 +392,16 @@ struct TileHealthMark: View {
     }
 
     /// [tiles] Why a page tile failed when its file is gone from the gateway (`PinPictures.pageGone`).
-    static let goneWords = "The page isn’t on your gateway anymore."
+    static let goneWords = String(localized: "The page isn’t on your gateway anymore.")
 
     /// Read out after the tile's name.
     static func words(_ health: TileJobs.Health) -> String? {
         switch health {
         case .none, .fine: nil
-        case .failed(let why) where why == goneWords: "page missing"
-        case .failed: "last update failed"
-        case .late: "not updated on time"
-        case .paused: "updates paused"
+        case .failed(let why) where why == goneWords: String(localized: "page missing")
+        case .failed: String(localized: "last update failed")
+        case .late: String(localized: "not updated on time")
+        case .paused: String(localized: "updates paused")
         case .updating: "updating"
         }
     }
@@ -651,7 +651,7 @@ final class PinPictures {
 @MainActor
 enum PinActions {
     static func action(pinned: Bool, _ toggle: @escaping () -> Void) -> UIAction {
-        let action = UIAction(title: pinned ? "Unpin" : "Pin as Tile", image: UIImage(systemName: pinned ? "pin.slash" : "pin")) { _ in toggle() }
+        let action = UIAction(title: pinned ? String(localized: "Unpin") : String(localized: "Pin as Tile"), image: UIImage(systemName: pinned ? "pin.slash" : "pin")) { _ in toggle() }
         action.accessibilityIdentifier = pinned ? "artifact.unpin" : "artifact.pin"
         return action
     }
@@ -676,24 +676,24 @@ enum PinActions {
             UserDefaults.standard.set(true, forKey: firstPinKey)
             PagesHUD.show("Pinned to Your Tiles", symbol: "pin.fill", from: vc)
         } else if !now, let was {
-            UndoPill.show(label: "Unpinned “\(was.pin.name)”", in: vc) { [weak pins] in
+            UndoPill.show(label: String(localized: "Unpinned “\(was.pin.name)”"), in: vc) { [weak pins] in
                 pins?.restore(was.pin, at: was.index)
                 AppLog.trace("pages", "artifact unpin undone")
             }
         } else {
-            PagesHUD.show(now ? "Pinned as a Tile" : "Unpinned", symbol: now ? "pin.fill" : "pin.slash", from: vc)
+            PagesHUD.show(now ? String(localized: "Pinned as a Tile") : String(localized: "Unpinned"), symbol: now ? "pin.fill" : "pin.slash", from: vc)
         }
     }
 
-    static let fullWords = "Your Tiles Are Full"
-    static var fullDetail: String { "Unpin one to pin another (\(ArtifactPins.limit) at most)." }
+    static let fullWords = String(localized: "Your Tiles Are Full")
+    static var fullDetail: String { String(localized: "Unpin one to pin another (\(ArtifactPins.limit) at most).") }
 
     private static let firstPinKey = "hq.artifactPins.toldWhere"
 
     /// Owner 2026-11-02 ("artifacts saved from email footers … Remove them"): hides the artifact from every list, in every
     /// chat that names it, and unpins it. The file or link itself is untouched.
     static func removeAction(_ remove: @escaping () -> Void) -> UIAction {
-        let action = UIAction(title: "Remove", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in remove() }
+        let action = UIAction(title: String(localized: "Remove"), image: UIImage(systemName: "trash"), attributes: .destructive) { _ in remove() }
         action.accessibilityIdentifier = "artifact.remove"
         return action
     }
@@ -710,22 +710,22 @@ enum PinActions {
     /// put back (`ArtifactHidden`). `name`: a tile's own name; else the file's or link's.
     static func confirmRemove(_ record: ArtifactRecord, name: String? = nil, hidden: ArtifactHidden, pins: ArtifactPins,
                               from vc: UIViewController, source: UIView?) {
-        TextPrompt.confirm(title: removeTitle(name ?? record.label), message: removeMessage, action: "Remove Artifact",
+        TextPrompt.confirm(title: removeTitle(name ?? record.label), message: removeMessage, action: String(localized: "Remove Artifact"),
                            style: .actionSheet, from: vc, sourceView: source) { [weak vc] in
             remove(record, hidden: hidden, pins: pins, from: vc)
         }
     }
 
     /// The Remove question, worded as the Delete questions are: what goes, what stays, and that it can't be undone.
-    static func removeTitle(_ name: String) -> String { name.isEmpty ? "Remove This Artifact?" : "Remove “\(name)”?" }
-    static let removeMessage = "It’s removed from Artifacts, Tiles and Bot Info in every chat that names it. "
-        + "The file or link itself isn’t deleted. This can’t be undone."
+    static func removeTitle(_ name: String) -> String { name.isEmpty ? String(localized: "Remove This Artifact?") : String(localized: "Remove “\(name)”?") }
+    static let removeMessage = String(localized: "It’s removed from Artifacts, Tiles and Bot Info in every chat that names it. ")
+        + String(localized: "The file or link itself isn’t deleted. This can’t be undone.")
 
     /// A row swiped left: Remove, which asks first (`confirmRemove`). [safer-deletes] One rule for every list's swipes: one
     /// that deletes asks before it does (Sessions, Kanban and Jobs already did; Bots has none). A full swipe opens the
     /// question too; it never removes by itself.
     static func removeSwipe(_ confirm: @escaping () -> Void) -> UISwipeActionsConfiguration {
-        let action = UIContextualAction(style: .destructive, title: "Remove") { _, _, done in confirm(); done(false) }
+        let action = UIContextualAction(style: .destructive, title: String(localized: "Remove")) { _, _, done in confirm(); done(false) }
         action.image = UIImage(systemName: "trash.fill")
         return UISwipeActionsConfiguration(actions: [action])
     }
@@ -741,9 +741,9 @@ enum PinActions {
             action.accessibilityIdentifier = "pins.view.\(view.rawValue)"
             return action
         }
-        var children: [UIMenuElement] = [UIMenu(title: "View As", options: [.displayInline, .singleSelection], children: choices)]
+        var children: [UIMenuElement] = [UIMenu(title: String(localized: "View As"), options: [.displayInline, .singleSelection], children: choices)]
         if current == .grid {
-            let names = UIAction(title: "Show Names", image: UIImage(systemName: "textformat"), state: ArtifactPins.showsNames ? .on : .off) { _ in
+            let names = UIAction(title: String(localized: "Show Names"), image: UIImage(systemName: "textformat"), state: ArtifactPins.showsNames ? .on : .off) { _ in
                 PagesHaptics.selection(); ArtifactPins.showsNames.toggle()
             }
             names.accessibilityIdentifier = "pins.view.names"
@@ -752,7 +752,7 @@ enum PinActions {
             children.append(UIMenu(options: .displayInline, children: grid))
         }
         if let openAll {
-            let open = UIAction(title: "Open Tiles", image: UIImage(systemName: "rectangle.3.group")) { _ in openAll() }
+            let open = UIAction(title: String(localized: "Open Tiles"), image: UIImage(systemName: "rectangle.3.group")) { _ in openAll() }
             open.accessibilityIdentifier = "pins.open-page"
             children.append(UIMenu(options: .displayInline, children: [open]))
         }
@@ -761,8 +761,8 @@ enum PinActions {
 
     private static func title(_ view: PinsView) -> String {
         switch view {
-        case .grid: "Grid"
-        case .cards: "Cards"
+        case .grid: String(localized: "Grid")
+        case .cards: String(localized: "Cards")
         case .list: "List"
         }
     }
@@ -790,7 +790,7 @@ enum PinActions {
             action.accessibilityIdentifier = "pin.size.\(size.rawValue)"
             return action
         }
-        let menu = UIMenu(title: "Size", options: [.displayInline, .singleSelection], children: sizes)
+        let menu = UIMenu(title: String(localized: "Size"), options: [.displayInline, .singleSelection], children: sizes)
         menu.preferredElementSize = .small
         return menu
     }
@@ -831,7 +831,7 @@ enum PinActions {
 
     /// [dashboard] Edit Tiles: the tiles wiggle, a corner handle sizes each, a badge unpins (Home Screen's edit mode).
     static func editTilesAction(_ start: @escaping () -> Void) -> UIAction {
-        let action = UIAction(title: "Edit Tiles", image: UIImage(systemName: "square.resize")) { _ in start() }
+        let action = UIAction(title: String(localized: "Edit Tiles"), image: UIImage(systemName: "square.resize")) { _ in start() }
         action.accessibilityIdentifier = "pins.edit"
         return action
     }

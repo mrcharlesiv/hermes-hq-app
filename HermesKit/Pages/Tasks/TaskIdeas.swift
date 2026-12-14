@@ -109,15 +109,15 @@ nonisolated enum TaskIdeasSummary {
     /// Concise summary shown on the Suggested page banner and in Tasks Settings ("Chats, Memory, Gmail, Notion").
     static func activeSourcesLabel(sources: TodoIdeasSources, available: [TaskIdeasConnector]) -> String {
         var parts: [String] = []
-        if sources.chats { parts.append("Chats") }
-        if sources.memory { parts.append("Memory") }
-        if sources.files { parts.append("Files") }
-        if sources.web { parts.append("Web") }
+        if sources.chats { parts.append(String(localized: "Chats")) }
+        if sources.memory { parts.append(String(localized: "Memory")) }
+        if sources.files { parts.append(String(localized: "Files")) }
+        if sources.web { parts.append(String(localized: "Web")) }
         let byID = Dictionary(available.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         for cid in sources.connectors {
             parts.append(byID[cid] ?? prettyConnectorName(cid))
         }
-        return parts.isEmpty ? "No sources selected" : parts.joined(separator: ", ")
+        return parts.isEmpty ? String(localized: "No sources selected") : parts.joined(separator: ", ")
     }
 
     /// Concise label for the participating bots ("Hermes", "Hermes & Work", "Hermes, Work +1").
@@ -133,15 +133,15 @@ nonisolated enum TaskIdeasSummary {
 
     /// Subtitle for the Recent Chats row in Where to Look.
     static func chatBotsSubtitle(sources: TodoIdeasSources, bots: [(id: String, name: String)]) -> String {
-        guard sources.chats else { return "Off · blocked during runs" }
-        guard bots.count > 1 else { return "Recent messages from your chats" }
+        guard sources.chats else { return String(localized: "Off · blocked during runs") }
+        guard bots.count > 1 else { return String(localized: "Recent messages from your chats") }
         let allIDs = Set(bots.map(\.id))
         let picked = sources.chatBots.filter { allIDs.contains($0) }
-        if picked.isEmpty || picked.count >= bots.count { return "All bots" }
+        if picked.isEmpty || picked.count >= bots.count { return String(localized: "All bots") }
         let excluded = bots.count - picked.count
         let names = picked.prefix(2).map { id in bots.first { $0.id == id }?.name ?? id }.joined(separator: ", ")
         let suffix = picked.count > 2 ? " +\(picked.count - 2)" : ""
-        return "\(names)\(suffix) · \(excluded) \(excluded == 1 ? "bot" : "bots") excluded"
+        return String(localized: "\(names)\(suffix) · \(excluded) \(excluded == 1 ? String(localized: "bot") : String(localized: "bots")) excluded")
     }
 
     /// Toggles a connected app on or off. Turning on an app that lives on a bot not yet in `activeBots`
@@ -336,7 +336,7 @@ final class TaskIdeasStore {
         } catch {
             decided.remove(idea.id)
             onChange?()
-            onNotice?("Couldn’t add it. \(PagesREST.reason(error))")
+            onNotice?(String(localized: "Couldn’t add it. \(PagesREST.reason(error))"))
             return nil
         }
     }
@@ -364,7 +364,7 @@ final class TaskIdeasStore {
     private func dismissFailed(_ id: String, _ error: Error) {
         decided.remove(id)
         onChange?()
-        onNotice?("Couldn’t dismiss it. \(PagesREST.reason(error))")
+        onNotice?(String(localized: "Couldn’t dismiss it. \(PagesREST.reason(error))"))
     }
 
     /// Undo a dismiss: after the dismiss has landed (one that failed has already put the idea back).
@@ -378,7 +378,7 @@ final class TaskIdeasStore {
             await refresh(force: true)
             return true
         } catch {
-            onNotice?("Couldn’t bring it back. \(PagesREST.reason(error))")
+            onNotice?(String(localized: "Couldn’t bring it back. \(PagesREST.reason(error))"))
             return false
         }
     }
@@ -393,7 +393,7 @@ final class TaskIdeasStore {
             poll()
             return true
         } catch {
-            onNotice?("Couldn’t look now. \(PagesREST.reason(error))")
+            onNotice?(String(localized: "Couldn’t look now. \(PagesREST.reason(error))"))
             return false
         }
     }

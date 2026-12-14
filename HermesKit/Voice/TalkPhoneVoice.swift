@@ -35,8 +35,8 @@ nonisolated enum PhoneVoiceChoice: String, Sendable, Equatable, CaseIterable {
     var title: String {
         switch self {
         // [mac] Stress test 2026-10-28 #97: on a Mac "Computer’s Voice" reads as the Mac's own; it is Hermes's.
-        case .computer: DeviceWord.isMac ? "Hermes Voice" : "Computer’s Voice"
-        case .phone: "\(DeviceWord.name) Voice"
+        case .computer: DeviceWord.isMac ? String(localized: "Hermes Voice") : String(localized: "Computer’s Voice")
+        case .phone: String(localized: "\(DeviceWord.name) Voice")
         }
     }
 
@@ -44,8 +44,8 @@ nonisolated enum PhoneVoiceChoice: String, Sendable, Equatable, CaseIterable {
     /// joins it), "below" only when the page shows a provider, and the device named ("this Mac", not "this device").
     static func footer(providerBelow: Bool = true, betterVoiceHint: String? = nil) -> String {
         let device = DeviceWord.name
-        let source = providerBelow ? "the Text to Speech provider below" : "the voice set on \(HostWord.phrase)"
-        let text = "\(PhoneVoiceChoice.computer.title) uses \(source), and the \(device)’s own voice when it isn’t working. \(device) Voice always reads on this \(device). \(DeviceWord.onlyHere)"
+        let source = providerBelow ? String(localized: "the Text to Speech provider below") : String(localized: "the voice set on \(HostWord.phrase)")
+        let text = String(localized: "\(PhoneVoiceChoice.computer.title) uses \(source), and the \(device)’s own voice when it isn’t working. \(device) Voice always reads on this \(device). \(DeviceWord.onlyHere)")
         guard let betterVoiceHint, !betterVoiceHint.isEmpty else { return text }
         return text + " " + betterVoiceHint
     }
@@ -69,10 +69,10 @@ nonisolated enum PhoneVoicePreference {
         NotificationCenter.default.post(name: changed, object: nil)
     }
 
-    static let automatic = "Automatic"
-    static let automaticHint = DeviceWord.isMac
-        ? "Automatic uses the voice set in System Settings › Accessibility › Spoken Content, or the best voice on this Mac for a reply in another language."
-        : "Automatic uses the voice set in Settings › Accessibility › Spoken Content, as Speak does, or the best voice on this \(DeviceWord.name) for a reply in another language."
+    static var automatic: String { String(localized: "Automatic") }
+    static var automaticHint: String { DeviceWord.isMac
+        ? String(localized: "Automatic uses the voice set in System Settings › Accessibility › Spoken Content, or the best voice on this Mac for a reply in another language.")
+        : String(localized: "Automatic uses the voice set in Settings › Accessibility › Spoken Content, as Speak does, or the best voice on this \(DeviceWord.name) for a reply in another language.") }
 
     /// The Voice row's value: Automatic, or the picked voice's name ("Ava (Premium)"). A voice since removed reads
     /// Automatic, which is what speaks.
@@ -136,15 +136,15 @@ nonisolated final class PhoneVoiceFallback: Sendable {
 nonisolated enum PhoneVoiceWords {
     /// Mac polish #136: one short sentence, the bot named once ("Hermes’s voice isn’t working, so the Mac’s voice is reading.").
     static func notice(botName: String) -> String {
-        let name = botName.trimmingCharacters(in: .whitespaces).isEmpty ? "Your bot" : botName
-        return "\(name)’s voice isn’t working, so the \(DeviceWord.name)’s voice is reading."
+        let name = botName.trimmingCharacters(in: .whitespaces).isEmpty ? String(localized: "Your bot") : botName
+        return String(localized: "\(name)’s voice isn’t working, so the \(DeviceWord.name)’s voice is reading.")
     }
-    static let fix = "Fix…"
+    static var fix: String { String(localized: "Fix…") }
     /// Under the Voice choice when only default (compact) voices are installed for the person's language.
     /// [mac] Stress test 2026-10-28 #97: the Mac's path is System Settings › Accessibility › Spoken Content › System Voice.
-    static let enhancedHint = DeviceWord.isMac
-        ? "For a more natural voice, choose or download one in System Settings › Accessibility › Spoken Content › System Voice."
-        : "For a more natural voice, download an Enhanced voice in Settings › Accessibility › Spoken Content › Voices."
+    static var enhancedHint: String { DeviceWord.isMac
+        ? String(localized: "For a more natural voice, choose or download one in System Settings › Accessibility › Spoken Content › System Voice.")
+        : String(localized: "For a more natural voice, download an Enhanced voice in Settings › Accessibility › Spoken Content › Voices.") }
 
     /// The computer's failure for the log: no address, query string or token (`VoiceReport.scrub`).
     static func logLine(_ failure: VoiceFailure) -> String {
@@ -168,8 +168,8 @@ nonisolated struct PhoneVoiceCandidate: Equatable, Sendable {
     /// "Ava (Premium)", "Samantha": the quality the Spoken Content list shows beside a name.
     var title: String {
         switch quality {
-        case 3: "\(name) (Premium)"
-        case 2: "\(name) (Enhanced)"
+        case 3: String(localized: "\(name) (Premium)")
+        case 2: String(localized: "\(name) (Enhanced)")
         default: name
         }
     }
@@ -410,7 +410,7 @@ private nonisolated final class RenderBox: @unchecked Sendable {
     func timeOut() {
         lock.lock(); defer { lock.unlock() }
         guard !gotAny, let continuation else { return }
-        continuation.finish(throwing: VoiceFailure(reason: "The \(DeviceWord.name)’s voice didn’t start.", detail: "phone voice timeout"))
+        continuation.finish(throwing: VoiceFailure(reason: String(localized: "The \(DeviceWord.name)’s voice didn’t start."), detail: "phone voice timeout"))
         self.continuation = nil
     }
 }
@@ -493,7 +493,7 @@ nonisolated enum PhonePCMConvert {
         let frames = Int(22_050 * Double(sentence.count) * msPerCharacter / 1000)
         return AsyncThrowingStream { continuation in
             if fails {
-                continuation.finish(throwing: VoiceFailure(reason: "no voice", detail: nil))
+                continuation.finish(throwing: VoiceFailure(reason: String(localized: "no voice"), detail: nil))
                 return
             }
             var pcm = Data(capacity: frames * 2)

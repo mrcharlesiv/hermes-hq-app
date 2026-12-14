@@ -14,7 +14,7 @@ struct ToolsetsSections: View {
             if toolsets.isEmpty {
                 // Stress test 2026-10-28 #90 (both): the app's empty state (as Skills draws it), not a bare card.
                 Section {
-                    HQEmptyStateView(symbol: "wrench.and.screwdriver", title: "No Tools", text: "This gateway has no tools to turn on or off.", placement: .row)
+                    HQEmptyStateView(symbol: "wrench.and.screwdriver", title: String(localized: "No Tools"), text: String(localized: "This gateway has no tools to turn on or off."), placement: .row)
                     .listRowBackground(Color.clear)
                     // [mac] Stress test 2026-10-28 round 7: no card in either look (the Desktop Look boxed it), centred
                     // under the Bot and tab rows as Speech to Text's empty state is.
@@ -52,7 +52,7 @@ struct ToolsetsSections: View {
                 HermesUpdateButton()
             }
         } else if let error = model.toolsError {
-            LoadErrorSection(title: "Couldn’t Load Tools", reason: error) { Task { await model.reloadTools() } }
+            LoadErrorSection(title: String(localized: "Couldn’t Load Tools"), reason: error) { Task { await model.reloadTools() } }
         } else if !model.isConnected {
             Section { Text("Waiting for your gateway…").foregroundStyle(Color.hqLabel2).padding(.vertical, dp(12)) }
         } else {
@@ -80,7 +80,7 @@ struct ToolsetRow: View {
                             Text(toolset.description).font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2)
                                 .lineLimit(typeSize.isAccessibilitySize ? nil : Density.compact ? 1 : 2)   // [ui-sizing] Compact: one line
                         }
-                        Text("\(Text(meta).foregroundStyle(Color.hqLabel2))\(Text(toolset.configured ? "" : " · ").foregroundStyle(Color.hqLabel2))\(Text(toolset.configured ? "" : "Needs Keys").foregroundStyle(Color.hqOrange))")
+                        Text("\(Text(meta).foregroundStyle(Color.hqLabel2))\(Text(toolset.configured ? "" : " · ").foregroundStyle(Color.hqLabel2))\(Text(toolset.configured ? "" : String(localized: "Needs Keys")).foregroundStyle(Color.hqOrange))")
                             .font(Font.hq(.caption))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -198,7 +198,7 @@ final class ToolsetPageModel {
                 AppLog.trace("capabilities", "toolset \(name) select \(provider.name) ok in \(AppLog.ms(since: start)) ms, needsNous=\(nous)")
             } catch {
                 AppLog.note("capabilities", "toolset \(name) select \(provider.name) failed after \(AppLog.ms(since: start)) ms: \(CapabilitiesStore.detail(error))")
-                FailureAlert.present(title: "Couldn’t Select \(provider.name)", reason: CapabilitiesStore.detail(error), detail: "\(error)", from: presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Select \(provider.name)"), reason: CapabilitiesStore.detail(error), detail: "\(error)", from: presenter)
             }
         }
     }
@@ -216,14 +216,14 @@ final class ToolsetPageModel {
             return true
         } catch {
             AppLog.note("capabilities", "tool key \(key) save failed after \(AppLog.ms(since: start)) ms: \(type(of: error))")
-            FailureAlert.present(title: "Couldn’t Save the Key", reason: CapabilitiesStore.detail(error), from: presenter)
+            FailureAlert.present(title: String(localized: "Couldn’t Save the Key"), reason: CapabilitiesStore.detail(error), from: presenter)
             return false
         }
     }
 
     func removeKey(_ key: String) {
         guard let store else { return }
-        TextPrompt.confirm(title: "Remove \(key)?", message: "\(bot) loses this key.", action: "Remove", from: presenter) { [self] in
+        TextPrompt.confirm(title: String(localized: "Remove \(key)?"), message: String(localized: "\(bot) loses this key."), action: String(localized: "Remove"), from: presenter) { [self] in
             keyBusy = key
             let start = ContinuousClock.now
             Task {
@@ -236,7 +236,7 @@ final class ToolsetPageModel {
                     AppLog.trace("capabilities", "tool key \(key) removed in \(AppLog.ms(since: start)) ms")
                 } catch {
                     AppLog.note("capabilities", "tool key \(key) remove failed after \(AppLog.ms(since: start)) ms: \(CapabilitiesStore.detail(error))")
-                    FailureAlert.present(title: "Couldn’t Remove \(key)", reason: CapabilitiesStore.detail(error), from: presenter)
+                    FailureAlert.present(title: String(localized: "Couldn’t Remove \(key)"), reason: CapabilitiesStore.detail(error), from: presenter)
                 }
             }
         }
@@ -285,11 +285,11 @@ final class ToolsetPageModel {
             do {
                 try await store.setToolModel(name, model: model.id, provider: models.provider, profile: profile)
                 self.models?.current = model.id
-                flash("\(model.display) applies to new chats.")
+                flash(String(localized: "\(model.display) applies to new chats."))
                 AppLog.trace("capabilities", "toolset \(name) model set in \(AppLog.ms(since: start)) ms")
             } catch {
                 AppLog.note("capabilities", "toolset \(name) model set failed after \(AppLog.ms(since: start)) ms: \(CapabilitiesStore.detail(error))")
-                FailureAlert.present(title: "Couldn’t Select \(model.display)", reason: CapabilitiesStore.detail(error), from: presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Select \(model.display)"), reason: CapabilitiesStore.detail(error), from: presenter)
             }
         }
     }
@@ -298,7 +298,7 @@ final class ToolsetPageModel {
         guard !backend.active, !readOnly else { return }
         if backend.isReady { setBackend(backend); return }
         let rest = "Chats that start after this change will have no terminal or file tools until setup is finished."
-        TextPrompt.confirm(title: "Select \(backend.label) Anyway?",
+        TextPrompt.confirm(title: String(localized: "Select \(backend.label) Anyway?"),
                            message: backend.detail.isEmpty ? "This backend isn’t set up yet. \(rest)" : "\(backend.detail) \(rest)",
                            action: "Select Anyway", from: presenter) { [self] in setBackend(backend) }
     }
@@ -313,12 +313,12 @@ final class ToolsetPageModel {
             do {
                 try await store.setTerminalBackend(backend.name, profile: profile)
                 await loadBackends()
-                flash(backend.name == "local" ? "Terminal commands now run locally. Applies to new chats."
-                      : "Terminal commands now run via \(backend.label). Applies to new chats.")
+                flash(backend.name == "local" ? String(localized: "Terminal commands now run locally. Applies to new chats.")
+                      : String(localized: "Terminal commands now run via \(backend.label). Applies to new chats."))
                 AppLog.trace("capabilities", "terminal backend set to \(backend.name) in \(AppLog.ms(since: start)) ms")
             } catch {
                 AppLog.note("capabilities", "terminal backend set to \(backend.name) failed after \(AppLog.ms(since: start)) ms: \(CapabilitiesStore.detail(error))")
-                FailureAlert.present(title: "Couldn’t Select \(backend.label)", reason: CapabilitiesStore.detail(error), from: presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Select \(backend.label)"), reason: CapabilitiesStore.detail(error), from: presenter)
             }
         }
     }
@@ -365,7 +365,7 @@ struct ToolsetPageView: View {
                         Text(toolset.description.isEmpty ? "No description." : toolset.description)
                             .foregroundStyle(Color.hqLabel2).fixedSize(horizontal: false, vertical: true)
                         if !toolset.configured {
-                            HQBadge(text: "Needs Keys", tone: .warning, style: .soft, showsDot: true)
+                            HQBadge(text: String(localized: "Needs Keys"), tone: .warning, style: .soft, showsDot: true)
                                 .accessibilityIdentifier("toolset-needs-keys")
                         }
                     }
@@ -382,7 +382,7 @@ struct ToolsetPageView: View {
                 tools(toolset)
                 ToolsetSetupSections(page: page, toolset: toolset, router: router, editing: $editing)
                 Section {} footer: { HQSectionFooter {
-                    Text(page.readOnly ? "This gateway is read-only." : "Changes apply to new chats.")
+                    Text(page.readOnly ? String(localized: "This gateway is read-only.") : String(localized: "Changes apply to new chats."))
                 } }
             } else {
                 Section { Text("This tool isn’t on \(page.bot) any more.").foregroundStyle(Color.hqLabel2).padding(.vertical, dp(12)) }
@@ -441,7 +441,7 @@ struct SecretEntrySheet: View {
             Form {
                 Section {
                     HStack(spacing: dp(12)) {
-                        SecureField(placeholder ?? (isSet ? "Enter a new value" : "Paste the key"), text: $value)
+                        SecureField(placeholder ?? (isSet ? String(localized: "Enter a new value") : String(localized: "Paste the key")), text: $value)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                             .accessibilityIdentifier("secret.field")
                         Button("Paste") { if let text = UIPasteboard.general.string { value = text.trimmingCharacters(in: .whitespacesAndNewlines) } }
@@ -474,7 +474,7 @@ struct SecretEntrySheet: View {
                 }
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(saving ? "Saving…" : "Save") {
+                    Button(saving ? String(localized: "Saving…") : String(localized: "Save")) {
                         saving = true
                         Task {
                             let ok = await save(value)

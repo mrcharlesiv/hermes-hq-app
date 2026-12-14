@@ -369,11 +369,11 @@ struct StarMapZoomButtons: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            button("plus.magnifyingglass", "Zoom In", "starmap.zoomIn", .zoomIn)
+            button("plus.magnifyingglass", String(localized: "Zoom In"), "starmap.zoomIn", .zoomIn)
             zoomRule   // [Mac AAA 2026-11-16] whole pixel on the Mac
-            button("minus.magnifyingglass", "Zoom Out", "starmap.zoomOut", .zoomOut)
+            button("minus.magnifyingglass", String(localized: "Zoom Out"), "starmap.zoomOut", .zoomOut)
             zoomRule
-            button("arrow.up.left.and.arrow.down.right", "Whole Map", "starmap.whole", .fit)
+            button("arrow.up.left.and.arrow.down.right", String(localized: "Whole Map"), "starmap.whole", .fit)
         }
         .hqGlassEffect(in: Capsule())
     }
@@ -438,9 +438,9 @@ final class StarMapTouchView: UIView, UIGestureRecognizerDelegate {
         #endif
         isAccessibilityElement = true
         accessibilityIdentifier = "starmap.canvas"
-        accessibilityLabel = "Star Map"
+        accessibilityLabel = String(localized: "Star Map")
         accessibilityTraits = .adjustable
-        accessibilityHint = DeviceWord.isMac ? "Zooms in and out. The List shows every skill." : "Swipe up or down to zoom. The List shows every skill."
+        accessibilityHint = DeviceWord.isMac ? String(localized: "Zooms in and out. The List shows every skill.") : String(localized: "Swipe up or down to zoom. The List shows every skill.")
     }
 
     @MainActor required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -520,7 +520,7 @@ final class StarMapTouchView: UIView, UIGestureRecognizerDelegate {
     override var canBecomeFirstResponder: Bool { true }
 
     override var keyCommands: [UIKeyCommand]? {
-        [("=", [], "Zoom In"), ("+", .shift, "Zoom In"), ("-", [], "Zoom Out"), ("0", [], "Whole Map")]
+        [("=", [], String(localized: "Zoom In")), ("+", .shift, String(localized: "Zoom In")), ("-", [], String(localized: "Zoom Out")), ("0", [], String(localized: "Whole Map"))]
             .map { (input: String, flags: UIKeyModifierFlags, title: String) in
                 let command = UIKeyCommand(title: title, action: #selector(zoomKey(_:)), input: input, modifierFlags: flags)
                 command.wantsPriorityOverSystemBehavior = true

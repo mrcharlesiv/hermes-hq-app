@@ -80,7 +80,7 @@ final class ArtifactAskBar: UIView, UITextViewDelegate {
         sendButton.configuration = look
         sendButton.translatesAutoresizingMaskIntoConstraints = false
         sendButton.isEnabled = false
-        sendButton.accessibilityLabel = "Send"
+        sendButton.accessibilityLabel = String(localized: "Send")
         sendButton.accessibilityIdentifier = "artifact.ask.send"
         sendButton.addAction(UIAction { [weak self] _ in self?.submit() }, for: .primaryActionTriggered)
         #if targetEnvironment(macCatalyst)
@@ -145,8 +145,8 @@ final class ArtifactAskBar: UIView, UITextViewDelegate {
 
     static func placeholderText(for botName: String?) -> String {
         let name = (botName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if name.isEmpty || name.lowercased() == "the bot" { return "Ask about this artifact…" }
-        return "Ask \(name)…"
+        if name.isEmpty || name.lowercased() == "the bot" { return String(localized: "Ask about this artifact…") }
+        return String(localized: "Ask \(name)…")
     }
 
     private func applyLook() {

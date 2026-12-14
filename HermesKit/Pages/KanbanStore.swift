@@ -188,7 +188,7 @@ final class KanbanStore {
 
     /// The board name for a profile ("default" → "Hermes", via `name`), "No One" for none.
     func botName(_ name: String?, display: (String) -> String) -> String {
-        guard let name, !name.isEmpty else { return "No One" }
+        guard let name, !name.isEmpty else { return String(localized: "No One") }
         return display(name)
     }
 

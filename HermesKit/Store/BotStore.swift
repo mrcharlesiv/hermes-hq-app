@@ -88,11 +88,11 @@ nonisolated enum BotChatError: Error, LocalizedError, Sendable, Equatable {
     var errorDescription: String? {
         switch self {
         case .registryCheckFailed(let bot, let detail):
-            return "Couldn’t check \(bot)'s Bot Chat registry\(detail.map { " (\($0))" } ?? "") — not starting a new chat"
-        case .registryUnconfirmed(let bot): return "Couldn’t confirm \(bot)'s Bot Chat registry — not starting a new chat"
-        case .createFailed(let bot, let detail): return "Couldn’t open \(bot)'s chat (\(detail))"
-        case .readOnly(let bot): return "\(bot) has no Bot Chat yet, and this gateway is read-only — not starting a new chat"
-        case .unknownBot(let name): return "No bot named \(name)"
+            return detail.map { String(localized: "Couldn’t check \(bot)'s Bot Chat registry (\($0)) — not starting a new chat") } ?? String(localized: "Couldn’t check \(bot)'s Bot Chat registry — not starting a new chat")
+        case .registryUnconfirmed(let bot): return String(localized: "Couldn’t confirm \(bot)'s Bot Chat registry — not starting a new chat")
+        case .createFailed(let bot, let detail): return String(localized: "Couldn’t open \(bot)'s chat (\(detail))")
+        case .readOnly(let bot): return String(localized: "\(bot) has no Bot Chat yet, and this gateway is read-only — not starting a new chat")
+        case .unknownBot(let name): return String(localized: "No bot named \(name)")
         }
     }
 }
@@ -682,7 +682,7 @@ final class BotStore {
     /// The row's second line (§6.5) for the M1 data: "Waking up…" (pass `opening` once an open has taken 1 s),
     /// "Working…", else the preview with its prefix, the role, or "No messages yet".
     func secondLine(for bot: Bot, opening: Bool = false) -> RosterRules.SecondLine {
-        let parts = details[bot.id]?.preview ?? RosterPreview.Parts(prefix: nil, text: bot.role ?? "No messages yet", isFallback: true)
+        let parts = details[bot.id]?.preview ?? RosterPreview.Parts(prefix: nil, text: bot.role ?? String(localized: "No messages yet"), isFallback: true)
         return RosterRules.secondLine(isWorking: bot.isWorking, step: bot.step, opening: opening, preview: parts)
     }
 
@@ -935,7 +935,7 @@ final class BotStore {
 
     /// [offline] §4.2: with a list on show and the gateway known down, a refresh fails at once ("Waiting for your
     /// gateway.") instead of waiting out `readyWait`; the reconnect reads again (`handle(_ event:)`).
-    static let waitingMessage = "HQ is waiting for your gateway to reconnect."
+    static let waitingMessage = String(localized: "HQ is waiting for your gateway to reconnect.")
     private func failWaitingIfDown() -> Bool {
         guard socketOpenedAt == nil, phase != .none, client.isGatewayDown else { return false }
         lastAttemptEnded = .now

@@ -18,13 +18,13 @@ nonisolated enum ShopPayWallet {
 
         var badgeTitle: String {
             switch self {
-            case .loading: "Checking…"
-            case .unavailable: "Unavailable"
-            case .notInstalled: "Not Set Up"
-            case .disabled: "Off"
-            case .needsSignIn(_, _, let optional): optional ? "Sign In" : "Needs Sign-In"
-            case .connected: "Connected"
-            case .error: "Issue"
+            case .loading: String(localized: "Checking…")
+            case .unavailable: String(localized: "Unavailable")
+            case .notInstalled: String(localized: "Not Set Up")
+            case .disabled: String(localized: "Off")
+            case .needsSignIn(_, _, let optional): optional ? String(localized: "Sign In") : String(localized: "Needs Sign-In")
+            case .connected: String(localized: "Connected")
+            case .error: String(localized: "Issue")
             }
         }
 
@@ -36,19 +36,19 @@ nonisolated enum ShopPayWallet {
         var summaryLine: String {
             switch self {
             case .loading:
-                "Checking Shop Pay connector on your gateway…"
+                String(localized: "Checking Shop Pay connector on your gateway…")
             case .unavailable:
-                "Connect to a Hermes gateway to set up Shop Pay."
+                String(localized: "Connect to a Hermes gateway to set up Shop Pay.")
             case .notInstalled:
-                "Search Shopify stores, track Shop orders, and check out with Shop Pay."
+                String(localized: "Search Shopify stores, track Shop orders, and check out with Shop Pay.")
             case .disabled:
-                "Shop Pay is installed but turned off for your default bot."
+                String(localized: "Shop Pay is installed but turned off for your default bot.")
             case .needsSignIn(_, _, let optional):
                 optional
-                    ? "Catalog search is on. Sign in to your Shop account for saved addresses, Shop Pay cards, and order tracking."
-                    : "Sign in to your Shop account so your bots can check out with Shop Pay."
+                    ? String(localized: "Catalog search is on. Sign in to your Shop account for saved addresses, Shop Pay cards, and order tracking.")
+                    : String(localized: "Sign in to your Shop account so your bots can check out with Shop Pay.")
             case .connected:
-                "Signed in to your Shop account for saved addresses, Shop Pay checkout, and order tracking."
+                String(localized: "Signed in to your Shop account for saved addresses, Shop Pay checkout, and order tracking.")
             case .error(_, _, let detail):
                 detail
             }
@@ -66,7 +66,7 @@ nonisolated enum ShopPayWallet {
         if server.oauthTokensPresent == true {
             if status == "failed" {
                 return .error(serverName: server.name, url: server.url,
-                              detail: "Shop Pay had trouble connecting. Sign in again or inspect it in Connectors.")
+                              detail: String(localized: "Shop Pay had trouble connecting. Sign in again or inspect it in Connectors."))
             }
             return .connected(serverName: server.name, url: server.url)
         }
@@ -83,9 +83,9 @@ nonisolated enum ShoppingVaultSummary {
         let cards = items.filter { $0.kind == "payment" }.count
         let addresses = items.filter { $0.kind == "address" }.count
         var parts: [String] = []
-        if cards > 0 { parts.append(cards == 1 ? "1 card" : "\(cards) cards") }
-        if addresses > 0 { parts.append(addresses == 1 ? "1 address" : "\(addresses) addresses") }
-        return parts.isEmpty ? "None saved" : parts.joined(separator: ", ")
+        if cards > 0 { parts.append(cards == 1 ? String(localized: "1 card") : String(localized: "\(cards) cards")) }
+        if addresses > 0 { parts.append(addresses == 1 ? String(localized: "1 address") : String(localized: "\(addresses) addresses")) }
+        return parts.isEmpty ? String(localized: "None saved") : parts.joined(separator: ", ")
     }
 }
 
@@ -148,7 +148,7 @@ nonisolated enum ShoppingVaultSummary {
         } catch {
             if case .loading = shopPay {
                 shopPay = .error(serverName: McpCatalog.shopPayName, url: nil,
-                                 detail: "Couldn’t read Shop Pay status. Pull to retry.")
+                                 detail: String(localized: "Couldn’t read Shop Pay status. Pull to retry."))
             }
             shopPayError = CapabilitiesStore.detail(error)
         }
@@ -219,7 +219,7 @@ final class ShoppingPaymentsPageController: UIHostingController<HQScaledRoot<Sho
         let model = ShoppingPaymentsModel(services: router.services, vault: vault)
         self.model = model
         super.init(rootView: HQScaledRoot(ShoppingPaymentsPageView(router: router, model: model)))
-        title = "Shopping & Payments"
+        title = String(localized: "Shopping & Payments")
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -306,19 +306,19 @@ struct ShoppingPaymentsPageView: View {
     }
 
     private var linkBadgeTitle: String {
-        if !model.linkLoaded && !model.linkWallet.supported { return "Checking…" }
-        if !model.linkWallet.supported { return "Update Needed" }
-        return model.linkWallet.authenticated ? "Connected" : "Not Connected"
+        if !model.linkLoaded && !model.linkWallet.supported { return String(localized: "Checking…") }
+        if !model.linkWallet.supported { return String(localized: "Update Needed") }
+        return model.linkWallet.authenticated ? String(localized: "Connected") : String(localized: "Not Connected")
     }
 
     private var linkDescription: String {
         if !model.linkLoaded && !model.linkWallet.supported {
-            return "Checking Stripe Link on your gateway…"
+            return String(localized: "Checking Stripe Link on your gateway…")
         }
         if !model.linkWallet.supported {
-            return "Update the Hermes HQ Push plugin on your Hermes computer to connect Stripe Link here."
+            return String(localized: "Update the Hermes HQ Push plugin on your Hermes computer to connect Stripe Link here.")
         }
-        return model.linkWallet.summaryLine
+        return Self.localizedLinkSummary(model.linkWallet)
     }
 
     // MARK: 2. Shop Pay
@@ -435,7 +435,7 @@ struct ShoppingPaymentsPageView: View {
     private var browserVaultSection: some View {
         let value = model.vault.loaded ? ShoppingVaultSummary.summary(for: model.vault.items) : nil
         return Section {
-            NavRow(title: "Saved Cards & Addresses", systemImage: "creditcard", value: value) {
+            NavRow(title: String(localized: "Saved Cards & Addresses"), systemImage: "creditcard", value: value) {
                 SettingsNavigator.openRoot("vault", router: router)
             }
             .accessibilityIdentifier("shopping.vault")
@@ -446,6 +446,23 @@ struct ShoppingPaymentsPageView: View {
         } }
     }
 
+    /// `LinkWalletWire.Status.summaryLine` is built in HermesKit from the gateway's card list; say its known
+    /// lines in Chinese here (the card's own name stays as the gateway names it).
+    private static func localizedLinkSummary(_ status: LinkWalletWire.Status) -> String {
+        guard Bundle.main.preferredLocalizations.first == "zh-Hans" else { return status.summaryLine }
+        guard status.authenticated else {
+            if !status.cliInstalled && !status.canInstall {
+                return String(localized: "Requires Node.js on the gateway computer")
+            }
+            return String(localized: "Approve bot shopping checkouts in Link with one tap")
+        }
+        if let card = status.defaultCard {
+            let extra = status.cards.count > 1 ? String(localized: " · +\(status.cards.count - 1) more") : ""
+            return "\(card.displayName)\(extra)"
+        }
+        return String(localized: "Connected · Add a card in Link to start paying")
+    }
+
     private func openLinkSetup() {
         router.push("Stripe Link", LinkWalletSetupView(done: { [weak router] _ in
             router?.navigation?.popViewController(animated: true)
@@ -454,9 +471,9 @@ struct ShoppingPaymentsPageView: View {
     }
 
     private func confirmDisconnectLink() {
-        TextPrompt.confirm(title: "Disconnect Stripe Link?",
-                           message: "Your bots won’t be able to request Link checkouts until you connect again.",
-                           action: "Disconnect", from: router.presenter) {
+        TextPrompt.confirm(title: String(localized: "Disconnect Stripe Link?"),
+                           message: String(localized: "Your bots won’t be able to request Link checkouts until you connect again."),
+                           action: String(localized: "Disconnect"), from: router.presenter) {
             Task {
                 if await LinkWalletModel.disconnect() {
                     Haptics.play(.success)

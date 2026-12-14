@@ -414,7 +414,7 @@ final class DelegateCardCell: ChatBaseCell {
             v.ticker.font = d.activityFont
             v.ticker.color = ChatPalette.label2
             v.ticker.isHidden = r.activityFrame.height == 0
-            v.ticker.set(r.activity ?? (live ? "Waiting for activity" : nil), animated: sameRow)
+            v.ticker.set(r.activity ?? (live ? String(localized: "Waiting for activity") : nil), animated: sameRow)
             Shimmer.set(live, on: v.ticker, font: d.activityFont, contentToken: v.ticker.drawGeneration)
             v.accessibilityLabel = r.accessibility
             v.accessibilityTraits = live ? .updatesFrequently : .staticText
@@ -487,7 +487,7 @@ final class ImageCardCell: ChatBaseCell {
             frameView.isHidden = true
             link.isHidden = false
             link.frame = i.frame
-            link.setTitle("Open image: \((i.path.map { ($0 as NSString).lastPathComponent }) ?? "image")", for: .normal)
+            link.setTitle(String(localized: "Open image: \((i.path.map { ($0 as NSString).lastPathComponent }) ?? String(localized: "image"))"), for: .normal)
             return
         }
         link.isHidden = true
@@ -495,7 +495,7 @@ final class ImageCardCell: ChatBaseCell {
         frameView.frame = i.frame
         picture.frame = frameView.bounds
         placeholder.frame = frameView.bounds
-        frameView.accessibilityLabel = i.running ? "Rendering image" : "Generated image"
+        frameView.accessibilityLabel = i.running ? String(localized: "Rendering image") : String(localized: "Generated image")
         frameView.accessibilityTraits = i.running ? .updatesFrequently : .image
         placeholder.backgroundColor = ChatPalette.fill3
         if i.path != path || (picture.image == nil && loadTask == nil) {
@@ -723,11 +723,11 @@ final class ChangedFilesCell: ChatBaseCell {
         // a second time, and "Review" came out a size bigger than the title beside it (Mac polish #71).
         let reviewFont = HQFont.face(ofSize: min(c.font.pointSize, HQFont.scaled(20)), weight: .semibold)
         header.review.font = reviewFont
-        header.review.text = "Review"
+        header.review.text = String(localized: "Review")
         header.chevron.image = UIImage(systemName: "chevron.forward",
                                        withConfiguration: UIImage.SymbolConfiguration(font: reviewFont, scale: .small))
         header.accessibilityLabel = c.headerTitle
-        header.accessibilityValue = "Review"
+        header.accessibilityValue = String(localized: "Review")
         layoutHeader()
 
         while lineViews.count < c.rows.count {
@@ -839,7 +839,7 @@ final class ChangedFilesCell: ChatBaseCell {
         CATransaction.commit()
         lineLabel.frame = CGRect(x: pad + side + glyphGap, y: 0, width: textW, height: h)
         lineButton.accessibilityLabel = words.string
-        lineButton.accessibilityValue = c.opened ? "Expanded" : "Collapsed"
+        lineButton.accessibilityValue = c.opened ? String(localized: "Expanded") : String(localized: "Collapsed")
         // [backdrop] A capsule as tall as the words, as a work line's.
         let pillH = min(h, ceil(max(font.lineHeight, side)) + MacIdiom.pt(8))
         placeBacking(lineButton.frame.insetBy(dx: 0, dy: ((h - pillH) / 2).rounded()), radius: pillH / 2)
@@ -903,10 +903,10 @@ extension ChangedFilesCell: UIContextMenuInteractionDelegate {
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
         guard let v = interaction.view as? FileLineView, !v.path.isEmpty else { return nil }
         let path = v.path
-        let review = UIAction(title: "Review in Changes", image: UIImage(systemName: "doc.text.magnifyingglass")) { [weak self] _ in
+        let review = UIAction(title: String(localized: "Review in Changes"), image: UIImage(systemName: "doc.text.magnifyingglass")) { [weak self] _ in
             (self?.delegate as? ActivityCellDelegate)?.activityCellReviewChanges(highlighting: path)
         }
-        let copy = UIAction(title: "Copy Path", image: UIImage(systemName: "doc.on.doc")) { [weak v] _ in
+        let copy = UIAction(title: String(localized: "Copy Path"), image: UIImage(systemName: "doc.on.doc")) { [weak v] _ in
             UIPasteboard.general.string = path
             Haptics.play(.success)
             HQToast.copied(over: v?.window)
@@ -1162,12 +1162,12 @@ final class ActivityImageViewer: UIViewController, UIScrollViewDelegate {
         scroll.addSubview(imageView)
         view.addSubview(scroll)
         let close = UIBarButtonItem.hqClose(action: UIAction { [weak self] _ in self?.dismiss(animated: true) })
-        close.accessibilityLabel = "Close"
+        close.accessibilityLabel = String(localized: "Close")
         close.accessibilityIdentifier = "viewer.close"
         navigationItem.hqPlaceClose(close)
         // The share sheet offers Save Image too; it is named for what it opens.
         shareItem = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), primaryAction: UIAction { [weak self] _ in self?.share() })
-        shareItem.accessibilityLabel = "Share"
+        shareItem.accessibilityLabel = String(localized: "Share")
         toolbarItems = [shareItem, .flexibleSpace()]
         imageView.isAccessibilityElement = true
         imageView.accessibilityLabel = name
@@ -1222,13 +1222,13 @@ final class ActivityImageViewer: UIViewController, UIScrollViewDelegate {
         failedCaption = nil
         guard failed else { return }
         var config = UIButton.Configuration.hqGlass()
-        config.title = "Showing a Preview"
+        config.title = String(localized: "Showing a Preview")
         config.subtitle = MediaLoadError.unreachable.fileMessage
         config.image = UIImage(systemName: "arrow.clockwise")
         config.imagePadding = 8
         config.titleAlignment = .leading
         let caption = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.loadWhole() }).hqPad()
-        caption.accessibilityHint = "Tries to load the full-size picture again"
+        caption.accessibilityHint = String(localized: "Tries to load the full-size picture again")
         caption.titleLabel?.numberOfLines = 0
         caption.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(caption)
@@ -1459,10 +1459,10 @@ final class TasksAddedCell: ChatBaseCell {
             config.contentInsets = .zero
             config.imagePadding = 8
             config.image = UIImage(systemName: "sparkles", withConfiguration: UIImage.SymbolConfiguration(font: t.font))
-            config.attributedTitle = AttributedString("Ask \(botName) to Help", attributes: AttributeContainer([.font: t.font]))
+            config.attributedTitle = AttributedString(String(localized: "Ask \(botName) to Help"), attributes: AttributeContainer([.font: t.font]))
             config.baseForegroundColor = ChatPalette.tintText
             helpButton.configuration = config
-            helpButton.accessibilityLabel = "Ask \(botName) to Help"
+            helpButton.accessibilityLabel = String(localized: "Ask \(botName) to Help")
         } else {
             helpRule.isHidden = true
             helpButton.isHidden = true
@@ -1471,8 +1471,8 @@ final class TasksAddedCell: ChatBaseCell {
         let half = t.footerFrame.width / 2
         openButton.frame = CGRect(x: t.footerFrame.minX + dp(14), y: t.footerFrame.minY, width: half - 14, height: t.footerFrame.height)
         undoButton.frame = CGRect(x: t.footerFrame.minX + half, y: t.footerFrame.minY, width: half - 14, height: t.footerFrame.height)
-        setButton(openButton, "Open Tasks", font: t.font)
-        setButton(undoButton, "Undo", font: t.font)
+        setButton(openButton, String(localized: "Open Tasks"), font: t.font)
+        setButton(undoButton, String(localized: "Undo"), font: t.font)
         undoButton.isHidden = undone || helping
     }
 
@@ -1502,7 +1502,7 @@ final class TasksAddedCell: ChatBaseCell {
         if let more = line.moreFrame {
             v.more.isHidden = false
             v.more.font = font
-            v.more.text = line.more == 1 ? "+1 more step" : "+\(line.more) more steps"
+            v.more.text = line.more == 1 ? String(localized: "+1 more step") : String(localized: "+\(line.more) more steps")
             v.more.frame = more
         } else {
             v.more.isHidden = true
@@ -1516,7 +1516,7 @@ final class TasksAddedCell: ChatBaseCell {
 
     private func paintHeader() {
         let color = undone ? ChatPalette.label2 : Self.green
-        header.text = undone ? "Removed from Tasks" : helping ? "\(botName) Is Helping" : "Added to Tasks"
+        header.text = undone ? String(localized: "Removed from Tasks") : helping ? String(localized: "\(botName) Is Helping") : String(localized: "Added to Tasks")
         header.textColor = color
         badge.image = UIImage(systemName: undone ? "arrow.uturn.backward.circle.fill" : "checkmark.square.fill")
         badge.tintColor = color
@@ -1569,7 +1569,7 @@ final class TasksAddedCell: ChatBaseCell {
                                     withConfiguration: UIImage.SymbolConfiguration(pointSize: chevSide * 0.86, weight: .semibold))
         paintFoldInk()
         foldButton.accessibilityLabel = words.string
-        foldButton.accessibilityValue = t.opened ? "Expanded" : "Collapsed"
+        foldButton.accessibilityValue = t.opened ? String(localized: "Expanded") : String(localized: "Collapsed")
         let pillH = min(row.height, ceil(max(font.lineHeight, iconSide)) + MacIdiom.pt(8))
         placeBacking(CGRect(x: row.minX - padX, y: row.minY + ((row.height - pillH) / 2).rounded(),
                             width: contentW + 2 * padX, height: pillH), radius: pillH / 2)
@@ -1796,7 +1796,7 @@ final class TasksOfferCell: ChatBaseCell {
         if let frame = t.moreFrame {
             more.isHidden = false
             more.font = t.detailFont
-            more.text = "+\(t.more) more"
+            more.text = String(localized: "+\(t.more) more")
             more.frame = frame
         } else {
             more.isHidden = true
@@ -1868,7 +1868,7 @@ final class TasksOfferCell: ChatBaseCell {
         var left: (String, () -> Void)?
         var right: (String, () -> Void)?
         if foot.opensTasks {
-            left = ("Open Tasks", { [weak self] in
+            left = (String(localized: "Open Tasks"), { [weak self] in
                 Haptics.play(.selection)
                 (self?.delegate as? ActivityCellDelegate)?.activityCellOpenTask(id: nil)
             })
@@ -1876,7 +1876,7 @@ final class TasksOfferCell: ChatBaseCell {
             left = (first.title, { [weak self] in self?.answer(first.action, list: first.makesList) })
         }
         if foot.undo {
-            right = ("Undo", { [weak self] in self?.answer(.undo, list: true) })
+            right = (String(localized: "Undo"), { [weak self] in self?.answer(.undo, list: true) })
         } else if foot.others.count > 1 {
             let second = foot.others[1]
             right = (second.title, { [weak self] in self?.answer(second.action, list: second.makesList) })
@@ -1959,7 +1959,7 @@ final class TasksOfferCell: ChatBaseCell {
                                     withConfiguration: UIImage.SymbolConfiguration(pointSize: chevSide * 0.86, weight: .semibold))
         paintFoldInk()
         foldButton.accessibilityLabel = words.string
-        foldButton.accessibilityValue = t.opened ? "Expanded" : "Collapsed"
+        foldButton.accessibilityValue = t.opened ? String(localized: "Expanded") : String(localized: "Collapsed")
         let pillH = min(row.height, ceil(max(font.lineHeight, iconSide)) + MacIdiom.pt(8))
         placeBacking(CGRect(x: row.minX - padX, y: row.minY + ((row.height - pillH) / 2).rounded(),
                             width: contentW + 2 * padX, height: pillH), radius: pillH / 2)
@@ -2010,7 +2010,7 @@ final class TaskCloseCell: ChatBaseCell {
             PointerEffects.surface(self)   // [mac] lit under the pointer, deeper while pressed, as a task row in the Added card
             isAccessibilityElement = true
             accessibilityTraits = .button
-            accessibilityHint = "Opens the task"
+            accessibilityHint = String(localized: "Opens the task")
         }
 
         required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -2167,8 +2167,8 @@ final class TaskCloseCell: ChatBaseCell {
         show(doneButton, waiting)
         show(keepButton, waiting)
         if waiting {
-            style(doneButton, "Mark Done", main: true, font: t.font, spinning: busy == .markDone)
-            style(keepButton, "Keep Open", main: false, font: t.font, spinning: busy == .keepOpen)
+            style(doneButton, String(localized: "Mark Done"), main: true, font: t.font, spinning: busy == .markDone)
+            style(keepButton, String(localized: "Keep Open"), main: false, font: t.font, spinning: busy == .keepOpen)
             doneButton.isEnabled = !row.readOnly && busy == nil
             keepButton.isEnabled = !row.readOnly && busy == nil
         }
@@ -2189,11 +2189,11 @@ final class TaskCloseCell: ChatBaseCell {
         show(undoButton, showsUndo)
         if showsUndo {
             let font = t.font
-            undoButton.setAttributedTitle(NSAttributedString(string: "Undo", attributes: [.font: font, .foregroundColor: ChatPalette.tintText]), for: .normal)
-            undoButton.setAttributedTitle(NSAttributedString(string: "Undo", attributes: [.font: font, .foregroundColor: ChatPalette.tintText.withAlphaComponent(0.56)]), for: .highlighted)
-            undoButton.setAttributedTitle(NSAttributedString(string: "Undo", attributes: [.font: font, .foregroundColor: ChatPalette.label3]), for: .disabled)
-            undoButton.accessibilityLabel = "Undo"
-            undoButton.accessibilityHint = "Puts the task back on your list"
+            undoButton.setAttributedTitle(NSAttributedString(string: String(localized: "Undo"), attributes: [.font: font, .foregroundColor: ChatPalette.tintText]), for: .normal)
+            undoButton.setAttributedTitle(NSAttributedString(string: String(localized: "Undo"), attributes: [.font: font, .foregroundColor: ChatPalette.tintText.withAlphaComponent(0.56)]), for: .highlighted)
+            undoButton.setAttributedTitle(NSAttributedString(string: String(localized: "Undo"), attributes: [.font: font, .foregroundColor: ChatPalette.label3]), for: .disabled)
+            undoButton.accessibilityLabel = String(localized: "Undo")
+            undoButton.accessibilityHint = String(localized: "Puts the task back on your list")
             undoButton.isEnabled = busy == nil
         }
     }
@@ -2289,7 +2289,7 @@ final class TaskCloseCell: ChatBaseCell {
                                     withConfiguration: UIImage.SymbolConfiguration(pointSize: chevSide * 0.86, weight: .semibold))
         paintFoldInk()
         foldButton.accessibilityLabel = words.string
-        foldButton.accessibilityValue = t.opened ? "Expanded" : "Collapsed"
+        foldButton.accessibilityValue = t.opened ? String(localized: "Expanded") : String(localized: "Collapsed")
         let pillH = min(row.height, ceil(max(font.lineHeight, iconSide)) + MacIdiom.pt(8))
         placeBacking(CGRect(x: row.minX - padX, y: row.minY + ((row.height - pillH) / 2).rounded(),
                             width: contentW + 2 * padX, height: pillH), radius: pillH / 2)

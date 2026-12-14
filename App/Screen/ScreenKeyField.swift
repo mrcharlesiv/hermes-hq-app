@@ -28,7 +28,7 @@ final class ScreenKeyField: UITextField, UITextFieldDelegate {
         keyboardType = .default
         returnKeyType = .default
         delegate = self
-        accessibilityLabel = "Type on the bot’s screen"
+        accessibilityLabel = String(localized: "Type on the bot’s screen")
         accessibilityIdentifier = "screen.keyboard"
         addTarget(self, action: #selector(changed), for: .editingChanged)
     }
@@ -135,7 +135,7 @@ final class ScreenKeyField: UIView {
     init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
         isAccessibilityElement = true
-        accessibilityLabel = "Type on the bot’s screen"
+        accessibilityLabel = String(localized: "Type on the bot’s screen")
         accessibilityIdentifier = "screen.keyboard"
     }
 

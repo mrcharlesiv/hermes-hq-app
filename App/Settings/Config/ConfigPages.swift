@@ -72,7 +72,7 @@ enum ConfigScreens {
         let field = store.field(key)
         let label = field?.label ?? ConfigCopy.labels[key] ?? ConfigText.pretty(String(key.split(separator: ".").last ?? Substring(key)))
         let controller: SettingsPageController<AnyView> = field?.control == .fallbackModels || key == "fallback_providers"
-            ? SettingsPageController(title: "Fallback Models", AnyView(FallbackModelsView(store: store, router: router)))
+            ? SettingsPageController(title: String(localized: "Fallback Models"), AnyView(FallbackModelsView(store: store, router: router)))
             : SettingsPageController(title: label, AnyView(ConfigFieldEditor(key: key, store: store)))
         controller.onDisappear = { store.flush() }
         return controller
@@ -130,8 +130,8 @@ struct ConfigSectionView: View {
     @ViewBuilder private var extraSections: some View {
         if section.id == "browser" {
             Section {
-                NavRow(title: "Browser Use Cloud", systemImage: "cloud") {
-                    router.push("Browser Use Cloud", BrowserCloudSettingsView(model: BrowserCloudSettingsModel(
+                NavRow(title: String(localized: "Browser Use Cloud"), systemImage: "cloud") {
+                    router.push(String(localized: "Browser Use Cloud"), BrowserCloudSettingsView(model: BrowserCloudSettingsModel(
                         service: (router.services as? AppModel)?.browser, router: router,
                         setUp: BrowserCloudSettingsModel.setUp(router.services, router: router))))
                 }
@@ -161,9 +161,9 @@ struct ConfigSectionView: View {
             ConfigFailureSection(store: store)
             if store.config == nil {
                 if case .failed(let text) = store.phase {
-                    LoadFailureSection(title: "Couldn’t Load Settings", text: text) { Task { await store.load(force: true) } }
+                    LoadFailureSection(title: String(localized: "Couldn’t Load Settings"), text: text) { Task { await store.load(force: true) } }
                 } else {
-                    LoadingSection(text: "Loading settings…")
+                    LoadingSection(text: String(localized: "Loading settings…"))
                 }
             } else {
                 let pages = section.pages.filter { !store.fields($0).isEmpty || $0.key == MacAttachmentLimitRow.page }
@@ -214,9 +214,9 @@ struct ConfigSectionView: View {
                         .accessibilityIdentifier("config-page.\(page.key)")
                 }
                 if section.id == "model", let account = router.services.account {
-                    ValueRow(title: "Tile Model", value: tile,
+                    ValueRow(title: String(localized: "Tile Model"), value: tile,
                              systemImage: "rectangle.3.group") {
-                        router.push("Tile Model", TileModelView(router: router.copy(botSettingsOverride: nil), accountId: account.id))
+                        router.push(String(localized: "Tile Model"), TileModelView(router: router.copy(botSettingsOverride: nil), accountId: account.id))
                     }
                     .accessibilityIdentifier("settings.tile-model")
                 }
@@ -225,7 +225,7 @@ struct ConfigSectionView: View {
                                  otherBots: ((router.services as? SettingsServices)?.rosterCount ?? 0) > 1))
                     .accessibilityIdentifier("config-section.\(section.id).footer")
             } }
-            .hqFormGroup(section.pages.map { ($0.title, pageSummary($0.key)) } + [("Tile Model", tile)])
+            .hqFormGroup(section.pages.map { ($0.title, pageSummary($0.key)) } + [(String(localized: "Tile Model"), tile)])
             extraSections
         }.hqMacSettingsRowInsets() }
         .settingsList().hqMacSettingsRows()
@@ -239,21 +239,21 @@ struct ConfigSectionView: View {
     /// the card that ends it on its own page.
     static func savedNote(_ id: String) -> String {
         switch id {
-        case "chat": "Saved on \(HostWord.phrase), except Largest Attachment, which is set on this \(DeviceWord.name)."
-        default: "Saved on \(HostWord.phrase)."
+        case "chat": String(localized: "Saved on \(HostWord.localizedPhrase), except Largest Attachment, which is set on this \(DeviceWord.name).")
+        default: String(localized: "Saved on \(HostWord.localizedPhrase).")
         }
     }
 
     static func footer(_ id: String, defaultBot: String? = nil, otherBots: Bool = false) -> String {
-        let saved = "Saved on \(HostWord.phrase)."
+        let saved = String(localized: "Saved on \(HostWord.localizedPhrase).")
         return switch id {
-        case "model": "Models for the selected bot. Tile Model applies to all bots on this gateway."
-        case "chat": "How Hermes talks and what it does with attachments. Saved on \(HostWord.phrase), except Largest Attachment, which is set on this \(DeviceWord.name)."
-        case "workspace": "Where Hermes works on \(HostWord.phrase). Saved there too."
-        case "safety": "What Hermes asks before it acts, and what it keeps private. \(saved)"
-        case "browser": "How Hermes’s own browser signs in and reaches local addresses. \(saved)"
-        case "memory": "What Hermes remembers between chats, and how it keeps long chats in its context. \(saved)"
-        default: "Limits and tools for power users. \(saved)"
+        case "model": SettingsWords.modelSectionFooter(defaultBot: defaultBot, otherBots: otherBots)
+        case "chat": String(localized: "How Hermes talks and what it does with attachments. Saved on \(HostWord.localizedPhrase), except Largest Attachment, which is set on this \(DeviceWord.name).")
+        case "workspace": String(localized: "Where Hermes works on \(HostWord.localizedPhrase). Saved there too.")
+        case "safety": String(localized: "What Hermes asks before it acts, and what it keeps private. \(saved)")
+        case "browser": String(localized: "How Hermes’s own browser signs in and reaches local addresses. \(saved)")
+        case "memory": String(localized: "What Hermes remembers between chats, and how it keeps long chats in its context. \(saved)")
+        default: String(localized: "Limits and tools for power users. \(saved)")
         }
     }
 }
@@ -326,9 +326,9 @@ struct ConfigFieldsContent: View {
         if store.config == nil {
             if showsLoadState {
                 if case .failed(let text) = store.phase {
-                    LoadFailureSection(title: "Couldn’t Load Settings", text: text) { Task { await store.load(force: true) } }
+                    LoadFailureSection(title: String(localized: "Couldn’t Load Settings"), text: text) { Task { await store.load(force: true) } }
                 } else {
-                    LoadingSection(text: "Loading settings…")
+                    LoadingSection(text: String(localized: "Loading settings…"))
                 }
             }
         } else {
@@ -647,11 +647,11 @@ struct ConfigFieldEditor: View {
     #endif
 
     private func defaultText(_ field: ConfigFieldModel) -> String {
-        guard let value = field.defaultValue else { return "None" }
+        guard let value = field.defaultValue else { return String(localized: "None") }
         var shown = field
         shown.value = value
         let summary = ConfigRenderer.summary(shown)
-        return summary.isEmpty ? "None" : summary
+        return summary.isEmpty ? String(localized: "None") : summary
     }
 
     private func load(_ field: ConfigFieldModel?) {
@@ -675,7 +675,7 @@ struct ConfigFieldEditor: View {
             choices(field, options: options, free: free, searchable: searchable)
         case .number:
             Section {
-                TextField(DeviceWord.isMac ? ConfigUnits.none : "Not Set", text: $text)
+                TextField(DeviceWord.isMac ? ConfigUnits.none : String(localized: "Not Set"), text: $text)
                     .keyboardType(.decimalPad)
                     .disabled(store.readOnly)
                     .focused($focused)
@@ -691,7 +691,7 @@ struct ConfigFieldEditor: View {
             } }
         case .text:
             Section {
-                TextField(DeviceWord.isMac ? ConfigUnits.none : "Not Set", text: $text, axis: .vertical)
+                TextField(DeviceWord.isMac ? ConfigUnits.none : String(localized: "Not Set"), text: $text, axis: .vertical)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .disabled(store.readOnly)
@@ -860,12 +860,12 @@ struct ConfigFieldEditor: View {
     private func problem(_ field: ConfigFieldModel) -> String? {
         switch field.control {
         case .number:
-            guard let number = ConfigRenderer.numberValue(text) else { return "Type a number." }
+            guard let number = ConfigRenderer.numberValue(text) else { return String(localized: "Type a number.") }
             if case .number(let typed) = number { return ConfigRenderer.numberProblem(key: key, value: typed) }
             return nil
         case .json:
             guard let data = text.data(using: .utf8), (try? JSONValue.parse(data)) != nil else {
-                return "That isn’t valid JSON, so it wasn’t saved."
+                return String(localized: "That isn’t valid JSON, so it wasn’t saved.")
             }
             return nil
         default:
@@ -878,16 +878,16 @@ struct ConfigFieldEditor: View {
         let presenter = UIApplication.shared.hqKeyWindow?.rootViewController   // [mac] the Settings window when it's in front (Mac polish #36)
         guard let host = FailureAlert.topmost(presenter) else { return }
         Haptics.play(.error)
-        let alert = UIAlertController(title: "\(label) Wasn’t Saved", message: reason, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+        let alert = UIAlertController(title: String(localized: "\(label) Wasn’t Saved"), message: reason, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
         host.present(alert, animated: true)
     }
 
     private func confirmToolsetsWipe(_ next: JSONValue) {
         let presenter = UIApplication.shared.hqKeyWindow?.rootViewController   // [mac] the Settings window when it's in front (Mac polish #36)
-        TextPrompt.confirm(title: "Remove All Tool Groups?",
-                           message: "This turns off memory, terminal, web search, subagents and most other tools until you turn them on again.",
-                           action: "Remove All", from: presenter) { [store, key] in
+        TextPrompt.confirm(title: String(localized: "Remove All Tool Groups?"),
+                           message: String(localized: "This turns off memory, terminal, web search, subagents and most other tools until you turn them on again."),
+                           action: String(localized: "Remove All"), from: presenter) { [store, key] in
             store.set(key, next)
         }
     }
@@ -901,11 +901,11 @@ struct MacAttachmentLimitRow: View {
     @State private var megabytes = AttachmentLimit.megabytes
 
     var body: some View {
-        MacFormRow(label: "Largest Attachment", help: AttachmentLimit.footer()) {
+        MacFormRow(label: String(localized: "Largest Attachment"), help: AttachmentLimit.footer()) {
             MacIntField(value: Binding(get: { megabytes }, set: { value in
                 AttachmentLimit.megabytes = value
                 megabytes = AttachmentLimit.megabytes
-            }), range: AttachmentLimit.range, unit: "MB", label: "Largest Attachment")
+            }), range: AttachmentLimit.range, unit: "MB", label: String(localized: "Largest Attachment"))
         }
         .accessibilityIdentifier("settings.attachment-limit")
         .onReceive(NotificationCenter.default.publisher(for: AttachmentLimit.didChange)) { _ in
@@ -922,8 +922,8 @@ struct IOSAttachmentLimitSection: View {
 
     var body: some View {
         Section {
-            NavRow(title: "Largest Attachment", systemImage: "paperclip", value: "\(megabytes) MB") {
-                router.push("Largest Attachment", AttachmentLimitPage { megabytes = $0 })
+            NavRow(title: String(localized: "Largest Attachment"), systemImage: "paperclip", value: "\(megabytes) MB") {
+                router.push(String(localized: "Largest Attachment"), AttachmentLimitPage { megabytes = $0 })
             }
             .accessibilityIdentifier("settings.attachment-limit")
         } footer: { HQSectionFooter {

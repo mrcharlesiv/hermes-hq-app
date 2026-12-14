@@ -63,14 +63,14 @@ struct OpenClawNewWorkboardCardSheet: View {
     var body: some View {
         NavigationStack {
             OCPage {
-                OCHint("Queue work for an agent session.")
+                OCHint(String(localized: "Queue work for an agent session."))
                 templates
-                OCFieldGroup("Title") {
+                OCFieldGroup(String(localized: "Title")) {
                     TextField("Title", text: $model.draftTitle)
                         .ocField()
                         .accessibilityIdentifier("openclaw.workboard.newCard.title")
                 }
-                OCFieldGroup("Notes") {
+                OCFieldGroup(String(localized: "Notes")) {
                     TextField("Notes, acceptance criteria, links", text: $model.draftNotes, axis: .vertical)
                         .lineLimit(4...10)
                         .workboardTextArea()
@@ -84,7 +84,7 @@ struct OpenClawNewWorkboardCardSheet: View {
                     agentField
                 }
                 sessionField
-                OCFieldGroup("Labels") {
+                OCFieldGroup(String(localized: "Labels")) {
                     TextField("e.g. ui, docs", text: $model.draftLabels)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
@@ -111,7 +111,7 @@ struct OpenClawNewWorkboardCardSheet: View {
 
     private var templates: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            OCLabel("Card templates")
+            OCLabel(String(localized: "Card templates"))
             OCChipFlow {
                 ForEach(WorkboardTemplate.all) { template in
                     let on = model.draftTemplateId == template.id
@@ -143,7 +143,7 @@ struct OpenClawNewWorkboardCardSheet: View {
     }
 
     private var boardField: some View {
-        OCFieldGroup("Board") {
+        OCFieldGroup(String(localized: "Board")) {
             Menu {
                 Picker("Board", selection: $model.draftBoardId) {
                     Text("Default board").tag("")
@@ -159,7 +159,7 @@ struct OpenClawNewWorkboardCardSheet: View {
     }
 
     private var statusField: some View {
-        OCFieldGroup("Status") {
+        OCFieldGroup(String(localized: "Status")) {
             Menu {
                 Picker("Status", selection: $model.draftStatus) {
                     ForEach(model.statuses, id: \.self) { status in
@@ -174,7 +174,7 @@ struct OpenClawNewWorkboardCardSheet: View {
     }
 
     private var priorityField: some View {
-        OCFieldGroup("Priority") {
+        OCFieldGroup(String(localized: "Priority")) {
             Menu {
                 Picker("Priority", selection: $model.draftPriority) {
                     ForEach(OpenClawWorkboardSupport.canonicalPriorities, id: \.self) { priority in
@@ -189,7 +189,7 @@ struct OpenClawNewWorkboardCardSheet: View {
     }
 
     private var agentField: some View {
-        OCFieldGroup("Agent") {
+        OCFieldGroup(String(localized: "Agent")) {
             Menu {
                 Picker("Agent", selection: $model.draftAssignee) {
                     Text("Unassigned").tag("")
@@ -206,7 +206,7 @@ struct OpenClawNewWorkboardCardSheet: View {
     }
 
     private var sessionField: some View {
-        OCFieldGroup("Session") {
+        OCFieldGroup(String(localized: "Session")) {
             Menu {
                 Picker("Session", selection: $model.draftSessionKey) {
                     Text("No session yet").tag("")
@@ -250,19 +250,19 @@ struct OpenClawNewWorkboardBoardSheet: View {
     var body: some View {
         NavigationStack {
             OCPage {
-                OCFieldGroup("Name") {
+                OCFieldGroup(String(localized: "Name")) {
                     TextField("Board name", text: $model.draftBoardName).ocField()
                 }
-                OCFieldGroup("Board kind") {
-                    OCSeg("Board kind", options: [("Cards board", "cards"), ("Sessions board", "sessions")],
+                OCFieldGroup(String(localized: "Board kind")) {
+                    OCSeg(String(localized: "Board kind"), options: [("Cards board", "cards"), ("Sessions board", "sessions")],
                           selection: $model.draftBoardKind)
                 }
-                OCFieldGroup("Description") {
+                OCFieldGroup(String(localized: "Description")) {
                     TextField("Optional", text: $model.draftBoardDescription, axis: .vertical)
                         .lineLimit(2...5)
                         .workboardTextArea()
                 }
-                OCFieldGroup("Accent color", hint: "Optional, for example #ff9f0a.") {
+                OCFieldGroup(String(localized: "Accent color"), hint: String(localized: "Optional, for example #ff9f0a.")) {
                     TextField("#ff9f0a", text: $model.draftBoardColor)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
@@ -308,28 +308,28 @@ struct OpenClawEditWorkboardBoardSheet: View {
         NavigationStack {
             OCPage {
                 OCRows {
-                    OCRow("ID", value: board.id, monoValue: true)
-                    OCRow("Kind", value: board.kind == "sessions" ? "Sessions board" : "Cards board")
+                    OCRow(String(localized: "ID"), value: board.id, monoValue: true)
+                    OCRow(String(localized: "Kind"), value: board.kind == "sessions" ? String(localized: "Sessions board") : String(localized: "Cards board"))
                     if let job = board.automationJobId {
-                        OCRow("Automation job", value: job, monoValue: true)
+                        OCRow(String(localized: "Automation job"), value: job, monoValue: true)
                     }
                 }
-                OCFieldGroup("Name") {
+                OCFieldGroup(String(localized: "Name")) {
                     TextField("Name", text: $name).ocField()
                 }
-                OCFieldGroup("Description") {
+                OCFieldGroup(String(localized: "Description")) {
                     TextField("Optional", text: $description, axis: .vertical)
                         .lineLimit(2...5)
                         .workboardTextArea()
                 }
-                OCFieldGroup("Accent color", hint: "Leave blank to clear it.") {
+                OCFieldGroup(String(localized: "Accent color"), hint: String(localized: "Leave blank to clear it.")) {
                     TextField("#ff9f0a", text: $color)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                         .ocField(mono: true)
                 }
                 OCFlowLayout(spacing: dp(8)) {
-                    Button(board.archived ? "Restore board" : "Archive board") {
+                    Button(board.archived ? String(localized: "Restore board") : String(localized: "Archive board")) {
                         Task { await model.archiveBoard(board, archived: !board.archived) }
                     }
                     .ocButton()
@@ -374,7 +374,7 @@ struct OpenClawSessionsColumnsEditorSheet: View {
     var body: some View {
         NavigationStack {
             OCPage {
-                OCHint("Each column needs a label and a description. Use the arrows to change their order.")
+                OCHint(String(localized: "Each column needs a label and a description. Use the arrows to change their order."))
                 if let error = model.errorMessage { OCNotice(error, tone: .bad) }
                 ForEach($columns) { $column in
                     columnCard($column)
@@ -426,10 +426,10 @@ struct OpenClawSessionsColumnsEditorSheet: View {
                 .disabled(index >= columns.count - 1)
                 .accessibilityLabel("Move down")
             }
-            OCFieldGroup("Column label") {
+            OCFieldGroup(String(localized: "Column label")) {
                 TextField("Label", text: column.label).ocField()
             }
-            OCFieldGroup("Description") {
+            OCFieldGroup(String(localized: "Description")) {
                 TextField("Description", text: column.description).ocField()
             }
         }
@@ -469,7 +469,7 @@ struct OpenClawWorkboardCardDetailSheet: View {
 struct OpenClawWorkboardCardDetailView: View {
     enum Pane: String, CaseIterable, Hashable {
         case overview, activity, session, details
-        var title: String { rawValue.capitalized }
+        var title: String { String(localized: LocalizedStringResource(stringLiteral: rawValue.capitalized)) }
     }
 
     enum Field: Hashable { case title, notes, labels }
@@ -638,7 +638,7 @@ struct OpenClawWorkboardCardDetailView: View {
                 Button {
                     Task { await model.archiveCard(card, archived: !card.archived) }
                 } label: {
-                    Label(card.archived ? "Restore from archive" : "Archive card", systemImage: "archivebox")
+                    Label(card.archived ? String(localized: "Restore from archive") : String(localized: "Archive card"), systemImage: "archivebox")
                 }
                 .disabled(model.busy)
                 Button(role: .destructive) {
@@ -661,7 +661,7 @@ struct OpenClawWorkboardCardDetailView: View {
 
     private func conflictBanner(_ conflict: OpenClawWorkboardModel.Card) -> some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            OCNotice("Card updated remotely. Another client updated this card before your save. Reload the latest version or overwrite it.",
+            OCNotice(String(localized: "Card updated remotely. Another client updated this card before your save. Reload the latest version or overwrite it."),
                      tone: .warn)
             HStack(spacing: dp(8)) {
                 Button("Reload latest") {
@@ -685,7 +685,7 @@ struct OpenClawWorkboardCardDetailView: View {
                 OCFlowLayout(spacing: dp(6)) {
                     OCChip(state.title, tone: state.tone, dot: true)
                     if let template = card.templateId { OCChip(WorkboardWords.templateName(template)) }
-                    if card.archived { OCChip("Archived") }
+                    if card.archived { OCChip(String(localized: "Archived")) }
                 }
                 Spacer(minLength: dp(4))
                 if let age = WorkboardWords.age(card.updatedAt) {
@@ -711,7 +711,7 @@ struct OpenClawWorkboardCardDetailView: View {
     // MARK: Overview
 
     @ViewBuilder private var overview: some View {
-        OCFieldGroup("Notes") {
+        OCFieldGroup(String(localized: "Notes")) {
             TextField("Add description", text: $notes, axis: .vertical)
                 .lineLimit(2...10)
                 .focused($focus, equals: .notes)
@@ -725,10 +725,10 @@ struct OpenClawWorkboardCardDetailView: View {
             .ocButton()
             .disabled(model.busy)
         }
-        OCSection("Properties") { properties }
-        OCSection("Session") { sessionBox }
-        OCSection("Proof", count: card.proofs.count) { proofCard }
-        OCSection("Operator notes", count: card.comments.count) { notesCard }
+        OCSection(String(localized: "Properties")) { properties }
+        OCSection(String(localized: "Session")) { sessionBox }
+        OCSection(String(localized: "Proof"), count: card.proofs.count) { proofCard }
+        OCSection(String(localized: "Operator notes"), count: card.comments.count) { notesCard }
     }
 
     private var properties: some View {
@@ -742,7 +742,7 @@ struct OpenClawWorkboardCardDetailView: View {
     }
 
     private var statusRow: some View {
-        OCRow("Status", trailing: {
+        OCRow(String(localized: "Status"), trailing: {
             Menu {
                 Picker("Status", selection: Binding(
                     get: { card.status },
@@ -763,7 +763,7 @@ struct OpenClawWorkboardCardDetailView: View {
     }
 
     private var priorityRow: some View {
-        OCRow("Priority", trailing: {
+        OCRow(String(localized: "Priority"), trailing: {
             Menu {
                 Picker("Priority", selection: Binding(get: { card.priority }, set: { save(priority: $0) })) {
                     ForEach(OpenClawWorkboardSupport.canonicalPriorities, id: \.self) { priority in
@@ -778,7 +778,7 @@ struct OpenClawWorkboardCardDetailView: View {
     }
 
     private var agentRow: some View {
-        OCRow("Agent", trailing: {
+        OCRow(String(localized: "Agent"), trailing: {
             Menu {
                 Picker("Agent", selection: Binding(get: { card.assignee ?? "" }, set: { save(assignee: $0) })) {
                     Text("Unassigned").tag("")
@@ -797,7 +797,7 @@ struct OpenClawWorkboardCardDetailView: View {
     }
 
     private var labelsRow: some View {
-        OCRow("Labels", trailing: {
+        OCRow(String(localized: "Labels"), trailing: {
             TextField("Add labels", text: $labelsText)
                 .textFieldStyle(.plain)
                 .font(Font.hq(.subheadline))
@@ -954,7 +954,7 @@ struct OpenClawWorkboardCardDetailView: View {
     }
 
     @ViewBuilder private var otherWaysFields: some View {
-        OCFieldGroup("Model", hint: "Optional. Run this card on another model, as provider/model or a model name.") {
+        OCFieldGroup(String(localized: "Model"), hint: String(localized: "Optional. Run this card on another model, as provider/model or a model name.")) {
             TextField("provider/model", text: $startModelOverride)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
@@ -966,15 +966,15 @@ struct OpenClawWorkboardCardDetailView: View {
     }
 
     @ViewBuilder private var sessionTab: some View {
-        OCSection("Session") { sessionBox }
+        OCSection(String(localized: "Session")) { sessionBox }
         if let key = card.sessionKey, !key.isEmpty {
-            OCSection("Linked session") { OCCode(key) }
+            OCSection(String(localized: "Linked session")) { OCCode(key) }
         }
         if !extras.attempts.isEmpty {
-            OCSection("Attempts", count: extras.attempts.count) {
+            OCSection(String(localized: "Attempts"), count: extras.attempts.count) {
                 OCRows {
                     ForEach(Array(extras.attempts.enumerated()), id: \.element.id) { index, attempt in
-                        OCRow("Attempt \(index + 1)", subtitle: attempt.status?.capitalized, value: WorkboardWords.stamp(attempt.startedAt))
+                        OCRow(String(localized: "Attempt \(index + 1)"), subtitle: attempt.status?.capitalized, value: WorkboardWords.stamp(attempt.startedAt))
                     }
                 }
             }
@@ -997,7 +997,7 @@ struct OpenClawWorkboardCardDetailView: View {
                 Button {
                     if HQMotion.reduced { showProofFields.toggle() } else { withAnimation(.easeOut(duration: HQMotion.fade)) { showProofFields.toggle() } }
                 } label: {
-                    OCRow("Record proof", value: showProofFields ? nil : "label, command, URL or note", titleTone: .accent, leading: {
+                    OCRow(String(localized: "Record proof"), value: showProofFields ? nil : String(localized: "label, command, URL or note"), titleTone: .accent, leading: {
                         OCRowIcon(systemName: "plus")
                     })
                 }
@@ -1005,7 +1005,7 @@ struct OpenClawWorkboardCardDetailView: View {
                 .accessibilityValue(showProofFields ? "Open" : "Closed")
                 if showProofFields { proofFields }
             } else if card.proofs.isEmpty {
-                OCRow("No proof yet")
+                OCRow(String(localized: "No proof yet"))
             }
         }
     }
@@ -1042,7 +1042,7 @@ struct OpenClawWorkboardCardDetailView: View {
     private var notesCard: some View {
         VStack(alignment: .leading, spacing: dp(10)) {
             if card.comments.isEmpty {
-                OCHint("No operator notes yet.")
+                OCHint(String(localized: "No operator notes yet."))
             }
             ForEach(card.comments) { comment in
                 HStack(alignment: .top, spacing: dp(8)) {
@@ -1064,7 +1064,7 @@ struct OpenClawWorkboardCardDetailView: View {
             }
             if model.canWrite {
                 HStack(spacing: dp(8)) {
-                    TextField(panel ? "Add a decision, blocker, or proof note..." : "Add a note…", text: $newComment)
+                    TextField(panel ? String(localized: "Add a decision, blocker, or proof note...") : String(localized: "Add a note…"), text: $newComment)
                         .ocField()
                     Button("Add note") {
                         let body = newComment
@@ -1084,21 +1084,21 @@ struct OpenClawWorkboardCardDetailView: View {
     @ViewBuilder private var activity: some View {
         let events = extras.events.reversed()
         if events.isEmpty && card.comments.isEmpty {
-            OCEmpty("No activity yet", message: "Moves, attempts, proof and notes show here.")
+            OCEmpty(String(localized: "No activity yet"), message: String(localized: "Moves, attempts, proof and notes show here."))
         } else if events.isEmpty {
             // A gateway that sends no events: the notes still make a history.
-            OCSection("Card events") {
+            OCSection(String(localized: "Card events")) {
                 OCRows {
                     ForEach(card.comments.reversed()) { comment in
-                        OCRow("Comment added", subtitle: comment.body, value: WorkboardWords.stamp(comment.createdAtMs))
+                        OCRow(String(localized: "Comment added"), subtitle: comment.body, value: WorkboardWords.stamp(comment.createdAtMs))
                     }
                     if let created = WorkboardWords.stamp(card.createdAt) {
-                        OCRow("Created", value: created)
+                        OCRow(String(localized: "Created"), value: created)
                     }
                 }
             }
         } else {
-            OCSection("Card events") {
+            OCSection(String(localized: "Card events")) {
                 OCRows {
                     ForEach(Array(events)) { event in
                         OCRow(OpenClawWorkboardModel.eventLabel(event), value: WorkboardWords.stamp(event.at))
@@ -1111,21 +1111,21 @@ struct OpenClawWorkboardCardDetailView: View {
     // MARK: Details
 
     @ViewBuilder private var details: some View {
-        OCSection("Technical details") {
+        OCSection(String(localized: "Technical details")) {
             OCRows {
-                if let template = card.templateId { OCRow("Template", value: WorkboardWords.templateName(template)) }
-                OCRow("Attempts", value: "\(card.attemptCount)")
-                OCRow("Failed attempts", value: "\(card.failureCount)")
-                if let owner = card.claimOwner { OCRow("Claim owner", value: owner, monoValue: true) }
-                if let beat = WorkboardWords.stamp(extras.lastHeartbeatAt) { OCRow("Last heartbeat", value: beat) }
-                OCRow("Board", value: model.boards.first { $0.id == card.boardId }?.name ?? card.boardId)
-                if let workspace = card.workspace { OCRow("Workspace", value: workspace, monoValue: true) }
-                if let run = card.runId { OCRow("Run", value: run, monoValue: true) }
-                if let updated = WorkboardWords.stamp(card.updatedAt) { OCRow("Updated", value: updated) }
+                if let template = card.templateId { OCRow(String(localized: "Template"), value: WorkboardWords.templateName(template)) }
+                OCRow(String(localized: "Attempts"), value: "\(card.attemptCount)")
+                OCRow(String(localized: "Failed attempts"), value: "\(card.failureCount)")
+                if let owner = card.claimOwner { OCRow(String(localized: "Claim owner"), value: owner, monoValue: true) }
+                if let beat = WorkboardWords.stamp(extras.lastHeartbeatAt) { OCRow(String(localized: "Last heartbeat"), value: beat) }
+                OCRow(String(localized: "Board"), value: model.boards.first { $0.id == card.boardId }?.name ?? card.boardId)
+                if let workspace = card.workspace { OCRow(String(localized: "Workspace"), value: workspace, monoValue: true) }
+                if let run = card.runId { OCRow(String(localized: "Run"), value: run, monoValue: true) }
+                if let updated = WorkboardWords.stamp(card.updatedAt) { OCRow(String(localized: "Updated"), value: updated) }
             }
         }
         if !card.diagnostics.isEmpty {
-            OCSection("Diagnostics", count: card.diagnostics.count) {
+            OCSection(String(localized: "Diagnostics"), count: card.diagnostics.count) {
                 OCRows {
                     ForEach(card.diagnostics) { diagnostic in
                         OCRow(diagnostic.message, leading: {
@@ -1136,7 +1136,7 @@ struct OpenClawWorkboardCardDetailView: View {
             }
         }
         if !card.links.isEmpty {
-            OCSection("Links", count: card.links.count) {
+            OCSection(String(localized: "Links"), count: card.links.count) {
                 OCRows {
                     ForEach(card.links) { link in
                         OCRow(link.title ?? link.targetCardId ?? link.url ?? link.type, subtitle: link.type)
@@ -1145,7 +1145,7 @@ struct OpenClawWorkboardCardDetailView: View {
             }
         }
         if !attachments.isEmpty {
-            OCSection("Attachments", count: attachments.count) {
+            OCSection(String(localized: "Attachments"), count: attachments.count) {
                 OCRows {
                     ForEach(attachments, id: \.self) { name in
                         OCRow(name, leading: { OCRowIcon(systemName: "paperclip", tone: .neutral) })
@@ -1154,7 +1154,7 @@ struct OpenClawWorkboardCardDetailView: View {
             }
         }
         if !extras.workerLogs.isEmpty {
-            OCSection("Worker logs") {
+            OCSection(String(localized: "Worker logs")) {
                 OCCode(extras.workerLogs.joined(separator: "\n"), lineLimit: 40)
             }
         }

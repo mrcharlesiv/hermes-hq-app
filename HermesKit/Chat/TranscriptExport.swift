@@ -7,8 +7,8 @@ nonisolated struct TranscriptExportRequest: Equatable, Sendable {
     var filename: String?
     var redact = false
 
-    static let usage = "Usage: /save [md|html|json] [filename] [redact]"
-    static let legacyRefused = "This gateway doesn’t support transcript export. Update it to save a format, filename or redacted transcript on this device. Nothing was saved."
+    static var usage: String { String(localized: "Usage: /save [md|html|json] [filename] [redact]") }
+    static var legacyRefused: String { String(localized: "This gateway doesn’t support transcript export. Update it to save a format, filename or redacted transcript on this device. Nothing was saved.") }
 
     init?(_ argument: String) {
         var hasFormat = false
@@ -75,5 +75,5 @@ nonisolated struct TranscriptExportRequest: Equatable, Sendable {
 
 nonisolated enum TranscriptExportError: LocalizedError {
     case noContent
-    var errorDescription: String? { "The gateway returned no transcript export. Nothing was saved." }
+    var errorDescription: String? { String(localized: "The gateway returned no transcript export. Nothing was saved.") }
 }

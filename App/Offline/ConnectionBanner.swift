@@ -196,7 +196,7 @@ import UIKit
     }
 
     #if targetEnvironment(macCatalyst)
-    private static let linkWords: Set<String> = ["Reconnecting…", "Offline", "Connecting…", "Can’t reach this bot"]
+    private static let linkWords: Set<String> = [String(localized: "Reconnecting…"), String(localized: "Offline"), String(localized: "Connecting…"), String(localized: "Can’t reach this bot")]
 
     /// A chat's status pill on show in `window` that says the link's state.
     static func chatPillSaysLink(in window: UIWindow) -> Bool {
@@ -289,7 +289,7 @@ import UIKit
                 config.contentInsets = .zero
                 let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.onClose?() }).hqPad()
                 button.accessibilityIdentifier = "connection.banner.close"
-                button.toolTip = "Hide"
+                button.toolTip = String(localized: "Hide")
                 button.translatesAutoresizingMaskIntoConstraints = false
                 glass.contentView.addSubview(button)
                 close = button

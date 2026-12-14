@@ -3,13 +3,13 @@ import UIKit
 extension DrawerChatFilter {
     var title: String {
         switch self {
-        case .needsYou: "Needs You"
-        case .working: "Working"
-        case .unread: "Unread"
-        case .drafts: "Drafts & Unsent"
-        case .archived: "Archived"
-        case .otherApps: "Other Apps"
-        case .runs: "Background & Scheduled Runs"
+        case .needsYou: String(localized: "Needs You")
+        case .working: String(localized: "Working")
+        case .unread: String(localized: "Unread")
+        case .drafts: String(localized: "Drafts & Unsent")
+        case .archived: String(localized: "Archived")
+        case .otherApps: String(localized: "Other Apps")
+        case .runs: String(localized: "Background & Scheduled Runs")
         }
     }
 
@@ -55,9 +55,9 @@ final class DrawerToolbar: UIView, UITextFieldDelegate {
 
     init() {
         super.init(frame: .zero)
-        for (button, name, label, id) in [(search, "magnifyingglass", "Search chats", "search"),
-                                          (more, "ellipsis", "More chat options", "more"),
-                                          (cancel, "xmark", "Cancel search", "cancel-search")] {
+        for (button, name, label, id) in [(search, "magnifyingglass", String(localized: "Search chats"), "search"),
+                                          (more, "ellipsis", String(localized: "More chat options"), "more"),
+                                          (cancel, "xmark", String(localized: "Cancel search"), "cancel-search")] {
             button.setImage(UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(textStyle: .body, scale: .medium)), for: .normal)
             button.tintColor = HQPalette.label
             button.accessibilityLabel = label

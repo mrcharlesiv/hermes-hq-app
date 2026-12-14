@@ -122,7 +122,7 @@ final class ApprovalDockCard: UIView {
         commandLabel.numberOfLines = Self.commandLines
         commandLabel.lineBreakMode = .byTruncatingTail
         commandLabel.isUserInteractionEnabled = false
-        showAllLabel.text = "Show All"
+        showAllLabel.text = String(localized: "Show All")
         showAllLabel.isHidden = true
         showAllLabel.isAccessibilityElement = false   // the paper reads as one button ("Shows all of it")
         showAllLabel.accessibilityIdentifier = "chat.approval.dock.showAll"
@@ -207,7 +207,7 @@ final class ApprovalDockCard: UIView {
 
     /// Who asks, in the card's line: the room's member, else the chat's bot.
     private static func who(_ a: ApprovalCardRow) -> String {
-        [a.asker, a.botName].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty } ?? "The bot"
+        [a.asker, a.botName].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty } ?? String(localized: "The bot")
     }
 
     /// "otto wants to run a command on the gateway."
@@ -215,25 +215,25 @@ final class ApprovalDockCard: UIView {
         if a.expired { return PromptLayout.expiredNote(a) }
         let who = Self.who(a)
         switch a.kind {
-        case .command: return "\(who) wants to run a command on the gateway."
+        case .command: return String(localized: "\(who) wants to run a command on the gateway.")
         case .access:
             switch a.access {
-            case .readWrite: return "\(who) wants to read and write a folder."
-            case .read: return "\(who) wants to read a folder."
-            case nil: return "\(who) wants to use a folder."
+            case .readWrite: return String(localized: "\(who) wants to read and write a folder.")
+            case .read: return String(localized: "\(who) wants to read a folder.")
+            case nil: return String(localized: "\(who) wants to use a folder.")
             }
-        case .network: return "\(who) wants to reach a website."
+        case .network: return String(localized: "\(who) wants to reach a website.")
         }
     }
 
     /// The card's own title: "Approval needed" (the transcript card's room title names the command, which the card
     /// shows whole right under it).
     static func title(_ a: ApprovalCardRow) -> String {
-        if a.expired { return "Approval expired" }
+        if a.expired { return String(localized: "Approval expired") }
         switch a.kind {
-        case .command: return "Approval needed"
-        case .access: return "Folder access needed"
-        case .network: return "Website access needed"
+        case .command: return String(localized: "Approval needed")
+        case .access: return String(localized: "Folder access needed")
+        case .network: return String(localized: "Website access needed")
         }
     }
 
@@ -323,7 +323,7 @@ final class ApprovalDockCard: UIView {
         showAllLabel.textColor = ChatPalette.tintText
         showAllLabel.isHidden = !shape.cut
         paper.accessibilityLabel = "\(PromptLayout.approvalMetaLabel(a)): \(details)"
-        paper.accessibilityHint = "Shows all of it"
+        paper.accessibilityHint = String(localized: "Shows all of it")
         paper.accessibilityTraits = .button
 
         let reason = (a.risk ?? a.description).trimmingCharacters(in: .whitespacesAndNewlines)

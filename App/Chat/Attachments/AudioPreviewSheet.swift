@@ -240,7 +240,7 @@ final class AudioPreviewController: UIHostingController<HQScaledRoot<AudioPrevie
         self.model = model
         super.init(rootView: HQScaledRoot(AudioPreviewView(model: model)))
         // The ✕ leads and the bar has a title, as on the chat's other sheets (ChatSheet.wrap).
-        title = model.item.isMemo ? "Voice Memo" : "Audio"
+        title = model.item.isMemo ? String(localized: "Voice Memo") : String(localized: "Audio")
         navigationItem.largeTitleDisplayMode = .never
         let close = UIBarButtonItem.hqClose(action: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
@@ -250,7 +250,7 @@ final class AudioPreviewController: UIHostingController<HQScaledRoot<AudioPrevie
         // [memo-slim] Share in the bar's other corner (the iPhone and iPad; the Mac's corner has Done).
         if !DeviceWord.isMac {
             let share = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), primaryAction: UIAction { [weak self] _ in self?.share() })
-            share.accessibilityLabel = "Share"
+            share.accessibilityLabel = String(localized: "Share")
             share.accessibilityIdentifier = "audio.preview.share"
             navigationItem.rightBarButtonItem = share
             shareItem = share

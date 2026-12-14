@@ -24,7 +24,7 @@ enum OpenClawProfileActivityScreen {
             let refresh = UIBarButtonItem(image: UIImage(systemName: "arrow.clockwise"), primaryAction: UIAction { [weak model] _ in
                 Task { await model?.load() }
             })
-            refresh.accessibilityLabel = "Refresh"
+            refresh.accessibilityLabel = String(localized: "Refresh")
             page.navigationItem.rightBarButtonItem = refresh
         }
         page.keyRefresh = { [weak model] in Task { await model?.load() } }
@@ -368,7 +368,7 @@ final class OpenClawProfileActivityModel {
 
     func saveDisplayName() async {
         guard !profileId.isEmpty else {
-            errorMessage = "Profile ID unavailable; refresh before saving."
+            errorMessage = String(localized: "Profile ID unavailable; refresh before saving.")
             return
         }
         busy = true
@@ -383,7 +383,7 @@ final class OpenClawProfileActivityModel {
             ]), timeout: .seconds(15))
             savedDisplayName = trimmed
             displayName = trimmed
-            noticeMessage = "Saved display name."
+            noticeMessage = String(localized: "Saved display name.")
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
         }
@@ -396,7 +396,7 @@ final class OpenClawProfileActivityModel {
         noticeMessage = nil
         defer { busy = false }
         guard let rawImg = UIImage(data: imageData) else {
-            errorMessage = "Selected photo could not be decoded."
+            errorMessage = String(localized: "Selected photo could not be decoded.")
             return
         }
         // Resize to max 512px and JPEG compress so base64 stays safely under 700,000 chars (`UsersSetAvatarParamsSchema`).
@@ -406,12 +406,12 @@ final class OpenClawProfileActivityModel {
         let renderer = UIGraphicsImageRenderer(size: targetSize)
         let resized = renderer.image { _ in rawImg.draw(in: CGRect(origin: .zero, size: targetSize)) }
         guard let jpeg = resized.jpegData(compressionQuality: 0.78) else {
-            errorMessage = "Could not encode avatar image."
+            errorMessage = String(localized: "Could not encode avatar image.")
             return
         }
         let b64 = jpeg.base64EncodedString()
         guard b64.count <= OpenClawProfileSupport.avatarMaxBase64Chars else {
-            errorMessage = "Encoded avatar exceeds 700 KB limit."
+            errorMessage = String(localized: "Encoded avatar exceeds 700 KB limit.")
             return
         }
         do {
@@ -422,7 +422,7 @@ final class OpenClawProfileActivityModel {
             ]), timeout: .seconds(25))
             avatarImage = resized
             hasAvatar = true
-            noticeMessage = "Updated profile avatar."
+            noticeMessage = String(localized: "Updated profile avatar.")
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
         }
@@ -437,7 +437,7 @@ final class OpenClawProfileActivityModel {
             ]), timeout: .seconds(15))
             if res["status"]?.string != "ok" {
                 gitCoAuthorEnabled = previous
-                errorMessage = "Could not update preference (\(res["status"]?.string ?? "error"))."
+                errorMessage = String(localized: "Could not update preference (\(res["status"]?.string ?? String(localized: "error"))).")
             }
         } catch {
             gitCoAuthorEnabled = previous
@@ -499,7 +499,7 @@ final class OpenClawProfileActivityModel {
         guard personalFileAvailable, !loadingPersonalFile, !busy else { return }
         let draft = personalFileText
         guard personalFileText.count <= OpenClawProfileSupport.personalFileMaxLength else {
-            errorMessage = "Personal instructions exceed the \(OpenClawProfileSupport.personalFileMaxLength)-character limit."
+            errorMessage = String(localized: "Personal instructions exceed the \(OpenClawProfileSupport.personalFileMaxLength)-character limit.")
             return
         }
         busy = true
@@ -522,11 +522,11 @@ final class OpenClawProfileActivityModel {
             ]), timeout: .seconds(15))
             personalFileHash = RosterText.trimmed(res["hash"])
             personalFileSavedText = draft
-            noticeMessage = "Saved personal instructions for \(selectedAgentId)."
+            noticeMessage = String(localized: "Saved personal instructions for \(selectedAgentId).")
         } catch {
             if OpenClawProfileSupport.isPersonalFileConflict(error) {
                 personalFileConflict = true
-                errorMessage = "Personal instructions changed on another device. Reload latest or overwrite."
+                errorMessage = String(localized: "Personal instructions changed on another device. Reload latest or overwrite.")
             } else {
                 errorMessage = OpenClawErrors.message(for: error)
             }
@@ -544,7 +544,7 @@ final class OpenClawProfileActivityModel {
             let res = try await client.openClawNativeRequest("users.github.authorize.start", params: .object([:]), timeout: .seconds(15))
             guard let reqId = RosterText.trimmed(res["requestId"]),
                   let code = RosterText.trimmed(res["userCode"]) else {
-                errorMessage = "Invalid GitHub device authorization response."
+                errorMessage = String(localized: "Invalid GitHub device authorization response.")
                 return
             }
             let uri = RosterText.trimmed(res["verificationUri"]) ?? "https://github.com/login/device"
@@ -563,7 +563,7 @@ final class OpenClawProfileActivityModel {
         defer { busy = false }
         do {
             _ = try await client.openClawNativeRequest("users.github.disconnect", params: .object([:]), timeout: .seconds(15))
-            noticeMessage = "Disconnected personal GitHub account."
+            noticeMessage = String(localized: "Disconnected personal GitHub account.")
             await load()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -620,7 +620,7 @@ final class OpenClawProfileActivityModel {
         if mode == "managed" {
             let secret = toolsGitHubPATSecret.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !secret.isEmpty else {
-                errorMessage = "Enter a stored secret name for managed GitHub PAT mode."
+                errorMessage = String(localized: "Enter a stored secret name for managed GitHub PAT mode.")
                 return
             }
             params["secretName"] = .string(secret)
@@ -633,7 +633,7 @@ final class OpenClawProfileActivityModel {
         }
         do {
             _ = try await client.openClawNativeRequest("tools.github.configure", params: .object(params), timeout: .seconds(20))
-            noticeMessage = "Updated \(toolsGitHubScope) GitHub configuration."
+            noticeMessage = String(localized: "Updated \(toolsGitHubScope) GitHub configuration.")
             await load()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -669,12 +669,12 @@ final class OpenClawProfileActivityModel {
                         delayMs = max(2000, res["retryAfterMs"]?.int ?? (delayMs + 2000))
                     case "success":
                         self.activeDeviceFlow = nil
-                        self.noticeMessage = "GitHub account connected!"
+                        self.noticeMessage = String(localized: "GitHub account connected!")
                         await self.load()
                         return
                     default:
                         self.activeDeviceFlow = nil
-                        self.errorMessage = "GitHub authorization ended: \(st)."
+                        self.errorMessage = String(localized: "GitHub authorization ended: \(st).")
                         return
                     }
                 } catch {
@@ -696,7 +696,7 @@ final class OpenClawProfileActivityModel {
         if !profileId.isEmpty { params["profileId"] = .string(profileId) }
         do {
             _ = try await client.openClawNativeRequest("users.selectModelAccount", params: .object(params), timeout: .seconds(15))
-            noticeMessage = "Selected \(row.label) for \(row.provider)."
+            noticeMessage = String(localized: "Selected \(row.label) for \(row.provider).")
             await load()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -713,7 +713,7 @@ final class OpenClawProfileActivityModel {
                 "profileId": .string(profileId),
                 "provider": .string(provider),
             ]), timeout: .seconds(15))
-            noticeMessage = "Reset \(provider) to automatic account selection."
+            noticeMessage = String(localized: "Reset \(provider) to automatic account selection.")
             await load()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -733,7 +733,7 @@ final class OpenClawProfileActivityModel {
                 "authProfileId": .string(id),
             ]), timeout: .seconds(15))
             linkDraft = ""
-            noticeMessage = "Default updated for new chats. Existing chats are unchanged."
+            noticeMessage = String(localized: "Default updated for new chats. Existing chats are unchanged.")
             await load()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -800,7 +800,7 @@ final class OpenClawProfileActivityModel {
                 }
                 let (data, resp) = try await OpenClawWebSurfacePolicy.noRedirectSession.data(for: req)
                 if let http = resp as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                    errorMessage = "Artifact download failed (HTTP \(http.statusCode))."
+                    errorMessage = String(localized: "Artifact download failed (HTTP \(http.statusCode)).")
                     return
                 }
                 if (art.mimeType ?? "").hasPrefix("image/") || art.type == "image",
@@ -856,7 +856,7 @@ final class OpenClawProfileActivityModel {
                 "profileId": .string(userId),
                 "role": role.map(JSONValue.string) ?? .null,
             ]), timeout: .seconds(15))
-            noticeMessage = "Updated user role."
+            noticeMessage = String(localized: "Updated user role.")
             await loadAdminUsers()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -871,7 +871,7 @@ final class OpenClawProfileActivityModel {
                 "email": .string(trimmed),
                 "targetProfileId": .string(targetProfileId),
             ]), timeout: .seconds(15))
-            noticeMessage = "Linked email \(trimmed)."
+            noticeMessage = String(localized: "Linked email \(trimmed).")
             await loadAdminUsers()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -885,7 +885,7 @@ final class OpenClawProfileActivityModel {
                 "sourceProfileId": .string(sourceProfileId),
                 "targetProfileId": .string(targetProfileId),
             ]), timeout: .seconds(20))
-            noticeMessage = "Merged user profile into target."
+            noticeMessage = String(localized: "Merged user profile into target.")
             if selectedAdminUser?.id == sourceProfileId { selectedAdminUser = nil }
             await loadAdminUsers()
         } catch {
@@ -942,7 +942,7 @@ struct OpenClawProfileActivityView: View {
     var body: some View {
         OCPage {
             OCPageHead(
-                subtitle: "Your display name, avatar, and identity on this gateway.",
+                subtitle: String(localized: "Your display name, avatar, and identity on this gateway."),
                 learnMore: URL(string: "https://docs.openclaw.ai/web/control-ui"),
                 helpIdentifier: "openclaw.profile.learnmore"
             ) {
@@ -1048,15 +1048,15 @@ struct OpenClawProfileActivityView: View {
 
     private var accessSentence: String {
         guard let handshake = model.handshake, handshake.isPopulated, !handshake.grantedScopes.isEmpty else {
-            return "Your permissions could not be confirmed."
+            return String(localized: "Your permissions could not be confirmed.")
         }
         let scopes = handshake.grantedScopes
-        if scopes.contains("operator.admin") { return "You have permission to manage this server." }
-        if scopes.contains("operator.write") { return "You have permission to send messages and make changes." }
-        if scopes.contains("operator.read") { return "You have permission to view server information." }
-        if scopes.contains("operator.sessions.write") { return "You have permission to work in your own sessions." }
-        if scopes.contains("operator.sessions.read") { return "You have permission to view your own sessions." }
-        return "This connection has a limited set of permissions."
+        if scopes.contains("operator.admin") { return String(localized: "You have permission to manage this server.") }
+        if scopes.contains("operator.write") { return String(localized: "You have permission to send messages and make changes.") }
+        if scopes.contains("operator.read") { return String(localized: "You have permission to view server information.") }
+        if scopes.contains("operator.sessions.write") { return String(localized: "You have permission to work in your own sessions.") }
+        if scopes.contains("operator.sessions.read") { return String(localized: "You have permission to view your own sessions.") }
+        return String(localized: "This connection has a limited set of permissions.")
     }
 
     private var accessNote: String {
@@ -1065,17 +1065,17 @@ struct OpenClawProfileActivityView: View {
     }
 
     private var accessSection: some View {
-        OCSection("Your access") {
+        OCSection(String(localized: "Your access")) {
             OCRows {
                 OCRow(accessSentence, subtitle: accessNote)
-                OCProfilePageRow(title: "Refresh permissions",
-                           subtitle: "Reconnect after a role or permission change.",
+                OCProfilePageRow(title: String(localized: "Refresh permissions"),
+                           subtitle: String(localized: "Reconnect after a role or permission change."),
                            stacked: !wide) {
-                    Button(model.reconnecting ? "Connecting…" : "Reconnect") { Task { await model.reconnect() } }
+                    Button(model.reconnecting ? String(localized: "Connecting…") : String(localized: "Reconnect")) { Task { await model.reconnect() } }
                         .ocButton()
                         .disabled(model.reconnecting)
                 }
-                ProfileFoldHead(title: "Technical details", isOpen: $accessDetailsOpen)
+                ProfileFoldHead(title: String(localized: "Technical details"), isOpen: $accessDetailsOpen)
                 if accessDetailsOpen { accessDetails }
             }
         }
@@ -1084,10 +1084,10 @@ struct OpenClawProfileActivityView: View {
     private var accessDetails: some View {
         let scopes = (model.handshake?.grantedScopes ?? []).sorted()
         return VStack(alignment: .leading, spacing: dp(8)) {
-            OCHint("These permissions were granted when you connected. A role can limit them, but does not grant extra permissions.")
-            OCLabel("Granted scopes", count: scopes.count)
+            OCHint(String(localized: "These permissions were granted when you connected. A role can limit them, but does not grant extra permissions."))
+            OCLabel(String(localized: "Granted scopes"), count: scopes.count)
             if scopes.isEmpty {
-                OCHint("This connection has no permissions.")
+                OCHint(String(localized: "This connection has no permissions."))
             } else {
                 OCChipFlow {
                     ForEach(scopes, id: \.self) { scope in OCChip(scope, mono: true) }
@@ -1100,7 +1100,7 @@ struct OpenClawProfileActivityView: View {
     // MARK: Identity
 
     private var identitySection: some View {
-        OCSection("Identity", hint: "Your profile on this gateway.") {
+        OCSection(String(localized: "Identity"), hint: String(localized: "Your profile on this gateway.")) {
             OCRows {
                 if let unavailable = model.profileUnavailableReason {
                     ProfileCardLine(text: unavailable, tone: .neutral)
@@ -1115,7 +1115,7 @@ struct OpenClawProfileActivityView: View {
     }
 
     private var avatarRow: some View {
-        OCProfilePageRow(title: "Avatar", subtitle: "PNG, JPEG, or WebP. Images are resized to 256 × 256 or smaller.", stacked: !wide) {
+        OCProfilePageRow(title: String(localized: "Avatar"), subtitle: String(localized: "PNG, JPEG, or WebP. Images are resized to 256 × 256 or smaller."), stacked: !wide) {
             HStack(spacing: dp(10)) {
                 ProfileAvatar(image: model.avatarImage, name: shownName, side: 32, ring: false)
                 Button("Choose image") { model.chooseAvatar() }
@@ -1127,14 +1127,14 @@ struct OpenClawProfileActivityView: View {
 
     private var displayNameRow: some View {
         let emails = model.emails.isEmpty ? "" : "\nEmails: \(model.emails.joined(separator: ", "))"
-        return OCProfilePageRow(title: "Display name", subtitle: "Shown to other people using this gateway.\(emails)", stacked: !wide) {
+        return OCProfilePageRow(title: String(localized: "Display name"), subtitle: String(localized: "Shown to other people using this gateway.\(emails)"), stacked: !wide) {
             HStack(spacing: dp(8)) {
                 TextField("Display name", text: $model.displayName)
                     .ocField()
                     .frame(minWidth: wide ? dp(240) : nil, maxWidth: wide ? dp(240) : .infinity)
                     .onSubmit { if model.displayNameEdited { Task { await model.saveDisplayName() } } }
                     .accessibilityLabel("Display name")
-                Button(model.busy && model.displayNameEdited ? "Saving…" : "Save") { Task { await model.saveDisplayName() } }
+                Button(model.busy && model.displayNameEdited ? String(localized: "Saving…") : String(localized: "Save")) { Task { await model.saveDisplayName() } }
                     .ocButton()
                     .disabled(model.busy || !model.displayNameEdited || model.profileId.isEmpty)
             }
@@ -1143,8 +1143,8 @@ struct OpenClawProfileActivityView: View {
     }
 
     private var gitHubIdentityRow: some View {
-        OCRow("GitHub account",
-              subtitle: "GitHub-backed sign-in through Cloudflare Access or Tailscale Serve provides this identity.",
+        OCRow(String(localized: "GitHub account"),
+              subtitle: String(localized: "GitHub-backed sign-in through Cloudflare Access or Tailscale Serve provides this identity."),
               trailing: {
                   ProfileStatus(text: model.signInGitHubLogin.map { "@\($0)" } ?? "Unavailable",
                                 tone: model.signInGitHubLogin == nil ? .neutral : .ok)
@@ -1152,7 +1152,7 @@ struct OpenClawProfileActivityView: View {
     }
 
     private var coAuthorRow: some View {
-        OCToggleRow("Git co-author credit",
+        OCToggleRow(String(localized: "Git co-author credit"),
                     subtitle: model.prefsSupported ? nil : "Requires GitHub-backed sign-in through Cloudflare Access or Tailscale Serve.",
                     isOn: Binding(get: { model.prefsSupported && model.gitCoAuthorEnabled },
                                   set: { next in Task { await model.setGitCoAuthor(next) } }))
@@ -1169,20 +1169,20 @@ struct OpenClawProfileActivityView: View {
     }
 
     private var accountsSection: some View {
-        OCSection("Connected accounts", hint: Self.accountsNote) {
+        OCSection(String(localized: "Connected accounts"), hint: Self.accountsNote) {
             if wide { addAccountButton }
         } content: {
             if !wide { addAccountButton }
             OCRows {
-                OCRow("Gateway", value: model.account.baseURL.absoluteString, monoValue: true)
-                OCRow("Person", value: model.profileId.isEmpty ? "Not identified" : "Current person")
+                OCRow(String(localized: "Gateway"), value: model.account.baseURL.absoluteString, monoValue: true)
+                OCRow(String(localized: "Person"), value: model.profileId.isEmpty ? String(localized: "Not identified") : String(localized: "Current person"))
                 let scopeHelp = "Sign-in saves an account for this person on this Gateway. System and agent credentials are unchanged."
-                OCRow("Scope", value: "Personal")
+                OCRow(String(localized: "Scope"), value: String(localized: "Personal"))
                     .accessibilityHint(scopeHelp)
                     .help(scopeHelp)
                 ForEach(model.modelAccounts) { account in accountRow(account) }
                 if !model.modelAccounts.contains(where: \.selected) {
-                    ProfileCardLine(text: "No personal default selected. New chats use the gateway's default account.", tone: .neutral)
+                    ProfileCardLine(text: String(localized: "No personal default selected. New chats use the gateway's default account."), tone: .neutral)
                 }
                 if model.isAdmin { credentialRow }
             }
@@ -1195,7 +1195,7 @@ struct OpenClawProfileActivityView: View {
             ProfileBadge(text: ProfileAvatar.initials(account.label))
         } trailing: {
             HStack(spacing: dp(10)) {
-                if account.selected && wide { ProfileStatus(text: "Preferred for new chats", tone: .ok) }
+                if account.selected && wide { ProfileStatus(text: String(localized: "Preferred for new chats"), tone: .ok) }
                 if account.selected {
                     Button("Auto") { Task { await model.unlinkModelAccount(provider: account.provider) } }
                         .ocButton()
@@ -1211,8 +1211,8 @@ struct OpenClawProfileActivityView: View {
     }
 
     private var credentialRow: some View {
-        OCProfilePageRow(title: "Use an existing gateway credential",
-                   subtitle: "Admin only: choose an existing Gateway credential for this person's new chats. This does not sign in or change the stored credential.",
+        OCProfilePageRow(title: String(localized: "Use an existing gateway credential"),
+                   subtitle: String(localized: "Admin only: choose an existing Gateway credential for this person's new chats. This does not sign in or change the stored credential."),
                    stacked: !wide) {
             HStack(spacing: dp(8)) {
                 TextField("Credential id", text: $model.linkDraft)
@@ -1240,7 +1240,7 @@ struct OpenClawProfileActivityView: View {
                 Button("Manage connections") { openSystemGitHub(scope: model.toolsGitHubScope) }
                     .ocButton()
             }
-            Button(model.verifyingGitHub ? "Verifying…" : "Verify") { Task { await model.verifyGitHub() } }
+            Button(model.verifyingGitHub ? String(localized: "Verifying…") : String(localized: "Verify")) { Task { await model.verifyGitHub() } }
                 .ocButton()
                 .disabled(model.verifyingGitHub)
         }
@@ -1253,7 +1253,7 @@ struct OpenClawProfileActivityView: View {
     }
 
     private var gitHubSection: some View {
-        OCSection("GitHub connections", hint: Self.gitHubNote) {
+        OCSection(String(localized: "GitHub connections"), hint: Self.gitHubNote) {
             if wide { gitHubButtons }
         } content: {
             if !wide { gitHubButtons }
@@ -1261,7 +1261,7 @@ struct OpenClawProfileActivityView: View {
                 myGitHubRow
                 if model.systemGitHub != nil || model.isAdmin { systemGitHubRow }
                 if model.isAdmin { agentGitHubRow }
-                ProfileFoldHead(title: "Where these accounts are used", isOpen: $githubUsesOpen)
+                ProfileFoldHead(title: String(localized: "Where these accounts are used"), isOpen: $githubUsesOpen)
                 if githubUsesOpen { gitHubDetails }
             }
             // A system or agent sign-in started from the sheet stays in sight (and can be cancelled) once it closes.
@@ -1274,16 +1274,16 @@ struct OpenClawProfileActivityView: View {
     private var myGitHubRow: some View {
         let state = model.personalGitHub
         let unavailable = !state.connected && state.state == "unavailable"
-        let note = "Your account for explicitly selected Publish PR actions."
-            + (unavailable ? "\nPersonal GitHub connections are unavailable on this gateway." : "")
-        return OCProfilePageRow(title: "My GitHub", subtitle: note, stacked: !wide) {
+        let note = String(localized: "Your account for explicitly selected Publish PR actions.")
+            + (unavailable ? String(localized: "\nPersonal GitHub connections are unavailable on this gateway.") : "")
+        return OCProfilePageRow(title: String(localized: "My GitHub"), subtitle: note, stacked: !wide) {
             HStack(spacing: dp(10)) {
                 if model.verifyingGitHub {
-                    ProfileStatus(text: "Checking connection…", tone: .neutral)
+                    ProfileStatus(text: String(localized: "Checking connection…"), tone: .neutral)
                 } else if state.connected {
                     ProfileStatus(text: state.login.map { "Connected · @\($0)" } ?? "Connected", tone: .ok)
                 } else {
-                    ProfileStatus(text: unavailable ? "Unavailable" : "Not connected", tone: .neutral)
+                    ProfileStatus(text: unavailable ? String(localized: "Unavailable") : String(localized: "Not connected"), tone: .neutral)
                 }
                 if state.connected {
                     Button("Disconnect") { confirmDisconnectGH = true }
@@ -1300,9 +1300,9 @@ struct OpenClawProfileActivityView: View {
 
     private var systemGitHubRow: some View {
         let system = model.systemGitHub
-        let word = system?.login.map { "Connected · @\($0)" } ?? (system == nil ? "Unavailable" : "Not configured")
-        return OCProfilePageRow(title: "System GitHub",
-                          subtitle: "Default account for agent commands, authenticated dashboards, and publishing.",
+        let word = system?.login.map { "Connected · @\($0)" } ?? (system == nil ? "Unavailable" : String(localized: "Not configured"))
+        return OCProfilePageRow(title: String(localized: "System GitHub"),
+                          subtitle: String(localized: "Default account for agent commands, authenticated dashboards, and publishing."),
                           stacked: !wide) {
             HStack(spacing: dp(10)) {
                 ProfileStatus(text: model.verifyingGitHub ? "Checking connection…" : word,
@@ -1316,8 +1316,8 @@ struct OpenClawProfileActivityView: View {
     }
 
     private var agentGitHubRow: some View {
-        OCProfilePageRow(title: "GitHub for \(model.selectedAgentId)",
-                   subtitle: "Used for this agent's commands and authenticated dashboard data. Verified confirms the account; repository access is checked when data is requested.",
+        OCProfilePageRow(title: String(localized: "GitHub for \(model.selectedAgentId)"),
+                   subtitle: String(localized: "Used for this agent's commands and authenticated dashboard data. Verified confirms the account; repository access is checked when data is requested."),
                    stacked: !wide) {
             HStack(spacing: dp(10)) {
                 ProfileStatus(text: model.verifyingGitHub ? "Checking connection…" : (model.agentGitHubLabel ?? "Inherits system"),
@@ -1331,15 +1331,15 @@ struct OpenClawProfileActivityView: View {
     @ViewBuilder private var gitHubDetails: some View {
         OCHint(Self.gitHubUses).profileRowRoom()
         if model.personalGitHub.connected {
-            OCRow("My GitHub refresh state", value: model.personalGitHub.refreshState)
+            OCRow(String(localized: "My GitHub refresh state"), value: model.personalGitHub.refreshState)
             if let url = model.personalGitHub.profileUrl {
-                Button { model.openExternalURL(url) } label: { OCRow("View GitHub profile", chevron: true) }
+                Button { model.openExternalURL(url) } label: { OCRow(String(localized: "View GitHub profile"), chevron: true) }
                     .ocPress()
             }
         }
         if let system = model.systemGitHub {
-            OCRow("System source", value: "\(system.source) (\(system.credentialKind))")
-            OCRow("System state", value: "\(system.credentialState) · \(system.refreshState)")
+            OCRow(String(localized: "System source"), value: "\(system.source) (\(system.credentialKind))")
+            OCRow(String(localized: "System state"), value: "\(system.credentialState) · \(system.refreshState)")
         }
     }
 
@@ -1355,7 +1355,7 @@ struct OpenClawProfileActivityView: View {
                 ForEach(model.agentIds, id: \.self) { id in Text(id).tag(id) }
             }
         } label: {
-            OCMenuLabel(text: "Agent: \(model.selectedAgentId)")
+            OCMenuLabel(text: String(localized: "Agent: \(model.selectedAgentId)"))
         }
         .accessibilityLabel("Agent")
         .accessibilityValue(model.selectedAgentId)
@@ -1365,7 +1365,7 @@ struct OpenClawProfileActivityView: View {
     private var showsAgentMenu: Bool { model.agentIds.count > 1 }
 
     private var instructionsSection: some View {
-        OCSection("Personal instructions",
+        OCSection(String(localized: "Personal instructions"),
                   hint: wide ? "Preferences, context and working style your agents read (USER.md)."
                       : "Preferences, context and working style your agents read.") {
             if wide && showsAgentMenu { agentMenu }
@@ -1388,7 +1388,7 @@ struct OpenClawProfileActivityView: View {
 
     private var instructionsCounter: String {
         let most = OpenClawProfileSupport.personalFileMaxLength.formatted()
-        return "\(model.personalFileText.count.formatted()) / \(most) characters. Keep it brief: preferences, context, and working style."
+        return String(localized: "\(model.personalFileText.count.formatted()) / \(most) characters. Keep it brief: preferences, context, and working style.")
     }
 
     @ViewBuilder private var instructionsEditor: some View {
@@ -1430,22 +1430,22 @@ struct OpenClawProfileActivityView: View {
         VStack(alignment: .leading, spacing: dp(4)) {
             OCHint(instructionsCounter)
             if instructionsTooLong {
-                ProfileRedLine(text: "Shorten your instructions to \(OpenClawProfileSupport.personalFileMaxLength.formatted()) characters before saving.")
+                ProfileRedLine(text: String(localized: "Shorten your instructions to \(OpenClawProfileSupport.personalFileMaxLength.formatted()) characters before saving."))
             } else if model.personalFileMissing {
-                OCHint("Your personal file will be created when you save.")
+                OCHint(String(localized: "Your personal file will be created when you save."))
             }
         }
     }
 
     private var instructionsActions: some View {
         HStack(spacing: dp(8)) {
-            if model.personalFileDirty { ProfileStatus(text: "Unsaved changes", tone: .warn) }
-            Button(model.loadingPersonalFile ? "Reloading…" : "Reload") {
+            if model.personalFileDirty { ProfileStatus(text: String(localized: "Unsaved changes"), tone: .warn) }
+            Button(model.loadingPersonalFile ? String(localized: "Reloading…") : String(localized: "Reload")) {
                 if model.personalFileDirty { confirmReload = true } else { Task { await model.loadPersonalFile() } }
             }
             .ocButton()
             .disabled(model.busy || model.loadingPersonalFile)
-            Button(model.busy && model.personalFileDirty ? "Saving…" : "Save") { Task { await model.savePersonalFile() } }
+            Button(model.busy && model.personalFileDirty ? String(localized: "Saving…") : String(localized: "Save")) { Task { await model.savePersonalFile() } }
                 .ocButton(.primary)
                 .disabled(model.busy || model.loadingPersonalFile || instructionsTooLong || !(model.personalFileDirty || model.personalFileMissing))
         }
@@ -1456,7 +1456,7 @@ struct OpenClawProfileActivityView: View {
     private var usageCard: some View {
         OCRows {
             Button { model.openUsage() } label: {
-                OCRow("Usage statistics", subtitle: "View activity, costs, and usage trends.", chevron: true)
+                OCRow(String(localized: "Usage statistics"), subtitle: String(localized: "View activity, costs, and usage trends."), chevron: true)
             }
             .ocPress()
         }
@@ -1465,7 +1465,7 @@ struct OpenClawProfileActivityView: View {
     // MARK: Session artifacts
 
     private var sessionLabel: String {
-        guard let pick = model.sessionChoices.first(where: { $0.key == model.selectedArtifactSessionKey }) else { return "Select a session…" }
+        guard let pick = model.sessionChoices.first(where: { $0.key == model.selectedArtifactSessionKey }) else { return String(localized: "Select a session…") }
         return "\(pick.label) (\(pick.agentId))"
     }
 
@@ -1487,12 +1487,12 @@ struct OpenClawProfileActivityView: View {
     }
 
     private var artifactsSection: some View {
-        OCSection("Session artifacts", count: model.artifacts.count) {
+        OCSection(String(localized: "Session artifacts"), count: model.artifacts.count) {
             OCRows {
                 if !model.sessionChoices.isEmpty {
-                    OCRow("Session", trailing: { sessionMenu.frame(maxWidth: dp(wide ? 320 : 210), alignment: .trailing) })
+                    OCRow(String(localized: "Session"), trailing: { sessionMenu.frame(maxWidth: dp(wide ? 320 : 210), alignment: .trailing) })
                 }
-                OCRow("Run ID", trailing: {
+                OCRow(String(localized: "Run ID"), trailing: {
                     TextField("Optional", text: $model.artifactRunId)
                         .ocField(mono: true)
                         .autocorrectionDisabled()
@@ -1502,9 +1502,9 @@ struct OpenClawProfileActivityView: View {
                         .accessibilityLabel("Run ID")
                 })
                 if model.selectedArtifactSessionKey.isEmpty && model.artifactRunId.isEmpty {
-                    ProfileCardLine(text: "Select a session or enter a Run ID to view artifacts.", tone: .neutral)
+                    ProfileCardLine(text: String(localized: "Select a session or enter a Run ID to view artifacts."), tone: .neutral)
                 } else if model.artifacts.isEmpty {
-                    ProfileCardLine(text: "No generated artifacts recorded for this session.", tone: .neutral)
+                    ProfileCardLine(text: String(localized: "No generated artifacts recorded for this session."), tone: .neutral)
                 } else {
                     ForEach(model.artifacts) { artifact in artifactRow(artifact) }
                 }
@@ -1538,13 +1538,13 @@ struct OpenClawProfileActivityView: View {
     // MARK: Gateway administration
 
     private var adminSection: some View {
-        OCSection("Gateway administration") {
+        OCSection(String(localized: "Gateway administration")) {
             OCRows {
                 Button {
                     model.showAdminUsersSheet = true
                     Task { await model.loadAdminUsers() }
                 } label: {
-                    OCRow("Manage users & channel identities", subtitle: "Roles, linked emails, merges and chat identities.", chevron: true)
+                    OCRow(String(localized: "Manage users & channel identities"), subtitle: String(localized: "Roles, linked emails, merges and chat identities."), chevron: true)
                 }
                 .ocPress()
             }
@@ -1585,7 +1585,7 @@ private struct ProfileSystemGitHubSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private var scopeOptions: [(title: String, value: String)] {
-        [(title: "System default", value: "system"), (title: "Agent (\(model.selectedAgentId))", value: "agent")]
+        [(title: String(localized: "System default"), value: "system"), (title: String(localized: "Agent (\(model.selectedAgentId))"), value: "agent")]
     }
 
     var body: some View {
@@ -1615,7 +1615,7 @@ private struct ProfileSystemGitHubSheet: View {
         VStack(alignment: .leading, spacing: dp(8)) {
             Text("Configure for").font(OCLook.rowTitle).foregroundStyle(Color.hqLabel)
             ViewThatFits(in: .horizontal) {
-                OCSeg("Configure for", options: scopeOptions, selection: $model.toolsGitHubScope)
+                OCSeg(String(localized: "Configure for"), options: scopeOptions, selection: $model.toolsGitHubScope)
                 Menu {
                     Picker("Configure for", selection: $model.toolsGitHubScope) {
                         ForEach(scopeOptions, id: \.value) { option in Text(option.title).tag(option.value) }
@@ -1629,25 +1629,25 @@ private struct ProfileSystemGitHubSheet: View {
     }
 
     private var accountSection: some View {
-        OCSection("Account") {
+        OCSection(String(localized: "Account")) {
             OCRows {
                 scopePicker
                 if let system = model.systemGitHub {
-                    OCRow("System account", value: system.login.map { "@\($0)" } ?? "Not configured")
-                    OCRow("Source", value: "\(system.source) (\(system.credentialKind))")
-                    OCRow("State", value: "\(system.credentialState) · \(system.refreshState)")
+                    OCRow(String(localized: "System account"), value: system.login.map { "@\($0)" } ?? String(localized: "Not configured"))
+                    OCRow(String(localized: "Source"), value: "\(system.source) (\(system.credentialKind))")
+                    OCRow(String(localized: "State"), value: "\(system.credentialState) · \(system.refreshState)")
                 }
                 if let effective = model.toolsGitHubEffectiveLabel {
-                    OCRow("Effective (\(model.toolsGitHubScope))", value: effective)
+                    OCRow(String(localized: "Effective (\(model.toolsGitHubScope))"), value: effective)
                 }
             }
         }
     }
 
     private var signInSection: some View {
-        OCSection("Sign in") {
+        OCSection(String(localized: "Sign in")) {
             OCRows {
-                OCRow("Authorize via GitHub device code", subtitle: "GitHub shows a page where you enter a short code.", trailing: {
+                OCRow(String(localized: "Authorize via GitHub device code"), subtitle: String(localized: "GitHub shows a page where you enter a short code."), trailing: {
                     Button("Authorize") { Task { await model.startToolsGitHubAuth() } }
                         .ocButton(.primary)
                         .disabled(model.busy)
@@ -1662,9 +1662,9 @@ private struct ProfileSystemGitHubSheet: View {
     private var patSecretEmpty: Bool { model.toolsGitHubPATSecret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private var secretSection: some View {
-        OCSection("Managed secret") {
+        OCSection(String(localized: "Managed secret")) {
             OCCard {
-                OCFieldGroup("Managed PAT secret name") {
+                OCFieldGroup(String(localized: "Managed PAT secret name")) {
                     TextField("Secret name", text: $model.toolsGitHubPATSecret)
                         .ocField(mono: true)
                         .autocorrectionDisabled()
@@ -1691,9 +1691,9 @@ private struct ProfileDeviceCodeCard: View {
     var flow: OpenClawProfileActivityModel.DeviceAuthFlow
 
     var body: some View {
-        OCSection("GitHub sign-in in progress") {
+        OCSection(String(localized: "GitHub sign-in in progress")) {
             OCCard {
-                OCHint("Enter code on GitHub:")
+                OCHint(String(localized: "Enter code on GitHub:"))
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: dp(10)) {
                         code
@@ -1707,7 +1707,7 @@ private struct ProfileDeviceCodeCard: View {
                 }
                 HStack(spacing: dp(8)) {
                     ProgressView().controlSize(.small)
-                    OCHint("Waiting for GitHub authorization…")
+                    OCHint(String(localized: "Waiting for GitHub authorization…"))
                     Spacer(minLength: 0)
                     Button("Cancel") { model.cancelDeviceFlow() }
                         .ocButton(.danger)
@@ -1769,9 +1769,9 @@ private struct OpenClawAdminUsersSheet: View {
     }
 
     private var usersSection: some View {
-        OCSection("Users", count: model.adminUsers.count) {
+        OCSection(String(localized: "Users"), count: model.adminUsers.count) {
             if model.adminUsers.isEmpty {
-                OCCard { OCEmpty("No user profiles returned.") }
+                OCCard { OCEmpty(String(localized: "No user profiles returned.")) }
             } else {
                 OCRows {
                     ForEach(model.adminUsers) { user in userRow(user) }
@@ -1805,13 +1805,13 @@ private struct OpenClawAdminUsersSheet: View {
     }
 
     private func mergeLabel(_ targets: [OpenClawProfileActivityModel.UserSummaryRow]) -> String {
-        guard let target = targets.first(where: { $0.id == mergeTargetId }) else { return "Merge into: Select target…" }
-        return "Merge into: \(target.displayName)"
+        guard let target = targets.first(where: { $0.id == mergeTargetId }) else { return String(localized: "Merge into: Select target…") }
+        return String(localized: "Merge into: \(target.displayName)")
     }
 
     private func selectedSection(_ selected: OpenClawProfileActivityModel.UserSummaryRow) -> some View {
         let mergeTargets = model.adminUsers.filter { $0.id != selected.id }
-        return OCSection("Selected user: \(selected.displayName)") {
+        return OCSection(String(localized: "Selected user: \(selected.displayName)")) {
             OCRows {
                 roleRow(selected)
                 emailRow(selected)
@@ -1889,7 +1889,7 @@ private struct OpenClawAdminUsersSheet: View {
     }
 
     private func identitiesSection(_ selected: OpenClawProfileActivityModel.UserSummaryRow) -> some View {
-        OCSection("Channel identities", count: model.adminChannelLinks.count) {
+        OCSection(String(localized: "Channel identities"), count: model.adminChannelLinks.count) {
             OCRows {
                 ForEach(model.adminChannelLinks) { link in
                     HStack(spacing: dp(8)) {

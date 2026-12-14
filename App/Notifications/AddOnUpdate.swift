@@ -166,7 +166,7 @@ import UIKit
         let started = steps.first { $0.id == .check }?.started ?? Date()
         steps = [
             Step(id: .check, title: Self.checkTitle, state: .done, started: started, finished: Date()),
-            Step(id: .install, title: names.count > 1 ? "Install the updates" : "Install the update", detail: installNote),
+            Step(id: .install, title: names.count > 1 ? String(localized: "Install the updates") : String(localized: "Install the update"), detail: installNote),
             Step(id: .restart, title: Self.restartTitle, detail: byHand ? Self.restartPlanMine : Self.restartPlan(bot)),
             Step(id: .verify, title: Self.verifyTitle(both: names.count > 1)),
         ]
@@ -237,7 +237,7 @@ import UIKit
         changesGeneration &+= 1
         let generation = changesGeneration
         let isSetUp = setUp
-        let botsNote = bots.isEmpty ? nil : "For " + AddOnReminder.names(bots.map(\.name))
+        let botsNote = bots.isEmpty ? nil : String(localized: "For ") + AddOnReminder.names(bots.map(\.name))
         var items: [Changing] = []
         if addOns != .browser {
             let plugin = PushPolicy.pluginName
@@ -498,29 +498,29 @@ import UIKit
 
     // MARK: Words
 
-    nonisolated static let pushName = "HQ Add-on"
-    nonisolated static let browserName = "Browser Add-on"
+    nonisolated static let pushName = String(localized: "HQ Add-on")
+    nonisolated static let browserName = String(localized: "Browser Add-on")
     /// "0.9.33 → 0.9.40", "New · 0.9.40" (not there yet), "0.9.33 → newest" (GitHub didn't answer).
     nonisolated static func versions(from: String?, to: String?, setUp: Bool) -> String? {
         switch (from, to) {
         // [plugin-update-run] A newer build under the same version number ("2.0.1 → 2.0.1" said nothing).
         case let (from?, to?): return from == to ? "\(from) · newer build" : "\(from) → \(to)"
-        case let (nil, to?): return setUp ? "New · \(to)" : "To \(to)"
-        case let (from?, nil): return "\(from) → newest"
+        case let (nil, to?): return setUp ? String(localized: "New · \(to)") : "To \(to)"
+        case let (from?, nil): return String(localized: "\(from) → newest")
         case (nil, nil): return nil
         }
     }
 
-    nonisolated static let checkTitle = "Check Hermes"
+    nonisolated static let checkTitle = String(localized: "Check Hermes")
     nonisolated static func installTitle(setUp: Bool, both: Bool, addOns: AddOns = .push) -> String {
         if addOns == .browser { return setUp ? "Install the browser add\u{2011}on" : "Install the browser update" }   // [browser-update]
-        if both { return setUp ? "Install the add-ons" : "Install both updates" }
-        return setUp ? "Install the add-on" : "Install the update"
+        if both { return setUp ? String(localized: "Install the add-ons") : String(localized: "Install both updates") }
+        return setUp ? String(localized: "Install the add-on") : String(localized: "Install the update")
     }
-    nonisolated static let restartTitle = "Restart Hermes"
-    nonisolated static let verifyTitle = "Check it’s on"
+    nonisolated static let restartTitle = String(localized: "Restart Hermes")
+    nonisolated static let verifyTitle = String(localized: "Check it’s on")
     /// [browser-update] Two add-ons are checked at the end.
-    nonisolated static func verifyTitle(both: Bool) -> String { both ? "Check they’re on" : verifyTitle }
+    nonisolated static func verifyTitle(both: Bool) -> String { both ? String(localized: "Check they’re on") : verifyTitle }
 
     nonisolated static func installing(_ name: String, _ index: Int, of total: Int) -> String {
         total > 1 ? "\(name) · \(index) of \(total)" : name
@@ -529,31 +529,31 @@ import UIKit
     /// theirs from it when Hermes starts), counted after the notification add-on's bots.
     nonisolated static func browserCopy(_ bot: String) -> String { "\(bot)’s browser add-on" }
     /// [browser-update] Reading the browser add-on's /health in the last step.
-    nonisolated static let browserCheck = "Checking the browser add-on"
-    nonisolated static let loading = "Checking it loaded"
+    nonisolated static let browserCheck = String(localized: "Checking the browser add-on")
+    nonisolated static let loading = String(localized: "Checking it loaded")
     nonisolated static func botInstalls(_ bot: String) -> String { "\(bot) installs it from its chat" }
-    nonisolated static func botRestarts(_ bot: String) -> String { "Asked \(bot) in its chat. Usually under a minute." }
-    nonisolated static let notNeeded = "Not needed"
+    nonisolated static func botRestarts(_ bot: String) -> String { String(localized: "Asked \(bot) in its chat. Usually under a minute.") }
+    nonisolated static let notNeeded = String(localized: "Not needed")
     /// [addon-progress] Before the tap: the restart opens the bot's chat, which surprised the owner when it just happened.
-    nonisolated static func restartPlan(_ bot: String) -> String { "Opens \(bot)’s chat to do it. Replies pause a few seconds." }
+    nonisolated static func restartPlan(_ bot: String) -> String { String(localized: "Opens \(bot)’s chat to do it. Replies pause a few seconds.") }
     /// [manual-restart] The same line when the owner does it, and the step's line while the app waits for them.
-    nonisolated static let restartPlanMine = "You do it on Hermes’s computer. The app waits for it."
-    nonisolated static let youRestart = "Waiting for you to restart it on its computer."
-    nonisolated static func askInstead(_ bot: String) -> String { "Ask \(bot) Instead" }
+    nonisolated static let restartPlanMine = String(localized: "You do it on Hermes’s computer. The app waits for it.")
+    nonisolated static let youRestart = String(localized: "Waiting for you to restart it on its computer.")
+    nonisolated static func askInstead(_ bot: String) -> String { String(localized: "Ask \(bot) Instead") }
     /// The switch under Update, and in Settings › Notifications.
-    nonisolated static let byHandToggle = "I’ll Restart Hermes Myself"
+    nonisolated static let byHandToggle = String(localized: "I’ll Restart Hermes Myself")
     /// Settings' line under the switch.
     nonisolated static func byHandNote(_ bot: String, on: Bool) -> String {
-        on ? "After an add-on update, you restart it on its computer." : "After an add-on update, \(bot) restarts it from its chat."
+        on ? String(localized: "After an add-on update, you restart it on its computer.") : String(localized: "After an add-on update, \(bot) restarts it from its chat.")
     }
     /// The watch ran out with no restart seen.
-    nonisolated static let notRestartedReason = "Hermes hasn’t restarted with the add-on. Restart it on its computer, then update again from Settings › Notifications."
+    nonisolated static let notRestartedReason = String(localized: "Hermes hasn’t restarted with the add-on. Restart it on its computer, then update again from Settings › Notifications.")
     /// [browser-update] `browser`: the browser add-on's update goes in too (for every bot: it adds itself to the others).
     nonisolated static func installPlan(bots: [String], all: Int, browser: Bool = false) -> String? {
-        if !bots.isEmpty { return "For " + AddOnReminder.names(bots) + (browser ? ", and the browser add-on for all" : "") }
-        return all > 1 ? "For all \(all) bots" : nil
+        if !bots.isEmpty { return String(localized: "For ") + AddOnReminder.names(bots) + (browser ? String(localized: ", and the browser add-on for all") : "") }
+        return all > 1 ? String(localized: "For all \(all) bots") : nil
     }
-    nonisolated static let takesAboutAMinute = "Takes about a minute."
+    nonisolated static let takesAboutAMinute = String(localized: "Takes about a minute.")
 
     /// [addon-progress] The question's one line: what the add-on is, and why this one. The owner found the old alert
     /// "too much to read", and not clear on what the update was for or why to tap it.
@@ -561,14 +561,14 @@ import UIKit
         let app = AppIdentity.current.displayName
         switch need {
         case .missing where both:
-            return "\(app) works through two small add-ons in Hermes: one alerts you while the app is closed, one lets you watch a bot’s browser."
+            return String(localized: "\(app) works through two small add-ons in Hermes: one alerts you while the app is closed, one lets you watch a bot’s browser.")
         case .missing:
-            return "\(app) works through a small add-on in Hermes. It alerts you while the app is closed and lets bots ask you things on a card."
+            return String(localized: "\(app) works through a small add-on in Hermes. It alerts you while the app is closed and lets bots ask you things on a card.")
         case .outdated:
-            return "\(app) works through a small add-on in Hermes. This version of the app needs a newer one, or some alerts and features won’t work."
+            return String(localized: "\(app) works through a small add-on in Hermes. This version of the app needs a newer one, or some alerts and features won’t work.")
         case .bots(let names):
             let one = names.count == 1
-            return "\(AddOnReminder.names(names)) \(one ? "doesn’t" : "don’t") have the add-on yet, so \(one ? "its" : "their") alerts and questions can’t reach you."
+            return String(localized: "\(AddOnReminder.names(names)) \(one ? "doesn’t" : "don’t") have the add-on yet, so \(one ? "its" : "their") alerts and questions can’t reach you.")
         }
     }
     /// [browser-update] The same line when the browser add-on needs its update: alone, or after the notification
@@ -578,51 +578,51 @@ import UIKit
         guard let need else {
             return browser == .off
                 ? "The browser add-on in Hermes switched itself off after Hermes updated, so you can’t watch a bot’s browser. Add-on \(BrowserAddOn.wantedVersion) turns it back on."
-                : "\(app) shows a bot’s browser through a small add-on in Hermes. This version of the app needs a newer one, or watching may not work."
+                : String(localized: "\(app) shows a bot’s browser through a small add-on in Hermes. This version of the app needs a newer one, or watching may not work.")
         }
         switch need {
         case .missing:
-            return "\(app) needs a small add-on in Hermes to alert you while the app is closed, and its browser add-on needs an update."
+            return String(localized: "\(app) needs a small add-on in Hermes to alert you while the app is closed, and its browser add-on needs an update.")
         case .outdated:
-            return "\(app) works through two small add-ons in Hermes, and both need updating: one alerts you while the app is closed, one lets you watch a bot’s browser."
+            return String(localized: "\(app) works through two small add-ons in Hermes, and both need updating: one alerts you while the app is closed, one lets you watch a bot’s browser.")
         case .bots(let names):
             let one = names.count == 1
-            return "\(AddOnReminder.names(names)) \(one ? "doesn’t" : "don’t") have the add-on yet, so \(one ? "its" : "their") alerts can’t reach you, and the browser add-on needs an update."
+            return String(localized: "\(AddOnReminder.names(names)) \(one ? "doesn’t" : "don’t") have the add-on yet, so \(one ? "its" : "their") alerts can’t reach you, and the browser add-on needs an update.")
         }
     }
     /// [cloud-hosted] The browser add-on isn't there and was asked for (Settings › Browser Use Cloud).
     static var whyBrowserSetUp: String {
-        "\(AppIdentity.current.displayName) runs Browser Use Cloud through its small browser add\u{2011}on in Hermes, which isn’t on \(HostWord.phrase) yet."
+        String(localized: "\(AppIdentity.current.displayName) runs Browser Use Cloud through its small browser add\u{2011}on in Hermes, which isn’t on \(HostWord.phrase) yet.")
     }
     /// [browser-update] Hermes restarted, but the browser add-on isn't on at the version this build needs.
-    nonisolated static let browserStillOff = "Browser Add-on Is Still Off"
+    nonisolated static let browserStillOff = String(localized: "Browser Add-on Is Still Off")
     nonisolated static func browserStillOffReason(_ health: JSONValue?, bot: String) -> String {
         let version = health.map(BrowserAddOn.version) ?? ""
         let got: String
-        if let health, let words = BrowserHealth.driftWords(health) { got = "Hermes restarted, but the browser add-on says: \(words)." }
-        else if !version.isEmpty, !BrowserAddOn.restarted(health ?? .null) { got = "Hermes restarted, but its browser add-on is still \(version)." }
-        else { got = "Hermes restarted, but its browser add-on didn’t come up." }
-        return "\(got) Try again, or ask \(bot) in its chat."
+        if let health, let words = BrowserHealth.driftWords(health) { got = String(localized: "Hermes restarted, but the browser add-on says: \(words).") }
+        else if !version.isEmpty, !BrowserAddOn.restarted(health ?? .null) { got = String(localized: "Hermes restarted, but its browser add-on is still \(version).") }
+        else { got = String(localized: "Hermes restarted, but its browser add-on didn’t come up.") }
+        return String(localized: "\(got) Try again, or ask \(bot) in its chat.")
     }
 
     /// After the restart some bots' own copies still aren't there.
     nonisolated static func stillNeed(_ names: [String]) -> String {
-        "\(AddOnReminder.names(names)) Still \(names.count == 1 ? "Needs" : "Need") It"
+        String(localized: "\(AddOnReminder.names(names)) Still \(names.count == 1 ? "Needs" : "Need") It")
     }
     nonisolated static func stillNeedReason(count: Int, bot: String) -> String {
-        "Hermes restarted with the add-on, but \(count == 1 ? "that bot’s own copy" : "those bots’ own copies") didn’t go in. Try again, or ask \(bot) in its chat."
+        String(localized: "Hermes restarted with the add-on, but \(count == 1 ? "that bot’s own copy" : "those bots’ own copies") didn’t go in. Try again, or ask \(bot) in its chat.")
     }
-    nonisolated static let eachBot = "Checking each bot’s copy"
+    nonisolated static let eachBot = String(localized: "Checking each bot’s copy")
 
     /// [addon-progress] Settings' row while an update runs.
-    nonisolated static let rowTitle = "Updating Add-on…"
+    nonisolated static let rowTitle = String(localized: "Updating Add-on…")
     /// [browser-update] The row names the browser add-on, or both.
     var rowLabel: String {
-        if pluginRun { return plugins.count > 1 ? "Updating Plugins…" : "Updating Plugin…" }   // [plugin-updates]
+        if pluginRun { return plugins.count > 1 ? String(localized: "Updating Plugins…") : String(localized: "Updating Plugin…") }   // [plugin-updates]
         return switch addOns {
         case .push: Self.rowTitle
-        case .browser: "Updating Browser Add-on…"
-        case .both: "Updating Add-ons…"
+        case .browser: String(localized: "Updating Browser Add-on…")
+        case .both: String(localized: "Updating Add-ons…")
         }
     }
 
@@ -637,16 +637,16 @@ import UIKit
     /// The big words over the steps.
     var headline: String {
         switch phase {
-        case .idle, .checking: return "Checking Hermes…"
+        case .idle, .checking: return String(localized: "Checking Hermes…")
         case .asking:
             if pluginRun { return PluginUpdateWords.asking(plugins) }   // [plugin-updates]
-            if addOns == .browser { return "Update the Browser Add-on?" }   // [browser-update]
-            return setUp ? (both ? "Set Up the Add-ons?" : "Set Up the Add-on?") : (both ? "Update the Add-ons?" : "Update the Add-on?")
+            if addOns == .browser { return String(localized: "Update the Browser Add-on?") }   // [browser-update]
+            return setUp ? (both ? String(localized: "Set Up the Add-ons?") : String(localized: "Set Up the Add-on?")) : (both ? String(localized: "Update the Add-ons?") : String(localized: "Update the Add-on?"))
         case .working:
             switch steps.first(where: { $0.state == .active })?.id {
-            case .restart?: return "Restarting Hermes…"
-            case .verify?: return "Almost Done…"
-            default: return setUp ? "Setting Up…" : "Updating…"
+            case .restart?: return String(localized: "Restarting Hermes…")
+            case .verify?: return String(localized: "Almost Done…")
+            default: return setUp ? String(localized: "Setting Up…") : String(localized: "Updating…")
             }
         case .ended(let end): return endHeadline(end)
         }
@@ -663,11 +663,11 @@ import UIKit
             switch addOns {   // [browser-update]
             case .push: version.map { "Add-on \($0) Is On" } ?? (setUp ? "Add-on Set Up" : "Add-on Updated")
             case .browser: version.map { "Browser Add-on \($0) Is On" } ?? "Browser Add-on Updated"
-            case .both: "Both Add-ons Are On"
+            case .both: String(localized: "Both Add-ons Are On")
             }
         case .upToDate: addOns == .push ? "Add-on Is Up to Date" : "Add-ons Are Up to Date"
-        case .notOut(_, let want, let browser): browser ? "Browser Add-on \(want) Isn’t Out Yet" : "Add-on \(want) Isn’t Out Yet"
-        case .unreachable: "Couldn’t Reach Hermes"
+        case .notOut(_, let want, let browser): browser ? String(localized: "Browser Add-on \(want) Isn’t Out Yet") : String(localized: "Add-on \(want) Isn’t Out Yet")
+        case .unreachable: String(localized: "Couldn’t Reach Hermes")
         case .slow: "Hermes Hasn’t Restarted Yet"
         case .yours: "Restart Hermes to Finish"
         case .failed(let title, _), .more(let title, _): title
@@ -687,7 +687,7 @@ import UIKit
         }
     }
 
-    nonisolated static let keepsGoing = "You can close this. The update keeps going, and Settings shows how it’s doing."
+    nonisolated static let keepsGoing = String(localized: "You can close this. The update keeps going, and Settings shows how it’s doing.")
 
     /// `push`, `browser`: the versions installed, for the ending of an update of both ([browser-update]).
     nonisolated static func line(_ end: End, bot: String, addOns: AddOns = .push, push: String? = nil, browser: String? = nil) -> String {
@@ -695,29 +695,29 @@ import UIKit
         switch end {
         case .on:
             switch addOns {   // [browser-update]
-            case .push: return "Hermes has the newest add-on for \(app), and every bot has its own copy."
-            case .browser: return "Hermes has the browser add-on \(app) needs, so you can watch your bots’ browsers."
+            case .push: return String(localized: "Hermes has the newest add-on for \(app), and every bot has its own copy.")
+            case .browser: return String(localized: "Hermes has the browser add-on \(app) needs, so you can watch your bots’ browsers.")
             case .both:
-                guard let push, let browser else { return "Hermes has the newest add-ons for \(app), and every bot has its own copy." }
-                return "Hermes has notification add-on \(push) and browser add-on \(browser), and every bot has its own copy."
+                guard let push, let browser else { return String(localized: "Hermes has the newest add-ons for \(app), and every bot has its own copy.") }
+                return String(localized: "Hermes has notification add-on \(push) and browser add-on \(browser), and every bot has its own copy.")
             }
         case .upToDate:
             return addOns == .push ? "Hermes and every bot have the add-on \(app) needs. Nothing to do."
-                : "Hermes and every bot have the add-ons \(app) needs. Nothing to do."
+                : String(localized: "Hermes and every bot have the add-ons \(app) needs. Nothing to do.")
         case .notOut(let have, let want, true):
-            return "This version of \(app) needs browser add-on \(want), but the newest one out is \(have), and Hermes has it now. Nothing needs restarting. Watching a bot’s browser may not work until \(want) is out."
+            return String(localized: "This version of \(app) needs browser add-on \(want), but the newest one out is \(have), and Hermes has it now. Nothing needs restarting. Watching a bot’s browser may not work until \(want) is out.")
         case .notOut(let have, let want, false):
-            return "This version of \(app) needs add-on \(want), but the newest one out is \(have), and Hermes has it now. Nothing needs restarting. Some new features won’t work until \(want) is out."
-        case .unreachable: return "Hermes didn’t answer. It may be restarting. Try again in a moment."
+            return String(localized: "This version of \(app) needs add-on \(want), but the newest one out is \(have), and Hermes has it now. Nothing needs restarting. Some new features won’t work until \(want) is out.")
+        case .unreachable: return String(localized: "Hermes didn’t answer. It may be restarting. Try again in a moment.")
         case .slow:
-            return "\(bot) may still be working on it, or waiting for an answer from you in its chat. The app keeps watching for 15 minutes and finishes the update once Hermes is back."
+            return String(localized: "\(bot) may still be working on it, or waiting for an answer from you in its chat. The app keeps watching for 15 minutes and finishes the update once Hermes is back.")
         case .yours:
             let what = switch addOns {
-            case .push: "The add-on is installed."
-            case .browser: "The browser add-on is installed."
-            case .both: "Both add-ons are installed."
+            case .push: String(localized: "The add-on is installed.")
+            case .browser: String(localized: "The browser add-on is installed.")
+            case .both: String(localized: "Both add-ons are installed.")
             }
-            return "\(what) Now restart Hermes on its computer (hermes dashboard or hermes serve, and the gateway if it runs on its own). The app finishes once it’s back."
+            return String(localized: "\(what) Now restart Hermes on its computer (hermes dashboard or hermes serve, and the gateway if it runs on its own). The app finishes once it’s back.")
         case .failed(_, let reason), .more(_, let reason): return reason
         }
     }
@@ -931,8 +931,8 @@ struct AddOnUpdateView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {   // not safeAreaBar: its soft edge ate the sheet's taps
                 UpdateSheetButtonBar(shown: update.hasAction) { buttons }
             }
-            .navigationTitle(update.pluginRun ? (update.plugins.count > 1 ? "Update Plugins" : "Update Plugin")
-                             : update.setUp ? (update.both ? "Set Up Add-ons" : "Set Up Add-on") : (update.both ? "Update Add-ons" : "Update Add-on"))
+            .navigationTitle(update.pluginRun ? (update.plugins.count > 1 ? String(localized: "Update Plugins") : String(localized: "Update Plugin"))
+                             : update.setUp ? (update.both ? String(localized: "Set Up Add-ons") : String(localized: "Set Up Add-on")) : (update.both ? String(localized: "Update Add-ons") : String(localized: "Update Add-on")))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { SheetCloseToolbar(word: closeWord, id: "addon-update.close") { update.close() } }   // [mac] Mac polish #123
             .animation(HQMotion.swiftUI(.smooth(duration: HQMotion.move)), value: update.phase)
@@ -944,9 +944,9 @@ struct AddOnUpdateView: View {
     /// What the ✕ does, for VoiceOver: hiding the sheet while it works doesn't stop the update. [mac] The Mac's close says it.
     private var closeWord: String {
         switch update.phase {
-        case .checking, .working: "Hide"
-        case .asking: "Not Now"
-        case .idle, .ended: "Done"
+        case .checking, .working: String(localized: "Hide")
+        case .asking: String(localized: "Not Now")
+        case .idle, .ended: String(localized: "Done")
         }
     }
 
@@ -1011,7 +1011,7 @@ struct AddOnUpdateView: View {
         switch update.phase {
         case .asking:
             VStack(spacing: 0) {
-                let goTitle = update.setUp ? "Set Up" : (update.pluginRun && update.plugins.count > 1 ? "Update All" : "Update")
+                let goTitle = update.setUp ? String(localized: "Set Up") : (update.pluginRun && update.plugins.count > 1 ? String(localized: "Update All") : String(localized: "Update"))
                 action(goTitle, id: "addon-update.go", bottom: update.offersRestartChoice ? 4 : 12) { update.confirm() }
                 if update.offersRestartChoice { restartChooser }
             }
@@ -1289,7 +1289,7 @@ private struct AddOnChangesSection: View {
                     Button {
                         withAnimation(HQMotion.swiftUI(.smooth(duration: HQMotion.move))) { expanded.toggle() }
                     } label: {
-                        Text(expanded ? "Show Fewer" : "Show \(hiddenCount) Earlier \(hiddenCount == 1 ? "Update" : "Updates")")
+                        Text(expanded ? String(localized: "Show Fewer") : String(localized: "Show \(hiddenCount) Earlier \(hiddenCount == 1 ? String(localized: "Update") : String(localized: "Updates"))"))
                             .font(Font.hq(.subheadline, weight: .medium))
                             .foregroundStyle(Color.hqTint)
                     }
@@ -1298,7 +1298,7 @@ private struct AddOnChangesSection: View {
             }
         } header: {
             if isFirst {
-                HQSectionLabel { Text(setUp ? "What’s Included" : "What’s Changing") }
+                HQSectionLabel { Text(setUp ? String(localized: "What’s Included") : String(localized: "What’s Changing")) }
             }
         }
         .hqSheetRows()
@@ -1312,10 +1312,10 @@ private struct AddOnStepRow: View {
     private var spokenState: String {
         switch step.state {
         case .done: "Done"
-        case .active: "In progress"
-        case .skipped: "Not needed"
+        case .active: String(localized: "In progress")
+        case .skipped: String(localized: "Not needed")
         case .failed: "Failed"
-        case .waiting: "Waiting"
+        case .waiting: String(localized: "Waiting")
         }
     }
 

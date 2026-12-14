@@ -160,10 +160,10 @@ final class TaskRowView: UIView {
         spinner.isHidden = !spinning
         let status: String = {
             switch item.status {
-            case .pending: return "pending"
-            case .inProgress: return historical ? "pending" : "in progress"
-            case .completed: return "completed"
-            case .cancelled: return "cancelled"
+            case .pending: return String(localized: "pending")
+            case .inProgress: return historical ? String(localized: "pending") : String(localized: "in progress")
+            case .completed: return String(localized: "completed")
+            case .cancelled: return String(localized: "cancelled")
             }
         }()
         accessibilityLabel = "\(item.content), \(status)"
@@ -211,7 +211,7 @@ final class GoalBody: UIView, ShelfMeasuredBody {
         // The red failure row with its ✕.
         errorClose.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(textStyle: .footnote)), for: .normal)
         errorClose.tintColor = ChatPalette.red
-        errorClose.accessibilityLabel = "Close"
+        errorClose.accessibilityLabel = String(localized: "Close")
         errorClose.addAction(UIAction { [weak self] _ in self?.onDismissError?() }, for: .touchUpInside)
         let errorStack = UIStackView(arrangedSubviews: [errorLabel, errorClose])
         errorStack.alignment = .center
@@ -231,7 +231,7 @@ final class GoalBody: UIView, ShelfMeasuredBody {
         stack.addArrangedSubview(titleRow)
         stack.addArrangedSubview(reasonLabel)
         var details = UIButton.Configuration.plain()
-        details.title = "View Details"
+        details.title = String(localized: "View Details")
         details.baseForegroundColor = ChatPalette.tintText
         details.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)
         details.titleLineBreakMode = .byTruncatingTail
@@ -243,7 +243,7 @@ final class GoalBody: UIView, ShelfMeasuredBody {
         separator.backgroundColor = ChatPalette.separator
         separator.heightAnchor.constraint(equalToConstant: 0.5).isActive = true
         stack.addArrangedSubview(separator)
-        for (button, title, color) in [(addButton, "Add Criterion", ChatPalette.tintText), (clearButton, "Clear All Criteria", ChatPalette.red)] {
+        for (button, title, color) in [(addButton, String(localized: "Add Criterion"), ChatPalette.tintText), (clearButton, String(localized: "Clear All Criteria"), ChatPalette.red)] {
             var c = UIButton.Configuration.plain()
             c.title = title
             c.baseForegroundColor = color
@@ -291,7 +291,7 @@ final class GoalBody: UIView, ShelfMeasuredBody {
         reasonLabel.text = reason
         reasonLabel.isHidden = reason == nil
         detailsButton.isHidden = !ControlRules.hasDetails(goal)
-        criteriaHeader.text = "Criteria · \(goal.subgoals.count)"
+        criteriaHeader.text = String(localized: "Criteria · \(goal.subgoals.count)")
         addButton.isHidden = goal.status == .done
         clearButton.isHidden = goal.subgoals.isEmpty
         for b in [addButton, clearButton, detailsButton] { b.isEnabled = !busy || b === detailsButton }
@@ -326,15 +326,15 @@ final class CriterionRow: UIView {
         let small = UIImage.SymbolConfiguration(textStyle: .footnote)
         copy.setImage(UIImage(systemName: "doc.on.doc", withConfiguration: small), for: .normal)
         copy.tintColor = ChatPalette.label2
-        copy.accessibilityLabel = "Copy criterion"
+        copy.accessibilityLabel = String(localized: "Copy criterion")
         copy.addAction(UIAction { _ in
             UIPasteboard.general.string = text
             Haptics.play(.success)
-            HQAnnounce.say("Criterion copied to clipboard")
+            HQAnnounce.say(String(localized: "Criterion copied to clipboard"))
         }, for: .touchUpInside)
         remove.setImage(UIImage(systemName: "xmark", withConfiguration: small), for: .normal)
         remove.tintColor = ChatPalette.label2
-        remove.accessibilityLabel = "Remove criterion"
+        remove.accessibilityLabel = String(localized: "Remove criterion")
         remove.addAction(UIAction { [weak self] _ in self?.onRemove?() }, for: .touchUpInside)
         for v: UIView in [ring, label, copy, remove] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
         NSLayoutConstraint.activate([

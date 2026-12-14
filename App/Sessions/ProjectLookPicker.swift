@@ -82,7 +82,7 @@ struct ProjectLookPreview: View {
 
     private var displayName: String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "New Project" : trimmed
+        return trimmed.isEmpty ? String(localized: "New Project") : trimmed
     }
 
     var body: some View {
@@ -152,7 +152,7 @@ struct ProjectLookColorSwatches: View {
 
     private func swatch(_ index: Int?) -> some View {
         let picked = color == index
-        let name = index.flatMap { SessionColors.name($0) } ?? "None"
+        let name = index.flatMap { SessionColors.name($0) } ?? String(localized: "None")
         return Button {
             Haptics.play(.selection)
             color = index
@@ -212,7 +212,7 @@ struct ProjectLookPickerView: View {
             } header: { HQSectionLabel { Text("Color") } }
 
             Section {
-                HQSegmentedPicker("Icon Style", options: [("Emoji", IconStyle.emoji), ("Symbols", IconStyle.symbols)], selection: $style)
+                HQSegmentedPicker(String(localized: "Icon Style"), options: [(String(localized: "Emoji"), IconStyle.emoji), (String(localized: "Symbols"), IconStyle.symbols)], selection: $style)
                     .accessibilityIdentifier("project.look.style")
                     .padding(.vertical, dp(2))
 

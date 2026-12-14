@@ -278,7 +278,7 @@ struct MacSwitchStyle: ToggleStyle {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isToggle)
-        .accessibilityValue(configuration.isOn ? "On" : "Off")
+        .accessibilityValue(configuration.isOn ? String(localized: "On") : String(localized: "Off"))
         .accessibilityAction { configuration.isOn.toggle() }
     }
 }
@@ -638,7 +638,7 @@ struct MacConfigFieldRow: View {
                                     set: { ConfigToggleAction.set(field.key, on: $0, store: store, router: router) }))
                 .accessibilityElement()
                 .accessibilityLabel(field.label)
-                .accessibilityValue(field.value?.bool == true ? "On" : "Off")
+                .accessibilityValue(field.value?.bool == true ? String(localized: "On") : String(localized: "Off"))
                 .accessibilityAddTraits(.isToggle)
                 .accessibilityAction { ConfigToggleAction.set(field.key, on: !(field.value?.bool ?? false), store: store, router: router) }
         case .choice(let options, let free, _) where !free && options.count <= Self.popUpLimit:
@@ -681,8 +681,8 @@ struct MacConfigFieldRow: View {
     }
 
     static func editTitle(_ control: ConfigControl) -> String {
-        if case .choice = control { return "Choose…" }
-        return "Edit…"
+        if case .choice = control { return String(localized: "Choose…") }
+        return String(localized: "Edit…")
     }
 }
 
@@ -712,8 +712,8 @@ struct MacNumberField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: dp(4)) {
             HStack(spacing: dp(6)) {
-                TextField(automatic ? "Automatic" : ConfigUnits.none, text: $text,
-                          prompt: MacField.prompt(automatic ? "Automatic" : ConfigUnits.none))
+                TextField(automatic ? String(localized: "Automatic") : ConfigUnits.none, text: $text,
+                          prompt: MacField.prompt(automatic ? String(localized: "Automatic") : ConfigUnits.none))
                     // [mac] Stress test 2026-10-28 round 8: leading, as the pop-ups in the same column are (a macOS
                     // form's fields are leading-aligned); "Automatic" stood at the field's trailing end.
                     .multilineTextAlignment(.leading)
@@ -758,7 +758,7 @@ struct MacNumberField: View {
 
     private func save(onDisappear: Bool) {
         guard text != loaded else { problem = nil; return }
-        guard let next = ConfigUnits.value(key: key, text: text) else { problem = "Type a number."; return }
+        guard let next = ConfigUnits.value(key: key, text: text) else { problem = String(localized: "Type a number."); return }
         if case .number(let typed) = next, let refusal = ConfigRenderer.numberProblem(key: key, value: typed) {
             problem = refusal
             return

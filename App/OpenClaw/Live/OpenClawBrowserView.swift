@@ -569,12 +569,12 @@ struct OpenClawBrowserPane: View {
 
     private var statusLine: some View {
         HStack(spacing: dp(10)) {
-            OCChip(model.running ? "Running" : "Stopped", tone: model.running ? .ok : .neutral, dot: true)
+            OCChip(model.running ? String(localized: "Running") : String(localized: "Stopped"), tone: model.running ? .ok : .neutral, dot: true)
             profile
             Spacer(minLength: 0)
             if !wide && model.running { controlSwitch }
             if model.running && model.interactiveControl {
-                Button(wide ? "Stop browser" : "Stop") { Task { await run(false) } }
+                Button(wide ? String(localized: "Stop browser") : String(localized: "Stop")) { Task { await run(false) } }
                     .ocButton(.danger)
                     .disabled(working)
             }
@@ -634,7 +634,7 @@ struct OpenClawBrowserPane: View {
             iconButton("chevron.right", "Forward") { Task { await model.historyAction("() => history.forward()") } }
                 .disabled(!model.stageHasControl)
             if model.busy && model.running {
-                iconButton("xmark", "Stop loading") { Task { await model.historyAction("() => window.stop()") } }
+                iconButton("xmark", String(localized: "Stop loading")) { Task { await model.historyAction("() => window.stop()") } }
                     .disabled(!model.stageHasControl)
             } else {
                 iconButton("arrow.clockwise", "Reload") { Task { await model.historyAction("() => location.reload()") } }
@@ -691,10 +691,10 @@ struct OpenClawBrowserPane: View {
             OpenClawLiveTabs(selection: model.activeTargetId) {
                 ForEach(model.tabs) { tab in
                     OpenClawLiveTabChip(
-                        title: tab.title.isEmpty ? "New tab" : tab.title,
+                        title: tab.title.isEmpty ? String(localized: "New tab") : tab.title,
                         systemImage: "globe",
                         selected: tab.id == model.activeTargetId,
-                        closeLabel: "Close tab \(tab.title)",
+                        closeLabel: String(localized: "Close tab \(tab.title)"),
                         onSelect: { Task { await model.focusTab(tab) } },
                         onClose: model.interactiveControl ? { Task { await model.closeTab(tab) } } : nil
                     )
@@ -702,7 +702,7 @@ struct OpenClawBrowserPane: View {
                 }
             }
             if model.interactiveControl {
-                iconButton("plus", "New tab") { Task { await model.openNewTab() } }
+                iconButton("plus", String(localized: "New tab")) { Task { await model.openNewTab() } }
             }
         }
         .disabled(working)
@@ -720,13 +720,13 @@ struct OpenClawBrowserPane: View {
                 }
             }
         } else if model.busy && model.running {
-            OCNotice("Loading page…")
+            OCNotice(String(localized: "Loading page…"))
         }
     }
 
     @ViewBuilder private var page: some View {
         if model.running && model.activeTargetId == nil {
-            OCEmpty("No browser tabs", message: model.interactiveControl ? "Use the plus button to open a tab." : "Turn on Control to open a tab.", systemImage: "rectangle.on.rectangle")
+            OCEmpty(String(localized: "No browser tabs"), message: model.interactiveControl ? String(localized: "Use the plus button to open a tab.") : String(localized: "Turn on Control to open a tab."), systemImage: "rectangle.on.rectangle")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .ocCardBack()
         } else if model.running {
@@ -735,8 +735,8 @@ struct OpenClawBrowserPane: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .ocCardBack()
         } else {
-            OCEmpty("The gateway browser is not running.", systemImage: "globe") {
-                Button(working ? "Starting…" : "Start browser") { Task { await run(true) } }
+            OCEmpty(String(localized: "The gateway browser is not running."), systemImage: "globe") {
+                Button(working ? String(localized: "Starting…") : String(localized: "Start browser")) { Task { await run(true) } }
                     .ocButton(.primary)
                     .disabled(working)
             }

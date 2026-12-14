@@ -103,7 +103,7 @@ final class JobDetailModel {
             let owner = job.owner
             let viewer = ArtifactTextViewController(title: label, backTitle: store.title(job), markdown: true, language: nil) {
                 let data = try await ArtifactFiles.download(client, path: path, profile: owner)
-                guard let text = String(data: data, encoding: .utf8) else { throw PagesMessageError("This file isn’t plain text.") }
+                guard let text = String(data: data, encoding: .utf8) else { throw PagesMessageError(String(localized: "This file isn’t plain text.")) }
                 return ArtifactFiles.runDocumentFirst(text)
             }
             // A document that can't be read here (not missing) opens in Quick Look instead (§5.6).
@@ -136,7 +136,7 @@ final class JobDetailViewController: UIHostingController<HQScaledRoot<JobDetailV
     private var observing = false
     // [jobs] Edit, and the run history's extra reads (docs/spec/3x-jobs.md §6.4).
     private lazy var editItem: UIBarButtonItem = {
-        let item = UIBarButtonItem(title: "Edit", primaryAction: UIAction { [weak self] _ in self?.model.edit() })
+        let item = UIBarButtonItem(title: String(localized: "Edit"), primaryAction: UIAction { [weak self] _ in self?.model.edit() })
         item.accessibilityIdentifier = "job.edit"
         return item
     }()
@@ -172,7 +172,7 @@ final class JobDetailViewController: UIHostingController<HQScaledRoot<JobDetailV
 
     private lazy var runItem: UIBarButtonItem = {
         let item = UIBarButtonItem(image: UIImage(systemName: "play.fill"), primaryAction: UIAction { [weak self] _ in self?.model.run() })
-        item.accessibilityLabel = "Run now"
+        item.accessibilityLabel = String(localized: "Run now")
         item.accessibilityIdentifier = "job.run"
         return item
     }()
@@ -182,7 +182,7 @@ final class JobDetailViewController: UIHostingController<HQScaledRoot<JobDetailV
             done(self?.moreActions() ?? [])
         }])
         let item = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: menu)
-        item.accessibilityLabel = "More"
+        item.accessibilityLabel = String(localized: "More")
         item.accessibilityIdentifier = "job.more"
         return item
     }()
@@ -193,28 +193,28 @@ final class JobDetailViewController: UIHostingController<HQScaledRoot<JobDetailV
         let store = model.store
         let busy = store.isBusy(job)
         let paused = JobActions.isPaused(job)
-        let edit = UIAction(title: "Edit", image: UIImage(systemName: "pencil")) { [weak self] _ in self?.model.edit() }
+        let edit = UIAction(title: String(localized: "Edit"), image: UIImage(systemName: "pencil")) { [weak self] _ in self?.model.edit() }
         if model.isOpenClawReadOnly { edit.attributes = .disabled }
         var main: [UIMenuElement] = [edit]
         if !model.isOpenClawReadOnly {
-            main.append(UIAction(title: model.cloning ? "Cloning…" : "Clone Job", image: UIImage(systemName: "doc.on.doc"),
+            main.append(UIAction(title: model.cloning ? String(localized: "Cloning…") : String(localized: "Clone Job"), image: UIImage(systemName: "doc.on.doc"),
                                  attributes: model.cloning ? .disabled : []) { [weak self] _ in
                 guard let model = self?.model else { return }
                 Task { await model.cloneOpenClawJob() }
             })
         }
-        let pause = UIAction(title: paused ? "Resume" : "Pause", image: UIImage(systemName: paused ? "play.circle" : "pause")) { [weak self] _ in
+        let pause = UIAction(title: paused ? String(localized: "Resume") : String(localized: "Pause"), image: UIImage(systemName: paused ? "play.circle" : "pause")) { [weak self] _ in
             self?.model.togglePause()
         }
         if busy || model.isOpenClawReadOnly { pause.attributes = .disabled }
         main.append(pause)
         let sheets: [UIMenuElement] = [
-            UIAction(title: "Job Scratchpad…", image: UIImage(systemName: "note.text")) { [weak self] _ in self?.model.openOpenClawScratchpad() },
-            UIAction(title: "Scheduler Status & All Runs…", image: UIImage(systemName: "clock.arrow.circlepath")) { [weak self] _ in
+            UIAction(title: String(localized: "Job Scratchpad…"), image: UIImage(systemName: "note.text")) { [weak self] _ in self?.model.openOpenClawScratchpad() },
+            UIAction(title: String(localized: "Scheduler Status & All Runs…"), image: UIImage(systemName: "clock.arrow.circlepath")) { [weak self] _ in
                 self?.model.openOpenClawAllRuns()
             },
         ]
-        let delete = UIAction(title: "Delete Job", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+        let delete = UIAction(title: String(localized: "Delete Job"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
             self?.model.delete()
         }
         if model.isOpenClawReadOnly { delete.attributes.insert(.disabled) }
@@ -390,7 +390,7 @@ final class JobDetailViewController: UIHostingController<HQScaledRoot<JobDetailV
         let root = MainTabController.current
         let host: UIViewController? = root?.split ?? navigation.viewControllers.first
         if let root { root.leave(self, animated: true) } else { navigation.popViewController(animated: true) }
-        if let host, host !== self { PagesHUD.show("Job Removed", symbol: "trash", from: host) }
+        if let host, host !== self { PagesHUD.show(String(localized: "Job Removed"), symbol: "trash", from: host) }
     }
 }
 
@@ -409,7 +409,7 @@ struct JobDetailView: View {
                     content(job)
                 }
             } else {
-                HQEmptyStateView(symbol: "trash", title: "Job Removed", text: "This job is no longer on your gateway.", placement: .page)
+                HQEmptyStateView(symbol: "trash", title: String(localized: "Job Removed"), text: String(localized: "This job is no longer on your gateway."), placement: .page)
             }
         }
     }
@@ -475,7 +475,7 @@ struct JobDetailView: View {
                 if state != "completed" && state != "disabled" && (paused || !(job.nextRunAt ?? "").isEmpty) {
                     TimelineView(.everyMinute) { context in
                         if paused {
-                            LabeledContent("Next Run", value: "Paused")
+                            LabeledContent("Next Run", value: String(localized: "Paused"))
                         } else if JobWords.nextRunOverdue(job, now: context.date) != nil {
                             LabeledContent("Overdue Since", value: JobWords.relativeDateTime(job.nextRunAt, now: context.date))
                         } else if let next = job.nextRunAt, !next.isEmpty {
@@ -485,7 +485,7 @@ struct JobDetailView: View {
                 }
                 if let last = job.lastRunAt, !last.isEmpty {
                     let failed = JobWords.hasFailedResult(job)
-                    LabeledContent("Last Run", value: "\(JobWords.relativeDateTime(last)) · \(failed ? "Failed" : "OK")")
+                    LabeledContent("Last Run", value: String(localized: "\(JobWords.relativeDateTime(last)) · \(failed ? String(localized: "Failed") : String(localized: "OK"))"))
                 }
             } header: { HQSectionLabel { Text("Schedule") } }
 
@@ -549,14 +549,14 @@ struct JobDetailView: View {
                 Text(raw).font(Font.hq(.footnote)).foregroundStyle(Color(uiColor: HQPalette.cardNote)).textSelection(.enabled)
             }
             HStack(spacing: dp(8)) {
-                let status = model.store.showsRunning(job) ? "Running" : JobWords.statusWord(job)
+                let status = model.store.showsRunning(job) ? String(localized: "Running") : JobWords.statusWord(job)
                 // [Mac full pass 2026-11-14] The red card under the buttons already says "Last run failed: …" with the
                 // reason; the same words under the title said it twice. The line stays for every other state.
-                let cardSaysIt = status == "Last run failed" && !(job.lastError ?? "").isEmpty
+                let cardSaysIt = status == String(localized: "Last run failed") && !(job.lastError ?? "").isEmpty
                 if !cardSaysIt {
                     Text(status)
                         .font(Font.hq(.subheadline))
-                        .foregroundStyle(status == "Last run failed" ? Color.hqRed : status == "Overdue" ? Color.hqOrange : Color.hqLabel2)
+                        .foregroundStyle(status == String(localized: "Last run failed") ? Color.hqRed : status == String(localized: "Overdue") ? Color.hqOrange : Color.hqLabel2)
                         .accessibilityIdentifier("job.status")
                 }
                 if JobWords.jobIsScriptOnly(job) {
@@ -577,7 +577,7 @@ struct JobDetailView: View {
         let running = runOut || JobWords.isRunning(job)
         return HStack(spacing: dp(12)) {
             Button { model.run() } label: {
-                tileLabel(title: "Run Now", symbol: "bolt", spinning: running)
+                tileLabel(title: String(localized: "Run Now"), symbol: "bolt", spinning: running)
             }
             .hqGlassButtonStyle()
             .buttonBorderShape(.roundedRectangle(radius: 18))
@@ -586,7 +586,7 @@ struct JobDetailView: View {
             .disabled(busy || runOut || JobWords.runIsOut(job))
             .accessibilityIdentifier("job.run")
             Button { model.togglePause() } label: {
-                tileLabel(title: paused ? "Resume" : "Pause", symbol: paused ? "play" : "pause", spinning: busy && !runOut)
+                tileLabel(title: paused ? String(localized: "Resume") : String(localized: "Pause"), symbol: paused ? "play" : "pause", spinning: busy && !runOut)
             }
             .hqGlassButtonStyle()
             .buttonBorderShape(.roundedRectangle(radius: 18))
@@ -601,14 +601,14 @@ struct JobDetailView: View {
         let runOut = model.store.showsRunning(job)
         let running = runOut || JobWords.isRunning(job)
         return HStack(spacing: dp(8)) {
-            Button { model.run() } label: { macLabel("Run Now", spinning: running) }
+            Button { model.run() } label: { macLabel(String(localized: "Run Now"), spinning: running) }
                 .hqMacBordered()
                 .fixedSize()
                 .disabled(busy || runOut || JobWords.runIsOut(job))   // Audit 863 (08c-7), as the tile
                 .help("Run Now")
-                .accessibilityLabel("Run Now")
+                .accessibilityLabel(String(localized: "Run Now"))
                 .accessibilityIdentifier("job.run")
-            Button { model.togglePause() } label: { macLabel(paused ? "Resume" : "Pause", spinning: busy && !runOut) }
+            Button { model.togglePause() } label: { macLabel(paused ? String(localized: "Resume") : String(localized: "Pause"), spinning: busy && !runOut) }
                 .hqMacBordered()
                 .fixedSize()
                 .disabled(busy)
@@ -720,7 +720,7 @@ struct JobDetailView: View {
                             Text(label.title).foregroundStyle(Color.hqLabel)
                             if !label.detail.isEmpty {
                                 Text(label.detail).font(Font.hq(.footnote))
-                                    .foregroundStyle(label.detail.hasPrefix("Failed") ? Color.hqRed : Color.hqLabel2)
+                                    .foregroundStyle(label.detail.hasPrefix(String(localized: "Failed")) ? Color.hqRed : Color.hqLabel2)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)

@@ -34,18 +34,20 @@ nonisolated enum OrderCardLayout {
     /// Shop Pay's official brand purple (#5A31F4), kept crisp in both light and dark appearances.
     static let shopPayTint = UIColor(red: 0x5A / 255.0, green: 0x31 / 255.0, blue: 0xF4 / 255.0, alpha: 1)
 
-    static func title(_ o: ShoppingCards.Order) -> String { "Order at \(o.store)" }
+    static func title(_ o: ShoppingCards.Order) -> String { String(localized: "Order at \(o.store)") }
     static func payTitle(_ o: ShoppingCards.Order) -> String {
         // [shopping] With an approval page the button is where you approve: "Approve in Link" (the total is above it).
-        if o.approveURL != nil, let service = o.approveService { return "Approve in \(service)" }
+        if o.approveURL != nil, let service = o.approveService { return String(localized: "Approve in \(service)") }
         let total = ShoppingCards.totalText(o)
-        return o.isShopPay ? "Shop Pay \(total)" : "Pay \(total)"
+        return o.isShopPay ? String(localized: "Shop Pay \(total)") : String(localized: "Pay \(total)")
     }
 
     /// VoiceOver's words for Pay when they differ from its title: "Approve $300.00 in Link".
     static func payLabel(_ o: ShoppingCards.Order) -> String? {
         guard o.approveURL != nil else { return nil }
-        return "Approve \(ShoppingCards.totalText(o))" + (o.approveService.map { " in \($0)" } ?? "")
+        let total = ShoppingCards.totalText(o)
+        if let service = o.approveService { return String(localized: "Approve \(total) in \(service)") }
+        return String(localized: "Approve \(total)")
     }
 
     /// Shop Pay's purple only when the button pays there (an Approve opens another service's page).
@@ -53,7 +55,7 @@ nonisolated enum OrderCardLayout {
 
     /// "−$5.00" for a discount, "$10.40" for a charge, "Free" for nothing.
     static func amount(_ value: Double, _ currency: String) -> String {
-        if value == 0 { return "Free" }
+        if value == 0 { return String(localized: "Free") }
         let text = ShoppingCards.price(abs(value), currency: currency)
         return value < 0 ? "−" + text : text
     }
@@ -62,11 +64,11 @@ nonisolated enum OrderCardLayout {
     static func details(_ o: ShoppingCards.Order) -> [(label: String, value: String)] {
         var out: [(String, String)] = []
         let ship = [o.shipName, o.shipAddress].filter { !$0.isEmpty }.joined(separator: ", ")
-        if !ship.isEmpty { out.append(("Ship to", ship)) }
-        if !o.payWith.isEmpty { out.append(("Pay with", o.payWith)) }
-        if !o.arrives.isEmpty { out.append(("Arrives", o.arrives)) }
+        if !ship.isEmpty { out.append((String(localized: "Ship to"), ship)) }
+        if !o.payWith.isEmpty { out.append((String(localized: "Pay with"), o.payWith)) }
+        if !o.arrives.isEmpty { out.append((String(localized: "Arrives"), o.arrives)) }
         if let target = o.approveURL.flatMap(PaymentApproval.displayTarget) {
-            out.append(("Approve at", target))
+            out.append((String(localized: "Approve at"), target))
         }
         return out
     }
@@ -161,8 +163,8 @@ nonisolated enum OrderCardLayout {
         y += 8
         let total = ShoppingCards.totalText(o)
         let strong = PromptFonts.font(.body, category, weight: .semibold)
-        line("Total", strong, ink, amount: total, amountFont: HQFont.monoDigitFace(ofSize: strong.pointSize, weight: .semibold), amountColor: ink)
-        spoken.append("Total \(total)")
+        line(String(localized: "Total"), strong, ink, amount: total, amountFont: HQFont.monoDigitFace(ofSize: strong.pointSize, weight: .semibold), amountColor: ink)
+        spoken.append(String(localized: "Total \(total)"))
         // Ship to, Pay with, Arrives: a label column, as a letter's header on the draft card.
         let details = details(o)
         if !details.isEmpty {
@@ -246,7 +248,7 @@ nonisolated enum OrderCardLayout {
         return RowLayout(height: ceil(cardFrame.maxY + dp(6)), content: .prompt(layout))
     }
 
-    static func title(for answer: ShoppingCards.OrderAnswer, pay: String) -> String { answer == .pay ? pay : "Cancel" }
+    static func title(for answer: ShoppingCards.OrderAnswer, pay: String) -> String { answer == .pay ? pay : String(localized: "Cancel") }
 }
 
 // MARK: - View
@@ -292,7 +294,7 @@ final class OrderCardButtons: UIView {
             control.isHidden = false
             control.frame = hit.frame
             control.tag = hit.index
-            control.accessibilityLabel = "Open \(hit.title)"
+            control.accessibilityLabel = String(localized: "Open \(hit.title)")
             control.accessibilityIdentifier = "order.item.\(hit.index)"
             activeItems.append(control)
         }

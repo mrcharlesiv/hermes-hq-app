@@ -181,7 +181,7 @@ final class TodoSheetModel {
         guard message.role == .user else { return message.plainText }
         let clean = Hydration.strippingTurnContext(message.plainText)
         let text = TodoWords.askShown(clean) ?? clean
-        if hasPhoto, ChatText.trimmed(text).isEmpty || ChatText.trimmed(text) == AttachmentSender.defaultQuestion { return "Photo" }
+        if hasPhoto, ChatText.trimmed(text).isEmpty || ChatText.trimmed(text) == AttachmentSender.defaultQuestion { return String(localized: "Photo") }
         return text
     }
 
@@ -350,8 +350,8 @@ final class TodoSheetModel {
                 guard let self, let task = self.task, !self.gone else { done([]); return }
                 let known = Set(self.store.sections.map(\.id))
                 let now = task.section.flatMap { known.contains($0) ? $0 : nil }
-                let places: [(String?, String)] = [(nil, "No List")] + self.store.sections.map { ($0.id, $0.name) }
-                done([UIMenu(title: "Move To", options: .displayInline, children: places.map { id, name in
+                let places: [(String?, String)] = [(nil, String(localized: "No List"))] + self.store.sections.map { ($0.id, $0.name) }
+                done([UIMenu(title: String(localized: "Move To"), options: .displayInline, children: places.map { id, name in
                     UIAction(title: name, state: now == id ? .on : .off) { [weak self] _ in self?.move(to: id) }
                 })])
             }
@@ -477,7 +477,7 @@ final class TodoSheetModel {
             let remaining = task.steps.filter { $0.id != step.id }
             _ = await store.patch(taskID, ["steps": TodoWire.steps(remaining)])
             PagesHaptics.success()
-            show("Turned step into a task")
+            show(String(localized: "Turned step into a task"))
         }
     }
 
@@ -488,7 +488,7 @@ final class TodoSheetModel {
         Task {
             if let copy = await store.duplicate(taskID) {
                 PagesHaptics.success()
-                show("Duplicated “\(copy.title)”")
+                show(String(localized: "Duplicated “\(copy.title)”"))
             } else {
                 PagesHaptics.error()
             }
@@ -544,7 +544,7 @@ final class TodoSheetModel {
         let view = TodoHistoryView(task: task, origin: TodoWords.origin(task, now: Date(), botName: botName),
                                    botName: { [weak self] in self?.botName($0) ?? "" },
                                    head: { [weak self] in self?.head($0) }, open: { [weak self] in self?.openPath($0) })
-        top.present(ChatSheet.wrap(UIHostingController(rootView: HQScaledRoot(view)), title: "History"), animated: true)
+        top.present(ChatSheet.wrap(UIHostingController(rootView: HQScaledRoot(view)), title: String(localized: "History")), animated: true)
     }
 
     /// A step's long title, whole or folded to two lines.
@@ -555,10 +555,10 @@ final class TodoSheetModel {
 
     func confirmDelete() {
         guard let controller, let task else { return }
-        let alert = UIAlertController(title: "Delete “\(task.title)”?", message: "It goes from the list for you and your bots.",
+        let alert = UIAlertController(title: String(localized: "Delete “\(task.title)”?"), message: "It goes from the list for you and your bots.",
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Delete", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Delete"), style: .destructive) { [weak self] _ in
             guard let self else { return }
             Task {
                 if await self.store.delete(self.taskID) { PagesHaptics.success(); self.close?() } else { PagesHaptics.error() }
@@ -579,7 +579,7 @@ final class TodoSheetModel {
             let note = TodoNoteView(title: made.title, text: made.ref, open: { [weak self] path in self?.openPath(path) },
                                     share: { [weak self] in self?.share(made) },
                                     askChanges: chatAtHand ? { [weak self] in self?.askForChanges(made) } : nil)
-            top.present(ChatSheet.wrap(UIHostingController(rootView: HQScaledRoot(note)), title: "Note"), animated: true)
+            top.present(ChatSheet.wrap(UIHostingController(rootView: HQScaledRoot(note)), title: String(localized: "Note")), animated: true)
         }
     }
 
@@ -611,7 +611,7 @@ final class TodoSheetModel {
         let finish = { [weak chat] in
             guard let chat else { return }
             if chat.composer.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                chat.composer.text = name.isEmpty ? "Changes to the draft: " : "Changes to “\(name)”: "
+                chat.composer.text = name.isEmpty ? String(localized: "Changes to the draft: ") : String(localized: "Changes to “\(name)”: ")
             }
             chat.focusComposer()
         }
@@ -651,12 +651,12 @@ final class TodoSheetModel {
                 let source = HTMLPageSheet.Source(path: "task-page:" + id, context: context, send: send,
                                                   botName: self.botName(profile), read: read)
                 self.pageRev = self.task?.rev ?? 0
-                self.pageSheet = HTMLPageSheet.present(url, source: source, title: "Task Page", from: top)
+                self.pageSheet = HTMLPageSheet.present(url, source: source, title: String(localized: "Task Page"), from: top)
                 AppLog.note("tasks", "task page opened (talk-back \(send == nil ? "off" : "on"))")
             } catch {
                 guard let self else { return }
                 PagesHaptics.error()
-                self.show("Couldn’t open the Task Page. \(PagesREST.reason(error))")
+                self.show(String(localized: "Couldn’t open the Task Page. \(PagesREST.reason(error))"))
                 AppLog.note("tasks", "task page not read: \(PagesREST.reason(error))")
             }
         }
@@ -750,7 +750,7 @@ enum TodoSheet {
         // [tasks] The task's chat with the task above it; alone (no bots, or the task not read yet) as before.
         let root: UIViewController = TaskPage.make(model: model) ?? TodoSheetHost(model: model)
         // [tasks] Large only (Pinned Task step 2): a half-height task page was a sliver of chat under the task.
-        let nav = ChatSheet.wrap(root, title: "Task", detents: [.large()])
+        let nav = ChatSheet.wrap(root, title: String(localized: "Task"), detents: [.large()])
         if root is ChatViewController { root.title = nil }   // the chat's own title (its bot and the task)
         nav.sheetPresentationController?.selectedDetentIdentifier = .large
         model.close = { [weak root] in root?.dismiss(animated: true) }
@@ -803,7 +803,7 @@ final class TodoSheetHost: UIHostingController<HQScaledRoot<TodoSheetView>> {
         self.model = model
         super.init(rootView: HQScaledRoot(TodoSheetView(model: model)))
         model.controller = self
-        title = "Task"
+        title = String(localized: "Task")
         listTitle.accessibilityIdentifier = "task.list"
         navigationItem.titleView = listTitle
         watchList()
@@ -815,7 +815,7 @@ final class TodoSheetHost: UIHostingController<HQScaledRoot<TodoSheetView>> {
                 }
             },
         ]))
-        more.accessibilityLabel = "More"
+        more.accessibilityLabel = String(localized: "More")
         more.accessibilityIdentifier = "task.more"
         navigationItem.rightBarButtonItem = more
         #if targetEnvironment(macCatalyst)
@@ -826,7 +826,7 @@ final class TodoSheetHost: UIHostingController<HQScaledRoot<TodoSheetView>> {
                 guard let self else { return }
                 MacInspector.beside(self)?.toggle()
             })
-            pane.accessibilityLabel = "Conversation"
+            pane.accessibilityLabel = String(localized: "Conversation")
             pane.accessibilityIdentifier = "task.pane"
             navigationItem.rightBarButtonItems = [pane, more]
         }
@@ -852,18 +852,18 @@ final class TodoSheetHost: UIHostingController<HQScaledRoot<TodoSheetView>> {
     static func menu(_ task: TodoTask, model: TodoSheetModel) -> [UIMenuElement] {
         var top: [UIMenuElement] = []
         if task.isDone {
-            top.append(UIAction(title: "Reopen", image: UIImage(systemName: "arrow.uturn.backward")) { _ in model.reopen() })
+            top.append(UIAction(title: String(localized: "Reopen"), image: UIImage(systemName: "arrow.uturn.backward")) { _ in model.reopen() })
         } else if !model.gone {
-            top.append(UIAction(title: "Mark Done", image: UIImage(systemName: "checkmark.circle")) { _ in model.markDone() })
+            top.append(UIAction(title: String(localized: "Mark Done"), image: UIImage(systemName: "checkmark.circle")) { _ in model.markDone() })
         }
         if model.offersPage(task) {
-            top.append(UIAction(title: "Task Page", image: UIImage(systemName: "doc.richtext")) { _ in model.openPage() })
+            top.append(UIAction(title: String(localized: "Task Page"), image: UIImage(systemName: "doc.richtext")) { _ in model.openPage() })
         }
-        top.append(UIAction(title: "History", image: UIImage(systemName: "clock.arrow.circlepath")) { _ in model.showHistory() })
+        top.append(UIAction(title: String(localized: "History"), image: UIImage(systemName: "clock.arrow.circlepath")) { _ in model.showHistory() })
 
         // Status: the five, as the page's capsule had them; Done is Mark Done (the page goes, the list offers Undo).
         let statuses = ["open", "working", "ready", "needs_you", "done"]
-        let statusMenu = UIMenu(title: "Status", image: UIImage(systemName: TodoSheetView.statusSymbol(task.status)),
+        let statusMenu = UIMenu(title: String(localized: "Status"), image: UIImage(systemName: TodoSheetView.statusSymbol(task.status)),
                                 children: [UIMenu(options: [.displayInline, .singleSelection], children: statuses.map { status in
                                     UIAction(title: TodoWords.statusLabel(status), image: UIImage(systemName: TodoSheetView.statusSymbol(status)),
                                              state: task.status == status ? .on : .off) { _ in
@@ -876,29 +876,29 @@ final class TodoSheetHost: UIHostingController<HQScaledRoot<TodoSheetView>> {
         // [tasks-first] Who does it, Repeat and the notes have their own rows on the page (one place for each).
         if task.whoKind != .me {
             let name = model.botName(task.helper)
-            details.append(UIAction(title: "\(name) Gets It Ready", image: UIImage(systemName: "sparkles"),
+            details.append(UIAction(title: String(localized: "\(name) Gets It Ready"), image: UIImage(systemName: "sparkles"),
                                     state: task.prep ? .on : .off) { _ in model.setPrep(!task.prep) })
         }
         if !model.gone {
-            details.append(UIAction(title: "Rename Task", image: UIImage(systemName: "pencil")) { _ in model.editTitle() })
+            details.append(UIAction(title: String(localized: "Rename Task"), image: UIImage(systemName: "pencil")) { _ in model.editTitle() })
             if !model.store.readOnlyGateway {
-                details.append(UIAction(title: "Duplicate Task", image: UIImage(systemName: "plus.square.on.square")) { _ in model.duplicate() })
+                details.append(UIAction(title: String(localized: "Duplicate Task"), image: UIImage(systemName: "plus.square.on.square")) { _ in model.duplicate() })
             }
         }
-        details.append(UIAction(title: "Copy Title", image: UIImage(systemName: "doc.on.doc")) { _ in
+        details.append(UIAction(title: String(localized: "Copy Title"), image: UIImage(systemName: "doc.on.doc")) { _ in
             UIPasteboard.general.string = task.title
             PagesHaptics.success()
             HQToast.copied()   // [toast] the one "Copied"
         })
         return [
             UIMenu(title: TodoWords.origin(task, now: Date(), botName: model.botName), options: .displayInline, children: top),
-            UIMenu(title: "Details", image: UIImage(systemName: "slider.horizontal.3"), children: details),
+            UIMenu(title: String(localized: "Details"), image: UIImage(systemName: "slider.horizontal.3"), children: details),
         ]
     }
 
     /// ⋯'s last row: one Delete (the chat's own Delete Chat is a different thing, under Chat ▸).
     static func deleteMenu(model: TodoSheetModel) -> [UIMenuElement] {
-        [UIAction(title: "Delete Task…", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in model.confirmDelete() }]
+        [UIAction(title: String(localized: "Delete Task…"), image: UIImage(systemName: "trash"), attributes: .destructive) { _ in model.confirmDelete() }]
     }
 
     override func viewDidLoad() {
@@ -1116,14 +1116,14 @@ struct TodoNoteView: View {
             UIPasteboard.general.string = text
             PagesHaptics.success()
             HQToast.copied()   // [toast] the one "Copied"
-        } label: { noteLabel("Copy", symbol: "doc.on.doc") }
+        } label: { noteLabel(String(localized: "Copy"), symbol: "doc.on.doc") }
             .hqBorderedButtonStyle().buttonBorderShape(.capsule)
             .accessibilityIdentifier("task.note.copy")
     }
 
     @ViewBuilder private var shareButton: some View {
         if let share {
-            Button { share() } label: { noteLabel("Share…", symbol: "square.and.arrow.up") }
+            Button { share() } label: { noteLabel(String(localized: "Share…"), symbol: "square.and.arrow.up") }
                 .hqBorderedButtonStyle().buttonBorderShape(.capsule)
                 .accessibilityIdentifier("task.note.share")
         }
@@ -1131,7 +1131,7 @@ struct TodoNoteView: View {
 
     @ViewBuilder private var changesButton: some View {
         if let askChanges {
-            Button { askChanges() } label: { noteLabel("Ask for Changes", symbol: "bubble.left") }
+            Button { askChanges() } label: { noteLabel(String(localized: "Ask for Changes"), symbol: "bubble.left") }
                 .hqBorderedButtonStyle().buttonBorderShape(.capsule)
                 .accessibilityIdentifier("task.note.changes")
         }
@@ -1157,8 +1157,8 @@ enum TodoDatePicker {
         model.dayOnly = dayOnly
         model.note = note
         let host = TodoDateHost(model: model, done: done)
-        let nav = ChatSheet.wrap(host, title: title ?? (dayOnly ? "Starts" : "Due"), detents: [.large()])
-        let set = UIBarButtonItem(title: "Set", primaryAction: UIAction { [weak host] _ in host?.set() })
+        let nav = ChatSheet.wrap(host, title: title ?? (dayOnly ? String(localized: "Starts") : String(localized: "Due")), detents: [.large()])
+        let set = UIBarButtonItem(title: String(localized: "Set"), primaryAction: UIAction { [weak host] _ in host?.set() })
         set.style = .prominent
         set.accessibilityIdentifier = "task.due.set"
         host.navigationItem.rightBarButtonItem = set
@@ -1190,7 +1190,7 @@ final class TodoDateHost: UIHostingController<HQScaledRoot<TodoDateView>> {
         dismiss(animated: true)
     }
 
-    override var keyCommands: [UIKeyCommand]? { (super.keyCommands ?? []) + (DeviceWord.isMac ? [.save("Set", #selector(setFromKeyboard))] : []) }
+    override var keyCommands: [UIKeyCommand]? { (super.keyCommands ?? []) + (DeviceWord.isMac ? [.save(String(localized: "Set"), #selector(setFromKeyboard))] : []) }
     override var canBecomeFirstResponder: Bool { DeviceWord.isMac }
     @objc private func setFromKeyboard() { set() }
 

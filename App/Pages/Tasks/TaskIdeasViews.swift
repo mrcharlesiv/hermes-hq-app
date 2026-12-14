@@ -99,7 +99,7 @@ struct TaskIdeaCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
             HStack(alignment: .firstTextBaseline, spacing: dp(8)) {
-                Text(idea.title.isEmpty ? "Untitled Idea" : idea.title)
+                Text(idea.title.isEmpty ? String(localized: "Untitled Idea") : idea.title)
                     .font(Font.hq(.callout, weight: .semibold))
                     .foregroundStyle(Color.hqLabel)
                     .fixedSize(horizontal: false, vertical: true)
@@ -113,7 +113,7 @@ struct TaskIdeaCard: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!enabled || card.busy)
-                .hqIconLabel("Dismiss")
+                .hqIconLabel(String(localized: "Dismiss"))
                 .accessibilityIdentifier("tasks.idea.dismiss.\(idea.title)")
             }
             if !idea.why.isEmpty {
@@ -213,8 +213,8 @@ struct TaskIdeasHead: View {
     /// "Looked 3 h ago", "Looked just now"; "Looks at 7:30 AM" before its first look.
     private var looked: String {
         let ago = TodoWords.ago(ranAt, now: Date())
-        guard !ago.isEmpty else { return "Looks at \(Self.time(at))" }
-        return "Looked \(ago == "Just now" ? "just now" : ago)"
+        guard !ago.isEmpty else { return String(localized: "Looks at \(Self.time(at))") }
+        return String(localized: "Looked \(ago == "Just now" ? "just now" : ago)")
     }
 
     var body: some View {
@@ -260,7 +260,7 @@ struct TaskIdeasHead: View {
             }
 
             HStack(spacing: dp(6)) {
-                TodoGroupHeaderView.Words(title: "Suggested by \(botName)", detail: nil, count: count > 0 ? count : nil)
+                TodoGroupHeaderView.Words(title: String(localized: "Suggested by \(botName)"), detail: nil, count: count > 0 ? count : nil)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("tasks.ideas.status")
                 Spacer(minLength: 8)
@@ -332,7 +332,7 @@ struct TaskIdeaRow: View {
                     .foregroundStyle(Color.hqTintText)
                     .frame(width: HQFont.scaled(22))
                     .accessibilityHidden(true)
-                Text(idea.title.isEmpty ? "Untitled Idea" : idea.title)
+                Text(idea.title.isEmpty ? String(localized: "Untitled Idea") : idea.title)
                     .font(Font.hq(.callout))
                     .foregroundStyle(Color.hqLabel)
                     .lineLimit(large ? 4 : 2)
@@ -365,7 +365,7 @@ struct TaskIdeaRow: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!enabled || card.busy)
-                .hqIconLabel("Dismiss")
+                .hqIconLabel(String(localized: "Dismiss"))
                 .accessibilityIdentifier("tasks.idea.dismiss.\(idea.title)")
             }
             if !second.isEmpty {

@@ -66,8 +66,8 @@ struct TaskBarView: View {
 
     /// "Completed today, 11:40 AM", "Completed Nov 5, 9:02 AM"; "Completed" when it doesn't say when.
     static func completed(_ task: TodoTask, now: Date = Date()) -> String {
-        guard let date = TodoDates.moment(TodoWords.stateSince(task)) else { return "Completed" }
+        guard let date = TodoDates.moment(TodoWords.stateSince(task)) else { return String(localized: "Completed") }
         let day = TodoWords.day(date, now: now)
-        return "Completed \(day == "Today" || day == "Yesterday" ? day.lowercased() : day), \(TodoWords.clock(date))"
+        return String(localized: "Completed \(day == "Today" || day == "Yesterday" ? day.lowercased() : day), \(TodoWords.clock(date))")
     }
 }

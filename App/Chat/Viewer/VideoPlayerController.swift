@@ -61,16 +61,16 @@ import UIKit
 
         #if targetEnvironment(macCatalyst)
         let share = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), menu: UIMenu(children: [
-            UIAction(title: "Share…", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in self?.share() },
+            UIAction(title: String(localized: "Share…"), image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in self?.share() },
             FileSaver.action { [weak self] in
                 guard let self else { return }
                 FileSaver.present(self.url, from: self)
             },
         ]))
-        share.accessibilityLabel = "Share"
+        share.accessibilityLabel = String(localized: "Share")
         var items = [share]
         if let app = MacFileWindow.defaultApp(for: url) {
-            let open = UIBarButtonItem(title: "Open in \(app)", primaryAction: UIAction { [weak self] _ in self?.openInApp(app) })
+            let open = UIBarButtonItem(title: String(localized: "Open in \(app)"), primaryAction: UIAction { [weak self] _ in self?.openInApp(app) })
             open.accessibilityIdentifier = "file.window.open-in"
             items.append(open)
         }
@@ -124,7 +124,7 @@ import UIKit
     private func openInApp(_ app: String) {
         player?.pause()
         guard !MacFileWindow.openInDefaultApp(url) else { return }
-        FilePreviewPresenter.alert("\(app) didn’t open it. Share… or Save As… still can.", on: self)
+        FilePreviewPresenter.alert(String(localized: "\(app) didn’t open it. Share… or Save As… still can."), on: self)
     }
     #endif
 

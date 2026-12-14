@@ -9,17 +9,17 @@ import SwiftUI
     /// "just now", "5m ago", "3h ago", "2d ago" from a gateway stamp in milliseconds.
     static func age(_ ms: Double?, now: Date = Date()) -> String? {
         guard let ms, ms > 0 else { return nil }
-        guard let short = span(ms, now: now) else { return "just now" }
-        return "\(short) ago"
+        guard let short = span(ms, now: now) else { return String(localized: "just now") }
+        return String(localized: "\(short) ago")
     }
 
     /// "5m", "3h", "2d"; nil under a minute (or a gateway clock ahead of this one).
     static func span(_ ms: Double, now: Date = Date()) -> String? {
         let seconds = now.timeIntervalSince1970 - ms / 1000
         if seconds < 60 { return nil }
-        if seconds < 3600 { return "\(Int(seconds / 60))m" }
-        if seconds < 86400 { return "\(Int(seconds / 3600))h" }
-        return "\(Int(seconds / 86400))d"
+        if seconds < 3600 { return String(localized: "\(Int(seconds / 60))m") }
+        if seconds < 86400 { return String(localized: "\(Int(seconds / 3600))h") }
+        return String(localized: "\(Int(seconds / 86400))d")
     }
 
     static func stamp(_ ms: Double?) -> String? {
@@ -29,10 +29,10 @@ import SwiftUI
 
     static func proofWord(_ status: String) -> String {
         switch status.lowercased() {
-        case "passed": "Passed"
-        case "skipped": "Skipped"
-        case "failed": "Failed"
-        default: "Unknown"
+        case "passed": String(localized: "Passed")
+        case "skipped": String(localized: "Skipped")
+        case "failed": String(localized: "Failed")
+        default: String(localized: "Unknown")
         }
     }
 
@@ -57,11 +57,11 @@ struct WorkboardTemplate: Identifiable, Hashable {
     var notes: String
 
     static let all: [WorkboardTemplate] = [
-        WorkboardTemplate(id: "bugfix", name: "Bugfix", title: "Fix: ", notes: "Symptom:\nCause:\nAcceptance:\nProof:"),
-        WorkboardTemplate(id: "docs", name: "Docs", title: "Docs: ", notes: "Page:\nChange:\nSource proof:"),
-        WorkboardTemplate(id: "release", name: "Release", title: "Release: ", notes: "Scope:\nVerification:\nCloseout:"),
-        WorkboardTemplate(id: "pr_review", name: "PR review", title: "Review PR ", notes: "Surface:\nRisks:\nProof:"),
-        WorkboardTemplate(id: "plugin", name: "Plugin", title: "Plugin: ", notes: "Boundary:\nConfig/docs:\nTests:"),
+        WorkboardTemplate(id: "bugfix", name: String(localized: "Bugfix"), title: String(localized: "Fix: "), notes: "Symptom:\nCause:\nAcceptance:\nProof:"),
+        WorkboardTemplate(id: "docs", name: String(localized: "Docs"), title: String(localized: "Docs: "), notes: "Page:\nChange:\nSource proof:"),
+        WorkboardTemplate(id: "release", name: String(localized: "Release"), title: String(localized: "Release: "), notes: "Scope:\nVerification:\nCloseout:"),
+        WorkboardTemplate(id: "pr_review", name: String(localized: "PR review"), title: String(localized: "Review PR "), notes: "Surface:\nRisks:\nProof:"),
+        WorkboardTemplate(id: "plugin", name: String(localized: "Plugin"), title: String(localized: "Plugin: "), notes: "Boundary:\nConfig/docs:\nTests:"),
     ]
 }
 
@@ -310,20 +310,20 @@ struct WorkboardCardsBoard: View {
     var body: some View {
         let cards = model.filteredCards
         if model.loading && model.cards.isEmpty {
-            HQDelayedProgressView(label: "Loading workboard…")
+            HQDelayedProgressView(label: String(localized: "Loading workboard…"))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, dp(32))
         } else if model.boardReadError != nil && model.cards.isEmpty {
             EmptyView()
         } else if cards.isEmpty && (!model.activeFilters.isEmpty || model.selectedStatus != "all") {
-            OCEmpty("No cards match this view", systemImage: "magnifyingglass") {
+            OCEmpty(String(localized: "No cards match this view"), systemImage: "magnifyingglass") {
                 Button("Show all cards") {
                     model.clearFilters()
                     model.selectedStatus = "all"
                 }.ocButton()
             }
         } else if cards.isEmpty {
-            OCEmpty("No cards yet", message: "Queue work for an agent session.", systemImage: "rectangle.stack") {
+            OCEmpty(String(localized: "No cards yet"), message: String(localized: "Queue work for an agent session."), systemImage: "rectangle.stack") {
                 if model.canWrite {
                     Button("New card") { model.beginNewCard() }.ocButton(.primary)
                 }
@@ -408,7 +408,7 @@ struct WorkboardBulkBar: View {
                         }
                     }
                 } label: {
-                    OCMenuLabel(text: "Move to")
+                    OCMenuLabel(text: String(localized: "Move to"))
                 }
                 .disabled(model.busy || count == 0)
                 Button("Archive") { Task { await model.bulkArchive(true) } }
@@ -533,7 +533,7 @@ struct WorkboardCardView: View {
                     .lineLimit(1)
             }
         } else {
-            WorkboardBadge(text: "Unassigned", systemImage: "person")
+            WorkboardBadge(text: String(localized: "Unassigned"), systemImage: "person")
         }
     }
 
@@ -549,7 +549,7 @@ struct WorkboardCardView: View {
     @ViewBuilder private var marks: some View {
         let state = model.sessionState(card)
         if state.marks {
-            let stale = state.title == "Stale" ? card.updatedAt.flatMap { WorkboardWords.span($0) } : nil
+            let stale = state.title == String(localized: "Stale") ? card.updatedAt.flatMap { WorkboardWords.span($0) } : nil
             WorkboardBadge(text: stale.map { "Stale · \($0)" } ?? state.title, tone: state.tone, dot: true)
         }
         if card.attemptCount > 0 {
@@ -569,13 +569,13 @@ struct WorkboardCardView: View {
                 .accessibilityLabel("\(card.links.count) links")
         }
         if card.failureCount > 0 {
-            WorkboardBadge(text: "\(card.failureCount) failed", systemImage: "exclamationmark.triangle", tone: .bad)
+            WorkboardBadge(text: String(localized: "\(card.failureCount) failed"), systemImage: "exclamationmark.triangle", tone: .bad)
         }
         if model.isDoneWithoutEvidence(card) {
-            WorkboardBadge(text: "no proof", systemImage: "clock", tone: .warn)
+            WorkboardBadge(text: String(localized: "no proof"), systemImage: "clock", tone: .warn)
         }
         if card.archived {
-            WorkboardBadge(text: "Archived", systemImage: "archivebox")
+            WorkboardBadge(text: String(localized: "Archived"), systemImage: "archivebox")
         }
     }
 
@@ -616,7 +616,7 @@ struct WorkboardCardView: View {
             Button {
                 Task { await model.archiveCard(card, archived: !card.archived) }
             } label: {
-                Label(card.archived ? "Restore from archive" : "Archive card", systemImage: "archivebox")
+                Label(card.archived ? String(localized: "Restore from archive") : String(localized: "Archive card"), systemImage: "archivebox")
             }
         }
     }
@@ -641,24 +641,24 @@ struct WorkboardSessionsBoard: View {
             }
         }
         if model.sessionsLoading && model.sessionsColumns.isEmpty {
-            HQDelayedProgressView(label: "Loading sessions…")
+            HQDelayedProgressView(label: String(localized: "Loading sessions…"))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, dp(32))
         } else if model.sessionsReadError != nil && model.sessionsColumns.isEmpty {
             EmptyView()
         } else if model.sessionsColumns.isEmpty {
-            OCEmpty("No columns on this board", message: "Add columns to sort this board's sessions.", systemImage: "rectangle.split.3x1") {
+            OCEmpty(String(localized: "No columns on this board"), message: String(localized: "Add columns to sort this board's sessions."), systemImage: "rectangle.split.3x1") {
                 if model.canWrite {
                     Button("Edit columns") { model.showSessionsColumnsSheet = true }.ocButton()
                 }
             }
         } else if !model.activeFilters.isEmpty && model.sessionsColumns.allSatisfy({ model.visibleSessions(in: $0).isEmpty }) {
-            OCEmpty("No matching sessions", systemImage: "magnifyingglass") {
+            OCEmpty(String(localized: "No matching sessions"), systemImage: "magnifyingglass") {
                 Button("Clear filters") { model.clearFilters() }.ocButton()
             }
         } else if wide && model.layout == .columns {
             if model.emptyColumns == .hide && model.sessionsColumns.allSatisfy({ $0.sessions.isEmpty }) {
-                OCEmpty("All columns are empty", systemImage: "rectangle.split.3x1") {
+                OCEmpty(String(localized: "All columns are empty"), systemImage: "rectangle.split.3x1") {
                     Button("Show empty columns") { model.emptyColumns = .show }.ocButton()
                 }
             } else {
@@ -724,8 +724,8 @@ struct WorkboardSessionTileView: View {
 
     private var runWord: String? {
         switch tile.runState.lowercased() {
-        case "active", "running": "Running"
-        case "failed": "Failed"
+        case "active", "running": String(localized: "Running")
+        case "failed": String(localized: "Failed")
         case "idle", "": nil
         default: tile.runState.capitalized
         }
@@ -767,7 +767,7 @@ struct WorkboardSessionTileView: View {
                                 .lineLimit(1)
                         }
                         if let runWord {
-                            WorkboardBadge(text: runWord, tone: running ? .ok : (runWord == "Failed" ? .bad : .neutral), dot: true)
+                            WorkboardBadge(text: runWord, tone: running ? .ok : (runWord == String(localized: "Failed") ? .bad : .neutral), dot: true)
                         }
                         if let pr = tile.prSummary {
                             OCChip(pr, tone: .accent, systemImage: "arrow.triangle.pull")
@@ -864,21 +864,21 @@ struct WorkboardFiltersView: View {
                 }
             }
             if !wide, !sessions, !model.availableAssignees.isEmpty {
-                group("Agent") { WorkboardAgentMenu(model: model, bare: false) }
+                group(String(localized: "Agent")) { WorkboardAgentMenu(model: model, bare: false) }
             }
             if wide {
                 group("Layout") {
-                    OCSeg("Layout", options: [("Columns", OpenClawWorkboardModel.BoardLayout.columns), ("List", OpenClawWorkboardModel.BoardLayout.list)],
+                    OCSeg(String(localized: "Layout"), options: [("Columns", OpenClawWorkboardModel.BoardLayout.columns), ("List", OpenClawWorkboardModel.BoardLayout.list)],
                           selection: $model.layout)
                 }
             }
             group("Density") {
-                OCSeg("Density", options: [("Comfortable", OpenClawWorkboardModel.Density.comfortable), ("Compact", OpenClawWorkboardModel.Density.compact)],
+                OCSeg(String(localized: "Density"), options: [("Comfortable", OpenClawWorkboardModel.Density.comfortable), ("Compact", OpenClawWorkboardModel.Density.compact)],
                       selection: $model.density)
             }
             if wide {
                 group("Empty columns") {
-                    OCSeg("Empty columns",
+                    OCSeg(String(localized: "Empty columns"),
                           options: [("Show", OpenClawWorkboardModel.EmptyColumns.show), ("Collapse", OpenClawWorkboardModel.EmptyColumns.collapse),
                                     ("Hide", OpenClawWorkboardModel.EmptyColumns.hide)],
                           selection: $model.emptyColumns)
@@ -921,7 +921,7 @@ struct WorkboardFiltersView: View {
             }
         }
         group("Done cards") {
-            OCSeg("Done cards", options: [("All time", OpenClawWorkboardModel.DonePeriod.all), ("Last 7 days", OpenClawWorkboardModel.DonePeriod.week)],
+            OCSeg(String(localized: "Done cards"), options: [("All time", OpenClawWorkboardModel.DonePeriod.all), ("Last 7 days", OpenClawWorkboardModel.DonePeriod.week)],
                   selection: $model.donePeriod)
         }
     }
@@ -954,9 +954,9 @@ struct WorkboardFiltersView: View {
 
     /// HQ's People filter: everyone, the chats you are in, or one person's.
     @ViewBuilder private var showSessions: some View {
-        group("Show sessions") {
+        group(String(localized: "Show sessions")) {
             if model.sessionsPeople.isEmpty {
-                OCSeg("Show sessions", options: [("Everyone", "__all__"), ("Involving me", "__me__")],
+                OCSeg(String(localized: "Show sessions"), options: [("Everyone", "__all__"), ("Involving me", "__me__")],
                       selection: $model.sessionsPeopleFilter)
             } else {
                 Menu {
@@ -976,8 +976,8 @@ struct WorkboardFiltersView: View {
 
     private var peopleWords: String {
         switch model.sessionsPeopleFilter {
-        case "__all__": "Everyone"
-        case "__me__": "Involving me"
+        case "__all__": String(localized: "Everyone")
+        case "__me__": String(localized: "Involving me")
         default: model.sessionsPeople.first { $0.id == model.sessionsPeopleFilter }?.label ?? model.sessionsPeopleFilter
         }
     }

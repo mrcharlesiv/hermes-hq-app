@@ -11,7 +11,7 @@ nonisolated enum ChatMediaRows {
         var files: [FileItem] = []
         for (index, a) in attachments.enumerated() {
             if a.kind == .image {
-                media.append(MediaItem(attachment: a, index: index, context: context, label: a.name == "Photo" ? "Photo" : "Photo, \(a.name)"))
+                media.append(MediaItem(attachment: a, index: index, context: context, label: a.name == "Photo" ? String(localized: "Photo") : String(localized: "Photo, \(a.name)")))
             } else {
                 files.append(FileItem(attachment: a, index: index, context: context, detail: detail(a)))
             }
@@ -20,8 +20,8 @@ nonisolated enum ChatMediaRows {
     }
 
     static func detail(_ a: MessageAttachment) -> String {
-        if a.kind == .folder { return "Folder" }
-        if a.kind == .link { return "Link" }
+        if a.kind == .folder { return String(localized: "Folder") }
+        if a.kind == .link { return String(localized: "Link") }
         return MediaKinds.detail(name: a.name, bytes: a.byteSize)
     }
 
@@ -32,7 +32,7 @@ nonisolated enum ChatMediaRows {
         let (media, files) = split(attachments, context: input.media.context)
         var shown = text
         if !media.isEmpty && ChatText.trimmed(text) == AttachmentSender.defaultQuestion { shown = "" }
-        let speaker: String? = partIndex == 0 ? "You" : nil
+        let speaker: String? = partIndex == 0 ? String(localized: "You") : nil
         var bubble = BubbleRow(mine: true, text: shown, markdown: true, partIndex: partIndex, joinsAbove: false, joinsBelow: false, tail: false,
                                time: nil, pending: m.isPending, streaming: false, speaker: speaker, expanded: true)
         bubble.media = media
@@ -65,7 +65,7 @@ nonisolated enum ChatMediaRows {
         let attachment = MessageAttachment(kind: .image, source: source, name: info.name, pixelWidth: info.pixelWidth,
                                            pixelHeight: info.pixelHeight)
         let item = MediaItem(attachment: attachment, index: -1, context: input.media.context,
-                             label: info.source == nil ? "Rendering image" : "Image, \(info.name)", generated: info,
+                             label: info.source == nil ? String(localized: "Rendering image") : String(localized: "Image, \(info.name)"), generated: info,
                              rendering: info.source == nil)
         var bubble = BubbleRow(mine: false, text: "", markdown: false, partIndex: 0, joinsAbove: false, joinsBelow: false, tail: false,
                                time: nil, pending: false, streaming: false, speaker: nil)

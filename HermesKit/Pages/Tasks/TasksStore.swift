@@ -151,7 +151,7 @@ nonisolated struct TasksAPI: Sendable {
         for inner in [json["task"], json["detail"]?["task"]].compactMap({ $0 }) {
             if let task = try? JSONDecoder().decode(TodoTask.self, from: inner.encoded()) { return task }
         }
-        throw PagesMessageError("The gateway sent a task this app can’t read.")
+        throw PagesMessageError(String(localized: "The gateway sent a task this app can’t read."))
     }
 
     /// A 409's current task (`{detail: {task: <current>}}`), nil for any other failure.
@@ -482,7 +482,7 @@ final class TasksStore {
         savePending()
         save()
         changed()
-        if !quiet { notice("Saved offline. Will sync when connected.", about: taskID) }
+        if !quiet { notice(String(localized: "Saved offline. Will sync when connected."), about: taskID) }
     }
 
     /// Replays queued offline writes in FIFO order. Stops immediately if the gateway is still unreachable.
@@ -557,7 +557,7 @@ final class TasksStore {
                                         if pendingOps.contains(where: { $0.id == opID }) {
                                             serverTask[id] = newer
                                             put(newer)
-                                            notice("This task changed somewhere else. Showing the latest.", about: id)
+                                            notice(String(localized: "This task changed somewhere else. Showing the latest."), about: id)
                                         }
                                     } else if PagesREST.status(retryError) == 404 {
                                         tasks.removeAll { $0.id == id }
@@ -568,7 +568,7 @@ final class TasksStore {
                             } else if pendingOps.contains(where: { $0.id == opID }) {
                                 serverTask[id] = latest
                                 put(latest)
-                                notice("This task changed somewhere else. Showing the latest.", about: id)
+                                notice(String(localized: "This task changed somewhere else. Showing the latest."), about: id)
                             }
                         } else if PagesREST.status(error) == 404 {
                             tasks.removeAll { $0.id == id }
@@ -618,7 +618,7 @@ final class TasksStore {
                 pendingOps.removeAll { $0.id == opID }
                 savePending()
                 if wasPresent {
-                    notice("Couldn’t sync an offline change. \(PagesREST.reason(error))")
+                    notice(String(localized: "Couldn’t sync an offline change. \(PagesREST.reason(error))"))
                 }
             }
         }
@@ -826,12 +826,12 @@ final class TasksStore {
     func acceptSuggestedTitle(_ id: String, suggestion: String, forTitle: String) async -> Bool {
         guard !refuse(about: id) else { return false }
         guard inFlight[id] == nil else {
-            notice("This task is being saved. Try again in a moment.", about: id)
+            notice(String(localized: "This task is being saved. Try again in a moment."), about: id)
             return false
         }
         guard let base = task(id), !TodoIDs.isLocal(id),
               base.title == forTitle, base.currentSuggestedTitle == suggestion else {
-            notice("This suggestion is no longer current.", about: id)
+            notice(String(localized: "This suggestion is no longer current."), about: id)
             return false
         }
         begin(id)
@@ -840,19 +840,19 @@ final class TasksStore {
             let answer = try await api.patch(id, rev: base.rev, fields: ["title": .string(suggestion)])
             put(answer); save(); changed()
             guard answer.title == suggestion else {
-                notice("Couldn’t save the suggested title. Showing the saved task.", about: id)
+                notice(String(localized: "Couldn’t save the suggested title. Showing the saved task."), about: id)
                 return false
             }
             return true
         } catch {
             if let current = TasksAPI.conflict(error) {
                 put(current); save(); changed()
-                notice("This task changed somewhere else. Showing the latest.", about: id)
+                notice(String(localized: "This task changed somewhere else. Showing the latest."), about: id)
             } else if PagesREST.status(error) == 404 {
                 tasks.removeAll { $0.id == id }; save(); changed()
-                notice("This task was deleted somewhere else.", about: id)
+                notice(String(localized: "This task was deleted somewhere else."), about: id)
             } else {
-                notice("Couldn’t save the suggested title. \(PagesREST.reason(error))", about: id)
+                notice(String(localized: "Couldn’t save the suggested title. \(PagesREST.reason(error))"), about: id)
             }
             return false
         }
@@ -948,7 +948,7 @@ final class TasksStore {
             changed()
             let reason = PagesREST.reason(error)
             addFailure = reason
-            if !quiet { notice("Couldn’t add the task. \(reason)") }
+            if !quiet { notice(String(localized: "Couldn’t add the task. \(reason)")) }
             return nil
         }
     }
@@ -970,7 +970,7 @@ final class TasksStore {
                 enqueueOffline(.patch(id: id, fields: fields, touch: touch), quiet: true, about: id)
                 return true
             }
-            notice("This task is still being added. Try again in a moment.", about: id)
+            notice(String(localized: "This task is still being added. Try again in a moment."), about: id)
             return false
         }
         let token = nextEditToken(id)
@@ -1046,7 +1046,7 @@ final class TasksStore {
                             if PagesREST.status(retryError) == 404 {
                                 self.tasks.removeAll { $0.id == id }
                                 self.save(); self.changed()
-                                self.notice("This task was deleted somewhere else.", about: id)
+                                self.notice(String(localized: "This task was deleted somewhere else."), about: id)
                                 return false
                             }
                             if self.taskEditToken[id] == token {
@@ -1055,7 +1055,7 @@ final class TasksStore {
                                 self.restoreFields(Set(resolved.fields.keys), from: current, on: id, touch: touch)
                             }
                             self.save(); self.changed()
-                            self.notice("Couldn’t save the change. \(PagesREST.reason(retryError))", about: id)
+                            self.notice(String(localized: "Couldn’t save the change. \(PagesREST.reason(retryError))"), about: id)
                             return false
                         }
                     }
@@ -1065,7 +1065,7 @@ final class TasksStore {
                 if PagesREST.status(error) == 404 {
                     self.tasks.removeAll { $0.id == id }
                     self.save(); self.changed()
-                    self.notice("This task was deleted somewhere else.", about: id)
+                    self.notice(String(localized: "This task was deleted somewhere else."), about: id)
                     return false
                 }
                 if self.taskEditToken[id] == token {
@@ -1074,7 +1074,7 @@ final class TasksStore {
                     self.restoreFields(Set(sendFields.keys), from: base, on: id, touch: touch)
                 }
                 self.changed()
-                self.notice("Couldn’t save the change. \(PagesREST.reason(error))", about: id)
+                self.notice(String(localized: "Couldn’t save the change. \(PagesREST.reason(error))"), about: id)
                 return false
             }
         }
@@ -1088,7 +1088,7 @@ final class TasksStore {
             restoreFields(keys, from: current, on: id, touch: touch)
         }
         save(); changed()
-        notice("This task changed somewhere else. Showing the latest.", about: id)
+        notice(String(localized: "This task changed somewhere else. Showing the latest."), about: id)
     }
 
     /// Ticks a task done (or opens it again). false when the gateway didn't take it (the task shows as it was).
@@ -1128,12 +1128,12 @@ final class TasksStore {
     @discardableResult
     func attachFile(_ id: String, name: String, data: Data) async -> Bool {
         guard data.count <= Self.fileLimit else {
-            notice("That file is over 10 MB. A task takes files up to 10 MB.", about: id)
+            notice(String(localized: "That file is over 10 MB. A task takes files up to 10 MB."), about: id)
             return false
         }
         guard !refuse(about: id), task(id) != nil else { return false }
         guard filesSupported else {
-            notice("Files and links on a task need the newest HQ add-on on your computer (0.9.53 or later).", about: id)
+            notice(String(localized: "Files and links on a task need the newest HQ add-on on your computer (0.9.53 or later)."), about: id)
             return false
         }
         let token = nextEditToken(id)
@@ -1149,7 +1149,7 @@ final class TasksStore {
                 self.changed()
                 return true
             } catch {
-                self.notice("Couldn’t add it. \(PagesREST.reason(error))", about: id)
+                self.notice(String(localized: "Couldn’t add it. \(PagesREST.reason(error))"), about: id)
                 return false
             }
         }
@@ -1158,7 +1158,7 @@ final class TasksStore {
     private func attach(_ id: String, _ body: [String: JSONValue]) async -> Bool {
         guard !refuse(about: id), task(id) != nil else { return false }
         guard filesSupported else {
-            notice("Files and links on a task need the newest HQ add-on on your computer (0.9.53 or later).", about: id)
+            notice(String(localized: "Files and links on a task need the newest HQ add-on on your computer (0.9.53 or later)."), about: id)
             return false
         }
         let token = nextEditToken(id)
@@ -1174,7 +1174,7 @@ final class TasksStore {
                 self.changed()
                 return true
             } catch {
-                self.notice("Couldn’t add it. \(PagesREST.reason(error))", about: id)
+                self.notice(String(localized: "Couldn’t add it. \(PagesREST.reason(error))"), about: id)
                 return false
             }
         }
@@ -1212,7 +1212,7 @@ final class TasksStore {
                     self.put(live)
                 }
                 self.changed()
-                self.notice("Couldn’t remove it. \(PagesREST.reason(error))", about: id)
+                self.notice(String(localized: "Couldn’t remove it. \(PagesREST.reason(error))"), about: id)
                 return false
             }
         }
@@ -1255,7 +1255,7 @@ final class TasksStore {
                     self.tasks.insert(removed, at: min(at, self.tasks.count))
                     self.changed()
                 }
-                self.notice("Couldn’t delete the task. \(PagesREST.reason(error))", about: id)
+                self.notice(String(localized: "Couldn’t delete the task. \(PagesREST.reason(error))"), about: id)
                 return false
             }
         }
@@ -1276,7 +1276,7 @@ final class TasksStore {
         } catch {
             settings = before
             onChange?()
-            notice("Couldn’t save Tasks settings. \(PagesREST.reason(error))")
+            notice(String(localized: "Couldn’t save Tasks settings. \(PagesREST.reason(error))"))
             return false
         }
     }
@@ -1301,7 +1301,7 @@ final class TasksStore {
         addGoalFailure = nil
         guard !refuse() else { addGoalFailure = JobsStore.readOnlyNotice; return nil }
         guard goalsSupported else {
-            addGoalFailure = "Goals need the newest HQ add-on on your computer (0.9.74 or later)."   // [goals-addon] PushPolicy.goals
+            addGoalFailure = String(localized: "Goals need the newest HQ add-on on your computer (0.9.74 or later).")   // [goals-addon] PushPolicy.goals
             notice(addGoalFailure ?? "")
             return nil
         }
@@ -1328,7 +1328,7 @@ final class TasksStore {
             changed()
             let reason = PagesREST.reason(error)
             addGoalFailure = reason
-            notice("Couldn’t add the goal. \(reason)")
+            notice(String(localized: "Couldn’t add the goal. \(reason)"))
             return nil
         }
     }
@@ -1339,7 +1339,7 @@ final class TasksStore {
     @discardableResult
     func patchGoal(_ id: String, _ fields: [String: JSONValue]) async -> Bool {
         guard !refuse(), let base = goal(id) else { return false }
-        guard !TodoIDs.isLocal(id) else { notice("This goal is still being added. Try again in a moment."); return false }
+        guard !TodoIDs.isLocal(id) else { notice(String(localized: "This goal is still being added. Try again in a moment.")); return false }
         putGoal(GoalWire.applying(fields, to: base))
         let released: [String: (goal: String?, milestone: String?)] = fields["milestones"] != nil
             ? releaseTasks(of: id, keeping: Set(goal(id)?.milestones.map(\.id) ?? []))
@@ -1365,20 +1365,20 @@ final class TasksStore {
                     return true
                 }
                 putGoal(current); restoreReleasedTasks(released); save(); changed()
-                notice("This goal changed somewhere else. Showing the latest.")
+                notice(String(localized: "This goal changed somewhere else. Showing the latest."))
                 return false
             }
             if PagesREST.status(error) == 404 {
                 goals.removeAll { $0.id == id }
                 _ = releaseTasks(of: id, keeping: nil)
                 save(); changed()
-                notice("This goal was deleted somewhere else.")
+                notice(String(localized: "This goal was deleted somewhere else."))
                 return false
             }
             putGoal(base)
             restoreReleasedTasks(released)
             changed()
-            notice("Couldn’t save the change. \(PagesREST.reason(error))")
+            notice(String(localized: "Couldn’t save the change. \(PagesREST.reason(error))"))
             return false
         }
     }
@@ -1400,7 +1400,7 @@ final class TasksStore {
             if let removed, let at { goals.insert(removed, at: min(at, goals.count)) }
             restoreReleasedTasks(released)
             changed()
-            notice("Couldn’t delete the goal. \(PagesREST.reason(error))")
+            notice(String(localized: "Couldn’t delete the goal. \(PagesREST.reason(error))"))
             return false
         }
     }
@@ -1468,7 +1468,7 @@ final class TasksStore {
     func saveSections(_ next: [TodoUserSection]) async -> [TodoUserSection]? {
         guard !refuse() else { return nil }
         guard sectionsSupported else {
-            notice("Sections need the newest HQ add-on on your computer (0.9.36 or later).")
+            notice(String(localized: "Sections need the newest HQ add-on on your computer (0.9.36 or later)."))
             return nil
         }
         let before = sections
@@ -1505,7 +1505,7 @@ final class TasksStore {
                 }
             }
             changed()
-            notice("Couldn’t save your sections. \(PagesREST.reason(error))")
+            notice(String(localized: "Couldn’t save your sections. \(PagesREST.reason(error))"))
             return nil
         }
     }
@@ -1593,7 +1593,7 @@ final class TasksStore {
                 holdingOfferWrite = false
                 lastReadAt = nil
                 Task { await refresh(force: true) }   // after this write is off the books, so the read takes the offers
-                notice("That was already answered on another device.")
+                notice(String(localized: "That was already answered on another device."))
                 return false
             }
             if let now = offers.firstIndex(where: { $0.id == id }) { offers[now] = before }
@@ -1601,7 +1601,7 @@ final class TasksStore {
             changed()
             offersWriting -= 1
             holdingOfferWrite = false
-            notice("Couldn’t do that. \(PagesREST.reason(error))")
+            notice(String(localized: "Couldn’t do that. \(PagesREST.reason(error))"))
             Task { await refresh(force: true) }
             return false
         }
@@ -1635,7 +1635,7 @@ final class TasksStore {
     func move(_ ids: [String], to section: String?, position: Double? = nil) async -> Bool {
         guard !refuse() else { return false }
         guard sectionsSupported else {
-            notice("Sections need the newest HQ add-on on your computer (0.9.36 or later).")
+            notice(String(localized: "Sections need the newest HQ add-on on your computer (0.9.36 or later)."))
             return false
         }
         var next = position ?? ((tasks.filter { $0.section == section && !ids.contains($0.id) }.map(\.order).max() ?? Date().timeIntervalSince1970) + 1)

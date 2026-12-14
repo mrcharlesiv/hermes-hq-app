@@ -130,8 +130,8 @@ nonisolated enum ProactiveDeckLayout {
         // The action row: Hide and Start trailing, as a draft's Don't Send and Send; stacked full width (Start first)
         // when they don't fit on one line.
         let buttonH = max(44, ceil(buttonFont.lineHeight) + MacIdiom.pt(16))
-        let hideW = ceil(("Hide" as NSString).size(withAttributes: [.font: buttonFont]).width) + dp(32)
-        let startW = ceil(("Start" as NSString).size(withAttributes: [.font: buttonFont]).width) + dp(32)
+        let hideW = ceil((String(localized: "Hide") as NSString).size(withAttributes: [.font: buttonFont]).width) + dp(32)
+        let startW = ceil((String(localized: "Start") as NSString).size(withAttributes: [.font: buttonFont]).width) + dp(32)
         let stacked = category.isAccessibilityCategory || hideW + buttonGap + startW > innerW
         let buttonsH = stacked ? 2 * buttonH + buttonGap : buttonH
         let footerH = aboveDivider + belowDivider + buttonsH
@@ -226,13 +226,13 @@ nonisolated enum ProactiveDeckLayout {
         if started.count == 1 {
             lead = "Started: \(started[0].title)"
         } else if started.count > 1 {
-            lead = "Started \(started.count) tasks"
+            lead = String(localized: "Started \(started.count) tasks")
         } else if hidden > 0, row.settled != .outdated {
             return hidden == 1 ? "Task hidden" : "Tasks hidden"
         } else {
             // [proactivity-080] An older deck with untouched cards, or cards the plugin expired: said plainly, never
             // "hidden".
-            return row.superseded ? "Replaced by newer suggestions" : "No longer current"
+            return row.superseded ? String(localized: "Replaced by newer suggestions") : "No longer current"
         }
         return hidden > 0 ? "\(lead) · \(hidden) hidden" : lead
     }
@@ -399,7 +399,7 @@ nonisolated enum ProactiveDeckLayout {
 
         undoButton.isHidden = true
         undoButton.accessibilityIdentifier = "proactive.deck.undo"
-        undoButton.accessibilityLabel = "Undo Hide"
+        undoButton.accessibilityLabel = String(localized: "Undo Hide")
         undoButton.addAction(UIAction { [weak self] _ in
             guard let self, let row = self.row, row.undoId != nil, row.canUndo else { return }
             self.focusAfterAction = true
@@ -811,8 +811,8 @@ nonisolated enum ProactiveDeckLayout {
         titleLabel.accessibilityLabel = "\(top.title). \(top.pitch)" + (top.source.map { " \($0)." } ?? "")
         pitchLabel.isAccessibilityElement = false
         sourceLabel.isAccessibilityElement = false
-        hideButton.accessibilityLabel = "Hide \(top.title)"
-        startButton.accessibilityLabel = "Start \(top.title)"
+        hideButton.accessibilityLabel = String(localized: "Hide \(top.title)")
+        startButton.accessibilityLabel = String(localized: "Start \(top.title)")
         var spokenElements: [Any] = []
         if !introPill.isHidden { spokenElements.append(introLabel) }
         if !undoButton.isHidden { spokenElements.append(undoButton) }
@@ -842,7 +842,7 @@ nonisolated enum ProactiveDeckLayout {
         undoButton.isHidden = false
         undoButton.frame = frame
         undoButton.isUserInteractionEnabled = row.canUndo
-        undoButton.accessibilityLabel = row.canUndo ? "Undo Hide" : ProactivityBeta.hiddenWords
+        undoButton.accessibilityLabel = row.canUndo ? String(localized: "Undo Hide") : ProactivityBeta.hiddenWords
         undoButton.accessibilityTraits = row.canUndo ? .button : .staticText
         undoButton.accessibilityValue = row.deck.tasks.first { $0.id == undoId }?.title
         var c = UIButton.Configuration.plain()
@@ -877,7 +877,7 @@ nonisolated enum ProactiveDeckLayout {
         // The family's buttons: Start is the tinted primary capsule, Hide the plain secondary (as a draft's Send and
         // Don't Send).
         var hideCfg = UIButton.Configuration.plain()
-        hideCfg.title = "Hide"
+        hideCfg.title = String(localized: "Hide")
         hideCfg.cornerStyle = .capsule
         hideCfg.baseForegroundColor = ChatPalette.label2
         hideCfg.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attrs in
@@ -886,7 +886,7 @@ nonisolated enum ProactiveDeckLayout {
         hideButton.configuration = hideCfg
 
         var startCfg = UIButton.Configuration.filled()
-        startCfg.title = "Start"
+        startCfg.title = String(localized: "Start")
         startCfg.cornerStyle = .capsule
         startCfg.baseBackgroundColor = ChatPalette.tintFill
         startCfg.baseForegroundColor = ChatPalette.onTintFill
@@ -1017,7 +1017,7 @@ nonisolated enum ProactiveDeckLayout {
         let cfg = UIImage.SymbolConfiguration(pointSize: MacIdiom.half(18), weight: .semibold)
         revealIcon.image = UIImage(systemName: start ? "play.fill" : "eye.slash.fill", withConfiguration: cfg)
         revealIcon.tintColor = ink
-        revealLabel.text = start ? "Start" : "Hide"
+        revealLabel.text = start ? String(localized: "Start") : String(localized: "Hide")
         revealLabel.textColor = ink
 
         // Icon over the word, as Mail's swipe actions; centred in the open strip, held 16 pt in from the edge until

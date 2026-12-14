@@ -364,7 +364,7 @@ nonisolated enum ToolCards {
         if case .array(let tasks)? = record["tasks"], !tasks.isEmpty {
             return tasks.enumerated().map { index, task in
                 let goal = field(ActivityJSON.object(task), ["goal"])
-                return goal.isEmpty ? "Task \(index + 1)" : goal
+                return goal.isEmpty ? String(localized: "Task \(index + 1)") : goal
             }
         }
         let goal = field(record, ["goal"])
@@ -399,7 +399,7 @@ nonisolated enum ToolCards {
             finished = results ?? []
             dispatched = d ?? []
         }
-        let titles = !goals.isEmpty ? goals : !dispatched.isEmpty ? dispatched : finished.map { _ in "Delegated task" }
+        let titles = !goals.isEmpty ? goals : !dispatched.isEmpty ? dispatched : finished.map { _ in String(localized: "Delegated task") }
         let idle: RowStatus = hasResult ? .dispatched : .running
         return titles.enumerated().map { index, goal in
             let entry = index < finished.count ? finished[index] : nil
@@ -542,24 +542,24 @@ nonisolated enum ProviderWait {
             let reason = (f.reason ?? "").lowercased()
             let what: String
             if ["rate", "limit", "quota", "billing", "429"].contains(where: reason.contains) {
-                what = "hit a usage limit"
+                what = String(localized: "hit a usage limit")
             } else if ["overload", "busy", "529", "503"].contains(where: reason.contains) {
-                what = "is busy"
+                what = String(localized: "is busy")
             } else if reason.contains("auth") {
-                what = "couldn't sign in"
+                what = String(localized: "couldn't sign in")
             } else if ["timeout", "server error"].contains(where: reason.contains) {
-                what = "isn't responding"
+                what = String(localized: "isn't responding")
             } else {
-                what = "isn't available"
+                what = String(localized: "isn't available")
             }
-            let primary = name(f.primary, placeholder: "primary", or: "Your usual model")
-            let fallback = name(f.fallback, placeholder: "fallback", or: "another model")
-            return "\(primary) \(what), so \(fallback) is answering for now."
+            let primary = name(f.primary, placeholder: "primary", or: String(localized: "Your usual model"))
+            let fallback = name(f.fallback, placeholder: "fallback", or: String(localized: "another model"))
+            return String(localized: "\(primary) \(what), so \(fallback) is answering for now.")
         }
         if ModelFallback.restores(text), let range = text.range(of: "Primary model restored:") {
             let id = text[range.upperBound...].split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? ""
             let trimmed = id.trimmingCharacters(in: CharacterSet(charactersIn: ".,;"))
-            return trimmed.isEmpty ? "Back to your usual model." : "Back to \(name(trimmed, placeholder: "", or: ""))."
+            return trimmed.isEmpty ? String(localized: "Back to your usual model.") : String(localized: "Back to \(name(trimmed, placeholder: "", or: "")).")
         }
         var t = text
         for mark in ["⚠️", "⚠", "↻", "⚙"] where t.hasPrefix(mark) { t = String(t.dropFirst(mark.count)) }

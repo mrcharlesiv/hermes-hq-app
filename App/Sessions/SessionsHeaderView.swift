@@ -24,11 +24,11 @@ struct SessionChipBot: Identifiable, Equatable {
 
 /// The phone reserves the largest visible count at the current font before sizing the bot label.
 nonisolated enum SessionsNewChip {
-    static let reservedCaption = "99+ New"
+    static let reservedCaption = String(localized: "99+ New")
 
     static func caption(_ count: Int) -> String? {
         guard count > 0 else { return nil }
-        return count > 99 ? reservedCaption : "\(count) New"
+        return count > 99 ? reservedCaption : String(localized: "\(count) New")
     }
 }
 
@@ -163,7 +163,7 @@ final class SessionsHeaderModel {
     }
     /// A side's word, glyph and identifier.
     func switchWord(_ view: SessionPills) -> String {
-        archiveSwitch ? (view == .bots ? "Active" : "Archived") : SessionsPillsSwitch.word(view)
+        archiveSwitch ? (view == .bots ? String(localized: "Active") : String(localized: "Archived")) : SessionsPillsSwitch.word(view)
     }
     func switchSymbol(_ view: SessionPills) -> String {
         archiveSwitch ? (view == .bots ? "bubble.left.and.bubble.right" : "archivebox") : SessionsPillsSwitch.symbol(view)
@@ -269,7 +269,7 @@ struct SessionsHeaderView: View {
         VStack(spacing: 0) {
             if model.hasRail { rail }
             if let strip = model.strip {
-                PageFilterToken(text: strip, identifier: "sessions.filter-strip", clearWords: "Clear Filters", clear: model.onClearStrip)
+                PageFilterToken(text: strip, identifier: "sessions.filter-strip", clearWords: String(localized: "Clear Filters"), clear: model.onClearStrip)
                     .padding(.leading, DeviceWord.isMac ? model.macLeadingPad : 0)
                     .padding(.trailing, DeviceWord.isMac ? model.macTrailingPad : 0)
                     .transition(.opacity)
@@ -385,7 +385,7 @@ struct SessionsHeaderView: View {
                     if model.status == nil { Label("All", systemImage: "checkmark") } else { Text("All") }
                 }
                 ForEach(model.shownStatus + [.done], id: \.self) { chip in
-                    let title = "\(Self.statusName(chip)) (\(model.statusChips[chip] ?? 0))"
+                    let title = String(localized: "\(Self.statusName(chip)) (\(model.statusChips[chip] ?? 0))")
                     Button { model.onPickStatus(chip == model.status ? nil : chip) } label: {
                         if chip == model.status { Label(title, systemImage: "checkmark") } else { Text(title) }
                     }
@@ -394,7 +394,7 @@ struct SessionsHeaderView: View {
             } label: {
                 HStack(spacing: dp(4)) {
                     if let chip = model.status { StatusChipMark(chip: chip, picked: false) }
-                    Text(model.status.map(Self.statusName) ?? "Status")
+                    Text(model.status.map(Self.statusName) ?? String(localized: "Status"))
                         .font(Font.hq(.footnote, weight: .medium))
                         .lineLimit(1)
                     Image(systemName: "chevron.down").font(MacGlyph.accessoryFont(weight: .semibold))
@@ -407,7 +407,7 @@ struct SessionsHeaderView: View {
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .accessibilityLabel("Status")
-            .accessibilityValue(model.status.map(Self.statusName) ?? "All")
+            .accessibilityValue(model.status.map(Self.statusName) ?? String(localized: "All"))
             .accessibilityIdentifier("sessions.mac.status")
             Spacer(minLength: 0)
             if !model.bots.isEmpty { macBotScopeButton(compact: true) }
@@ -416,10 +416,10 @@ struct SessionsHeaderView: View {
 
     private static func statusName(_ chip: SessionStatusChip) -> String {
         switch chip {
-        case .needsYou: "Needs You"
-        case .working: "Working"
-        case .new: "New"
-        case .done: "Done"
+        case .needsYou: String(localized: "Needs You")
+        case .working: String(localized: "Working")
+        case .new: String(localized: "New")
+        case .done: String(localized: "Done")
         }
     }
 
@@ -427,7 +427,7 @@ struct SessionsHeaderView: View {
     private func macBotScopeButton(compact: Bool) -> some View {
         let dark = colorScheme == .dark
         let pickedName = model.picked.flatMap { id in model.bots.first { $0.id == id }?.name }
-        let title = pickedName ?? (compact ? "Bots" : "All Bots")
+        let title = pickedName ?? (compact ? String(localized: "Bots") : String(localized: "All Bots"))
         let side = HQFont.scaled(14)
         return HStack(spacing: dp(4)) {
             if let id = model.picked, let face = model.face(id, side, dark, displayScale) {
@@ -454,7 +454,7 @@ struct SessionsHeaderView: View {
         .fixedSize(horizontal: !compact, vertical: true)
         .accessibilityHidden(true)
         .overlay {
-            SessionsScopeMenuButton(model: model, title: pickedName ?? "All Bots", botsOnly: true) { scopeHover = $0 }
+            SessionsScopeMenuButton(model: model, title: pickedName ?? String(localized: "All Bots"), botsOnly: true) { scopeHover = $0 }
         }
     }
 
@@ -477,17 +477,17 @@ struct SessionsHeaderView: View {
         let count = model.statusChips[chip] ?? 0
         let picked = model.status == chip
         let shortWord: String = switch chip {
-        case .needsYou: "Needs"
-        case .working: "Work"
-        case .new: "New"
-        case .done: "Done"
+        case .needsYou: String(localized: "Needs")
+        case .working: String(localized: "Work")
+        case .new: String(localized: "New")
+        case .done: String(localized: "Done")
         }
         let spokenWord = Self.statusName(chip)
         let helpText: String = switch chip {
-        case .needsYou: "Chats waiting for your input or approval"
-        case .working: "Chats a bot is actively working in"
-        case .new: "Chats with an unread reply"
-        case .done: "Archived and completed chats"
+        case .needsYou: String(localized: "Chats waiting for your input or approval")
+        case .working: String(localized: "Chats a bot is actively working in")
+        case .new: String(localized: "Chats with an unread reply")
+        case .done: String(localized: "Archived and completed chats")
         }
         let activeFill: Color = switch chip {
         case .needsYou: Color.hqOrange.opacity(picked ? 0.24 : 0.12)
@@ -504,7 +504,7 @@ struct SessionsHeaderView: View {
         case .new: picked ? Color.hqTintText : Color.hqLabel2
         case .working, .done: picked ? Color.hqLabel : Color.hqLabel2
         }
-        let text: String = chip == .done ? (count > 0 ? "Done \(count)" : "Done") : (words ? "\(count) \(shortWord)" : "\(count)")
+        let text: String = chip == .done ? (count > 0 ? String(localized: "Done \(count)") : String(localized: "Done")) : (words ? "\(count) \(shortWord)" : "\(count)")
         return Button { model.onPickStatus(picked ? nil : chip) } label: {
             HStack(spacing: dp(4)) {
                 if chip != .done {
@@ -530,7 +530,7 @@ struct SessionsHeaderView: View {
         .buttonStyle(.plain)
         .fixedSize()
         .help(helpText)
-        .accessibilityLabel(chip == .done ? "Done" : "\(spokenWord), \(count) \(count == 1 ? "chat" : "chats")")
+        .accessibilityLabel(chip == .done ? String(localized: "Done") : String(localized: "\(spokenWord), \(count) \(count == 1 ? "chat" : "chats")"))
         .accessibilityAddTraits(picked ? .isSelected : [])
         .accessibilityIdentifier("sessions.chip.status.\(chip.rawValue)")
     }
@@ -767,7 +767,7 @@ struct SessionsHeaderView: View {
     private func iosBotScopeDropdown(short: Bool = false, leading: Bool = false) -> some View {
         let _ = BotFaces.shared.version
         let pickedBot = model.picked.flatMap { id in model.bots.first { $0.id == id } }
-        let title = pickedBot?.name ?? "All Bots"
+        let title = pickedBot?.name ?? String(localized: "All Bots")
         let oc = model.ocPills
         let height = oc ? HQFont.scaled(34) : SessionPill<EmptyView>.height   // [openclaw-look] chats.html `.pill`: 34 pt
         let side = SessionPill<EmptyView>.faceSize
@@ -777,7 +777,7 @@ struct SessionsHeaderView: View {
                 HeadImage(head: pickedBot.head, profile: pickedBot.id, size: side,
                           working: pickedBot.isWorking, phase: HeadView.phase(for: pickedBot.id))
             }
-            Text(short && !active ? "All" : title)
+            Text(short && !active ? String(localized: "All") : title)
                 .font(Font.hq(Theme.isDesktop || model.archiveSwitch ? .footnote : .subheadline, weight: .medium))
                 .foregroundStyle(active && !oc ? Theme.pickedPillInk : Color.hqLabel)
                 .lineLimit(1)
@@ -848,10 +848,10 @@ struct SessionsHeaderView: View {
     private func iosStatusPill(_ chip: SessionStatusChip, words: Bool, caption: String? = nil) -> some View {
         let count = model.statusChips[chip] ?? 0
         let shortWord: String = switch chip {
-        case .needsYou: "Needs"
-        case .working: "Work"
-        case .new: "New"
-        case .done: "Done"
+        case .needsYou: String(localized: "Needs")
+        case .working: String(localized: "Work")
+        case .new: String(localized: "New")
+        case .done: String(localized: "Done")
         }
         let spokenWord = Self.statusName(chip)
         let picked = model.status == chip
@@ -895,7 +895,7 @@ struct SessionsHeaderView: View {
 
     private func botRail(underTopRow: Bool) -> some View {
         BotPillRail(bots: model.bots, picked: model.picked, allPicked: model.picked == nil && model.status == nil,
-                    identifier: "sessions.chip", allCaption: "All", allName: "All Bots",
+                    identifier: "sessions.chip", allCaption: "All", allName: String(localized: "All Bots"),
                     topPadding: underTopRow ? 0 : nil, leading: nil,
                     showsAll: true, onPick: model.onPick, onPickAll: model.onPickAll) {
             EmptyView()
@@ -906,7 +906,7 @@ struct SessionsHeaderView: View {
     private func projectRail(underTopRow: Bool) -> some View {
         BotPillRail(bots: [], picked: model.pickedProjectId,
                     allPicked: model.pickedProjects.isEmpty && model.status == nil && !model.botPicked,
-                    identifier: "sessions.chip", label: "Projects", allCaption: "All", allName: "All Projects",
+                    identifier: "sessions.chip", label: String(localized: "Projects"), allCaption: String(localized: "All"), allName: String(localized: "All Projects"),
                     topPadding: underTopRow ? 0 : nil, leading: nil,
                     showsAll: true, scroll: pillScroll, onPick: { _ in },
                     onPickAll: model.onPickAll) {
@@ -923,7 +923,7 @@ struct SessionsHeaderView: View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: gap) {   // [mac] Stress test 2026-10-28 round 8: closes on a clamped rail
-                    SessionChip(caption: "All", name: "All Bots", picked: model.picked == nil, identifier: Self.allId) {
+                    SessionChip(caption: String(localized: "All"), name: String(localized: "All Bots"), picked: model.picked == nil, identifier: Self.allId) {
                         model.onPick(nil)
                     } face: {
                         Image(systemName: "square.stack.3d.up")
@@ -999,7 +999,7 @@ struct SessionsHeaderView: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Bots")
+        .accessibilityLabel(String(localized: "Bots"))
         .accessibilityIdentifier("sessions.chips")
     }
 
@@ -1028,7 +1028,7 @@ struct SessionsHeaderView: View {
         .opacity(clamped && !(forward ? moreAfter : moreBefore) ? 0.35 : 1)   // [mac] Round 7: an end reached
         .padding(.bottom, (Theme.isDesktop ? dp(14) : dp(20)) + barLane)   // on the faces, not the names under them
         .padding(forward ? .trailing : .leading, clamped ? 0 : dp(2))   // [mac] Stress test 2026-10-28 round 9: the pair ends on the rows' edge
-        .accessibilityLabel(forward ? "Show More Bots" : "Show Earlier Bots")
+        .accessibilityLabel(forward ? String(localized: "Show More Bots") : String(localized: "Show Earlier Bots"))
         .accessibilityIdentifier(forward ? "sessions.chips.next" : "sessions.chips.previous")
     }
 
@@ -1494,8 +1494,8 @@ struct SessionsNoMatchView: View {
     var body: some View {
         // [design-study step 2] The one empty state (`HQEmptyStateView`).
         HQEmptyStateView(symbol: bot == nil ? "line.3.horizontal.decrease.circle" : "bubble.left.and.bubble.right",
-                         title: bot.map { "\($0) Has No Chats Yet" } ?? "No Matching Chats",
-                         text: bot.map { "New chats you start with \($0) appear here." } ?? "No chats match these filters.") {
+                         title: bot.map { String(localized: "\($0) Has No Chats Yet") } ?? String(localized: "No Matching Chats"),
+                         text: bot.map { String(localized: "New chats you start with \($0) appear here.") } ?? String(localized: "No chats match these filters.")) {
             if bot != nil, let compose {
                 Button("New Chat", action: compose)
                     .hqGlassButtonStyle()
@@ -1643,7 +1643,7 @@ struct SessionsScopeMenuButton: UIViewRepresentable {
             done(botsOnly ? model.botMenuElements(dark: dark, scale: scale) : model.scopeMenuElements(dark: dark, scale: scale))
         }])
         button.accessibilityLabel = title
-        button.accessibilityHint = (!botsOnly && model.pills == .projects) ? "Picks a project" : "Picks a bot"
+        button.accessibilityHint = (!botsOnly && model.pills == .projects) ? String(localized: "Picks a project") : String(localized: "Picks a bot")
         button.isSelected = botsOnly ? model.picked != nil : (model.pills == .projects ? !model.pickedProjects.isEmpty : model.picked != nil)
         #if targetEnvironment(macCatalyst)
         button.toolTip = title
@@ -1655,8 +1655,8 @@ extension SessionsHeaderModel {
     /// "1 needs you · 2 working · 1 new"; nil when nothing is going on.
     nonisolated static func countWords(_ counts: [SessionStatusChip: Int]) -> String? {
         var parts: [String] = []
-        if let needs = counts[.needsYou], needs > 0 { parts.append(needs == 1 ? "1 needs you" : "\(needs) need you") }
-        if let working = counts[.working], working > 0 { parts.append("\(working) working") }
+        if let needs = counts[.needsYou], needs > 0 { parts.append(needs == 1 ? String(localized: "1 needs you") : String(localized: "\(needs) need you")) }
+        if let working = counts[.working], working > 0 { parts.append(String(localized: "\(working) working")) }
         if let new = counts[.new], new > 0 { parts.append("\(new) new") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -1664,19 +1664,19 @@ extension SessionsHeaderModel {
     /// A project's row: what its bots are doing there ("Needs you · Working"); nil when quiet.
     nonisolated static func projectWords(_ project: SessionProjectPill) -> String? {
         var parts: [String] = []
-        if project.states.contains(.needsYou) { parts.append("Needs you") }
-        if project.states.contains(.working) { parts.append("Working") }
-        if project.states.contains(.ready) { parts.append("New") }
+        if project.states.contains(.needsYou) { parts.append(String(localized: "Needs you")) }
+        if project.states.contains(.working) { parts.append(String(localized: "Working")) }
+        if project.states.contains(.ready) { parts.append(String(localized: "New")) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     /// [mac-scope-button] The button's words: the picked project or bot, else every one. [bot-home] Home's page (opened
     /// from its row; Home has no pill and no row in the menu) says Home: it read "All Projects" over one bot's chats.
     nonisolated static func scopeTitle(projects: Bool, pickedProjects: Set<String>, labels: [(key: String, label: String)], bot: String?) -> String {
-        guard projects else { return bot ?? "All Bots" }
-        guard pickedProjects.count == 1, let key = pickedProjects.first else { return "All Projects" }
+        guard projects else { return bot ?? String(localized: "All Bots") }
+        guard pickedProjects.count == 1, let key = pickedProjects.first else { return String(localized: "All Projects") }
         if key == SessionProjects.homeKey { return SessionProjects.homeLabel }
-        return labels.first { $0.key == key }?.label ?? "All Projects"
+        return labels.first { $0.key == key }?.label ?? String(localized: "All Projects")
     }
 
     /// The menu's rows: All, then each bot with its face and counts (or each project with its folder and states, the
@@ -1684,7 +1684,7 @@ extension SessionsHeaderModel {
     func scopeMenuElements(dark: Bool, scale: CGFloat) -> [UIMenuElement] {
         if pills == .projects {
             let one = pickedProjects.count == 1 ? pickedProjects.first : nil
-            let all = UIAction(title: "All Projects", image: UIImage(systemName: "square.stack"), state: one == nil ? .on : .off) { [weak self] _ in self?.onPickProject(nil) }
+            let all = UIAction(title: String(localized: "All Projects"), image: UIImage(systemName: "square.stack"), state: one == nil ? .on : .off) { [weak self] _ in self?.onPickProject(nil) }
             func row(_ project: SessionProjectPill) -> UIAction {
                 let action = UIAction(title: project.entry.displayName, image: UIImage(systemName: projectLooks[project.key]?.symbol ?? "folder"),
                                       state: one == project.key ? .on : .off) { [weak self] _ in self?.onPickProject(project.key) }
@@ -1696,7 +1696,7 @@ extension SessionsHeaderModel {
             var out: [UIMenuElement] = [all]
             if !live.isEmpty { out.append(UIMenu(options: .displayInline, children: live)) }
             if !archived.isEmpty {
-                out.append(UIMenu(title: "Archived", image: UIImage(systemName: "archivebox"), children: archived))
+                out.append(UIMenu(title: String(localized: "Archived"), image: UIImage(systemName: "archivebox"), children: archived))
             }
             return out
         }
@@ -1706,7 +1706,7 @@ extension SessionsHeaderModel {
     /// Always builds the bots scope menu (used by iPhone Chats & Projects `[All Bots ⌄]` and Mac Queue `[All Bots ⌄]`),
     /// sorted by urgency (`Needs You -> Working -> New -> Quiet`) so active bots surface at the top.
     func botMenuElements(dark: Bool, scale: CGFloat) -> [UIMenuElement] {
-        let all = UIAction(title: "All Bots", image: UIImage(systemName: "person.2"), state: picked == nil ? .on : .off) { [weak self] _ in
+        let all = UIAction(title: String(localized: "All Bots"), image: UIImage(systemName: "person.2"), state: picked == nil ? .on : .off) { [weak self] _ in
             self?.onPick(nil)
         }
         var total: [SessionStatusChip: Int] = [:]
@@ -1804,7 +1804,7 @@ struct SessionsPillsSwitch: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(here ? model.switchWord(view) + ": back to the top" : "Show " + model.switchWord(view))
+        .help(here ? model.switchWord(view) + String(localized: ": back to the top") : String(localized: "Show ") + model.switchWord(view))
         .modifier(SwitchSideAccessibility(word: model.switchWord(view), identifier: model.switchIdentifier(view), here: here))
     }
 
@@ -1923,7 +1923,7 @@ struct SessionsPillsSwitch: View {
     /// Bots tab, a bot's own sessions), with the Sessions tab's chat bubbles for its glyph; it was "Bots" and the
     /// robot. The view's value is still `SessionPills.bots` and its button `sessions.pills.bots`; the rail of bot
     /// pills (and its All Bots) is still the bots'.
-    static func word(_ view: SessionPills) -> String { view == .bots ? "Chats" : "Projects" }
+    static func word(_ view: SessionPills) -> String { view == .bots ? String(localized: "Chats") : String(localized: "Projects") }
     static func symbol(_ view: SessionPills) -> String { view == .bots ? "bubble.left.and.bubble.right" : "folder" }
 
     /// [switch-thumb] The side shown: concentric with the track (the Desktop Look's box, else the glass capsule).
@@ -2026,7 +2026,7 @@ private struct SwitchSideAccessibility: ViewModifier {
         content
             .accessibilityLabel(word)
             .accessibilityAddTraits(here ? .isSelected : [])
-            .accessibilityHint(here ? "Back to the top of " + word : "")
+            .accessibilityHint(here ? String(localized: "Back to the top of ") + word : "")
             .accessibilityIdentifier(identifier)
     }
 }
@@ -2083,7 +2083,7 @@ final class MacChatsProjectsTabsView: UIView {
         chatsRow.isUserInteractionEnabled = false
         chatsRow.translatesAutoresizingMaskIntoConstraints = false
 
-        chatsLabel.text = "Chats"
+        chatsLabel.text = String(localized: "Chats")
         chatsLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         chatsLabel.setContentHuggingPriority(.required, for: .horizontal)
         chatsRow.addArrangedSubview(chatsLabel)
@@ -2116,7 +2116,7 @@ final class MacChatsProjectsTabsView: UIView {
             chatsButton.heightAnchor.constraint(equalToConstant: dp(32)),
         ])
 
-        projectsLabel.text = "Projects"
+        projectsLabel.text = String(localized: "Projects")
         projectsLabel.isUserInteractionEnabled = false
         projectsLabel.translatesAutoresizingMaskIntoConstraints = false
         projectsLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -2202,15 +2202,15 @@ final class MacChatsProjectsTabsView: UIView {
 
         chatsLabel.font = HQFont.face(ofSize: subSize, weight: chatsActive ? .semibold : .medium)
         chatsLabel.textColor = chatsActive ? HQPalette.label : (hovered == .bots ? HQPalette.label.withAlphaComponent(0.80) : HQPalette.label2)
-        chatsButton.accessibilityLabel = unreadCount > 0 ? "Chats, \(unreadCount) unread" : "Chats"
+        chatsButton.accessibilityLabel = unreadCount > 0 ? String(localized: "Chats, \(unreadCount) unread") : String(localized: "Chats")
         chatsButton.accessibilityTraits = chatsActive ? [.button, .selected] : [.button]
-        chatsButton.toolTip = chatsActive ? "Chats: back to top" : "Show Chats"
+        chatsButton.toolTip = chatsActive ? String(localized: "Chats: back to top") : String(localized: "Show Chats")
 
         projectsLabel.font = HQFont.face(ofSize: subSize, weight: projectsActive ? .semibold : .medium)
         projectsLabel.textColor = projectsActive ? HQPalette.label : (hovered == .projects ? HQPalette.label.withAlphaComponent(0.80) : HQPalette.label2)
-        projectsButton.accessibilityLabel = "Projects"
+        projectsButton.accessibilityLabel = String(localized: "Projects")
         projectsButton.accessibilityTraits = projectsActive ? [.button, .selected] : [.button]
-        projectsButton.toolTip = projectsActive ? "Projects: back to top" : "Show Projects"
+        projectsButton.toolTip = projectsActive ? String(localized: "Projects: back to top") : String(localized: "Show Projects")
 
         countLabel.font = HQFont.monoDigit(ofSize: HQFont.preferred(.caption2).pointSize, weight: .bold)
         countLabel.textColor = HQPalette.tintText

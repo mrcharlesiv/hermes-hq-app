@@ -25,11 +25,11 @@ import UIKit
     /// The steps, in the system's own words (iOS 26: hold the Home Screen, Edit, Add Widget).
     static func steps(name: String) -> [String] {
         [
-            "Touch and hold an empty spot on your Home Screen.",
-            "Tap Edit, then Add Widget.",
-            "Find HQ, then tap Tile.",
-            "Pick a size and tap Add Widget.",
-            "Touch and hold the new widget, tap Edit Widget, and choose “\(name)”.",
+            String(localized: "Touch and hold an empty spot on your Home Screen."),
+            String(localized: "Tap Edit, then Add Widget."),
+            String(localized: "Find HQ, then tap Tile."),
+            String(localized: "Pick a size and tap Add Widget."),
+            String(localized: "Touch and hold the new widget, tap Edit Widget, and choose “\(name)”."),
         ]
     }
 }
@@ -93,7 +93,7 @@ struct AddToHomeScreenView: View {
             .hqGroupedPage()
             .navigationTitle("Add to Home Screen")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { SheetCloseToolbar(word: "Done", id: "add-to-home.close", action: close) }
+            .toolbar { SheetCloseToolbar(word: String(localized: "Done"), id: "add-to-home.close", action: close) }
         }
         .hqGlassSheetPage()
         .accessibilityIdentifier("add-to-home")

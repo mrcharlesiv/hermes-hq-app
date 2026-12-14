@@ -242,15 +242,15 @@ final class ProfilesModel {
         if isOpenClaw {
             // OpenClaw `agents.update` changes display name (free-form, <= 64 chars), NEVER `agentId`.
             TextPrompt.present(
-                title: "Rename Agent",
+                title: String(localized: "Rename Agent"),
                 text: title(row),
                 placeholder: title(row),
-                action: "Save",
+                action: String(localized: "Save"),
                 maxLength: 64,
                 requireChange: true,
                 selectText: true,
                 problem: { raw in
-                    raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Enter a name." : nil
+                    raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? String(localized: "Enter a name.") : nil
                 },
                 from: presenter ?? host
             ) { [weak self] name in
@@ -286,7 +286,7 @@ final class ProfilesModel {
             } catch {
                 self.renaming = nil
                 FailureAlert.present(
-                    title: "Couldn’t Rename",
+                    title: String(localized: "Couldn’t Rename"),
                     reason: OpenClawErrors.message(for: error),
                     detail: "\(error)",
                     from: presenter ?? self.host,
@@ -303,7 +303,7 @@ final class ProfilesModel {
         case .taken:
             // The prompt is still leaving the screen when its button's action runs: the words follow it.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-                FailureAlert.present(title: "Couldn’t Rename", reason: ProfileName.taken, from: presenter ?? self?.host, whole: true)
+                FailureAlert.present(title: String(localized: "Couldn’t Rename"), reason: ProfileName.taken, from: presenter ?? self?.host, whole: true)
             }
             return
         case .ok: break
@@ -329,7 +329,7 @@ final class ProfilesModel {
             } catch {
                 self.renaming = nil
                 let refused = (error as? HTTPError).map { $0.status == 400 || $0.status == 409 || $0.status == 422 } ?? false
-                FailureAlert.present(title: "Couldn’t Rename", reason: ProfileName.renameReason(error), detail: "\(error)",
+                FailureAlert.present(title: String(localized: "Couldn’t Rename"), reason: ProfileName.renameReason(error), detail: "\(error)",
                                      from: presenter ?? self.host, whole: refused,
                                      retry: refused ? nil : { [weak self] in self?.sendRename(row, to: name, state: state, from: presenter) })
             }
@@ -393,8 +393,8 @@ final class ProfileDetailState {
 enum ProfileRenamePrompt {
     static func present(current: String, existing: [String], from presenter: UIViewController?, done: @escaping (String) -> Void) {
         guard let host = FailureAlert.topmost(presenter) else { return }
-        let alert = UIAlertController(title: "Rename Bot", message: ProfileName.hint, preferredStyle: .alert)
-        let confirm = UIAlertAction(title: "Rename", style: .default) { [weak alert] _ in
+        let alert = UIAlertController(title: String(localized: "Rename Bot"), message: ProfileName.hint, preferredStyle: .alert)
+        let confirm = UIAlertAction(title: String(localized: "Rename"), style: .default) { [weak alert] _ in
             done(alert?.textFields?.first?.text ?? "")
         }
         func check(_ field: UITextField) {
@@ -421,7 +421,7 @@ enum ProfileRenamePrompt {
                 check(field)
             }, for: .editingChanged)
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(confirm)
         alert.preferredAction = confirm
         if let field = alert.textFields?.first { check(field) }

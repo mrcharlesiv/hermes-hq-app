@@ -19,7 +19,7 @@ final class SoulEditorViewController: UIViewController, UITextViewDelegate, Esca
     private let notice = SoulNoticeView()
     private lazy var editBar = NavEditBar(host: self, onCancel: { [weak self] in self?.cancel() }, onSave: { [weak self] in self?.save() })
     private lazy var editItem: UIBarButtonItem = {
-        let item = UIBarButtonItem(title: "Edit", primaryAction: UIAction { [weak self] _ in
+        let item = UIBarButtonItem(title: String(localized: "Edit"), primaryAction: UIAction { [weak self] _ in
             PagesHaptics.selection()
             self?.beginEditing()
         })
@@ -53,7 +53,7 @@ final class SoulEditorViewController: UIViewController, UITextViewDelegate, Esca
         online = context.isOnline
         readOnly = ProfilesAccess.readOnly(context)
         super.init(nibName: nil, bundle: nil)
-        title = "Instructions"
+        title = String(localized: "Instructions")
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -85,7 +85,7 @@ final class SoulEditorViewController: UIViewController, UITextViewDelegate, Esca
         textView.inlinePredictionType = .no
         textView.delegate = self
         textView.accessibilityIdentifier = "soul.text"
-        textView.accessibilityLabel = "Instructions"
+        textView.accessibilityLabel = String(localized: "Instructions")
         textView.isHidden = true
 
         placeholder.text = SoulRules.placeholder
@@ -172,7 +172,7 @@ final class SoulEditorViewController: UIViewController, UITextViewDelegate, Esca
     private func load() {
         loadTask?.cancel()
         var loading = UIContentUnavailableConfiguration.loading().hqScaled()
-        loading.text = "Loading Instructions…"
+        loading.text = String(localized: "Loading Instructions…")
         contentUnavailableConfiguration = loading
         loadTask = Task { [weak self] in
             guard let self else { return }
@@ -186,8 +186,8 @@ final class SoulEditorViewController: UIViewController, UITextViewDelegate, Esca
                 self.loadTask = nil
                 let gone = (error as? HTTPError)?.status == 404
                 self.contentUnavailableConfiguration = PageStates.error(
-                    title: "Couldn’t Load Instructions",
-                    reason: gone ? "This bot isn’t on your gateway any more." : PagesREST.reason(error)) { [weak self] in self?.load() }
+                    title: String(localized: "Couldn’t Load Instructions"),
+                    reason: gone ? String(localized: "This bot isn’t on your gateway any more.") : PagesREST.reason(error)) { [weak self] in self?.load() }
             }
         }
     }
@@ -215,14 +215,14 @@ final class SoulEditorViewController: UIViewController, UITextViewDelegate, Esca
             drafts.remove(account: account, profile: profile)
             return
         }
-        let alert = UIAlertController(title: "Restore Unsaved Changes?",
-                                      message: "You were editing \(botName)’s Instructions and your changes were not saved.",
+        let alert = UIAlertController(title: String(localized: "Restore Unsaved Changes?"),
+                                      message: String(localized: "You were editing \(botName)’s Instructions and your changes were not saved."),
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Discard", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Discard"), style: .destructive) { [weak self] _ in
             guard let self else { return }
             self.drafts.remove(account: account, profile: self.profile)
         })
-        let restore = UIAlertAction(title: "Restore", style: .default) { [weak self] _ in
+        let restore = UIAlertAction(title: String(localized: "Restore"), style: .default) { [weak self] _ in
             guard let self, self.loaded, !self.editBar.isEditing else { return }
             // The Save that follows checks the gateway's file against what the draft was typed over.
             self.baseHash = draft.baseHash
@@ -374,7 +374,7 @@ final class SoulEditorViewController: UIViewController, UITextViewDelegate, Esca
         theirs = nil
         drafts.remove(account: context.account.id, profile: profile)
         PagesHaptics.success()
-        PagesHUD.show("Instructions Saved", symbol: "checkmark", from: self)
+        PagesHUD.show(String(localized: "Instructions Saved"), symbol: "checkmark", from: self)
         if textView.text == sent {
             endEditing()
         } else {
@@ -386,20 +386,20 @@ final class SoulEditorViewController: UIViewController, UITextViewDelegate, Esca
     /// editing (a later Discard goes back to their version).
     private func askReplace(_ now: SoulDocument) {
         theirs = now
-        let alert = UIAlertController(title: "Instructions Changed on Your Gateway",
-                                      message: "Someone else changed this file since you opened it.", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Replace It", style: .destructive) { [weak self] _ in
+        let alert = UIAlertController(title: String(localized: "Instructions Changed on Your Gateway"),
+                                      message: String(localized: "Someone else changed this file since you opened it."), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Replace It"), style: .destructive) { [weak self] _ in
             guard let self else { return }
             PagesHaptics.selection()
             self.baseHash = SoulDraft.hash(now.content)
             self.baseExists = now.exists
             self.save()
         })
-        alert.addAction(UIAlertAction(title: "Use Their Version", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Use Their Version"), style: .default) { [weak self] _ in
             PagesHaptics.selection()
             self?.adopt(now)
         })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         FailureAlert.topmost(self)?.present(alert, animated: true)
     }
 
@@ -422,7 +422,7 @@ final class SoulEditorViewController: UIViewController, UITextViewDelegate, Esca
         }
         placeholder.isHidden = !loaded || textView.textStorage.length > 0
         if let failure, editBar.isEditing {
-            notice.showFailure(title: "Couldn’t Save Instructions", reason: failure)
+            notice.showFailure(title: String(localized: "Couldn’t Save Instructions"), reason: failure)
         } else if loaded, !readOnly, !online, !editBar.isEditing {
             notice.showInfo(MorePages.offlineFooter)
         } else {
@@ -456,7 +456,7 @@ final class SoulNoticeView: UIView {
         reasonLabel.textColor = HQPalette.label
         reasonLabel.numberOfLines = 4
         var config = UIButton.Configuration.hqMacPush(or: .tinted(), capsule: true)   // [mac] Stress test 2026-10-28 #55 (round 6)
-        config.title = "Try Again"
+        config.title = String(localized: "Try Again")
         if !DeviceWord.isMac { config.buttonSize = .small }
         retry.configuration = config
         retry.addAction(UIAction { [weak self] _ in self?.onRetry?() }, for: .primaryActionTriggered)

@@ -131,7 +131,7 @@ final class OpenClawExecApprovalsModel {
     var revokingGrantId: String?
 
     // Policy (Gateway or connected Node)
-    var nodeChoices: [NodeChoice] = [NodeChoice(id: "", label: "Gateway (Default)")]
+    var nodeChoices: [NodeChoice] = [NodeChoice(id: "", label: String(localized: "Gateway (Default)"))]
     var selectedNodeId = "" // "" = gateway
     var policyLoaded = false
     var policyPath = ""
@@ -270,11 +270,11 @@ final class OpenClawExecApprovalsModel {
     private func loadNodesAndAgents() async {
         if let nodesRes = try? await client.openClawNativeRequest("node.list", params: .object([:]), timeout: .seconds(10)) {
             let arr = nodesRes["nodes"]?.array ?? nodesRes.array ?? []
-            var choices = [NodeChoice(id: "", label: "Gateway (Default)")]
+            var choices = [NodeChoice(id: "", label: String(localized: "Gateway (Default)"))]
             for n in arr {
                 guard let id = RosterText.trimmed(n["nodeId"] ?? n["id"]) else { continue }
                 let label = RosterText.trimmed(n["displayName"] ?? n["name"]) ?? id
-                choices.append(NodeChoice(id: id, label: "Node: \(label)"))
+                choices.append(NodeChoice(id: id, label: String(localized: "Node: \(label)")))
             }
             nodeChoices = choices
         }
@@ -467,9 +467,9 @@ final class OpenClawExecApprovalsModel {
         do {
             let res = try await client.openClawNativeRequest("approval.resolve", params: .object(params), timeout: .seconds(20))
             if res["applied"]?.bool == false {
-                noticeMessage = "Approval was already resolved elsewhere."
+                noticeMessage = String(localized: "Approval was already resolved elsewhere.")
             } else {
-                noticeMessage = "Recorded: \(Self.decisionWord(decision))."
+                noticeMessage = String(localized: "Recorded: \(Self.decisionWord(decision)).")
             }
             await loadPending()
             await loadHistory(append: false)
@@ -481,11 +481,11 @@ final class OpenClawExecApprovalsModel {
     @discardableResult
     func savePolicy() async -> Bool {
         guard policyLoaded else {
-            errorMessage = "Load the target approval policy before saving."
+            errorMessage = String(localized: "Load the target approval policy before saving.")
             return false
         }
         guard !isHostNativeNodePolicy else {
-            errorMessage = "Host-native macOS node approval rules are managed on the host Mac."
+            errorMessage = String(localized: "Host-native macOS node approval rules are managed on the host Mac.")
             return false
         }
         saving = true
@@ -520,7 +520,7 @@ final class OpenClawExecApprovalsModel {
                 fileObject = updatedFile
             }
             policyExists = true
-            noticeMessage = "Exec approval policy saved."
+            noticeMessage = String(localized: "Exec approval policy saved.")
             return true
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -609,9 +609,9 @@ final class OpenClawExecApprovalsModel {
                 "grantId": .string(grant.id),
             ]), timeout: .seconds(15))
             switch res["outcome"]?.string {
-            case "already-revoked": noticeMessage = "Grant was already revoked."
-            case "not-found": noticeMessage = "Grant was no longer present on the gateway."
-            default: noticeMessage = "Revoked standing grant."
+            case "already-revoked": noticeMessage = String(localized: "Grant was already revoked.")
+            case "not-found": noticeMessage = String(localized: "Grant was no longer present on the gateway.")
+            default: noticeMessage = String(localized: "Revoked standing grant.")
             }
             await loadGrants()
         } catch {
@@ -641,18 +641,18 @@ final class OpenClawExecApprovalsModel {
             let target = sc["target"]?.string ?? ""
             switch sk {
             case "payment":
-                return "Pays \(sc["amount"]?.string ?? "") \(sc["currency"]?.string ?? "") to \(target)"
+                return String(localized: "Pays \(sc["amount"]?.string ?? "") \(sc["currency"]?.string ?? "") to \(target)")
             case "message-send":
-                guard let count = sc["recipientCount"]?.int else { return "Sends a message via \(target.isEmpty ? "a channel" : target)" }
-                return "Sends to \(count) recipient(s) via \(target)"
+                guard let count = sc["recipientCount"]?.int else { return String(localized: "Sends a message via \(target.isEmpty ? String(localized: "a channel") : target)") }
+                return String(localized: "Sends to \(count) recipient(s) via \(target)")
             case "external-post":
-                return "Posts externally to \(target)"
+                return String(localized: "Posts externally to \(target)")
             case "standing-grant":
                 let automation = sc["automation"]?.string ?? sc["command"]?.string ?? "this automation"
                 if let days = sc["expiresInDays"]?.int {
-                    return "Always allow runs this exact command for \"\(automation)\" without asking, for \(days) days (revocable)"
+                    return String(localized: "Always allow runs this exact command for \"\(automation)\" without asking, for \(days) days (revocable)")
                 }
-                return "Always allow runs this exact command for \"\(automation)\" without asking, until revoked (revocable)"
+                return String(localized: "Always allow runs this exact command for \"\(automation)\" without asking, until revoked (revocable)")
             default: return sk
             }
         }()
@@ -675,31 +675,31 @@ final class OpenClawExecApprovalsModel {
 
     static func kindWord(_ kind: String) -> String {
         switch kind {
-        case "exec": "Exec"
-        case "plugin": "Plugin"
-        case "system-agent": "System agent"
+        case "exec": String(localized: "Exec")
+        case "plugin": String(localized: "Plugin")
+        case "system-agent": String(localized: "System agent")
         default: kind.capitalized
         }
     }
 
     static func decisionWord(_ decision: String) -> String {
         switch decision {
-        case "allow-once": "Allow once"
-        case "allow-always": "Always allow"
-        case "deny": "Deny"
+        case "allow-once": String(localized: "Allow once")
+        case "allow-always": String(localized: "Always allow")
+        case "deny": String(localized: "Deny")
         default: decision.capitalized
         }
     }
 
     static func reasonWord(_ reason: String) -> String {
         switch reason {
-        case "user": "User decision"
-        case "timeout": "Timed out"
-        case "malformed-verdict": "Malformed verdict"
-        case "no-route": "No route"
-        case "run-aborted": "Run aborted"
-        case "gateway-restart": "Gateway restart"
-        case "storage-corrupt": "Storage corrupt"
+        case "user": String(localized: "User decision")
+        case "timeout": String(localized: "Timed out")
+        case "malformed-verdict": String(localized: "Malformed verdict")
+        case "no-route": String(localized: "No route")
+        case "run-aborted": String(localized: "Run aborted")
+        case "gateway-restart": String(localized: "Gateway restart")
+        case "storage-corrupt": String(localized: "Storage corrupt")
         default: reason
         }
     }
@@ -740,7 +740,7 @@ struct OpenClawExecApprovalsView: View {
         let count: ((OpenClawExecApprovalsModel.Tab) -> Int?)? = look ? { $0 == .pending && waiting > 0 ? waiting : nil } : nil
         return OCTabs(OpenClawExecApprovalsModel.Tab.allCases, selection: $model.tab, identifier: "openclaw.approvals.tabs",
                       count: count,
-                      title: { tab in !look && tab == .pending && waiting > 0 ? "\(tab.rawValue) \(waiting.formatted())" : tab.rawValue })
+                      title: { tab in !look && tab == .pending && waiting > 0 ? "\(String(localized: LocalizedStringResource(stringLiteral: tab.rawValue))) \(waiting.formatted())" : String(localized: LocalizedStringResource(stringLiteral: tab.rawValue)) })
     }
 
     var body: some View {
@@ -775,7 +775,7 @@ private struct ApprovalsHead: View {
     private static let docs = URL(string: "https://docs.openclaw.ai/tools/exec-approvals")
 
     var body: some View {
-        OCPageHead(subtitle: "Review terminal, plugin, and system agent requests, newest first.",
+        OCPageHead(subtitle: String(localized: "Review terminal, plugin, and system agent requests, newest first."),
                    learnMore: Self.docs) {
             if wide {
                 Button(action: refresh) {
@@ -859,7 +859,7 @@ private struct ApprovalsPendingTab: View {
 
     var body: some View {
         if !model.canApprove {
-            OCNotice("Read-only. Deciding approvals needs the operator.approvals (or operator.admin) permission. You can still see what is waiting.",
+            OCNotice(String(localized: "Read-only. Deciding approvals needs the operator.approvals (or operator.admin) permission. You can still see what is waiting."),
                      tone: .warn, systemImage: "lock")
                 .accessibilityIdentifier("openclaw.approvals.readonly")
         }
@@ -870,7 +870,7 @@ private struct ApprovalsPendingTab: View {
         }
         if model.pendingItems.isEmpty {
             if model.pendingError == nil {
-                ApprovalsEmptyLine(text: model.loadingPending ? "Loading…" : "No pending requests.")
+                ApprovalsEmptyLine(text: model.loadingPending ? String(localized: "Loading…") : String(localized: "No pending requests."))
                     .ocCardBack()
             }
         } else if wide {
@@ -929,9 +929,9 @@ private struct ApprovalsPendingCard: View {
                 Spacer(minLength: 0)
                 TimelineView(.periodic(from: .now, by: 1)) { moment in
                     if let left = OpenClawExecApprovalsModel.timeLeft(untilMs: item.expiresAtMs, now: moment.date) {
-                        OCChip("expires in \(left)", tone: .warn, systemImage: "clock")
+                        OCChip(String(localized: "expires in \(left)"), tone: .warn, systemImage: "clock")
                     } else if item.expiresAtMs != nil {
-                        OCChip("expired", systemImage: "clock")
+                        OCChip(String(localized: "expired"), systemImage: "clock")
                     }
                 }
             }
@@ -945,7 +945,7 @@ private struct ApprovalsPendingCard: View {
             }
             if offersDays {
                 HStack(spacing: dp(8)) {
-                    OCHint("Always allow for (days, optional)").frame(maxWidth: .infinity, alignment: .leading)
+                    OCHint(String(localized: "Always allow for (days, optional)")).frame(maxWidth: .infinity, alignment: .leading)
                     TextField("30", text: days)
                         .keyboardType(.numberPad)
                         .ocField(mono: true)
@@ -1025,11 +1025,11 @@ private struct ApprovalsPolicyTiles: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: dp(12)) {
-            OCStat("Effective exec policy", value: inEffect(model.securityChoice, model.resolvedSecurity))
-            OCStat("Prompt", value: inEffect(model.askChoice, model.resolvedAsk))
-            OCStat("Unattended", value: inEffect(model.askFallbackChoice, model.resolvedAskFallback))
-            OCStat("Skill binaries", value: skillsOn ? "auto-allow" : "ask", tone: skillsOn ? .ok : .neutral)
-            OCStat("Allowlist rules", value: model.currentAgentAllowlist.count.formatted())
+            OCStat(String(localized: "Effective exec policy"), value: inEffect(model.securityChoice, model.resolvedSecurity))
+            OCStat(String(localized: "Prompt"), value: inEffect(model.askChoice, model.resolvedAsk))
+            OCStat(String(localized: "Unattended"), value: inEffect(model.askFallbackChoice, model.resolvedAskFallback))
+            OCStat(String(localized: "Skill binaries"), value: skillsOn ? "auto-allow" : "ask", tone: skillsOn ? .ok : .neutral)
+            OCStat(String(localized: "Allowlist rules"), value: model.currentAgentAllowlist.count.formatted())
         }
     }
 }
@@ -1083,10 +1083,10 @@ private struct ApprovalsSecuritySection: View {
     }
 
     var body: some View {
-        ApprovalsSectionHead(title: "Security", hint: nil) {
+        ApprovalsSectionHead(title: String(localized: "Security"), hint: nil) {
             HStack(spacing: dp(8)) {
-                OCHint("Policy target")
-                ApprovalsMenu(label: "Policy target", options: targets, selection: $model.selectedNodeId)
+                OCHint(String(localized: "Policy target"))
+                ApprovalsMenu(label: String(localized: "Policy target"), options: targets, selection: $model.selectedNodeId)
                     .accessibilityIdentifier("openclaw.approvals.target")
             }
         }
@@ -1096,29 +1096,29 @@ private struct ApprovalsSecuritySection: View {
         if model.isHostNativeNodePolicy {
             OCRows {
                 OCRow(targetName,
-                      subtitle: "Uses macOS host-native approval rules, managed on that Mac. \(model.nativeRulesCount) rules · default \(model.nativeDefaultAction).",
-                      trailing: { OCChip("Read-only") })
+                      subtitle: String(localized: "Uses macOS host-native approval rules, managed on that Mac. \(model.nativeRulesCount) rules · default \(model.nativeDefaultAction)."),
+                      trailing: { OCChip(String(localized: "Read-only")) })
             }
         } else {
             OCRows {
-                ApprovalsPolicyRow(title: "Exec policy", note: "Which commands an agent may run on this host.",
+                ApprovalsPolicyRow(title: String(localized: "Exec policy"), note: String(localized: "Which commands an agent may run on this host."),
                                    options: securityOptions, selection: $model.securityChoice, wide: wide)
-                ApprovalsPolicyRow(title: "Prompt mode", note: "When to ask you before a command runs.",
+                ApprovalsPolicyRow(title: String(localized: "Prompt mode"), note: String(localized: "When to ask you before a command runs."),
                                    options: askOptions, selection: $model.askChoice, wide: wide)
-                ApprovalsPolicyRow(title: "Fallback when unattended", note: "What happens if nobody answers in time.",
+                ApprovalsPolicyRow(title: String(localized: "Fallback when unattended"), note: String(localized: "What happens if nobody answers in time."),
                                    options: fallbackOptions, selection: $model.askFallbackChoice, wide: wide)
-                ApprovalsPolicyRow(title: "Auto-allow skill binaries", note: "Let installed skills run their own tools without asking.",
+                ApprovalsPolicyRow(title: String(localized: "Auto-allow skill binaries"), note: String(localized: "Let installed skills run their own tools without asking."),
                                    options: skillOptions, selection: $model.autoAllowSkillsChoice, wide: wide)
             }
             .disabled(!model.isAdmin)
-            OCHint("Fields set to \"Inherit\" stay unset in the policy file so they keep tracking gateway defaults.")
+            OCHint(String(localized: "Fields set to \"Inherit\" stay unset in the policy file so they keep tracking gateway defaults."))
                 .padding(.horizontal, dp(OCLook.on ? 2 : 16))
             saveRow
         }
     }
 
     @ViewBuilder private var saveRow: some View {
-        let save = Button(model.saving ? "Saving…" : "Save approval policy") {
+        let save = Button(model.saving ? String(localized: "Saving…") : String(localized: "Save approval policy")) {
             Task { await model.savePolicy() }
         }
         .disabled(model.saving || model.loading || !model.policyLoaded || !model.isAdmin)
@@ -1183,11 +1183,11 @@ private struct ApprovalsAllowlistSection: View {
     }
 
     var body: some View {
-        ApprovalsSectionHead(title: "Per-agent allowlist", hint: nil) {
+        ApprovalsSectionHead(title: String(localized: "Per-agent allowlist"), hint: nil) {
             HStack(spacing: dp(8)) {
-                OCHint("Agent")
+                OCHint(String(localized: "Agent"))
                 if model.policyAgentIds.count > 1 {
-                    ApprovalsMenu(label: "Agent", options: agents, selection: $model.selectedPolicyAgentId)
+                    ApprovalsMenu(label: String(localized: "Agent"), options: agents, selection: $model.selectedPolicyAgentId)
                         .accessibilityIdentifier("openclaw.approvals.agent")
                 } else {
                     Text(model.selectedPolicyAgentId).font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel)
@@ -1198,15 +1198,15 @@ private struct ApprovalsAllowlistSection: View {
             let rules = model.currentAgentAllowlist
             if wide && !rules.isEmpty {
                 HStack(spacing: dp(10)) {
-                    ApprovalsColumnName("Binary pattern").approvalsCell(nil)
-                    ApprovalsColumnName("Args").approvalsCell(110)
+                    ApprovalsColumnName(String(localized: "Binary pattern")).approvalsCell(nil)
+                    ApprovalsColumnName(String(localized: "Args")).approvalsCell(110)
                     Color.clear.frame(width: dp(30), height: 1)
                 }
                 .approvalsTableRow()
                 OCDivider()
             }
             if rules.isEmpty {
-                ApprovalsEmptyLine(text: "No binary allowlist patterns for \(model.selectedPolicyAgentId).")
+                ApprovalsEmptyLine(text: String(localized: "No binary allowlist patterns for \(model.selectedPolicyAgentId)."))
             } else {
                 ForEach(Array(rules.enumerated()), id: \.element.id) { index, rule in
                     if index > 0 { OCDivider().padding(.leading, dp(16)) }
@@ -1289,7 +1289,7 @@ private struct ApprovalsNodeBindingSection: View {
     @Bindable var model: OpenClawExecApprovalsModel
 
     private var nodes: [(title: String, value: String)] {
-        [(title: "Unbound (Gateway)", value: "")] + model.nodeChoices.filter { !$0.id.isEmpty }.map { (title: $0.label, value: $0.id) }
+        [(title: String(localized: "Unbound (Gateway)"), value: "")] + model.nodeChoices.filter { !$0.id.isEmpty }.map { (title: $0.label, value: $0.id) }
     }
 
     private var binding: Binding<String> {
@@ -1300,10 +1300,10 @@ private struct ApprovalsNodeBindingSection: View {
     }
 
     var body: some View {
-        OCSection("Exec node binding") {
+        OCSection(String(localized: "Exec node binding")) {
             OCRows {
-                OCRow("Default exec node", subtitle: "tools.exec.node", trailing: {
-                    ApprovalsMenu(label: "Default exec node", options: nodes, selection: binding)
+                OCRow(String(localized: "Default exec node"), subtitle: "tools.exec.node", trailing: {
+                    ApprovalsMenu(label: String(localized: "Default exec node"), options: nodes, selection: binding)
                         .disabled(model.saving || !model.isAdmin)
                         .accessibilityIdentifier("openclaw.approvals.execnode")
                 })
@@ -1323,7 +1323,7 @@ private struct ApprovalsLedgerTab: View {
     ]
 
     private var kindPicker: some View {
-        OCSeg("Kind", options: Self.kinds, selection: $model.historyKindFilter)
+        OCSeg(String(localized: "Kind"), options: Self.kinds, selection: $model.historyKindFilter)
             .accessibilityIdentifier("openclaw.approvals.history.kind")
             .onChange(of: model.historyKindFilter) { _, _ in
                 Task { await model.loadHistory(append: false) }
@@ -1332,14 +1332,14 @@ private struct ApprovalsLedgerTab: View {
 
     var body: some View {
         ApprovalsSectionHead(
-            title: "Standing grants",
-            hint: "Choosing Always allow lets an automation repeat that exact command without asking again."
+            title: String(localized: "Standing grants"),
+            hint: String(localized: "Choosing Always allow lets an automation repeat that exact command without asking again.")
         ) { EmptyView() }
         if let failure = model.grantsError { OCNotice(failure, tone: .bad) }
         // A failed load shows its error alone, not an "empty" sentence that would be untrue.
         if model.grantsError == nil || !model.grants.isEmpty { ApprovalsGrantsCard(model: model) }
 
-        ApprovalsSectionHead(title: "Approval history", hint: nil) {
+        ApprovalsSectionHead(title: String(localized: "Approval history"), hint: nil) {
             if wide { kindPicker }
         }
         .padding(.top, dp(4))
@@ -1382,12 +1382,12 @@ private struct ApprovalsGrantsCard: View {
 
     @ViewBuilder private func revoke(_ grant: Grant, nowMs: Double) -> some View {
         if grant.isActive(nowMs: nowMs) && model.canApprove {
-            Button(model.revokingGrantId == grant.id ? "Revoking…" : "Revoke") {
+            Button(model.revokingGrantId == grant.id ? String(localized: "Revoking…") : String(localized: "Revoke")) {
                 Task { await model.revokeGrant(grant) }
             }
             .ocButton(.danger)
             .disabled(model.saving)
-            .accessibilityLabel("Revoke: \(grant.automation ?? "Standing grant"), \(grant.command)")
+            .accessibilityLabel("Revoke: \(grant.automation ?? String(localized: "Standing grant")), \(grant.command)")
         }
     }
 
@@ -1406,11 +1406,11 @@ private struct ApprovalsGrantsCard: View {
         let nowMs = Date().timeIntervalSince1970 * 1000
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: dp(10)) {
-                ApprovalsColumnName("Automation").approvalsCell(nil)
-                ApprovalsColumnName("Command").approvalsCell(nil)
-                ApprovalsColumnName("Agent").approvalsCell(90)
-                ApprovalsColumnName("Uses").approvalsCell(56)
-                ApprovalsColumnName("State").approvalsCell(130)
+                ApprovalsColumnName(String(localized: "Automation")).approvalsCell(nil)
+                ApprovalsColumnName(String(localized: "Command")).approvalsCell(nil)
+                ApprovalsColumnName(String(localized: "Agent")).approvalsCell(90)
+                ApprovalsColumnName(String(localized: "Uses")).approvalsCell(56)
+                ApprovalsColumnName(String(localized: "State")).approvalsCell(130)
                 Color.clear.frame(width: dp(96), height: 1)
             }
             .approvalsTableRow()
@@ -1422,7 +1422,7 @@ private struct ApprovalsGrantsCard: View {
                     if index > 0 { OCDivider().padding(.leading, dp(16)) }
                     let now = state(grant, nowMs: nowMs)
                     HStack(alignment: .center, spacing: dp(10)) {
-                        Text(grant.automation ?? "Standing grant").font(OCLook.rowTitle).foregroundStyle(Color.hqLabel)
+                        Text(grant.automation ?? String(localized: "Standing grant")).font(OCLook.rowTitle).foregroundStyle(Color.hqLabel)
                             .lineLimit(2).approvalsCell(nil)
                         commandCell(grant, lines: 1).approvalsCell(nil)
                         Text(grant.agentId.isEmpty ? "—" : grant.agentId).font(Font.hq(.subheadline))
@@ -1449,7 +1449,7 @@ private struct ApprovalsGrantsCard: View {
                     let now = state(grant, nowMs: nowMs)
                     VStack(alignment: .leading, spacing: dp(4)) {
                         HStack(alignment: .center, spacing: dp(8)) {
-                            Text(grant.automation ?? "Standing grant").font(Font.hq(.subheadline, weight: .semibold))
+                            Text(grant.automation ?? String(localized: "Standing grant")).font(Font.hq(.subheadline, weight: .semibold))
                                 .foregroundStyle(Color.hqLabel).lineLimit(2)
                             Spacer(minLength: 0)
                             OCChip(now.text, tone: now.tone)
@@ -1532,10 +1532,10 @@ private struct ApprovalsHistoryCard: View {
 
     private var foot: some View {
         HStack(alignment: .center, spacing: dp(10)) {
-            OCHint("Approval history is a rolling 30-day window.")
+            OCHint(String(localized: "Approval history is a rolling 30-day window."))
             Spacer(minLength: 0)
             if model.historyNextCursor != nil {
-                Button(model.loadingMoreHistory ? "Loading…" : "Load more") {
+                Button(model.loadingMoreHistory ? String(localized: "Loading…") : String(localized: "Load more")) {
                     Task { await model.loadHistory(append: true) }
                 }
                 .ocButton()
@@ -1552,13 +1552,13 @@ private struct ApprovalsHistoryCard: View {
     private var table: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: dp(10)) {
-                ApprovalsColumnName("Resolved").approvalsCell(88)
-                ApprovalsColumnName("Kind").approvalsCell(96)
-                ApprovalsColumnName("Request").approvalsCell(nil)
-                ApprovalsColumnName("Decision").approvalsCell(116)
-                ApprovalsColumnName("Resolution reason").approvalsCell(130)
-                ApprovalsColumnName("Source agent / session").approvalsCell(nil)
-                ApprovalsColumnName("Resolver").approvalsCell(84)
+                ApprovalsColumnName(String(localized: "Resolved")).approvalsCell(88)
+                ApprovalsColumnName(String(localized: "Kind")).approvalsCell(96)
+                ApprovalsColumnName(String(localized: "Request")).approvalsCell(nil)
+                ApprovalsColumnName(String(localized: "Decision")).approvalsCell(116)
+                ApprovalsColumnName(String(localized: "Resolution reason")).approvalsCell(130)
+                ApprovalsColumnName(String(localized: "Source agent / session")).approvalsCell(nil)
+                ApprovalsColumnName(String(localized: "Resolver")).approvalsCell(84)
             }
             .approvalsTableRow()
             OCDivider()

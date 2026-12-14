@@ -35,28 +35,28 @@ nonisolated enum ToolLines {
         "message_agent": "💬",
         "tool_describe": "📖", "hermes_tool_search": "🔎",
     ]
-    static let verb: [String: String] = [
-        "web_search": "Searching the web", "web_extract": "Reading", "browser_navigate": "Browsing", "browser_click": "Clicking",
-        "browser_type": "Typing", "read_file": "Reading", "write_file": "Writing", "patch": "Editing", "search_files": "Searching files",
-        "terminal": "Running", "execute_code": "Running code", "image_generate": "Generating image", "video_generate": "Generating video",
-        "text_to_speech": "Generating speech", "vision_analyze": "Looking at the image", "session_search": "Searching past sessions",
-        "skill_view": "Reading skill", "skills_list": "Listing skills", "skill_manage": "Updating skill", "delegate_task": "Delegating",
-        "cronjob_manage": "Scheduling", "clarify": "Asking", "memory": "Updating memory", "todo_list": "Updating tasks",
-        "message_agent": "Messaging",
-        "tool_describe": "Checking tool instructions", "hermes_tool_search": "Finding the right tool",
-    ]
+    static var verb: [String: String] { [
+        "web_search": String(localized: "Searching the web"), "web_extract": String(localized: "Reading"), "browser_navigate": String(localized: "Browsing"), "browser_click": String(localized: "Clicking"),
+        "browser_type": String(localized: "Typing"), "read_file": String(localized: "Reading"), "write_file": String(localized: "Writing"), "patch": String(localized: "Editing"), "search_files": String(localized: "Searching files"),
+        "terminal": String(localized: "Running"), "execute_code": String(localized: "Running code"), "image_generate": String(localized: "Generating image"), "video_generate": String(localized: "Generating video"),
+        "text_to_speech": String(localized: "Generating speech"), "vision_analyze": String(localized: "Looking at the image"), "session_search": String(localized: "Searching past sessions"),
+        "skill_view": String(localized: "Reading skill"), "skills_list": String(localized: "Listing skills"), "skill_manage": String(localized: "Updating skill"), "delegate_task": String(localized: "Delegating"),
+        "cronjob_manage": String(localized: "Scheduling"), "clarify": String(localized: "Asking"), "memory": String(localized: "Updating memory"), "todo_list": String(localized: "Updating tasks"),
+        "message_agent": String(localized: "Messaging"),
+        "tool_describe": String(localized: "Checking tool instructions"), "hermes_tool_search": String(localized: "Finding the right tool"),
+    ] }
     /// Each verb above as done, for a step that has finished ("Read big.txt", not "Reading big.txt", in the Steps
     /// sheet and the Mac inspector, as the chat's own step card words it in the past).
-    static let pastVerb: [String: String] = [
-        "Searching the web": "Searched the web", "Reading": "Read", "Browsing": "Browsed", "Clicking": "Clicked",
-        "Typing": "Typed", "Writing": "Wrote", "Editing": "Edited", "Searching files": "Searched files", "Running": "Ran",
-        "Running code": "Ran code", "Generating image": "Generated image", "Generating video": "Generated video",
-        "Generating speech": "Generated speech", "Looking at the image": "Looked at the image",
-        "Searching past sessions": "Searched past sessions", "Reading skill": "Read skill", "Listing skills": "Listed skills",
-        "Updating skill": "Updated skill", "Delegating": "Delegated", "Scheduling": "Scheduled", "Asking": "Asked",
-        "Updating memory": "Updated memory", "Updating tasks": "Updated tasks", "Messaging": "Messaged",
-        "Checking tool instructions": "Checked tool instructions", "Finding the right tool": "Found the right tool",
-    ]
+    static var pastVerb: [String: String] { [
+        String(localized: "Searching the web"): String(localized: "Searched the web"), String(localized: "Reading"): String(localized: "Read"), String(localized: "Browsing"): String(localized: "Browsed"), String(localized: "Clicking"): String(localized: "Clicked"),
+        String(localized: "Typing"): String(localized: "Typed"), String(localized: "Writing"): String(localized: "Wrote"), String(localized: "Editing"): String(localized: "Edited"), String(localized: "Searching files"): String(localized: "Searched files"), String(localized: "Running"): String(localized: "Ran"),
+        String(localized: "Running code"): String(localized: "Ran code"), String(localized: "Generating image"): String(localized: "Generated image"), String(localized: "Generating video"): String(localized: "Generated video"),
+        String(localized: "Generating speech"): String(localized: "Generated speech"), String(localized: "Looking at the image"): String(localized: "Looked at the image"),
+        String(localized: "Searching past sessions"): String(localized: "Searched past sessions"), String(localized: "Reading skill"): String(localized: "Read skill"), String(localized: "Listing skills"): String(localized: "Listed skills"),
+        String(localized: "Updating skill"): String(localized: "Updated skill"), String(localized: "Delegating"): String(localized: "Delegated"), String(localized: "Scheduling"): String(localized: "Scheduled"), String(localized: "Asking"): String(localized: "Asked"),
+        String(localized: "Updating memory"): String(localized: "Updated memory"), String(localized: "Updating tasks"): String(localized: "Updated tasks"), String(localized: "Messaging"): String(localized: "Messaged"),
+        String(localized: "Checking tool instructions"): String(localized: "Checked tool instructions"), String(localized: "Finding the right tool"): String(localized: "Found the right tool"),
+    ] }
 
     /// `text` with its leading verb put in the past; text that starts with no known verb comes back as it is.
     static func done(_ text: String) -> String {
@@ -112,7 +112,7 @@ nonisolated enum ToolLines {
     static func preview(_ tool: String, _ args: [String: JSONValue]) -> String {
         if tool == "delegate_task", case .array(let tasks)? = args["tasks"], !tasks.isEmpty {
             if tasks.count == 1 { return oneLine(tasks[0]["goal"].flatMap(scalar) ?? "") }
-            return "\(tasks.count) tasks"
+            return String(localized: "\(tasks.count) tasks")
         }
         guard let key = primary[tool] ?? fallbackKeys.first(where: { args[$0] != nil }) else { return "" }
         guard var value = args[key] else { return "" }
@@ -147,13 +147,13 @@ nonisolated enum ToolLines {
         if tool == "terminal" || tool == "execute_code" {
             let raw = values[tool == "terminal" ? "command" : "code"].flatMap(scalar) ?? ""
             let command = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !command.isEmpty { return ToolLine(emoji: mark, text: tool == "terminal" ? "terminal" : "Running code", code: command) }
+            if !command.isEmpty { return ToolLine(emoji: mark, text: tool == "terminal" ? String(localized: "terminal") : String(localized: "Running code"), code: command) }
         }
         let shown = noPreview.contains(tool) ? "" : preview(tool, values)
         guard let words = verb[tool] else {
             return ToolLine(emoji: mark, text: shown.isEmpty ? "\(tool)…" : "\(tool): “\(shown)”")
         }
-        return ToolLine(emoji: mark, text: shown.isEmpty ? words : "\(words)\(forConnector.contains(tool) ? " for " : " ")\(shown)")
+        return ToolLine(emoji: mark, text: shown.isEmpty ? words : "\(words)\(forConnector.contains(tool) ? String(localized: " for ") : " ")\(shown)")
     }
 
     /// A transcript call: its `argsText` holds the arguments (≤ 4 KB, each value bounded); text cut short anyway (the

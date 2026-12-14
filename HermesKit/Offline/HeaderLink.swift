@@ -9,9 +9,9 @@ import Foundation
 nonisolated enum HeaderLink {
     /// Reconnecting this long reads "Offline".
     static let offlineAfter: TimeInterval = 120
-    static let reconnecting = "Reconnecting…"
-    static let offline = "Offline"
-    static let signedOut = "Signed Out"
+    static let reconnecting = String(localized: "Reconnecting…")
+    static let offline = String(localized: "Offline")
+    static let signedOut = String(localized: "Signed Out")
 
     static func isOffline(_ state: ConnectionState, reconnectingFor: TimeInterval?) -> Bool {
         switch state {

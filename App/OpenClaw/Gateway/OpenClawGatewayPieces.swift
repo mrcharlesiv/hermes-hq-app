@@ -47,15 +47,15 @@ enum OpenClawGatewayText {
         let minutes = (total % 3_600) / 60
         if days > 0 { return hours > 0 ? "\(days)d \(hours)h" : "\(days)d" }
         if hours > 0 { return minutes > 0 ? "\(hours)h \(minutes)m" : "\(hours)h" }
-        if minutes > 0 { return "\(minutes)m" }
-        return "\(total)s"
+        if minutes > 0 { return String(localized: "\(minutes)m") }
+        return String(localized: "\(total)s")
     }
 
     /// "2m ago", "5h ago", "12d ago".
     static func ago(ms: Int, now: Date = Date()) -> String {
         let seconds = SafeInt.clamped(now.timeIntervalSince1970 - Double(ms) / 1000)
-        if seconds < 45 { return "just now" }
-        return "\(shortSpan(seconds: seconds)) ago"
+        if seconds < 45 { return String(localized: "just now") }
+        return String(localized: "\(shortSpan(seconds: seconds)) ago")
     }
 
     /// One unit only: "12d", "5h", "2m".
@@ -64,7 +64,7 @@ enum OpenClawGatewayText {
         if total >= 86_400 { return "\(total / 86_400)d" }
         if total >= 3_600 { return "\(total / 3_600)h" }
         if total >= 60 { return "\(total / 60)m" }
-        return "\(total)s"
+        return String(localized: "\(total)s")
     }
 
     /// A day and time for a list ("Oct 12, 18:20").
@@ -143,7 +143,7 @@ struct OpenClawGatewayRefreshButton: View {
         }
         .ocButton(iconOnly: true)
         .disabled(busy)
-        .accessibilityLabel("Refresh")
+        .accessibilityLabel(String(localized: "Refresh"))
     }
 }
 
@@ -209,16 +209,16 @@ struct OpenClawHostMeters: View {
                     label: String(format: "load %.1f", load),
                     fraction: share,
                     tone: OpenClawGatewayMeter.tone(share, warn: 0.7, bad: 1.0),
-                    spoken: "Load \(String(format: "%.1f", load)) on \(stats.cpuCount) cores"
+                    spoken: String(localized: "Load \(String(format: "%.1f", load)) on \(stats.cpuCount) cores")
                 )
             }
             if let share = stats.memoryFraction {
                 let line = OpenClawGatewayText.usedOfTotal(used: stats.memoryTotal - stats.memoryFree, total: stats.memoryTotal)
-                OpenClawGatewayMeter(label: line, fraction: share, tone: OpenClawGatewayMeter.tone(share), spoken: "Memory \(line) used")
+                OpenClawGatewayMeter(label: line, fraction: share, tone: OpenClawGatewayMeter.tone(share), spoken: String(localized: "Memory \(line) used"))
             }
             if let share = stats.diskFraction, let free = stats.diskAvailable {
                 let line = "\(OpenClawGatewayText.bytes(free)) free"
-                OpenClawGatewayMeter(label: line, fraction: share, tone: OpenClawGatewayMeter.tone(share), spoken: "Disk \(line)")
+                OpenClawGatewayMeter(label: line, fraction: share, tone: OpenClawGatewayMeter.tone(share), spoken: String(localized: "Disk \(line)"))
             }
         }
     }
@@ -309,13 +309,13 @@ struct OpenClawAliasSheet: View {
     var body: some View {
         NavigationStack {
             OCPage {
-                OCFieldGroup("Alias for \(name)", hint: "Shown instead of the device's hostname on this Gateway. Up to 64 characters.") {
+                OCFieldGroup(String(localized: "Alias for \(name)"), hint: String(localized: "Shown instead of the device's hostname on this Gateway. Up to 64 characters.")) {
                     TextField("Device name", text: $draft)
                         .ocField()
                         .accessibilityIdentifier("openclaw.devices.alias.field")
                 }
                 if trimmed.count > 64 {
-                    OCNotice("This name is longer than 64 characters.", tone: .warn)
+                    OCNotice(String(localized: "This name is longer than 64 characters."), tone: .warn)
                 }
                 if let error {
                     OCNotice(error, tone: .bad)

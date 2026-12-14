@@ -39,7 +39,7 @@ extension CapabilitiesStore {
     }
 
     func setToolset(_ name: String, enabled: Bool, profile: String) async throws {
-        try refuse("Couldn’t Update \(name)")
+        try refuse(String(localized: "Couldn’t Update \(name)"))
         try await serial(profile) { [self] in
             _ = try await rest("PUT", "/api/tools/toolsets/\(Self.encode(name))", profile, body: ["enabled": .bool(enabled)])
         }
@@ -64,7 +64,7 @@ extension CapabilitiesStore {
 
     /// True when the gateway says the provider needs a Nous sign-in before it works.
     func selectProvider(_ toolset: String, provider: String, capability: String?, profile: String) async throws -> Bool {
-        try refuse("Couldn’t Select \(provider)")
+        try refuse(String(localized: "Couldn’t Select \(provider)"))
         return try await serial(profile) { [self] in
             var body: [String: JSONValue] = ["provider": .string(provider)]
             if let capability { body["capability"] = .string(capability) }
@@ -80,7 +80,7 @@ extension CapabilitiesStore {
     }
 
     func setToolModel(_ toolset: String, model: String, provider: String, profile: String) async throws {
-        try refuse("Couldn’t Select \(model)")
+        try refuse(String(localized: "Couldn’t Select \(model)"))
         try await serial(profile) { [self] in
             _ = try await rest("PUT", "/api/tools/toolsets/\(Self.encode(toolset))/model", profile, body: ["model": .string(model), "provider": .string(provider)])
         }
@@ -98,7 +98,7 @@ extension CapabilitiesStore {
     }
 
     func setTerminalBackend(_ name: String, profile: String) async throws {
-        try refuse("Couldn’t Select \(name)")
+        try refuse(String(localized: "Couldn’t Select \(name)"))
         try await serial(profile) { [self] in
             _ = try await rest("PUT", "/api/tools/terminal/backend", profile, body: ["backend": .string(name)])
         }
@@ -122,7 +122,7 @@ extension CapabilitiesStore {
                         let status = Self.status(try JSONValue.parse(raw), name: name)
                         continuation.yield(status)
                         if !status.running { break }
-                        if ContinuousClock.now >= deadline { throw BotWriteError(title: "", reason: "The setup is taking too long. Check \(HostWord.phrase).") }
+                        if ContinuousClock.now >= deadline { throw BotWriteError(title: "", reason: String(localized: "The setup is taking too long. Check \(HostWord.phrase).")) }
                         try await Task.sleep(for: interval)
                     }
                     continuation.finish()
@@ -135,7 +135,7 @@ extension CapabilitiesStore {
     // MARK: Per-bot env (tool keys, plugin secrets, the Composio key)
 
     func setEnv(_ key: String, value: String, profile: String) async throws {
-        try refuse("Couldn’t Save \(key)")
+        try refuse(String(localized: "Couldn’t Save \(key)"))
         try await serial(profile) { [self] in
             _ = try await rest("PUT", "/api/env", profile, body: ["key": .string(key), "value": .string(value)])
         }
@@ -143,7 +143,7 @@ extension CapabilitiesStore {
 
     /// A key that is already gone (404) counts as removed.
     func deleteEnv(_ key: String, profile: String) async throws {
-        try refuse("Couldn’t Remove \(key)")
+        try refuse(String(localized: "Couldn’t Remove \(key)"))
         try await serial(profile) { [self] in
             do { _ = try await rest("DELETE", "/api/env", profile, body: ["key": .string(key)]) }
             catch where Self.isNotFound(error) {}
@@ -164,7 +164,7 @@ extension CapabilitiesStore {
 
     /// `mcp.servers.add`. `bearer` goes in `bearer_token`, never inside `config`.
     func mcpAdd(_ name: String, config: JSONValue, bearer: String?, profile: String) async throws {
-        try refuse("Couldn’t Add \(name)")
+        try refuse(String(localized: "Couldn’t Add \(name)"))
         try await serial(profile) { [client] in
             var params: [String: JSONValue] = ["profile": .string(profile), "name": .string(name), "config": config]
             if let bearer, !bearer.isEmpty { params["bearer_token"] = .string(bearer) }
@@ -174,7 +174,7 @@ extension CapabilitiesStore {
 
     /// `mcp.servers.remove`; a server that is already gone (4064) counts as removed.
     func mcpRemove(_ name: String, profile: String) async throws {
-        try refuse("Couldn’t Remove \(name)")
+        try refuse(String(localized: "Couldn’t Remove \(name)"))
         try await serial(profile) { [client] in
             do { _ = try await client.call("mcp.servers.remove", ["profile": .string(profile), "name": .string(name)], timeout: .seconds(30)) }
             catch let error as RPCError where error.code == 4064 {}
@@ -198,10 +198,10 @@ extension CapabilitiesStore {
     func mcpEntry(_ name: String, profile: String) async throws -> JSONValue? {
         let data = try await client.rest("GET", "/api/config", query: query(profile), body: nil)
         guard data.count <= 4 * 1024 * 1024, let value = try? JSONValue.parse(data), value.object != nil else {
-            throw BotWriteError(title: "", reason: "Your gateway’s answer wasn’t a configuration.")
+            throw BotWriteError(title: "", reason: String(localized: "Your gateway’s answer wasn’t a configuration."))
         }
         guard let servers = value["mcp_servers"] else { return nil }
-        guard let map = servers.object else { throw BotWriteError(title: "", reason: "Your gateway’s answer wasn’t a configuration.") }
+        guard let map = servers.object else { throw BotWriteError(title: "", reason: String(localized: "Your gateway’s answer wasn’t a configuration.")) }
         guard let entry = map[name], entry.object != nil else { return nil }
         return entry
     }
@@ -210,7 +210,7 @@ extension CapabilitiesStore {
     /// config and plugin MCP servers.
     @discardableResult
     func setMcpToolFilter(_ name: String, include: [String]?, exclude: [String]?, profile: String) async throws -> JSONValue {
-        try refuse("Couldn’t Save")
+        try refuse(String(localized: "Couldn’t Save"))
         return try await serial(profile) { [self] in
             var body: [String: JSONValue] = ["profile": .string(profile)]
             if let include { body["include"] = .array(include.map(JSONValue.string)) }
@@ -224,7 +224,7 @@ extension CapabilitiesStore {
     /// §5.5-b: tries atomic `PUT /api/mcp/servers/{name}/tools` first (v1.0.0, supports both config and plugin MCP
     /// servers without risking a dropped connector), falling back to legacy remove-then-add only on HTTP 404/405.
     func saveToolRules(_ name: String, disabled: [String], discovered: [String], profile: String) async throws -> ToolRulesOutcome {
-        try refuse("Couldn’t Save")
+        try refuse(String(localized: "Couldn’t Save"))
         return try await serial(profile) { [self] in
             let old = try await mcpEntry(name, profile: profile)
             let filter: (include: [String]?, exclude: [String]?)
@@ -268,7 +268,7 @@ extension CapabilitiesStore {
     /// For plugin MCP servers (absent from `config.yaml` `mcp_servers`) with only on/blocked states, delegates to v1.0.0
     /// `PUT /api/mcp/servers/{name}/tools`.
     func saveToolPolicies(_ name: String, permissions: [String: McpToolPermission], discovered: [String], profile: String) async throws -> ToolRulesOutcome {
-        try refuse("Couldn’t Save")
+        try refuse(String(localized: "Couldn’t Save"))
         return try await serial(profile) { [self] in
             if let old = try await mcpEntry(name, profile: profile) {
                 return try await saveToolEntryLocked(name, old: old, profile: profile) { current in
@@ -290,7 +290,7 @@ extension CapabilitiesStore {
 
     private func saveToolEntryLocked(_ name: String, old: JSONValue, profile: String, transform: @Sendable @escaping (JSONValue) -> JSONValue) async throws -> ToolRulesOutcome {
         guard !McpToolFilter.looksRedacted(old) else {
-            throw BotWriteError(title: "Couldn’t Save", reason: "This connector’s tool list can be changed on \(HostWord.phrase).")
+            throw BotWriteError(title: String(localized: "Couldn’t Save"), reason: String(localized: "This connector’s tool list can be changed on \(HostWord.phrase)."))
         }
         let new = transform(old)
         if new == old { return .unchanged }

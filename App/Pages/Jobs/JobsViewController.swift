@@ -58,7 +58,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
             guard let self else { return }
             self.actions.newJob(from: self)
         })
-        item.accessibilityLabel = "New Job"
+        item.accessibilityLabel = String(localized: "New Job")
         item.accessibilityIdentifier = "jobs.new"
         DesktopBars.markThin(item)   // [mac] Stress test 2026-10-28 #58: as heavy as the magnifier beside it
         return item
@@ -69,7 +69,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
         let item = UIBarButtonItem(image: UIImage(systemName: "tray"), primaryAction: UIAction { [weak self] _ in
             self?.openInbox()
         })
-        item.accessibilityLabel = "Inbox"
+        item.accessibilityLabel = String(localized: "Inbox")
         item.accessibilityIdentifier = "jobs.inbox"
         DesktopBars.markThin(item)
         return item
@@ -86,13 +86,21 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
         actions = JobActions(store: store)
         actions.services = services
         super.init(nibName: nil, bundle: nil)
-        PageChrome.applyListHeader(to: self, title: "Jobs")
+        PageChrome.applyListHeader(to: self, title: String(localized: "Jobs"))
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        let compactScope = !DeviceWord.isMac && view.bounds.width < 445
+        if scopeItem.compact != compactScope {
+            scopeItem.compact = compactScope
+            navigationItem.title = compactScope
+                ? String(localized: "jobs.compact-title", defaultValue: "Jobs")
+                : String(localized: "Jobs")
+            updateScopeBar()
+        }
         hqPlaceMacEmptyTitle()   // [mac] Stress test 2026-10-28 round 7: the title level with the detail placeholder's
     }
 
@@ -118,7 +126,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
         let refresh = UIRefreshControl()
         refresh.addAction(UIAction { [weak self] _ in self?.pulledToRefresh() }, for: .valueChanged)
         collectionView.hqInstallRefresh(refresh)
-        searchCapsule = PageBarCapsule.search(on: self, page: "jobs", placeholder: "Search Jobs", updater: self)   // [morepages] §5
+        searchCapsule = PageBarCapsule.search(on: self, page: "jobs", placeholder: String(localized: "Search Jobs"), updater: self)   // [morepages] §5
         configureDataSource()
         claimStore()
         slowClock.onSlow = { [weak self] in self?.setNeedsReload() }   // UX study #206
@@ -144,7 +152,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
     /// page of its own on the same store; as Kanban's `claimStore`).
     private func claimStore() {
         store.onChange = { [weak self] in self?.setNeedsReload() }
-        store.onRefreshFailed = { [weak self] _ in self?.notices.show("Couldn’t refresh. Showing what was saved.") }
+        store.onRefreshFailed = { [weak self] _ in self?.notices.show(String(localized: "Couldn’t refresh. Showing what was saved.")) }
     }
 
     isolated deinit {
@@ -192,12 +200,19 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
         reload(animated: false)
     }
 
+    private func updateScopeBar() {
+        let barExtras = inboxStore?.supported == true ? [inboxItem, addItem] : [addItem]
+        scopeItem.update(scope: scope, bots: services?.bots ?? [], on: navigationItem, extra: barExtras, search: searchCapsule?.searchItem)
+    }
+
     private func countText(shown: Int, total: Int) -> String? {
         // Owner 2026-11-17 (Mac calls Q5): no "9 jobs" under the list on the Mac; the section heads count. The iPhone and
         // iPad keep theirs.
         guard store.hasList, total > 0, !DeviceWord.isMac else { return nil }
-        let noun = total == 1 ? "job" : "jobs"
-        return query.isEmpty ? "\(total) \(noun)" : "\(shown) of \(total) \(noun)"
+        if query.isEmpty {
+            return total == 1 ? String(localized: "1 job") : String(localized: "\(total) jobs")
+        }
+        return total == 1 ? String(localized: "\(shown) of 1 job") : String(localized: "\(shown) of \(total) jobs")
     }
 
     // MARK: Layout
@@ -425,8 +440,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
         refreshHeaders()
         addItem.isEnabled = !store.readOnlyGateway
         updateInboxItem()
-        let barExtras = inboxStore?.supported == true ? [inboxItem, addItem] : [addItem]
-        scopeItem.update(scope: scope, bots: services?.bots ?? [], on: navigationItem, extra: barExtras, search: searchCapsule?.searchItem)
+        updateScopeBar()
         updateEmptyState(visibleCount: visible.count + blueprints.count)
         // [mac-audit G] Owner 2026-11-02 (Mac audit #18): no jobs at all and nothing narrowing the list (no search, All
         // Bots): All Bots and Search have nothing to act on and leave the bar. [Mac UI check 2026-11-13] Owner: one place
@@ -455,7 +469,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
     private func configureBlueprintsHeader(_ header: UICollectionViewListCell) {
         let onCard = BackdropCards.on(self)
         header.contentConfiguration = UIHostingConfiguration {
-            JobsPlainHeaderView(title: "Blueprints", count: blueprintRows.count, onCard: onCard)
+            JobsPlainHeaderView(title: String(localized: "Blueprints"), count: blueprintRows.count, onCard: onCard)
         }.hqMargins().margins(.all, 0)
         header.backgroundConfiguration = .clear()
         header.accessibilityIdentifier = "jobs.section.Blueprints"
@@ -464,13 +478,20 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
     /// "Jobs run a prompt[ for {Bot}] on a schedule. \(DeviceWord.Tap) + to make one[, or start from a blueprint below]."
     private func emptyText(blueprints: Bool) -> String {
         let current = scope.effective(bots: services?.bots ?? [])
-        let bot = current == PagesScope.all ? "" : " for \(PagesNames.botName(current, bots: services?.bots ?? []))"
+        let bot = current == PagesScope.all ? "" : String(localized: " for \(PagesNames.botName(current, bots: services?.bots ?? []))")
+        let head = String(localized: "Jobs run a prompt\(bot) on a schedule.")
         // Audit 863 (08c-10): + is off while changes are: the words don't send you to it.
-        if store.readOnlyGateway { return "Jobs run a prompt\(bot) on a schedule. \(JobsStore.readOnlyNotice)" }
+        if store.readOnlyGateway { return head + " " + JobsStore.readOnlyNotice }
         // [mac] Stress test 2026-10-28 round 8: the Mac's state has its New Job… button, so the words don't send you to +
         // (they wrapped to leave "make one." alone on a second line in both looks).
-        if DeviceWord.isMac, !blueprints { return "Jobs run a prompt\(bot) on a schedule." }
-        return "Jobs run a prompt\(bot) on a schedule. \(DeviceWord.Tap) + to make one\(blueprints ? ", or start from a blueprint below" : "")."
+        if DeviceWord.isMac, !blueprints { return head }
+        let tail: String = switch (DeviceWord.isMac, blueprints) {
+        case (true, true): String(localized: "Click + to make one, or start from a blueprint below.")
+        case (true, false): String(localized: "Click + to make one.")
+        case (false, true): String(localized: "Tap + to make one, or start from a blueprint below.")
+        case (false, false): String(localized: "Tap + to make one.")
+        }
+        return head + " " + tail
     }
 
     /// A job was made: its row is scrolled into view (when the page's bot shows it).
@@ -508,17 +529,17 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
         case .searchMiss(let words):
             emptyConfiguration = PageStates.searchMiss(words)
         case .failed(let reason):
-            emptyConfiguration = PageStates.error(title: "Couldn’t Load Jobs", reason: reason) { [weak self] in
+            emptyConfiguration = PageStates.error(title: String(localized: "Couldn’t Load Jobs"), reason: reason) { [weak self] in
                 Task { await self?.store.refresh() }
             }
         case .empty:
-            var empty = PageStates.empty(symbol: "clock.arrow.circlepath", title: "No Jobs", text: emptyText(blueprints: false))
+            var empty = PageStates.empty(symbol: "clock.arrow.circlepath", title: String(localized: "No Jobs"), text: emptyText(blueprints: false))
             // [mac] Stress test 2026-10-28 round 7: the words say + makes one but the state offered nothing to click,
             // where Kanban, Prompts and Commands each have their button. On the Mac it has a New Job… push button that
             // does what + does.
             if DeviceWord.isMac, !store.readOnlyGateway {
                 var button = UIButton.Configuration.hqMacPush(or: .plain())
-                button.title = "New Job…"
+                button.title = String(localized: "New Job…")
                 empty.button = button
                 empty.buttonProperties.primaryAction = UIAction { [weak self] _ in
                     guard let self else { return }
@@ -587,7 +608,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
     private func updateInboxItem() {
         let unread = inboxStore?.unreadCount ?? 0
         inboxItem.image = UIImage(systemName: unread > 0 ? "tray.full.fill" : "tray")
-        inboxItem.accessibilityLabel = unread > 0 ? "Inbox, \(unread) unread" : "Inbox"
+        inboxItem.accessibilityLabel = unread > 0 ? String(localized: "Inbox, \(unread) unread") : String(localized: "Inbox")
     }
 
     private func openInbox() {
@@ -709,14 +730,14 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
     private func leadingSwipe(_ path: IndexPath) -> UISwipeActionsConfiguration? {
         guard let job = job(at: path) else { return nil }
         let paused = JobActions.isPaused(job)
-        let toggle = UIContextualAction(style: .normal, title: paused ? "Resume" : "Pause") { [weak self] _, _, done in
+        let toggle = UIContextualAction(style: .normal, title: paused ? String(localized: "Resume") : String(localized: "Pause")) { [weak self] _, _, done in
             guard let self else { done(false); return }
             self.actions.togglePause(job, from: self)
             done(true)
         }
         toggle.image = UIImage(systemName: paused ? "play.fill" : "pause.fill")
         toggle.backgroundColor = .systemOrange
-        let run = UIContextualAction(style: .normal, title: "Run") { [weak self] _, _, done in
+        let run = UIContextualAction(style: .normal, title: String(localized: "Run")) { [weak self] _, _, done in
             guard let self else { done(false); return }
             self.actions.runNow(job, from: self)
             done(true)
@@ -730,7 +751,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
 
     private func trailingSwipe(_ path: IndexPath) -> UISwipeActionsConfiguration? {
         guard let job = job(at: path) else { return nil }
-        let delete = UIContextualAction(style: .destructive, title: "Delete") { [weak self] _, view, done in
+        let delete = UIContextualAction(style: .destructive, title: String(localized: "Delete")) { [weak self] _, view, done in
             guard let self else { done(false); return }
             // A full swipe opens the confirmation; it never deletes by itself.
             self.actions.delete(job, from: self, source: self.cell(for: job.key) ?? view)
@@ -739,7 +760,7 @@ final class JobsViewController: UIViewController, UICollectionViewDelegate, UISe
         delete.image = UIImage(systemName: "trash.fill")
         var trailing = [delete]
         if let failure = rows[job.key]?.failure {
-            let dismiss = UIContextualAction(style: .normal, title: "Dismiss") { [weak self] _, _, done in
+            let dismiss = UIContextualAction(style: .normal, title: String(localized: "Dismiss")) { [weak self] _, _, done in
                 self?.actions.setFailuresDismissed(true, for: [failure])
                 done(true)
             }

@@ -30,10 +30,10 @@ nonisolated struct MemoBubbleInfo: Hashable, Sendable {
     var wordsText: String {
         switch words {
         case .text(let t): return t
-        case .transcribing: return "Transcribing…"
-        case .none: return "No transcript"
-        case .off: return "No transcript: speech-to-text is off on your gateway."
-        case .sendFailed: return "Transcription unavailable. Check the memo’s delivery status."
+        case .transcribing: return String(localized: "Transcribing…")
+        case .none: return String(localized: "No transcript")
+        case .off: return String(localized: "No transcript: speech-to-text is off on your gateway.")
+        case .sendFailed: return String(localized: "Transcription unavailable. Check the memo’s delivery status.")
         }
     }
 
@@ -181,10 +181,10 @@ nonisolated enum MemoBubbleLayout {
         var failFrame: CGRect?, retryFrame: CGRect?
         if memo.loadFailed {
             y += 4
-            let failW = ceil(("Couldn’t load audio" as NSString).size(withAttributes: [.font: f.state]).width)
+            let failW = ceil((String(localized: "Couldn’t load audio") as NSString).size(withAttributes: [.font: f.state]).width)
             // 32 pt, or the words' own line at the largest sizes; Try Again's target is centred on it.
             let lineH = max(32, ceil(f.state.lineHeight) + MacIdiom.pt(4))
-            let retryW = max(44, ceil(("Try Again" as NSString).size(withAttributes: [.font: f.more]).width) + dp(20))
+            let retryW = max(44, ceil((String(localized: "Try Again") as NSString).size(withAttributes: [.font: f.more]).width) + dp(20))
             // The words give way to the button, which keeps its whole label.
             let shownFailW = max(0, min(failW, contentW - retryW - 2))
             failFrame = CGRect(x: padH, y: y, width: shownFailW, height: lineH)
@@ -215,7 +215,7 @@ nonisolated enum MemoBubbleLayout {
         let reserve = timeText == nil ? 0 : timeSize.width + ChatMetrics.timeReserveGap + timeShift
         var moreFrame: CGRect?, moreTitle: String?
         if clampable {
-            moreTitle = memo.open ? "Less" : "More"
+            moreTitle = memo.open ? String(localized: "Less") : String(localized: "More")
             // A 30 pt line (taller at the largest sizes, so the word fits it), a 44 pt target centred on it; the time
             // shares it.
             let line = max(30, ceil(f.more.lineHeight) + MacIdiom.pt(4))
@@ -450,9 +450,9 @@ final class MemoBubbleView: UIView {
         addSubview(speedButton)
 
         failLabel.textColor = ChatPalette.meText
-        failLabel.text = "Couldn’t load audio"
+        failLabel.text = String(localized: "Couldn’t load audio")
         addSubview(failLabel)
-        retryButton.setTitle("Try Again", for: .normal)
+        retryButton.setTitle(String(localized: "Try Again"), for: .normal)
         retryButton.tintColor = ChatPalette.meText
         retryButton.addTarget(self, action: #selector(retryTapped), for: .touchUpInside)
         retryButton.accessibilityIdentifier = "memo.retry"
@@ -552,7 +552,7 @@ final class MemoBubbleView: UIView {
         }
         wordsView.frame = g.wordsFrame
         wordsView.set(layout: g.words)
-        wordsView.accessibilityLabel = (speaker.map { "\($0) said: " } ?? "") + g.info.wordsText
+        wordsView.accessibilityLabel = speaker.map { String(localized: "\($0) said: \(g.info.wordsText)") } ?? g.info.wordsText
         if let more = g.moreFrame, let title = g.moreTitle {
             moreButton.isHidden = false
             moreButton.frame = more
@@ -562,7 +562,7 @@ final class MemoBubbleView: UIView {
                 .font: HQFont.face(ofSize: g.stateFont.pointSize, weight: .semibold), .foregroundColor: ChatPalette.meText,
             ]))
             moreButton.configuration = config
-            moreButton.accessibilityLabel = title == "More" ? "Show the whole transcript" : "Show less of the transcript"
+            moreButton.accessibilityLabel = title == String(localized: "More") ? String(localized: "Show the whole transcript") : String(localized: "Show less of the transcript")
         } else {
             moreButton.isHidden = true
         }
@@ -634,12 +634,12 @@ final class MemoBubbleView: UIView {
             playGlyph.isHidden = false
             spinner.stopAnimating()
         }
-        playButton.accessibilityLabel = playing ? "Pause Voice Memo" : "Play Voice Memo"
+        playButton.accessibilityLabel = playing ? String(localized: "Pause Voice Memo") : String(localized: "Play Voice Memo")
         let speed = player.speed
         let showSpeed = (playing || speed != 1) && geometry?.info.loadFailed != true
         speedButton.isHidden = !showSpeed
         speedLabel.text = Self.speedLabel(speed)
-        speedButton.accessibilityLabel = "Playback speed \(Self.speedLabel(speed)). Change"
+        speedButton.accessibilityLabel = String(localized: "Playback speed \(Self.speedLabel(speed)). Change")
         if playing && window != nil && AppVisibility.shared.isVisible { startLink() } else { stopLink() }
         updateTime()
     }
@@ -826,7 +826,7 @@ final class MemoWaveView: UIView {
         done.mask = doneMask
         isAccessibilityElement = true
         accessibilityTraits = .adjustable
-        accessibilityLabel = "Voice memo position"
+        accessibilityLabel = String(localized: "Voice memo position")
         accessibilityIdentifier = "memo.wave"
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeGenerationTrait.self]) { (view: MemoWaveView, _) in view.rebuild() }
     }

@@ -151,7 +151,7 @@ import UIKit
         // [mac] Mac polish #69: the hint in the look's label 2, not the system's faint placeholder grey (about 2:1).
         field.attributedPlaceholder = NSAttributedString(string: MoreSearch.placeholder,
                                                          attributes: [.foregroundColor: HQPalette.label2, .font: HQFont.preferred(.body)])
-        field.accessibilityLabel = "Open Quickly"
+        field.accessibilityLabel = String(localized: "Open Quickly")
         field.accessibilityIdentifier = "open-quickly.field"
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
@@ -487,7 +487,7 @@ import UIKit
             let item = group.rows[next.row]
             words = [item.title, item.detail, "\(next.row + 1) of \(group.total)"]
         } else {
-            words = ["Show all \(group.total) sessions"]
+            words = [String(localized: "Show all \(group.total) sessions")]
         }
         HQAnnounce.say(words.filter { !$0.isEmpty }.joined(separator: ", "))
         table.scrollToRow(at: next, at: .none, animated: false)

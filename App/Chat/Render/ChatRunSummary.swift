@@ -9,15 +9,15 @@ nonisolated enum ChatRunSummary {
         case edit, explore, search, read, browse, interact, analyze, run, delegate, other
 
         var past: String {
-            ["Edited", "Explored", "Searched", "Read", "Opened", "Performed", "Analyzed", "Ran", "Delegated", "Used"][rawValue]
+            [String(localized: "Edited"), String(localized: "Explored"), String(localized: "Searched"), String(localized: "Read"), String(localized: "Opened"), String(localized: "Performed"), String(localized: "Analyzed"), String(localized: "Ran"), String(localized: "Delegated"), String(localized: "Used")][rawValue]
         }
         var present: String {
-            ["Editing", "Exploring", "Searching", "Reading", "Opening", "Performing", "Analyzing", "Running", "Delegating", "Using"][rawValue]
+            [String(localized: "Editing"), String(localized: "Exploring"), String(localized: "Searching"), String(localized: "Reading"), String(localized: "Opening"), String(localized: "Performing"), String(localized: "Analyzing"), String(localized: "Running"), String(localized: "Delegating"), String(localized: "Using")][rawValue]
         }
         var nouns: (String, String) {
-            [("file", "files"), ("file", "files"), ("query", "queries"), ("page", "pages"), ("page", "pages"),
-             ("browser action", "browser actions"), ("image", "images"), ("command", "commands"), ("task", "tasks"),
-             ("tool", "tools")][rawValue]
+            [(String(localized: "file"), String(localized: "files")), (String(localized: "file"), String(localized: "files")), (String(localized: "query"), String(localized: "queries")), (String(localized: "page"), String(localized: "pages")), (String(localized: "page"), String(localized: "pages")),
+             (String(localized: "browser action"), String(localized: "browser actions")), (String(localized: "image"), String(localized: "images")), (String(localized: "command"), String(localized: "commands")), (String(localized: "task"), String(localized: "tasks")),
+             (String(localized: "tool"), String(localized: "tools"))][rawValue]
         }
     }
 
@@ -114,7 +114,7 @@ nonisolated enum ChatRunSummary {
             }
         }
         let failed = tools.filter { $0.state == .failed }.count
-        if failed > 0 { clauses.append("\(failed) tool call\(failed == 1 ? "" : "s") failed") }
+        if failed > 0 { clauses.append(failed == 1 ? String(localized: "1 tool call failed") : String(localized: "\(failed) tool calls failed")) }
         return clauses.enumerated()
             .map { $0.offset == 0 ? $0.element : lowerFirst($0.element) }
             .joined(separator: ", ")
@@ -127,8 +127,8 @@ nonisolated enum ChatRunSummary {
         // the same turn. `ChangedFiles.derive` counts files, not calls; this does the same.
         let count = cat == .edit ? uniqueEditCount(tools) : tools.reduce(0) { $0 + unitCount($1) }
         let target = count == 1 && cat != .interact ? toolTarget(tools[0]) : ""
-        if !target.isEmpty && (live || cat != .run) { return "\(verb) \(target)" }
-        return "\(verb) \(count) \(count == 1 ? cat.nouns.0 : cat.nouns.1)"
+        if !target.isEmpty && (live || cat != .run) { return String(localized: "\(verb) \(target)") }
+        return String(localized: "\(verb) \(count) \(count == 1 ? cat.nouns.0 : cat.nouns.1)")
     }
 
     private static func unitCount(_ tool: ToolCall) -> Int {
@@ -176,14 +176,14 @@ nonisolated enum ChatRunSummary {
         let target = [name, file].filter { !$0.isEmpty }.joined(separator: " → ")
         let words: (pending: String, done: String, failed: String)
         if tool.name == "skills_list" {
-            words = ("Listing skills", "Listed skills", "Failed to list skills")
+            words = (String(localized: "Listing skills"), String(localized: "Listed skills"), String(localized: "Failed to list skills"))
         } else if !file.isEmpty {
-            words = ("Reading skill resource", "Read skill resource", "Failed to read skill resource")
+            words = (String(localized: "Reading skill resource"), String(localized: "Read skill resource"), String(localized: "Failed to read skill resource"))
         } else {
-            words = ("Loading skill", "Loaded skill", "Failed to load skill")
+            words = (String(localized: "Loading skill"), String(localized: "Loaded skill"), String(localized: "Failed to load skill"))
         }
-        let label = failed ? words.failed : missing ? "Skill result unavailable" : pending ? words.pending : words.done
-        return target.isEmpty ? label : "\(label): \(target)"
+        let label = failed ? words.failed : missing ? String(localized: "Skill result unavailable") : pending ? words.pending : words.done
+        return target.isEmpty ? label : String(localized: "\(label): \(target)")
     }
 
     // MARK: Helpers (lib/text.ts, fallback-model/*)

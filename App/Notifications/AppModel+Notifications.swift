@@ -137,7 +137,7 @@ extension AppModel {
                         Haptics.play(.warning)
                         let alert = UIAlertController(title: LocalApprovalWords.title(approve: approve), message: LocalApprovalWords.gone,
                                                       preferredStyle: .alert)
-                        alert.addAction(UIAlertAction(title: "OK", style: .default))
+                        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
                         host.present(alert, animated: true)
                     } else {
                         await PushRegistrar.shared.postLocalApprovalFeedback(request: request, title: LocalApprovalWords.title(approve: approve),
@@ -194,15 +194,15 @@ extension AppModel {
     /// longer saved here gets the plain sentence and OK.
     func alertFromOtherGateway(_ owner: String, chat: (stored: String, profile: String?)?) {
         guard let saved = savedGateway(owner: owner), let host = FailureAlert.topmost(MainTabController.current) else {
-            FailureAlert.present(title: "From Another Gateway", reason: PushRegistrar.otherGatewayChatWords,
+            FailureAlert.present(title: String(localized: "From Another Gateway"), reason: PushRegistrar.otherGatewayChatWords,
                                  from: MainTabController.current, whole: true)
             return
         }
         Haptics.play(.warning)
-        let alert = UIAlertController(title: "From Another Gateway",
-                                      message: "That alert came from \(saved.title), not the gateway you’re using now.",
+        let alert = UIAlertController(title: String(localized: "From Another Gateway"),
+                                      message: String(localized: "That alert came from \(saved.title), not the gateway you’re using now."),
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Not Now", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Not Now"), style: .cancel))
         let action = UIAlertAction(title: OfflineCopy.switchTo(saved.title), style: .default) { [weak self] _ in
             GatewaySwitchGuard.confirm(switchingTo: saved.title, from: MainTabController.current) {
                 self?.switchForAlert(to: saved.account, title: saved.title, chat: chat)
@@ -226,7 +226,7 @@ extension AppModel {
             } catch GatewaySwitchError.needsSignIn(let account) {
                 AddGatewayFlow.present(from: MainTabController.current, services: self, prefill: account)
             } catch {
-                FailureAlert.present(title: "Couldn’t Switch to \(title)", reason: GatewaySwitchError.reason(switchingTo: title),
+                FailureAlert.present(title: String(localized: "Couldn’t Switch to \(title)"), reason: GatewaySwitchError.reason(switchingTo: title),
                                      detail: "\(error)", from: MainTabController.current)
             }
         }
@@ -602,11 +602,11 @@ extension AppModel {
                 // [intents] Dismissed with no button tapped (a shortcut, a quick action, a tapped alert): not an
                 // answer, so it is asked again after a later reply.
                 let answer = AlertAnswer<Bool?>(continuation, unanswered: nil)
-                let alert = UIAlertController(title: "Know When a Bot Replies?",
-                                              message: "\(AppIdentity.current.displayName) can tell you when a bot finishes a reply while you’re away. \(DeviceWord.system) asks next.",
+                let alert = UIAlertController(title: String(localized: "Know When a Bot Replies?"),
+                                              message: String(localized: "\(AppIdentity.current.displayName) can tell you when a bot finishes a reply while you’re away. \(DeviceWord.system) asks next."),
                                               preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "Not Now", style: .cancel) { _ in answer.answer(false) })
-                alert.addAction(UIAlertAction(title: "Continue", style: .default) { _ in answer.answer(true) })
+                alert.addAction(UIAlertAction(title: String(localized: "Not Now"), style: .cancel) { _ in answer.answer(false) })
+                alert.addAction(UIAlertAction(title: String(localized: "Continue"), style: .default) { _ in answer.answer(true) })
                 host.present(alert, animated: true)
             }
             guard let go = answered else { return }          // [intents]
@@ -855,7 +855,7 @@ extension AppModel {
     }
 
     /// A connect link or QR code for the gateway already in use.
-    nonisolated static func alreadyConnected(_ name: String) -> String { "Already connected to \(name)" }
+    nonisolated static func alreadyConnected(_ name: String) -> String { String(localized: "Already connected to \(name)") }
 
     /// hermes://session/<id> and hermes://connect?url=… (the gateway's connect QR: fills the form, never signs in).
     func handleLink(_ link: NotificationRules.Link, signedIn: Bool, showSignIn: (String) -> Void) {
@@ -919,11 +919,11 @@ extension MainTabController {
             var timeout: Task<Void, Never>?
             let discard = await withCheckedContinuation { continuation in
                 let answer = AlertAnswer(continuation, unanswered: false)
-                let alert = UIAlertController(title: "Close This Sheet?",
-                                              message: "It isn’t finished, and anything not saved in it is lost. Close it to open the chat.",
+                let alert = UIAlertController(title: String(localized: "Close This Sheet?"),
+                                              message: String(localized: "It isn’t finished, and anything not saved in it is lost. Close it to open the chat."),
                                               preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "Keep Open", style: .cancel) { _ in answer.answer(false) })
-                alert.addAction(UIAlertAction(title: "Close", style: .destructive) { _ in answer.answer(true) })
+                alert.addAction(UIAlertAction(title: String(localized: "Keep Open"), style: .cancel) { _ in answer.answer(false) })
+                alert.addAction(UIAlertAction(title: String(localized: "Close"), style: .destructive) { _ in answer.answer(true) })
                 if let deadline {
                     timeout = Task { @MainActor [weak alert, weak answer] in
                         try? await Task.sleep(for: .milliseconds(max(0, deadline - Date().timeIntervalSince1970 * 1000)))

@@ -228,9 +228,9 @@ struct KanbanDictationRowView: View {
     private var transcribing: Bool { dictation.phase == .starting || dictation.phase == .transcribing }
     private var titleText: String {
         switch dictation.phase {
-        case .starting: "Starting…"
-        case .transcribing: "Transcribing"
-        case .recording, .idle: "Dictating"
+        case .starting: String(localized: "Starting…")
+        case .transcribing: String(localized: "Transcribing")
+        case .recording, .idle: String(localized: "Dictating")
         }
     }
     private var countdown: Bool {
@@ -323,7 +323,7 @@ struct KanbanDictationRowView: View {
                 .contentShape(Rectangle())
         }
         .hqPointerFill(Circle())
-        .hqIconLabel("Cancel dictation")
+        .hqIconLabel(String(localized: "Cancel dictation"))
         .accessibilityIdentifier("dictation.cancel")
     }
 
@@ -448,7 +448,7 @@ struct KanbanDictationNoticeView: View {
                         .contentShape(Rectangle())
                 }
                 .hqPointerFill(Circle())
-                .hqIconLabel("Close")
+                .hqIconLabel(String(localized: "Close"))
                 .accessibilityIdentifier("kanban.task.dictation.notice.close")
             }
             Text(notice.message)

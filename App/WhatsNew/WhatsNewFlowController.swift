@@ -46,7 +46,7 @@ struct WhatsNewFlowView: View {
             case .whatsNew:
                 WhatsNewView(
                     release: release,
-                    continueTitle: chainsToReview ? "Continue" : "Done",
+                    continueTitle: chainsToReview ? String(localized: "Continue") : String(localized: "Done"),
                     onContinue: {
                         if chainsToReview {
                             HQMotion.withAnimation(.easeInOut(duration: HQMotion.move), fades: true) {

@@ -122,8 +122,8 @@ struct MacAppUpdateTransfer: Equatable, Sendable {
 
     /// "21.4 of 52.8 MB · About 6 s left", "21.4 MB" before the size is known.
     func words(at now: Date) -> String {
-        guard expected > 0 else { return received > 0 ? MacAppUpdateWords.size(received) : "Starting…" }
-        var line = "\(MacAppUpdateWords.size(received, unit: false, like: expected)) of \(MacAppUpdateWords.size(expected))"
+        guard expected > 0 else { return received > 0 ? MacAppUpdateWords.size(received) : String(localized: "Starting…") }
+        var line = String(localized: "\(MacAppUpdateWords.size(received, unit: false, like: expected)) of \(MacAppUpdateWords.size(expected))")
         if let left = secondsLeft(at: now) { line += " · " + MacAppUpdateWords.timeLeft(left) }
         return line
     }
@@ -144,74 +144,74 @@ enum MacAppUpdateWords {
     static func version(_ display: String?, build: String?) -> String {
         let display = display?.trimmingCharacters(in: .whitespaces) ?? ""
         let build = build?.trimmingCharacters(in: .whitespaces) ?? ""
-        if display.isEmpty { return build.isEmpty ? "?" : "build \(build)" }
+        if display.isEmpty { return build.isEmpty ? "?" : String(localized: "build \(build)") }
         if build.isEmpty || build == display { return display }
         return "\(display) (\(build))"
     }
 
     /// "About 6 s left", "About 2 min left", "Less than a second left".
     static func timeLeft(_ seconds: Int) -> String {
-        if seconds <= 1 { return "Almost done" }
-        if seconds < 60 { return "About \(seconds) s left" }
+        if seconds <= 1 { return String(localized: "Almost done") }
+        if seconds < 60 { return String(localized: "About \(seconds) s left") }
         let minutes = Int((Double(seconds) / 60).rounded(.up))
-        return "About \(minutes) min left"
+        return String(localized: "About \(minutes) min left")
     }
 
     /// "6 s", "1 min 4 s".
     static func took(_ seconds: TimeInterval) -> String {
         let whole = max(0, Int(seconds.rounded()))
         if whole < 60 { return "\(max(1, whole)) s" }
-        return whole % 60 == 0 ? "\(whole / 60) min" : "\(whole / 60) min \(whole % 60) s"
+        return whole % 60 == 0 ? String(localized: "\(whole / 60) min") : String(localized: "\(whole / 60) min \(whole % 60) s")
     }
 
     /// Sparkle's SPUNoUpdateFoundReason (SUErrors.h), as the up-to-date line.
     static func upToDate(reason: Int?, current: String, latest: String?) -> String {
         switch reason {
-        case 2: "This copy (\(current)) is newer than the website’s\(latest.map { " (\($0))" } ?? "")."
-        case 3: "\(latest.map { "HQ \($0)" } ?? "The newest HQ") needs a newer version of macOS."
-        case 4: "\(latest.map { "HQ \($0)" } ?? "The newest HQ") doesn’t run on this version of macOS yet."
-        case 5: "The newest HQ needs a Mac with Apple silicon."
-        default: "\(current) is the newest version."
+        case 2: String(localized: "This copy (\(current)) is newer than the website’s\(latest.map { " (\($0))" } ?? "").")
+        case 3: String(localized: "\(latest.map { "HQ \($0)" } ?? String(localized: "The newest HQ")) needs a newer version of macOS.")
+        case 4: String(localized: "\(latest.map { "HQ \($0)" } ?? String(localized: "The newest HQ")) doesn’t run on this version of macOS yet.")
+        case 5: String(localized: "The newest HQ needs a Mac with Apple silicon.")
+        default: String(localized: "\(current) is the newest version.")
         }
     }
 
     /// A failure's headline and line, from Sparkle's error (SUSparkleErrorDomain codes, SUErrors.h) or the network's.
     static func failure(domain: String, code: Int, description: String) -> (headline: String, line: String) {
         if domain == NSURLErrorDomain {
-            return ("Couldn’t Reach the Update Server", code == NSURLErrorNotConnectedToInternet
-                    ? "This Mac isn’t connected to the internet. Connect, then try again."
-                    : "gethermeshq.com didn’t answer. Check the connection, then try again.")
+            return (String(localized: "Couldn’t Reach the Update Server"), code == NSURLErrorNotConnectedToInternet
+                    ? String(localized: "This Mac isn’t connected to the internet. Connect, then try again.")
+                    : String(localized: "gethermeshq.com didn’t answer. Check the connection, then try again."))
         }
         guard domain == "SUSparkleErrorDomain" else {
-            return ("The Update Didn’t Finish", description.isEmpty ? "Something went wrong. Try again in a moment." : description)
+            return (String(localized: "The Update Didn’t Finish"), description.isEmpty ? String(localized: "Something went wrong. Try again in a moment.") : description)
         }
         switch code {
         case 1000, 1002, 1004:
-            return ("Couldn’t Read the Update List", "The website’s list of updates couldn’t be read. Try again in a moment.")
+            return (String(localized: "Couldn’t Read the Update List"), String(localized: "The website’s list of updates couldn’t be read. Try again in a moment."))
         case 1003:
-            return ("Move HQ to Applications First", "HQ is running from the disk image. Drag it to Applications, open it from there, then update.")
+            return (String(localized: "Move HQ to Applications First"), String(localized: "HQ is running from the disk image. Drag it to Applications, open it from there, then update."))
         case 1005:
-            return ("Move HQ to Applications First", "macOS is running this copy from a temporary place. Move HQ to Applications, open it again, then update.")
+            return (String(localized: "Move HQ to Applications First"), String(localized: "macOS is running this copy from a temporary place. Move HQ to Applications, open it again, then update."))
         case 2001:
-            return ("The Download Stopped", "The update didn’t download all the way. Check the connection, then try again.")
+            return (String(localized: "The Download Stopped"), String(localized: "The update didn’t download all the way. Check the connection, then try again."))
         case 3000:
-            return ("Couldn’t Open the Update", "The download was damaged. Try again: it downloads fresh.")
+            return (String(localized: "Couldn’t Open the Update"), String(localized: "The download was damaged. Try again: it downloads fresh."))
         case 3001, 3002, 1, 2:
-            return ("The Update Wasn’t Signed Right", "HQ didn’t install it, to keep this Mac safe. Download the newest copy from gethermeshq.com instead.")
+            return (String(localized: "The Update Wasn’t Signed Right"), String(localized: "HQ didn’t install it, to keep this Mac safe. Download the newest copy from gethermeshq.com instead."))
         case 4000, 4005, 4012:
-            return ("Couldn’t Install the Update", "macOS didn’t let the update replace HQ. Download the newest copy from gethermeshq.com and drag it to Applications.")
+            return (String(localized: "Couldn’t Install the Update"), String(localized: "macOS didn’t let the update replace HQ. Download the newest copy from gethermeshq.com and drag it to Applications."))
         case 4001:
-            return ("Installing Needs Your Password", "The update was stopped when the password was asked for. Try again and enter your Mac’s password.")
+            return (String(localized: "Installing Needs Your Password"), String(localized: "The update was stopped when the password was asked for. Try again and enter your Mac’s password."))
         case 4004:
-            return ("HQ Didn’t Reopen", "The update installed, but HQ didn’t open again by itself. Open it from Applications.")
+            return (String(localized: "HQ Didn’t Reopen"), String(localized: "The update installed, but HQ didn’t open again by itself. Open it from Applications."))
         case 4007:
-            return ("Update Cancelled", "Nothing changed. HQ stays on this version.")
+            return (String(localized: "Update Cancelled"), String(localized: "Nothing changed. HQ stays on this version."))
         case 4008:
-            return ("Update Waits for Your Password", "It installs the next time you quit HQ and enter your password.")
+            return (String(localized: "Update Waits for Your Password"), String(localized: "It installs the next time you quit HQ and enter your password."))
         case 4002, 4003, 4010:
-            return ("The Installer Didn’t Start", "Try again. If it keeps happening, download the newest copy from gethermeshq.com.")
+            return (String(localized: "The Installer Didn’t Start"), String(localized: "Try again. If it keeps happening, download the newest copy from gethermeshq.com."))
         default:
-            return ("The Update Didn’t Finish", description.isEmpty ? "Something went wrong. Try again in a moment." : description)
+            return (String(localized: "The Update Didn’t Finish"), description.isEmpty ? String(localized: "Something went wrong. Try again in a moment.") : description)
         }
     }
 

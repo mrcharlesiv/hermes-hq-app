@@ -318,7 +318,7 @@ extension ChatMenus {
                 self.screen?.hideNotice()
                 Haptics.play(.error)
                 AppLog.note("chatui", "branch chat \(AppLog.tag(self.logScope)) failed (\(AppLog.ms(since: began)) ms)")
-                self.failure(title: "Couldn’t Branch Chat", reason: MenusError.text(error)) { [weak self] in self?.branch(fromMessage: messageId, title: title) }
+                self.failure(title: String(localized: "Couldn’t Branch Chat"), reason: MenusError.text(error)) { [weak self] in self?.branch(fromMessage: messageId, title: title) }
             }
         }
     }

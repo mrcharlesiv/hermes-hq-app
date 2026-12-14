@@ -44,7 +44,7 @@ nonisolated struct OpenClawUsageStatusSnapshot: Equatable, Sendable {
             let slug = RosterText.trimmed(p["provider"]) ?? "provider-\(idx)"
             let display = RosterText.trimmed(p["displayName"]) ?? ModelNames.readableProviderName(slug: slug, catalogName: nil)
             let windows: [OpenClawProviderQuotaWindow] = (p["windows"]?.array ?? []).enumerated().compactMap { wIdx, w in
-                let label = RosterText.trimmed(w["label"]) ?? "Window \(wIdx + 1)"
+                let label = RosterText.trimmed(w["label"]) ?? String(localized: "Window \(wIdx + 1)")
                 guard let used = w["usedPercent"]?.double, used.isFinite else { return nil }
                 let resetAt = OpenClawTranslation.unixSeconds(w["resetAt"]).map { Date(timeIntervalSince1970: $0) }
                 return OpenClawProviderQuotaWindow(
@@ -250,6 +250,13 @@ final class OpenClawUsageExtraModel {
         case viewed = "Recently viewed"
         case pinned = "Pinned"
         var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .recent: String(localized: "Recent")
+            case .viewed: String(localized: "Recently viewed")
+            case .pinned: String(localized: "Pinned")
+            }
+        }
     }
 
     enum SortKey: String, CaseIterable, Identifiable {
@@ -259,6 +266,15 @@ final class OpenClawUsageExtraModel {
         case messages = "Messages"
         case errors = "Errors"
         var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .recent: String(localized: "Recent")
+            case .tokens: String(localized: "Tokens")
+            case .cost: String(localized: "Cost")
+            case .messages: String(localized: "Messages")
+            case .errors: String(localized: "Errors")
+            }
+        }
     }
 
     @ObservationIgnored let client: any GatewayClient
@@ -628,7 +644,7 @@ final class OpenClawUsageExtraModel {
             || (cache?["pendingFiles"]?.int ?? 0) > 0 || sessions.contains(where: \.computing)
             || ["stale", "paused", "warming"].contains { cache?[$0]?.bool == true }
         cacheStatusNote = incomplete ? RosterText.trimmed(cache?["message"])
-            ?? "Usage is still being calculated. Refresh for the latest totals." : nil
+            ?? String(localized: "Usage is still being calculated. Refresh for the latest totals.") : nil
         shownCount = 20
     }
 
@@ -980,7 +996,7 @@ private struct OpenClawUsageColumn: View {
         OpenClawUsageRangeCard(model: model, wide: wide)
         let current = model.hasCurrentReport
         if let err = model.errorMessage {
-            OCNotice(current ? "Showing the last report. \(err)" : err, tone: .bad) {
+            OCNotice(current ? String(localized: "Showing the last report. \(err)") : err, tone: .bad) {
                 Button("Try Again") { model.reload() }.ocButton(.outline)
             }
             .accessibilityIdentifier("more-usage.refresh-failed")
@@ -1023,7 +1039,7 @@ private struct OpenClawUsageRangeCard: View {
     var wide: Bool
 
     private var ranges: [(title: String, value: String)] {
-        [("Today", "today"), ("7d", "7d"), ("30d", "30d"), ("90d", "90d"), ("1y", "1y"), ("All", "all")]
+        [(String(localized: "Today"), "today"), ("7d", "7d"), ("30d", "30d"), ("90d", "90d"), ("1y", "1y"), (String(localized: "All"), "all")]
     }
 
     /// Pin is an everyday button; once pinned it shows the accent's outline.
@@ -1038,7 +1054,7 @@ private struct OpenClawUsageRangeCard: View {
             parts.append("\(model.isoDay(model.customStart)) – \(model.isoDay(model.customEnd))")
         }
         if model.utc { parts.append("UTC") }
-        if model.historical { parts.append("Historical lineage") }
+        if model.historical { parts.append(String(localized: "Historical lineage")) }
         if model.selectedAgent != "all" { parts.append(model.selectedAgent) }
         if model.selectedCreator != "all" {
             parts.append(model.availableCreators.first { $0.key == model.selectedCreator }?.label ?? model.selectedCreator)
@@ -1047,7 +1063,7 @@ private struct OpenClawUsageRangeCard: View {
     }
 
     var body: some View {
-        OCSection("Reporting range") {
+        OCSection(String(localized: "Reporting range")) {
             if model.loading {
                 ProgressView().controlSize(.small).accessibilityLabel("Updating usage")
             } else if wide {
@@ -1060,13 +1076,13 @@ private struct OpenClawUsageRangeCard: View {
                 Image(systemName: model.viewPinned ? "pin.fill" : "pin")
             }
             .ocButton(pinKind, iconOnly: true)
-            .accessibilityLabel(model.viewPinned ? "Unpin view" : "Pin view")
+            .accessibilityLabel(model.viewPinned ? String(localized: "Unpin view") : String(localized: "Pin view"))
             .accessibilityHint("Keeps this range and these filters for the next time you open Usage.")
             .accessibilityIdentifier("openclaw.usage.pin")
             if model.hasCurrentReport && !model.awaitingUsage { exportMenu }
         } content: {
             OCCard(spacing: 12) {
-                OCSeg("Range", options: ranges, selection: Binding(get: { model.selectedRange }, set: { model.pickRange($0) }), fills: true)
+                OCSeg(String(localized: "Range"), options: ranges, selection: Binding(get: { model.selectedRange }, set: { model.pickRange($0) }), fills: true)
                     .accessibilityIdentifier("openclaw.usage.range")
                 Button {
                     if HQMotion.reduced { expanded.toggle() }
@@ -1082,7 +1098,7 @@ private struct OpenClawUsageRangeCard: View {
                     .contentShape(Rectangle())
                 }
                 .ocPress()
-                .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                .accessibilityValue(expanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
                 .accessibilityIdentifier("openclaw.usage.filters")
                 if expanded {
                     dates.environment(\.timeZone, model.reportZone)
@@ -1091,7 +1107,7 @@ private struct OpenClawUsageRangeCard: View {
                         if !model.availableCreators.isEmpty || model.selectedCreator != "all" { creatorMenu }
                         if !model.availableAgents.isEmpty || model.selectedAgent != "all" { agentMenu }
                     }
-                    OCSeg("Scope", options: [(title: "Current instance", value: false), (title: "Historical lineage", value: true)],
+                    OCSeg(String(localized: "Scope"), options: [(title: String(localized: "Current instance"), value: false), (title: String(localized: "Historical lineage"), value: true)],
                           selection: Binding(get: { model.historical }, set: { model.setHistorical($0) }), fills: true)
                         .accessibilityIdentifier("openclaw.usage.scope")
                 } else if !selectionSummary.isEmpty {
@@ -1101,9 +1117,9 @@ private struct OpenClawUsageRangeCard: View {
                     let columns = typeSize.isAccessibilitySize ? 1 : 3
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: dp(8), alignment: .top), count: columns),
                               spacing: dp(8)) {
-                        OCStat("Tokens", value: UsageFormat.compact(model.totalTokens))
-                        OCStat("Cost", value: UsageFormat.cost(model.totalCost))
-                        OCStat("Sessions", value: model.sessionCount.formatted(.number.grouping(.automatic)))
+                        OCStat(String(localized: "Tokens"), value: UsageFormat.compact(model.totalTokens))
+                        OCStat(String(localized: "Cost"), value: UsageFormat.cost(model.totalCost))
+                        OCStat(String(localized: "Sessions"), value: model.sessionCount.formatted(.number.grouping(.automatic)))
                     }
                 }
             }
@@ -1134,7 +1150,7 @@ private struct OpenClawUsageRangeCard: View {
                 Text("UTC").tag(true)
             }
         } label: {
-            OCMenuLabel(text: model.utc ? "UTC" : "Local", systemImage: "clock")
+            OCMenuLabel(text: model.utc ? "UTC" : String(localized: "Local"), systemImage: "clock")
         }
         .accessibilityLabel("Time zone")
     }
@@ -1166,7 +1182,7 @@ private struct OpenClawUsageRangeCard: View {
         } label: {
             OCMenuLabel(text: model.selectedAgent == "all" ? "All bots" : model.selectedAgent, systemImage: "person.2")
         }
-        .accessibilityLabel("Bot")
+        .accessibilityLabel(String(localized: "Bot"))
         .accessibilityIdentifier("openclaw.usage.agent")
     }
 
@@ -1176,7 +1192,7 @@ private struct OpenClawUsageRangeCard: View {
             ShareLink(item: model.sessionsCSV, preview: SharePreview("openclaw-usage-sessions.csv")) { Label("Sessions CSV", systemImage: "tablecells") }
             ShareLink(item: model.jsonExport, preview: SharePreview("openclaw-usage.json")) { Label("JSON", systemImage: "curlybraces") }
         } label: {
-            OCMenuLabel(text: "Export", systemImage: "square.and.arrow.up")
+            OCMenuLabel(text: String(localized: "Export"), systemImage: "square.and.arrow.up")
         }
         .accessibilityIdentifier("openclaw.usage.export")
     }
@@ -1190,8 +1206,8 @@ private struct OpenClawUsageFilterBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
             OCSearchField(DeviceWord.isMac
-                ? "Filter sessions (e.g. key:agent:main:cron* model:example-large has:errors minTokens:2000)"
-                : "Filter sessions (e.g. key:agent:main:cron*)", text: $model.filterText)
+                ? String(localized: "Filter sessions (e.g. key:agent:main:cron* model:example-large has:errors minTokens:2000)")
+                : String(localized: "Filter sessions (e.g. key:agent:main:cron*)"), text: $model.filterText)
                 .accessibilityIdentifier("openclaw.usage.filter")
             OCChipFlow {
                 chip("Channel", model.channelChoices, $model.filterChannel)
@@ -1229,7 +1245,7 @@ private struct OpenClawUsageFilterBar: View {
                 OCMenuLabel(text: "\(name): \(selection.wrappedValue ?? "All")")
             }
             .accessibilityLabel(name)
-            .accessibilityValue(selection.wrappedValue ?? "All")
+            .accessibilityValue(selection.wrappedValue ?? String(localized: "All"))
         }
     }
 }
@@ -1242,6 +1258,14 @@ private enum OpenClawUsageTokenType: String, CaseIterable, Identifiable {
     case cacheWrite = "Cache write"
     case cacheRead = "Cache read"
     var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .output: String(localized: "Output")
+        case .input: String(localized: "Input")
+        case .cacheWrite: String(localized: "Cache write")
+        case .cacheRead: String(localized: "Cache read")
+        }
+    }
 
     var color: Color {
         switch self {
@@ -1279,15 +1303,15 @@ private struct OpenClawUsageDailyCard: View {
 
     var body: some View {
         OCCard(spacing: 12) {
-            OCSection(model.showsCost ? "Daily cost" : "Daily token usage") {
-                OCSeg("Show", options: [(title: "Tokens", value: false), (title: "Cost", value: true)],
+            OCSection(model.showsCost ? String(localized: "Daily cost") : String(localized: "Daily token usage")) {
+                OCSeg(String(localized: "Show"), options: [(title: String(localized: "Tokens"), value: false), (title: String(localized: "Cost"), value: true)],
                       selection: Binding(get: { model.showsCost }, set: { model.showsCost = $0; model.savePinnedViewIfPinned() }))
                     .accessibilityIdentifier("openclaw.usage.value")
             } content: {
                 if let span { Text(span).font(Font.hq(.caption)).foregroundStyle(Color.hqLabel2) }
             }
             if model.daily.isEmpty {
-                OCEmpty(model.loading ? "Loading usage…" : "No usage for these dates and filters.", systemImage: "chart.bar")
+                OCEmpty(model.loading ? String(localized: "Loading usage…") : "No usage for these dates and filters.", systemImage: "chart.bar")
             } else {
                 // Dollars and token counts have different axes. Interpolating stacked bars
                 // into a currency scale can produce invalid frames in Swift Charts.
@@ -1305,11 +1329,11 @@ private struct OpenClawUsageDailyCard: View {
                         Button("Show sessions", action: showSessions).ocButton(.ghost)
                     }
                 } else {
-                    OCHint("Select a day to filter sessions.")
+                    OCHint(String(localized: "Select a day to filter sessions."))
                 }
                 if !model.showsCost {
                     if model.hasDailyBreakdown {
-                        OCSeg("Bars", options: [(title: "Total", value: false), (title: "By type", value: true)], selection: $model.chartByType)
+                        OCSeg(String(localized: "Bars"), options: [(title: String(localized: "Total"), value: false), (title: String(localized: "By type"), value: true)], selection: $model.chartByType)
                             .accessibilityIdentifier("openclaw.usage.bars")
                     }
                     OCDivider()
@@ -1327,13 +1351,13 @@ private struct OpenClawUsageDailyCard: View {
                 let dim = model.filterDay == nil || model.filterDay == day.date ? 1.0 : 0.35
                 if byType {
                     ForEach(OpenClawUsageTokenType.allCases) { type in
-                        BarMark(x: .value("Day", day.day, unit: .day), y: .value("Tokens", Double(type.value(day))), width: .ratio(0.62))
+                        BarMark(x: .value(String(localized: "Day"), day.day, unit: .day), y: .value(String(localized: "Tokens"), Double(type.value(day))), width: .ratio(0.62))
                             .foregroundStyle(type.color)
                             .opacity(dim)
                     }
                 } else {
-                    BarMark(x: .value("Day", day.day, unit: .day),
-                            y: .value(model.showsCost ? "Cost" : "Tokens", model.showsCost ? day.cost : Double(day.totalTokens)),
+                    BarMark(x: .value(String(localized: "Day"), day.day, unit: .day),
+                            y: .value(model.showsCost ? String(localized: "Cost") : String(localized: "Tokens"), model.showsCost ? day.cost : Double(day.totalTokens)),
                             width: .ratio(0.62))
                         .foregroundStyle(OCColor.accent)
                         .clipShape(Capsule())
@@ -1375,7 +1399,7 @@ private struct OpenClawUsageDailyCard: View {
             guard model.daily.contains(where: { $0.date == day }) else { return }
             model.filterDay = day
         }
-        .accessibilityLabel(model.showsCost ? "Daily cost" : "Daily token usage")
+        .accessibilityLabel(model.showsCost ? String(localized: "Daily cost") : String(localized: "Daily token usage"))
     }
 
     private struct Part: Identifiable {
@@ -1392,7 +1416,7 @@ private struct OpenClawUsageDailyCard: View {
     private var typeStrip: some View {
         let total = max(1, parts.reduce(0) { $0 + $1.value })
         return VStack(alignment: .leading, spacing: dp(8)) {
-            OCLabel("Tokens by type")
+            OCLabel(String(localized: "Tokens by type"))
             GeometryReader { geo in
                 HStack(spacing: 0) {
                     ForEach(parts) { part in
@@ -1409,7 +1433,7 @@ private struct OpenClawUsageDailyCard: View {
                 ForEach(parts) { part in
                     HStack(spacing: dp(6)) {
                         Circle().fill(part.type.color).frame(width: dp(8), height: dp(8)).accessibilityHidden(true)
-                        Text("\(part.type.rawValue) \(UsageFormat.compact(part.value))")
+                        Text("\(part.type.title) \(UsageFormat.compact(part.value))")
                             .font(Font.hq(.caption))
                             .foregroundStyle(Color.hqLabel2)
                     }
@@ -1428,7 +1452,7 @@ private struct OpenClawUsageQuotas: View {
     var model: OpenClawUsageExtraModel
 
     var body: some View {
-        OCSection("Provider quotas") {
+        OCSection(String(localized: "Provider quotas")) {
             if model.quotasRefreshing && model.quotas.isEmpty {
                 OCCard {
                     HStack(spacing: dp(10)) {
@@ -1482,7 +1506,7 @@ private struct OpenClawUsageStartedBy: View {
     var body: some View {
         let rows = showsAll ? model.byCreator : Array(model.byCreator.prefix(5))
         let top = max(1, model.byCreator.map(\.tokens).max() ?? 1)
-        OCSection("Started by", count: model.byCreator.count) {
+        OCSection(String(localized: "Started by"), count: model.byCreator.count) {
             OCRows {
                 ForEach(rows) { row in
                     VStack(alignment: .leading, spacing: dp(6)) {
@@ -1502,10 +1526,10 @@ private struct OpenClawUsageStartedBy: View {
                 }
             }
             if model.byCreator.count > 5 {
-                Button(showsAll ? "Show less" : "Show more") { showsAll.toggle() }
+                Button(showsAll ? String(localized: "Show less") : String(localized: "Show more")) { showsAll.toggle() }
                     .ocButton(.ghost)
             }
-            OCHint("Usage grouped by who started each session. This is session attribution, not per-turn billing.")
+            OCHint(String(localized: "Usage grouped by who started each session. This is session attribution, not per-turn billing."))
         }
     }
 }
@@ -1543,21 +1567,21 @@ private struct OpenClawUsageOverview: View {
     }
 
     var body: some View {
-        OCSection("Usage overview") {
+        OCSection(String(localized: "Usage overview")) {
             OCGrid(minimum: wide ? 200 : 140, spacing: 10) {
-                OCStat("Messages", value: UsageFormat.compact(model.messagesTotal),
-                       note: "\(UsageFormat.compact(model.messagesUser)) user · \(UsageFormat.compact(model.messagesAssistant)) assistant", inCard: true)
-                OCStat("Throughput", value: model.throughput.map { "\(UsageFormat.compact($0)) tok/min" } ?? "—", inCard: true)
-                OCStat("Tool Calls", value: UsageFormat.compact(model.toolCallsTotal),
+                OCStat(String(localized: "Messages"), value: UsageFormat.compact(model.messagesTotal),
+                       note: String(localized: "\(UsageFormat.compact(model.messagesUser)) user · \(UsageFormat.compact(model.messagesAssistant)) assistant"), inCard: true)
+                OCStat(String(localized: "Throughput"), value: model.throughput.map { "\(UsageFormat.compact($0)) tok/min" } ?? "—", inCard: true)
+                OCStat(String(localized: "Tool Calls"), value: UsageFormat.compact(model.toolCallsTotal),
                        note: model.uniqueTools > 0 ? "\(model.uniqueTools) tools used" : nil, inCard: true)
-                OCStat("Avg Tokens / Msg", value: UsageFormat.compact(model.avgTokensPerMessage), inCard: true)
-                OCStat("Cache Hit Rate", value: percent(model.cacheHitRate), tone: cacheTone, inCard: true)
-                OCStat("Error Rate", value: percent(model.errorRate), tone: (model.errorRate ?? 0) > 0.05 ? .bad : .neutral, inCard: true)
-                OCStat("Avg Cost / Msg", value: UsageFormat.cost(model.avgCostPerMessage), inCard: true)
-                OCStat("Sessions", value: model.sessionCount.formatted(.number.grouping(.automatic)), inCard: true)
-                OCStat("Errors", value: UsageFormat.compact(model.messageErrors), tone: model.messageErrors > 0 ? .bad : .neutral, inCard: true)
+                OCStat(String(localized: "Avg Tokens / Msg"), value: UsageFormat.compact(model.avgTokensPerMessage), inCard: true)
+                OCStat(String(localized: "Cache Hit Rate"), value: percent(model.cacheHitRate), tone: cacheTone, inCard: true)
+                OCStat(String(localized: "Error Rate"), value: percent(model.errorRate), tone: (model.errorRate ?? 0) > 0.05 ? .bad : .neutral, inCard: true)
+                OCStat(String(localized: "Avg Cost / Msg"), value: UsageFormat.cost(model.avgCostPerMessage), inCard: true)
+                OCStat(String(localized: "Sessions"), value: model.sessionCount.formatted(.number.grouping(.automatic)), inCard: true)
+                OCStat(String(localized: "Errors"), value: UsageFormat.compact(model.messageErrors), tone: model.messageErrors > 0 ? .bad : .neutral, inCard: true)
                 if let avg = model.avgLatencyMs {
-                    OCStat("Latency", value: "\(avg) ms", note: model.p95LatencyMs.map { "p95 \($0) ms" }, inCard: true)
+                    OCStat(String(localized: "Latency"), value: String(localized: "\(avg) ms"), note: model.p95LatencyMs.map { "p95 \($0) ms" }, inCard: true)
                 }
             }
         }
@@ -1593,7 +1617,7 @@ private struct OpenClawUsageTopCard: View {
                 .accessibilityElement(children: .combine)
             }
             if rows.count > 5 {
-                Button(showsAll ? "Show less" : "Show more") { showsAll.toggle() }
+                Button(showsAll ? String(localized: "Show less") : String(localized: "Show more")) { showsAll.toggle() }
                     .ocButton(.ghost)
             }
         }
@@ -1614,12 +1638,12 @@ private struct OpenClawUsageTopCards: View {
         if !(model.byModel.isEmpty && model.byProvider.isEmpty && model.topTools.isEmpty && model.byAgent.isEmpty
             && model.byChannel.isEmpty && errorDays.isEmpty) {
             OCGrid(minimum: 260, spacing: 10) {
-                if !model.byModel.isEmpty { OpenClawUsageTopCard(title: "Top Models", rows: model.byModel, showsCost: model.showsCost) }
-                if !model.byProvider.isEmpty { OpenClawUsageTopCard(title: "Top Providers", rows: model.byProvider, showsCost: model.showsCost) }
-                if !model.topTools.isEmpty { OpenClawUsageTopCard(title: "Top Tools", rows: model.topTools, counts: true) }
-                if !model.byAgent.isEmpty { OpenClawUsageTopCard(title: "Top Agents", rows: model.byAgent, showsCost: model.showsCost) }
-                if !model.byChannel.isEmpty { OpenClawUsageTopCard(title: "Top Channels", rows: model.byChannel, showsCost: model.showsCost) }
-                if !errorDays.isEmpty { OpenClawUsageTopCard(title: "Peak Error Days", rows: errorDays, counts: true) }
+                if !model.byModel.isEmpty { OpenClawUsageTopCard(title: String(localized: "Top Models"), rows: model.byModel, showsCost: model.showsCost) }
+                if !model.byProvider.isEmpty { OpenClawUsageTopCard(title: String(localized: "Top Providers"), rows: model.byProvider, showsCost: model.showsCost) }
+                if !model.topTools.isEmpty { OpenClawUsageTopCard(title: String(localized: "Top Tools"), rows: model.topTools, counts: true) }
+                if !model.byAgent.isEmpty { OpenClawUsageTopCard(title: String(localized: "Top Agents"), rows: model.byAgent, showsCost: model.showsCost) }
+                if !model.byChannel.isEmpty { OpenClawUsageTopCard(title: String(localized: "Top Channels"), rows: model.byChannel, showsCost: model.showsCost) }
+                if !errorDays.isEmpty { OpenClawUsageTopCard(title: String(localized: "Peak Error Days"), rows: errorDays, counts: true) }
             }
         }
     }
@@ -1630,7 +1654,7 @@ private struct OpenClawUsageTopCards: View {
 private struct OpenClawUsageActivityCard: View {
     var model: OpenClawUsageExtraModel
 
-    private let dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    private let dayNames = [String(localized: "Sun"), String(localized: "Mon"), String(localized: "Tue"), String(localized: "Wed"), String(localized: "Thu"), String(localized: "Fri"), String(localized: "Sat")]
 
     var body: some View {
         let activity = model.activity
@@ -1645,7 +1669,7 @@ private struct OpenClawUsageActivityCard: View {
                 Text("Activity by Time").font(Font.hq(.subheadline, weight: .semibold)).foregroundStyle(Color.hqLabel)
                 weekdays(activity.weekdays)
                 hourStrip(activity.hours, color: Color.hqTint, unit: "tokens")
-                OCHint("Grouped by each session’s last activity in \(model.utc ? "UTC" : "local time").")
+                OCHint(String(localized: "Grouped by each session’s last activity in \(model.utc ? "UTC" : "local time")."))
             }
         }
     }
@@ -1702,14 +1726,14 @@ private struct OpenClawUsageSessionsList: View {
     var body: some View {
         let rows = model.filteredSessions
         let shown = Array(rows.prefix(model.shownCount))
-        OCSection("Sessions", count: rows.count) {
+        OCSection(String(localized: "Sessions"), count: rows.count) {
             sortMenu
         } content: {
             OpenClawUsageFilterBar(model: model)
-            OCSeg("List", options: OpenClawUsageExtraModel.ListMode.allCases.map { (title: $0.rawValue, value: $0) }, selection: $model.listMode)
+            OCSeg(String(localized: "List"), options: OpenClawUsageExtraModel.ListMode.allCases.map { (title: $0.title, value: $0) }, selection: $model.listMode)
                 .accessibilityIdentifier("openclaw.usage.sessions-mode")
             if model.limitReached {
-                OCNotice("Showing first 1,000 sessions. Narrow date range for complete results.", tone: .warn)
+                OCNotice(String(localized: "Showing first 1,000 sessions. Narrow date range for complete results."), tone: .warn)
             }
             if rows.isEmpty {
                 OCCard {
@@ -1726,16 +1750,16 @@ private struct OpenClawUsageSessionsList: View {
                     Button("Show more") { model.shownCount += 20 }
                         .ocButton(fullWidth: true)
                 }
-                OCHint("Showing \(shown.count) of \(rows.count) · Select a session to see its per-turn chart and usage logs.")
+                OCHint(String(localized: "Showing \(shown.count) of \(rows.count) · Select a session to see its per-turn chart and usage logs."))
             }
         }
     }
 
     private var emptyTitle: String {
         switch model.listMode {
-        case .recent: "No sessions match"
-        case .viewed: "No recently viewed sessions"
-        case .pinned: "No pinned sessions"
+        case .recent: String(localized: "No sessions match")
+        case .viewed: String(localized: "No recently viewed sessions")
+        case .pinned: String(localized: "No pinned sessions")
         }
     }
 
@@ -1743,7 +1767,7 @@ private struct OpenClawUsageSessionsList: View {
         Menu {
             Picker("Sort", selection: $model.sortKey) {
                 ForEach(OpenClawUsageExtraModel.SortKey.allCases) { key in
-                    Text(key.rawValue).tag(key)
+                    Text(key.title).tag(key)
                 }
             }
             Picker("Order", selection: $model.ascending) {
@@ -1751,7 +1775,7 @@ private struct OpenClawUsageSessionsList: View {
                 Text("Ascending").tag(true)
             }
         } label: {
-            OCMenuLabel(text: model.sortKey.rawValue, systemImage: model.ascending ? "arrow.up" : "arrow.down")
+            OCMenuLabel(text: model.sortKey.title, systemImage: model.ascending ? "arrow.up" : "arrow.down")
         }
         .accessibilityLabel("Sort sessions")
     }
@@ -1783,14 +1807,14 @@ private struct OpenClawUsageSessionRowView: View {
                     .contentShape(Rectangle())
             }
             .ocPress()
-            .accessibilityLabel(pinned ? "Unpin \(session.label)" : "Pin \(session.label)")
+            .accessibilityLabel(pinned ? String(localized: "Unpin \(session.label)") : String(localized: "Pin \(session.label)"))
         }
         .padding(.horizontal, dp(14))
         .padding(.vertical, dp(10))
         .contextMenu {
             Button { model.inspect(session) } label: { Label("Show Usage", systemImage: "chart.bar") }
             Button { model.togglePin(session.key) } label: {
-                Label(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin")
+                Label(pinned ? String(localized: "Unpin") : String(localized: "Pin"), systemImage: pinned ? "pin.slash" : "pin")
             }
             Button {
                 UIPasteboard.general.string = session.key
@@ -1871,22 +1895,22 @@ private struct OpenClawSessionUsageDrilldownSheet: View {
         NavigationStack {
             OCPage(session.label, subtitle: subtitle.isEmpty ? nil : subtitle) {
                 OCGrid(minimum: 110, spacing: 10) {
-                    OCStat("Total tokens", value: session.computing ? "Calculating…" : UsageFormat.compact(session.tokens), inCard: true)
-                    OCStat("Est. cost", value: UsageFormat.cost(session.cost), inCard: true)
+                    OCStat(String(localized: "Total tokens"), value: session.computing ? "Calculating…" : UsageFormat.compact(session.tokens), inCard: true)
+                    OCStat(String(localized: "Est. cost"), value: UsageFormat.cost(session.cost), inCard: true)
                     if let context = session.contextTokens {
-                        OCStat("Est. context", value: "\(UsageFormat.compact(context)) tokens", inCard: true)
+                        OCStat(String(localized: "Est. context"), value: "\(UsageFormat.compact(context)) tokens", inCard: true)
                     } else if let weight = session.contextWeight {
-                        OCStat("Context", value: String(format: "%.1f%%", weight * 100), inCard: true)
+                        OCStat(String(localized: "Context"), value: String(format: "%.1f%%", weight * 100), inCard: true)
                     }
                 }
                 if let err = errorMessage {
                     OCNotice(err, tone: .bad)
                 }
                 if !points.isEmpty {
-                    OCSection("Per-turn token timeseries") {
+                    OCSection(String(localized: "Per-turn token timeseries")) {
                         OCCard {
                             Chart(points) { pt in
-                                BarMark(x: .value("Turn", pt.index), y: .value("Tokens", pt.tokens))
+                                BarMark(x: .value(String(localized: "Turn"), pt.index), y: .value(String(localized: "Tokens"), pt.tokens))
                                     .foregroundStyle(Color.hqTint)
                             }
                             .frame(height: dp(170))
@@ -1894,7 +1918,7 @@ private struct OpenClawSessionUsageDrilldownSheet: View {
                         }
                     }
                 }
-                OCSection("Usage logs", count: logs.isEmpty ? nil : logs.count) {
+                OCSection(String(localized: "Usage logs"), count: logs.isEmpty ? nil : logs.count) {
                     if loading && logs.isEmpty {
                         OCCard { ProgressView() }
                     } else if logs.isEmpty {

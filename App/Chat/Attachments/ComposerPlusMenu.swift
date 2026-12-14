@@ -69,11 +69,11 @@ import UniformTypeIdentifiers
 
         var favoriteItems: [UIMenuElement] = shown.map(makeFavoriteAction)
         if !overflow.isEmpty {
-            let more = UIMenu(title: "More Favorites", image: UIImage(systemName: "star"),
+            let more = UIMenu(title: String(localized: "More Favorites"), image: UIImage(systemName: "star"),
                               children: overflow.map(makeFavoriteAction))
             favoriteItems.append(more)
         }
-        return UIMenu(title: "Favorite Models", options: .displayInline, children: favoriteItems)
+        return UIMenu(title: String(localized: "Favorite Models"), options: .displayInline, children: favoriteItems)
     }
 
     /// [compact-composer] Builds the Mac + menu's Model section: top-level 1-click favorited models (with provider
@@ -94,7 +94,7 @@ import UniformTypeIdentifiers
         }
 
         let summary = card.compactStatusSummary
-        let openAll = UIAction(title: "All Models & Thinking…",
+        let openAll = UIAction(title: String(localized: "All Models & Thinking…"),
                                image: UIImage(systemName: "slider.horizontal.3")) { _ in openPanel() }
         if !summary.isEmpty { openAll.accessibilityHint = summary }
         openAll.accessibilityIdentifier = "composer.plus.model"
@@ -108,17 +108,17 @@ import UniformTypeIdentifiers
 
         static func summary(botName: String, chats: [SessionSummary]) -> BotChatsItem {
             let trimmed = botName.trimmingCharacters(in: .whitespacesAndNewlines)
-            let title = trimmed.isEmpty ? "Chats" : "Chats with \(trimmed)"
+            let title = trimmed.isEmpty ? String(localized: "Chats") : String(localized: "Chats with \(trimmed)")
             let total = chats.count
             guard total > 0 else { return BotChatsItem(title: title, subtitle: nil) }
             let needsInput = chats.filter { $0.status == .needsInput }.count
             let working = chats.filter { $0.status != .needsInput && ($0.isRunning || $0.status == .working) }.count
             let unread = chats.filter { $0.unread && $0.status != .needsInput && !($0.isRunning || $0.status == .working) }.count
             var parts: [String] = []
-            if needsInput > 0 { parts.append("\(needsInput) needs input") }
-            if working > 0 { parts.append("\(working) working") }
-            if unread > 0 { parts.append("\(unread) unread") }
-            parts.append(total == 1 ? "1 chat" : "\(total) chats")
+            if needsInput > 0 { parts.append(String(localized: "\(needsInput) needs input")) }
+            if working > 0 { parts.append(String(localized: "\(working) working")) }
+            if unread > 0 { parts.append(String(localized: "\(unread) unread")) }
+            parts.append(total == 1 ? String(localized: "1 chat") : String(localized: "\(total) chats"))
             return BotChatsItem(title: title, subtitle: parts.joined(separator: " · "))
         }
     }
@@ -138,9 +138,9 @@ import UniformTypeIdentifiers
                                openInfo: @escaping () -> Void) -> [UIMenuElement] {
         var sections: [UIMenuElement] = []
         if let card {
-            let allModelsAction = UIAction(title: "All Models…",
+            let allModelsAction = UIAction(title: String(localized: "All Models…"),
                                            image: UIImage(systemName: "magnifyingglass")) { _ in openAllModels() }
-            allModelsAction.accessibilityHint = "Browse & search every provider"
+            allModelsAction.accessibilityHint = String(localized: "Browse & search every provider")
             allModelsAction.accessibilityIdentifier = "chat.title.allModels"
             if let favoritesSection = favoriteSectionMenu(card: card, inlineLimit: inlineLimit, traits: traits, pick: pick) {
                 sections.append(UIMenu(title: favoritesSection.title, options: .displayInline,
@@ -159,7 +159,7 @@ import UniformTypeIdentifiers
         }
         if let card {
             let summary = card.controlsSummary
-            let modelAction = UIAction(title: "Thinking & Controls…",
+            let modelAction = UIAction(title: String(localized: "Thinking & Controls…"),
                                        image: UIImage(systemName: "slider.horizontal.3")) { _ in openModel() }
             if !summary.isEmpty { modelAction.accessibilityHint = summary }
             modelAction.accessibilityIdentifier = "chat.title.model"
@@ -194,11 +194,11 @@ import UniformTypeIdentifiers
     static func pickers(count: Int, camera: @escaping () -> Void, photos: @escaping () -> Void, files: @escaping () -> Void,
                         hasCamera: Bool = AttachmentPickerCoordinator.cameraAvailable) -> UIMenu {
         let full = count >= AttachmentStaging.maxPerMessage
-        let cameraAction = UIAction(title: "Camera", image: UIImage(systemName: "camera")) { _ in camera() }
+        let cameraAction = UIAction(title: String(localized: "Camera"), image: UIImage(systemName: "camera")) { _ in camera() }
         cameraAction.accessibilityIdentifier = "composer.plus.camera"
-        let photosAction = UIAction(title: "Photos", image: UIImage(systemName: "photo.on.rectangle")) { _ in photos() }
+        let photosAction = UIAction(title: String(localized: "Photos"), image: UIImage(systemName: "photo.on.rectangle")) { _ in photos() }
         photosAction.accessibilityIdentifier = "composer.plus.photos"
-        let filesAction = UIAction(title: "Files", image: UIImage(systemName: "doc")) { _ in files() }
+        let filesAction = UIAction(title: String(localized: "Files"), image: UIImage(systemName: "doc")) { _ in files() }
         filesAction.accessibilityIdentifier = "composer.plus.files"
         if full {
             for a in [cameraAction, photosAction, filesAction] {
@@ -207,7 +207,7 @@ import UniformTypeIdentifiers
             }
         } else if !hasCamera {
             cameraAction.attributes = .disabled
-            cameraAction.accessibilityHint = "Unavailable"
+            cameraAction.accessibilityHint = String(localized: "Unavailable")
         }
         let shown = DeviceWord.isMac && !hasCamera ? [photosAction, filesAction] : [cameraAction, photosAction, filesAction]
         let row = UIMenu(title: "", options: .displayInline, children: shown)
@@ -216,7 +216,7 @@ import UniformTypeIdentifiers
     }
 
     /// Under a source the tray is full for: the limit itself (removing a tile frees a place).
-    static var limitNote: String { "Up to \(AttachmentStaging.maxPerMessage) per message" }
+    static var limitNote: String { String(localized: "Up to \(AttachmentStaging.maxPerMessage) per message") }
 
     /// Paste Image, present only when the pasteboard holds an image (checked without a paste prompt). Read as the menu
     /// opens (the + button's menu is itself made on open), never as a deferred element of its own: [Mac full pass
@@ -224,7 +224,7 @@ import UniformTypeIdentifiers
     /// "Loading…" row between Talk and Link….
     static func paste(enabled: Bool, action: @escaping () -> Void) -> [UIMenuElement] {
         guard UIPasteboard.general.hasImages else { return [] }
-        let paste = UIAction(title: "Paste Image", image: UIImage(systemName: "doc.on.clipboard")) { _ in action() }
+        let paste = UIAction(title: String(localized: "Paste Image"), image: UIImage(systemName: "doc.on.clipboard")) { _ in action() }
         paste.accessibilityIdentifier = "composer.plus.paste"
         if !enabled { paste.attributes = .disabled; paste.accessibilityHint = limitNote }
         return [paste]
@@ -264,26 +264,26 @@ struct ComposerModelCard: Equatable {
     var showsThinkingSlider: Bool { efforts.count > 1 }
 
     var subtitleText: String {
-        if offline { return "Offline" }
+        if offline { return String(localized: "Offline") }
         return [provider, contextSummary, weeklySummary].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · ")
     }
 
     /// Short status line used under "All Models & Thinking…" in the Mac + menu ("Opus 5.5 · High · Fast · YOLO").
     var compactStatusSummary: String {
-        if offline { return "Offline" }
+        if offline { return String(localized: "Offline") }
         var parts = [name]
         if let thinkingLabel, !thinkingLabel.isEmpty { parts.append(thinkingLabel) }
-        if fastOn { parts.append("Fast") }
+        if fastOn { parts.append(String(localized: "Fast")) }
         if yoloOn { parts.append("YOLO") }
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// Short controls status line used under "Thinking & Controls…" in the top pill menu ("High · YOLO · 18% context").
     var controlsSummary: String {
-        if offline { return "Offline" }
+        if offline { return String(localized: "Offline") }
         var parts: [String] = []
         if let thinkingLabel, !thinkingLabel.isEmpty { parts.append(thinkingLabel) }
-        if fastOn { parts.append("Fast") }
+        if fastOn { parts.append(String(localized: "Fast")) }
         if yoloOn { parts.append("YOLO") }
         if let contextSummary, !contextSummary.isEmpty { parts.append(contextSummary) }
         return parts.isEmpty ? name : parts.joined(separator: " · ")
@@ -318,11 +318,11 @@ struct ComposerModelCard: Equatable {
     }
 
     var spokenLabel: String {
-        var parts = ["Model", name]
+        var parts = [String(localized: "Model"), name]
         if let thinkingLabel, !thinkingLabel.isEmpty { parts.append(thinkingLabel) }
-        if fastOn { parts.append("Fast") }
+        if fastOn { parts.append(String(localized: "Fast")) }
         if yoloOn { parts.append("YOLO") }
-        if offline { parts.append("Offline") }
+        if offline { parts.append(String(localized: "Offline")) }
         return parts.joined(separator: ", ")
     }
 }
@@ -690,7 +690,7 @@ struct ComposerModelCard: Equatable {
                                     modelBadge(thinking, ink: .hqTint)
                                 }
                                 if model.fastOn, !model.offline {
-                                    modelBadge("Fast", ink: .hqTint)
+                                    modelBadge(String(localized: "Fast"), ink: .hqTint)
                                 }
                                 if model.yoloOn, !model.offline {
                                     modelBadge("YOLO", ink: .hqOrange)
@@ -800,12 +800,12 @@ struct ComposerModelCard: Equatable {
         /// A tile's one word and its colour: the full title ("Talk with Hermes") is still what VoiceOver reads.
         private static func tileLook(_ id: String?, title: String) -> (word: String, ink: Color) {
             switch id {
-            case "composer.plus.camera": return ("Camera", .hqTint)
-            case "composer.plus.files": return ("Files", .hqGreen)
-            case "composer.plus.link": return ("Link", .cyan)
-            case "composer.plus.commands": return ("Commands", .hqOrange)
-            case "composer.plus.memo": return ("Memo", .hqOrange)
-            case "composer.plus.talk": return ("Talk", .purple)
+            case "composer.plus.camera": return (String(localized: "Camera"), .hqTint)
+            case "composer.plus.files": return (String(localized: "Files"), .hqGreen)
+            case "composer.plus.link": return (String(localized: "Link"), .cyan)
+            case "composer.plus.commands": return (String(localized: "Commands"), .hqOrange)
+            case "composer.plus.memo": return (String(localized: "Memo"), .hqOrange)
+            case "composer.plus.talk": return (String(localized: "Talk"), .purple)
             default: return (title, .hqLabel)
             }
         }
@@ -850,7 +850,7 @@ struct ComposerModelCard: Equatable {
         /// leading edges; ‹ Back inside a submenu) and the bar's title: the glass button style drew a 56 pt disc with a
         /// smaller glyph, 6 pt lower and further in than every other sheet's, and an outlined box in the Desktop Look.
         private var header: some View {
-            let rootTitle = compact ? "Add" : "Add context"
+            let rootTitle = compact ? String(localized: "Add") : String(localized: "Add context")
             return ZStack {
                 Text(submenu.map { $0.title.isEmpty ? rootTitle : $0.title } ?? rootTitle)
                     .font(Font(SheetCloseDisc.titleFont))
@@ -1261,11 +1261,11 @@ final class ComposerPlusButton: UIView {
             guard let self, self.menuProvider == nil else { return }
             self.onTap?()
         }, for: .touchUpInside)
-        button.accessibilityLabel = "Attach"
+        button.accessibilityLabel = String(localized: "Attach")
         button.accessibilityIdentifier = "composer.plus"
         // [a11y] A hold at the accessibility text sizes shows the + large, named (the menu opens on a tap).
         button.showsLargeContentViewer = true
-        button.largeContentTitle = "Attach"
+        button.largeContentTitle = String(localized: "Attach")
         button.largeContentImage = UIImage(systemName: "plus")
         button.scalesLargeContentImage = true
         button.addInteraction(UILargeContentViewerInteraction())

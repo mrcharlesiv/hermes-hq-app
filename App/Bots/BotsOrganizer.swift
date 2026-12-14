@@ -93,7 +93,7 @@ import UIKit
             var info: [BotMenuNode] = [.action("Bot Info", "info.circle") { [weak self] in self?.openInfo(bot) }]
             if let item = BotMenuHooks.item(.newChat, bot, host) { info.append(item) }
             if !bot.hidden, BotsViewController.sessionsListed {
-                var view = BotMenuNode.action("View Sessions", "bubble.left.and.bubble.right") { [weak self] in self?.host?.openAllChats(of: bot.id) }
+                var view = BotMenuNode.action(String(localized: "View Sessions"), "bubble.left.and.bubble.right") { [weak self] in self?.host?.openAllChats(of: bot.id) }
                 view.identifier = "bot-menu.view-sessions"
                 info.append(view)
             }
@@ -130,7 +130,7 @@ import UIKit
         if let item = BotMenuHooks.item(.newChat, bot, host) { info.append(item) }
         if !bot.hidden, host.canOpenChats {
             let account = services.account?.id
-            let label = host.usesChatDrawer ? "View Chats" : "View Sessions"
+            let label = host.usesChatDrawer ? String(localized: "View Chats") : String(localized: "View Sessions")
             var view = BotMenuNode.action(label, "bubble.left.and.bubble.right") { [weak self] in
                 guard self?.services.account?.id == account else { return }
                 self?.host?.openAllChats(of: bot.id)
@@ -213,7 +213,7 @@ import UIKit
         let children = BotChatsChoice.menuNodes(current: current, own: own != nil, all: all) { [weak self] picked in
             self?.host?.setChatsUnder(picked, for: bot.id)
         }
-        var node = BotMenuNode(title: "Chats Under \(bot.name)", image: "bubble.left.and.bubble.right", kind: .submenu(children))
+        var node = BotMenuNode(title: String(localized: "Chats Under \(bot.name)"), image: "bubble.left.and.bubble.right", kind: .submenu(children))
         node.identifier = "bot-menu.chats-under"
         return node
     }

@@ -52,8 +52,8 @@ nonisolated struct BrowserLogin: Sendable, Equatable {
     /// itself is shown as named.
     var buttonTitle: String {
         let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if provider == "self-hosted" || name.isEmpty || name.count > 24 { return "Sign in with Single Sign-On" }
-        return "Sign in with " + name
+        if provider == "self-hosted" || name.isEmpty || name.count > 24 { return String(localized: "Sign in with Single Sign-On") }
+        return String(localized: "Sign in with \(name)")
     }
 }
 

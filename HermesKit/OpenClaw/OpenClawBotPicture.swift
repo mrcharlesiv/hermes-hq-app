@@ -5,7 +5,7 @@ import Foundation
 nonisolated enum OpenClawBotPicture {
     private static func agentID(_ params: JSONValue) throws -> String {
         guard let id = RosterText.nonBlank(params["name"]?.string), params["asset"] == "avatar" else {
-            throw RPCError(code: -32602, message: "Expected an agent name and avatar asset.", data: nil)
+            throw RPCError(code: -32602, message: String(localized: "Expected an agent name and avatar asset."), data: nil)
         }
         return id
     }
@@ -14,7 +14,7 @@ nonisolated enum OpenClawBotPicture {
         let identity = try await client.openClawRequest("agent.identity.get", params: ["agentId": .string(id)],
                                                         timeout: timeout, requestId: nil)
         guard identity.object != nil, (identity["agentId"]?.string ?? id) == id else {
-            throw RPCError(code: -32603, message: "OpenClaw didn’t return this agent’s identity.", data: nil)
+            throw RPCError(code: -32603, message: String(localized: "OpenClaw didn’t return this agent’s identity."), data: nil)
         }
         return identity
     }
@@ -50,10 +50,10 @@ nonisolated enum OpenClawBotPicture {
         } else {
             guard let data = params["data"]?.string, data.hasPrefix("data:image/"),
                   let bytes = BotPicture.bytes(of: data), !bytes.isEmpty else {
-                throw RPCError(code: 4070, message: "Expected a picture data URL.", data: nil)
+                throw RPCError(code: 4070, message: String(localized: "Expected a picture data URL."), data: nil)
             }
             guard bytes.count <= 2 * 1024 * 1024 else {
-                throw RPCError(code: 4069, message: "The agent picture exceeds 2 MB.", data: nil)
+                throw RPCError(code: 4069, message: String(localized: "The agent picture exceeds 2 MB."), data: nil)
             }
             avatar = data
             size = bytes.count
@@ -61,7 +61,7 @@ nonisolated enum OpenClawBotPicture {
         let reply = try await client.openClawRequest("agents.update", params: ["agentId": .string(id), "avatar": .string(avatar)],
                                                      timeout: timeout, requestId: nil)
         guard reply["ok"] == true, (reply["agentId"]?.string ?? id) == id else {
-            throw RPCError(code: -32603, message: "OpenClaw didn’t confirm the picture change.", data: nil)
+            throw RPCError(code: -32603, message: String(localized: "OpenClaw didn’t confirm the picture change."), data: nil)
         }
         return ["ok": true, "asset": "avatar", "size": .number(Double(size))]
     }

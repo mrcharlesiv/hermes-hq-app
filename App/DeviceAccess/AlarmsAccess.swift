@@ -74,7 +74,7 @@ nonisolated enum AlarmsWork {
         let id = UUID()
         let schedule = Alarm.Schedule.relative(.init(time: .init(hour: plan.hour, minute: plan.minute),
                                                        repeats: plan.repeatDays.isEmpty ? .never : .weekly(Array(plan.repeatDays))))
-        let configuration = AlarmManager.AlarmConfiguration<HQAlarmMetadata>.alarm(schedule: schedule, attributes: attributes(title: plan.label ?? "Alarm"))
+        let configuration = AlarmManager.AlarmConfiguration<HQAlarmMetadata>.alarm(schedule: schedule, attributes: attributes(title: plan.label ?? String(localized: "Alarm")))
         do { _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration) } catch { return .failed("The alarm couldn’t be set.") }
         DeviceAccess.AlarmStore.remember(id.uuidString, .init(kind: "alarm", label: plan.label ?? "",
                                                                time: DeviceAccess.alarmTimeString(hour: plan.hour, minute: plan.minute),
@@ -86,7 +86,7 @@ nonisolated enum AlarmsWork {
         guard let plan = DeviceAccess.alarmTimerPlan(request) else { return .failed("“seconds” must be between 1 and 86400.") }
         let id = UUID()
         let ends = Date.now.addingTimeInterval(TimeInterval(plan.seconds))
-        let configuration = AlarmManager.AlarmConfiguration<HQAlarmMetadata>.alarm(schedule: .fixed(ends), attributes: attributes(title: plan.label ?? "Timer"))
+        let configuration = AlarmManager.AlarmConfiguration<HQAlarmMetadata>.alarm(schedule: .fixed(ends), attributes: attributes(title: plan.label ?? String(localized: "Timer")))
         do { _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration) } catch { return .failed("The timer couldn’t be set.") }
         DeviceAccess.AlarmStore.remember(id.uuidString, .init(kind: "timer", label: plan.label ?? "", time: nil, ends: ends, rawRepeat: []))
         return .done(DeviceAccess.alarmTimerWire(id: id.uuidString, label: plan.label, ends: ends))

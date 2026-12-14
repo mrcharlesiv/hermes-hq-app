@@ -38,7 +38,7 @@ nonisolated enum AskCards {
     /// every other call keeps, `ToolArgs.maxBytes`): the card draws them. A draft card's size: three 20,000-character
     /// replies in CJK or emoji run past 64 KB, and a clipped reply would go out "exactly as written".
     static let maxArgsBytes = 256_000
-    static let defaultChoices = ["Yes", "No"]
+    static var defaultChoices: [String] { [String(localized: "Yes"), String(localized: "No")] }
     static let maxChoices = 3, maxAttachments = 4
 
     struct Attachment: Hashable, Sendable {
@@ -236,7 +236,7 @@ nonisolated enum AskCards {
         return out.count >= 2 ? Array(out.prefix(maxChoices)) : defaultChoices
     }
 
-    static func defaultLinkTitle(_ app: String) -> String { app.isEmpty ? "Open" : "Open in \(app)" }
+    static func defaultLinkTitle(_ app: String) -> String { app.isEmpty ? String(localized: "Open") : String(localized: "Open in \(app)") }
 
     /// "a-" and the first 8 hex digits of SHA-256 over `question\nfrom\nquote\n` and the choices joined by newlines
     /// (each trimmed; Yes / No when the bot gave none), as the add-on's own.
@@ -485,14 +485,14 @@ nonisolated enum AskCards {
         switch found.answer {
         case .choice(let n, let line):
             let words = choiceWords(line)
-            return words.isEmpty ? "Choice \(n)" : words
+            return words.isEmpty ? String(localized: "Choice \(n)") : words
         case .other(let words):
-            return words.isEmpty ? "Something else" : words
+            return words.isEmpty ? String(localized: "Something else") : words
         case .sent(let n, let line, _):
             // [asks v2] "Yes · Send the reply", or "Yes · Send it with my edits".
             let words = choiceWords(line)
-            let send = secondLine(text).hasPrefix(editedLead) ? "Send it with my edits" : "Send the reply"
-            return (words.isEmpty ? "Choice \(n)" : words) + " · " + send
+            let send = secondLine(text).hasPrefix(editedLead) ? String(localized: "Send it with my edits") : String(localized: "Send the reply")
+            return (words.isEmpty ? String(localized: "Choice \(n)") : words) + " · " + send
         }
     }
 
@@ -550,20 +550,20 @@ nonisolated enum AskCards {
         switch answer {
         case .choice(let n, let line):
             let words = ask.choices.indices.contains(n - 1) ? choiceTitle(ask.choices[n - 1]) : choiceWords(line)
-            base = words.isEmpty ? "Choice \(n)" : words
+            base = words.isEmpty ? String(localized: "Choice \(n)") : words
         case .other(let words):
-            base = words.isEmpty ? "Something else" : oneLine(words)
+            base = words.isEmpty ? String(localized: "Something else") : oneLine(words)
         case .sent(let n, let line, _):
             let words = ask.choices.indices.contains(n - 1) ? choiceTitle(ask.choices[n - 1]) : choiceWords(line)
-            let lead = words.isEmpty ? "Choice \(n)" : words
-            base = delivery == .sent ? "\(lead) · Reply approved" : lead
+            let lead = words.isEmpty ? String(localized: "Choice \(n)") : words
+            base = delivery == .sent ? String(localized: "\(lead) · Reply approved") : lead
         }
         switch delivery {
         case .sent: return base
-        case .sending: return "Sending… · \(base)"
-        case .queued: return "Queued · \(base)"
+        case .sending: return String(localized: "Sending… · \(base)")
+        case .queued: return String(localized: "Queued · \(base)")
         // A live chat keeps only "Delivery unconfirmed" on a message of yours: it may well have gone.
-        case .failed: return "Delivery unconfirmed · \(base)"
+        case .failed: return String(localized: "Delivery unconfirmed · \(base)")
         }
     }
 
@@ -575,14 +575,14 @@ nonisolated enum AskCards {
         switch answer {
         case .choice(let n, let line):
             let words = ask.choices.indices.contains(n - 1) ? choiceTitle(ask.choices[n - 1]) : choiceWords(line)
-            said = "You answered: \(words)"
+            said = String(localized: "You answered: \(words)")
         case .other(let words):
-            said = "You answered: \(words.isEmpty ? "something else" : oneLine(words))"
+            said = words.isEmpty ? String(localized: "You answered: something else") : String(localized: "You answered: \(oneLine(words))")
         case .sent(let n, let line, _):
             // [asks v2] "You answered: Yes · Reply approved" (the reply that went shows under it).
             let words = ask.choices.indices.contains(n - 1) ? choiceTitle(ask.choices[n - 1]) : choiceWords(line)
-            said = "You answered: \(words)" + (unconfirmed ? "" : " · Reply approved")
+            said = unconfirmed ? String(localized: "You answered: \(words)") : String(localized: "You answered: \(words) · Reply approved")
         }
-        return unconfirmed ? said + " · Delivery unconfirmed" : said
+        return unconfirmed ? String(localized: "\(said) · Delivery unconfirmed") : said
     }
 }

@@ -14,9 +14,9 @@ nonisolated enum ProjectNotify: String, CaseIterable, Hashable, Sendable {
 
     var title: String {
         switch self {
-        case .all: "All"
-        case .needsMe: "Only When It Needs Me"
-        case .mute: "Mute"
+        case .all: String(localized: "All")
+        case .needsMe: String(localized: "Only When It Needs Me")
+        case .mute: String(localized: "Mute")
         }
     }
 }

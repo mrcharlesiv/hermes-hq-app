@@ -373,7 +373,7 @@ nonisolated final class TranscriptCache: Sendable {
         return out
     }
 
-    static let partialNote = "\n\n… _Shortened offline copy. Reconnect to load the rest._"
+    static var partialNote: String { "\n\n… _\(String(localized: "Shortened offline copy. Reconnect to load the rest."))_" }
 
     /// Bounded display copy of the newest ≤3 messages (texts ≤ cap chars, tools without args/results, ≤24 parts).
     /// A call's card stays (`call.card`: at most 16 short lines, or a task deck's ≤4 admitted cards), so a
@@ -389,7 +389,7 @@ nonisolated final class TranscriptCache: Sendable {
                 case .reasoning(let t): return .reasoning(cut(t))
                 case .tool(var call):
                     call.argsText = nil
-                    call.summary = "Output left out of the offline copy."
+                    call.summary = String(localized: "Output left out of the offline copy.")
                     return .tool(call)
                 }
             }

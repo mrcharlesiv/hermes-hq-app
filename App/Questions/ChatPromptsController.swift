@@ -265,9 +265,9 @@ import UIKit
         let asker = (prompting as? ChatRoomSurface)?.promptAsker?.trimmingCharacters(in: .whitespacesAndNewlines)
         let who = asker?.isEmpty == false ? asker! : chat.botName
         switch approval.kind {
-        case .command: return "\(who) needs approval to run a command"
-        case .access: return "\(who) needs folder access"
-        case .network: return "\(who) needs website access"
+        case .command: return String(localized: "\(who) needs approval to run a command")
+        case .access: return String(localized: "\(who) needs folder access")
+        case .network: return String(localized: "\(who) needs website access")
         }
     }
 
@@ -342,15 +342,15 @@ import UIKit
     private func confirmSandboxDeny(_ approval: ApprovalPrompt) {
         let digest = approval.digest
         guard let chat else { answer(approval.id, .deny, expectedDigest: digest); return }
-        let target = approval.kind == .access ? (approval.path ?? "this folder") : (approval.label ?? approval.host ?? "this website")
-        let title = approval.kind == .access ? "Deny Folder Access?" : "Deny Website Access?"
-        let alert = UIAlertController(title: title, message: "You can optionally tell \(chat.botName) why \(target) was denied.", preferredStyle: .alert)
+        let target = approval.kind == .access ? (approval.path ?? String(localized: "this folder")) : (approval.label ?? approval.host ?? String(localized: "this website"))
+        let title = approval.kind == .access ? String(localized: "Deny Folder Access?") : String(localized: "Deny Website Access?")
+        let alert = UIAlertController(title: title, message: String(localized: "You can optionally tell \(chat.botName) why \(target) was denied."), preferredStyle: .alert)
         alert.addTextField { field in
-            field.placeholder = "Reason (optional)"
+            field.placeholder = String(localized: "Reason (optional)")
             field.autocapitalizationType = .sentences
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Deny", style: .destructive) { [weak self, weak alert] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Deny"), style: .destructive) { [weak self, weak alert] _ in
             let raw = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines)
             let reason = raw.map { String($0.prefix(500)) }
             self?.answer(approval.id, .deny, reason: reason, expectedDigest: digest)
@@ -366,28 +366,28 @@ import UIKit
         var message: String
         switch approval.kind {
         case .access:
-            title = "Always Allow Folder Access?"
+            title = String(localized: "Always Allow Folder Access?")
             let accessPhrase: String = switch approval.access {
-            case .readWrite: "read and write access"
-            case .read: "read-only access"
+            case .readWrite: String(localized: "read and write access")
+            case .read: String(localized: "read-only access")
             case nil: "access"
             }
-            message = "\(chat.botName) will always have \(accessPhrase) to this folder in its sandbox."
+            message = String(localized: "\(chat.botName) will always have \(accessPhrase) to this folder in its sandbox.")
             if let path = approval.path, !path.isEmpty { message += "\n\n\(path)" }
         case .network:
-            title = "Always Allow Website Access?"
-            let site = approval.label ?? approval.host ?? "this website"
-            message = "\(chat.botName) will always be allowed to reach \(site) from its sandbox."
+            title = String(localized: "Always Allow Website Access?")
+            let site = approval.label ?? approval.host ?? String(localized: "this website")
+            message = String(localized: "\(chat.botName) will always be allowed to reach \(site) from its sandbox.")
             if let host = approval.host, !host.isEmpty, host != site { message += "\n\n\(host)" }
         case .command:
-            title = "Always Allow This Command?"
+            title = String(localized: "Always Allow This Command?")
             let command = approval.command.trimmingCharacters(in: .whitespacesAndNewlines)
-            message = "\(chat.botName) won’t ask again before running commands that match “\(approval.description)” — in this chat or any other, from now on."
+            message = String(localized: "\(chat.botName) won’t ask again before running commands that match “\(approval.description)” — in this chat or any other, from now on.")
             if !command.isEmpty { message += "\n\n\(command)" }
         }
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Always Allow", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Always Allow"), style: .destructive) { [weak self] _ in
             self?.answer(id, .always, expectedDigest: digest)
         })
         alwaysConfirm = (id, digest, alert)
@@ -451,16 +451,16 @@ import UIKit
         let answerError = error as? PromptAnswerError
         Haptics.play(.error)
         let action: (title: String, handler: () -> Void)? = answerError?.offline == true
-            ? ("Reconnect", { [weak self] in self?.prompting.reconnectNow() }) : nil
+            ? (String(localized: "Reconnect"), { [weak self] in self?.prompting.reconnectNow() }) : nil
         chat?.showNotice(answerError?.message ?? fallback, action: action)
     }
 
     func showAll(_ id: String) {
         guard let chat, let approval = prompts.approvals.first(where: { $0.id == id }) else { return }
         if approval.showsDescription {
-            let blocks = ChatBlocksViewController(heading: nil, blocks: [.init(label: "Command details",
+            let blocks = ChatBlocksViewController(heading: nil, blocks: [.init(label: String(localized: "Command details"),
                                                                                text: PromptText.revealingHidden(approval.description))])
-            chat.present(ChatSheet.wrap(blocks, title: "Command"), animated: true)
+            chat.present(ChatSheet.wrap(blocks, title: String(localized: "Command")), animated: true)
         } else {
             chat.present(PromptCommandBlock.wholeCommandSheet(approval.command), animated: true)
         }
@@ -613,10 +613,10 @@ import UIKit
         if dock.later { return closeLater() }
         // Skip cancels every question, so answers already given would be lost: it asks first.
         guard dock.prompt.questions.count > 1, dock.answeredCount > 0, let chat else { return skip(dock) }
-        let alert = UIAlertController(title: "Skip All Questions?",
-                                      message: "The answers you’ve given so far won’t be sent.", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Skip All", style: .destructive) { [weak self, weak dock] _ in
+        let alert = UIAlertController(title: String(localized: "Skip All Questions?"),
+                                      message: String(localized: "The answers you’ve given so far won’t be sent."), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Skip All"), style: .destructive) { [weak self, weak dock] _ in
             guard let self, let dock, dock.window != nil else { return }
             self.skip(dock)
         })

@@ -141,7 +141,7 @@ final class ProductPageSheet: UIViewController, UIScrollViewDelegate {
         // [rich-cards] A price from more than a day ago says so, once, under itself (the cards stay as they are).
         if p.price != nil, let shownAt, Date().timeIntervalSince(shownAt) > 24 * 60 * 60 {
             let day = DateFormatter.localizedString(from: shownAt, dateStyle: .medium, timeStyle: .none)
-            add(label("Price as of \(day)", HQFont.style(.footnote), ChatPalette.label2), after: 4)
+            add(label(String(localized: "Price as of \(day)"), HQFont.style(.footnote), ChatPalette.label2), after: 4)
         }
         // Rating, stock and delivery on one quiet line.
         var facts: [String] = []
@@ -154,17 +154,17 @@ final class ProductPageSheet: UIViewController, UIScrollViewDelegate {
         }
         if !inOrder { addActions() } else if let last = stack.arrangedSubviews.last { stack.setCustomSpacing(dp(20), after: last) }
         if !p.why.isEmpty || !p.caution.isEmpty {
-            add(sectionLabel("Why It Fits"), after: 6)
+            add(sectionLabel(String(localized: "Why It Fits")), after: 6)
             let lines = p.why.map { bullet($0, symbol: "checkmark.circle.fill", tint: ChatPalette.green) }
                 + p.caution.map { bullet($0, symbol: "exclamationmark.triangle.fill", tint: ChatPalette.orange) }
             add(card(lines), after: 14)
         }
-        add(sectionLabel("Where to Buy"), after: 6)
+        add(sectionLabel(String(localized: "Where to Buy")), after: 6)
         let here = ShoppingCards.Offer(store: p.store, url: p.url, price: p.price, was: p.was, stock: p.stock, delivery: p.delivery)
         // This store's own row is its link: its stock and delivery are on the line under the price already.
         add(card(([here] + p.offers).enumerated().map { offerRow($1, currency: p.currency, quiet: $0 == 0) }), after: 14)
         if !p.specs.isEmpty {
-            add(sectionLabel("Details"), after: 6)
+            add(sectionLabel(String(localized: "Details")), after: 6)
             add(card(p.specs.map { row($0.label, $0.value) }), after: 14)
         }
     }
@@ -253,7 +253,7 @@ final class ProductPageSheet: UIViewController, UIScrollViewDelegate {
             photoArrows = arrows
         }
         box.isAccessibilityElement = urls.count == 1
-        box.accessibilityLabel = urls.count == 1 ? "Photo of \(product.title)" : "\(urls.count) photos of \(product.title)"
+        box.accessibilityLabel = urls.count == 1 ? String(localized: "Photo of \(product.title)") : String(localized: "\(urls.count) photos of \(product.title)")
         if let index {
             stack.insertArrangedSubview(box, at: index)
             stack.setCustomSpacing(12, after: box)
@@ -326,23 +326,23 @@ final class ProductPageSheet: UIViewController, UIScrollViewDelegate {
         }
         if product.buyable {
             if asks.contains(.buy) {
-                add(statusLine("Asked to buy"), after: 18)
+                add(statusLine(String(localized: "Asked to buy")), after: 18)
                 return
             }
             // Watching price never locks out buying: Buy stays available as the primary action.
-            add(button("Buy", ask: .buy, filled: true), after: 8)
+            add(button(String(localized: "Buy"), ask: .buy, filled: true), after: 8)
             if asks.contains(.watchPrice) {
-                add(statusLine("Watching price"), after: 18)
+                add(statusLine(String(localized: "Watching price")), after: 18)
             } else if product.price != nil {
-                add(button("Notify Me of a Price Drop", ask: .watchPrice, filled: false), after: 18)
+                add(button(String(localized: "Notify Me of a Price Drop"), ask: .watchPrice, filled: false), after: 18)
             } else if let last = stack.arrangedSubviews.last {
                 stack.setCustomSpacing(dp(20), after: last)
             }
         } else {
             if asks.contains(.watchStock) {
-                add(statusLine("Watching"), after: 18)
+                add(statusLine(String(localized: "Watching")), after: 18)
             } else {
-                add(button("Notify Me", ask: .watchStock, filled: true), after: 18)
+                add(button(String(localized: "Notify Me"), ask: .watchStock, filled: true), after: 18)
             }
         }
     }

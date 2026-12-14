@@ -96,8 +96,8 @@ nonisolated enum GroupTurnError: Error, Sendable, Equatable {
     var reason: String {
         switch self {
         case .check(let text), .notSent(let text), .failed(let text): return text
-        case .timedOut: return "took too long"
-        case .cancelled: return "cancelled"
+        case .timedOut: return String(localized: "took too long")
+        case .cancelled: return String(localized: "cancelled")
         }
     }
 }
@@ -243,7 +243,7 @@ nonisolated enum GroupTurnError: Error, Sendable, Equatable {
                 } catch is CancellationError {
                     throw GroupTurnError.cancelled
                 } catch {
-                    throw GroupTurnError.check("Couldn’t check \(seat.display)'s group session (\(Self.reason(error))) — not starting a new one")
+                    throw GroupTurnError.check(String(localized: "Couldn’t check \(seat.display)'s group session (\(Self.reason(error))) — not starting a new one"))
                 }
             }
         }
@@ -256,7 +256,7 @@ nonisolated enum GroupTurnError: Error, Sendable, Equatable {
             // A lost answer: the same key answers the same session, never a second one.
             created = try await client.call("session.create", params, timeout: timing.call)
         }
-        guard var state = GroupSessionState(created) else { throw GroupTurnError.notSent("The gateway did not start a session for \(seat.display).") }
+        guard var state = GroupSessionState(created) else { throw GroupTurnError.notSent(String(localized: "The gateway did not start a session for \(seat.display).")) }
         state.stored = created["stored_session_id"]?.string ?? state.stored
         state.fresh = true
         if let stored = state.stored { save(stored) }

@@ -409,7 +409,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
             let bodyJSON = body.flatMap { try? JSONValue.parseFast($0) }
             let newDisplayName = bodyJSON?["new_name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !newDisplayName.isEmpty else {
-                throw HTTPError(status: 400, body: "Agent name cannot be empty.")
+                throw HTTPError(status: 400, body: String(localized: "Agent name cannot be empty."))
             }
             _ = try await connection.request("agents.update", params: .object([
                 "agentId": .string(agentId),
@@ -633,7 +633,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
                             return try mapped.encoded()
                         }
                     }
-                    throw HTTPError(status: 404, body: "Job not found: \(jobId)")
+                    throw HTTPError(status: 404, body: String(localized: "Job not found: \(jobId)"))
                 }
 
                 if verb == "GET", action == "runs" {
@@ -759,7 +759,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
 
             // Never silently return zeroed stats when the gateway failed or refused both RPCs.
             if sessions == nil && cost == nil {
-                throw sessionsError ?? costError ?? RPCError(code: -32603, message: "Usage unavailable", data: nil)
+                throw sessionsError ?? costError ?? RPCError(code: -32603, message: String(localized: "Usage unavailable"), data: nil)
             }
             return try OpenClawTranslation.usageAnalyticsPayload(costPayload: cost, sessionsUsagePayload: sessions, days: days).encoded()
         }
@@ -808,7 +808,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
         }
 
         if verb == "POST", path == "/api/fs/write-text" {
-            throw HTTPError(status: 404, body: "Workspace writes are not supported on OpenClaw gateway")
+            throw HTTPError(status: 404, body: String(localized: "Workspace writes are not supported on OpenClaw gateway"))
         }
 
         // Local no-op preferences sync (OpenClaw doesn't host HQ UI prefs).
@@ -817,7 +817,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
         }
 
         // Unsupported Hermes-only REST routes return 404 so callers degrade gracefully.
-        throw HTTPError(status: 404, body: "Not supported on OpenClaw gateway: \(path)")
+        throw HTTPError(status: 404, body: String(localized: "Not supported on OpenClaw gateway: \(path)"))
     }
 
     func configData(_ query: [URLQueryItem], maxAge: TimeInterval) async throws -> Data {
@@ -1239,7 +1239,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
             ]), timeout: timeout)
             eventHub.yield(GatewayEvent(type: "sessions.changed", sessionId: "", seq: nil, payload: .object([:])))
             let compacted = res["compacted"]?.bool ?? true
-            let headline = compacted ? "Session compacted on OpenClaw." : (res["reason"]?.string ?? "Nothing to compact.")
+            let headline = compacted ? String(localized: "Session compacted on OpenClaw.") : (res["reason"]?.string ?? String(localized: "Nothing to compact."))
             return .object([
                 "status": .string("ok"),
                 "summary": .object([
@@ -1258,14 +1258,14 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
                     "key": .string(sessionKey),
                 ]), timeout: timeout)
                 eventHub.yield(GatewayEvent(type: "sessions.changed", sessionId: "", seq: nil, payload: .object([:])))
-                return .object(["output": .string("Session reset on OpenClaw.")])
+                return .object(["output": .string(String(localized: "Session reset on OpenClaw."))])
             }
             if (command == "compact" || command == "compress"), !sessionKey.isEmpty {
                 _ = try await connection.request("sessions.compact", params: .object([
                     "key": .string(sessionKey),
                 ]), timeout: timeout)
                 eventHub.yield(GatewayEvent(type: "sessions.changed", sessionId: "", seq: nil, payload: .object([:])))
-                return .object(["output": .string("Session compacted on OpenClaw.")])
+                return .object(["output": .string(String(localized: "Session compacted on OpenClaw."))])
             }
             if (command == "steer" || command == "redirect"), !sessionKey.isEmpty, !args.isEmpty {
                 let queueMode = command == "redirect" ? "interrupt" : "steer"
@@ -1275,7 +1275,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
                     "queueMode": .string(queueMode),
                     "idempotencyKey": .string(UUID().uuidString),
                 ]), timeout: timeout)
-                return .object(["output": .string(command == "redirect" ? "Redirected active run." : "Steered active run.")])
+                return .object(["output": .string(command == "redirect" ? String(localized: "Redirected active run.") : String(localized: "Steered active run."))])
             }
             // Forward other native OpenClaw slash commands (/btw, /fast, /verbose, /usage, /agents, etc.) through chat.send.
             if !sessionKey.isEmpty, !rawCommand.isEmpty {
@@ -1285,7 +1285,7 @@ nonisolated final class OpenClawGatewayClient: OpenClawNativeRPC, ServerRequestA
                     "message": .string(fullSlash),
                     "idempotencyKey": .string(UUID().uuidString),
                 ]), timeout: timeout)
-                return .object(["output": .string("Sent \(fullSlash) to OpenClaw.")])
+                return .object(["output": .string(String(localized: "Sent \(fullSlash) to OpenClaw."))])
             }
             throw RPCError(code: -32601, message: "slash command not supported on OpenClaw: /\(command)", data: nil)
 

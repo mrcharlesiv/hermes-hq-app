@@ -333,7 +333,7 @@ extension CloudGatewayModel {
                 continue
             }
             guard let now = read else {
-                throw CloudToolError(message: "Nous Portal doesn’t list \(agent.name) any more.")
+                throw CloudToolError(message: String(localized: "Nous Portal doesn’t list \(agent.name) any more."))
             }
             if now.status != last?.status || now.gatewayState != last?.gatewayState {
                 AppLog.trace("cloud", "\(action.rawValue) \(now.id) status=\(now.status) gateway=\(now.gatewayState) at \(Int(Date().timeIntervalSince(started)))s")
@@ -343,7 +343,7 @@ extension CloudGatewayModel {
             if now.isChanging || !now.isReady { sawChange = true }
             busy[agent.id]?.words = CloudCopy.settling(action, now, wantsUp: wantsUp)
             progress?(.settling(CloudCopy.settling(action, now, wantsUp: wantsUp)))
-            if now.isFailed { throw CloudToolError(message: "\(now.name) didn’t come back on Nous’s side. Check it on Nous Portal.") }
+            if now.isFailed { throw CloudToolError(message: String(localized: "\(now.name) didn’t come back on Nous’s side. Check it on Nous Portal.")) }
             if action == .stop {
                 if now.isStopped { return }
             } else if wantsUp {
@@ -452,21 +452,21 @@ extension CloudCopy {
     static let renameWord = "Rename"
     static let changeSize = "Change Size"
     static let growDiskWord = "Grow Disk"
-    static let moreWord = "More"
+    static let moreWord = String(localized: "More")
     static let details = "Details"
     static let unknownDisk = "Not shown"
 
     static func doing(_ action: CloudAction, enabling: Bool? = nil) -> String {
         switch action {
-        case .start: "Starting…"
-        case .stop: "Stopping…"
-        case .restart: "Restarting…"
-        case .destroy: "Deleting…"
-        case .rename: "Renaming…"
-        case .resize: "Changing size…"
-        case .updateImage: "Updating Hermes…"
-        case .updateEnv: "Applying variables…"
-        case .growDisk: "Growing the disk…"
+        case .start: String(localized: "Starting…")
+        case .stop: String(localized: "Stopping…")
+        case .restart: String(localized: "Restarting…")
+        case .destroy: String(localized: "Deleting…")
+        case .rename: String(localized: "Renaming…")
+        case .resize: String(localized: "Changing size…")
+        case .updateImage: String(localized: "Updating Hermes…")
+        case .updateEnv: String(localized: "Applying variables…")
+        case .growDisk: String(localized: "Growing the disk…")
         case .setFeature: enabling == false ? "Turning off Team Gateway…" : "Turning on Team Gateway…"
         }
     }
@@ -474,26 +474,26 @@ extension CloudCopy {
     /// What Nous says while an action settles.
     static func settling(_ action: CloudAction, _ agent: CloudAgent, wantsUp: Bool) -> String {
         let status = agent.status.lowercased()
-        if status.contains("stopping") || (status.contains("stop") && agent.isChanging) { return "Nous is stopping it…" }
-        if ["resiz", "scal"].contains(where: status.contains) { return "Moving to the new size…" }
-        if ["deploy", "image", "pull", "install", "updat", "migrat"].contains(where: status.contains) { return "Installing Hermes…" }
-        if ["start", "boot", "launch", "restart"].contains(where: status.contains) { return "Starting Hermes…" }
-        if wantsUp, agent.isStopped { return "Stopped. Starting it again…" }
-        if wantsUp, agent.isRunning, !agent.isReady { return "Running. Waiting for it to answer…" }
+        if status.contains("stopping") || (status.contains("stop") && agent.isChanging) { return String(localized: "Nous is stopping it…") }
+        if ["resiz", "scal"].contains(where: status.contains) { return String(localized: "Moving to the new size…") }
+        if ["deploy", "image", "pull", "install", "updat", "migrat"].contains(where: status.contains) { return String(localized: "Installing Hermes…") }
+        if ["start", "boot", "launch", "restart"].contains(where: status.contains) { return String(localized: "Starting Hermes…") }
+        if wantsUp, agent.isStopped { return String(localized: "Stopped. Starting it again…") }
+        if wantsUp, agent.isRunning, !agent.isReady { return String(localized: "Running. Waiting for it to answer…") }
         return doing(action)
     }
 
     static func did(_ action: CloudAction, _ name: String, enabling: Bool?) -> String {
         switch action {
-        case .start: "\(name) is running"
-        case .stop: "\(name) is stopped"
-        case .restart: "\(name) restarted"
-        case .destroy: "\(name) is deleted"
-        case .rename: "Renamed to \(name)"
-        case .resize: "\(name) has its new size"
-        case .updateImage: "\(name) is updated"
-        case .updateEnv: "Variables applied"
-        case .growDisk: "The disk is bigger"
+        case .start: String(localized: "\(name) is running")
+        case .stop: String(localized: "\(name) is stopped")
+        case .restart: String(localized: "\(name) restarted")
+        case .destroy: String(localized: "\(name) is deleted")
+        case .rename: String(localized: "Renamed to \(name)")
+        case .resize: String(localized: "\(name) has its new size")
+        case .updateImage: String(localized: "\(name) is updated")
+        case .updateEnv: String(localized: "Variables applied")
+        case .growDisk: String(localized: "The disk is bigger")
         case .setFeature: enabling == false ? "Team Gateway is off" : "Team Gateway is on"
         }
     }
@@ -501,7 +501,7 @@ extension CloudCopy {
     static func stillWorking(_ name: String) -> String {
         // [mac] Mac polish #144: the Mac's Your Agents refreshes with ⌘R (`KeyCommands.sheetRefresh`), not a pull.
         let refresh = DeviceWord.isMac ? "Press Command-R on Your Agents" : "Pull down on Your Agents"
-        return "Nous is still working on \(name). \(refresh) in a minute to see where it is."
+        return String(localized: "Nous is still working on \(name). \(refresh) in a minute to see where it is.")
     }
 
     // Power rows
@@ -511,8 +511,8 @@ extension CloudCopy {
     static func startDetail(_ size: CloudSize?) -> String { costNote }
     #else
     static func stopDetail(_ size: CloudSize?) -> String {
-        guard let size else { return "Everything on it is kept. \(CloudPrices.dollars(CloudPrices.stoppedPerDay)) a day while stopped." }
-        return "Saves about \(CloudPrices.dollars(size.perDay - size.stoppedPerDay)) a day. Everything on it is kept."
+        guard let size else { return String(localized: "Everything on it is kept. \(CloudPrices.dollars(CloudPrices.stoppedPerDay)) a day while stopped.") }
+        return String(localized: "Saves about \(CloudPrices.dollars(size.perDay - size.stoppedPerDay)) a day. Everything on it is kept.")
     }
     static func startDetail(_ size: CloudSize?) -> String {
         size.map { "About \(CloudPrices.dollars($0.perDay)) a day while it runs." } ?? "Paid from your Nous credit while it runs."
@@ -521,16 +521,16 @@ extension CloudCopy {
     static let restartDetail = "Off and on again. Back in a minute or two."
     static func updateDetail(_ agent: CloudAgent) -> String {
         switch agent.updateAvailable {
-        case true?: "A newer Hermes is ready. It restarts to update."
-        case false?: "It runs the newest Hermes."
-        case nil: "Moves it to Nous’s newest Hermes. It restarts."
+        case true?: String(localized: "A newer Hermes is ready. It restarts to update.")
+        case false?: String(localized: "It runs the newest Hermes.")
+        case nil: String(localized: "Moves it to Nous’s newest Hermes. It restarts.")
         }
     }
 
     // Confirmations
     static func stopTitle(_ name: String) -> String { "Stop \(name)?" }
     static func stopMessage(_ name: String, size: CloudSize?, current: Bool) -> String {
-        var text = "It stops answering until you start it again. Its chats, files and settings are kept."
+        var text = String(localized: "It stops answering until you start it again. Its chats, files and settings are kept.")
         // [app-store-review] Guideline 3.1.1: no dollar amount in the App Store build.
         #if !APP_STORE
         if let size {
@@ -558,7 +558,7 @@ extension CloudCopy {
     static func priceChange(from: CloudSize?, to: CloudSize?) -> String? {
         guard let from, let to else { return nil }
         let diff = to.perDay - from.perDay
-        if abs(diff) < 0.005 { return "The same price." }
+        if abs(diff) < 0.005 { return String(localized: "The same price.") }
         return diff > 0
             ? "About \(CloudPrices.dollars(diff)) more a day: \(CloudPrices.dollars(to.perDay)) instead of \(CloudPrices.dollars(from.perDay))."
             : "Saves about \(CloudPrices.dollars(-diff)) a day: \(CloudPrices.dollars(to.perDay)) instead of \(CloudPrices.dollars(from.perDay))."

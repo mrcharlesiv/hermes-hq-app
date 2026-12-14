@@ -7,7 +7,7 @@ import UIKit
 enum TaskLogbookSheet {
     static func make(store: TasksStore, bots: [Bot], onOpen: @escaping (String) -> Void) -> UIViewController {
         let host = UIHostingController(rootView: HQScaledRoot(TaskLogbookView(store: store, bots: bots, onOpen: onOpen)))
-        let nav = ChatSheet.wrap(host, title: "Completed Logbook", detents: [.large()])
+        let nav = ChatSheet.wrap(host, title: String(localized: "Completed Logbook"), detents: [.large()])
         nav.sheetPresentationController?.selectedDetentIdentifier = .large
         return nav
     }
@@ -49,12 +49,12 @@ struct TaskLogbookView: View {
                         Image(systemName: searching ? "magnifyingglass" : "checkmark.circle")
                             .font(Font.hq(.largeTitle))
                             .foregroundStyle(Color.hqLabel3)
-                        Text(searching ? "No Matching Tasks" : "No Completed Tasks")
+                        Text(searching ? String(localized: "No Matching Tasks") : String(localized: "No Completed Tasks"))
                             .font(Font.hq(.headline))
                             .foregroundStyle(Color.hqLabel)
                         Text(!searching
-                             ? "Tasks you and your bots finish show up here, grouped by when they were done."
-                             : "Try a different word or clear your search.")
+                             ? String(localized: "Tasks you and your bots finish show up here, grouped by when they were done.")
+                             : String(localized: "Try a different word or clear your search."))
                             .font(Font.hq(.footnote))
                             .foregroundStyle(Color.hqLabel2)
                             .multilineTextAlignment(.center)
@@ -77,7 +77,7 @@ struct TaskLogbookView: View {
             }
         }
         .hqGroupedPage()
-        .searchable(text: $query, prompt: "Search Completed Tasks")
+        .searchable(text: $query, prompt: String(localized: "Search Completed Tasks"))
         .accessibilityIdentifier("tasks.logbook")
     }
 
@@ -102,7 +102,7 @@ struct TaskLogbookView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { onOpen(task.id) }
             } label: {
                 VStack(alignment: .leading, spacing: dp(2)) {
-                    Text(task.title.isEmpty ? "Untitled Task" : task.title)
+                    Text(task.title.isEmpty ? String(localized: "Untitled Task") : task.title)
                         .font(Font.hq(.callout))
                         .foregroundStyle(Color.hqLabel)
                         .lineLimit(2)

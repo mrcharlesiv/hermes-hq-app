@@ -72,7 +72,7 @@ final class MacChatStarters: UIView {
             isAccessibilityElement = true
             accessibilityIdentifier = "chat.intro.starter.\(index)"
             accessibilityLabel = item.title
-            accessibilityHint = "Fills the message box for you to edit."
+            accessibilityHint = String(localized: "Fills the message box for you to edit.")
             toolTip = item.draft
             caption.text = item.title
             caption.textColor = ChatPalette.label

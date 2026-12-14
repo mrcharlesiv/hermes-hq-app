@@ -8,14 +8,14 @@ nonisolated enum TileChangeWords {
     /// The quick changes: a short name for its chip (dense: several to a line, owner's "too much wasted space"), the
     /// words it adds, and its symbol.
     static let quick: [(label: String, words: String, symbol: String)] = [
-        ("Bar Chart", "Make it a bar chart", "chart.bar.fill"),
-        ("Vs Last Month", "Compare with last month", "calendar"),
-        ("Trend", "Show the trend over time", "chart.line.uptrend.xyaxis"),
-        ("Bigger Numbers", "Bigger numbers, fewer words", "textformat.size"),
-        ("More Detail", "Show more detail", "list.bullet"),
-        ("New Colors", "Change the colors", "paintpalette"),
-        ("Fix What’s Wrong", "Fix anything that looks wrong", "wrench.and.screwdriver"),
-        ("Update More Often", "Update it more often", "clock.arrow.circlepath"),
+        (String(localized: "Bar Chart"), String(localized: "Make it a bar chart"), "chart.bar.fill"),
+        (String(localized: "Vs Last Month"), String(localized: "Compare with last month"), "calendar"),
+        ("Trend", String(localized: "Show the trend over time"), "chart.line.uptrend.xyaxis"),
+        (String(localized: "Bigger Numbers"), String(localized: "Bigger numbers, fewer words"), "textformat.size"),
+        (String(localized: "More Detail"), String(localized: "Show more detail"), "list.bullet"),
+        (String(localized: "New Colors"), String(localized: "Change the colors"), "paintpalette"),
+        (String(localized: "Fix What’s Wrong"), String(localized: "Fix anything that looks wrong"), "wrench.and.screwdriver"),
+        (String(localized: "Update More Often"), String(localized: "Update it more often"), "clock.arrow.circlepath"),
     ]
 
     /// The words already hold this change (any case).

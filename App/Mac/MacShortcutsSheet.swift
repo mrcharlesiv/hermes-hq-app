@@ -76,9 +76,9 @@ import UIKit
             rows.append(Row(title: command.title, keys: keys))
         }
         let footer = hasTerminal
-            ? "Show Next Tab and Show Previous Tab walk the tabs at the top of the window, or the Terminal’s tabs while it is in front. While the Terminal is in front, Make Text Bigger, Actual Size and Make Text Smaller (⌘+ ⌘0 ⌘-) size its text, not the app’s."
-            : "Show Next Tab and Show Previous Tab walk the tabs at the top of the window, wrapping round at either end."
-        return Section(title: "Window", rows: rows, footer: footer)
+            ? String(localized: "Show Next Tab and Show Previous Tab walk the tabs at the top of the window, or the Terminal’s tabs while it is in front. While the Terminal is in front, Make Text Bigger, Actual Size and Make Text Smaller (⌘+ ⌘0 ⌘-) size its text, not the app’s.")
+            : String(localized: "Show Next Tab and Show Previous Tab walk the tabs at the top of the window, wrapping round at either end.")
+        return Section(title: String(localized: "Window"), rows: rows, footer: footer)
     }
 
     /// A key as the menu bar draws it (`KeyCommands.keyName`, the one table's).
@@ -86,9 +86,9 @@ import UIKit
 
     /// A key as `keyName` draws it, in words for VoiceOver ("⇧⌘F" → "Shift Command F").
     static func spokenKey(_ drawn: String) -> String {
-        let names: [Character: String] = ["⌃": "Control", "⌥": "Option", "⇧": "Shift", "⌘": "Command", "↩": "Return",
-                                          "⇥": "Tab", "⎋": "Escape", "⌫": "Delete", "↑": "Up Arrow", "↓": "Down Arrow",
-                                          "←": "Left Arrow", "→": "Right Arrow"]
+        let names: [Character: String] = ["⌃": String(localized: "Control"), "⌥": String(localized: "Option"), "⇧": String(localized: "Shift"), "⌘": String(localized: "Command"), "↩": String(localized: "Return"),
+                                          "⇥": String(localized: "Tab"), "⎋": String(localized: "Escape"), "⌫": String(localized: "Delete"), "↑": String(localized: "Up Arrow"), "↓": String(localized: "Down Arrow"),
+                                          "←": String(localized: "Left Arrow"), "→": String(localized: "Right Arrow")]
         var words: [String] = []
         var rest = Substring(drawn)
         while let first = rest.first, let name = names[first] {
@@ -115,7 +115,7 @@ import UIKit
         }
         if (over as? UINavigationController)?.viewControllers.first is KeyShortcutsList { return }
         let list = KeyShortcutsList(sections: sections())
-        let sheet = ChatSheet.wrap(list, title: "Keyboard Shortcuts")
+        let sheet = ChatSheet.wrap(list, title: String(localized: "Keyboard Shortcuts"))
         // [keys] Round 3: with one pane on show `wrap` gives it the page sheet, nearly as tall as the window (9 pt from
         // its top at 900 × 600). It is the other sheets' form sheet, sized from the window it opens over.
         SheetStyle.macTall(sheet, from: over)

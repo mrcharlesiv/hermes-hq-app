@@ -10,11 +10,11 @@ extension MorePages {
         ProfilesAccess.resetDraftsIfAsked()
         factories["profiles"] = { context in
             let model = ProfilesModel(context: context)
-            let page = MorePageController(title: "Bot Profiles", identifier: "profiles.page", ProfilesListView(model: model))
+            let page = MorePageController(title: String(localized: "Bot Profiles"), identifier: "profiles.page", ProfilesListView(model: model))
             model.host = page
             let search = UISearchController(searchResultsController: nil)
             search.obscuresBackgroundDuringPresentation = false
-            search.searchBar.placeholder = "Search Profiles"
+            search.searchBar.placeholder = String(localized: "Search Profiles")
             search.searchBar.autocapitalizationType = .none
             search.searchBar.autocorrectionType = .no
             let capsule = PageBarCapsule(host: page, configuration: .init(page: "profiles", search: search))
@@ -56,9 +56,9 @@ struct ProfilesListView: View {
     var body: some View {
         switch model.phase {
         case .loading:
-            MoreSkeleton(tile: true, label: "Loading profiles…") { model.load() }
+            MoreSkeleton(tile: true, label: String(localized: "Loading profiles…")) { model.load() }
         case .failed(let reason):
-            MoreErrorState(title: "Couldn’t Load Profiles", reason: reason, page: "Bot Profiles") { model.load() }
+            MoreErrorState(title: String(localized: "Couldn’t Load Profiles"), reason: reason, page: String(localized: "Bot Profiles")) { model.load() }
         case .loaded:
             list
         }
@@ -196,26 +196,26 @@ struct ProfileDetailView: View {
                 fact("Bot ID", row.name, id: "id")
                 // Tester batch 3: the profile's own default model, changed here (Settings › Model is the default's).
                 if model.canChangeModel(row) {
-                    ValueRow(title: "Default Model", value: model.modelValue(row)) { model.openDefaultModel(row, from: state.host) }
+                    ValueRow(title: String(localized: "Default Model"), value: model.modelValue(row)) { model.openDefaultModel(row, from: state.host) }
                         .padding(.vertical, DeviceWord.isMac ? 0 : dp(6))   // [macpass-settings2] ValueRow has the Mac form's row height
                         .accessibilityIdentifier("profiles.detail.model")
                         .disabled(model.modelChange.switching != nil)
                     if !model.isOpenClaw {
                         // Tester 2026-10-30: this profile's own, not only the default's under Settings › Model.
-                        link("Context Window", id: "profiles.detail.context-window") { model.openContextWindow(row, from: state.host) }   // [context-window]
+                        link(String(localized: "Context Window"), id: "profiles.detail.context-window") { model.openContextWindow(row, from: state.host) }   // [context-window]
                             .profileRowPadding()
-                        link("Fallback Models", id: "profiles.detail.fallbacks") { model.openFallbacks(row, from: state.host) }
+                        link(String(localized: "Fallback Models"), id: "profiles.detail.fallbacks") { model.openFallbacks(row, from: state.host) }
                             .profileRowPadding()
-                        link("Auxiliary Models", id: "profiles.detail.auxiliary") { model.openAuxiliary(row, from: state.host) }
+                        link(String(localized: "Auxiliary Models"), id: "profiles.detail.auxiliary") { model.openAuxiliary(row, from: state.host) }
                             .profileRowPadding()
-                        link("Subagents", id: "profiles.detail.subagents") { model.openSubagents(row, from: state.host) }
+                        link(String(localized: "Subagents"), id: "profiles.detail.subagents") { model.openSubagents(row, from: state.host) }
                             .profileRowPadding()
                     }
                 } else if let name = model.modelName(row) {
-                    fact("Default Model", name, id: "model")
+                    fact(String(localized: "Default Model"), name, id: "model")
                 }
-                if let provider = row.provider { fact("Provider", provider, id: "provider") }
-                if !model.isOpenClaw || row.hasSkillCount { fact("Skills Installed", String(row.skillCount), id: "skills") }
+                if let provider = row.provider { fact(String(localized: "Provider"), provider, id: "provider") }
+                if !model.isOpenClaw || row.hasSkillCount { fact(String(localized: "Skills Installed"), String(row.skillCount), id: "skills") }
                 if let path = row.path { folder(path) }
             } footer: { HQSectionFooter {
                 // [model-scope] Owner 2026-11-03: whose models these rows change, as Bot Info › Brain says.
@@ -225,19 +225,19 @@ struct ProfileDetailView: View {
                 }
             } }
             .hqFormGroup([
-                ("Bot ID", row.name),
-                ("Default Model", model.canChangeModel(row) ? model.modelValue(row) : model.modelName(row)),
-                ("Provider", row.provider),
-                ("Skills Installed", !model.isOpenClaw || row.hasSkillCount ? String(row.skillCount) : nil)
+                (String(localized: "Bot ID"), row.name),
+                (String(localized: "Default Model"), model.canChangeModel(row) ? model.modelValue(row) : model.modelName(row)),
+                (String(localized: "Provider"), row.provider),
+                (String(localized: "Skills Installed"), !model.isOpenClaw || row.hasSkillCount ? String(row.skillCount) : nil)
             ])
             Section {
-                link("Instructions", id: "profiles.detail.soul") { model.openSoul(row, from: state.host) }
+                link(String(localized: "Instructions"), id: "profiles.detail.soul") { model.openSoul(row, from: state.host) }
                 if model.isOpenClaw {
                     link(OpenClawPageTitle.files, id: "profiles.detail.openclaw-files") { model.openOpenClawAgentFiles(row, from: state.host) }
                     link(OpenClawPageTitle.skills, id: "profiles.detail.openclaw-skills") { model.openOpenClawSkills(row, from: state.host) }
-                    link("Dreaming", id: "profiles.detail.openclaw-dreaming") { model.openOpenClawDreaming(row, from: state.host) }
-                    link("Memory & Wiki", id: "profiles.detail.openclaw-memory") { model.openOpenClawMemory(row, from: state.host) }
-                    link("Memory Import", id: "profiles.detail.openclaw-memory-import") { model.openOpenClawMemoryImport(row, from: state.host) }
+                    link(String(localized: "Dreaming"), id: "profiles.detail.openclaw-dreaming") { model.openOpenClawDreaming(row, from: state.host) }
+                    link(String(localized: "Memory & Wiki"), id: "profiles.detail.openclaw-memory") { model.openOpenClawMemory(row, from: state.host) }
+                    link(String(localized: "Memory Import"), id: "profiles.detail.openclaw-memory-import") { model.openOpenClawMemoryImport(row, from: state.host) }
                 }
             } footer: { HQSectionFooter {
                 Text(BotInfoWords.instructionsFooter(botName: model.title(row)))
@@ -268,7 +268,7 @@ struct ProfileDetailView: View {
                 // not a card of blue and red link rows.
                 Section {
                     HStack(spacing: dp(8)) {
-                        Button(renaming ? "Renaming…" : "Rename Bot…") { model.rename(row, state: state, from: state.host) }
+                        Button(renaming ? String(localized: "Renaming…") : String(localized: "Rename Bot…")) { model.rename(row, state: state, from: state.host) }
                             .buttonStyle(MacPushButtonStyle(kind: .plain))
                             .accessibilityIdentifier("profiles.detail.rename")
                         Button("Delete Bot…", role: .destructive) { model.delete(row, state: state, from: state.host) }
@@ -289,7 +289,7 @@ struct ProfileDetailView: View {
                     model.rename(row, state: state, from: state.host)
                 } label: {
                     HStack {
-                        Text(renaming ? "Renaming…" : "Rename Bot…")
+                        Text(renaming ? String(localized: "Renaming…") : String(localized: "Rename Bot…"))
                         Spacer()
                         if renaming { ProgressView() }
                     }

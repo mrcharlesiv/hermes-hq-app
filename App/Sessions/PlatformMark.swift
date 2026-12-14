@@ -53,7 +53,7 @@ struct OtherAppsRowView: View {
 
     private var names: String {
         let labels = platforms.map(ChatSource.folderLabel)
-        return labels.count <= 3 ? labels.joined(separator: ", ") : labels.prefix(3).joined(separator: ", ") + " and \(labels.count - 3) more"
+        return labels.count <= 3 ? labels.joined(separator: ", ") : labels.prefix(3).joined(separator: ", ") + String(localized: " and \(labels.count - 3) more")
     }
 
     private var count: String { total == 1 ? "1 chat" : "\(total) chats" }

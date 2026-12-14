@@ -33,7 +33,7 @@ import UIKit
     }
 
     /// The words for a bot's other browser: its own, or on Hermes Cloud the one that comes with it.
-    var otherBrowser: String { hosted ? "the browser Hermes Cloud gives it" : "its own browser on \(HostWord.phrase)" }
+    var otherBrowser: String { hosted ? String(localized: "the browser Hermes Cloud gives it") : String(localized: "its own browser on \(HostWord.phrase)") }
 
     func load() async {
         loading = true
@@ -51,7 +51,7 @@ import UIKit
             addOnMissing = true
         } catch {
             AppLog.swallowed("browser", "read Browser Use Cloud", error)
-            loadFailure = (error as? LocalizedError)?.errorDescription ?? "Couldn’t read Browser Use Cloud. Try again."
+            loadFailure = (error as? LocalizedError)?.errorDescription ?? String(localized: "Couldn’t read Browser Use Cloud. Try again.")
         }
     }
 
@@ -69,9 +69,9 @@ import UIKit
 
     func askKey(thenAll: Bool) {
         TextPrompt.present(
-            title: cloud?.keySet == true ? "Change the Browser Use API Key" : "Browser Use API Key",
-            message: "Paste a key from your Browser Use account (browser-use.com). It’s saved on \(HostWord.phrase) only, and bots there use it to open cloud browsers that Browser Use bills to you.",
-            placeholder: "API key", action: "Save", identifier: "browser.cloud.keyField",
+            title: cloud?.keySet == true ? String(localized: "Change the Browser Use API Key") : String(localized: "Browser Use API Key"),
+            message: String(localized: "Paste a key from your Browser Use account (browser-use.com). It’s saved on \(HostWord.phrase) only, and bots there use it to open cloud browsers that Browser Use bills to you."),
+            placeholder: String(localized: "API key"), action: String(localized: "Save"), identifier: "browser.cloud.keyField",
             autocapitalization: .none, autocorrection: .no, from: router?.presenter) { [weak self] key in
             self?.saveKey(key, thenAll: thenAll)
         }
@@ -80,7 +80,7 @@ import UIKit
     func saveKey(_ typed: String, thenAll: Bool) {
         let key = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let service, !key.isEmpty, working == nil else { return }
-        working = "Checking the key with Browser Use…"
+        working = String(localized: "Checking the key with Browser Use…")
         Task {
             do {
                 let saved = try await service.saveCloudKey(key)
@@ -93,7 +93,7 @@ import UIKit
                 let status = (error as? HTTPError)?.status ?? 0
                 AppLog.note("browser", status > 0 ? "cloud key: refused (HTTP \(status))" : "cloud key: failed")
                 failure = BrowserChoiceModel.detail((error as? HTTPError)?.body) ?? (error as? LocalizedError)?.errorDescription
-                    ?? "\(HostWord.sentence) couldn’t check the key. Try again."
+                    ?? String(localized: "\(HostWord.sentence) couldn’t check the key. Try again.")
                 Haptics.play(.warning)
             }
         }
@@ -101,7 +101,7 @@ import UIKit
 
     func forgetKey() {
         guard let service, working == nil else { return }
-        working = "Removing the key…"
+        working = String(localized: "Removing the key…")
         Task {
             defer { working = nil }
             do {
@@ -112,15 +112,15 @@ import UIKit
                 AppLog.note("browser", "cloud key: removed")
             } catch {
                 AppLog.swallowed("browser", "remove the Browser Use key", error)
-                failure = "\(HostWord.sentence) couldn’t remove the key. Try again."
+                failure = String(localized: "\(HostWord.sentence) couldn’t remove the key. Try again.")
             }
         }
     }
 
     func applyAll(_ on: Bool) {
         guard let service, working == nil else { return }
-        working = on ? "Switching every bot to Browser Use Cloud…"
-            : hosted ? "Switching every bot back to Hermes Cloud’s browser…" : "Giving every bot its own browser back…"
+        working = on ? String(localized: "Switching every bot to Browser Use Cloud…")
+            : hosted ? String(localized: "Switching every bot back to Hermes Cloud’s browser…") : String(localized: "Giving every bot its own browser back…")
         Task {
             defer { working = nil }
             do {
@@ -133,7 +133,7 @@ import UIKit
                 let status = (error as? HTTPError)?.status ?? 0
                 AppLog.note("browser", status > 0 ? "cloud for all bots: failed (HTTP \(status))" : "cloud for all bots: failed")
                 failure = BrowserChoiceModel.detail((error as? HTTPError)?.body) ?? (error as? LocalizedError)?.errorDescription
-                    ?? "\(HostWord.sentence) didn’t make that change. Try again."
+                    ?? String(localized: "\(HostWord.sentence) didn’t make that change. Try again.")
                 Haptics.play(.warning)
             }
         }
@@ -156,11 +156,12 @@ import UIKit
         guard let first = names.first else { return nil }
         let who: String = switch names.count {
         case 1: first
-        case 2: "\(first) and \(names[1])"
-        default: "\(first), \(names[1]) and \(names.count - 2) more"
+        case 2: String(localized: "\(first) and \(names[1])")
+        default: String(localized: "\(first), \(names[1]) and \(names.count - 2) more")
         }
-        return "\(who) \(names.count == 1 ? "was" : "were") left as \(names.count == 1 ? "it was" : "they were"): "
-            + "\(names.count == 1 ? "its" : "their") browser tools or the browser add\u{2011}on are turned off."
+        return names.count == 1
+            ? String(localized: "\(who) was left as it was: its browser tools or the browser add\u{2011}on are turned off.")
+            : String(localized: "\(who) were left as they were: their browser tools or the browser add\u{2011}on are turned off.")
     }
 }
 
@@ -186,12 +187,12 @@ struct BrowserCloudSettingsView: View {
             } else {
                 Section {
                     Text(model.addOnMissing
-                         ? "Your bots can browse in cloud browsers on your own Browser Use account, where you can watch them and take over. It needs \(AppIdentity.current.displayName)’s small browser add\u{2011}on on \(HostWord.phrase)."
-                         : "The browser add\u{2011}on on \(HostWord.phrase) doesn’t offer this yet. Once it’s updated you can add your Browser Use API key here and have your bots browse in the cloud.")
+                         ? String(localized: "Your bots can browse in cloud browsers on your own Browser Use account, where you can watch them and take over. It needs \(AppIdentity.current.displayName)’s small browser add\u{2011}on on \(HostWord.phrase).")
+                         : String(localized: "The browser add\u{2011}on on \(HostWord.phrase) doesn’t offer this yet. Once it’s updated you can add your Browser Use API key here and have your bots browse in the cloud."))
                         .foregroundStyle(Color.hqLabel2)
                         .accessibilityIdentifier("settings.cloud.unavailable")
                     if let setUp = model.setUp {
-                        Button(model.addOnMissing ? "Set Up the Browser Add\u{2011}on" : "Update the Browser Add\u{2011}on") { setUp() }
+                        Button(model.addOnMissing ? String(localized: "Set Up the Browser Add\u{2011}on") : String(localized: "Update the Browser Add\u{2011}on")) { setUp() }
                             .accessibilityIdentifier("settings.cloud.setup")
                     }
                 }
@@ -217,18 +218,18 @@ struct BrowserCloudSettingsView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(model.cloud?.all == true
-                 ? "Use for All Bots turns off and every bot goes back to \(model.otherBrowser)."
+                 ? String(localized: "Use for All Bots turns off and every bot goes back to \(model.otherBrowser).")
                  : model.hosted
-                 ? "Bots set to Browser Use Cloud can’t open a browser until you add a key again or switch them back to Hermes Cloud’s browser."
-                 : "Bots set to Browser Use Cloud can’t open a browser until you add a key again or switch them back to their own.")
+                 ? String(localized: "Bots set to Browser Use Cloud can’t open a browser until you add a key again or switch them back to Hermes Cloud’s browser.")
+                 : String(localized: "Bots set to Browser Use Cloud can’t open a browser until you add a key again or switch them back to their own."))
         }
         .alert("Turn Off Browser Use Cloud for All Bots?", isPresented: $model.confirmingOff) {
             Button("Turn Off") { model.applyAll(false) }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(model.hosted
-                 ? "Every bot goes back to the browser Hermes Cloud gives it, which can’t be watched here. You can still choose Browser Use Cloud for one bot in Bot Info › Browser."
-                 : "Every bot goes back to its own browser on \(HostWord.phrase), with the sign-ins it had there. You can still choose Browser Use Cloud for one bot in Bot Info › Browser.")
+                 ? String(localized: "Every bot goes back to the browser Hermes Cloud gives it, which can’t be watched here. You can still choose Browser Use Cloud for one bot in Bot Info › Browser.")
+                 : String(localized: "Every bot goes back to its own browser on \(HostWord.phrase), with the sign-ins it had there. You can still choose Browser Use Cloud for one bot in Bot Info › Browser."))
         }
         .task { await model.load() }
     }
@@ -241,7 +242,7 @@ struct BrowserCloudSettingsView: View {
                 HStack {
                     Text("API Key").foregroundStyle(Color.hqLabel)
                     Spacer()
-                    Text(cloud.keySet ? (cloud.keyHint ?? "Saved") : "Add").foregroundStyle(Color.hqLabel2)
+                    Text(cloud.keySet ? (cloud.keyHint ?? String(localized: "Saved")) : String(localized: "Add")).foregroundStyle(Color.hqLabel2)
                 }
                 .contentShape(Rectangle())
             }
@@ -267,9 +268,9 @@ struct BrowserCloudSettingsView: View {
                     }
                     Text(cloud.all
                          ? model.hosted
-                         ? "Every bot on \(HostWord.phrase) browses in Browser Use Cloud, and so does any bot you add. To put one bot back, choose Hermes Cloud’s Browser in its Bot Info › Browser."
-                         : "Every bot on \(HostWord.phrase) browses in Browser Use Cloud, and so does any bot you add. To keep one bot on its own browser, choose Its Own Profile in its Bot Info › Browser."
-                         : "Puts every bot on \(HostWord.phrase) in a Browser Use Cloud browser, and any bot you add later. You can watch and take over as before. To switch just one bot, use its Bot Info › Browser.")
+                         ? String(localized: "Every bot on \(HostWord.phrase) browses in Browser Use Cloud, and so does any bot you add. To put one bot back, choose Hermes Cloud’s Browser in its Bot Info › Browser.")
+                         : String(localized: "Every bot on \(HostWord.phrase) browses in Browser Use Cloud, and so does any bot you add. To keep one bot on its own browser, choose Its Own Profile in its Bot Info › Browser.")
+                         : String(localized: "Puts every bot on \(HostWord.phrase) in a Browser Use Cloud browser, and any bot you add later. You can watch and take over as before. To switch just one bot, use its Bot Info › Browser."))
                 }
             } }
         } else {

@@ -126,7 +126,7 @@ final class LatestScreenshotsView: UIView, UIScrollViewDelegate {
         stack.setCustomSpacing(dp(12), after: frameView)
         stack.setCustomSpacing(dp(12), after: stack.arrangedSubviews[3])
         feed.onChange = { [weak self] in self?.render() }
-        feed.onNewShot = { HQAnnounce.say("New screenshot") }
+        feed.onNewShot = { HQAnnounce.say(String(localized: "New screenshot")) }
         render()
     }
 

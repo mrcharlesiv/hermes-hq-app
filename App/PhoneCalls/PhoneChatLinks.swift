@@ -101,7 +101,7 @@ nonisolated struct PhoneResultCard: Equatable, Sendable {
         if let qIndex = lines.dropFirst(outcomeIndex + 1).firstIndex(where: { $0.hasPrefix("Questions the assistant asked and the answers:") }) {
             let tIndex = lines.dropFirst(qIndex + 1).firstIndex(where: { $0 == "Transcript:" })
             let qEnd = tIndex ?? lines.endIndex
-            let inline = String(lines[qIndex].dropFirst("Questions the assistant asked and the answers:".count)).trimmingCharacters(in: .whitespaces)
+            let inline = String(lines[qIndex].dropFirst(String(localized: "Questions the assistant asked and the answers:").count)).trimmingCharacters(in: .whitespaces)
             var parsedQuestions: [String] = []
             if !inline.isEmpty && inline != "none" { parsedQuestions.append(inline) }
             if qIndex + 1 < qEnd {
@@ -110,7 +110,7 @@ nonisolated struct PhoneResultCard: Equatable, Sendable {
             questions = parsedQuestions
             if let tIndex, tIndex + 1 < lines.endIndex {
                 let rawTranscript = Array(lines[(tIndex + 1)...]).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-                transcriptLines = rawTranscript == ["(nothing was said)"] ? [] : rawTranscript
+                transcriptLines = rawTranscript == [String(localized: "(nothing was said)")] ? [] : rawTranscript
             } else {
                 transcriptLines = []
             }
@@ -125,7 +125,7 @@ nonisolated struct PhoneResultCard: Equatable, Sendable {
         SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    var display: String { "Call to \(callee): \(outcome)" }
+    var display: String { String(localized: "Call to \(callee): \(outcomeTitle)") }
     /// [phone-card] Who was called: the name the bot gave, else the number.
     var callee: String { name ?? phoneShown(number) }
 
@@ -144,10 +144,10 @@ nonisolated struct PhoneResultCard: Equatable, Sendable {
     var title: String { "\(callee) · \(outcomeTitle)" }
 
     var outcomeTitle: String {
-        if outcome == "finished" { return "Finished" }
-        if let interval { return "Finished, " + interval }
-        if outcome.hasPrefix("went to voicemail") { return "Went to Voicemail" }
-        if outcome.hasPrefix("couldn't connect") { return "Couldn't Connect" }
+        if outcome == "finished" { return String(localized: "Finished") }
+        if let interval { return String(localized: "Finished, \(interval)") }
+        if outcome.hasPrefix("went to voicemail") { return String(localized: "Went to Voicemail") }
+        if outcome.hasPrefix("couldn't connect") { return String(localized: "Couldn't Connect") }
         return outcome.prefix(1).uppercased() + outcome.dropFirst()
     }
 
@@ -160,22 +160,45 @@ nonisolated struct PhoneResultCard: Equatable, Sendable {
 
     /// [phone-card] For VoiceOver, in words: "Call to Example Bistro finished, 1 minute 32 seconds. <summary>".
     var spoken: String {
-        var how = outcome
-        if let comma = outcome.range(of: ", "), let words = Self.spokenDuration(String(outcome[comma.upperBound...])) {
-            how = String(outcome[..<comma.lowerBound]) + ", " + words
+        // The stored outcome words stay English for matching; what VoiceOver says is localized here.
+        let words = outcome.range(of: ", ").flatMap { Self.spokenDuration(String(outcome[$0.upperBound...])) }
+        let how: String = if outcome.hasPrefix("finished") {
+            words.map { String(localized: "finished, \($0)") } ?? String(localized: "finished")
+        } else if outcome.hasPrefix("went to voicemail") {
+            String(localized: "went to voicemail")
+        } else if outcome.hasPrefix("couldn't connect") {
+            String(localized: "couldn't connect")
+        } else {
+            switch outcome {
+            case "no answer": String(localized: "no answer")
+            case "busy": String(localized: "busy")
+            case "declined": String(localized: "declined")
+            case "ended": String(localized: "ended")
+            default: outcome
+            }
         }
         // "finished, …" and "went to voicemail" read on from the name; "no answer", "busy" after a comma.
-        let lead = how.hasPrefix("finished") || how.hasPrefix("went to") ? " " : ", "
         let detail = subtitle.replacingOccurrences(of: "\n", with: ". ")
-        return "Call to \(callee)\(lead)\(how)." + (detail.isEmpty ? "" : " \(detail)")
+        let lead = outcome.hasPrefix("finished") || outcome.hasPrefix("went to")
+            ? String(localized: "Call to \(callee) \(how).")
+            : String(localized: "Call to \(callee), \(how).")
+        return lead + (detail.isEmpty ? "" : " \(detail)")
     }
 
     /// "1m 32s" as "1 minute 32 seconds"; nil for anything that isn't a duration.
     static func spokenDuration(_ text: String) -> String? {
         let parts = text.split(separator: " ").map { part -> String? in
             guard let unit = part.last, let n = Int(part.dropLast()) else { return nil }
-            let word = unit == "h" ? "hour" : unit == "m" ? "minute" : unit == "s" ? "second" : nil
-            return word.map { "\(n) \($0)\(n == 1 ? "" : "s")" }
+            let word: String? = switch (unit, n == 1) {
+            case ("h", true): String(localized: "hour")
+            case ("h", false): String(localized: "hours")
+            case ("m", true): String(localized: "minute")
+            case ("m", false): String(localized: "minutes")
+            case ("s", true): String(localized: "second")
+            case ("s", false): String(localized: "seconds")
+            default: nil
+            }
+            return word.map { "\(n) \($0)" }
         }
         guard !parts.isEmpty, parts.allSatisfy({ $0 != nil }) else { return nil }
         return parts.compactMap { $0 }.joined(separator: " ")
@@ -308,7 +331,7 @@ nonisolated enum PhoneChatContext {
                 .joined(separator: " ")
             guard !flat.isEmpty else { continue }
             let clipped = flat.count > maxPerMessage ? String(flat.prefix(maxPerMessage - 1)) + "…" : flat
-            let prefix = message.role == .user ? "User: " : "\(bot): "
+            let prefix = message.role == .user ? String(localized: "User: ") : "\(bot): "
             lines.append(prefix + clipped)
             if lines.count >= maxMessages { break }
         }
@@ -435,7 +458,7 @@ nonisolated struct PhoneProposal: Equatable, Sendable {
         }
         return out
     }
-    var spokenReview: String { "Call \(name ?? phoneShown(to)). \(goal). Review." }
+    var spokenReview: String { String(localized: "Call \(name ?? phoneShown(to)). \(goal). Review.") }
 
     private static let linkPattern = try! NSRegularExpression(pattern: #"\[[^\]\n]*\]\(([A-Za-z][A-Za-z0-9+.-]*://phone-call[^)\s]*)\)"#)
 
@@ -464,17 +487,17 @@ nonisolated struct PhoneProposal: Equatable, Sendable {
     static func open(_ url: URL, from chat: ChatViewController) -> Bool {
         guard PhoneProposal.isLink(url) else { return false }
         guard let live = chat.session as? LiveChatSession, !live.client.account.isOpenClaw, let key = key(live) else {
-            LinkOpener.notice("Open a Hermes chat to review a call suggestion.", from: chat)
+            LinkOpener.notice(String(localized: "Open a Hermes chat to review a call suggestion."), from: chat)
             return true
         }
         let controller = PhoneCallController.shared(for: live.client.account.id)
         guard let proposal = PhoneProposal.parse(url, from: controller.setup?.fromNumber) else {
             AppLog.note("phone", "proposal link refused: not valid")
-            LinkOpener.notice("This call suggestion is invalid. Ask for a new one with the full number and purpose.", from: chat)
+            LinkOpener.notice(String(localized: "This call suggestion is invalid. Ask for a new one with the full number and purpose."), from: chat)
             return true
         }
         guard controller.ready else {
-            LinkOpener.notice("Phone Calls isn't set up yet. Set it up in Settings › Voice & Calls › Phone Calls (Beta), then \(DeviceWord.tap) the call again.", from: chat)
+            LinkOpener.notice(String(localized: "Phone Calls isn't set up yet. Set it up in Settings › Voice & Calls › Phone Calls (Beta), then \(DeviceWord.tap) the call again."), from: chat)
             return true
         }
         AppLog.note("phone", "proposal opened")
@@ -587,7 +610,7 @@ nonisolated struct PhoneProposal: Equatable, Sendable {
         controller?.resultRejected(text, matching: {
             $0.belongs(to: live.profile) && PhoneCallChat.matches(live, $0.sessionID)
         })
-        live.onNotice?("The call result wasn’t sent. You can still review it in Call History.")
+        live.onNotice?(String(localized: "The call result wasn’t sent. You can still review it in Call History."))
     }
 }
 
@@ -610,13 +633,13 @@ nonisolated enum PhoneAlert: Equatable, Sendable {
         content.threadIdentifier = "hq.phone-call"
         switch alert {
         case let .question(account, session, profile, call, text):
-            content.title = "Phone Call"
-            content.body = "The assistant on your call asks: \(text)"
+            content.title = String(localized: "Phone Call")
+            content.body = String(localized: "The assistant on your call asks: \(text)")
             content.userInfo = [alertKey: call, "account": account, "session": session, "profile": profile ?? ""]
             content.interruptionLevel = .timeSensitive
         case let .stillGoing(account, session, profile, call):
-            content.title = "Phone Call"
-            content.body = "Your call is still going. Open HQ to follow it and answer questions."
+            content.title = String(localized: "Phone Call")
+            content.body = String(localized: "Your call is still going. Open HQ to follow it and answer questions.")
             content.userInfo = [alertKey: call, "account": account, "session": session, "profile": profile ?? ""]
         }
         return content

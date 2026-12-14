@@ -6,12 +6,12 @@ import Foundation
 
 nonisolated enum LocalApprovalWords {
     /// The card's own buttons (UX study #259: it has Run and Reject, not the alert's Approve and Deny).
-    static let notSent = "Your answer didn’t reach Hermes. \(DeviceWord.Tap) Run or Reject on the card in the chat to try again."
+    static let notSent = String(localized: "Your answer didn’t reach Hermes. \(DeviceWord.Tap) Run or Reject on the card in the chat to try again.")
     /// [#256] The request wasn't there to answer: the push plugin's own words for a resolved request.
-    static let gone = "That request was already answered or had expired."
-    static func sent(approve: Bool) -> String { approve ? "Approved" : "Denied" }
+    static let gone = String(localized: "That request was already answered or had expired.")
+    static func sent(approve: Bool) -> String { approve ? String(localized: "Approved") : String(localized: "Denied") }
 
-    static func title(approve: Bool) -> String { approve ? "Couldn’t Approve" : "Couldn’t Deny" }
+    static func title(approve: Bool) -> String { approve ? String(localized: "Couldn’t Approve") : String(localized: "Couldn’t Deny") }
 
     /// Offline: the center's own sentence (it already says to reconnect and send again); anything else: `notSent`.
     static func reason(for error: any Error) -> String {

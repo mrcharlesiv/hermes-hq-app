@@ -58,9 +58,9 @@ extension MoreViewController: KeySearchable {}
     /// [mac-sidebar] The Mac's sidebar can list more than five places: ⌘1…⌘9 there, an item for a number with no row
     /// hidden.
     #if targetEnvironment(macCatalyst)
-    static let tabTitles = ["Bots", "Sessions", "Jobs", "Artifacts", "More", "Tab 6", "Tab 7", "Tab 8", "Tab 9"]
+    static let tabTitles = [String(localized: "Bots"), String(localized: "Sessions"), String(localized: "Jobs"), String(localized: "Artifacts"), String(localized: "More"), String(localized: "Tab 6"), String(localized: "Tab 7"), String(localized: "Tab 8"), String(localized: "Tab 9")]
     #else
-    static let tabTitles = ["Bots", "Sessions", "Jobs", "Artifacts", "More"]
+    static let tabTitles = [String(localized: "Bots"), String(localized: "Sessions"), String(localized: "Jobs"), String(localized: "Artifacts"), String(localized: "More")]
     #endif
 
     /// The place ⌘(n + 1) picks among the places with these tab tags (`MainTabController.placedTabs`): the nth, and
@@ -96,11 +96,11 @@ extension MoreViewController: KeySearchable {}
     /// (`MacOpenQuickly`) and every tooltip that names a key (`tooltip`). A key changed here changes all of them.
     static func table() -> [(menu: String, elements: [UIMenuElement])] {
         #if targetEnvironment(macCatalyst)
-        [("HQ", [settingsItem()]), ("File", fileItems()), ("Edit", editItems()), ("View", viewItems()),
-         ("Chat", ChatMenuBar.menu().children), ("Window", windowItems()), ("Help", helpItems())]
+        [("HQ", [settingsItem()]), (String(localized: "File"), fileItems()), (String(localized: "Edit"), editItems()), (String(localized: "View"), viewItems()),
+         (String(localized: "Chat"), ChatMenuBar.menu().children), (String(localized: "Window"), windowItems()), (String(localized: "Help"), helpItems())]
         #else
-        [("HQ", [settingsItem()]), ("File", fileItems()), ("Edit", editItems()), ("View", viewItems()),
-         ("Chat", ChatMenuBar.menu().children)]
+        [("HQ", [settingsItem()]), (String(localized: "File"), fileItems()), (String(localized: "Edit"), editItems()), (String(localized: "View"), viewItems()),
+         (String(localized: "Chat"), ChatMenuBar.menu().children)]
         #endif
     }
 
@@ -138,7 +138,7 @@ extension MoreViewController: KeySearchable {}
 
     /// A tooltip that names its key from the table: "Settings (⌘,)"; the title alone when the action has no key.
     static func tooltip(_ title: String, for action: Selector, propertyList: Int? = nil) -> String {
-        keys(for: action, propertyList: propertyList).map { "\(title) (\($0))" } ?? title
+        keys(for: action, propertyList: propertyList).map { String(localized: "\(title) (\($0))") } ?? title
     }
 
     /// A key as the menu bar draws it: ⌃⌥⇧⌘ then the key ("⇧⌘F", "⌘↩", "⎋").
@@ -151,7 +151,7 @@ extension MoreViewController: KeySearchable {}
         switch input {
         case "\r": out += "↩"
         case "\t": out += "⇥"
-        case " ": out += "Space"
+        case " ": out += String(localized: "Space")
         case UIKeyCommand.inputEscape: out += "⎋"
         case UIKeyCommand.inputDelete: out += "⌫"
         case UIKeyCommand.inputUpArrow: out += "↑"
@@ -170,17 +170,17 @@ extension MoreViewController: KeySearchable {}
         // [Mac AAA 2026-11-16] Three groups with a line between, as a Mac app's File menu has (New…, Close…, then what
         // acts on the chat itself): the seven items ran as one block. Same items, same order, same keys.
         [UIMenu(title: "", options: .displayInline, children: [
-            command("New Chat", newChat, "n", .command), command("New Chat Here", newChatHere, "n", [.command, .alternate]),
-            command("New Chat With…", newChatWith, "n", [.command, .shift])]),
+            command(String(localized: "New Chat"), newChat, "n", .command), command(String(localized: "New Chat Here"), newChatHere, "n", [.command, .alternate]),
+            command(String(localized: "New Chat With…"), newChatWith, "n", [.command, .shift])]),
          UIMenu(title: "", options: .displayInline, children: [
-            command("Close Chat", closeChat, "w", .command), command("Close Window", closeWindow, "w", [.command, .shift])]),
+            command(String(localized: "Close Chat"), closeChat, "w", .command), command(String(localized: "Close Window"), closeWindow, "w", [.command, .shift])]),
          // [Mac AAA 2026-11-17] Owner's call Q9 ("one go-to"): Delete Chat… (⌘⌫) is the Chat menu's alone now
          // (`deleteItem`); File keeps Archive.
-         UIMenu(title: "", options: .displayInline, children: [command("Archive Chat", archiveChat, "a", [.command, .control])])]
+         UIMenu(title: "", options: .displayInline, children: [command(String(localized: "Archive Chat"), archiveChat, "a", [.command, .control])])]
         #else
-        [command("New Chat", newChat, "n", .command), command("New Chat Here", newChatHere, "n", [.command, .alternate]),
-         command("New Chat With…", newChatWith, "n", [.command, .shift]),
-         command("Close Chat", closeChat, "w", .command), command("Archive Chat", archiveChat, UIKeyCommand.inputDelete, .command)]
+        [command(String(localized: "New Chat"), newChat, "n", .command), command(String(localized: "New Chat Here"), newChatHere, "n", [.command, .alternate]),
+         command(String(localized: "New Chat With…"), newChatWith, "n", [.command, .shift]),
+         command(String(localized: "Close Chat"), closeChat, "w", .command), command(String(localized: "Archive Chat"), archiveChat, UIKeyCommand.inputDelete, .command)]
         #endif
     }
 
@@ -188,7 +188,7 @@ extension MoreViewController: KeySearchable {}
         #if targetEnvironment(macCatalyst)
         // [mac] Stress test 2026-10-28 #15: every Mac app's Find Next / Find Previous step through the chat's matches
         // as the Find bar's ↓ and ↑ do.
-        let steps = [command("Find Next", findNext, "g", .command), command("Find Previous", findPrevious, "g", [.command, .shift])]
+        let steps = [command(String(localized: "Find Next"), findNext, "g", .command), command(String(localized: "Find Previous"), findPrevious, "g", [.command, .shift])]
         #else
         let steps: [UIKeyCommand] = []
         #endif
@@ -197,27 +197,27 @@ extension MoreViewController: KeySearchable {}
         // Chat menu (`chatItems`), not Edit.
         // [Mac AAA 2026-11-16] "Find…" as in Safari, Mail and Notes (it opens a bar to type in), and the in-page Find
         // steps apart from the two searches of the whole app by a line.
-        return [UIMenu(title: "", options: .displayInline, children: [command("Find…", find, "f", .command)] + steps),
+        return [UIMenu(title: "", options: .displayInline, children: [command(String(localized: "Find…"), find, "f", .command)] + steps),
                 UIMenu(title: "", options: .displayInline, children: [
-                    command("Search Sessions", searchSessions, "f", [.command, .shift]),
-                    command("Open Quickly…", openQuickly, "k", .command),
+                    command(String(localized: "Search Sessions"), searchSessions, "f", [.command, .shift]),
+                    command(String(localized: "Open Quickly…"), openQuickly, "k", .command),
                     command(IntentsText.quickActions + "…", quickActions, "k", [.command, .shift])])]
         #else
-        return [command("Find", find, "f", .command)] + steps + [
-         command("Search Sessions", searchSessions, "f", [.command, .shift]),
-         command("Open Quickly…", openQuickly, "k", .command),
+        return [command(String(localized: "Find"), find, "f", .command)] + steps + [
+         command(String(localized: "Search Sessions"), searchSessions, "f", [.command, .shift]),
+         command(String(localized: "Open Quickly…"), openQuickly, "k", .command),
          command(IntentsText.quickActions + "…", quickActions, "k", [.command, .shift])] + chatItems()
         #endif
     }
 
     /// The message field's keys: in Edit on the iPad, at the top of the Chat menu on the Mac (`ChatMenuBar.menu`).
     static func chatItems() -> [UIKeyCommand] {
-        var items = [command("Go to Message Field", messageField, "l", .command),
-                     command("Send", send, "\r", .command),
+        var items = [command(String(localized: "Go to Message Field"), messageField, "l", .command),
+                     command(String(localized: "Send"), send, "\r", .command),
                      // [transcript] The web's menu key: the newest message's hold menu as a list.
-                     command("Message Actions", messageActions, "\r", .control)]
+                     command(String(localized: "Message Actions"), messageActions, "\r", .control)]
         #if targetEnvironment(macCatalyst)
-        items.insert(command("Expand Message Field", expandComposer, "e", [.command, .control]), at: 1)
+        items.insert(command(String(localized: "Expand Message Field"), expandComposer, "e", [.command, .control]), at: 1)
         // [Mac AAA 2026-11-17] Owner's call Q7: Stop Reply (Escape) acts on the chat: beside Send at the top of the Chat
         // menu, no longer in View. Same key; still named for Escape's step now (`escapeTitle`).
         items.insert(stopItem(), at: 3)
@@ -229,9 +229,9 @@ extension MoreViewController: KeySearchable {}
     static func stopItem() -> UIKeyCommand {
         #if targetEnvironment(macCatalyst)
         // [mac-audit K] Owner 2026-11-02: "Stop or Close" named nothing; the item says what Escape does now (`escapeTitle`).
-        let stop = command("Stop Reply", escape, UIKeyCommand.inputEscape, [])
+        let stop = command(String(localized: "Stop Reply"), escape, UIKeyCommand.inputEscape, [])
         #else
-        let stop = command("Stop or Close", escape, UIKeyCommand.inputEscape, [])
+        let stop = command(String(localized: "Stop or Close"), escape, UIKeyCommand.inputEscape, [])
         #endif
         stop.repeatBehavior = .nonRepeatable   // a held key takes one step of the ladder, not a run of them
         return stop
@@ -240,7 +240,7 @@ extension MoreViewController: KeySearchable {}
     #if targetEnvironment(macCatalyst)
     /// [Mac AAA 2026-11-17] Owner's call Q9: the Chat menu's Delete Chat… with File's old key, ⌘⌫ (it asks first,
     /// `hqDeleteChat`), the one place it is listed.
-    static func deleteItem() -> UIKeyCommand { command("Delete Chat…", deleteChat, UIKeyCommand.inputDelete, .command) }
+    static func deleteItem() -> UIKeyCommand { command(String(localized: "Delete Chat…"), deleteChat, UIKeyCommand.inputDelete, .command) }
     #endif
 
     static func viewItems() -> [UIMenuElement] {
@@ -248,40 +248,40 @@ extension MoreViewController: KeySearchable {}
         // One chat per press: a held key (or a press a busy device reads as held) must not run through the list,
         // opening and fetching a chat on every repeat (repair after stress round 1: one press moved two rows).
         let walk: [UIKeyCommand] = [
-            command("Next Chat", nextChat, UIKeyCommand.inputDownArrow, .command),
-            command("Previous Chat", previousChat, UIKeyCommand.inputUpArrow, .command),
+            command(String(localized: "Next Chat"), nextChat, UIKeyCommand.inputDownArrow, .command),
+            command(String(localized: "Previous Chat"), previousChat, UIKeyCommand.inputUpArrow, .command),
         ]
         walk.forEach { $0.repeatBehavior = .nonRepeatable }
         // ⌘[ goes back a page, as in the Finder, Safari and System Settings: Escape's last step, named in the menu.
-        let back = command("Back", back, "[", .command)
+        let back = command(String(localized: "Back"), back, "[", .command)
         back.repeatBehavior = .nonRepeatable
         let others = (0..<otherPlaceSlots).map { slot in
-            UICommand(title: "Tab \(slot + 10)", action: selectTab, propertyList: otherPlaceBase + slot)
+            UICommand(title: String(localized: "Tab \(slot + 10)"), action: selectTab, propertyList: otherPlaceBase + slot)
         }
         var menus = [UIMenu(title: "", options: .displayInline, children: tabs + others),
                      UIMenu(title: "", options: .displayInline, children: walk + [back]),
-                     UIMenu(title: "", options: .displayInline, children: [command("Refresh", refresh, "r", .command)])]
+                     UIMenu(title: "", options: .displayInline, children: [command(String(localized: "Refresh"), refresh, "r", .command)])]
         #if targetEnvironment(macCatalyst)
         // [mac] Mail's Hide Sidebar: folds the tabs down the left edge to their icons (MacSidebar).
         // [Mac AAA 2026-11-17] Owner's call Q8: Show/Hide Inspector (⌘I) under it, where Mac apps keep the inspector
         // (Pages, Keynote, Xcode); it left the Chat menu. Same key, same action and naming (`validateChat`).
         menus.insert(UIMenu(title: "", options: .displayInline, children: [
-            command("Hide Sidebar", toggleSidebar, "s", [.control, .command]),
-            command("Hide List", toggleList, "l", [.shift, .command]),
-            UICommand(title: "Hide Tasks Sidebar", action: toggleTasksSidebar),   // on while Tasks is the place on show
+            command(String(localized: "Hide Sidebar"), toggleSidebar, "s", [.control, .command]),
+            command(String(localized: "Hide List"), toggleList, "l", [.shift, .command]),
+            UICommand(title: String(localized: "Hide Tasks Sidebar"), action: toggleTasksSidebar),   // on while Tasks is the place on show
             ChatMenuBar.inspectorItem(),
         ]), at: 0)
         // [mac] Mail's and Safari's text size items: the Desktop Look's UI Scale (MacWindow.changeTextSize).
         menus.append(UIMenu(title: "", options: .displayInline, children: [
-            command("Make Text Bigger", textBigger, "+", .command),
-            command("Actual Size", textNormal, "0", .command),
-            command("Make Text Smaller", textSmaller, "-", .command),
+            command(String(localized: "Make Text Bigger"), textBigger, "+", .command),
+            command(String(localized: "Actual Size"), textNormal, "0", .command),
+            command(String(localized: "Make Text Smaller"), textSmaller, "-", .command),
         ]))
         #else
-        menus[menus.count - 1] = UIMenu(title: "", options: .displayInline, children: [command("Refresh", refresh, "r", .command), stopItem()])
+        menus[menus.count - 1] = UIMenu(title: "", options: .displayInline, children: [command(String(localized: "Refresh"), refresh, "r", .command), stopItem()])
         // [ipad-polish] Mail's and Notes' sidebar key on the iPad: the list beside the chat goes away and comes back
         // (`RootSplitController.setListHidden`).
-        menus.insert(UIMenu(title: "", options: .displayInline, children: [command("Hide List", toggleList, "s", [.control, .command])]), at: 0)
+        menus.insert(UIMenu(title: "", options: .displayInline, children: [command(String(localized: "Hide List"), toggleList, "s", [.control, .command])]), at: 0)
         #endif
         return menus
     }
@@ -306,7 +306,7 @@ extension MoreViewController: KeySearchable {}
     static let keyboardShortcuts = #selector(AppDelegate.hqKeyboardShortcuts(_:))
     /// Help's items. [keys] 2026-11-14 (round 3): Keyboard Shortcuts has a key of its own, ⌘/, as in Slack, Linear and
     /// Notion (⇧⌘/ stays the system's Help search).
-    static func helpItems() -> [UIMenuElement] { [command("Keyboard Shortcuts", keyboardShortcuts, "/", .command)] }
+    static func helpItems() -> [UIMenuElement] { [command(String(localized: "Keyboard Shortcuts"), keyboardShortcuts, "/", .command)] }
 
     /// [Mac AAA 2026-11-17] Owner's call Q10 + [mac-session-tabs]: the Window menu's tab items.
     /// `New Tab` (⌘T) shows only while a Terminal is on screen; `Show Previous Tab` (⇧⌘[) and `Show Next Tab` (⇧⌘])
@@ -317,11 +317,11 @@ extension MoreViewController: KeySearchable {}
     static let terminalPreviousTab = #selector(AppDelegate.hqTerminalPreviousTab(_:))
     static let terminalActions: Set<Selector> = [terminalNewTab, terminalNextTab, terminalPreviousTab]
     static func windowItems() -> [UIKeyCommand] {
-        let previous = command("Show Previous Tab", terminalPreviousTab, "[", [.command, .shift])
-        let next = command("Show Next Tab", terminalNextTab, "]", [.command, .shift])
+        let previous = command(String(localized: "Show Previous Tab"), terminalPreviousTab, "[", [.command, .shift])
+        let next = command(String(localized: "Show Next Tab"), terminalNextTab, "]", [.command, .shift])
         previous.repeatBehavior = .nonRepeatable
         next.repeatBehavior = .nonRepeatable
-        return [command("New Tab", terminalNewTab, "t", .command), previous, next]
+        return [command(String(localized: "New Tab"), terminalNewTab, "t", .command), previous, next]
     }
     /// [mac-feel D30] Page Up, Page Down, Home and End scroll the chat on show (`ChatViewController.keyScroll`).
     static let scrollChat = #selector(AppDelegate.hqScrollChat(_:))
@@ -391,9 +391,9 @@ extension MoreViewController: KeySearchable {}
 
     static func settingsItem() -> UIKeyCommand {
         #if targetEnvironment(macCatalyst)
-        command("Settings…", settings, ",", .command)   // [mac] a Mac menu item that opens a window or page ends in "…"
+        command(String(localized: "Settings…"), settings, ",", .command)   // [mac] a Mac menu item that opens a window or page ends in "…"
         #else
-        command("Settings", settings, ",", .command)
+        command(String(localized: "Settings"), settings, ",", .command)
         #endif
     }
 
@@ -463,7 +463,7 @@ extension MoreViewController: KeySearchable {}
     /// The menu's name for a found ⌘Return command: its own, or Save when it has none (a SwiftUI button's
     /// `.keyboardShortcut` may come without one; Mac polish #12).
     static func saveTitle(_ save: (owner: UIResponder, command: UIKeyCommand)) -> String {
-        save.command.title.isEmpty ? "Save" : save.command.title
+        save.command.title.isEmpty ? String(localized: "Save") : save.command.title
     }
 
     /// The ⌘Return command offered by `top` or the pages and views it shows (a sheet, or the Settings window's page).
@@ -492,24 +492,24 @@ extension MoreViewController: KeySearchable {}
     #if targetEnvironment(macCatalyst)
     /// [mac-audit K] View's Escape item, named for the step of the ladder a press takes now (`hqEscape`).
     static func escapeTitle(_ root: MainTabController, action: EscapeAction? = nil, pageStep: EscapeRule.Outcome? = nil) -> String {
-        if dictatingKanbanTask(root) != nil { return "Cancel Dictation" }
+        if dictatingKanbanTask(root) != nil { return String(localized: "Cancel Dictation") }
         let decided = action ?? EscapeAction.decide(escapeState(root))
         return switch decided {
-        case .dismissPresented, .closeModelPanel: "Close"
-        case .closeFind: "Close Find"
-        case .cancelNaming: "Cancel Naming"
-        case .closeDrawer: "Close Suggestions"
-        case .cancelRecording: "Cancel Recording"
-        case .cancelSearch: "Cancel Search"
-        case .collapseComposer: "Collapse Message Field"
-        case .resignField: "Leave Message Field"
-        case .nothing: (pageStep ?? escapePageStep(root)) == .goBack ? "Go Back" : "Stop Reply"
+        case .dismissPresented, .closeModelPanel: String(localized: "Close")
+        case .closeFind: String(localized: "Close Find")
+        case .cancelNaming: String(localized: "Cancel Naming")
+        case .closeDrawer: String(localized: "Close Suggestions")
+        case .cancelRecording: String(localized: "Cancel Recording")
+        case .cancelSearch: String(localized: "Cancel Search")
+        case .collapseComposer: String(localized: "Collapse Message Field")
+        case .resignField: String(localized: "Leave Message Field")
+        case .nothing: (pageStep ?? escapePageStep(root)) == .goBack ? String(localized: "Go Back") : String(localized: "Stop Reply")
         // Mac polish #7: out of the card's "Something else…" field first, as its Escape does.
-        case .skipQuestion: questionCard(root)?.isDictating == true ? "Cancel Dictation"   // [question-dictate]
-            : questionCard(root)?.isTyping == true ? "Leave Answer Field" : "Skip Question"
+        case .skipQuestion: questionCard(root)?.isDictating == true ? String(localized: "Cancel Dictation")   // [question-dictate]
+            : questionCard(root)?.isTyping == true ? String(localized: "Leave Answer Field") : String(localized: "Skip Question")
         // Mac polish #15: a group chat's Stop, as its ⋯ names it.
-        case .stop: root.chatOnShow?.roomChrome != nil ? "Stop All" : "Stop Reply"
-        case .system: "Stop Reply"
+        case .stop: root.chatOnShow?.roomChrome != nil ? String(localized: "Stop All") : String(localized: "Stop Reply")
+        case .system: String(localized: "Stop Reply")
         }
     }
 
@@ -943,7 +943,7 @@ extension AppDelegate {
     override func validate(_ command: UICommand) {
         super.validate(command)
         if command.action == KeyCommands.escape, ChatMenuBar.visibleDictation != nil {
-            command.title = "Cancel Dictation"
+            command.title = String(localized: "Cancel Dictation")
             command.attributes = []
             return
         }
@@ -955,12 +955,12 @@ extension AppDelegate {
         case KeyCommands.textSmaller: command.attributes = MacWindow.canChangeTextSize(by: -1) ? [] : .disabled; return
         case KeyCommands.textNormal: command.attributes = MacWindow.canChangeTextSize(by: 0) ? [] : .disabled; return
         case KeyCommands.toggleSidebar:
-            command.title = MacSidebar.isCollapsed ? "Show Sidebar" : "Hide Sidebar"
+            command.title = MacSidebar.isCollapsed ? String(localized: "Show Sidebar") : String(localized: "Hide Sidebar")
             command.attributes = settings == nil && KeyCommands.fileInFront == nil && KeyCommands.tasksInFront == nil && KeyCommands.root?.split?.isViewLoaded == true ? [] : .disabled
             return
         case KeyCommands.toggleTasksSidebar:
             let tasks = KeyCommands.tasksOnShow
-            command.title = tasks?.macSidebarShown == false ? "Show Tasks Sidebar" : "Hide Tasks Sidebar"
+            command.title = tasks?.macSidebarShown == false ? String(localized: "Show Tasks Sidebar") : String(localized: "Hide Tasks Sidebar")
             command.attributes = tasks?.canToggleMacSidebar == true ? [] : .disabled
             return
         case KeyCommands.findNext, KeyCommands.findPrevious:
@@ -1010,7 +1010,7 @@ extension AppDelegate {
             // [mac] Mac polish #21: before the main page is up (the sign-in form, reaching the gateway) ⌘W closes the
             // window, as the red button does, and says so; a sheet over the form still holds it.
             if command.action == KeyCommands.closeChat {
-                command.title = "Close Window"
+                command.title = String(localized: "Close Window")
                 command.attributes = KeyCommands.frontCovered ? .disabled : []
             } else if command.action == KeyCommands.closeWindow {
                 command.attributes = .hidden   // ⌘W reads Close Window
@@ -1025,7 +1025,7 @@ extension AppDelegate {
         let givesWay = KeyCommands.sheetGivesWay(root)
         switch command.action {
         case KeyCommands.toggleList:
-            command.title = root.split?.isListCollapsedForUser == true ? "Show List" : "Hide List"
+            command.title = root.split?.isListCollapsedForUser == true ? String(localized: "Show List") : String(localized: "Hide List")
             enabled = enabled && root.split?.canToggleList == true
         case KeyCommands.newChatHere:
             // [cmd-n] Off with no chat of one bot on show (a group chat, a page, nothing open).
@@ -1037,13 +1037,16 @@ extension AppDelegate {
                 let bots = organizer.services.bots
                 let name = NewChatKeyBot.profile(among: bots.map(\.id)).map { id in bots.first { $0.id == id }?.name ?? (id == "default" ? "Hermes" : id) }
                 if NewChatKeyBot.mode == .botChat {   // [cmd-n] a tester: the bot's own chat, not a new one
-                    command.title = name.map { "Open \($0)’s Chat" } ?? "Open a Bot’s Chat…"
+                    command.title = name.map { String(localized: "Open \($0)’s Chat") } ?? String(localized: "Open a Bot’s Chat…")
                     break
                 }
                 let projects = organizer.store?.projectEntries() ?? []
                 let project = NewChatKeyBot.project(among: projects.map(\.key)).flatMap { key in projects.first { $0.key == key }?.label }
-                let place = project.map { " in \($0)" } ?? ""
-                command.title = name.map { "New Chat with \($0)\(place)" } ?? "New Chat\(place)…"
+                if let project {
+                    command.title = name.map { String(localized: "New Chat with \($0) in \(project)") } ?? String(localized: "New Chat in \(project)…")
+                } else {
+                    command.title = name.map { String(localized: "New Chat with \($0)") } ?? String(localized: "New Chat…")
+                }
             }
         case KeyCommands.closeChat:
             let closes = KeyCommands.closeChatCloses(root)
@@ -1051,12 +1054,12 @@ extension AppDelegate {
             // Two panes: ⌘W empties the pane whatever it holds; it says "Close" over a page that is not a chat (§6).
             let page = root.split?.isDouble == true && !(root.split?.detailIsEmpty ?? true)
                 && !(root.split?.detail.viewControllers.first is ChatViewController)
-            command.title = page ? "Close" : "Close Chat"
+            command.title = page ? String(localized: "Close") : String(localized: "Close Chat")
             #if targetEnvironment(macCatalyst)
             // [mac] Nothing to close in the window: ⌘W closes the window itself (a sheet still blocks it).
             if !closes {
                 enabled = !covered
-                command.title = "Close Window"
+                command.title = String(localized: "Close Window")
             }
             #endif
         case KeyCommands.closeWindow:
@@ -1088,10 +1091,10 @@ extension AppDelegate {
             } else {
                 // [Mac AAA 2026-11-17] Owner's call Q3: over Jobs and Tasks the items say what they open.
                 let forward = command.action == KeyCommands.nextChat
-                let thing = root.split?.isDouble != true ? "Chat"
-                    : KeyCommands.listOnShow(root) is JobsViewController ? "Job"
-                    : KeyCommands.listOnShow(root) is TasksViewController ? "Task" : "Chat"
-                command.title = (forward ? "Next " : "Previous ") + thing
+                let thing = root.split?.isDouble != true ? String(localized: "Chat")
+                    : KeyCommands.listOnShow(root) is JobsViewController ? String(localized: "Job")
+                    : KeyCommands.listOnShow(root) is TasksViewController ? String(localized: "Task") : String(localized: "Chat")
+                command.title = (forward ? String(localized: "Next ") : String(localized: "Previous ")) + thing
             }
             // [Mac AAA 2026-11-16] Nor ⌘↑ / ⌘↓ while a field holds words: they are the caret's (start / end of the text),
             // as `walkFromEmptyField` says. The menu's item went first, so ⌘↓ in a half-typed message switched the chat
@@ -1123,7 +1126,7 @@ extension AppDelegate {
                 enabled = true
                 command.title = KeyCommands.saveTitle(save)
             } else {
-                command.title = "Send"
+                command.title = String(localized: "Send")
             }
             #endif
         case KeyCommands.messageActions:
@@ -1148,14 +1151,14 @@ extension AppDelegate {
         case KeyCommands.expandComposer:
             let composer = root.chatOnShow?.composer
             enabled = enabled && composer?.canToggleMacExpand == true
-            command.title = composer?.isMacExpanded == true ? "Collapse Message Field" : "Expand Message Field"
+            command.title = composer?.isMacExpanded == true ? String(localized: "Collapse Message Field") : String(localized: "Expand Message Field")
         case KeyCommands.scrollChat:   // [mac-feel D30]
             enabled = enabled && root.chatOnShow != nil
         #endif
         case KeyCommands.archiveChat:
             let menus = root.chatOnShow?.menus
             enabled = enabled && menus?.canArchive == true
-            command.title = menus?.menuState().archived == true ? "Unarchive Chat" : "Archive Chat"
+            command.title = menus?.menuState().archived == true ? String(localized: "Unarchive Chat") : String(localized: "Archive Chat")
         case KeyCommands.deleteChat:
             enabled = enabled && root.chatOnShow?.menus?.canDelete == true
             #if targetEnvironment(macCatalyst)
@@ -1165,14 +1168,14 @@ extension AppDelegate {
             #endif
         case KeyCommands.escape:
             if let bar = SelectionQuoteBar.current, bar.window != nil {
-                command.title = "Dismiss Quote Reply"
+                command.title = String(localized: "Dismiss Quote Reply")
                 command.attributes = []
                 return
             }
             if KeyCommands.dictatingKanbanTask(root) != nil {
                 enabled = true
                 #if targetEnvironment(macCatalyst)
-                command.title = "Cancel Dictation"
+                command.title = String(localized: "Cancel Dictation")
                 #endif
                 command.attributes = []
                 return
@@ -1192,7 +1195,7 @@ extension AppDelegate {
             command.title = KeyCommands.escapeTitle(root, action: action, pageStep: pageStep)   // [mac-audit K]
             // [keys] 2026-11-14 (round 3): when Escape's step is going back, View showed "Back" (⌘[) and "Go Back" (⎋)
             // for the one action. The Escape item hides (its key still works) and Back is the one item.
-            if enabled, command.title == "Go Back" { command.attributes = .hidden; return }
+            if enabled, (command.title == "Go Back" || command.title == String(localized: "Go Back")) { command.attributes = .hidden; return }
             #endif
         default:
             return
@@ -1247,7 +1250,7 @@ extension AppDelegate {
     /// Edit › Undo's name while the pill's Undo is what it does.
     func validateUndo(_ command: UICommand) -> Bool {
         guard command.action == Self.undoAction, let pill = UndoPill.menuUndo else { return false }
-        command.title = pill.undoName.map { "Undo \($0)" } ?? "Undo"
+        command.title = pill.undoName.map { String(localized: "Undo \($0)") } ?? String(localized: "Undo")
         command.attributes = command.attributes.subtracting(.disabled)
         return true
     }
@@ -1289,11 +1292,11 @@ extension AppDelegate {
         switch command.action {
         case KeyCommands.closeChat:
             enabled = top == nil   // a sheet or a prompt over Settings holds it, as on a Mac
-            command.title = MacSettingsWindow.controller != nil ? "Close Settings" : "Close Window"
+            command.title = MacSettingsWindow.controller != nil ? String(localized: "Close Settings") : String(localized: "Close Window")
         case KeyCommands.closeWindow:
             if MacSettingsWindow.controller != nil {
                 enabled = top == nil
-                command.title = "Close Window"
+                command.title = String(localized: "Close Window")
             } else {
                 command.attributes = .hidden   // ⌘W reads Close Window
                 return true
@@ -1313,7 +1316,7 @@ extension AppDelegate {
             // AppKit's menu takes ⌘Return first: the item is the page's own Save (Add, Save…), or off.
             let save = KeyCommands.saveCommand(in: top ?? settings)
             enabled = save != nil
-            command.title = save.map(KeyCommands.saveTitle) ?? "Send"
+            command.title = save.map(KeyCommands.saveTitle) ?? String(localized: "Send")
         case KeyCommands.escape:
             let action = KeyCommands.settingsEscape(settings)
             switch action {
@@ -1323,12 +1326,12 @@ extension AppDelegate {
             default: enabled = MacSettingsWindow.controller != nil || KeyCommands.canGoBack(settings)
             }
             command.title = switch action {
-            case .cancelSearch: "Cancel Search"
-            case .system, .dismissPresented: "Close"
-            default: MacSettingsWindow.controller != nil && !KeyCommands.canGoBack(settings) ? "Close Settings" : "Go Back"
+            case .cancelSearch: String(localized: "Cancel Search")
+            case .system, .dismissPresented: String(localized: "Close")
+            default: MacSettingsWindow.controller != nil && !KeyCommands.canGoBack(settings) ? String(localized: "Close Settings") : String(localized: "Go Back")
             }
             // [keys] Round 3: going back is View › Back's (⌘[) item; the Escape item doesn't repeat it.
-            if command.title == "Go Back" { command.attributes = .hidden; return true }
+            if (command.title == "Go Back" || command.title == String(localized: "Go Back")) { command.attributes = .hidden; return true }
         case KeyCommands.selectTab:
             // The places keep their names, and a number with no place stays hidden.
             if let root = KeyCommands.root, KeyCommands.namePlace(command, root) == nil { command.attributes = .hidden; return true }
@@ -1349,7 +1352,7 @@ extension AppDelegate {
         switch command.action {
         case KeyCommands.closeChat:
             enabled = !covered   // a share menu or the save panel over the window holds it, as on a Mac
-            command.title = "Close Window"
+            command.title = String(localized: "Close Window")
         case KeyCommands.closeWindow:
             command.attributes = .hidden   // ⌘W reads Close Window
             return true
@@ -1357,7 +1360,7 @@ extension AppDelegate {
             enabled = true
         case KeyCommands.escape:
             enabled = true
-            command.title = "Close"
+            command.title = String(localized: "Close")
         case KeyCommands.selectTab:
             if let root = KeyCommands.root, KeyCommands.namePlace(command, root) == nil { command.attributes = .hidden; return true }
         default:
@@ -1388,11 +1391,11 @@ extension AppDelegate {
         switch command.action {
         case KeyCommands.closeChat:
             enabled = !covered
-            command.title = tasksWin.hasDetail ? "Close" : "Close Window"
+            command.title = tasksWin.hasDetail ? String(localized: "Close") : String(localized: "Close Window")
         case KeyCommands.closeWindow:
             if !tasksWin.hasDetail { command.attributes = .hidden; return true }
             enabled = !covered
-            command.title = "Close Window"
+            command.title = String(localized: "Close Window")
         case KeyCommands.settings:
             enabled = true
         case KeyCommands.find:
@@ -1404,10 +1407,10 @@ extension AppDelegate {
             if covered {
                 let save = KeyCommands.saveCommand(in: top ?? tasksWin)
                 enabled = save != nil
-                command.title = save.map(KeyCommands.saveTitle) ?? "Send"
+                command.title = save.map(KeyCommands.saveTitle) ?? String(localized: "Send")
             } else if let chat = tasksWin.chatOnShow {
                 enabled = chat.composer.primary == .send
-                command.title = "Send"
+                command.title = String(localized: "Send")
             }
         case KeyCommands.nextChat, KeyCommands.previousChat:
             let forward = command.action == KeyCommands.nextChat
@@ -1416,22 +1419,22 @@ extension AppDelegate {
             if command.title.isEmpty {
                 enabled = !covered && !tasks.walkOrder.isEmpty
             } else {
-                command.title = forward ? "Next Task" : "Previous Task"
+                command.title = forward ? String(localized: "Next Task") : String(localized: "Previous Task")
                 enabled = !covered && hasTarget
             }
         case KeyCommands.escape:
             if let top {
                 enabled = top is UIAlertController ? AlertCancel.typing(top) != nil : KeyCommands.canDismiss(top)
-                command.title = "Close"
+                command.title = String(localized: "Close")
             } else if tasksWin.chatOnShow?.findController != nil {
                 enabled = true
-                command.title = "Close Find"
+                command.title = String(localized: "Close Find")
             } else if tasksWin.tasksController.navigationItem.searchController?.isActive == true {
                 enabled = true
-                command.title = "Cancel Search"
+                command.title = String(localized: "Cancel Search")
             } else if tasksWin.hasDetail {
                 enabled = true
-                command.title = "Close"
+                command.title = String(localized: "Close")
             }
         case KeyCommands.selectTab:
             if let root = KeyCommands.root, KeyCommands.namePlace(command, root) == nil { command.attributes = .hidden; return true }

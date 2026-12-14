@@ -51,10 +51,10 @@ import UserNotifications
 
     /// More › Status & Maintenance's row: "Update" when the gateway in use has one, "Updating…" while it runs.
     func moreStatus(_ key: String) -> MoreRowStatus? {
-        if let run = runs[key], run.isRunning { return MoreRowStatus(text: "Updating…", isIssue: false, spoken: run.rowTitle) }
+        if let run = runs[key], run.isRunning { return MoreRowStatus(text: String(localized: "Updating…"), isIssue: false, spoken: run.rowTitle) }
         guard checks[key]?.updateAvailable == true else { return nil }
         let to = checks[key]?.sourceVersion.map { " to \($0)" } ?? ""
-        return MoreRowStatus(text: "Update", isIssue: false, spoken: "Hermes update available\(to)")
+        return MoreRowStatus(text: String(localized: "Update"), isIssue: false, spoken: String(localized: "Hermes update available\(to)"))
     }
 
     // MARK: Gateways
@@ -83,7 +83,7 @@ import UserNotifications
     }
 
     /// Settings' gateway page as it is titled now: "Gateways" once several are saved.
-    static var gatewaysPage: String { (model?.signIn.store.accounts.count ?? 0) > 1 ? "Settings › Gateways" : "Settings › Gateway" }
+    static var gatewaysPage: String { (model?.signIn.store.accounts.count ?? 0) > 1 ? String(localized: "Settings › Gateways") : String(localized: "Settings › Gateway") }
 
     /// The live client or a saved session can reach it.
     static func reachable(_ account: GatewayAccount) -> Bool { liveClient(for: account) != nil || storedSession(for: account) != nil }
@@ -117,7 +117,7 @@ import UserNotifications
             return
         }
         guard Self.reachable(account) else {
-            FailureAlert.present(title: "Can’t Reach \(Self.name(account))", reason: "Sign in to it again from \(Self.gatewaysPage), then try again.",
+            FailureAlert.present(title: String(localized: "Can’t Reach \(Self.name(account))"), reason: String(localized: "Sign in to it again from \(Self.gatewaysPage), then try again."),
                                  from: presenter, whole: true)
             return
         }
@@ -164,7 +164,7 @@ import UserNotifications
     /// `-HQDebugUpdateShot <state>`: a made-up run in that state.
     func demo(_ state: String, name: String, place: String = "Gateway in use · studio.tail1234.ts.net") -> HermesUpdate? {
         let cloud = state.hasPrefix("cloud-")
-        let run = HermesUpdate(key: cloud ? "cloud:demo" : "demo", kind: cloud ? .cloud : .gateway, name: cloud ? "Research Bot" : name,
+        let run = HermesUpdate(key: cloud ? "cloud:demo" : "demo", kind: cloud ? .cloud : .gateway, name: cloud ? String(localized: "Research Bot") : name,
                                place: cloud ? CloudCopy.agentPlace : place, api: nil)
         guard run.demo(cloud ? String(state.dropFirst(6)) : state) else { return nil }
         runs[run.key] = run
@@ -338,10 +338,10 @@ import UserNotifications
             steps[0].started = started
             steps[0].finished = Date()
             steps[0].detail = nil
-            if let held = check.rollbackTo { note = "This moves \(name) back to release \(held)." }
+            if let held = check.rollbackTo { note = String(localized: "This moves \(name) back to release \(held).") }
             else if activeWork.isBusy {
                 let count = max(activeWork.count, activeWork.items.count)
-                note = "\(count) active \(count == 1 ? "task is" : "tasks are") running — Hermes will wait for them unless forced."
+                note = String(localized: "\(count) active \(count == 1 ? "task is" : "tasks are") running — Hermes will wait for them unless forced.")
             }
             phase = .asking
         }
@@ -485,7 +485,7 @@ import UserNotifications
             switch ending {
             case .unchanged(let version?):
                 if let installed, !HermesUpdateEnd.versionsMatch(installed, version) {
-                    note = "Hermes says it installed \(installed), but \(name) still reports \(version). Restarting Hermes may finish it."
+                    note = String(localized: "Hermes says it installed \(installed), but \(name) still reports \(version). Restarting Hermes may finish it.")
                 }
             case .updated:
                 note = receipt?.owed
@@ -626,7 +626,7 @@ import UserNotifications
 
     func openOutput() {
         guard let action, let sheet else { return }
-        let page = ActionOutput.make(title: "Update Output", run: action, words: ActionWords.update)
+        let page = ActionOutput.make(title: String(localized: "Update Output"), run: action, words: ActionWords.update)
         let nav = UINavigationController(rootViewController: page)
         // [mac] Mac polish #123: Done in words on the Mac (`hqClose`), not a ✓ in a circle; the iPhone's system Done as before.
         page.navigationItem.rightBarButtonItem = .hqClose(.done, action: UIAction { [weak nav] _ in nav?.dismiss(animated: true) })
@@ -645,7 +645,7 @@ import UserNotifications
     }
 
     func copyDetails() {
-        var lines = ["Update Hermes on \(name)", headline]
+        var lines = [String(localized: "Update Hermes on \(name)"), headline]
         if let line { lines.append(line) }
         lines += action?.lines ?? []
         UIPasteboard.general.string = PageStates.scrubbed(lines.joined(separator: "\n"))
@@ -666,33 +666,33 @@ import UserNotifications
 
     static func title(_ id: HermesUpdateStepID) -> String {
         switch id {
-        case .check: "Check"
-        case .drain: "Wait for Bots"
+        case .check: String(localized: "Check")
+        case .drain: String(localized: "Wait for Bots")
         case .install: "Install"
-        case .restart: "Restart"
-        case .confirm: "Confirm"
-        case .ask: "Ask Nous"
-        case .reinstall: "Nous Reinstalls"
-        case .answer: "Hermes Answers"
-        case .version: "Confirm Version"
+        case .restart: String(localized: "Restart")
+        case .confirm: String(localized: "Confirm")
+        case .ask: String(localized: "Ask Nous")
+        case .reinstall: String(localized: "Nous Reinstalls")
+        case .answer: String(localized: "Hermes Answers")
+        case .version: String(localized: "Confirm Version")
         }
     }
 
     /// Before the tap: what each step will do.
     static func plan(_ id: HermesUpdateStepID, name: String) -> String? {
         switch id {
-        case .drain: "Bots finish the replies they’re working on first. This can take a while."
-        case .restart: "Replies pause for a minute or two."
-        case .reinstall: "Nous moves \(name) to its newest Hermes and restarts it."
+        case .drain: String(localized: "Bots finish the replies they’re working on first. This can take a while.")
+        case .restart: String(localized: "Replies pause for a minute or two.")
+        case .reinstall: String(localized: "Nous moves \(name) to its newest Hermes and restarts it.")
         default: nil
         }
     }
 
-    static let installing = "Installing the new Hermes"
-    static func restarting(_ name: String) -> String { "Waiting for \(name) to come back" }
-    static func reading(_ name: String) -> String { "Reading \(name)’s version" }
-    static let notInPlace = "Hermes here wasn’t installed in a way it can update itself"
-    static func unreachable(_ name: String, _ reason: String) -> String { "Couldn’t check \(name) for updates. \(reason)" }
+    static let installing = String(localized: "Installing the new Hermes")
+    static func restarting(_ name: String) -> String { String(localized: "Waiting for \(name) to come back") }
+    static func reading(_ name: String) -> String { String(localized: "Reading \(name)’s version") }
+    static let notInPlace = String(localized: "Hermes here wasn’t installed in a way it can update itself")
+    static func unreachable(_ name: String, _ reason: String) -> String { String(localized: "Couldn’t check \(name) for updates. \(reason)") }
 
     /// A profile name → the app's bot name ("finance" → "Finance").
     static func botName(_ profile: String) -> String {
@@ -705,8 +705,8 @@ import UserNotifications
     /// [macpass r4 tools] While it only checks, the row said "Updating studio's Mac… / Checking…" before anyone
     /// tapped Update: it says what it is doing.
     var rowTitle: String {
-        if case .checking = phase { return "Checking \(name) for Updates…" }
-        return "Updating \(name)…"
+        if case .checking = phase { return String(localized: "Checking \(name) for Updates…") }
+        return String(localized: "Updating \(name)…")
     }
 
     var rowStatus: String? {
@@ -721,19 +721,19 @@ import UserNotifications
     }
 
     var headline: String {
-        let what = kind == .cloud ? name : "Hermes on \(name)"
+        let what = kind == .cloud ? name : String(localized: "Hermes on \(name)")
         switch phase {
-        case .checking: return "Checking \(name)…"
-        case .asking: return "Update \(what)"
+        case .checking: return String(localized: "Checking \(name)…")
+        case .asking: return String(localized: "Update \(what)")
         case .working:
             return steps.first(where: { $0.state == .active })?.id == .drain ? "Waiting for Bots…" : "Updating \(what)…"
         case .ended(let end):
             switch end {
-            case .updated(let version): return "Updated to \(HermesUpdateEnd.normalized(version))"
-            case .upToDate: return "Hermes Is Up to Date"
-            case .cantUpdateHere: return "\(name) Can’t Update Itself"
+            case .updated(let version): return String(localized: "Updated to \(HermesUpdateEnd.normalized(version))")
+            case .upToDate: return String(localized: "Hermes Is Up to Date")
+            case .cantUpdateHere: return String(localized: "\(name) Can’t Update Itself")
             case .unchanged(let version): return version.map { "Still on \(HermesUpdateEnd.normalized($0))" } ?? "Version Unchanged"
-            case .unconfirmed: return "Couldn’t Confirm the Version"
+            case .unconfirmed: return String(localized: "Couldn’t Confirm the Version")
             case .failed: return checkFailed ? "Couldn’t Check for Updates" : "The Update Didn’t Finish"
             }
         }
@@ -752,7 +752,7 @@ import UserNotifications
 
     /// A Nous agent that came back on the same Hermes.
     nonisolated static func cloudUnchanged(name: String, version: String?) -> String {
-        "Nous restarted \(name) on \(version.map(HermesUpdateEnd.normalized) ?? "the same Hermes"). Nous hasn’t released a newer Hermes yet."
+        String(localized: "Nous restarted \(name) on \(version.map(HermesUpdateEnd.normalized) ?? "the same Hermes"). Nous hasn’t released a newer Hermes yet.")
     }
 
     var line: String? {
@@ -765,22 +765,22 @@ import UserNotifications
         case .ended(let end):
             switch end {
             case .updated: return note ?? (kind == .cloud ? "\(name) answers on its new Hermes." : "\(name) is back and running the new Hermes.")
-            case .upToDate: return "\(name) runs the newest Hermes. Nothing to do."
+            case .upToDate: return String(localized: "\(name) runs the newest Hermes. Nothing to do.")
             case .cantUpdateHere(let method, let command):
                 return command == nil ? "\(method), so it’s updated wherever it’s run from, not from here."
-                    : "\(method). Run this on \(name) to update it:"
+                    : String(localized: "\(method). Run this on \(name) to update it:")
             case .unchanged(let version):
                 if kind == .cloud { return Self.cloudUnchanged(name: name, version: version) }
-                return note ?? "The update finished, but \(name) still reports the same version."
+                return note ?? String(localized: "The update finished, but \(name) still reports the same version.")
             case .unconfirmed:
                 return kind == .cloud ? "Nous restarted \(name), but HQ couldn’t read its Hermes version, so it can’t say whether it changed."
-                    : "The update finished, but \(name) didn’t answer with its version. Check Status & Maintenance in a minute."
+                    : String(localized: "The update finished, but \(name) didn’t answer with its version. Check Status & Maintenance in a minute.")
             case .failed(let reason): return reason
             }
         }
     }
 
-    static let keepsGoing = "You can close this. The update keeps going, and Settings shows how it’s doing."
+    static let keepsGoing = String(localized: "You can close this. The update keeps going, and Settings shows how it’s doing.")
 
     var showsSteps: Bool {
         switch phase {
@@ -845,7 +845,7 @@ extension HermesUpdateCenter {
         }
         AppLog.note("config", "update flow: alert tapped after the run was gone")
         let alert = UIAlertController(title: title, message: body, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
         alert.view.accessibilityIdentifier = "hermes-update.ended-alert"
         host.present(alert, animated: true)
     }
@@ -1130,7 +1130,7 @@ struct HermesUpdateView: View {
     }
 
     private var channelSection: some View {
-        let currentTitle = HermesUpdateChannel.parse(update.channel)?.title ?? (update.channel?.capitalized ?? "Stable")
+        let currentTitle = HermesUpdateChannel.parse(update.channel)?.title ?? (update.channel?.capitalized ?? String(localized: "Stable"))
         return Section {
             HStack {
                 Text("Update Channel")
@@ -1190,7 +1190,7 @@ struct HermesUpdateView: View {
             // [sheet-fit] On a phone in the Desktop Look the count is in the heading: a footnote under the card was the
             // one line left under Update at larger text sizes.
             let more = update.commits.count > shown.count
-            Text(more && UpdateSheetFit.on ? "What’s New · \(shown.count) of \(update.commits.count)" : "What’s New")
+            Text(more && UpdateSheetFit.on ? String(localized: "What’s New · \(shown.count) of \(update.commits.count)") : String(localized: "What’s New"))
                 .font(Font.hq(.footnote, weight: .semibold)).foregroundStyle(Color(uiColor: HQPalette.glassInk2))
         } footer: {
             if update.commits.count > shown.count && !UpdateSheetFit.on {
@@ -1229,13 +1229,13 @@ struct HermesUpdateView: View {
         switch update.phase {
         case .ended(.failed) where update.checkFailed:
             action("Copy Details", id: "hermes-update.copy", prominent: false, row: true) { update.copyDetails() }
-            action("Try Again", id: "hermes-update.retry", row: true) { update.check() }
+            action(String(localized: "Try Again"), id: "hermes-update.retry", row: true) { update.check() }
         case .ended(.failed):
             if update.action?.lines.isEmpty == false {
                 action("Show Update Output", id: "hermes-update.output", prominent: false, row: true) { update.openOutput() }
             }
-            action("Copy Details", id: "hermes-update.copy", prominent: !update.canTryAgain, row: true) { update.copyDetails() }
-            if update.canTryAgain { action("Try Again", id: "hermes-update.retry", row: true) { update.tryAgain() } }
+            action(String(localized: "Copy Details"), id: "hermes-update.copy", prominent: !update.canTryAgain, row: true) { update.copyDetails() }
+            if update.canTryAgain { action(String(localized: "Try Again"), id: "hermes-update.retry", row: true) { update.tryAgain() } }
         default:
             buttons
         }
@@ -1245,20 +1245,20 @@ struct HermesUpdateView: View {
     private var buttons: some View {
         switch update.phase {
         case .asking:
-            action("Update", id: "hermes-update.go") { update.confirm() }
+            action(String(localized: "Update"), id: "hermes-update.go") { update.confirm() }
         case .ended(.cantUpdateHere(_, _?)):
             action("Copy Command", id: "hermes-update.copy-command") { update.copyCommand() }
         case .ended(.failed) where update.checkFailed:
             // Nothing started: the check can simply run again.
-            action("Try Again", id: "hermes-update.retry") { update.check() }
-            action("Copy Details", id: "hermes-update.copy", prominent: false) { update.copyDetails() }
+            action(String(localized: "Try Again"), id: "hermes-update.retry") { update.check() }
+            action(String(localized: "Copy Details"), id: "hermes-update.copy", prominent: false) { update.copyDetails() }
         case .ended(.failed):
             // Audit 863 (08d-8): Try Again here, not only by closing the sheet and starting over.
-            if update.canTryAgain { action("Try Again", id: "hermes-update.retry") { update.tryAgain() } }
+            if update.canTryAgain { action(String(localized: "Try Again"), id: "hermes-update.retry") { update.tryAgain() } }
             if update.action?.lines.isEmpty == false {
                 action("Show Update Output", id: "hermes-update.output", prominent: false) { update.openOutput() }
             }
-            action("Copy Details", id: "hermes-update.copy", prominent: !update.canTryAgain) { update.copyDetails() }
+            action(String(localized: "Copy Details"), id: "hermes-update.copy", prominent: !update.canTryAgain) { update.copyDetails() }
         case .ended(.updated), .ended(.unchanged), .ended(.unconfirmed):
             // What Hermes printed stays reachable after any finished run.
             if update.action?.lines.isEmpty == false {
@@ -1354,8 +1354,8 @@ extension HermesUpdate {
     /// A skipped step's line.
     static func skippedWords(_ id: HermesUpdateStepID) -> String? {
         switch id {
-        case .drain: "No bots were busy"
-        case .answer: "Didn’t answer in time"
+        case .drain: String(localized: "No bots were busy")
+        case .answer: String(localized: "Didn’t answer in time")
         default: "Not needed"
         }
     }

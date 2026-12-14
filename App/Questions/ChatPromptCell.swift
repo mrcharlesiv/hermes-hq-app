@@ -165,7 +165,7 @@ final class ChatPromptCell: ChatBaseCell {
         expiry.isAccessibilityElement = false
         contentView.addSubview(expiry)
         showAll.addTarget(self, action: #selector(showAllTapped), for: .touchUpInside)
-        showAll.accessibilityLabel = "Show All"
+        showAll.accessibilityLabel = String(localized: "Show All")
         showAll.accessibilityTraits = .button
         showAll.isAccessibilityElement = true
         contentView.addSubview(showAll)
@@ -319,7 +319,7 @@ final class ChatPromptCell: ChatBaseCell {
                     draftToggle.frame = ft.frame
                     draftToggle.accessibilityIdentifier = "clarify.toggle"
                     draftToggle.accessibilityLabel = ft.label
-                    draftToggle.accessibilityValue = ft.expanded ? "Expanded" : "Collapsed"
+                    draftToggle.accessibilityValue = ft.expanded ? String(localized: "Expanded") : String(localized: "Collapsed")
                     if let pill = backingFrame {
                         let rect = contentView.convert(pill, to: draftToggle)
                         draftToggleOutline = PointerEffects.Outline(rect: rect, radius: HQShape.radius(rect.height / 2, .capsule), strong: false)
@@ -362,7 +362,7 @@ final class ChatPromptCell: ChatBaseCell {
         draftToggle.isHidden = true
         draftButtons.values.forEach { $0.isHidden = true }
         threadToggle.isHidden = true
-        showAll.accessibilityLabel = "Show All"
+        showAll.accessibilityLabel = String(localized: "Show All")
         let wasLeaving = approval?.id == a.id && approval?.leaving == true
         approval = a
         updateBorder()
@@ -630,7 +630,7 @@ final class ChatPromptCell: ChatBaseCell {
             return a
         }
         answerNow.configuration = c
-        answerNow.accessibilityHint = card.rows.count == 1 ? "Answers the question now, in the chat" : "Answers the questions now, in the chat"
+        answerNow.accessibilityHint = card.rows.count == 1 ? String(localized: "Answers the question now, in the chat") : String(localized: "Answers the questions now, in the chat")
     }
 
     // MARK: Draft card ([drafts])
@@ -659,7 +659,7 @@ final class ChatPromptCell: ChatBaseCell {
             draftToggle.frame = toggle
             draftToggle.accessibilityIdentifier = "draft.toggle"
             draftToggle.accessibilityLabel = dl.toggleLabel
-            draftToggle.accessibilityValue = dl.toggleExpanded ? "Expanded" : "Collapsed"
+            draftToggle.accessibilityValue = dl.toggleExpanded ? String(localized: "Expanded") : String(localized: "Collapsed")
             if hasCard {
                 let localCard = contentView.convert(card.frame, to: draftToggle)
                 if !dl.toggleExpanded {
@@ -810,8 +810,8 @@ extension ChatPromptCell: UIContextMenuInteractionDelegate {
     /// shows it) and, when it has one, Copy Subject.
     private func draftContextMenu() -> UIMenu? {
         guard let d = draft else { return nil }
-        var actions = [copyAction("Copy Text", d.body, id: "draft.copyText")]
-        if !d.draft.subject.isEmpty { actions.append(copyAction("Copy Subject", d.draft.subject, id: "draft.copySubject")) }
+        var actions = [copyAction(String(localized: "Copy Text"), d.body, id: "draft.copyText")]
+        if !d.draft.subject.isEmpty { actions.append(copyAction(String(localized: "Copy Subject"), d.draft.subject, id: "draft.copySubject")) }
         return UIMenu(children: actions)
     }
 
@@ -819,9 +819,9 @@ extension ChatPromptCell: UIContextMenuInteractionDelegate {
     private func approvalContextMenu() -> UIMenu? {
         guard let a = approval else { return nil }
         let copy: (title: String, text: String) = switch a.kind {
-        case .network: ("Copy Host", a.host ?? a.command)
-        case .access: ("Copy Path", a.path ?? a.command)
-        case .command: ("Copy Command", a.command)
+        case .network: (String(localized: "Copy Host"), a.host ?? a.command)
+        case .access: (String(localized: "Copy Path"), a.path ?? a.command)
+        case .command: (String(localized: "Copy Command"), a.command)
         }
         guard !copy.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return UIMenu(children: [copyAction(copy.title, copy.text, id: "approval.copyCommand")])

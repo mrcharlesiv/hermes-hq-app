@@ -7,18 +7,17 @@ import Foundation
 nonisolated enum OfflineNotices {
     // Audit 06-14: one spelling of "Sign In Again" everywhere (title case, as the offline screen's button), and the
     // gateway named: with several saved, "Your gateway" didn't say which one.
-    static let signInAgainTitle = "Sign In Again"
+    static let signInAgainTitle = String(localized: "Sign In Again")
     static func signInAgainMessage(gateway name: String?) -> String {
-        let who = name.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 } ?? "Your gateway"
-        return "\(who) ended this \(DeviceWord.name)’s session. Sign in again to reconnect; your drafts are kept."
+        let who = name.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Your gateway")
+        return String(localized: "\(who) ended this \(DeviceWord.name)’s session. Sign in again to reconnect; your drafts are kept.")
     }
-    static let signInAgainAction = "Sign In Again"
-    static let notNow = "Not Now"
+    static let signInAgainAction = String(localized: "Sign In Again")
+    static let notNow = String(localized: "Not Now")
 
-    static let tooLargeTitle = "Message too large"
-    static let tooLargeMessage = "Your gateway sent a message larger than 64 MB, which HQ on \(DeviceWord.name) can’t receive. "
-        + "It was skipped; open this chat on \(HostWord.phrase) to see it."
-    static let ok = "OK"
+    static let tooLargeTitle = String(localized: "Message too large")
+    static let tooLargeMessage = String(localized: "Your gateway sent a message larger than 64 MB, which HQ on \(DeviceWord.name) can’t receive. It was skipped; open this chat on \(HostWord.phrase) to see it.")
+    static let ok = String(localized: "OK")
 }
 
 /// One alert at a time for a notice that can be asked for again while it shows, or while nothing can show (the app is

@@ -540,7 +540,7 @@ import UIKit
                 try await live.stopCommand(id)
             } catch {
                 self?.backgroundStopping.remove(id)
-                if let chat = self?.chat { FailureAlert.present(title: "Couldn’t Stop the Task", reason: MenusError.text(error), from: chat) }
+                if let chat = self?.chat { FailureAlert.present(title: String(localized: "Couldn’t Stop the Task"), reason: MenusError.text(error), from: chat) }
             }
             if let list = await live.runningCommands() { self?.showBackground(list) }
             self?.updateShelf(animated: true)
@@ -867,7 +867,7 @@ import UIKit
         let ranTools = !turnSteps(endingAt: messageId).isEmpty
         if ToolCallSettings.style == .header {
             guard ranTools else { return nil }
-            return UIAction(title: "Show Steps", image: UIImage(systemName: "list.bullet")) { [weak self] _ in
+            return UIAction(title: String(localized: "Show Steps"), image: UIImage(systemName: "list.bullet")) { [weak self] _ in
                 self?.openStepsSheet(forMessage: messageId)
             }
         }
@@ -881,11 +881,11 @@ import UIKit
         }
         guard hasSteps else { return nil }
         if revealed.contains(messageId) {
-            return UIAction(title: "Hide Steps", image: UIImage(systemName: "list.bullet")) { [weak self] _ in self?.hideSteps(messageId) }
+            return UIAction(title: String(localized: "Hide Steps"), image: UIImage(systemName: "list.bullet")) { [weak self] _ in self?.hideSteps(messageId) }
         }
         let working = StepRules.isWorking(m, at: index, in: messages, running: chat.session.isRunning, turnAnchor: provider?.hiddenTurnAnchor)
         guard StepRules.state(m.parts, working: working) == .done else { return nil }
-        return UIAction(title: "Show Steps", image: UIImage(systemName: "list.bullet")) { [weak self] _ in self?.showSteps(messageId) }
+        return UIAction(title: String(localized: "Show Steps"), image: UIImage(systemName: "list.bullet")) { [weak self] _ in self?.showSteps(messageId) }
     }
 
     private func showSteps(_ id: String) {
@@ -909,7 +909,7 @@ import UIKit
     private func updateStatusTap() {
         let on = ToolCallSettings.style == .header && (provider?.statusIsWorking ?? false)
         statusTap.isHidden = !on
-        statusTap.accessibilityLabel = "\(chat?.session.statusText ?? "Working"). Show Steps"
+        statusTap.accessibilityLabel = String(localized: "\(chat?.session.statusText ?? String(localized: "Working")). Show Steps")
     }
 
     @objc private func statusTapped() {
@@ -951,7 +951,7 @@ import UIKit
         }
         stepsSheet = list
         stepsSheetMessage = .some(messageId)
-        chat.present(ChatSheet.wrap(list, title: "Steps"), animated: true)
+        chat.present(ChatSheet.wrap(list, title: String(localized: "Steps")), animated: true)
     }
 
     /// [mac-layout] The inspector's Steps: the latest turn's, kept live as the sheet is.
@@ -1028,7 +1028,7 @@ import UIKit
                 piece.header.showsLeadingDot = true
                 piece.addInteraction(UIContextMenuInteraction(delegate: self))
             }
-            if kind == .previousTasks { piece.header.more.accessibilityLabel = "Previous Tasks Actions" }
+            if kind == .previousTasks { piece.header.more.accessibilityLabel = String(localized: "Previous Tasks Actions") }
             if kind == .subagents { wireSubagents() }
             if kind == .goal { wireGoal() }
             return piece
@@ -1040,7 +1040,7 @@ import UIKit
     static func helperCounts(live: [SubagentStatus], done: Int) -> String {
         let queued = live.filter { $0 == .queued }.count
         let running = live.count - queued
-        return [running > 0 ? "\(running) running" : nil, queued > 0 ? "\(queued) queued" : nil, done > 0 ? "\(done) done" : nil]
+        return [running > 0 ? String(localized: "\(running) running") : nil, queued > 0 ? String(localized: "\(queued) queued") : nil, done > 0 ? String(localized: "\(done) done") : nil]
             .compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -1144,7 +1144,7 @@ import UIKit
                 } else {
                     if openPieces.contains(.subagents), announcedEnd != sel, selectedSnapshot?.isLive == true {
                         announcedEnd = sel
-                        HQAnnounce.say("Helper finished")   // [updates] helpers, as the work line says (owner, 2026-10-28)
+                        HQAnnounce.say(String(localized: "Helper finished"))   // [updates] helpers, as the work line says (owner, 2026-10-28)
                     }
                     if !(steerDrafts[sel] ?? "").isEmpty { ended = sel }
                 }
@@ -1180,7 +1180,7 @@ import UIKit
             // A row: "Goal" on the left, its state and turn on the right ("Active · Turn 3/20").
             let state = ControlRules.chipWords(goal)
             let value = state.hasPrefix("Goal ") ? String(state.dropFirst(5)) : state
-            piece.header.set(words: "Goal", value: value.prefix(1).uppercased() + value.dropFirst(), spoken: state, spinner: nil)
+            piece.header.set(words: String(localized: "Goal"), value: value.prefix(1).uppercased() + value.dropFirst(), spoken: state, spinner: nil)
             piece.header.leadingDot.backgroundColor = {
                 switch ControlRules.tone(goal) {
                 case .blocked: return ChatPalette.red
@@ -1196,7 +1196,7 @@ import UIKit
             let piece = pieceView(.tasks)
             let spinning = !idle && todos.contains { $0.status == .inProgress }
             let done = todos.filter { $0.status == .completed }.count
-            piece.header.set(words: "Tasks", value: "\(done)/\(todos.count)", spoken: TodoRules.chipWords(todos, previous: false),
+            piece.header.set(words: String(localized: "Tasks"), value: "\(done)/\(todos.count)", spoken: TodoRules.chipWords(todos, previous: false),
                              spinner: spinning ? ChatPalette.label2 : nil)
             tasksBody.update(todos, historical: false)
         }
@@ -1205,14 +1205,14 @@ import UIKit
             let done = shown.count - live.count
             if live.isEmpty {
                 let failed = unreadFailures.count
-                piece.header.set(words: shown.count == 1 ? "Helper" : "Helpers",
-                                 value: failed > 0 ? "\(failed) failed" : "\(shown.count) finished",
-                                 spoken: shown.count == 1 ? "Helper finished" : "Helpers finished", spinner: nil)
+                piece.header.set(words: shown.count == 1 ? String(localized: "Helper") : String(localized: "Helpers"),
+                                 value: failed > 0 ? String(localized: "\(failed) failed") : String(localized: "\(shown.count) finished"),
+                                 spoken: shown.count == 1 ? String(localized: "Helper finished") : String(localized: "Helpers finished"), spinner: nil)
             } else {
                 let words = SubagentRules.chipWords(liveCount: live.count)
-                piece.header.set(words: live.count == 1 && done == 0 ? "Helper" : "Helpers",
+                piece.header.set(words: live.count == 1 && done == 0 ? String(localized: "Helper") : String(localized: "Helpers"),
                                  value: Self.helperCounts(live: live.map(\.status), done: done),
-                                 spoken: done > 0 ? "\(words) · \(done) done" : words,
+                                 spoken: done > 0 ? String(localized: "\(words) · \(done) done") : words,
                                  spinner: GlyphFrames.purple)
             }
             if let sel = selectedSubagent, !shown.contains(where: { $0.id == sel }) { selectedSubagent = nil }
@@ -1225,15 +1225,15 @@ import UIKit
             subagentsBody.update(children: shown, selected: selectedSubagent,
                                  tail: selectedSubagent.flatMap { a.tails[$0] },
                                  draft: selectedSubagent.flatMap { steerDrafts[$0] } ?? "",
-                                 feedback: ended != nil ? .init(text: "This helper finished", isError: false)
+                                 feedback: ended != nil ? .init(text: String(localized: "This helper finished"), isError: false)
                                      : selectedSubagent.flatMap { steerFeedback[$0] },
                                  busy: ended != nil || (selectedSubagent.map { steerBusy.contains($0) } ?? false),
                                  wide: wide, width: shelfWidth - dp(12), now: now)
         }
         if !backgroundTasks.isEmpty {                           // [background]
             let piece = pieceView(.background)
-            piece.header.set(words: "Background", value: "\(backgroundTasks.count) running",
-                             spoken: BackgroundProcess.chipWords(backgroundTasks) ?? "Background task", spinner: ChatPalette.label2)
+            piece.header.set(words: String(localized: "Background"), value: String(localized: "\(backgroundTasks.count) running"),
+                             spoken: BackgroundProcess.chipWords(backgroundTasks) ?? String(localized: "Background task"), spinner: ChatPalette.label2)
             if let sel = selectedBackground, !backgroundTasks.contains(where: { $0.id == sel }) { selectedBackground = nil }
             let wide = shelfWidth >= BackgroundTasksBody.wideWidth
             if wide, openPieces.contains(.background), selectedBackground == nil {
@@ -1246,14 +1246,14 @@ import UIKit
         }
         if !visibleTeammates.isEmpty {                          // [v0.23.3]
             let piece = pieceView(.teammates)
-            piece.header.set(words: "Waiting on teammates", value: teammateSummary.overviewValue,
+            piece.header.set(words: String(localized: "Waiting on teammates"), value: teammateSummary.overviewValue,
                              spoken: teammateSummary.accessibilityWords,
                              spinner: teammateSummary.isWorking ? ChatPalette.label2 : nil)
             piece.header.showsMore = true
-            piece.header.more.accessibilityLabel = "Teammates Actions"
+            piece.header.more.accessibilityLabel = String(localized: "Teammates Actions")
             let currentWaits = visibleTeammates
             piece.header.more.menu = UIMenu(children: [
-                UIAction(title: currentWaits.count == 1 ? "Dismiss" : "Dismiss All",
+                UIAction(title: currentWaits.count == 1 ? String(localized: "Dismiss") : String(localized: "Dismiss All"),
                          image: UIImage(systemName: "eye.slash")) { [weak self] _ in
                     Haptics.play(.selection)
                     self?.dismissAllTeammates(currentWaits)
@@ -1269,7 +1269,7 @@ import UIKit
         if present.contains(.previousTasks) {
             let piece = pieceView(.previousTasks)
             let done = a.retainedTodos.filter { $0.status == .completed }.count
-            piece.header.set(words: "Previous tasks", value: "\(done)/\(a.retainedTodos.count)",
+            piece.header.set(words: String(localized: "Previous tasks"), value: "\(done)/\(a.retainedTodos.count)",
                              spoken: TodoRules.chipWords(a.retainedTodos, previous: true), spinner: nil)
             previousBody.update(a.retainedTodos, historical: true)
             // A list with nothing left to do can be put away (here only; nothing is sent).
@@ -1277,7 +1277,7 @@ import UIKit
             piece.header.showsMore = finished
             let key = hideKey(a.retainedTodos)
             piece.header.more.menu = finished ? UIMenu(children: [
-                UIAction(title: "Hide Previous Tasks", image: UIImage(systemName: "eye.slash")) { [weak self] _ in self?.hide(key, .previousTasks) },
+                UIAction(title: String(localized: "Hide Previous Tasks"), image: UIImage(systemName: "eye.slash")) { [weak self] _ in self?.hide(key, .previousTasks) },
             ]) : nil
         }
         if let chip = browserChip {                             // [browser]
@@ -1286,7 +1286,7 @@ import UIKit
             piece.header.leadingIcon.tintColor = chip.asking ? ChatPalette.orange : ChatPalette.label2
             piece.header.leadingIcon.isHidden = false
             piece.header.set(words: chip.words, spinner: nil)
-            piece.header.accessibilityHint = "Opens the bot’s browser"
+            piece.header.accessibilityHint = String(localized: "Opens the bot’s browser")
             piece.header.accessibilityValue = nil
         }
         if let chip = phoneChip {                               // [phone-calls]
@@ -1295,20 +1295,20 @@ import UIKit
             piece.header.leadingIcon.tintColor = chip.asking ? PhoneCardColors.attention : ChatPalette.green
             piece.header.leadingIcon.isHidden = false
             piece.header.set(words: chip.words, spinner: nil)
-            piece.header.accessibilityHint = "Opens the call"
+            piece.header.accessibilityHint = String(localized: "Opens the call")
             piece.header.accessibilityValue = nil
         }
         shelf.summary = ActivityPill(entries: present.map { kind in
             let piece = pieceView(kind)
             // The pill's own short words for each category; the row's title and value are for the overview.
-            var words = piece.header.label.text ?? "Activity"
+            var words = piece.header.label.text ?? String(localized: "Activity")
             var accessibilityWords = piece.header.spokenWords
             var running = piece.header.spinner != nil
             var attention = false
             var historical = false
             switch kind {
             case .background:
-                words = "\(backgroundTasks.count) background"
+                words = String(localized: "\(backgroundTasks.count) background")
                 accessibilityWords = words
             case .teammates:
                 attention = teammateSummary.needsAttention
@@ -1316,34 +1316,34 @@ import UIKit
                 words = teammateSummary.pillWords
                 accessibilityWords = teammateSummary.accessibilityWords
             case .subagents:
-                words = live.isEmpty ? "Helpers finished" : "\(live.count) \(live.count == 1 ? "helper" : "helpers")"
+                words = live.isEmpty ? String(localized: "Helpers finished") : live.count == 1 ? String(localized: "1 helper") : String(localized: "\(live.count) helpers")
                 historical = live.isEmpty
                 if !unreadFailures.isEmpty {
                     attention = true
-                    words = "\(unreadFailures.count) \(unreadFailures.count == 1 ? "helper" : "helpers") failed"
+                    words = unreadFailures.count == 1 ? String(localized: "1 helper failed") : String(localized: "\(unreadFailures.count) helpers failed")
                     accessibilityWords = words + ", " + accessibilityWords
                 }
             case .goal:
                 if let goal {
-                    words = ControlRules.chipWords(goal).components(separatedBy: " · ").first ?? "Goal"
+                    words = ControlRules.chipWords(goal).components(separatedBy: " · ").first ?? String(localized: "Goal")
                     historical = goal.status == .done
                     attention = ControlRules.tone(goal) == .blocked || ControlRules.tone(goal) == .waiting
-                    if attention { words = ControlRules.tone(goal) == .blocked ? "Goal blocked" : "Goal waiting" }
+                    if attention { words = ControlRules.tone(goal) == .blocked ? String(localized: "Goal blocked") : String(localized: "Goal waiting") }
                     if let error = a.control.actionError {
                         attention = true
-                        words = "Goal needs attention"
+                        words = String(localized: "Goal needs attention")
                         accessibilityWords += ", " + error
                     }
                     running = !idle && goal.status == .active && !attention
                 }
             case .browser:
                 attention = browserChip?.asking == true
-                if attention { words = "Browser needs you" }
+                if attention { words = String(localized: "Browser needs you") }
                 running = !idle && !attention
             case .phone:
                 // [phone-calls] A call outlives the reply that started it, so it shows with the chat idle too.
                 attention = phoneChip?.asking == true
-                words = phoneChip?.words ?? "On a call"
+                words = phoneChip?.words ?? String(localized: "On a call")
                 running = !attention
             case .tasks:
                 words = TodoRules.chipWords(a.liveTodos ?? [], previous: false)
@@ -1660,7 +1660,7 @@ import UIKit
         }
         page.loadViewIfNeeded()
         refreshHelperStatusSheet()
-        chat.present(ChatSheet.wrap(page, title: "Helpers"), animated: true)
+        chat.present(ChatSheet.wrap(page, title: String(localized: "Helpers")), animated: true)
     }
 
     private func refreshHelperStatusSheet() {
@@ -1782,7 +1782,7 @@ import UIKit
             if outcome == .queued {
                 self.steerDrafts[id] = ""
                 self.subagentsBodyClearField()
-                self.steerFeedback[id] = .init(text: "Queued for the next checkpoint", isError: false)
+                self.steerFeedback[id] = .init(text: String(localized: "Queued for the next checkpoint"), isError: false)
                 Haptics.play(.success)
             } else {
                 self.rejected(id)
@@ -1811,7 +1811,7 @@ import UIKit
             guard let self else { return }
             self.steerBusy.remove(id)
             if found {
-                self.steerFeedback[id] = .init(text: "Stop requested", isError: false)
+                self.steerFeedback[id] = .init(text: String(localized: "Stop requested"), isError: false)
             } else {
                 self.rejected(id)
             }
@@ -1820,7 +1820,7 @@ import UIKit
     }
 
     private func rejected(_ id: String) {
-        let words = "The helper didn’t accept your message."
+        let words = String(localized: "The helper didn’t accept your message.")
         steerFeedback[id] = .init(text: words, isError: true)
         Haptics.play(.error)
         HQAnnounce.say(words)
@@ -1832,16 +1832,16 @@ import UIKit
         goalBody.onDetails = { [weak self] in self?.showGoalDetails() }
         goalBody.onAddCriterion = { [weak self] in self?.addCriterion() }
         goalBody.onClearCriteria = { [weak self] in
-            self?.confirm(title: "Clear All Criteria?", message: "Every criterion is removed from this goal.",
-                          action: "Clear All Criteria") { self?.run("subgoal.clear", [:]) }
+            self?.confirm(title: String(localized: "Clear All Criteria?"), message: String(localized: "Every criterion is removed from this goal."),
+                          action: String(localized: "Clear All Criteria")) { self?.run("subgoal.clear", [:]) }
         }
         goalBody.onRemoveCriterion = { [weak self] index in
             let subgoals = self?.provider?.activity.goal?.subgoals ?? []
             let text = index >= 1 && index <= subgoals.count ? subgoals[index - 1].trimmingCharacters(in: .whitespacesAndNewlines) : ""
             let shown = text.count > 80 ? String(text.prefix(80)) + "…" : text
-            self?.confirm(title: "Remove Criterion \(index)?",
-                          message: shown.isEmpty ? "It is removed from this goal." : "“\(shown)” is removed from this goal.",
-                          action: "Remove Criterion \(index)") { self?.run("subgoal.remove", ["index": .number(Double(index))]) }
+            self?.confirm(title: String(localized: "Remove Criterion \(index)?"),
+                          message: shown.isEmpty ? String(localized: "It is removed from this goal.") : String(localized: "“\(shown)” is removed from this goal."),
+                          action: String(localized: "Remove Criterion \(index)")) { self?.run("subgoal.remove", ["index": .number(Double(index))]) }
         }
         goalBody.onDismissError = { [weak self] in
             guard let p = self?.provider, let rid = p.activityRuntimeId else { return }
@@ -1857,47 +1857,47 @@ import UIKit
             if busy { a.attributes.insert(.disabled) }
             return a
         }
-        if ControlRules.hasDetails(goal) { items.append(item("View Details", "info.circle") { [weak self] in self?.showGoalDetails() }) }
-        if goal.status != .done { items.append(item("Add Criterion", "plus") { [weak self] in self?.addCriterion() }) }
+        if ControlRules.hasDetails(goal) { items.append(item(String(localized: "View Details"), "info.circle") { [weak self] in self?.showGoalDetails() }) }
+        if goal.status != .done { items.append(item(String(localized: "Add Criterion"), "plus") { [weak self] in self?.addCriterion() }) }
         if goal.waitBarrier != nil {
-            items.append(item("Resume Now", "play") { [weak self] in self?.run("goal.unwait", [:]) })
-            items.append(item("Pause Goal", "pause") { [weak self] in self?.run("goal.pause", [:]) })
+            items.append(item(String(localized: "Resume Now"), "play") { [weak self] in self?.run("goal.unwait", [:]) })
+            items.append(item(String(localized: "Pause Goal"), "pause") { [weak self] in self?.run("goal.pause", [:]) })
         } else if goal.status == .active {
-            items.append(item("Pause Goal", "pause") { [weak self] in self?.run("goal.pause", [:]) })
+            items.append(item(String(localized: "Pause Goal"), "pause") { [weak self] in self?.run("goal.pause", [:]) })
         } else if goal.status == .paused {
-            items.append(item("Resume Goal", "play") { [weak self] in self?.run("goal.resume", [:]) })
+            items.append(item(String(localized: "Resume Goal"), "play") { [weak self] in self?.run("goal.resume", [:]) })
         }
         if goal.status == .done {
             // A done goal can leave the shelf without clearing it on the gateway (here only, while the app runs).
             let key = hideKey(goal)
-            items.append(UIAction(title: "Hide Goal", image: UIImage(systemName: "eye.slash")) { [weak self] _ in self?.hide(key, .goal) })
+            items.append(UIAction(title: String(localized: "Hide Goal"), image: UIImage(systemName: "eye.slash")) { [weak self] _ in self?.hide(key, .goal) })
         }
-        items.append(item("Clear Goal", "trash", destructive: true) { [weak self] in
-            self?.confirm(title: "Clear Goal?", message: "The goal and its criteria are removed. This can’t be undone.",
-                          action: "Clear Goal") { self?.run("goal.clear", [:]) }
+        items.append(item(String(localized: "Clear Goal"), "trash", destructive: true) { [weak self] in
+            self?.confirm(title: String(localized: "Clear Goal?"), message: String(localized: "The goal and its criteria are removed. This can’t be undone."),
+                          action: String(localized: "Clear Goal")) { self?.run("goal.clear", [:]) }
         })
         return UIMenu(children: items)
     }
 
     private func showGoalDetails() {
         guard let chat, let goal = provider?.activity.goal else { return }
-        chat.present(ChatSheet.wrap(GoalDetailsViewController(goal: goal), title: "Goal Details"), animated: true)
+        chat.present(ChatSheet.wrap(GoalDetailsViewController(goal: goal), title: String(localized: "Goal Details")), animated: true)
     }
 
     private func addCriterion() {
         guard let chat else { return }
-        let alert = UIAlertController(title: "Add Criterion", message: nil, preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "Add Criterion"), message: nil, preferredStyle: .alert)
         alert.addTextField { field in
-            field.placeholder = "Enter criterion text…"
+            field.placeholder = String(localized: "Enter criterion text…")
             field.accessibilityIdentifier = "goal.criterion-field"
         }
-        let add = UIAlertAction(title: "Add", style: .default) { [weak self, weak alert] _ in
+        let add = UIAlertAction(title: String(localized: "Add"), style: .default) { [weak self, weak alert] _ in
             let text = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !text.isEmpty else { return }
             self?.run("subgoal.add", ["text": .string(text)])
         }
         add.isEnabled = false
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(add)
         #if targetEnvironment(macCatalyst)
         alert.preferredAction = nil
@@ -1919,7 +1919,7 @@ import UIKit
     private func confirm(title: String, message: String, action: String, _ run: @escaping () -> Void) {
         guard let chat else { return }
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: action, style: .destructive) { _ in run() })
         chat.present(alert, animated: true)
     }
@@ -1934,11 +1934,11 @@ import UIKit
                     let busy = chat.session.isRunning
                     p.sendHidden(message, display: dispatch.display)
                     if busy {
-                        HQAnnounce.say("Goal resumed. It continues after the current reply.")
+                        HQAnnounce.say(String(localized: "Goal resumed. It continues after the current reply."))
                     }
                 }
                 Haptics.play(.success)   // once the goal took it, as a steer
-                HQAnnounce.say("Action succeeded")
+                HQAnnounce.say(String(localized: "Action succeeded"))
             } catch {
                 Haptics.play(.error)
             }
@@ -2021,7 +2021,7 @@ extension ChatViewController: ActivityCellDelegate, ChatCellMenuExtending {
     /// "Help me with “…”" in your bubble).
     func activityCellAskHelp(taskId: String, title: String) {
         AppLog.note("tasks", "chat card asked for help with a task")
-        sendFromCard(TodoWords.helpMessage(title: title, id: taskId), display: "Help me with “\(title)”")
+        sendFromCard(TodoWords.helpMessage(title: title, id: taskId), display: String(localized: "Help me with “\(title)”"))
     }
 
     /// [tasks] Its Undo: `DELETE /tasks/{id}` on this chat's gateway.

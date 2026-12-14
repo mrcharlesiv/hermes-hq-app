@@ -179,7 +179,7 @@ struct NousAccountBox: View {
             case .signedIn where unavailable:
                 quiet("Nous hasn’t turned on managed apps for your account yet. They appear here once it does.")
             case .waiting(let code):
-                words("Approve the sign-in on the Nous page.",
+                words(String(localized: "Approve the sign-in on the Nous page."),
                       code.isEmpty ? "This updates by itself once you’ve approved." : "Check the page shows the code \(code). This updates by itself once you’ve approved.")
                 HStack(spacing: dp(10)) {
                     ProgressView()
@@ -190,10 +190,10 @@ struct NousAccountBox: View {
             case .unknown where unavailable:
                 quiet("Managed apps aren’t available for this account yet. Your other connectors are unaffected.")
             case .starting:
-                words("Opening Nous…", "")
+                words(String(localized: "Opening Nous…"), "")
                 ProgressView().padding(.top, dp(2))
             default:
-                words("Sign in to Nous to use managed apps.",
+                words(String(localized: "Sign in to Nous to use managed apps."),
                       "Gmail, Google Calendar, Slack and more connect through a Nous account. This signs \(HostWord.phrase) in to Nous, for \(botName) and your other bots.")
                 if case .failed(let reason) = nous.state {
                     Text(reason).font(Font.hq(.subheadline)).foregroundStyle(Color.hqRed).fixedSize(horizontal: false, vertical: true)

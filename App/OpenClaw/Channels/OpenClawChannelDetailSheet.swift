@@ -42,13 +42,13 @@ struct OpenClawChannelDetailSheet: View {
     /// The web page's one line under each service's name.
     private var subtitle: String {
         switch channel.id.lowercased().filter(\.isLetter) {
-        case "discord", "telegram": "Bot status and channel configuration."
-        case "googlechat": "Chat API webhook status and channel configuration."
-        case "imessage": "macOS bridge status and channel configuration."
-        case "signal": "signal-cli status and channel configuration."
-        case "slack": "Socket mode status and channel configuration."
-        case "whatsapp": "Link WhatsApp Web and monitor connection health."
-        case "nostr": "Decentralized DMs via Nostr relays (NIP-04)."
+        case "discord", "telegram": String(localized: "Bot status and channel configuration.")
+        case "googlechat": String(localized: "Chat API webhook status and channel configuration.")
+        case "imessage": String(localized: "macOS bridge status and channel configuration.")
+        case "signal": String(localized: "signal-cli status and channel configuration.")
+        case "slack": String(localized: "Socket mode status and channel configuration.")
+        case "whatsapp": String(localized: "Link WhatsApp Web and monitor connection health.")
+        case "nostr": String(localized: "Decentralized DMs via Nostr relays (NIP-04).")
         default: "Channel status and configuration."
         }
     }
@@ -148,20 +148,20 @@ struct OpenClawChannelDetailSheet: View {
 
     // MARK: Overview
 
-    private func yesNo(_ value: Bool) -> String { value ? "Yes" : "No" }
+    private func yesNo(_ value: Bool) -> String { value ? String(localized: "Yes") : String(localized: "No") }
 
     private var overviewSection: some View {
-        OCSection("Overview") {
+        OCSection(String(localized: "Overview")) {
             OCRows {
-                OCRow("Channel ID", value: channel.id, monoValue: true)
-                OCRow("Configured", value: yesNo(channel.configured), monoValue: true)
-                OCRow("Running", value: yesNo(channel.running), monoValue: true)
-                OCRow("Connected", value: yesNo(channel.connected), monoValue: true)
+                OCRow(String(localized: "Channel ID"), value: channel.id, monoValue: true)
+                OCRow(String(localized: "Configured"), value: yesNo(channel.configured), monoValue: true)
+                OCRow(String(localized: "Running"), value: yesNo(channel.running), monoValue: true)
+                OCRow(String(localized: "Connected"), value: yesNo(channel.connected), monoValue: true)
                 if channel.linked {
-                    OCRow("Linked", value: "Yes", monoValue: true)
+                    OCRow(String(localized: "Linked"), value: String(localized: "Yes"), monoValue: true)
                 }
                 if let health = channel.healthState {
-                    OCRow("Health", value: health, monoValue: true)
+                    OCRow(String(localized: "Health"), value: health, monoValue: true)
                 }
                 if let err = channel.lastError, !err.isEmpty {
                     Text(err)
@@ -204,7 +204,7 @@ struct OpenClawChannelDetailSheet: View {
                     dismiss()
                     Task { await model.startWhatsAppQR(accountId: channel.defaultAccountId) }
                 } label: {
-                    Label(channel.linked ? "Relink QR" : "Show QR", systemImage: "qrcode")
+                    Label(channel.linked ? String(localized: "Relink QR") : String(localized: "Show QR"), systemImage: "qrcode")
                 }
                 .ocButton(.outline)
             }
@@ -217,7 +217,7 @@ struct OpenClawChannelDetailSheet: View {
     // MARK: Accounts
 
     private var accountsSection: some View {
-        OCSection("Accounts", count: channel.accounts.isEmpty ? nil : channel.accounts.count) {
+        OCSection(String(localized: "Accounts"), count: channel.accounts.isEmpty ? nil : channel.accounts.count) {
             OCRows {
                 if channel.accounts.isEmpty {
                     noAccountsRow
@@ -264,7 +264,7 @@ struct OpenClawChannelDetailSheet: View {
     private func accountState(_ acct: OpenClawChannelsModel.AccountRow) -> (word: String, tone: OCTone) {
         if acct.connected || acct.running { return ("Running", .ok) }
         if acct.configured { return ("Stopped", .bad) }
-        return ("Not configured", .neutral)
+        return (String(localized: "Not configured"), .neutral)
     }
 
     private func accountFacts(_ acct: OpenClawChannelsModel.AccountRow) -> [String] {
@@ -335,7 +335,7 @@ struct OpenClawChannelDetailSheet: View {
                     dismiss()
                     Task { await model.startWhatsAppQR(accountId: acct.accountId) }
                 } label: {
-                    Label(acct.linked ? "Relink QR" : "Show QR", systemImage: "qrcode")
+                    Label(acct.linked ? String(localized: "Relink QR") : String(localized: "Show QR"), systemImage: "qrcode")
                 }
                 .ocButton()
             }
@@ -353,7 +353,7 @@ struct OpenClawChannelDetailSheet: View {
 
     @ViewBuilder private var issuesSection: some View {
         if !channelIssues.isEmpty {
-            OCSection("Issues", count: channelIssues.count) {
+            OCSection(String(localized: "Issues"), count: channelIssues.count) {
                 OCRows {
                     ForEach(channelIssues) { issue in
                         VStack(alignment: .leading, spacing: dp(4)) {
@@ -382,13 +382,13 @@ struct OpenClawChannelDetailSheet: View {
 
     private var accessSection: some View {
         let pending = model.pendingPairingCount(channel: channel.id)
-        return OCSection("DM access") {
+        return OCSection(String(localized: "DM access")) {
             OCRows {
-                OCRow("DM access", subtitle: "People must be approved before their direct messages reach the agent.", trailing: {
+                OCRow(String(localized: "DM access"), subtitle: String(localized: "People must be approved before their direct messages reach the agent."), trailing: {
                     if pending > 0 {
-                        OCChip("\(pending) pending", tone: .accent)
+                        OCChip(String(localized: "\(pending) pending"), tone: .accent)
                     } else {
-                        OCChip("No pending requests")
+                        OCChip(String(localized: "No pending requests"))
                     }
                 })
                 Button("Review requests") {
@@ -409,7 +409,7 @@ struct OpenClawChannelDetailSheet: View {
 
     @ViewBuilder private var nostrSection: some View {
         if showsNostr {
-            OCSection("Nostr profile") {
+            OCSection(String(localized: "Nostr profile")) {
                 OCCard(spacing: 12) {
                     nostrField("Account ID", text: $nostrAccountId, plain: true)
                     nostrField("Name", text: $nostrName, plain: false)
@@ -421,7 +421,7 @@ struct OpenClawChannelDetailSheet: View {
                     nostrField("NIP-05 Identifier", text: $nostrNip05, plain: true)
                     nostrField("Lightning Address (LUD-16)", text: $nostrLud16, plain: true)
                     OCFlowLayout(spacing: dp(8)) {
-                        Button(nostrBusy ? "Saving…" : "Save") {
+                        Button(nostrBusy ? String(localized: "Saving…") : String(localized: "Save")) {
                             Task { await saveNostrProfile() }
                         }
                         .ocButton(.primary)
@@ -458,7 +458,7 @@ struct OpenClawChannelDetailSheet: View {
 
     @ViewBuilder private var configSection: some View {
         if model.isAdmin {
-            OCSection("Channel configuration") {
+            OCSection(String(localized: "Channel configuration")) {
                 Text("channels.\(channel.id)")
                     .font(Font.hqSystem(.caption2, design: .monospaced))
                     .foregroundStyle(Color.hqLabel2)
@@ -490,7 +490,7 @@ struct OpenClawChannelDetailSheet: View {
                         .accessibilityLabel("Channel configuration")
                     HStack {
                         Spacer(minLength: 0)
-                        Button(savingConfig ? "Saving…" : "Save") {
+                        Button(savingConfig ? String(localized: "Saving…") : String(localized: "Save")) {
                             Task { await saveChannelConfig() }
                         }
                         .ocButton(.primary)

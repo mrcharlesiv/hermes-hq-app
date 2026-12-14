@@ -30,11 +30,11 @@ nonisolated enum ModelNames {
     }
 
     private static let variantTags: [(NSRegularExpression, String)] = [
-        (rx("-fast$", .caseInsensitive), "Fast"),
+        (rx("-fast$", .caseInsensitive), String(localized: "Fast")),
         (rx("-flash$", .caseInsensitive), "Flash"),
         (rx("-thinking$", .caseInsensitive), "Thinking"),
-        (rx("-preview$", .caseInsensitive), "Preview"),
-        (rx("-latest$", .caseInsensitive), "Latest"),
+        (rx("-preview$", .caseInsensitive), String(localized: "Preview")),
+        (rx("-latest$", .caseInsensitive), String(localized: "Latest")),
     ]
     private static let quant = rx(#"-(?:UD-)?(Q\d(?:_[A-Z0-9]+)*|IQ\d(?:_[A-Z0-9]+)*|F16|BF16)$"#, .caseInsensitive)
     private static let instructTail = rx(#"-(?:Instruct|Chat)(?:-\d{4})?$"#, .caseInsensitive)
@@ -135,11 +135,19 @@ nonisolated enum ModelNames {
         var id = id, tags: [String] = []
         if let match = Rx.firstMatch(fineTune, id) {
             id = match.groups[1]
-            tags.append("Fine-tuned")
+            tags.append(String(localized: "Fine-tuned"))
         }
         if let match = Rx.firstMatch(routeSuffix, id) {
             id = String(id.dropLast(match.whole.count))
-            tags.append(match.groups[1].prefix(1).uppercased() + match.groups[1].dropFirst().lowercased())
+            let tag: String = switch match.groups[1].lowercased() {
+            case "free": String(localized: "Free")
+            case "beta": String(localized: "Beta")
+            case "extended": String(localized: "Extended")
+            case "online": String(localized: "Online")
+            case "thinking": String(localized: "Thinking")
+            default: match.groups[1].prefix(1).uppercased() + match.groups[1].dropFirst().lowercased()
+            }
+            tags.append(tag)
         }
         if Rx.matches(bedrockVendor, id) {
             id = Rx.replace(bedrockVersion, in: Rx.replace(bedrockVendor, in: id, with: ""), with: "")
@@ -164,7 +172,7 @@ nonisolated enum ModelNames {
         base = Rx.replace(ggufWord, in: base, with: "")
         let pretty = prettifyBase(base)
         let trimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (pretty.isEmpty ? (trimmed.isEmpty ? "No model" : spacesInsteadOfDashes(trimmed)) : pretty, tags.joined(separator: " "))
+        return (pretty.isEmpty ? (trimmed.isEmpty ? String(localized: "No model") : spacesInsteadOfDashes(trimmed)) : pretty, tags.joined(separator: " "))
     }
 
     /// "Opus 4.5", "GPT 5.5 Fast", "Sonnet 5 1M"; "No model" for "".
@@ -194,7 +202,7 @@ nonisolated enum ModelNames {
     static func formatModelPillLabel(_ model: String, fastMode: Bool = false) -> String {
         let name = modelDisplayParts(model).name
         let blank = model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let tag = blank ? "" : (fastMode ? "Fast" : modelVariantTag(model))
+        let tag = blank ? "" : (fastMode ? String(localized: "Fast") : modelVariantTag(model))
         return tag.isEmpty ? name : "\(name) · \(tag)"
     }
 
@@ -318,11 +326,11 @@ nonisolated enum ModelNames {
     // MARK: Providers
 
     static let providerDisplayNames: [String: String] = [
-        "anthropic": "Anthropic Account",
-        "claude-code": "Anthropic OAuth: Required Extra Usage Credits to Use Subscription",
+        "anthropic": String(localized: "Anthropic Account"),
+        "claude-code": String(localized: "Anthropic OAuth: Required Extra Usage Credits to Use Subscription"),
         "minimax-oauth": "MiniMax",
-        "nous": "Nous Portal",
-        "openai-codex": "ChatGPT or Codex Subscription",
+        "nous": String(localized: "Nous Portal"),
+        "openai-codex": String(localized: "ChatGPT or Codex Subscription"),
         "qwen-oauth": "Qwen Code",
         "xai": "xAI",
         "xai-oauth": "xAI Grok",
@@ -337,8 +345,8 @@ nonisolated enum ModelNames {
     /// Hermes' own names for its providers (hermes_cli/models_catalog_static.py `CANONICAL_PROVIDERS`, 2026-10-31,
     /// without their notes in brackets), for a model whose provider the catalog hasn't named yet.
     static let hermesProviderNames: [String: String] = [
-        "nous": "Nous Portal", "fireworks": "Fireworks AI", "openrouter": "OpenRouter", "moa": "Mixture of Agents",
-        "novita": "NovitaAI", "lmstudio": "LM Studio", "anthropic": "Anthropic", "openai-codex": "ChatGPT or Codex Subscription",
+        "nous": String(localized: "Nous Portal"), "fireworks": "Fireworks AI", "openrouter": "OpenRouter", "moa": String(localized: "Mixture of Agents"),
+        "novita": "NovitaAI", "lmstudio": "LM Studio", "anthropic": "Anthropic", "openai-codex": String(localized: "ChatGPT or Codex Subscription"),
         "openai-api": "OpenAI API", "openai": "OpenAI", "alibaba": "Qwen Cloud", "xai-oauth": "xAI Grok OAuth", "xiaomi": "Xiaomi MiMo",
         "tencent-tokenhub": "Tencent TokenHub", "tencent-tokenplan": "Tencent TokenPlan", "nvidia": "NVIDIA NIM",
         "copilot": "GitHub Copilot", "copilot-acp": "GitHub Copilot ACP", "huggingface": "Hugging Face",
@@ -347,7 +355,7 @@ nonisolated enum ModelNames {
         "minimax": "MiniMax", "minimax-oauth": "MiniMax", "minimax-cn": "MiniMax", "ollama-cloud": "Ollama Cloud",
         "ollama": "Ollama", "arcee": "Arcee AI", "gmi": "GMI Cloud", "kilocode": "Kilo Code", "opencode-zen": "OpenCode Zen",
         "opencode-go": "OpenCode Go", "bedrock": "AWS Bedrock", "azure-foundry": "Azure Foundry",
-        "ai-gateway": "Vercel AI Gateway", "qwen-oauth": "Qwen OAuth", "claude-code": "Claude Code", "custom": "Custom endpoint",
+        "ai-gateway": "Vercel AI Gateway", "qwen-oauth": "Qwen OAuth", "claude-code": "Claude Code", "custom": String(localized: "Custom endpoint"),
     ]
 
     private static let slugSeparators = rx("[_-]+")
@@ -361,7 +369,7 @@ nonisolated enum ModelNames {
         if let known = hermesProviderNames[trimmed.lowercased()] { return known }
         let words = Rx.matches(bareSlug, trimmed) ? plainProviderName(trimmed)
             : applyVendorCasing(titleCase(Rx.replace(slugSeparators, in: trimmed, with: " ")))
-        return words.isEmpty ? (named.isEmpty ? "Provider" : named) : words
+        return words.isEmpty ? (named.isEmpty ? String(localized: "Provider") : named) : words
     }
 
     /// A provider's name for a narrow place (a Switch To tile): its first clause, without "Subscription" or "Account"
@@ -411,8 +419,8 @@ nonisolated enum ModelNames {
 
     // MARK: Reasoning
 
-    private static let effortNames = ["none": "Off", "minimal": "Minimal", "low": "Low", "medium": "Medium", "high": "High",
-                                      "xhigh": "Extra High", "max": "Max", "ultra": "Ultra"]
+    private static var effortNames: [String: String] { ["none": String(localized: "Off"), "minimal": String(localized: "Minimal"), "low": String(localized: "Low"), "medium": String(localized: "Medium"), "high": String(localized: "High"),
+                                      "xhigh": String(localized: "Extra High"), "max": String(localized: "Max"), "ultra": String(localized: "Ultra")] }
     private static let separators = rx("[_-]+")
 
     /// "Off", "Extra High"; anything else in words ("extra_deep" → "Extra Deep").
@@ -421,8 +429,8 @@ nonisolated enum ModelNames {
         return Rx.replace(wordStart, in: Rx.replace(separators, in: level, with: " ")) { match, _ in match.uppercased() }
     }
 
-    private static let effortShortNames = ["none": "Off", "minimal": "Min", "low": "Low", "medium": "Med", "high": "High",
-                                           "xhigh": "XHigh", "max": "Max", "ultra": "Ultra"]
+    private static var effortShortNames: [String: String] { ["none": String(localized: "Off"), "minimal": String(localized: "Min"), "low": String(localized: "Low"), "medium": String(localized: "Med"), "high": String(localized: "High"),
+                                           "xhigh": String(localized: "XHigh"), "max": String(localized: "Max"), "ultra": String(localized: "Ultra")] }
 
     /// The composer bubble's short form when the long one doesn't fit ("Med", "XHigh").
     static func effortShortLabel(_ level: String) -> String { effortShortNames[level] ?? effortLabel(level) }

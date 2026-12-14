@@ -17,7 +17,7 @@ nonisolated enum ArtifactFiles {
     /// The REST ceiling (D-P9).
     static let fileLimit = 32 << 20
     /// Mac polish #143: the device by name, as GatewayFailure's words ("…on this Mac"; it said "your phone" everywhere).
-    static var tooLargeText: String { "This file is too large to open on this \(DeviceWord.name)." }
+    static var tooLargeText: String { String(localized: "This file is too large to open on this \(DeviceWord.name).") }
 
     enum Opening: Equatable, Sendable {
         case link
@@ -105,17 +105,17 @@ nonisolated enum ArtifactFiles {
         let json = try await PagesREST.json(client, "GET", "/api/fs/read-data-url", query: query(record), timeout: 60)
         try Task.checkCancellation()
         guard let dataURL = json["dataUrl"]?.string ?? json["data_url"]?.string else {
-            throw PagesMessageError("This image could not be read.")
+            throw PagesMessageError(String(localized: "This image could not be read."))
         }
         return try decodeDataURL(dataURL)
     }
 
     static func decodeDataURL(_ value: String) throws -> Data {
-        guard let comma = value.firstIndex(of: ",") else { throw PagesMessageError("This image could not be read.") }
+        guard let comma = value.firstIndex(of: ",") else { throw PagesMessageError(String(localized: "This image could not be read.")) }
         let header = value[..<comma], payload = String(value[value.index(after: comma)...])
         if header.hasSuffix(";base64") {
             guard let data = Data(base64Encoded: payload, options: .ignoreUnknownCharacters) else {
-                throw PagesMessageError("This image could not be read.")
+                throw PagesMessageError(String(localized: "This image could not be read."))
             }
             return data
         }
@@ -202,27 +202,27 @@ nonisolated enum ArtifactFiles {
         if let refused = error as? RemoteImageFetch.Refused { return refused.errorDescription ?? "" }
         if let failure = error as? GatewayFailure {
             switch failure {
-            case .responseTooLarge: return image ? "This image is too large to preview." : tooLargeText
-            case .timeout, .unavailable: return "\(HostWord.sentence) took too long to answer. Try again in a moment."
+            case .responseTooLarge: return image ? String(localized: "This image is too large to preview.") : tooLargeText
+            case .timeout, .unavailable: return String(localized: "\(HostWord.sentence) took too long to answer. Try again in a moment.")
             default: return failure.message
             }
         }
         if let status = PagesREST.status(error) {
             let detail = (error as? HTTPError).flatMap(PagesREST.detail) ?? ""
             switch status {
-            case 404: return "This file is no longer on \(HostWord.phrase). It may have been moved or deleted."
-            case 403: return "\(HostWord.sentence) does not allow reading this file."
-            case 413: return image ? "This image is too large to preview." : tooLargeText
+            case 404: return String(localized: "This file is no longer on \(HostWord.phrase). It may have been moved or deleted.")
+            case 403: return String(localized: "\(HostWord.sentence) does not allow reading this file.")
+            case 413: return image ? String(localized: "This image is too large to preview.") : tooLargeText
             case 400:
                 if detail.range(of: "working directory is unavailable", options: .caseInsensitive) != nil {
-                    return "From an older session whose folder is unknown."
+                    return String(localized: "From an older session whose folder is unknown.")
                 }
-                return "The gateway can't open this file path."
-            case 502, 503, 504, 524: return "\(HostWord.sentence) took too long to answer. Try again in a moment."
-            default: return detail.isEmpty ? "This file could not be read." : detail
+                return String(localized: "The gateway can't open this file path.")
+            case 502, 503, 504, 524: return String(localized: "\(HostWord.sentence) took too long to answer. Try again in a moment.")
+            default: return detail.isEmpty ? String(localized: "This file could not be read.") : detail
             }
         }
-        if let url = error as? URLError, url.code == .timedOut { return "\(HostWord.sentence) took too long to answer. Try again in a moment." }
+        if let url = error as? URLError, url.code == .timedOut { return String(localized: "\(HostWord.sentence) took too long to answer. Try again in a moment.") }
         return PagesREST.reason(error)
     }
 

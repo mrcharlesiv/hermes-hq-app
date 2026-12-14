@@ -1208,7 +1208,7 @@ struct BotInfoConversations: View {
             // The drawer also reaches archived chats and projects, even when there are no recent conversations.
             let drawer = BotsViewController.drawerApp(model.services) != nil
             if !bot.hidden, drawer || (model.recent.count >= 3 && BotsViewController.sessionsListed) {
-                action("All Chats with \(bot.name)", spokenDetail: drawer ? "Opens the chat list" : BotInfoWords.allChatsSubtitle,
+                action(String(localized: "All Chats with \(bot.name)"), spokenDetail: drawer ? String(localized: "Opens the chat list") : BotInfoWords.allChatsSubtitle,
                        id: "bot-info.all-chats") {
                     model.openAllChats()
                 }

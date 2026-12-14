@@ -17,7 +17,7 @@ enum MarketplaceKind: String, CaseIterable, Identifiable {
     /// to find"): the apps a bot can be connected to, beside Plugins and Skills, not a row under the last shelf.
     case connectors
     var id: String { rawValue }
-    var title: String { switch self { case .all: "All"; case .plugins: "Plugins"; case .skills: "Skills"; case .connectors: "Connectors" } }
+    var title: String { switch self { case .all: String(localized: "All"); case .plugins: String(localized: "Plugins"); case .skills: String(localized: "Skills"); case .connectors: String(localized: "Connectors") } }
 
     /// The kinds the switch offers. The Mac's store front keeps its three (Connectors is one of its sidebar's Tools).
     @MainActor static var shown: [MarketplaceKind] { DeviceWord.isMac ? [.all, .plugins, .skills] : allCases }
@@ -26,7 +26,7 @@ enum MarketplaceKind: String, CaseIterable, Identifiable {
 enum MarketplaceSort: String, CaseIterable, Identifiable {
     case stars, newest, updated, name
     var id: String { rawValue }
-    var title: String { switch self { case .stars: "Stars"; case .newest: "Newest"; case .updated: "Updated"; case .name: "Name" } }
+    var title: String { switch self { case .stars: String(localized: "Stars"); case .newest: String(localized: "Newest"); case .updated: String(localized: "Updated"); case .name: String(localized: "Name") } }
 }
 
 /// The trust filter: official is Nous (and Hermes' own skills), verified a partner Nous certified (the site's word
@@ -34,7 +34,7 @@ enum MarketplaceSort: String, CaseIterable, Identifiable {
 enum MarketplaceTier: String, CaseIterable, Identifiable {
     case official, verified, community
     var id: String { rawValue }
-    var title: String { self == .verified ? "Certified" : rawValue.capitalized }
+    var title: String { self == .verified ? String(localized: "Certified") : String(localized: LocalizedStringResource(stringLiteral: rawValue.capitalized)) }
 }
 
 /// A chip row's group, for counting it with its own choices set aside (as the site's facet counts are).
@@ -291,7 +291,7 @@ final class MarketplaceController: SearchPageHost<HQScaledRoot<MarketplaceView>>
         // on the whole page: over two of them (the side list and the cards) SwiftUI logged "Multiple scroll views were
         // found" every time the page changed, and watched the first one only.
         super.init(rootView: HQScaledRoot(MarketplaceView(model: model, state: state, router: router), softEdgeOnlyScrolled: false))
-        title = "Marketplace"
+        title = String(localized: "Marketplace")
         navigationItem.largeTitleDisplayMode = .never
         model.presenter = model.presenter ?? self
         if DeviceWord.isMac {
@@ -301,7 +301,7 @@ final class MarketplaceController: SearchPageHost<HQScaledRoot<MarketplaceView>>
         let search = UISearchController(searchResultsController: nil)
         search.obscuresBackgroundDuringPresentation = false
         search.searchResultsUpdater = self
-        search.searchBar.placeholder = "Search skills, plugins and authors"
+        search.searchBar.placeholder = String(localized: "Search skills, plugins and authors")
         search.searchBar.text = query
         state.typeQuery = { [weak search] words in search?.searchBar.text = words }
         search.searchBar.searchTextField.accessibilityIdentifier = "marketplace.search"
@@ -319,7 +319,7 @@ final class MarketplaceController: SearchPageHost<HQScaledRoot<MarketplaceView>>
         let bar = UISearchBar()
         bar.searchBarStyle = .minimal
         // Mac polish #102: words that fit the field ("Search skills, plugins an…" was cut off).
-        bar.placeholder = "Search Marketplace"
+        bar.placeholder = String(localized: "Search Marketplace")
         bar.text = query
         bar.delegate = self
         bar.searchTextField.accessibilityIdentifier = "marketplace.search"
@@ -359,13 +359,13 @@ final class MarketplaceController: SearchPageHost<HQScaledRoot<MarketplaceView>>
         let state = self.state
         let menu = UIMenu(children: [UIDeferredMenuElement.uncached { done in
             MainActor.assumeIsolated {
-                done([UIMenu(title: "Sort By", options: .displayInline, children: MarketplaceSort.allCases.map { sort in
+                done([UIMenu(title: String(localized: "Sort By"), options: .displayInline, children: MarketplaceSort.allCases.map { sort in
                     UIAction(title: sort.title, state: state.sort == sort ? .on : .off) { _ in state.sort = sort }
                 })])
             }
         }])
         let item = UIBarButtonItem(image: UIImage(systemName: "arrow.up.arrow.down"), menu: menu)
-        item.accessibilityLabel = "Sort By"
+        item.accessibilityLabel = String(localized: "Sort By")
         item.accessibilityIdentifier = "marketplace.sort"
         navigationItem.rightBarButtonItem = item
     }
@@ -495,7 +495,7 @@ struct MarketplaceView: View {
                         let picks = MarketplaceFeatured.picks(pluginEntries)
                         if !picks.isEmpty {
                             if wide { storeHero(picks) } else {
-                                gridSection("Featured Plugins") {
+                                gridSection(String(localized: "Featured Plugins")) {
                                     MarketplaceCarousel(entries: picks, installed: { model.installedPlugin(for: $0) != nil }, open: { entry, install in
                                         openPlugin(entry, install: install)
                                     }, row: true)
@@ -547,7 +547,7 @@ struct MarketplaceView: View {
                         if !state.query.isEmpty { state.query = ""; state.typeQuery?("") }
                         state.choose(.all); state.clear(); state.sort = .stars
                     }
-                    sideHead("Plugins")
+                    sideHead(String(localized: "Plugins"))
                     sideRow("All Plugins", symbol: "puzzlepiece.extension", count: plugins.entries?.count,
                             on: state.kind == .plugins && state.categories.isEmpty, id: "plugins") { state.choose(.plugins) }
                     ForEach(PluginCatalogCategory.allCases.filter { pluginCounts[$0] != nil }.sorted { $0.title < $1.title }) { category in
@@ -556,7 +556,7 @@ struct MarketplaceView: View {
                             state.choose(.plugins); state.categories = [category.rawValue]
                         }
                     }
-                    sideHead("Skills")
+                    sideHead(String(localized: "Skills"))
                     sideRow("All Skills", symbol: "sparkles", count: skills.entries?.count,
                             on: state.kind == .skills && state.categories.isEmpty, id: "skills") { state.choose(.skills) }
                     ForEach(skillRows, id: \.key) { row in
@@ -770,7 +770,7 @@ struct MarketplaceView: View {
     }
 
     private var kindPicker: some View {
-        HQSegmentedPicker("Show", options: MarketplaceKind.shown.map { ($0.title, $0) }, selection: Binding(get: { state.kind }, set: { kind in
+        HQSegmentedPicker(String(localized: "Show"), options: MarketplaceKind.shown.map { ($0.title, $0) }, selection: Binding(get: { state.kind }, set: { kind in
             state.choose(kind)
         }))
         .accessibilityIdentifier("marketplace.kind")
@@ -871,9 +871,9 @@ struct MarketplaceView: View {
             let words = entry.fromHQ   // [hq-plugins] not Nous's to check
                 ? "It comes from HQ and is not in the Hermes Marketplace. Hermes installs the newest version from HQ’s repository."
                 : from + "Hermes installs the exact version Nous checked."
-            TextPrompt.confirmPlain(title: "Install \(entry.title) for \(model.botName)?",
+            TextPrompt.confirmPlain(title: String(localized: "Install \(entry.title) for \(model.botName)?"),
                                     message: words,
-                                    action: "Install", from: model.presenter) { openPlugin(entry, install: true) }
+                                    action: String(localized: "Install"), from: model.presenter) { openPlugin(entry, install: true) }
         })
     }
 
@@ -959,13 +959,13 @@ struct MarketplaceView: View {
         } else {
             let quality = MarketplaceFeatured.qualityOfLife(pluginEntries)
             if !quality.isEmpty {
-                gridSection("Quality of Life Improvements", about: "The most-starred desktop and tool plugins in the catalog.",
+                gridSection(String(localized: "Quality of Life Improvements"), about: "The most-starred desktop and tool plugins in the catalog.",
                             seeAll: ("See All", "marketplace.shelf.quality.all", {
                     narrow(to: .plugins, category: PluginCatalogCategory.tools.rawValue)
                 })) { cards { ForEach(wholeRows(quality)) { pluginCard($0) } } }
             }
             if let spotlight = MarketplaceFeatured.spotlight(pluginEntries) {
-                gridSection("Spotlight: \(spotlight.maker)",
+                gridSection(String(localized: "Spotlight: \(spotlight.maker)"),
                             about: "\(spotlight.picks.count) picks from the community maintainer with the most plugins in the catalog.",
                             seeAll: ("See All", "marketplace.shelf.spotlight.all", {
                     narrow(to: .plugins, query: spotlight.maker)
@@ -973,7 +973,7 @@ struct MarketplaceView: View {
             }
             if skills.entries == nil || !skillEntries.isEmpty {
                 let official = skillEntries.filter { $0.source == "optional" }
-                gridSection("Skills from Nous", about: "Ready-made know-how your bots load when a task needs it.",
+                gridSection(String(localized: "Skills from Nous"), about: "Ready-made know-how your bots load when a task needs it.",
                             seeAll: skills.entries == nil ? nil : ("See All \(skillEntries.count.formatted()) Skills", "marketplace.shelf.skills.all", {
                     narrow(to: .skills)
                 })) {
@@ -990,7 +990,7 @@ struct MarketplaceView: View {
             }
             if let context = MarketplaceAnywhere.context(model.services), MorePages.factories["messaging"] != nil {
                 let more = pluginEntries.filter { $0.category == .platform }.count
-                gridSection("Talk to Hermes Anywhere",
+                gridSection(String(localized: "Talk to Hermes Anywhere"),
                             about: "Chat where you already are. Set each one up in Messaging, or add more chat apps with a plugin.",
                             seeAll: more == 0 ? nil : ("\(more.formatted()) Messaging Plugins", "marketplace.shelf.anywhere.all", {
                     narrow(to: .plugins, category: PluginCatalogCategory.platform.rawValue)
@@ -1082,7 +1082,7 @@ struct MarketplaceView: View {
                     .accessibilityIdentifier("marketplace.none")
             } else if !found.isEmpty {
                 let note: String? = state.kind == .skills || state.source != nil ? Self.skillsFooter : (state.kind == .plugins ? Self.pluginsFooter : nil)
-                gridSection("\(min(state.limit, found.count)) of \(found.count.formatted()) \(resultWord(found.count, kind: state.kind))", note: note) {
+                gridSection(String(localized: "\(min(state.limit, found.count)) of \(found.count.formatted()) \(resultWord(found.count, kind: state.kind))"), note: note) {
                     cards { ForEach(found.prefix(state.limit)) { itemCard($0) } }
                     if found.count > state.limit {
                         gridMore(left: found.count - state.limit, id: "marketplace.more") { state.limit += MarketplaceState.page }
@@ -1124,7 +1124,7 @@ struct MarketplaceView: View {
         if let error {
             gridNote("The Marketplace’s \(what) didn’t load. \(error)", retry: ("marketplace.retry.\(what)", retry))
         } else {
-            HQDelayedProgressView(label: "Loading \(what)…", labelFont: Font.hq(.body))
+            HQDelayedProgressView(label: String(localized: "Loading \(what)…"), labelFont: Font.hq(.body))
                 .accessibilityIdentifier("marketplace.loading.\(what)")
         }
     }
@@ -1148,7 +1148,7 @@ struct MarketplaceView: View {
         let close = UIBarButtonItem(image: UIImage(systemName: "xmark"), primaryAction: UIAction { _ in
             MainTabController.current?.split?.closeDetail(animated: true)
         })
-        close.accessibilityLabel = "Close"
+        close.accessibilityLabel = String(localized: "Close")
         close.accessibilityIdentifier = "marketplace.detail.close"
         page.navigationItem.leftBarButtonItem = close
         return true
@@ -1201,7 +1201,7 @@ struct MarketplaceView: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .hqDesktopBareRow()
-            } header: { HQSectionLabel { Text("Featured Plugins") } }
+            } header: { HQSectionLabel { Text(String(localized: "Featured Plugins")) } }
         }
     }
 
@@ -1211,7 +1211,7 @@ struct MarketplaceView: View {
         Section {
             // [desktop-segments] Owner 2026-11-05: the raw segmented Picker drew iOS 26's glass pill over the Desktop
             // Look's outlined strip images (a warped band); HQSegmentedPicker shows the look's own strip there.
-            HQSegmentedPicker("Show", options: MarketplaceKind.shown.map { ($0.title, $0) }, selection: Binding(get: { state.kind }, set: { kind in
+            HQSegmentedPicker(String(localized: "Show"), options: MarketplaceKind.shown.map { ($0.title, $0) }, selection: Binding(get: { state.kind }, set: { kind in
                 state.choose(kind)
             }))
             .accessibilityIdentifier("marketplace.kind")
@@ -1376,7 +1376,7 @@ struct MarketplaceView: View {
                         moreButton(left: found.count - state.limit, id: "marketplace.more") { state.limit += MarketplaceState.page }
                     }
                 } header: { HQSectionLabel {
-                    if !found.isEmpty { Text("\(min(state.limit, found.count)) of \(found.count.formatted()) \(resultWord(found.count, kind: state.kind))") }
+                    if !found.isEmpty { Text(String(localized: "\(min(state.limit, found.count)) of \(found.count.formatted()) \(resultWord(found.count, kind: state.kind))")) }
                 } } footer: { HQSectionFooter {
                     if state.kind == .skills || state.source != nil {
                         Text(Self.skillsFooter)
@@ -1408,7 +1408,7 @@ struct MarketplaceView: View {
     }
 
     private func moreButton(left: Int, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { BrowseRowLabel(title: "Show More", count: left) }
+        Button(action: action) { BrowseRowLabel(title: String(localized: "Show More"), count: left) }
             .buttonStyle(.plain)
             .accessibilityLabel("Show more, \(left) left")
             .accessibilityIdentifier(id)
@@ -1423,7 +1423,7 @@ struct MarketplaceView: View {
                 Button("Try Again") { Task { await retry() } }
                     .accessibilityIdentifier("marketplace.retry.\(what)")
             } else {
-                HQDelayedProgressView(label: "Loading \(what)…", labelFont: Font.hq(.body))
+                HQDelayedProgressView(label: String(localized: "Loading \(what)…"), labelFont: Font.hq(.body))
                     .padding(.vertical, dp(HQSpace.s2))
                     .accessibilityIdentifier("marketplace.loading.\(what)")
             }
@@ -1459,12 +1459,12 @@ struct MarketplaceView: View {
         } else if plugins.entries == nil {
             Section { ForEach(0..<4, id: \.self) { _ in SkeletonLine() } }
         } else {
-            shelf(title: "Quality of Life Improvements", blurb: "The most-starred desktop and tool plugins in the catalog.", id: "quality",
+            shelf(title: String(localized: "Quality of Life Improvements"), blurb: "The most-starred desktop and tool plugins in the catalog.", id: "quality",
                   items: MarketplaceFeatured.qualityOfLife(pluginEntries)) {
                 router.push(MarketplaceController(model: model, router: router, kind: .plugins, category: PluginCatalogCategory.tools.rawValue))
             }
             if let spotlight = MarketplaceFeatured.spotlight(pluginEntries) {
-                shelf(title: "Spotlight: \(spotlight.maker)",
+                shelf(title: String(localized: "Spotlight: \(spotlight.maker)"),
                       blurb: "\(spotlight.picks.count) picks from the community maintainer with the most plugins in the catalog.", id: "spotlight",
                       items: spotlight.picks) {
                     router.push(MarketplaceController(model: model, router: router, kind: .plugins, query: spotlight.maker))
@@ -1487,12 +1487,12 @@ struct MarketplaceView: View {
                             SkillCatalogRow(entry: entry, installed: model.skillInstalled(entry)) { openSkill(entry) }
                         }
                         Button { router.push(MarketplaceController(model: model, router: router, kind: .skills)) } label: {
-                            BrowseRowLabel(title: "See All Skills", count: skillEntries.count)
+                            BrowseRowLabel(title: String(localized: "See All Skills"), count: skillEntries.count)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("marketplace.shelf.skills.all")
                     }
-                } header: { HQSectionLabel { Text("Skills from Nous") } } footer: { HQSectionFooter {
+                } header: { HQSectionLabel { Text(String(localized: "Skills from Nous")) } } footer: { HQSectionFooter {
                     Text("Ready-made know-how your bots load when a task needs it.")
                 } }
             }
@@ -1622,9 +1622,9 @@ extension CapabilitiesModel {
         guard !running.contains(entry.installIdentifier) else { return }
         let bot = botName
         let from = entry.isOfficial ? "It comes from Nous. " : "It comes from \(entry.sourceWord), listed in the Hermes Marketplace. "
-        TextPrompt.confirmPlain(title: "Install \(entry.name) for \(bot)?",
+        TextPrompt.confirmPlain(title: String(localized: "Install \(entry.name) for \(bot)?"),
                                 message: from + "The gateway downloads it and checks it before it is installed. \(bot) can use it in new chats.",
-                                action: "Install", from: presenter) { [weak self] in
+                                action: String(localized: "Install"), from: presenter) { [weak self] in
             self?.runInstall(OfficialSkill(name: entry.name, description: entry.description, identifier: entry.installIdentifier,
                                            category: nil, installed: false)) { [weak self] in
                 self?.hubInstalled.insert(entry.installIdentifier)
@@ -1906,9 +1906,9 @@ struct MarketplaceCarousel: View {
         if entries.count > 1 {
             let at = entries.firstIndex { $0.id == shown } ?? 0
             HStack {
-                rowArrow("chevron.left", label: "Previous", enabled: at > 0) { step(to: at - 1) }
+                rowArrow("chevron.left", label: String(localized: "Previous"), enabled: at > 0) { step(to: at - 1) }
                 Spacer()
-                rowArrow("chevron.right", label: "Next", enabled: at < entries.count - 1) { step(to: at + 1) }
+                rowArrow("chevron.right", label: String(localized: "Next"), enabled: at < entries.count - 1) { step(to: at + 1) }
             }
             // [mac] Kept inside the carousel's bounds so the trailing arrow never overhangs into the vertical scroll bar lane.
             .padding(.horizontal, dp(8))
@@ -2037,7 +2037,7 @@ struct MarketplaceCarousel: View {
         .contentShape(RoundedRectangle(cornerRadius: HQShape.radius(14, .card), style: .continuous))
         .onTapGesture { open(entry, false) }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(entry.title), \(entry.tierWord ?? "Community") plugin by \(entry.maintainer)")
+        .accessibilityLabel("\(entry.title), \(entry.tierWord ?? String(localized: "Community")) plugin by \(entry.maintainer)")
     }
 
     private func bannerCard(_ entry: PluginCatalogEntry) -> some View {
@@ -2080,7 +2080,7 @@ struct MarketplaceCarousel: View {
         .contentShape(RoundedRectangle(cornerRadius: HQShape.radius(14, .card), style: .continuous))
         .onTapGesture { open(entry, false) }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(entry.title), \(entry.tierWord ?? "Community") plugin by \(entry.maintainer)")
+        .accessibilityLabel("\(entry.title), \(entry.tierWord ?? String(localized: "Community")) plugin by \(entry.maintainer)")
     }
 }
 
@@ -2212,12 +2212,12 @@ struct MarketplaceAnywhere: View {
                     Button {
                         router.push(MarketplaceController(model: model, router: router, kind: .plugins, category: PluginCatalogCategory.platform.rawValue))
                     } label: {
-                        BrowseRowLabel(title: "Messaging Plugins", count: more)
+                        BrowseRowLabel(title: String(localized: "Messaging Plugins"), count: more)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("marketplace.shelf.anywhere.all")
                 }
-            } header: { HQSectionLabel { Text("Talk to Hermes Anywhere") } } footer: { HQSectionFooter {
+            } header: { HQSectionLabel { Text(String(localized: "Talk to Hermes Anywhere")) } } footer: { HQSectionFooter {
                 Text("Chat where you already are. Set each one up in Messaging, or add more chat apps with a plugin.")
             } }
         }

@@ -5,7 +5,7 @@ import Foundation
 nonisolated enum RosterRules {
     static let botChatTitle = "Bot Chat"
     static let pinnedSectionId = "hermes-hq-pinned"
-    static let pinnedSectionName = "Pinned"
+    static var pinnedSectionName: String { String(localized: "Pinned") }
     /// The first six pinned rows become tiles (spec 02 §7.3).
     static let maxTiles = 6
 
@@ -108,8 +108,8 @@ nonisolated enum RosterRules {
     /// "Working…" (or its step, "Reading package.json…") while the bot's chat runs a turn, else the cleaned preview with
     /// its prefix (or role / "No messages yet").
     static func secondLine(isWorking: Bool, step: String? = nil, opening: Bool = false, preview: RosterPreview.Parts) -> SecondLine {
-        if opening { return SecondLine(kind: .waking, prefix: nil, text: "Waking up…", tone: .secondary) }
-        if isWorking { return SecondLine(kind: .working, prefix: nil, text: step.map(LiveSteps.line) ?? "Working…", tone: .tint) }
+        if opening { return SecondLine(kind: .waking, prefix: nil, text: String(localized: "Waking up…"), tone: .secondary) }
+        if isWorking { return SecondLine(kind: .working, prefix: nil, text: step.map(LiveSteps.line) ?? String(localized: "Working…"), tone: .tint) }
         return SecondLine(kind: .idle, prefix: preview.prefix, text: preview.text, tone: .secondary)
     }
 

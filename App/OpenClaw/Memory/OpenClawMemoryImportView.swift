@@ -288,12 +288,12 @@ final class OpenClawMemoryImportModel {
 
     func applySelected(for provider: MigrationProvider) async {
         guard let fp = provider.planFingerprint, !fp.isEmpty else {
-            errorMessage = "Missing plan fingerprint; refresh the migration plan first."
+            errorMessage = String(localized: "Missing plan fingerprint; refresh the migration plan first.")
             return
         }
         let ids = selectedIds(in: provider)
         guard !ids.isEmpty else {
-            errorMessage = "Select at least one eligible item to import."
+            errorMessage = String(localized: "Select at least one eligible item to import.")
             return
         }
 
@@ -363,7 +363,7 @@ final class OpenClawMemoryImportModel {
                 warnings: (res["warnings"]?.array ?? []).compactMap(\.string),
                 issueItems: issueItems
             )
-            noticeMessage = "Imported \(migrated) item(s) from \(provider.label)."
+            noticeMessage = String(localized: "Imported \(migrated) item(s) from \(provider.label).")
             await loadPlan()
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -411,7 +411,7 @@ final class OpenClawMemoryImportModel {
             }
             guard selectedAgentId == targetAgent else { return }
             backfillProgress = final
-            noticeMessage = "Staged \(final.totalStaged) item(s) across \(final.uniqueDays) day(s) in \(final.batches) batch(es)."
+            noticeMessage = String(localized: "Staged \(final.totalStaged) item(s) across \(final.uniqueDays) day(s) in \(final.batches) batch(es).")
         } catch {
             guard selectedAgentId == targetAgent else { return }
             errorMessage = OpenClawErrors.message(for: error)
@@ -428,7 +428,7 @@ final class OpenClawMemoryImportModel {
             backfillRollbackResult = res
             backfillPreview = nil
             backfillProgress = nil
-            noticeMessage = "Rolled back \(res.removedDiaryEntries) diary entr(y/ies) and \(res.removedStagedEntries) staged item(s)."
+            noticeMessage = String(localized: "Rolled back \(res.removedDiaryEntries) diary entr(y/ies) and \(res.removedStagedEntries) staged item(s).")
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
         }
@@ -524,8 +524,8 @@ struct OpenClawMemoryImportView: View {
             if !model.isAdmin {
                 OpenClawScopeGateView(
                     symbol: "lock.shield",
-                    title: "Admin Scope Required",
-                    message: "Memory import requires operator.admin access."
+                    title: String(localized: "Admin Scope Required"),
+                    message: String(localized: "Memory import requires operator.admin access.")
                 )
                 // The bar's refresh stays in every state (sheet 3).
                 .toolbar {
@@ -540,7 +540,7 @@ struct OpenClawMemoryImportView: View {
 
     private var page: some View {
         OCPage {
-            OCPageHead(subtitle: "Bring Codex and Claude Code memory into an agent workspace.",
+            OCPageHead(subtitle: String(localized: "Bring Codex and Claude Code memory into an agent workspace."),
                        learnMore: URL(string: "https://docs.openclaw.ai/install/migrating")) {
                 if wide { refreshButton.ocButton(iconOnly: true) }
             }
@@ -653,8 +653,8 @@ struct OpenClawMemoryImportView: View {
     // MARK: Import assistant memory
 
     private var assistantSection: some View {
-        OCMemorySection("Import assistant memory",
-                        help: "Review Codex consolidated memory and Claude Code auto-memory before copying it into OpenClaw.") {
+        OCMemorySection(String(localized: "Import assistant memory"),
+                        help: String(localized: "Review Codex consolidated memory and Claude Code auto-memory before copying it into OpenClaw.")) {
             if model.agentChoices.count > 1 {
                 Menu {
                     Picker("Destination agent", selection: $model.selectedAgentId) {
@@ -684,8 +684,8 @@ struct OpenClawMemoryImportView: View {
                 .accessibilityValue(agentLabel)
             }
             OCRows {
-                OCToggleRow("Replace existing imports",
-                            subtitle: "Preview conflicts again and preserve item backups before replacement.",
+                OCToggleRow(String(localized: "Replace existing imports"),
+                            subtitle: String(localized: "Preview conflicts again and preserve item backups before replacement."),
                             isOn: Binding(
                                 get: { model.replaceExisting },
                                 set: { next in Task { await model.toggleReplaceExisting(next) } }
@@ -705,8 +705,8 @@ struct OpenClawMemoryImportView: View {
     // MARK: From past sessions (`memory.sessionBackfill.*`)
 
     private var backfillSection: some View {
-        OCMemorySection("From past sessions",
-                        help: "Stage trusted memories from earlier agent sessions. Dreaming promotes the useful ones into long-term memory.") {
+        OCMemorySection(String(localized: "From past sessions"),
+                        help: String(localized: "Stage trusted memories from earlier agent sessions. Dreaming promotes the useful ones into long-term memory.")) {
             if model.supportsSessionBackfill {
                 OCRows {
                     dateRangeRow
@@ -716,7 +716,7 @@ struct OpenClawMemoryImportView: View {
                     greyRow("Past chats are processed in 14-day batches until done. Rollback removes only what Backfill added.")
                 }
             } else {
-                OCCard { OCHint("Session backfill is unavailable on this Gateway.") }
+                OCCard { OCHint(String(localized: "Session backfill is unavailable on this Gateway.")) }
             }
         }
     }
@@ -795,7 +795,7 @@ struct OpenClawMemoryImportView: View {
                 if tight { Text("Preview") } else { Label("Preview", systemImage: "eye") }
             }
             .ocButton()
-            Button(model.busy && model.backfillProgress != nil ? "Applying…" : "Apply") {
+            Button(model.busy && model.backfillProgress != nil ? String(localized: "Applying…") : String(localized: "Apply")) {
                 Task { await model.applyBackfill() }
             }
             .ocButton(.primary)
@@ -891,10 +891,10 @@ struct OpenClawMemoryImportView: View {
         if !model.supportsMigrations {
             EmptyView()
         } else if model.loading && model.providers.isEmpty {
-            HQDelayedProgressView(label: "Looking for memory from other assistants…")
+            HQDelayedProgressView(label: String(localized: "Looking for memory from other assistants…"))
         } else if model.providers.isEmpty {
             if model.errorMessage == nil {
-                OCCard { OCHint("No importable memory found on the gateway computer.") }
+                OCCard { OCHint(String(localized: "No importable memory found on the gateway computer.")) }
             }
         } else {
             ForEach(model.providers) { provider in
@@ -919,8 +919,8 @@ struct OpenClawMemoryImportView: View {
     }
 
     private func filesChip(_ provider: OpenClawMemoryImportModel.MigrationProvider) -> String {
-        guard provider.found else { return "Not found" }
-        var text = OCMemoryText.count(provider.total, "file", "files")
+        guard provider.found else { return String(localized: "Not found") }
+        var text = OCMemoryText.count(provider.total, String(localized: "file"), String(localized: "files"))
         if provider.conflicts > 0 { text += " · \(provider.conflicts.formatted()) existing" }
         return text
     }
@@ -934,7 +934,7 @@ struct OpenClawMemoryImportView: View {
             providerHead(provider)
             providerFacts(provider)
             if isOpen(provider) {
-                OCLabel("Review files").ocMemoryRowRoom()
+                OCLabel(String(localized: "Review files")).ocMemoryRowRoom()
                 providerFiles(provider)
                 providerFoot(provider)
             }
@@ -1110,7 +1110,7 @@ struct OpenClawMemoryImportView: View {
             Button {
                 model.confirmingProvider = provider
             } label: {
-                Label(model.busy ? "Importing…" : "Import selected", systemImage: "square.and.arrow.down")
+                Label(model.busy ? String(localized: "Importing…") : String(localized: "Import selected"), systemImage: "square.and.arrow.down")
             }
             .ocButton(.primary)
             .disabled(selected == 0 || model.busy || provider.planFingerprint == nil)
@@ -1157,12 +1157,12 @@ struct OpenClawMemoryImportView: View {
                 }
                 OCHint(lines[0])
                 OCRows {
-                    OCRow("Destination agent", value: agentLabel)
+                    OCRow(String(localized: "Destination agent"), value: agentLabel)
                     ForEach(Array(items.prefix(8))) { item in
                         OCRow(item.label, value: statusChip(item.status).text)
                     }
                     if items.count > 8 {
-                        OCRow("And \(OCMemoryText.count(items.count - 8, "more file", "more files"))")
+                        OCRow(String(localized: "And \(OCMemoryText.count(items.count - 8, String(localized: "more file"), String(localized: "more files")))"))
                     }
                 }
                 OCNotice(lines[1])
@@ -1188,9 +1188,9 @@ struct OpenClawMemoryImportView: View {
     private func reportCard(_ report: OpenClawMemoryImportModel.ApplyReport) -> some View {
         let line: String = {
             if report.isIncomplete {
-                return "\(report.migrated.formatted()) imported · \(report.errors.formatted()) failed · \(OCMemoryText.count(report.conflicts, "conflict", "conflicts"))"
+                return String(localized: "\(report.migrated.formatted()) imported · \(report.errors.formatted()) failed · \(OCMemoryText.count(report.conflicts, "conflict", "conflicts"))")
             }
-            let imported = "\(OCMemoryText.count(report.migrated, "file", "files")) imported"
+            let imported = "\(OCMemoryText.count(report.migrated, String(localized: "file"), String(localized: "files"))) imported"
             return report.reportDir.map { "\(imported) · report saved: \($0)" } ?? imported
         }()
         return OCRows {
@@ -1200,7 +1200,7 @@ struct OpenClawMemoryImportView: View {
                     .foregroundStyle(report.isIncomplete ? Color.hqOrange : Color.hqGreen)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: dp(2)) {
-                    Text(report.isIncomplete ? "Import incomplete" : "Import complete")
+                    Text(report.isIncomplete ? String(localized: "Import incomplete") : String(localized: "Import complete"))
                         .font(OCLook.rowTitle.weight(.semibold))
                         .foregroundStyle(Color.hqLabel)
                     Text(line)

@@ -63,13 +63,13 @@ final class SelectionQuoteBar: UIView, UITextViewDelegate, UIGestureRecognizerDe
         field.textContainer.lineFragmentPadding = 0
         field.textContainerInset = UIEdgeInsets(top: 7, left: 0, bottom: 7, right: 0)
         field.delegate = self
-        field.accessibilityLabel = "Reply to this"
+        field.accessibilityLabel = String(localized: "Reply to this")
         field.accessibilityIdentifier = "selection.reply"
         ComposerKeyboard.apply(to: field)
         field.onAttachmentHandoff = { [weak self] in self?.handoffAttachments() }
         field.onHardwareReturn = { [weak self] command in self?.sendReply(command: command) }
         glass.contentView.addSubview(field)
-        placeholder.text = "Reply to this"
+        placeholder.text = String(localized: "Reply to this")
         placeholder.font = font
         placeholder.adjustsFontForContentSizeCategory = true
         placeholder.textColor = ChatPalette.label.withAlphaComponent(0.8)
@@ -78,7 +78,7 @@ final class SelectionQuoteBar: UIView, UITextViewDelegate, UIGestureRecognizerDe
         separator.backgroundColor = .separator
         glass.contentView.addSubview(separator)
         var configuration = UIButton.Configuration.plain()
-        configuration.title = "Quote"
+        configuration.title = String(localized: "Quote")
         configuration.image = UIImage(systemName: "text.quote")
         configuration.imagePadding = 5
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8)
@@ -105,7 +105,7 @@ final class SelectionQuoteBar: UIView, UITextViewDelegate, UIGestureRecognizerDe
         quote.accessibilityIdentifier = "selection.quote"
         quote.addTarget(self, action: #selector(addQuote), for: .touchUpInside)
         updateSend()
-        send.accessibilityLabel = "Send reply"
+        send.accessibilityLabel = String(localized: "Send reply")
         send.accessibilityIdentifier = "selection.send"
         send.addTarget(self, action: #selector(tappedSend), for: .touchUpInside)
         glass.contentView.addSubview(quote); glass.contentView.addSubview(send)
@@ -116,7 +116,7 @@ final class SelectionQuoteBar: UIView, UITextViewDelegate, UIGestureRecognizerDe
         let allowed = screen.map { $0.composer.isEnabled && !$0.composer.attachmentsPreparing
             && $0.composer.viewOnlyReason == nil } ?? true
         send.set(allowed && !SelectionQuotes.trim(field.text ?? "").isEmpty ? .send : .disabled, animated: false)
-        send.accessibilityLabel = "Send reply"
+        send.accessibilityLabel = String(localized: "Send reply")
         send.accessibilityIdentifier = "selection.send"
     }
 

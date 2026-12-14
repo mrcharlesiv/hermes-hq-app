@@ -60,7 +60,7 @@ final class ChatThreadCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         contentView.addSubview(press)
         isAccessibilityElement = true
         accessibilityTraits = .button
-        accessibilityHint = "Opens the thread"
+        accessibilityHint = String(localized: "Opens the thread")
         // The look and the theme: its colours follow both.
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeGenerationTrait.self]) { (cell: ChatThreadCell, _: UITraitCollection) in cell.recolor() }
     }

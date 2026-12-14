@@ -69,7 +69,7 @@ final class SubagentsBody: UIView, UITextFieldDelegate, ShelfMeasuredBody {
             dividerWidth.constant = HQShape.pixel(body.traitCollection.displayScale)
         }
         pageColumn.axis = .vertical
-        placeholder.text = "Choose a helper to see its steps."
+        placeholder.text = String(localized: "Choose a helper to see its steps.")
         placeholder.textAlignment = .center
         back.addTarget(self, action: #selector(backTapped), for: .touchUpInside)
         detail.field.delegate = self
@@ -243,12 +243,12 @@ final class SubagentsBody: UIView, UITextFieldDelegate, ShelfMeasuredBody {
 enum SubagentLook {
     static func word(_ s: SubagentStatus) -> String {
         switch s {
-        case .running: return "Running"
-        case .queued: return "Queued"
-        case .dispatched: return "Dispatched · status unavailable"
-        case .completed: return "Done"
-        case .failed: return "Failed"
-        case .interrupted: return "Stopped"
+        case .running: return String(localized: "Running")
+        case .queued: return String(localized: "Queued")
+        case .dispatched: return String(localized: "Dispatched · status unavailable")
+        case .completed: return String(localized: "Done")
+        case .failed: return String(localized: "Failed")
+        case .interrupted: return String(localized: "Stopped")
         }
     }
 
@@ -408,7 +408,7 @@ final class SubagentRowView: ShelfRowControl {
         title.numberOfLines = panel ? 1 : ShelfText.isLarge ? 0 : 2
         let line: String = {
             if !child.isLive, let s = child.summary, !s.isEmpty { return s }
-            return child.stream.last?.text ?? (child.status == .queued ? "Queued" : "Waiting for activity")
+            return child.stream.last?.text ?? (child.status == .queued ? String(localized: "Queued") : String(localized: "Waiting for activity"))
         }()
         if subtitle.text != line { subtitle.text = line }
         spinner.isHidden = child.status != .running
@@ -424,7 +424,7 @@ final class SubagentRowView: ShelfRowControl {
         tick(now: now)
         accessibilityLabel = "\(child.goal), \(SubagentLook.word(child.status))"
         accessibilityValue = line
-        accessibilityHint = drillIn ? "Opens its steps" : nil
+        accessibilityHint = drillIn ? String(localized: "Opens its steps") : nil
         accessibilityTraits = picked ? [.button, .selected] : .button
     }
 
@@ -472,10 +472,10 @@ final class SubagentBackRow: ShelfRowControl {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     func set(count: Int, live: Int) {
-        let text = count == 1 ? "All Helpers" : "All \(count) Helpers"
+        let text = count == 1 ? String(localized: "All Helpers") : String(localized: "All \(count) Helpers")
         if words.text != text { words.text = text }
         accessibilityLabel = text
-        accessibilityValue = live > 0 ? "\(live) running" : "All finished"
+        accessibilityValue = live > 0 ? String(localized: "\(live) running") : String(localized: "All finished")
     }
 }
 
@@ -492,11 +492,11 @@ final class SubagentDetailView: UIView {
     private let timer = UILabel()
     private let resultBox = UIView()
     private let resultText = ShelfText.label(ShelfText.footnote)
-    private let stepsHeader = SubagentDetailView.header("Steps")
+    private let stepsHeader = SubagentDetailView.header(String(localized: "Steps"))
     private let steps = UIStackView()
-    private let filesHeader = SubagentDetailView.header("Files")
+    private let filesHeader = SubagentDetailView.header(String(localized: "Files"))
     private let files = UIStackView()
-    private let outputHeader = SubagentDetailView.header("Output")
+    private let outputHeader = SubagentDetailView.header(String(localized: "Output"))
     private let outputBox = UIView()
     private let output = ShelfText.label(HQFont.mono(12.5, like: .footnote, cap: 22))
     private let truncatedNote = ShelfText.label(ShelfText.caption, color: ChatPalette.label2)
@@ -584,7 +584,7 @@ final class SubagentDetailView: UIView {
         outputToggle.tintColor = ChatPalette.tint
         outputToggle.accessibilityIdentifier = "chat.subagent.output-toggle"
         outputToggle.heightAnchor.constraint(greaterThanOrEqualToConstant: dp(32)).isActive = true
-        truncatedNote.text = "Showing the latest 16 KB"
+        truncatedNote.text = String(localized: "Showing the latest 16 KB")
         let outputColumn = UIStackView(arrangedSubviews: [outputHeader, truncatedNote, outputBox, outputToggle])
         outputColumn.axis = .vertical
         outputColumn.spacing = dp(4)
@@ -594,7 +594,7 @@ final class SubagentDetailView: UIView {
         // The Steer box (owner, 2026-10-29: the old grey capsule with ↑ and ■ beside it "looks pretty lame"): one
         // composer-style box, a steer mark at its start, the round ↑ inside its end; its outline takes the tint while you
         // type. Stop is a small red pill on the status line, out of the way of Send.
-        field.placeholder = "Steer this helper…"
+        field.placeholder = String(localized: "Steer this helper…")
         field.font = HQFont.preferred(.body)
         field.adjustsFontForContentSizeCategory = true
         field.textColor = ChatPalette.label
@@ -618,19 +618,19 @@ final class SubagentDetailView: UIView {
         field.rightView = trailing
         field.rightViewMode = .always
         field.returnKeyType = .send
-        field.accessibilityLabel = "Steer this helper…"
+        field.accessibilityLabel = String(localized: "Steer this helper…")
         field.accessibilityIdentifier = "chat.subagent.steer-field"
         field.addAction(UIAction { [weak self] _ in self?.refreshFocus() }, for: [.editingDidBegin, .editingDidEnd])
         send.layer.cornerRadius = dp(16)
         send.setImage(SubagentLook.image("arrow.up", size: dp(14), weight: .bold), for: .normal)
-        send.accessibilityLabel = "Steer"
+        send.accessibilityLabel = String(localized: "Steer")
         send.accessibilityIdentifier = "chat.subagent.steer"
         var stopLook = UIButton.Configuration.tinted()
         stopLook.baseForegroundColor = ChatPalette.red
         stopLook.baseBackgroundColor = ChatPalette.red
         stopLook.image = SubagentLook.image("stop.fill", size: dp(9), weight: .bold)
         stopLook.imagePadding = 5
-        stopLook.title = "Stop"
+        stopLook.title = String(localized: "Stop")
         // One line always: a configuration's title wraps to the width the button has, so a first pass at a narrow
         // width left "Stop" one letter to a line in a tall thin box (Mac UI check 2026-11-13).
         stopLook.titleLineBreakMode = .byClipping
@@ -640,7 +640,7 @@ final class SubagentDetailView: UIView {
             var a = a; a.font = ShelfText.footnoteBold; return a
         }
         stop.configuration = stopLook
-        stop.accessibilityLabel = "Stop"
+        stop.accessibilityLabel = String(localized: "Stop")
         stop.accessibilityIdentifier = "chat.subagent.stop"
         stop.setContentHuggingPriority(.required, for: .horizontal)
         stop.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -720,7 +720,7 @@ final class SubagentDetailView: UIView {
             (steps.arrangedSubviews[i] as? SubagentStepRow)?.update(entry, newest: i == entries.count - 1 && child.isLive,
                                                                       offset: Int(entry.at - child.startedAt))
         }
-        stepsHeader.text = stream.count > entries.count ? "Steps · latest \(entries.count) of \(stream.count)" : "Steps"
+        stepsHeader.text = stream.count > entries.count ? String(localized: "Steps · latest \(entries.count) of \(stream.count)") : String(localized: "Steps")
         stepsHeader.isHidden = entries.isEmpty
         steps.isHidden = entries.isEmpty
         // Files: written first, up to 8.
@@ -728,7 +728,7 @@ final class SubagentDetailView: UIView {
         let shownFiles = Array(all.prefix(8))
         syncRows(files, count: shownFiles.count) { SubagentFileRow() }
         for (i, f) in shownFiles.enumerated() { (files.arrangedSubviews[i] as? SubagentFileRow)?.update(path: f.0, written: f.1) }
-        filesHeader.text = all.count > shownFiles.count ? "Files · \(all.count)" : "Files"
+        filesHeader.text = all.count > shownFiles.count ? String(localized: "Files · \(all.count)") : String(localized: "Files")
         filesHeader.isHidden = all.isEmpty
         files.isHidden = all.isEmpty
         // Output: only once a tail answered with text; folded to its last lines.
@@ -742,7 +742,7 @@ final class SubagentDetailView: UIView {
             if output.text != text { output.text = text }
             truncatedNote.isHidden = tail?.truncated != true
             outputToggle.isHidden = !folds
-            outputToggle.setTitle(expanded ? "Show Less" : "Show All \(lines.count) Lines", for: .normal)
+            outputToggle.setTitle(expanded ? String(localized: "Show Less") : String(localized: "Show All \(lines.count) Lines"), for: .normal)
         }
         // Steer while it runs (or while words you typed to it are still in the field). An empty field lets go when it
         // ends, so the keyboard goes down with it.
@@ -839,7 +839,7 @@ final class SubagentStepRow: UIView {
         let t = SubagentRules.formatElapsed(offset)
         if time.text != t { time.text = t }
         accessibilityLabel = entry.text
-        accessibilityValue = "at \(t)"
+        accessibilityValue = String(localized: "at \(t)")
     }
 
     override func layoutSubviews() {
@@ -883,6 +883,6 @@ final class SubagentFileRow: UIView {
             s.append(NSAttributedString(string: "  " + folder, attributes: [.font: ShelfText.footnote, .foregroundColor: ChatPalette.label2]))
         }
         text.attributedText = s
-        accessibilityLabel = "\(written ? "Wrote" : "Read") \(path)"
+        accessibilityLabel = written ? String(localized: "Wrote \(path)") : String(localized: "Read \(path)")
     }
 }

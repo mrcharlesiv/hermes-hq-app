@@ -192,13 +192,13 @@ final class HQToast: UIView {
 
     /// Shared Copy acknowledgement for controls without their own feedback. No host uses the key window.
     @discardableResult
-    static func copied(_ text: String = "Copied", in host: UIViewController? = nil, lift: CGFloat = 0) -> HQToast? {
+    static func copied(_ text: String = String(localized: "Copied"), in host: UIViewController? = nil, lift: CGFloat = 0) -> HQToast? {
         show(text, symbol: "checkmark", in: host ?? frontController(), lift: lift, identifier: "toast.copied")
     }
 
     /// `copied` over the screen `view` belongs to.
     @discardableResult
-    static func copied(_ text: String = "Copied", over view: UIView?) -> HQToast? {
+    static func copied(_ text: String = String(localized: "Copied"), over view: UIView?) -> HQToast? {
         copied(text, in: controller(for: view) ?? frontController())
     }
 
@@ -228,7 +228,7 @@ final class HQToast: UIView {
     /// drawn, a smaller line under the words (else only VoiceOver reads it).
     @discardableResult
     static func show(label: String, wayBack: String? = nil, showsWayBack: Bool = false, detail: String? = nil,
-                     actionTitle: String = "Undo", duration: TimeInterval = 4, in host: UIViewController?,
+                     actionTitle: String = String(localized: "Undo"), duration: TimeInterval = 4, in host: UIViewController?,
                      showsUndo: Bool = true,   // [groups] false: a plain notice ("“Launch Room” was deleted.")
                      onExpire: (() -> Void)? = nil,
                      onUndo: @escaping () -> Void) -> HQToast? {
@@ -263,7 +263,7 @@ final class HQToast: UIView {
         if actionTitle == nil { duration = max(duration, defaults.double(forKey: "HQPagesHUDSeconds")) }
         #endif
         let pill = HQToast(label: text, symbol: symbol, wayBack: wayBack, showsWayBack: showsWayBack, detail: detail,
-                           actionTitle: actionTitle ?? "Undo", duration: duration, showsUndo: actionTitle != nil,
+                           actionTitle: actionTitle ?? String(localized: "Undo"), duration: duration, showsUndo: actionTitle != nil,
                            onUndo: onAction ?? {})
         pill.sticky = asked == .untilDismissed
         pill.onExpire = onExpire
@@ -515,7 +515,7 @@ final class HQToast: UIView {
                                 || UIApplication.shared.preferredContentSizeCategory.isAccessibilityCategory)
         // The Undo button says what it undoes (`undo-pill.tsx`: "<label>. <way back> Undo").
         button.accessibilityLabel = BotList.spoken([text, wayBack, detail].compactMap { $0 } + [actionTitle])
-        undoable = showsUndo && actionTitle == "Undo"
+        undoable = showsUndo && (actionTitle == "Undo" || actionTitle == String(localized: "Undo"))
         undoName = Self.actionName(for: text)
         // [botslist] The away pill showing or going (`TalkAwayPill.changed`): this pill gives it the place and comes back after.
         awayObserver = NotificationCenter.default.addObserver(forName: TalkAwayPill.changed, object: nil, queue: .main) { [weak self] _ in
@@ -557,13 +557,13 @@ final class HQToast: UIView {
     /// Grow the existing action in place, keeping focus and all active pauses while giving the whole batch a fresh clock.
     func updateChatDeletes(count: Int) {
         guard !finished, count > 1, let view = superview else { return }
-        let text = "\(count) Chats Deleted"
+        let text = String(localized: "\(count) Chats Deleted")
         label.text = text
         label.accessibilityLabel = text
-        button.configuration?.title = "Undo All"
-        announcement = BotList.spoken([text, "Undo All"])
+        button.configuration?.title = String(localized: "Undo All")
+        announcement = BotList.spoken([text, String(localized: "Undo All")])
         button.accessibilityLabel = announcement
-        undoName = "Delete Chats"
+        undoName = String(localized: "Delete Chats")
         wrapLines(within: view.bounds.width - dp(32))
         if announced { HQAnnounce.say(announcement) }
         let holds = clock.holds
@@ -593,11 +593,24 @@ final class HQToast: UIView {
     /// The verb a pill's words begin with, as Edit › Undo names it ("Undo Archive"): nil when the words don't start
     /// with one the app uses.
     nonisolated static func actionName(for label: String) -> String? {
-        let verbs: [(String, String)] = [("Chat Deleted", "Delete Chat"), ("Archived", "Archive"), ("Unarchived", "Unarchive"), ("Hidden", "Hide"),
-                                         ("Deleted", "Delete"), ("Unpinned", "Unpin"), ("Pinned", "Pin"),
-                                         ("Dismissed", "Dismiss"), ("Marked Done", "Mark Done"), ("Head Reset", "Reset Head"),
-                                         ("Moved", "Move"), ("Renamed", "Rename"), ("Removed", "Remove")]
-        return verbs.first { label == $0.0 || label.hasPrefix($0.0 + " ") }?.1
+        // Labels arrive localized from this app's own pills and in English from older call sites; match both.
+        let verbs: [(String, String, String)] = [("Chat Deleted", String(localized: "Chat Deleted"), String(localized: "Delete Chat")),
+                                                  ("Archived", String(localized: "Archived"), String(localized: "Archive")),
+                                                  ("Unarchived", String(localized: "Unarchived"), String(localized: "Unarchive")),
+                                                  ("Hidden", String(localized: "Hidden"), String(localized: "Hide")),
+                                                  ("Deleted", String(localized: "Deleted"), String(localized: "Delete")),
+                                                  ("Unpinned", String(localized: "Unpinned"), String(localized: "Unpin")),
+                                                  ("Pinned", String(localized: "Pinned"), String(localized: "Pin")),
+                                                  ("Dismissed", String(localized: "Dismissed"), String(localized: "Dismiss")),
+                                                  ("Marked Done", String(localized: "Marked Done"), String(localized: "Mark Done")),
+                                                  ("Done", String(localized: "Done"), String(localized: "Mark Done")),
+                                                  ("Head Reset", String(localized: "Head Reset"), String(localized: "Reset Head")),
+                                                  ("Moved", String(localized: "Moved"), String(localized: "Move")),
+                                                  ("Renamed", String(localized: "Renamed"), String(localized: "Rename")),
+                                                  ("Removed", String(localized: "Removed"), String(localized: "Remove"))]
+        return verbs.first { verb in
+            [verb.0, verb.1].contains { label == $0 || label.hasPrefix($0 + " ") || label.hasPrefix($0 + "“") || label.hasPrefix($0 + "「") }
+        }?.2
     }
 
     isolated deinit {

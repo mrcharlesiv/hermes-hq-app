@@ -256,7 +256,7 @@ final class ThreadStore {
             }
             AppLog.note("threads", "thread started in \(AppLog.tag(parentId)) (profile \(bot.id)): \(seed.count) seed rows, anchor row \(anchor?.rowId.map(String.init) ?? "-"), attachments \(attachments.count), memo \(memo != nil), main chat \(parent.isRunning || parent.externalWorking ? "working" : "idle")")
         } else {
-            entry.problem = "Not connected to the gateway."
+            entry.problem = String(localized: "Not connected to the gateway.")
         }
         changed(bot.id)
         trim()

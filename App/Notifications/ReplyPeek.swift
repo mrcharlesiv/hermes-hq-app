@@ -182,7 +182,7 @@ struct PeekAlert {
             cornerConfiguration = .capsule()
             isAccessibilityElement = true
             accessibilityTraits = [.button]
-            accessibilityHint = "Opens the chat"
+            accessibilityHint = String(localized: "Opens the chat")
             accessibilityIdentifier = "reply-peek"
 
             face.contentMode = .scaleAspectFill
@@ -335,7 +335,7 @@ struct PeekAlert {
         override func accessibilityPerformEscape() -> Bool { onDismiss?(); return true }
         // [a11y] The swipe up has no VoiceOver or Switch Control form: "Dismiss" as an action.
         override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
-            get { [UIAccessibilityCustomAction(name: "Dismiss") { [weak self] _ in self?.onDismiss?(); return true }] }
+            get { [UIAccessibilityCustomAction(name: String(localized: "Dismiss")) { [weak self] _ in self?.onDismiss?(); return true }] }
             set {}
         }
 

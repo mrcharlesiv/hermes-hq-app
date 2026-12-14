@@ -136,10 +136,10 @@ struct SkillCatalogEntryView: View {
                 } }
             }
             Section {
-                if !entry.author.isEmpty { detail("Made by", entry.author) }
-                detail("Comes from", entry.sourceWord)
-                detail("Kind", entry.categoryLabel)
-                if !entry.tags.isEmpty { detail("Tags", entry.tags.prefix(12).joined(separator: ", ")) }
+                if !entry.author.isEmpty { detail(String(localized: "Made by"), entry.author) }
+                detail(String(localized: "Comes from"), entry.sourceWord)
+                detail(String(localized: "Kind"), entry.categoryLabel)
+                if !entry.tags.isEmpty { detail(String(localized: "Tags"), entry.tags.prefix(12).joined(separator: ", ")) }
                 if let site = entry.pageURL { link("See in the Hermes Marketplace", site, id: "skill-catalog.website") }
             } header: { HQSectionLabel { Text("Details") } } footer: { HQSectionFooter {
                 Text(entry.isOfficial
@@ -199,10 +199,10 @@ struct SkillCatalogEntryView: View {
     }
 
     private var note: String? {
-        if page.parent.readOnly { return "This gateway is read-only. Install from a gateway you can change." }
-        if !page.parent.isConnected { return "Waiting for the gateway…" }
-        if page.installing { return "The gateway is downloading and checking it." }
-        if entry.isBuiltIn { return "It comes with Hermes. Install it again if it was removed from \(page.parent.botName)." }
+        if page.parent.readOnly { return String(localized: "This gateway is read-only. Install from a gateway you can change.") }
+        if !page.parent.isConnected { return String(localized: "Waiting for the gateway…") }
+        if page.installing { return String(localized: "The gateway is downloading and checking it.") }
+        if entry.isBuiltIn { return String(localized: "It comes with Hermes. Install it again if it was removed from \(page.parent.botName).") }
         return nil
     }
 

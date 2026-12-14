@@ -43,7 +43,7 @@ final class CommandsSheetViewController: UIViewController, UITableViewDataSource
                      loader: @escaping (_ fresh: Bool) async throws -> CommandsCatalog,
                      onPick: @escaping (_ row: SlashCatalog.Row, _ action: SlashCatalog.PickAction) -> Void) -> UINavigationController {
         MenusSheet.wrap(CommandsSheetViewController(cached: cached, isBotChat: isBotChat, favorites: favorites, loader: loader, onPick: onPick),
-                        title: "Commands", closeWord: .done)
+                        title: String(localized: "Commands"), closeWord: .done)
     }
 
     override func viewDidLoad() {
@@ -67,7 +67,7 @@ final class CommandsSheetViewController: UIViewController, UITableViewDataSource
         tableView.estimatedRowHeight = 64
         tableView.rowHeight = UITableView.automaticDimension
         tableView.keyboardDismissMode = .onDrag
-        let search = MenusSheet.searchController(placeholder: "Search Commands", autocorrect: false, delegate: self)
+        let search = MenusSheet.searchController(placeholder: String(localized: "Search Commands"), autocorrect: false, delegate: self)
         searchField = search
         navigationItem.searchController = search
         navigationItem.hidesSearchBarWhenScrolling = false
@@ -128,22 +128,22 @@ final class CommandsSheetViewController: UIViewController, UITableViewDataSource
         applyState()
     }
 
-    static let emptyTitle = "No Commands Available"
-    static let emptyText = "Hermes sent no commands or skills for this chat. Skills added on \(HostWord.phrase) show up here."
+    static let emptyTitle = String(localized: "No Commands Available")
+    static let emptyText = String(localized: "Hermes sent no commands or skills for this chat. Skills added on \(HostWord.phrase) show up here.")
 
     private func applyState() {
         switch state {
         case .loading:
             contentUnavailableConfiguration = nil
-            tableView.accessibilityLabel = "Loading Commands"
+            tableView.accessibilityLabel = String(localized: "Loading Commands")
         case .failed(let reason, let words):
             // [glass-design] The sheets' one state: solid actions, never glass on the glass (GlassSheetKit).
-            let retry = UIAction(title: "Try Again") { [weak self] _ in self?.load(fresh: true) }
-            let details = UIAction(title: "Show Details") { [weak self] _ in
+            let retry = UIAction(title: String(localized: "Try Again")) { [weak self] _ in self?.load(fresh: true) }
+            let details = UIAction(title: String(localized: "Show Details")) { [weak self] _ in
                 self?.present(ChatErrorDetailsSheet.make(details: reason), animated: true)
             }
             contentUnavailableConfiguration = PageStates.sheetState(
-                symbol: GlassSheetKit.designed ? "exclamationmark.triangle" : nil, title: "Couldn’t Load Commands",
+                symbol: GlassSheetKit.designed ? "exclamationmark.triangle" : nil, title: String(localized: "Couldn’t Load Commands"),
                 text: words, actions: [retry, details])
             tableView.accessibilityLabel = nil
         case .loaded:
@@ -153,7 +153,7 @@ final class CommandsSheetViewController: UIViewController, UITableViewDataSource
                 // (no commands, no skills); Try Again reads it fresh.
                 // item 10: ⌘ means nothing on an iPhone; it stays only on the Mac, where ⌘ opens Commands.
                 // Stress test 2026-10-31: Check Again, as the pages' own (#20): nothing failed here to try again.
-                let retry = UIAction(title: "Check Again") { [weak self] _ in self?.load(fresh: true) }
+                let retry = UIAction(title: String(localized: "Check Again")) { [weak self] _ in self?.load(fresh: true) }
                 #if targetEnvironment(macCatalyst)
                 contentUnavailableConfiguration = PageStates.sheetState(symbol: "command", title: Self.emptyTitle, text: Self.emptyText,
                                                                         actions: [retry])
@@ -164,7 +164,7 @@ final class CommandsSheetViewController: UIViewController, UITableViewDataSource
                 #endif
             } else if shown.isEmpty {
                 var config = UIContentUnavailableConfiguration.search().hqScaled()
-                config.text = "No Results for “\(query)”"
+                config.text = String(localized: "No Results for “\(query)”")
                 contentUnavailableConfiguration = config
             } else {
                 contentUnavailableConfiguration = nil
@@ -395,7 +395,7 @@ final class CommandRowCell: UITableViewCell {
         star.setImage(UIImage(systemName: starred ? "star.fill" : "star",
                               withConfiguration: UIImage.SymbolConfiguration(textStyle: .body, scale: .medium)), for: .normal)
         star.tintColor = starred ? ChatPalette.tint : ChatPalette.label3   // the theme's colour, as ModelRowCell
-        star.accessibilityLabel = "Favorite \(command)"
+        star.accessibilityLabel = String(localized: "Favorite \(command)")
         star.accessibilityTraits = starred ? [.button, .selected] : .button
         star.accessibilityIdentifier = "commands.star.\(inFavorites ? "fav." : "")\(command)"
     }

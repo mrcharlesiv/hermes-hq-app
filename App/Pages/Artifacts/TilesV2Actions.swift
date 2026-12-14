@@ -12,16 +12,16 @@ extension ArtifactsViewController {
         var commands = super.keyCommands ?? []
         guard pinnedOnly, presentedViewController == nil else { return commands }
         if services != nil, services?.readOnlyGateway == false {
-            let newCmd = UIKeyCommand(title: "New Tile", action: #selector(keyNewTile), input: "n", modifierFlags: .command)
+            let newCmd = UIKeyCommand(title: String(localized: "New Tile"), action: #selector(keyNewTile), input: "n", modifierFlags: .command)
             newCmd.wantsPriorityOverSystemBehavior = true
             commands.append(newCmd)
         }
-        let refreshCmd = UIKeyCommand(title: "Refresh Tiles", action: #selector(keyRefreshTiles), input: "r", modifierFlags: .command)
+        let refreshCmd = UIKeyCommand(title: String(localized: "Refresh Tiles"), action: #selector(keyRefreshTiles), input: "r", modifierFlags: .command)
         refreshCmd.wantsPriorityOverSystemBehavior = true
         commands.append(refreshCmd)
         if showsPages, pins.pages.count > 1 {
             for index in 0..<min(9, pins.pages.count) {
-                let cmd = UIKeyCommand(title: "Show \(pins.pages[index].name)", action: #selector(keySwitchDashboardPage(_:)),
+                let cmd = UIKeyCommand(title: String(localized: "Show \(pins.pages[index].name)"), action: #selector(keySwitchDashboardPage(_:)),
                                        input: "\(index + 1)", modifierFlags: .command)
                 cmd.wantsPriorityOverSystemBehavior = true
                 commands.append(cmd)
@@ -52,7 +52,7 @@ extension ArtifactsViewController {
     /// [tiles-v2] Shares a rendered PNG snapshot of a page tile (far cleaner in Messages/Slack/Discord than raw .html).
     func shareTileAsImageAction(_ pin: ArtifactPin, anchor: UIView? = nil, presenter: UIViewController? = nil) -> UIAction? {
         guard pin.isPage else { return nil }
-        let action = UIAction(title: "Share as Image…", image: UIImage(systemName: "photo.on.rectangle.angled")) { [weak self, weak anchor, weak presenter] _ in
+        let action = UIAction(title: String(localized: "Share as Image…"), image: UIImage(systemName: "photo.on.rectangle.angled")) { [weak self, weak anchor, weak presenter] _ in
             self?.shareTileAsImage(pin, anchor: anchor, presenter: presenter)
         }
         action.accessibilityIdentifier = "tile.share-image"
@@ -68,12 +68,12 @@ extension ArtifactsViewController {
         guard let path = pin.gatewayPath else { return }
         let traits = traitCollection
         let shape = pinPictureShape(pin)
-        PagesHUD.show("Rendering Image…", symbol: "photo", from: host)
+        PagesHUD.show(String(localized: "Rendering Image…"), symbol: "photo", from: host)
         PageSnapshots.shared.picture(path: path, name: pin.label, context: pinPictures.context(pin), traits: traits, shape: shape) { [weak self, weak host, weak anchor] image in
             guard let self, let host else { return }
             guard let image else {
                 PagesHaptics.error()
-                PagesHUD.show("Couldn’t Render Tile Image", symbol: "exclamationmark.triangle", from: host)
+                PagesHUD.show(String(localized: "Couldn’t Render Tile Image"), symbol: "exclamationmark.triangle", from: host)
                 return
             }
             self.presentImageShare(image, name: self.pins.name(pin), from: host, anchor: anchor)
@@ -101,7 +101,7 @@ extension ArtifactsViewController {
 
     /// [tiles-v2] Duplicate…: opens ChangeTileSheet in `.duplicate` mode to create a new tile modeled on `pin`.
     func duplicateTileAction(_ pin: ArtifactPin, presenter: (() -> UIViewController?)? = nil) -> UIAction {
-        let action = UIAction(title: "Duplicate…", image: UIImage(systemName: "plus.square.on.square")) { [weak self] _ in
+        let action = UIAction(title: String(localized: "Duplicate…"), image: UIImage(systemName: "plus.square.on.square")) { [weak self] _ in
             guard let self else { return }
             self.askTileChange(pin, initialWhat: "", mode: .duplicate, from: presenter?() ?? self)
         }

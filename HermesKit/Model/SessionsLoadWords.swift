@@ -5,11 +5,11 @@
 import Foundation
 
 nonisolated enum SessionsLoadWords {
-    static let loading = "Loading…"
-    static let chatsTitle = "Couldn’t Load Chats"
-    static let archivedTitle = "Couldn’t Load Archived Chats"
-    static let busyReason = "Your gateway is busy, so your chats couldn’t load in time."
-    static let defaultReason = "Your gateway couldn’t load your chats."
+    static var loading: String { String(localized: "Loading…") }
+    static var chatsTitle: String { String(localized: "Couldn’t Load Chats") }
+    static var archivedTitle: String { String(localized: "Couldn’t Load Archived Chats") }
+    static var busyReason: String { String(localized: "Your gateway is busy, so your chats couldn’t load in time.") }
+    static var defaultReason: String { String(localized: "Your gateway couldn’t load your chats.") }
 
     /// The reason under the title, in words for a person (the Bots list's rules, `RosterStateCopy`): busy, waiting for
     /// the gateway, the gateway's own sentence, else the default. An HTTP status or an error dump is never shown.

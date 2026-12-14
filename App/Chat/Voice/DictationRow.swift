@@ -35,12 +35,12 @@ final class DictationRow: UIView {
     init(style: Style = .inline, frame: CGRect = .zero) {
         self.style = style
         if style == .composer {
-            cancelButton = MemoRecorderStyle.button(symbol: "trash", size: 20, color: ChatPalette.red, label: "Cancel dictation",
+            cancelButton = MemoRecorderStyle.button(symbol: "trash", size: 20, color: ChatPalette.red, label: String(localized: "Cancel dictation"),
                                                     id: "dictation.cancel")
-            doneButton = MemoRecorderStyle.button(symbol: "stop.fill", size: 18, color: ChatPalette.red, label: "Stop Dictation",
+            doneButton = MemoRecorderStyle.button(symbol: "stop.fill", size: 18, color: ChatPalette.red, label: String(localized: "Stop Dictation"),
                                                   id: "dictation.done")
         } else {
-            cancelButton = MemoRecorderStyle.button(symbol: "xmark", size: 15, color: ChatPalette.label2, label: "Cancel dictation",
+            cancelButton = MemoRecorderStyle.button(symbol: "xmark", size: 15, color: ChatPalette.label2, label: String(localized: "Cancel dictation"),
                                                     id: "dictation.cancel")
             doneButton = UIButton(configuration: .plain()).hqPad()
         }
@@ -107,7 +107,7 @@ final class DictationRow: UIView {
         title.font = MemoRecorderStyle.capped(.subheadline, 20, weight: .semibold)
         time.font = MemoRecorderStyle.timerFont(cap: 20, base: .subheadline)
         if style == .inline {
-            var done = AttributedString("Done")
+            var done = AttributedString(String(localized: "Done"))
             done.font = MemoRecorderStyle.capped(.subheadline, 20, weight: .semibold)
             doneButton.configuration?.attributedTitle = done
         }
@@ -126,7 +126,7 @@ final class DictationRow: UIView {
         let transcribing = phase == .transcribing || phase == .starting
         if phase != self.phase || title.text == nil {
             self.phase = phase
-            title.text = phase == .starting ? "Starting…" : phase == .transcribing ? "Finishing…" : "Dictating"
+            title.text = phase == .starting ? String(localized: "Starting…") : phase == .transcribing ? String(localized: "Finishing…") : String(localized: "Dictating")
             if style == .composer {
                 title.isHidden = !transcribing
                 dot.isHidden = transcribing
@@ -468,11 +468,11 @@ final class DictationBars: UIView {
             guard !confirmingDelete, let screen, screen.presentedViewController == nil else { return }
             confirmingDelete = true
             let length = DictationController.clock(controller.elapsed)
-            let alert = UIAlertController(title: "Delete This \(length) Dictation?", message: nil, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Keep Dictating", style: .cancel) { [weak self] _ in
+            let alert = UIAlertController(title: String(localized: "Delete This \(length) Dictation?"), message: nil, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: String(localized: "Keep Dictating"), style: .cancel) { [weak self] _ in
                 self?.confirmingDelete = false
             })
-            alert.addAction(UIAlertAction(title: "Delete", style: .destructive) { [weak self] _ in
+            alert.addAction(UIAlertAction(title: String(localized: "Delete"), style: .destructive) { [weak self] _ in
                 self?.confirmingDelete = false
                 Haptics.play(.rigid)
                 DictationController.shared.cancel()

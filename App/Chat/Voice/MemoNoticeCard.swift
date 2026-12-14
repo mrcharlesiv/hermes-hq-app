@@ -64,13 +64,13 @@ final class MemoNoticeCard: UIView {
         actionButton.tintColor = ChatPalette.tint
         actionButton.addTarget(self, action: #selector(actionTapped), for: .touchUpInside)
         actionButton.accessibilityIdentifier = "memo.notice.action"
-        copyButton.setTitle("Copy Details", for: .normal)   // the Talk notice's word for the same thing
+        copyButton.setTitle(String(localized: "Copy Details"), for: .normal)   // the Talk notice's word for the same thing
         copyButton.tintColor = ChatPalette.tint
         copyButton.addTarget(self, action: #selector(copyTapped), for: .touchUpInside)
         copyButton.accessibilityIdentifier = "memo.notice.copy"
         closeButton.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(13), weight: .semibold)), for: .normal)
         closeButton.tintColor = ChatPalette.label2
-        closeButton.accessibilityLabel = "Close"
+        closeButton.accessibilityLabel = String(localized: "Close")
         closeButton.accessibilityIdentifier = "memo.notice.close"
         closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
 
@@ -187,7 +187,7 @@ final class MemoNoticeCard: UIView {
     @objc private func copyTapped() {
         VoiceClipboard.copy(copyText)   // [talk] the probe reads what was copied
         Haptics.play(.success)
-        CopyFeedback.flash(copyButton, title: "Copy Details")
+        CopyFeedback.flash(copyButton, title: String(localized: "Copy Details"))
     }
 
     @objc private func closeTapped() { onClose?() }

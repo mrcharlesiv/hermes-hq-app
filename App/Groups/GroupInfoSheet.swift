@@ -74,9 +74,9 @@ final class GroupInfoModel {
 
     /// A member's second line: what it is doing, where it lives, else its role.
     func line(for seat: GroupSeat) -> String? {
-        if seat.remote { return seat.remoteLabel.flatMap { $0.isEmpty ? nil : "On \($0)" } ?? "On another gateway" }
-        if let room, room.running, room.turn?.name == seat.name { return "Replying…" }
-        if seat.missing { return "Can’t reach this bot" }
+        if seat.remote { return seat.remoteLabel.flatMap { $0.isEmpty ? nil : String(localized: "On \($0)") } ?? String(localized: "On another gateway") }
+        if let room, room.running, room.turn?.name == seat.name { return String(localized: "Replying…") }
+        if seat.missing { return String(localized: "Can’t reach this bot") }
         return store?.bots?.bot(named: seat.name)?.role.flatMap { $0.isEmpty ? nil : $0 }
     }
 
@@ -140,12 +140,12 @@ final class GroupInfoModel {
         if mode == "off", memberApprovalModes[seat.name] != "off" {
             guard let host else { return }
             let alert = UIAlertController(
-                title: "Turn Off Approvals for \(seat.display)?",
-                message: "This turns off command approvals for \(seat.display) across all of \(seat.display)’s chats, not just this group.",
+                title: String(localized: "Turn Off Approvals for \(seat.display)?"),
+                message: String(localized: "This turns off command approvals for \(seat.display) across all of \(seat.display)’s chats, not just this group."),
                 preferredStyle: .alert
             )
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-            alert.addAction(UIAlertAction(title: "Turn Off", style: .destructive) { [weak self] _ in
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+            alert.addAction(UIAlertAction(title: String(localized: "Turn Off"), style: .destructive) { [weak self] _ in
                 self?.setMemberApprovalMode("off", for: seat)
             })
             host.present(alert, animated: true)
@@ -169,18 +169,18 @@ final class GroupInfoModel {
             } catch {
                 if let previous { self?.memberApprovalModes[seat.name] = previous }
                 if let host = self?.host {
-                    FailureAlert.present(error, fallbackTitle: "Couldn’t Change \(seat.display)’s Approval Mode", from: host)
+                    FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Change \(seat.display)’s Approval Mode"), from: host)
                 }
             }
         }
     }
 
     static func approvalModeTitle(_ raw: String?, unavailable: Bool = false) -> String {
-        if unavailable { return "Unavailable" }
+        if unavailable { return String(localized: "Unavailable") }
         switch raw?.lowercased() {
-        case "manual": return "Manual"
-        case "smart": return "Smart"
-        case "off": return "Off"
+        case "manual": return String(localized: "Manual")
+        case "smart": return String(localized: "Smart")
+        case "off": return String(localized: "Off")
         default: return "…"
         }
     }
@@ -252,7 +252,7 @@ final class GroupInfoController: UIHostingController<HQScaledRoot<GroupInfoView>
         self.model = model
         super.init(rootView: HQScaledRoot(GroupInfoView(model: model)))
         model.host = self
-        title = "Group Info"
+        title = String(localized: "Group Info")
         navigationItem.largeTitleDisplayMode = .never
         let close = UIBarButtonItem.hqClose(action: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
@@ -395,7 +395,7 @@ struct GroupInfoView: View {
                     .disabled(!model.online)
                     .accessibilityIdentifier("group-info.context")
                 }
-                Button(model.unread ? "Mark as Read" : "Mark as Unread") { model.toggleUnread() }
+                Button(model.unread ? String(localized: "Mark as Read") : String(localized: "Mark as Unread")) { model.toggleUnread() }
                     .accessibilityIdentifier("group-info.unread")
             } header: { HQSectionLabel { Text("Group Chat") } }
 
@@ -557,7 +557,7 @@ struct GroupInfoView: View {
                     if let line {
                         Text(line)
                             .font(Font.hq(.subheadline))
-                            .foregroundStyle(line == "Replying…" ? Color.hqTint : Color.hqLabel2)
+                            .foregroundStyle((line == "Replying…" || line == String(localized: "Replying…")) ? Color.hqTint : Color.hqLabel2)
                             .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                     }
                 }
@@ -583,7 +583,7 @@ struct GroupInfoView: View {
                         identifier: "group-info.tile.activity") { model.activity() },
             // The glyph is the state, as the row's muted bell (UX study #249); the label stays the action.
             QuickAction(id: "mute", label: muted ? "Unmute" : "Mute", symbol: muted ? "bell.slash.fill" : "bell.fill",
-                        identifier: "group-info.tile.mute", value: muted ? "Muted" : "Not Muted") { model.toggleMute() },
+                        identifier: "group-info.tile.mute", value: muted ? String(localized: "Muted") : String(localized: "Not Muted")) { model.toggleMute() },
         ])
     }
 }
@@ -631,14 +631,14 @@ final class GroupNamePhotoController: UIHostingController<HQScaledRoot<GroupName
         self.model = model
         super.init(rootView: HQScaledRoot(GroupNamePhotoView(model: model, choose: {})))
         rootView = HQScaledRoot(GroupNamePhotoView(model: model, choose: { [weak self] in self?.choosePhoto() }))
-        title = "Name & Photo"   // the row that opens it
+        title = String(localized: "Name & Photo")   // the row that opens it
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.hidesBackButton = true
         navigationItem.leftBarButtonItem = UIBarButtonItem.hqClose(.cancel, action: UIAction { [weak self] _ in
             self?.confirmLeaving { self?.navigationController?.popViewController(animated: true) }
         })
         navigationItem.leftBarButtonItem?.accessibilityIdentifier = "group-settings.cancel"
-        saveItem = UIBarButtonItem(title: "Save", style: .prominent, target: self, action: #selector(save))
+        saveItem = UIBarButtonItem(title: String(localized: "Save"), style: .prominent, target: self, action: #selector(save))
         saveItem.accessibilityIdentifier = "group-settings.save"
         navigationItem.rightBarButtonItem = saveItem
         observe()
@@ -663,7 +663,7 @@ final class GroupNamePhotoController: UIHostingController<HQScaledRoot<GroupName
     }
 
     private func refreshBar() {
-        saveItem.title = model.saving ? "Saving…" : "Save"
+        saveItem.title = model.saving ? String(localized: "Saving…") : String(localized: "Save")
         saveItem.setProminentEnabled(model.hasChanges && !model.saving)
         navigationItem.leftBarButtonItem?.isEnabled = !model.saving
         updateModalLock()
@@ -683,7 +683,7 @@ final class GroupNamePhotoController: UIHostingController<HQScaledRoot<GroupName
         }
     }
 
-    override var keyCommands: [UIKeyCommand]? { (super.keyCommands ?? []) + (saveItem?.isEnabled == true ? [.save("Save", #selector(save))] : []) }
+    override var keyCommands: [UIKeyCommand]? { (super.keyCommands ?? []) + (saveItem?.isEnabled == true ? [.save(String(localized: "Save"), #selector(save))] : []) }
     override var canBecomeFirstResponder: Bool { true }
 
     @objc private func save() {
@@ -706,7 +706,7 @@ final class GroupNamePhotoController: UIHostingController<HQScaledRoot<GroupName
                 model.problem = taken.errorDescription
                 Haptics.play(.warning)
             } catch {
-                FailureAlert.present(error, fallbackTitle: "Couldn’t Rename \(old)", from: self) { self.save() }
+                FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Rename \(old)"), from: self) { self.save() }
             }
         }
     }
@@ -815,13 +815,13 @@ final class GroupContextController: UIHostingController<HQScaledRoot<GroupContex
         let model = GroupContextModel(uid: uid, services: services)
         self.model = model
         super.init(rootView: HQScaledRoot(GroupContextView(model: model)))
-        title = "Room Context"
+        title = String(localized: "Room Context")
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.hidesBackButton = true
         navigationItem.leftBarButtonItem = UIBarButtonItem.hqClose(.cancel, action: UIAction { [weak self] _ in
             self?.confirmLeaving { self?.navigationController?.popViewController(animated: true) }
         })
-        saveItem = UIBarButtonItem(title: "Save", style: .prominent, target: self, action: #selector(save))
+        saveItem = UIBarButtonItem(title: String(localized: "Save"), style: .prominent, target: self, action: #selector(save))
         saveItem.accessibilityIdentifier = "group-context.save"
         navigationItem.rightBarButtonItem = saveItem
         observe()
@@ -847,7 +847,7 @@ final class GroupContextController: UIHostingController<HQScaledRoot<GroupContex
     }
 
     private func refreshBar() {
-        saveItem.title = model.saving ? "Saving…" : "Save"
+        saveItem.title = model.saving ? String(localized: "Saving…") : String(localized: "Save")
         saveItem.setProminentEnabled(model.hasChanges && !model.saving && !model.notesOverLimit)
         navigationItem.leftBarButtonItem?.isEnabled = !model.saving
         updateModalLock()
@@ -872,8 +872,8 @@ final class GroupContextController: UIHostingController<HQScaledRoot<GroupContex
                 navigationController?.isModalInPresentation = false
                 navigationController?.popViewController(animated: true)
             } catch {
-                model.problem = (error as? LocalizedError)?.errorDescription ?? "Couldn’t save room context."
-                FailureAlert.present(error, fallbackTitle: "Couldn’t Save Context", from: self) { self.save() }
+                model.problem = (error as? LocalizedError)?.errorDescription ?? String(localized: "Couldn’t save room context.")
+                FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Save Context"), from: self) { self.save() }
             }
         }
     }
@@ -900,14 +900,14 @@ struct GroupContextView: View {
                 Text("Shared Notes")
             } } footer: { HQSectionFooter {
                 let over = model.notesOverLimit
-                Text("\(model.notesBytes) / \(HostedRoomContext.maxNotesBytes) bytes")
+                Text(String(localized: "\(model.notesBytes) / \(HostedRoomContext.maxNotesBytes) bytes"))
                     .foregroundStyle(over ? Color.hqRed : Color.hqLabel2)
             } }
             Section {
                 Menu {
-                    routingOption("everyone", title: "Everyone")
-                    routingOption("lead", title: "Lead Bot")
-                    if model.supportsAutoRouting { routingOption("auto", title: "Automatic") }
+                    routingOption("everyone", title: String(localized: "Everyone"))
+                    routingOption("lead", title: String(localized: "Lead Bot"))
+                    if model.supportsAutoRouting { routingOption("auto", title: String(localized: "Automatic")) }
                 } label: {
                     HStack {
                         Text("Routing").foregroundStyle(Color.hqLabel)
@@ -968,14 +968,14 @@ struct GroupContextView: View {
 
     private func routingLabel(_ value: String) -> String {
         switch value {
-        case "lead": return "Lead Bot"
-        case "auto": return "Automatic"
-        default: return "Everyone"
+        case "lead": return String(localized: "Lead Bot")
+        case "auto": return String(localized: "Automatic")
+        default: return String(localized: "Everyone")
         }
     }
 
     private var leadName: String {
-        model.seats.first { HostedRoomLog.memberId($0.descriptor) == model.leadMemberId }?.display ?? "Choose Bot"
+        model.seats.first { HostedRoomLog.memberId($0.descriptor) == model.leadMemberId }?.display ?? String(localized: "Choose Bot")
     }
 }
 
@@ -990,7 +990,7 @@ final class GroupActivityController: UIHostingController<HQScaledRoot<GroupActiv
         self.model = model
         super.init(rootView: HQScaledRoot(GroupActivityView(model: model)))
         model.host = self
-        title = "Activity"
+        title = String(localized: "Activity")
         navigationItem.largeTitleDisplayMode = .never
         observer = services.groupStore?.observe { [weak self] in self?.model.version += 1 }
     }

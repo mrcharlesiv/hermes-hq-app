@@ -102,7 +102,7 @@ extension ChatViewController {
         guard let result = member.result else { return nil }
         let text = RowHoldMenu.resultText(title: result.title, result: result.result, delivery: result.delivery || result.cron)
         guard !text.isEmpty else { return nil }
-        let copy = UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { [weak source] _ in
+        let copy = UIAction(title: String(localized: "Copy"), image: UIImage(systemName: "doc.on.doc")) { [weak source] _ in
             UIPasteboard.general.string = text
             Haptics.play(.success)
             HQToast.copied(over: source?.window)
@@ -111,7 +111,7 @@ extension ChatViewController {
         var children: [UIMenuElement] = [copy]
         if voice.talkReadsAloud {
             let reading = voice.talkIsReading(messageId: member.messageId) == true
-            let read = UIAction(title: reading ? "Stop Reading" : "Read Aloud",
+            let read = UIAction(title: reading ? String(localized: "Stop Reading") : String(localized: "Read Aloud"),
                                 image: UIImage(systemName: reading ? "stop.circle" : "speaker.wave.2")) { [weak self] _ in
                 self?.voice.talkToggleRead(messageId: member.messageId, text: text)
             }

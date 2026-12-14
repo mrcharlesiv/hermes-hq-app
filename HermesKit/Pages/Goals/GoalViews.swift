@@ -19,13 +19,13 @@ nonisolated enum GoalPace: Hashable, Sendable {
     /// "on pace", "ahead", "3 days behind", "a week behind", "2 weeks behind", "3 days late".
     var words: String {
         switch self {
-        case .onPace: return "on pace"
+        case .onPace: return String(localized: "on pace")
         case .ahead: return "ahead"
         case .behind(let days):
-            if days < 7 { return days == 1 ? "1 day behind" : "\(days) days behind" }
-            if days < 14 { return "a week behind" }
-            return "\(days / 7) weeks behind"
-        case .late(let days): return days == 1 ? "1 day late" : "\(days) days late"
+            if days < 7 { return days == 1 ? String(localized: "1 day behind") : String(localized: "\(days) days behind") }
+            if days < 14 { return String(localized: "a week behind") }
+            return String(localized: "\(days / 7) weeks behind")
+        case .late(let days): return days == 1 ? String(localized: "1 day late") : String(localized: "\(days) days late")
         }
     }
 
@@ -61,15 +61,15 @@ nonisolated enum GoalOffer: Hashable, Sendable {
 
     var text: String {
         switch self {
-        case .milestone(let milestone): return "That was the last task in \(milestone.title). Mark it done?"
-        case .achieved: return "Every milestone is done. Mark this goal achieved?"
+        case .milestone(let milestone): return String(localized: "That was the last task in \(milestone.title). Mark it done?")
+        case .achieved: return String(localized: "Every milestone is done. Mark this goal achieved?")
         }
     }
 
     var yes: String {
         switch self {
-        case .milestone: return "Mark Done"
-        case .achieved: return "Mark Achieved"
+        case .milestone: return String(localized: "Mark Done")
+        case .achieved: return String(localized: "Mark Achieved")
         }
     }
 
@@ -84,7 +84,7 @@ nonisolated enum GoalOffer: Hashable, Sendable {
 
 nonisolated enum GoalViews {
     /// With no goals at all: what a goal is, in two lines.
-    static let emptyText = "A goal is something you want to finish: a number to reach, a date, or a few milestones.\nPut tasks under it, and the ring shows how far you’ve come."
+    static let emptyText = String(localized: "A goal is something you want to finish: a number to reach, a date, or a few milestones.\nPut tasks under it, and the ring shows how far you’ve come.")
 
     // MARK: Tasks under a goal
 
@@ -106,7 +106,7 @@ nonisolated enum GoalViews {
 
     /// "1 of 4": a milestone's tasks done of all of them; nil with none.
     static func count(_ tasks: [TodoTask]) -> String? {
-        tasks.isEmpty ? nil : "\(tasks.filter(\.isDone).count) of \(tasks.count)"
+        tasks.isEmpty ? nil : String(localized: "\(tasks.filter(\.isDone).count) of \(tasks.count)")
     }
 
     /// The milestone the goal is on: the first not done.
@@ -181,8 +181,8 @@ nonisolated enum GoalViews {
     static func measureWords(_ measure: GoalMeasure, unit: Bool = false) -> String {
         let suffix = unit && !measure.unit.isEmpty && measure.unit != "$" ? " " + measure.unit : ""
         let now = number(measure.now, unit: measure.unit), target = number(measure.target, unit: measure.unit)
-        if measure.countsDown { return "\(now), down to \(target)" + suffix }
-        return "\(now) of \(target)" + suffix
+        if measure.countsDown { return String(localized: "\(now), down to \(target)") + suffix }
+        return String(localized: "\(now) of \(target)") + suffix
     }
 
     /// The card's grey line, without the pace: "340 of 1,000 · by Jan 31", "1 of 4 milestones · by Apr 11", "4 of 6
@@ -192,10 +192,10 @@ nonisolated enum GoalViews {
         if let measure = goal.measure {
             parts.append(measureWords(measure))
         } else if !goal.milestones.isEmpty {
-            parts.append("\(goal.milestones.filter(\.done).count) of \(goal.milestones.count) " + (goal.milestones.count == 1 ? "milestone" : "milestones"))
+            parts.append(goal.milestones.count == 1 ? String(localized: "\(goal.milestones.filter(\.done).count) of \(goal.milestones.count) milestone") : String(localized: "\(goal.milestones.filter(\.done).count) of \(goal.milestones.count) milestones"))
         } else {
             let mine = tasks(of: goal, in: all)
-            parts.append(mine.isEmpty ? "No plan yet" : "\(mine.filter(\.isDone).count) of \(mine.count) " + (mine.count == 1 ? "task" : "tasks"))
+            parts.append(mine.isEmpty ? String(localized: "No plan yet") : mine.count == 1 ? String(localized: "\(mine.filter(\.isDone).count) of \(mine.count) task") : String(localized: "\(mine.filter(\.isDone).count) of \(mine.count) tasks"))
         }
         if let due = dueDate(goal, calendar: calendar) {
             parts.append("by " + TodoWords.monthDay(due, now: now, calendar: calendar))
@@ -208,9 +208,9 @@ nonisolated enum GoalViews {
         let word: String
         switch goal.state {
         case .active: return nil
-        case .paused: word = "Paused"
-        case .achieved: word = "Achieved"
-        case .letGo: word = "Let go"
+        case .paused: word = String(localized: "Paused")
+        case .achieved: word = String(localized: "Achieved")
+        case .letGo: word = String(localized: "Let go")
         }
         guard let at = TodoDates.moment(goal.statusAt) ?? TodoDates.moment(goal.updatedAt) else { return word }
         return word + " " + TodoWords.monthDay(at, now: now, calendar: calendar)
@@ -225,7 +225,7 @@ nonisolated enum GoalViews {
         format.locale = calendar.locale ?? .current
         let sameYear = calendar.component(.year, from: due) == calendar.component(.year, from: now)
         format.setLocalizedDateFormatFromTemplate(sameYear ? "EEEMMMd" : "EEEMMMdy")
-        return "By " + format.string(from: due)
+        return String(localized: "By \(format.string(from: due))")
     }
 
     /// At the date row's end: "48 days left", "17 weeks left", "Due today", "3 days late"; nil for a goal that is done
@@ -233,29 +233,29 @@ nonisolated enum GoalViews {
     static func left(_ goal: Goal, now: Date, calendar: Calendar = .current) -> String? {
         guard goal.state == .active || goal.state == .paused, let due = dueDate(goal, calendar: calendar) else { return nil }
         let count = days(from: calendar.startOfDay(for: now), to: due, calendar: calendar)
-        if count == 0 { return "Due today" }
+        if count == 0 { return String(localized: "Due today") }
         if count < 0 { return GoalPace.late(days: -count).words }
-        if count == 1 { return "1 day left" }
-        if count <= 60 { return "\(count) days left" }
-        return "\(count / 7) weeks left"
+        if count == 1 { return String(localized: "1 day left") }
+        if count <= 60 { return String(localized: "\(count) days left") }
+        return String(localized: "\(count / 7) weeks left")
     }
 
     /// The line under the page's bar: "25% · an even pace would be 35% today", "1 of 4 milestones · on pace",
     /// "4 of 6 tasks", "No plan yet".
     static func barLine(_ goal: Goal, tasks all: [TodoTask], now: Date, calendar: Calendar = .current) -> String {
-        guard let done = fraction(goal, tasks: all) else { return "No plan yet" }
+        guard let done = fraction(goal, tasks: all) else { return String(localized: "No plan yet") }
         var parts: [String] = []
         if goal.measure != nil {
             parts.append(percent(done))
         } else if !goal.milestones.isEmpty {
-            parts.append("\(goal.milestones.filter(\.done).count) of \(goal.milestones.count) " + (goal.milestones.count == 1 ? "milestone" : "milestones"))
+            parts.append(goal.milestones.count == 1 ? String(localized: "\(goal.milestones.filter(\.done).count) of \(goal.milestones.count) milestone") : String(localized: "\(goal.milestones.filter(\.done).count) of \(goal.milestones.count) milestones"))
         } else {
             let mine = tasks(of: goal, in: all)
-            parts.append("\(mine.filter(\.isDone).count) of \(mine.count) " + (mine.count == 1 ? "task" : "tasks"))
+            parts.append(mine.count == 1 ? String(localized: "\(mine.filter(\.isDone).count) of \(mine.count) task") : String(localized: "\(mine.filter(\.isDone).count) of \(mine.count) tasks"))
         }
         switch pace(goal, tasks: all, now: now, calendar: calendar) {
         case .behind?:
-            if let even = evenPace(goal, now: now, calendar: calendar) { parts.append("an even pace would be \(percent(even)) today") }
+            if let even = evenPace(goal, now: now, calendar: calendar) { parts.append(String(localized: "an even pace would be \(percent(even)) today")) }
         case let pace?:
             parts.append(pace.words)
         case nil:
@@ -267,8 +267,8 @@ nonisolated enum GoalViews {
     /// What VoiceOver hears for a card: "1,000 public testers, 34 percent, a week behind, next: Post the beta link".
     static func spoken(_ goal: Goal, tasks all: [TodoTask], now: Date, calendar: Calendar = .current) -> String {
         var parts = [goal.title]
-        if let done = fraction(goal, tasks: all) { parts.append("\(Int((done * 100).rounded(.down))) percent") }
-        else { parts.append("No plan yet") }
+        if let done = fraction(goal, tasks: all) { parts.append(String(localized: "\(Int((done * 100).rounded(.down))) percent")) }
+        else { parts.append(String(localized: "No plan yet")) }
         if let pace = pace(goal, tasks: all, now: now, calendar: calendar) { parts.append(pace.words) }
         if let status = statusLine(goal, now: now, calendar: calendar) { parts.append(status) }
         if goal.state == .active, let next = nextTask(goal, tasks: all) { parts.append("next: " + next.title) }

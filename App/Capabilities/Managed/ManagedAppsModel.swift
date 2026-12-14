@@ -249,7 +249,7 @@ final class ManagedAppsModel {
             if target.state != .initiated, target.state != .pending, browserFor == slug { closeBrowser() }
             if target.state == .connected, before?.target(slug)?.state != .connected {
                 Haptics.play(.success)
-                HQAnnounce.say("\(app(slug)?.name ?? ManagedWire.title(slug)) connected")
+                HQAnnounce.say(String(localized: "\(app(slug)?.name ?? ManagedWire.title(slug)) connected"))
             }
         }
         if next.settled, before?.settled != true { Task { await reloadAccountsAndList() } }
@@ -318,7 +318,7 @@ final class ManagedAppsModel {
                     return
                 }
                 AppLog.note("connect", "managed app \(slug) connect failed after \(AppLog.ms(since: start)) ms: \(failure.reason?.rawValue ?? "unknown")")
-                FailureAlert.present(title: "Couldn’t Connect \(name)", reason: failure.words(fallback: "Couldn’t start authorization for \(name)."),
+                FailureAlert.present(title: String(localized: "Couldn’t Connect \(name)"), reason: failure.words(fallback: "Couldn’t start authorization for \(name)."),
                                      detail: failure.message, from: presenter, whole: true) {
                     self.connect(slug, reconnect: reconnect, alias: alias, connectionId: connectionId)
                 }
@@ -381,7 +381,7 @@ final class ManagedAppsModel {
                 let failure = ConnectorFailure(error)
                 if failure.reason == .connectionNotFound { await reloadAccountsAndList(); return }
                 AppLog.note("connect", "managed account \(slug) remove failed after \(AppLog.ms(since: start)) ms: \(failure.reason?.rawValue ?? "unknown")")
-                FailureAlert.present(title: "Couldn’t Remove the \(account.name) Account", reason: failure.words(fallback: "That change was not saved."),
+                FailureAlert.present(title: String(localized: "Couldn’t Remove the \(account.name) Account"), reason: failure.words(fallback: "That change was not saved."),
                                      detail: failure.message, from: presenter, whole: true) { self.remove(account) }
             }
         }
@@ -475,7 +475,7 @@ final class ManagedAppsModel {
                     ? "Nous could not remove this sign-in right now. Turn the app off with the switch instead, or try again later."
                     : failure.words(fallback: "That change was not saved.")
                 AppLog.note("connect", "managed app \(slug) disconnect failed after \(AppLog.ms(since: start)) ms: \(failure.reason?.rawValue ?? "unknown")")
-                FailureAlert.present(title: "Couldn’t Disconnect \(name)", reason: words, detail: failure.message, from: presenter, whole: true)
+                FailureAlert.present(title: String(localized: "Couldn’t Disconnect \(name)"), reason: words, detail: failure.message, from: presenter, whole: true)
             }
         }
     }
@@ -503,7 +503,7 @@ final class ManagedAppsModel {
                 let failure = ConnectorFailure(error)
                 guard profile == self.profile else { return }
                 AppLog.note("connect", "managed app \(slug) set enabled=\(enabled) failed after \(AppLog.ms(since: start)) ms: \(failure.reason?.rawValue ?? "unknown")")
-                FailureAlert.present(title: "Couldn’t Change \(name)", reason: failure.words(fallback: "That change was not saved."),
+                FailureAlert.present(title: String(localized: "Couldn’t Change \(name)"), reason: failure.words(fallback: "That change was not saved."),
                                      detail: failure.message, from: presenter, whole: true) { self.setEnabled(slug, enabled) }
             }
         }
@@ -512,7 +512,7 @@ final class ManagedAppsModel {
     private func writeEnabled(_ slug: String, _ enabled: Bool, profile: String, retry: Bool) async throws {
         if policy.memberRevision == nil { await reloadPolicy() }
         guard let revision = policy.memberRevision else {
-            throw policyFailure ?? ConnectorFailure(reason: .policyUnavailable, code: nil, message: "no member revision")
+            throw policyFailure ?? ConnectorFailure(reason: .policyUnavailable, code: nil, message: String(localized: "no member revision"))
         }
         do {
             try await api.setEnabled(slug, enabled: enabled, revision: revision, profile: profile)

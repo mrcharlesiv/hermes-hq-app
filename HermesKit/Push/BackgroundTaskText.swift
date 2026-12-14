@@ -10,9 +10,9 @@ nonisolated enum BackgroundTaskText {
 
     static func line(command: String?, status: String?, exitCode: Int?, tail: String?) -> String {
         var head = title(command: command)
-        if let exitCode { head += " (exit \(exitCode))" }
+        if let exitCode { head += String(localized: " (exit \(exitCode))") }
         let lines = (tail ?? "").split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.suffix(3)
-        let title = failed(exitCode: exitCode) ? "Background task failed" : "Background task finished"
+        let title = failed(exitCode: exitCode) ? String(localized: "Background task failed") : String(localized: "Background task finished")
         return String(([title + ": " + head] + lines).joined(separator: "\n").prefix(240))
     }
 
@@ -24,7 +24,7 @@ nonisolated enum BackgroundTaskText {
         if let run { return folder.map { "\(run) · \($0)" } ?? run }
         if let folder { return "cd \(folder)" }
         // Nothing but loop words and setup (`for i in …; do sleep 30; done`): its own first line says the most.
-        return lines(command).first(where: { !$0.hasPrefix("#") }) ?? "background process"
+        return lines(command).first(where: { !$0.hasPrefix("#") }) ?? String(localized: "background process")
     }
 
     /// The bot's own name for the job: a `# comment` before its first command (not a `#!` line).
@@ -68,9 +68,9 @@ nonisolated enum BackgroundTaskText {
             guard let path = target?.trimmingCharacters(in: CharacterSet(charactersIn: "\"';&|)")), !path.isEmpty,
                   !path.hasPrefix("&"), path != "/dev/null" else { continue }
             let name = path.split(separator: "/").last.map(String.init) ?? path
-            return "Writing to \(name)"
+            return String(localized: "Writing to \(name)")
         }
-        return "No output yet"
+        return String(localized: "No output yet")
     }
 
     /// The command's steps, split on `&&`, `||` and `;`.

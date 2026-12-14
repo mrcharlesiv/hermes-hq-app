@@ -11,8 +11,8 @@ nonisolated struct ComposioError: Error, Equatable, Sendable {
     var kind: Kind
     var message: String
 
-    static let noKey = ComposioError(kind: .noKey, message: "Add your Composio API key first.")
-    static let problem = ComposioError(kind: .server, message: "Composio had a problem. Try again.")
+    static let noKey = ComposioError(kind: .noKey, message: String(localized: "Add your Composio API key first."))
+    static let problem = ComposioError(kind: .server, message: String(localized: "Composio had a problem. Try again."))
 }
 
 nonisolated struct ComposioKeychain: Sendable {
@@ -36,12 +36,12 @@ nonisolated struct ComposioKeychain: Sendable {
     }
 
     func save(_ key: String) throws {
-        guard Self.plausible(key), let data = key.data(using: .utf8) else { throw ComposioError(kind: .badKey, message: "That doesn’t look like a Composio key.") }
+        guard Self.plausible(key), let data = key.data(using: .utf8) else { throw ComposioError(kind: .badKey, message: String(localized: "That doesn’t look like a Composio key.")) }
         SecItemDelete(query as CFDictionary)
         var add = query
         add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        guard SecItemAdd(add as CFDictionary, nil) == errSecSuccess else { throw ComposioError(kind: .rejected, message: "This \(DeviceWord.name) couldn’t save the key.") }
+        guard SecItemAdd(add as CFDictionary, nil) == errSecSuccess else { throw ComposioError(kind: .rejected, message: String(localized: "This \(DeviceWord.name) couldn’t save the key.")) }
     }
 
     func clear() { SecItemDelete(query as CFDictionary) }
@@ -117,7 +117,7 @@ nonisolated struct ComposioAccount: Sendable, Equatable, Hashable {
 
     /// The account's name on the app page: its alias ("work-drive" → "Work Drive"), else "Account <n>" (n counts from
     /// 1 in connect order). Composio's own `word_id` ("googledrive_ab12") reads as a code, so it isn't shown.
-    func title(number: Int) -> String { alias.isEmpty ? "Account \(number)" : ComposioAlias.shown(alias) }
+    func title(number: Int) -> String { alias.isEmpty ? String(localized: "Account \(number)") : ComposioAlias.shown(alias) }
 }
 
 /// An account's short name. Composio's rule: lowercase letters, digits and "-", unique per app for the user.
@@ -342,9 +342,9 @@ actor ComposioClient {
         do { (data, response) = try await session.data(for: request) }
         catch {
             let code = (error as? URLError)?.code
-            if code == .notConnectedToInternet || code == .dataNotAllowed { throw ComposioError(kind: .network, message: "This \(DeviceWord.name) is offline") }   // Mac polish #143
-            if code == .timedOut { throw ComposioError(kind: .network, message: "Composio took too long to answer") }
-            throw ComposioError(kind: .network, message: "Couldn’t reach Composio")
+            if code == .notConnectedToInternet || code == .dataNotAllowed { throw ComposioError(kind: .network, message: String(localized: "This \(DeviceWord.name) is offline")) }   // Mac polish #143
+            if code == .timedOut { throw ComposioError(kind: .network, message: String(localized: "Composio took too long to answer")) }
+            throw ComposioError(kind: .network, message: String(localized: "Couldn’t reach Composio"))
         }
         guard let http = response as? HTTPURLResponse, data.count <= 2 * 1024 * 1024 else { throw ComposioError.problem }
         let value = (try? JSONValue.parse(data)) ?? .null
@@ -362,13 +362,13 @@ actor ComposioClient {
     nonisolated static func error(status: Int, body: JSONValue, key: String = "") -> ComposioError {
         let own = message(body, key: key)
         switch status {
-        case 401: return ComposioError(kind: .badKey, message: "Composio didn’t accept this API key.")
-        case 403: return ComposioError(kind: .badKey, message: own ?? "This API key can’t use that Composio project.")
-        case 404: return ComposioError(kind: .notFound, message: own ?? "Composio couldn’t find that.")
-        case 429: return ComposioError(kind: .rateLimited, message: "Composio is rate-limiting requests. Try again in a minute.")
+        case 401: return ComposioError(kind: .badKey, message: String(localized: "Composio didn’t accept this API key."))
+        case 403: return ComposioError(kind: .badKey, message: own ?? String(localized: "This API key can’t use that Composio project."))
+        case 404: return ComposioError(kind: .notFound, message: own ?? String(localized: "Composio couldn’t find that."))
+        case 429: return ComposioError(kind: .rateLimited, message: String(localized: "Composio is rate-limiting requests. Try again in a minute."))
         case 408, 500...: return .problem
         case 300..<400: return .problem   // a refused redirect
-        default: return ComposioError(kind: .rejected, message: own ?? "Composio refused the request (\(status)).")
+        default: return ComposioError(kind: .rejected, message: own ?? String(localized: "Composio refused the request (\(status))."))
         }
     }
 
@@ -502,45 +502,45 @@ nonisolated enum ComposioCatalog {
     }
 
     static let categories: [Category] = [
-        Category(id: "email", title: "Email & Calendar", symbol: "envelope.fill", color: 0xD93025,
+        Category(id: "email", title: String(localized: "Email & Calendar"), symbol: "envelope.fill", color: 0xD93025,
                  slugs: ["gmail", "googlecalendar", "outlook", "calendly", "cal", "mailchimp", "sendgrid"]),
-        Category(id: "docs", title: "Docs & Files", symbol: "doc.fill", color: 0x1A5FD0,
+        Category(id: "docs", title: String(localized: "Docs & Files"), symbol: "doc.fill", color: 0x1A5FD0,
                  slugs: ["googledrive", "googledocs", "googlesheets", "notion", "dropbox", "box", "one_drive", "airtable", "confluence"]),
-        Category(id: "chat", title: "Chat & Meetings", symbol: "bubble.left.fill", color: 0x248A3D,
+        Category(id: "chat", title: String(localized: "Chat & Meetings"), symbol: "bubble.left.fill", color: 0x248A3D,
                  slugs: ["slack", "discord", "microsoft_teams", "zoom", "telegram", "whatsapp"]),
-        Category(id: "dev", title: "Developer Tools", symbol: "chevron.left.forwardslash.chevron.right", color: 0x3A3A3C,
+        Category(id: "dev", title: String(localized: "Developer Tools"), symbol: "chevron.left.forwardslash.chevron.right", color: 0x3A3A3C,
                  slugs: ["github", "gitlab", "linear", "jira", "sentry", "vercel", "supabase", "bitbucket"]),
-        Category(id: "sales", title: "Sales & CRM", symbol: "briefcase.fill", color: 0xB45309,
+        Category(id: "sales", title: String(localized: "Sales & CRM"), symbol: "briefcase.fill", color: 0xB45309,
                  slugs: ["hubspot", "salesforce", "pipedrive", "attio", "apollo", "zoho"]),
-        Category(id: "tasks", title: "Tasks & Projects", symbol: "checklist", color: 0x6D28D9,
+        Category(id: "tasks", title: String(localized: "Tasks & Projects"), symbol: "checklist", color: 0x6D28D9,
                  slugs: ["asana", "trello", "todoist", "clickup", "monday", "linear", "notion"]),
     ]
 
     private static let prompts: [String: [String]] = [
-        "gmail": ["What’s new in my inbox today?", "Draft a reply to my latest email"],
-        "outlook": ["What’s new in my inbox today?", "Draft a reply to my latest email"],
-        "googlecalendar": ["What’s on my calendar tomorrow?", "Find a free hour this week"],
-        "googledrive": ["Find my most recent documents", "What’s in my shared folders?"],
-        "googledocs": ["Summarize my latest document", "Start a new doc with meeting notes"],
-        "googlesheets": ["What’s in my most recent spreadsheet?", "Add a row to my latest sheet"],
-        "slack": ["What did I miss in Slack today?", "Draft a message to my team"],
-        "github": ["What pull requests need my review?", "Summarize my open issues"],
-        "notion": ["Find my most recent Notion pages", "Add a to-do to my Notion"],
-        "linear": ["What issues are assigned to me?", "Create an issue for a bug I found"],
-        "jira": ["What issues are assigned to me?", "Summarize this sprint"],
-        "hubspot": ["Show my newest contacts", "Which deals closed this month?"],
+        "gmail": [String(localized: "What’s new in my inbox today?"), String(localized: "Draft a reply to my latest email")],
+        "outlook": [String(localized: "What’s new in my inbox today?"), String(localized: "Draft a reply to my latest email")],
+        "googlecalendar": [String(localized: "What’s on my calendar tomorrow?"), String(localized: "Find a free hour this week")],
+        "googledrive": [String(localized: "Find my most recent documents"), String(localized: "What’s in my shared folders?")],
+        "googledocs": [String(localized: "Summarize my latest document"), String(localized: "Start a new doc with meeting notes")],
+        "googlesheets": [String(localized: "What’s in my most recent spreadsheet?"), String(localized: "Add a row to my latest sheet")],
+        "slack": [String(localized: "What did I miss in Slack today?"), String(localized: "Draft a message to my team")],
+        "github": [String(localized: "What pull requests need my review?"), String(localized: "Summarize my open issues")],
+        "notion": [String(localized: "Find my most recent Notion pages"), String(localized: "Add a to-do to my Notion")],
+        "linear": [String(localized: "What issues are assigned to me?"), String(localized: "Create an issue for a bug I found")],
+        "jira": [String(localized: "What issues are assigned to me?"), String(localized: "Summarize this sprint")],
+        "hubspot": [String(localized: "Show my newest contacts"), String(localized: "Which deals closed this month?")],
     ]
 
-    static func tryIt(slug: String, name: String) -> [String] { prompts[slug] ?? ["What can you do with \(name)?"] }
+    static func tryIt(slug: String, name: String) -> [String] { prompts[slug] ?? [String(localized: "What can you do with \(name)?")] }
 
     /// "Hermes", "Hermes and Inbox", "Hermes, Inbox and Ivy", "Hermes, Inbox and 3 more".
     static func nameList(_ names: [String]) -> String {
         switch names.count {
         case 0: return ""
         case 1: return names[0]
-        case 2: return "\(names[0]) and \(names[1])"
-        case 3: return "\(names[0]), \(names[1]) and \(names[2])"
-        default: return "\(names[0]), \(names[1]) and \(names.count - 2) more"
+        case 2: return String(localized: "\(names[0]) and \(names[1])")
+        case 3: return String(localized: "\(names[0]), \(names[1]) and \(names[2])")
+        default: return String(localized: "\(names[0]), \(names[1]) and \(names.count - 2) more")
         }
     }
 

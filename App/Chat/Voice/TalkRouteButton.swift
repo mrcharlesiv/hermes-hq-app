@@ -187,7 +187,7 @@ final class TalkRouteButton: UIView {
     private func show(_ name: String) {
         routeName = name
         label.text = name
-        accessibilityLabel = "Audio route: \(name). Choose another"
+        accessibilityLabel = String(localized: "Audio route: \(name). Choose another")
         accessibilityValue = name
     }
 }

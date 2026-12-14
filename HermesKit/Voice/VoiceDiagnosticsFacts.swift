@@ -83,17 +83,17 @@ nonisolated struct VoiceAudioFacts: Equatable, Sendable {
 
     /// The page's names for the rows (UX study #185); the copied report keeps `rows`' own names, which support reads.
     static let displayNames: [String: String] = [
-        "Microphone permission": "Microphone Access",
-        "Audio session": "Audio Session",
-        "Audio in use by": "Audio In Use By",
-        "Microphone running": "Microphone On",
-        "Voice processing": "Echo Cancellation",
-        "Voice paused": "Voice Paused",
-        "Input route": "Input",
-        "Output route": "Output",
-        "Screen kept awake": "Screen Kept Awake",
-        "Voice memo recording": "Recording a Memo",
-        "Live words": "Words as You Speak",
+        "Microphone permission": String(localized: "Microphone Access"),
+        "Audio session": String(localized: "Audio Session"),
+        "Audio in use by": String(localized: "Audio In Use By"),
+        "Microphone running": String(localized: "Microphone On"),
+        "Voice processing": String(localized: "Echo Cancellation"),
+        "Voice paused": String(localized: "Voice Paused"),
+        "Input route": String(localized: "Input"),
+        "Output route": String(localized: "Output"),
+        "Screen kept awake": String(localized: "Screen Kept Awake"),
+        "Voice memo recording": String(localized: "Recording a Memo"),
+        "Live words": String(localized: "Words as You Speak"),
     ]
 
     /// A row as the page shows it: its Title Case name, and a value that starts with a capital ("not active" reads
@@ -132,22 +132,22 @@ nonisolated enum VoiceTestStatus: Equatable, Sendable {
 
     var text: String {
         switch self {
-        case .start: "Transcribe sends the test recording to your Speech to Text provider."
-        case .recording(let seconds): "Recording \(seconds) seconds…"
+        case .start: String(localized: "Transcribe sends the test recording to your Speech to Text provider.")
+        case .recording(let seconds): String(localized: "Recording \(seconds) seconds…")
         case .recorded(let bytes, let mime, let input):
             if let input, !input.isEmpty { "Recorded \(VoiceReport.size(bytes)) (\(mime)) from “\(input)”." }
             else { "Recorded \(VoiceReport.size(bytes)) (\(mime))." }
-        case .recordFailed(let reason): "Recording failed: \(Self.sentence(reason))"
-        case .microphoneOff: "Allow the microphone in \(PrivacySettingsLink.place)"   // [mac] Mac polish #11
-        case .busy: "Voice is in use. End the conversation, memo or dictation to run a test."
-        case .played(let seconds): "Played \(String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), max(0, seconds))) s."
-        case .playFailed(let reason): "Playback failed: \(Self.sentence(reason))"
+        case .recordFailed(let reason): String(localized: "Recording failed: \(Self.sentence(reason))")
+        case .microphoneOff: String(localized: "Allow the microphone in \(PrivacySettingsLink.place)")   // [mac] Mac polish #11
+        case .busy: String(localized: "Voice is in use. End the conversation, memo or dictation to run a test.")
+        case .played(let seconds): String(localized: "Played \(String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), max(0, seconds))) s.")
+        case .playFailed(let reason): String(localized: "Playback failed: \(Self.sentence(reason))")
         case .transcribed(let words):
-            words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Transcribed: (no speech detected)"
-                : "Transcribed: “\(words.trimmingCharacters(in: .whitespacesAndNewlines))”"
+            words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? String(localized: "Transcribed: (no speech detected)")
+                : String(localized: "Transcribed: “\(words.trimmingCharacters(in: .whitespacesAndNewlines))”")
         case .transcribeFailed(let reason):
-            if let reason, !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { "Transcription failed: \(Self.sentence(reason))" }
-            else { "Transcription failed on the gateway." }
+            if let reason, !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { String(localized: "Transcription failed: \(Self.sentence(reason))") }
+            else { String(localized: "Transcription failed on the gateway.") }
         }
     }
 
@@ -162,7 +162,7 @@ nonisolated enum VoiceTestStatus: Equatable, Sendable {
     /// A reason reads as one sentence: trimmed, one line, with its full stop.
     static func sentence(_ reason: String) -> String {
         let one = VoiceReport.scrub(reason.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines))
-        guard let last = one.last else { return "Unknown reason." }
+        guard let last = one.last else { return String(localized: "Unknown reason.") }
         return ".!?…".contains(last) ? one : one + "."
     }
 }
@@ -171,9 +171,9 @@ nonisolated enum VoiceTestStatus: Equatable, Sendable {
 nonisolated enum VoiceTestButtons {
     enum Running: Equatable, Sendable { case recording, playing, transcribing }
 
-    static func recordTitle(_ running: Running?, seconds: Int) -> String { running == .recording ? "Recording…" : "Record \(seconds) s" }
-    static func playTitle(_ running: Running?) -> String { running == .playing ? "Playing…" : "Play" }
-    static func transcribeTitle(_ running: Running?) -> String { running == .transcribing ? "Transcribing…" : "Transcribe" }
+    static func recordTitle(_ running: Running?, seconds: Int) -> String { running == .recording ? String(localized: "Recording…") : String(localized: "Record \(seconds) s") }
+    static func playTitle(_ running: Running?) -> String { running == .playing ? String(localized: "Playing…") : String(localized: "Play") }
+    static func transcribeTitle(_ running: Running?) -> String { running == .transcribing ? String(localized: "Transcribing…") : String(localized: "Transcribe") }
 
     static func canRecord(running: Running?, microphoneBusy: Bool) -> Bool { running == nil && !microphoneBusy }
     static func canPlay(running: Running?, hasTake: Bool) -> Bool { running == nil && hasTake }

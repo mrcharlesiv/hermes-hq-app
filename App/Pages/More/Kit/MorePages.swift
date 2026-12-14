@@ -31,7 +31,7 @@ enum MorePages {
         func botName(_ profile: String?) -> String { PagesNames.botName(profile, bots: pages.bots) }
     }
 
-    static let offlineFooter = "You can change this once your gateway is back."
+    static let offlineFooter = String(localized: "You can change this once your gateway is back.")
 
     struct Page {
         var id: String
@@ -47,39 +47,39 @@ enum MorePages {
 
     /// The same groups feed More, the tab editor and the Quick Actions picker.
     static let pages: [Page] = [
-        Page(id: "profiles", title: "Bot Profiles", symbol: "person.crop.circle", tile: 0x5E5CE6, section: "channels", header: "Bots & Channels", order: 10,
+        Page(id: "profiles", title: String(localized: "Bot Profiles"), symbol: "person.crop.circle", tile: 0x5E5CE6, section: "channels", header: String(localized: "Bots & Channels"), order: 10,
              keywords: ["profiles", "soul", "bots", "personas", "agents"]),
-        Page(id: "messaging", title: "Messaging", symbol: "message.fill", tile: 0x30B94D, section: "channels", header: "Bots & Channels", order: 20,
+        Page(id: "messaging", title: String(localized: "Messaging"), symbol: "message.fill", tile: 0x30B94D, section: "channels", header: String(localized: "Bots & Channels"), order: 20,
              keywords: ["telegram", "discord", "slack", "platforms", "pairing", "whatsapp", "signal", "sms", "email", "channels", "gateway"]),
-        Page(id: "files", title: "Files", symbol: "folder", tile: 0x0A84FF, section: "files", header: "Files & Terminal", order: 10,
+        Page(id: "files", title: String(localized: "Files"), symbol: "folder", tile: 0x0A84FF, section: "files", header: String(localized: "Files & Terminal"), order: 10,
              keywords: ["files", "browse", "folder", "documents"]),
         // Mac polish #65 (owner's call 2026-11-07): Changes is the +/− everywhere, as in the chat's ⋯ › More; the forked
         // branch there means Branch in New Chat.
-        Page(id: "review", title: "Changes", symbol: "plus.forwardslash.minus", tile: 0x30B94D, section: "files", header: "Files & Terminal", order: 20,
+        Page(id: "review", title: String(localized: "Changes"), symbol: "plus.forwardslash.minus", tile: 0x30B94D, section: "files", header: String(localized: "Files & Terminal"), order: 20,
              keywords: ["review", "changes", "diff", "git"]),
         // [tasks] The shared task list (docs/tasks.md): first in Workspace.
-        Page(id: "tasks", title: "Tasks", symbol: "checklist", tile: 0xFF9F0A, section: "workspace", header: "Workspace", order: 5,
+        Page(id: "tasks", title: String(localized: "Tasks"), symbol: "checklist", tile: 0xFF9F0A, section: "workspace", header: String(localized: "Workspace"), order: 5,
              keywords: ["tasks", "to do", "todo", "reminders", "checklist", "list"]),
-        Page(id: "terminal", title: "Terminal", symbol: "apple.terminal.fill", tile: 0x48484A, section: "files", header: "Files & Terminal", order: 30,
+        Page(id: "terminal", title: String(localized: "Terminal"), symbol: "apple.terminal.fill", tile: 0x48484A, section: "files", header: String(localized: "Files & Terminal"), order: 30,
              keywords: ["terminal", "shell", "command line", "console", "ssh", "bash", "zsh"]),   // [terminal]
         Page(id: "command-center", title: CommandCenterNames.page, symbol: "gauge.with.dots.needle.67percent", tile: 0x636366,
-             section: "insights", header: "Insights & Status", order: 10, keywords: ["command center", "system", "status", "maintenance", "logs", "doctor"]),
+             section: "insights", header: String(localized: "Insights & Status"), order: 10, keywords: ["command center", "system", "status", "maintenance", "logs", "doctor"]),
         // [status-page] Its Usage tab, a row of its own under it (owner 2026-11-03: one home per page).
-        Page(id: "usage", title: CommandCenterNames.usage, symbol: "chart.bar.fill", tile: 0x0A84FF, section: "insights", header: "Insights & Status",
+        Page(id: "usage", title: CommandCenterNames.usage, symbol: "chart.bar.fill", tile: 0x0A84FF, section: "insights", header: String(localized: "Insights & Status"),
              order: 15, keywords: ["usage", "tokens", "cost", "spend", "analytics"]),
-        Page(id: "spawn-tree", title: "Spawn Tree", symbol: "point.3.connected.trianglepath.dotted", tile: 0x00A2B8,
-             section: "insights", header: "Insights & Status", order: 20, keywords: ["subagents", "agents", "helpers", "delegation"]),
+        Page(id: "spawn-tree", title: String(localized: "Spawn Tree"), symbol: "point.3.connected.trianglepath.dotted", tile: 0x00A2B8,
+             section: "insights", header: String(localized: "Insights & Status"), order: 20, keywords: ["subagents", "agents", "helpers", "delegation"]),
         // [mac] Mac polish #64: a star on the Mac, where its place is a sidebar Tool (sparkles there is Skills and making
         // tiles); the iPhone's More tile keeps its sparkles.
-        Page(id: "star-map", title: "Star Map", symbol: DeviceWord.isMac ? "star" : "sparkles", tile: 0x8E5CD9, section: "insights",
-             header: "Insights & Status", order: 30, keywords: ["memory", "graph", "skills", "learning"]),
+        Page(id: "star-map", title: String(localized: "Star Map"), symbol: DeviceWord.isMac ? "star" : "sparkles", tile: 0x8E5CD9, section: "insights",
+             header: String(localized: "Insights & Status"), order: 30, keywords: ["memory", "graph", "skills", "learning"]),
         Page(id: PluginCatalogEntry.gbrainRowID, title: "GBrain", symbol: "brain", tile: PluginPagesMore.tile,
-             section: "apps", header: "Apps & Extensions", order: 110,
+             section: "apps", header: String(localized: "Apps & Extensions"), order: 110,
              keywords: ["g brain", "g-brain", "knowledge base", "knowledge graph", "memory", "wiki", "backlinks", "facts", "recall", "hermes-hq-gbrain"]),
-        Page(id: "webhooks", title: "Webhooks", symbol: "arrow.triangle.turn.up.right.diamond.fill", tile: 0xE5446D,
-             section: "apps", header: "Apps & Extensions", order: 120, keywords: ["webhooks", "hooks", "triggers", "events", "http"]),
-        Page(id: "import-sessions", title: "Import Sessions", symbol: "square.and.arrow.down.on.square", tile: 0xA2845E,
-             section: "channels", header: "Bots & Channels", order: 30,
+        Page(id: "webhooks", title: String(localized: "Webhooks"), symbol: "arrow.triangle.turn.up.right.diamond.fill", tile: 0xE5446D,
+             section: "apps", header: String(localized: "Apps & Extensions"), order: 120, keywords: ["webhooks", "hooks", "triggers", "events", "http"]),
+        Page(id: "import-sessions", title: String(localized: "Import Sessions"), symbol: "square.and.arrow.down.on.square", tile: 0xA2845E,
+             section: "channels", header: String(localized: "Bots & Channels"), order: 30,
              keywords: ["import", "claude", "codex", "conversation", "sessions", "history", "claude code", "chats"]),
     ]
 
@@ -181,7 +181,7 @@ enum MorePages {
         }
         if missing {
             row.dimmed = true
-            row.status = { MoreRowStatus(text: "Update Hermes", isIssue: false, spoken: MoreWire.notAvailableBody(page.title)) }
+            row.status = { MoreRowStatus(text: String(localized: "Update Hermes"), isIssue: false, spoken: MoreWire.notAvailableBody(page.title)) }
             return row
         }
         // [update-flow] Status & Maintenance says "Update" when the gateway in use has one (and "Updating…" while it runs).

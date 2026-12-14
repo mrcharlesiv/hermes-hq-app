@@ -110,17 +110,17 @@ import UserNotifications
         """
     }
 
-    nonisolated static var restartTitle: String { "Restart Hermes so the \(AppIdentity.current.displayName) notification add-on loads." }
-    nonisolated static var bothRestartTitle: String { "Restart Hermes so the \(AppIdentity.current.displayName) add-ons load." }
+    nonisolated static var restartTitle: String { String(localized: "Restart Hermes so the \(AppIdentity.current.displayName) notification add-on loads.") }
+    nonisolated static var bothRestartTitle: String { String(localized: "Restart Hermes so the \(AppIdentity.current.displayName) add-ons load.") }
     /// [browser-update] Only the browser add-on's update went in.
-    nonisolated static var browserRestartTitle: String { "Restart Hermes so the \(AppIdentity.current.displayName) browser add-on loads." }
+    nonisolated static var browserRestartTitle: String { String(localized: "Restart Hermes so the \(AppIdentity.current.displayName) browser add-on loads.") }
 
     /// [setup-browser] Watch Browser's plugin, added with a first setup (owner 2026-11-02: a fresh gateway shouldn't
     /// wait to be asked). Not on Hermes Cloud: its bots browse in Browser Use's cloud, which the plugin can't show.
     nonisolated static let browserPlugin = "hermes-hq-browser"
 
     /// What the bubble and the queue row say (push-setup.ts QUEUE_TITLE).
-    nonisolated static var queueTitle: String { "Install the \(AppIdentity.current.displayName) notification add-on on this Hermes." }
+    nonisolated static var queueTitle: String { String(localized: "Install the \(AppIdentity.current.displayName) notification add-on on this Hermes.") }
 
     /// [addon-reminder] Account → the `PushPolicy.offerLevel` the launch alert last offered (was a weekly time).
     private static let offeredKey = "hermes.pushSetup.offeredLevel"
@@ -183,8 +183,8 @@ import UserNotifications
     /// request when the bot has to help. The offer's alert ends with it; Settings' footer says it under Ask… (#139).
     nonisolated static func restartNote(bot: String, byHand: Bool = false) -> String {
         // [manual-restart] The owner restarts Hermes themselves: the chat opens only when the bot has to install it.
-        if byHand { return "Then you restart Hermes on its computer, and the app finishes once it’s back." }
-        return "Hermes restarts for a moment. If \(bot) has to help, \(bot)’s chat opens with the request."
+        if byHand { return String(localized: "Then you restart Hermes on its computer, and the app finishes once it’s back.") }
+        return String(localized: "Hermes restarts for a moment. If \(bot) has to help, \(bot)’s chat opens with the request.")
     }
 
     /// `confirm`: false when the person already asked for this in so many words (Settings' "Ask <bot> to Install It"),
@@ -317,7 +317,7 @@ import UserNotifications
             return false
         }
         guard let bot = Self.setupBot(model.bots) else {
-            if fromSettings { update.end(.failed(title: "Couldn’t Start the Update", reason: MainBotRequest.noMainBot)) }
+            if fromSettings { update.end(.failed(title: String(localized: "Couldn’t Start the Update"), reason: MainBotRequest.noMainBot)) }
             return false
         }
         guard MemoController.shared.takeId == nil, let host = FailureAlert.topmost(presenter ?? MainTabController.current) else {
@@ -401,8 +401,8 @@ import UserNotifications
         switch installed {
         case .tooOld:
             AppLog.note("push", "setup: no plugin manager")
-            update.end(.failed(title: "Update Hermes First",
-                               reason: "This Hermes is too old to add plugins, so notifications can’t be set up yet. Update Hermes on that computer, then try again from Settings › Notifications."))
+            update.end(.failed(title: String(localized: "Update Hermes First"),
+                               reason: String(localized: "This Hermes is too old to add plugins, so notifications can’t be set up yet. Update Hermes on that computer, then try again from Settings › Notifications.")))
             return false
         case .notOut(let have, let want):
             // [addon-progress] The newest add-on out is older than this build asks for. A restart can't fix that, so
@@ -430,7 +430,7 @@ import UserNotifications
             update.step(.install, .done)
             // [manual-restart] The owner restarts Hermes themselves: no chat opens, the sheet says what's left.
             if update.byHand {
-                leaveRestart(PendingAsk(bot: bot, text: text, title: queueTitle, retryHint: "Try again from Settings › Notifications.",
+                leaveRestart(PendingAsk(bot: bot, text: text, title: queueTitle, retryHint: String(localized: "Try again from Settings › Notifications."),
                                         account: model.account?.id, mainReplaced: replacesMain, push: true, browser: browserUpdated,
                                         pushTargetVersion: pushTargetVersion, browserTargetVersion: browserTargetVersion), model: model)
                 return true
@@ -446,7 +446,7 @@ import UserNotifications
         // full-height sheet so the user immediately sees the bot's chat (e.g., if it asks a question or reports an
         // error) while watchForPlugin keeps watching in the background.
         let keepSheet = installed != .unavailable
-        guard await ask(bot: bot, text: text, title: queueTitle, retryHint: "Try again from Settings › Notifications.", keepSheet: keepSheet) else { return false }
+        guard await ask(bot: bot, text: text, title: queueTitle, retryHint: String(localized: "Try again from Settings › Notifications."), keepSheet: keepSheet) else { return false }
         watchForPlugin(name: bot.name, account: model.account?.id, model: model, mainReplaced: answer.state != .ready || (replacesMain && installed != .unavailable),
                        browser: browserUpdated, pushTargetVersion: pushTargetVersion, browserTargetVersion: browserTargetVersion)
         return true
@@ -514,7 +514,7 @@ import UserNotifications
             try await MainBotRequest.queue(text: text, title: title, retryHint: retryHint, keeping: keepSheet ? update.shownSheet : nil)
         } catch {
             AppLog.note("push", "setup request not queued")
-            update.end(.failed(title: "Couldn’t Ask \(bot.name)", reason: (error as? LocalizedError)?.errorDescription ?? "\(error)"))
+            update.end(.failed(title: String(localized: "Couldn’t Ask \(bot.name)"), reason: (error as? LocalizedError)?.errorDescription ?? "\(error)"))
             update.show(from: nil)
             return false
         }
@@ -627,7 +627,7 @@ import UserNotifications
             title = Self.browserRestartTitle
             update.step(.install, .done)
             if update.byHand {   // [manual-restart]
-                leaveRestart(PendingAsk(bot: bot, text: text, title: title, retryHint: "Try again from Settings.",
+                leaveRestart(PendingAsk(bot: bot, text: text, title: title, retryHint: String(localized: "Try again from Settings."),
                                         account: model.account?.id, mainReplaced: false, push: false, browser: true,
                                         browserTargetVersion: targetVersion), model: model)
                 return true
@@ -639,7 +639,7 @@ import UserNotifications
             title = MainBotRequest.browserUpdateTitle
             update.detail(.install, AddOnUpdate.botInstalls(bot.name))
         }
-        guard await ask(bot: bot, text: text, title: title, retryHint: "Try again from Settings.", keepSheet: viaManager) else { return false }
+        guard await ask(bot: bot, text: text, title: title, retryHint: String(localized: "Try again from Settings."), keepSheet: viaManager) else { return false }
         watchForPlugin(name: bot.name, account: model.account?.id, model: model, mainReplaced: false, push: false, browser: true,
                        browserTargetVersion: targetVersion)
         return true
@@ -1004,9 +1004,9 @@ import UserNotifications
             if pushUp, browser {
                 // [browser-update] The browser add-on's update is the part that never came up.
                 AppLog.note("push", "setup: browser add-on not up in time")
-                let title = "Browser Add-on Isn’t Updated Yet"
+                let title = String(localized: "Browser Add-on Isn’t Updated Yet")
                 let reason = byHand ? AddOnUpdate.notRestartedReason
-                    : "Hermes’s browser add-on hasn’t come up at \(browserTarget). Check \(name)’s chat, or try again from Settings."
+                    : String(localized: "Hermes’s browser add-on hasn’t come up at \(browserTarget). Check \(name)’s chat, or try again from Settings.")
                 let shown = update.shownSheet != nil
                 update.end(.failed(title: title, reason: reason))
                 if !shown { FailureAlert.present(title: title, reason: reason, from: MainTabController.current, whole: true) }
@@ -1014,10 +1014,10 @@ import UserNotifications
             }
             AppLog.note("push", "setup: plugin not up in time")
             let reason = byHand ? AddOnUpdate.notRestartedReason
-                : "Hermes’s notification add-on hasn’t come up. Check \(name)’s chat, or try again from Settings › Notifications."
+                : String(localized: "Hermes’s notification add-on hasn’t come up. Check \(name)’s chat, or try again from Settings › Notifications.")
             let shown = update.shownSheet != nil
-            update.end(.failed(title: "Notifications Aren’t Set Up Yet", reason: reason))
-            if !shown { FailureAlert.present(title: "Notifications Aren’t Set Up Yet", reason: reason, from: MainTabController.current, whole: true) }
+            update.end(.failed(title: String(localized: "Notifications Aren’t Set Up Yet"), reason: reason))
+            if !shown { FailureAlert.present(title: String(localized: "Notifications Aren’t Set Up Yet"), reason: reason, from: MainTabController.current, whole: true) }
         }
     }
 
@@ -1036,11 +1036,11 @@ import UserNotifications
         return await withCheckedContinuation { continuation in
             // [intents] Dismissed with no button tapped: Not Now (Settings › Notifications turns them on later).
             let answer = AlertAnswer(continuation, unanswered: false)
-            let alert = UIAlertController(title: "Notifications Are Ready",
-                                          message: "Hermes’s notification add-on is set up. \(AppIdentity.current.displayName) can now alert you when a bot replies while you’re away. \(DeviceWord.system) asks next.",
+            let alert = UIAlertController(title: String(localized: "Notifications Are Ready"),
+                                          message: String(localized: "Hermes’s notification add-on is set up. \(AppIdentity.current.displayName) can now alert you when a bot replies while you’re away. \(DeviceWord.system) asks next."),
                                           preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Not Now", style: .cancel) { _ in answer.answer(false) })
-            let go = UIAlertAction(title: "Continue", style: .default) { _ in answer.answer(true) }
+            alert.addAction(UIAlertAction(title: String(localized: "Not Now"), style: .cancel) { _ in answer.answer(false) })
+            let go = UIAlertAction(title: String(localized: "Continue"), style: .default) { _ in answer.answer(true) }
             alert.addAction(go)
             alert.preferredAction = go
             host.present(alert, animated: true)

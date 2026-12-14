@@ -5,8 +5,8 @@ import Foundation
 import UniformTypeIdentifiers
 
 nonisolated enum AudioPreviewText {
-    static let loading = "Loading…"
-    static let failed = "Couldn’t load this recording."
+    static var loading: String { String(localized: "Loading…") }
+    static var failed: String { String(localized: "Couldn’t load this recording.") }
 
     /// Audio by its type, or by its name when the type is not known.
     static func isAudio(typeIdentifier: String?, name: String) -> Bool {
@@ -19,13 +19,13 @@ nonisolated enum AudioPreviewText {
     /// "M4A audio", "MP3 audio"; "Audio" when the name has no usable extension.
     static func kind(name: String) -> String {
         let ext = (name as NSString).pathExtension
-        guard !ext.isEmpty, ext.count <= 5, ext.allSatisfy({ $0.isLetter || $0.isNumber }) else { return "Audio" }
-        return "\(ext.uppercased()) audio"
+        guard !ext.isEmpty, ext.count <= 5, ext.allSatisfy({ $0.isLetter || $0.isNumber }) else { return String(localized: "Audio") }
+        return String(localized: "\(ext.uppercased()) audio")
     }
 
     /// "128 KB", "1.2 MB", "900 bytes".
     static func size(_ bytes: Int64) -> String {
-        if bytes < 1000 { return bytes == 1 ? "1 byte" : "\(max(0, bytes)) bytes" }
+        if bytes < 1000 { return bytes == 1 ? String(localized: "1 byte") : String(localized: "\(max(0, bytes)) bytes") }
         if bytes < 1_000_000 { return "\(Int((Double(bytes) / 1000).rounded())) KB" }
         let megabytes = Double(bytes) / 1_000_000
         return megabytes < 100 ? String(format: "%.1f MB", megabytes) : "\(Int(megabytes.rounded())) MB"

@@ -21,34 +21,34 @@ nonisolated enum BackgroundResults {
         // [updates] What finished leads: "npm test finished", "Subagent finished: <goal>" (owner, 2026-10-27: plain words).
         if let g = subagentTitle.groups(title), let whole = g[0] {
             var rest = title.dropFirst(whole.count).trimmingCharacters(in: .whitespaces)
-            let verb = helperVerbs[g[2]?.lowercased() ?? ""] ?? "finished"
+            let verb = helperVerbs[g[2]?.lowercased() ?? ""] ?? String(localized: "finished")
             // [helper-note] A job run by hand runs as a helper: the job leads, as a task's name does ("Fleet failure
             // review finished", not "Helper finished: Manual run of cron job 'Fleet failure review' (4bcc04325d3d)").
-            if g[1] == nil, let job = manualCronRun.groups(rest)?[1] { return "\(job) \(verb)" }
+            if g[1] == nil, let job = manualCronRun.groups(rest)?[1] { return String(localized: "\(job) \(verb)") }
             // [updates] Helpers, the work line's word ("1 helper"); "subagent" is a developer's word (owner, 2026-10-28).
-            var words = g[1] == nil ? "Helper \(verb)" : "Helpers \(verb)"
+            var words = g[1] == nil ? String(localized: "Helper \(verb)") : String(localized: "Helpers \(verb)")
             if g[1] != nil, let count = taskCount.groups(rest), let whole = count[0], let n = count[1] {
-                words = "\(n) helpers \(verb)"
+                words = String(localized: "\(n) helpers \(verb)")
                 rest = String(rest.dropLast(whole.count))
             }
             return rest.isEmpty ? words : words + ": " + rest
         }
         if let g = namedTask.groups(title), let whole = g[0], let verb = g[1] {
             let what = title.dropFirst(whole.count).trimmingCharacters(in: .whitespaces)
-            if !what.isEmpty { return what + (verb.lowercased() == "failed" ? " failed" : " finished") }
+            if !what.isEmpty { return verb.lowercased() == "failed" ? String(localized: "\(what) failed") : String(localized: "\(what) finished") }
         }
         if let g = agentsTitle.groups(title), let whole = g[0] {
             let count = g[1].flatMap { Int($0) }
-            let words = count.map { $0 == 1 ? "1 helper finished" : "\($0) helpers finished" } ?? "Helpers finished"
+            let words = count.map { $0 == 1 ? String(localized: "1 helper finished") : String(localized: "\($0) helpers finished") } ?? String(localized: "Helpers finished")
             return words + title.dropFirst(whole.count)
         }
         guard let groups = gatewayTitle.groups(title), let whole = groups[0] else { return title }
-        let verb = groups[2]?.lowercased() == "failed" ? "failed" : "finished"
+        let verb = groups[2]?.lowercased() == "failed" ? String(localized: "failed") : String(localized: "finished")
         let words: String
         if let count = groups[1].flatMap({ Int($0) }) {
-            words = count == 1 ? "1 background task \(verb)" : "\(count) background tasks \(verb)"
+            words = count == 1 ? String(localized: "1 background task \(verb)") : String(localized: "\(count) background tasks \(verb)")
         } else {
-            words = "Background task \(verb)"
+            words = String(localized: "Background task \(verb)")
         }
         return words + title.dropFirst(whole.count)
     }
@@ -61,9 +61,9 @@ nonisolated enum BackgroundResults {
     /// "Subagent Tasks Finished with Issues:", H:tools/process_registry_notifications.py async_delegation_display_text).
     private static let subagentTitle = TRx(#"^subagent task(s)? (completed|finished with issues|finished|incomplete|failed|cancelled|interrupted|timed out|stalled|unknown):?"#,
                                            [.caseInsensitive])
-    private static let helperVerbs = ["failed": "failed", "incomplete": "stopped early", "cancelled": "cancelled",
-                                      "interrupted": "interrupted", "timed out": "timed out", "stalled": "stalled",
-                                      "finished with issues": "finished with problems"]
+    private static let helperVerbs = ["failed": String(localized: "failed"), "incomplete": String(localized: "stopped early"), "cancelled": String(localized: "cancelled"),
+                                      "interrupted": String(localized: "interrupted"), "timed out": String(localized: "timed out"), "stalled": String(localized: "stalled"),
+                                      "finished with issues": String(localized: "finished with problems")]
     /// The goal Hermes gives a job run by hand (`cronjob(action='run')`).
     private static let manualCronRun = TRx(#"^Manual run of cron job '(.+)' \([^()]*\)$"#)
     /// A batch title's count after its goals: " (3 tasks)".
@@ -165,7 +165,7 @@ nonisolated enum BotDMRows {
         let id = "\(m.id)|dm\(part)"
         let expanded = input.expanded.contains(id)
         let name = BackgroundResults.botName(to.name)
-        let title = DeliveryRows.title(sender: "To \(name)", text: message)
+        let title = DeliveryRows.title(sender: String(localized: "To \(name)"), text: message)
         var h = Hasher()
         RowHash.add(title, to: &h)
         RowHash.add(message, to: &h)

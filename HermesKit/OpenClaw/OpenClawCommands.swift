@@ -20,11 +20,11 @@ nonisolated struct OpenClawCommands: Equatable, Sendable {
             }
         }
         // These open HQ controls even on a gateway without commands.list.
-        add("/new", "Start a new chat with this agent", group: "Chat", arguments: false)
-        add("/model", "Choose a model for this chat", group: "Chat", arguments: false)
-        add("/btw", "Ask a side question without interrupting the reply", group: "Chat", arguments: true)
-        add("/stop", "Stop the current reply", group: "Chat", arguments: false)
-        add("/help", SlashCatalog.helpDescription, group: "Chat", arguments: false)
+        add("/new", String(localized: "Start a new chat with this agent"), group: String(localized: "Chat"), arguments: false)
+        add("/model", String(localized: "Choose a model for this chat"), group: String(localized: "Chat"), arguments: false)
+        add("/btw", String(localized: "Ask a side question without interrupting the reply"), group: String(localized: "Chat"), arguments: true)
+        add("/stop", String(localized: "Stop the current reply"), group: String(localized: "Chat"), arguments: false)
+        add("/help", SlashCatalog.helpDescription, group: String(localized: "Chat"), arguments: false)
         for entry in entries where entry["scope"]?.string != "native" {
             let spellings = entry["textAliases"]?.array?.compactMap(\.string) ?? []
             let aliases = (spellings.isEmpty ? [entry["name"]?.string].compactMap { $0 } : spellings).compactMap { raw -> String? in
@@ -35,10 +35,10 @@ nonisolated struct OpenClawCommands: Equatable, Sendable {
             guard let command = aliases.first else { continue }
             guard !seen.contains(command), !["/commands", "/side", "/clear", "/reset"].contains(command) else { continue }
             let skill = entry["source"]?.string == "skill"
-            let category = RosterText.trimmed(entry["category"])?.capitalized ?? "Commands"
+            let category = RosterText.trimmed(entry["category"])?.capitalized ?? String(localized: "Commands")
             let args = entry["args"]?.array ?? []
             let description = RosterText.trimmed(entry["description"]) ?? RosterText.trimmed(entry["skillDisplayName"]) ?? ""
-            add(command, description, group: skill ? "Skills" : category,
+            add(command, description, group: skill ? String(localized: "Skills") : category,
                 arguments: skill || entry["acceptsArgs"]?.bool == true || !args.isEmpty, skill: skill, aliases: Array(aliases.dropFirst()))
             if let options = args.first?["choices"]?.array {
                 let items = options.compactMap { option -> ComposerDrawerModel.Item? in
@@ -77,7 +77,7 @@ extension LiveChatSession {
         var catalog = CommandsCatalog()
         do {
             let result = try await client.openClawNativeRequest("commands.list", params: .object(params), timeout: .seconds(12))
-            guard let commands = result["commands"]?.array else { throw MenusError("OpenClaw sent an unreadable command list.") }
+            guard let commands = result["commands"]?.array else { throw MenusError(String(localized: "OpenClaw sent an unreadable command list.")) }
             catalog.openClaw = OpenClawCommands(commands)
         } catch where OpenClawErrors.isUnknownMethod(error) {
             catalog.openClaw = OpenClawCommands([])

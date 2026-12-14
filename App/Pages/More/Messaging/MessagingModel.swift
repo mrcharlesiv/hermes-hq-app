@@ -122,9 +122,9 @@ final class MessagingModel {
             restartReasons.values.first
         }
         if let reason, !reason.isEmpty {
-            return "Restart your gateway to use this change (\(reason))."
+            return String(localized: "Restart your gateway to use this change (\(reason)).")
         }
-        return "Restart your gateway to use this change."
+        return String(localized: "Restart your gateway to use this change.")
     }
 
     func credentialsHint(for platformId: String) -> String? { credentialsHints[platformId] }
@@ -228,18 +228,18 @@ final class MessagingModel {
     func askInstallCatalog(_ item: MessagingCatalogPlatform) {
         guard canWrite, !installingCatalog.contains(item.name) else { return }
         if item.isBlocked {
-            let reason = item.blockedReason.isEmpty ? "Install is blocked by gateway policy." : item.blockedReason
-            let detail = item.installCommand.isEmpty ? nil : "Run in a terminal:\n\(item.installCommand)"
-            FailureAlert.present(title: "Can’t Install \(item.title) Here", reason: reason, detail: detail, from: front ?? host)
+            let reason = item.blockedReason.isEmpty ? String(localized: "Install is blocked by gateway policy.") : item.blockedReason
+            let detail = item.installCommand.isEmpty ? nil : String(localized: "Run in a terminal:\n\(item.installCommand)")
+            FailureAlert.present(title: String(localized: "Can’t Install \(item.title) Here"), reason: reason, detail: detail, from: front ?? host)
             return
         }
         var lines: [String] = []
         if !item.summary.isEmpty { lines.append(item.summary) }
         if !item.disclosure.isEmpty { lines.append(item.disclosure) }
-        lines.append("Hermes will install and enable this plugin for \(botName). This can take a minute.")
-        TextPrompt.confirmPlain(title: "Install \(item.title)?",
+        lines.append(String(localized: "Hermes will install and enable this plugin for \(botName). This can take a minute."))
+        TextPrompt.confirmPlain(title: String(localized: "Install \(item.title)?"),
                                 message: lines.joined(separator: "\n\n"),
-                                action: "Install", from: front ?? host) { [weak self] in
+                                action: String(localized: "Install"), from: front ?? host) { [weak self] in
             self?.runInstallCatalog(item)
         }
     }
@@ -257,7 +257,7 @@ final class MessagingModel {
                     PagesHaptics.success()
                     await refresh()
                     if let host = front ?? host {
-                        PagesHUD.show("\(item.title) Installed",
+                        PagesHUD.show(String(localized: "\(item.title) Installed"),
                                       detail: result.warnings.first,
                                       symbol: "checkmark", from: host)
                     }
@@ -266,15 +266,15 @@ final class MessagingModel {
                     }
                 } else {
                     PagesHaptics.error()
-                    let reason = result.error ?? "The gateway refused the install."
+                    let reason = result.error ?? String(localized: "The gateway refused the install.")
                     let cmd = result.installCommand ?? (item.installCommand.isEmpty ? nil : item.installCommand)
                     let detail = cmd.map { "Run in a terminal:\n\($0)" }
-                    FailureAlert.present(title: "Couldn’t Install \(item.title)", reason: reason, detail: detail, from: front ?? host)
+                    FailureAlert.present(title: String(localized: "Couldn’t Install \(item.title)"), reason: reason, detail: detail, from: front ?? host)
                 }
             } catch {
                 guard profile == self.profile else { return }
                 PagesHaptics.error()
-                FailureAlert.present(title: "Couldn’t Install \(item.title)", reason: PagesREST.reason(error), from: front ?? host)
+                FailureAlert.present(title: String(localized: "Couldn’t Install \(item.title)"), reason: PagesREST.reason(error), from: front ?? host)
             }
         }
     }
@@ -300,7 +300,7 @@ final class MessagingModel {
                 guard profile == self.profile else { return }
                 busy.remove("platform:\(id)")
                 if let index = platforms.firstIndex(where: { $0.id == id }) { platforms[index].enabled = !on }
-                FailureAlert.present(title: on ? "Couldn’t Turn On \(name)" : "Couldn’t Turn Off \(name)",
+                FailureAlert.present(title: on ? String(localized: "Couldn’t Turn On \(name)") : String(localized: "Couldn’t Turn Off \(name)"),
                                      reason: PagesREST.reason(error), from: front ?? host)
             }
         }
@@ -311,7 +311,7 @@ final class MessagingModel {
     /// `PUT {"env":{KEY:value}}`. The value is not kept: the row reads "Set" from the next read.
     func saveKey(_ platform: String, _ key: String, _ value: String) async throws {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw PagesMessageError("Type a value first.") }
+        guard !trimmed.isEmpty else { throw PagesMessageError(String(localized: "Type a value first.")) }
         guard online else { throw PagesMessageError(MorePages.offlineFooter) }
         let result = try await api.updateWithLive(platform, body: MessagingBodies.env(key, trimmed), profile: profile)
         AppLog.note("messaging", "key saved")
@@ -366,7 +366,7 @@ final class MessagingModel {
             } catch {
                 guard profile == self.profile else { return }
                 busy.remove("person:\(person.id)")
-                FailureAlert.present(title: "Couldn’t Approve \(person.name)", reason: PagesREST.reason(error), from: front ?? host)
+                FailureAlert.present(title: String(localized: "Couldn’t Approve \(person.name)"), reason: PagesREST.reason(error), from: front ?? host)
                 reload()
             }
         }
@@ -375,9 +375,9 @@ final class MessagingModel {
     /// Remove asks first.
     func askRemove(_ person: PairingPerson) {
         guard canWrite else { return }
-        TextPrompt.confirm(title: "Remove \(person.name)?",
-                           message: "They won’t be able to message this bot until you approve them again.",
-                           action: "Remove", from: front ?? host) { [weak self] in self?.remove(person) }
+        TextPrompt.confirm(title: String(localized: "Remove \(person.name)?"),
+                           message: String(localized: "They won’t be able to message this bot until you approve them again."),
+                           action: String(localized: "Remove"), from: front ?? host) { [weak self] in self?.remove(person) }
     }
 
     private func remove(_ person: PairingPerson) {
@@ -395,7 +395,7 @@ final class MessagingModel {
             } catch {
                 guard profile == self.profile else { return }
                 busy.remove("person:\(person.id)")
-                FailureAlert.present(title: "Couldn’t Remove \(person.name)", reason: PagesREST.reason(error), from: front ?? host)
+                FailureAlert.present(title: String(localized: "Couldn’t Remove \(person.name)"), reason: PagesREST.reason(error), from: front ?? host)
             }
         }
     }
@@ -426,8 +426,8 @@ final class MessagingModel {
         if applied.needsRestart && !applied.restartStarted { restartNeeded = true }
         PagesHaptics.success()
         if let host = front ?? host {
-            PagesHUD.show(applied.restartStarted ? "Telegram Saved" : "Telegram Connected",
-                          detail: applied.restartStarted ? "Your gateway is restarting." : nil, symbol: "checkmark", from: host)
+            PagesHUD.show(applied.restartStarted ? String(localized: "Telegram Saved") : String(localized: "Telegram Connected"),
+                          detail: applied.restartStarted ? String(localized: "Your gateway is restarting.") : nil, symbol: "checkmark", from: host)
         }
         reload()
         if applied.restartStarted {

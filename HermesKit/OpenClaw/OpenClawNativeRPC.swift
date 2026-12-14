@@ -27,16 +27,16 @@ nonisolated enum OpenClawSafetyPolicy {
     static func denylistedReason(method: String, params: JSONValue) -> String? {
         let trimmed = method.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed == "gateway.stop.request" {
-            return "Stopping the OpenClaw gateway host process is disabled from HQ."
+            return String(localized: "Stopping the OpenClaw gateway host process is disabled from HQ.")
         }
         if trimmed.hasPrefix("gateway.suspend.") {
-            return "Suspending the OpenClaw gateway host process is disabled from HQ."
+            return String(localized: "Suspending the OpenClaw gateway host process is disabled from HQ.")
         }
         if trimmed.hasPrefix("push.web.") {
-            return "Browser Web Push subscriptions are not supported on native Apple clients."
+            return String(localized: "Browser Web Push subscriptions are not supported on native Apple clients.")
         }
         if trimmed == "environments.destroy", params["force"]?.bool == true {
-            return "Force-destroying cloud worker environments with attached sessions is disabled from HQ."
+            return String(localized: "Force-destroying cloud worker environments with attached sessions is disabled from HQ.")
         }
         return nil
     }
@@ -234,7 +234,7 @@ nonisolated extension GatewayClient {
             if offset > 0 { params["offset"] = .number(Double(offset)) }
             let page = try await openClawNativeRequest("cron.list", params: .object(params), timeout: timeout)
             guard let jobs = page["jobs"]?.array ?? page.array else {
-                throw MenusError("The gateway didn’t return a job list. Try refreshing.")
+                throw MenusError(String(localized: "The gateway didn’t return a job list. Try refreshing."))
             }
             let previousCount = result.count
             for job in jobs {
@@ -247,7 +247,7 @@ nonisolated extension GatewayClient {
             let more = page["hasMore"]?.bool ?? page["total"]?.int.map { next < $0 } ?? (page["nextOffset"]?.int != nil)
             guard more else { return result }
             guard next > offset, result.count > previousCount else {
-                throw MenusError("The gateway couldn’t load the next page of jobs. Try refreshing.")
+                throw MenusError(String(localized: "The gateway couldn’t load the next page of jobs. Try refreshing."))
             }
             offset = next
         }

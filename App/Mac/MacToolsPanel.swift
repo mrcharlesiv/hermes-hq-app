@@ -113,7 +113,7 @@ struct MacToolsPanel: View {
             Text("All Tools").font(Font.hq(.title2, weight: .semibold)).accessibilityAddTraits(.isHeader)
             Spacer()
             if !narrow {
-                HQSegmentedPicker("View", options: [("Grid", false), ("List", true)], selection: $list, keepsLabelsWhole: true)
+                HQSegmentedPicker(String(localized: "View"), options: [(String(localized: "Grid"), false), (String(localized: "List"), true)], selection: $list, keepsLabelsWhole: true)
                     .frame(width: dp(132))
                     .accessibilityIdentifier("mac-tools.layout")
             }
@@ -210,7 +210,7 @@ struct MacToolsPanel: View {
                 .accessibilityLabel(tool.title).accessibilityValue(tool.status?.spoken ?? "")
                 .accessibilityAddTraits(tool.current ? .isSelected : [])
                 if tool.movable {
-                    let hint = "Move \(tool.title) to Places"
+                    let hint = String(localized: "Move \(tool.title) to Places")
                     Button { perform(.move(tool.id)) } label: {
                         Image(systemName: "pin").font(Font.hq(.callout))
                             .frame(width: dp(36), height: dp(36)).contentShape(Rectangle())

@@ -147,7 +147,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         let item = UIBarButtonItem(image: UIImage(systemName: "sidebar.squares.leading"), primaryAction: UIAction { [weak self] _ in
             self?.toggleMacSidebar()
         })
-        item.accessibilityLabel = "Toggle Tasks Sidebar"
+        item.accessibilityLabel = String(localized: "Toggle Tasks Sidebar")
         item.accessibilityIdentifier = "tasks.sidebar.toggle"
         DesktopBars.markThin(item)
         return item
@@ -158,8 +158,8 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         let menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
             MainActor.assumeIsolated { done(self?.macViewPickerChoices() ?? []) }
         }])
-        let item = UIBarButtonItem(title: "Today", image: UIImage(systemName: "sun.max"), menu: menu)
-        item.accessibilityLabel = "Switch Tasks View"
+        let item = UIBarButtonItem(title: String(localized: "Today"), image: UIImage(systemName: "sun.max"), menu: menu)
+        item.accessibilityLabel = String(localized: "Switch Tasks View")
         item.accessibilityIdentifier = "tasks.views.picker"
         DesktopBars.markThin(item)
         return item
@@ -199,7 +199,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
 
     private lazy var addItem: UIBarButtonItem = {
         let item = UIBarButtonItem(image: UIImage(systemName: "plus"), primaryAction: UIAction { [weak self] _ in self?.newTask() })
-        item.accessibilityLabel = "New Task"
+        item.accessibilityLabel = String(localized: "New Task")
         item.accessibilityIdentifier = "tasks.new"
         DesktopBars.markThin(item)
         return item
@@ -208,7 +208,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
     private lazy var moreItem: UIBarButtonItem = makeMoreItem()
 
     private lazy var endSelectItem: UIBarButtonItem = {
-        let item = UIBarButtonItem(title: "Done", primaryAction: UIAction { [weak self] _ in self?.setSelecting(false) })
+        let item = UIBarButtonItem(title: String(localized: "Done"), primaryAction: UIAction { [weak self] _ in self?.setSelecting(false) })
         item.style = .prominent
         item.accessibilityIdentifier = "tasks.select.done"
         return item
@@ -221,9 +221,9 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         let menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
             MainActor.assumeIsolated { done(self?.selectionMoveChoices() ?? []) }
         }])
-        let item = UIBarButtonItem(title: "Move To", image: UIImage(systemName: "folder"), menu: menu)
+        let item = UIBarButtonItem(title: String(localized: "Move To"), image: UIImage(systemName: "folder"), menu: menu)
         item.accessibilityIdentifier = "tasks.select.move"
-        item.accessibilityLabel = "Move To"
+        item.accessibilityLabel = String(localized: "Move To")
         DesktopBars.markThin(item)
         return item
     }
@@ -232,9 +232,9 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         let menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
             MainActor.assumeIsolated { done(self?.selectionScheduleChoices() ?? []) }
         }])
-        let item = UIBarButtonItem(title: "Schedule", image: UIImage(systemName: "calendar"), menu: menu)
+        let item = UIBarButtonItem(title: String(localized: "Schedule"), image: UIImage(systemName: "calendar"), menu: menu)
         item.accessibilityIdentifier = "tasks.select.schedule"
-        item.accessibilityLabel = "Schedule"
+        item.accessibilityLabel = String(localized: "Schedule")
         DesktopBars.markThin(item)
         return item
     }
@@ -243,26 +243,26 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         let menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
             MainActor.assumeIsolated { done(self?.selectionPriorityChoices() ?? []) }
         }])
-        let item = UIBarButtonItem(title: "Priority", image: UIImage(systemName: "flag"), menu: menu)
+        let item = UIBarButtonItem(title: String(localized: "Priority"), image: UIImage(systemName: "flag"), menu: menu)
         item.accessibilityIdentifier = "tasks.select.priority"
-        item.accessibilityLabel = "Priority"
+        item.accessibilityLabel = String(localized: "Priority")
         DesktopBars.markThin(item)
         return item
     }
     private lazy var selectDoneItem: UIBarButtonItem = {
-        let item = UIBarButtonItem(title: "Mark Done", image: UIImage(systemName: "checkmark.circle"),
+        let item = UIBarButtonItem(title: String(localized: "Mark Done"), image: UIImage(systemName: "checkmark.circle"),
                                    primaryAction: UIAction { [weak self] _ in self?.markSelectedDone() })
         item.accessibilityIdentifier = "tasks.select.mark-done"
-        item.accessibilityLabel = "Mark Done"
+        item.accessibilityLabel = String(localized: "Mark Done")
         DesktopBars.markThin(item)
         return item
     }()
     private lazy var selectDeleteItem: UIBarButtonItem = {
-        let item = UIBarButtonItem(title: "Delete", image: UIImage(systemName: "trash"),
+        let item = UIBarButtonItem(title: String(localized: "Delete"), image: UIImage(systemName: "trash"),
                                    primaryAction: UIAction { [weak self] _ in self?.deleteSelected() })
         item.tintColor = .systemRed
         item.accessibilityIdentifier = "tasks.select.delete"
-        item.accessibilityLabel = "Delete"
+        item.accessibilityLabel = String(localized: "Delete")
         DesktopBars.markThin(item)
         return item
     }()
@@ -272,7 +272,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             MainActor.assumeIsolated { done(self?.menuItems() ?? []) }
         }])
         let item = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: menu)
-        item.accessibilityLabel = "More"
+        item.accessibilityLabel = String(localized: "More")
         item.accessibilityIdentifier = "tasks.more"
         DesktopBars.markThin(item)
         return item
@@ -285,7 +285,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         self.current = pinnedView ?? .today
         self.scope = scope ?? PagesScope(account: context.account, key: TasksHub.scopeKey(context.account))
         super.init(nibName: nil, bundle: nil)
-        title = isOverviewRoot ? "Tasks" : (DeviceWord.isMac ? "Tasks" : TasksNavigationLayout.title(for: current, sections: store.sections))
+        title = isOverviewRoot ? String(localized: "Tasks") : (DeviceWord.isMac ? String(localized: "Tasks") : TasksNavigationLayout.title(for: current, sections: store.sections))
         Self.live.add(self)
     }
 
@@ -406,7 +406,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         let symbol = TasksNavigationLayout.symbol(for: current, sections: store.sections)
         macViewPickerItem.title = viewTitle
         macViewPickerItem.image = UIImage(systemName: symbol)
-        macSidebarToggleItem.accessibilityLabel = showsSidebar ? "Hide Tasks Sidebar" : "Show Tasks Sidebar"
+        macSidebarToggleItem.accessibilityLabel = showsSidebar ? String(localized: "Hide Tasks Sidebar") : String(localized: "Show Tasks Sidebar")
         var items: [UIBarButtonItem] = []
         if wideEnough { items.append(macSidebarToggleItem) }
         if !showsSidebar { items.append(macViewPickerItem) }
@@ -424,7 +424,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             if let count { action.accessibilityValue = count }
             smartItems.append(action)
         }
-        var out: [UIMenuElement] = [UIMenu(title: "Views", options: .displayInline, children: smartItems)]
+        var out: [UIMenuElement] = [UIMenu(title: String(localized: "Views"), options: .displayInline, children: smartItems)]
         var listItems: [UIMenuElement] = overviewLists.map { list in
             let action = UIAction(title: list.name, image: UIImage(systemName: list.icon),
                                   state: current == .list(list.id) ? .on : .off) { [weak self] _ in
@@ -434,17 +434,17 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             return action
         }
         if !store.readOnlyGateway && store.sectionsSupported {
-            listItems.append(UIAction(title: "New List…", image: UIImage(systemName: "plus")) { [weak self] _ in
+            listItems.append(UIAction(title: String(localized: "New List…"), image: UIImage(systemName: "plus")) { [weak self] _ in
                 self?.promptNewList(moving: [])
             })
         }
         if !listItems.isEmpty {
-            out.append(UIMenu(title: "My Lists", options: .displayInline, children: listItems))
+            out.append(UIMenu(title: String(localized: "My Lists"), options: .displayInline, children: listItems))
         }
         if let agents = overviewAgents, !agents.isEmpty {
             var agentItems: [UIMenuElement] = []
             if let suggested = agents.suggested {
-                let action = UIAction(title: "Suggested", image: UIImage(systemName: "sparkle"),
+                let action = UIAction(title: String(localized: "Suggested"), image: UIImage(systemName: "sparkle"),
                                       state: current == .suggested ? .on : .off) { [weak self] _ in
                     self?.show(.suggested)
                 }
@@ -452,14 +452,14 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
                 agentItems.append(action)
             }
             if let botsCount = agents.botsCount {
-                let action = UIAction(title: "Bots’ Tasks", image: UIImage(systemName: "person.2"),
+                let action = UIAction(title: String(localized: "Bots’ Tasks"), image: UIImage(systemName: "person.2"),
                                       state: current == .bots ? .on : .off) { [weak self] _ in
                     self?.show(.bots)
                 }
                 if botsCount > 0 { action.accessibilityValue = "\(botsCount)" }
                 agentItems.append(action)
             }
-            out.append(UIMenu(title: "Agents", options: .displayInline, children: agentItems))
+            out.append(UIMenu(title: String(localized: "Agents"), options: .displayInline, children: agentItems))
         }
         return out
     }
@@ -499,7 +499,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         let refresh = UIRefreshControl()
         refresh.addAction(UIAction { [weak self] _ in self?.pulledToRefresh() }, for: .valueChanged)
         collectionView.hqInstallRefresh(refresh)
-        searchCapsule = PageBarCapsule.search(on: self, page: "tasks", placeholder: "Search Tasks", updater: self)
+        searchCapsule = PageBarCapsule.search(on: self, page: "tasks", placeholder: String(localized: "Search Tasks"), updater: self)
         configureDataSource()
         claimStore()
         scopeObserver = scope.observe { [weak self] _ in self?.filtersChanged(animated: false) }
@@ -594,7 +594,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         if pushed { ListBarAppearance.dropLookTitle(navigationItem) }   // `pinTitle` set the tab's label
         guard !titleSettled else { return }
         guard let navigation = navigationController else {
-            title = isOverviewRoot || DeviceWord.isMac ? "Tasks" : TasksNavigationLayout.title(for: current, sections: store.sections)
+            title = isOverviewRoot || DeviceWord.isMac ? String(localized: "Tasks") : TasksNavigationLayout.title(for: current, sections: store.sections)
             return
         }
         titleSettled = true
@@ -602,7 +602,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         // small centred title (Files, Kanban, Terminal…); the big heading is for Sessions, Jobs and Artifacts.
         let tabRoot = !DeviceWord.isMac && pinnedView == nil && navigation.viewControllers.first === self && navigation is PaneNavigationController
         if tabRoot {
-            PageChrome.applyListHeader(to: self, title: "Tasks")
+            PageChrome.applyListHeader(to: self, title: String(localized: "Tasks"))
         } else {
             pushed = true
             navigationItem.largeTitleDisplayMode = .never
@@ -812,7 +812,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         }
         let moreCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, id in
             guard let self else { return }
-            let text = TodoViews.moreLine(self.mores[id] ?? 0, list: self.listName(id) ?? "List")
+            let text = TodoViews.moreLine(self.mores[id] ?? 0, list: self.listName(id) ?? String(localized: "List"))
             cell.contentConfiguration = UIHostingConfiguration { TaskMoreRow(text: text) }.hqMargins().margins(.all, 0)
             cell.configurationUpdateHandler = { cell, state in Self.rowBackground(cell as! UICollectionViewListCell, state) }
         }
@@ -1016,8 +1016,8 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         if section == .overviewLists {
             let edits = !store.readOnlyGateway && store.sectionsSupported && !overviewLists.isEmpty
             header.contentConfiguration = UIHostingConfiguration {
-                TasksOverviewSectionHeader(title: "My Lists",
-                                           actionTitle: edits ? "New List" : nil,
+                TasksOverviewSectionHeader(title: String(localized: "My Lists"),
+                                           actionTitle: edits ? String(localized: "New List") : nil,
                                            actionIdentifier: "tasks.view.new-list",
                                            action: edits ? { [weak self] in self?.promptNewList(moving: []) } : nil)
             }.hqMargins().margins(.all, 0)
@@ -1027,7 +1027,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         }
         if section == .overviewAgents {
             header.contentConfiguration = UIHostingConfiguration {
-                TasksOverviewSectionHeader(title: "Agents")
+                TasksOverviewSectionHeader(title: String(localized: "Agents"))
             }.hqMargins().margins(.all, 0)
             header.backgroundConfiguration = .clear()
             header.accessibilityIdentifier = "tasks.section.Agents"
@@ -1053,7 +1053,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         case .stale:
             view.note = TodoWords.staleNote
         case .done:
-            if !searching { view.fold = (doneOpen ? "Hide" : "Show", { [weak self] in self?.toggleDoneSection() }) }
+            if !searching { view.fold = (doneOpen ? String(localized: "Hide") : String(localized: "Show"), { [weak self] in self?.toggleDoneSection() }) }
         default: break
         }
         header.contentConfiguration = UIHostingConfiguration { view }.hqMargins().margins(.all, 0)
@@ -1282,7 +1282,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         // Keep a scoped miss in the same scroll view as its controls, including at large type sizes.
         if listShown, !activeFilters.isEmpty, case .searchMiss(let words) = listState {
             snapshot.appendSections([.empty])
-            snapshot.appendItems([.viewEmpty("No results for “\(words)”. Clear a filter or try another search.")], toSection: .empty)
+            snapshot.appendItems([.viewEmpty(String(localized: "No results for “\(words)”. Clear a filter or try another search."))], toSection: .empty)
         }
         let previousIdeaCards = shownIdeaCards
         shownIdeaCards = ideaCards
@@ -1317,7 +1317,8 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         notePaneListEmpty(!snapshot.itemIdentifiers.contains { taskID(of: $0) != nil })   // [mac] #57
         refreshHeaders()
         addItem.isEnabled = !store.readOnlyGateway && !store.needsAddOn
-        addItem.accessibilityLabel = !showingOverview && current == .goals ? (store.goalsNeedAddOn ? "Update Add-on" : "New Goal") : "New Task"   // [goals] the bar's + makes a goal there
+        addItem.accessibilityLabel = !showingOverview && current == .goals ? (store.goalsNeedAddOn ? String(localized: "Update Add-on") : String(localized: "New Goal"))
+            : String(localized: "New Task")   // [goals] the bar's + makes a goal there
         if !isOverviewRoot && !DeviceWord.isMac {
             let wanted = TasksNavigationLayout.title(for: current, sections: store.sections)
             if title != wanted { title = wanted }
@@ -1414,20 +1415,20 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         }
         func count(_ view: TodoView) -> Int { navigationCounts?[view] ?? 0 }
         var smart: [TasksSmartTileModel] = [
-            TasksSmartTileModel(view: .today, title: "Today", symbol: "sun.max", count: count(.today)),
-            TasksSmartTileModel(view: .upcoming, title: "Upcoming", symbol: "calendar", count: count(.upcoming)),
-            TasksSmartTileModel(view: .inbox, title: "Inbox", symbol: "tray", count: count(.inbox)),
+            TasksSmartTileModel(view: .today, title: String(localized: "Today"), symbol: "sun.max", count: count(.today)),
+            TasksSmartTileModel(view: .upcoming, title: String(localized: "Upcoming"), symbol: "calendar", count: count(.upcoming)),
+            TasksSmartTileModel(view: .inbox, title: String(localized: "Inbox"), symbol: "tray", count: count(.inbox)),
         ]
         if store.goalsSupported {
-            smart.append(TasksSmartTileModel(view: .goals, title: "Goals", symbol: "smallcircle.filled.circle", count: GoalViews.activeCount(store.goals)))
+            smart.append(TasksSmartTileModel(view: .goals, title: String(localized: "Goals"), symbol: "smallcircle.filled.circle", count: GoalViews.activeCount(store.goals)))
         } else if store.goalsNeedAddOn {
-            smart.append(TasksSmartTileModel(view: .goals, title: "Goals", symbol: "smallcircle.filled.circle", count: nil))
+            smart.append(TasksSmartTileModel(view: .goals, title: String(localized: "Goals"), symbol: "smallcircle.filled.circle", count: nil))
         }
         overviewSmart = smart
 
         let total = store.sections.count
         overviewLists = store.sections.enumerated().map { idx, list in
-            let sub = list.bot.map { "Kept by \(botName($0))" }
+            let sub = list.bot.map { String(localized: "Kept by \(botName($0))") }
             return TasksOverviewListModel(
                 id: list.id,
                 name: list.name,
@@ -1512,7 +1513,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         let label = heading.detail ?? heading.title
         Task {
             if await store.reschedule([taskID], to: day, preserveTime: true) {
-                notices.show("Scheduled for \(label)")
+                notices.show(String(localized: "Scheduled for \(label)"))
             } else {
                 PagesHaptics.error()
             }
@@ -1550,7 +1551,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         // (inside a list and under "Next in" too, where no icon is drawn).
         if let goal = GoalViews.markGoal(task, goals: store.goals) {
             model.goalMark = true
-            model.goalName = goal.title.isEmpty ? "Untitled Goal" : goal.title
+            model.goalName = goal.title.isEmpty ? String(localized: "Untitled Goal") : goal.title
             model.listIcon = nil
         }
         model.selecting = selecting
@@ -1571,19 +1572,19 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
     /// nothing in it says so in the list itself, under the views.
     private func updateEmptyState(_ listState: PageStates.ListState) {
         if store.needsAddOn {
-            var state = PageStates.empty(symbol: "puzzlepiece.extension", title: "Update the Add-on",
-                                         text: "Tasks needs \(AddOnUpdate.pushName) 0.9.32 or later on \(HostWord.phrase).")   // Mac polish #139
+            var state = PageStates.empty(symbol: "puzzlepiece.extension", title: String(localized: "Update the Add-on"),
+                                         text: String(localized: "Tasks needs \(AddOnUpdate.pushName) 0.9.32 or later on \(HostWord.phrase)."))   // Mac polish #139
             var button = UIButton.Configuration.hqEmptyAction()
-            button.title = updateAsked ? "Updating…" : "Update Add-on"
+            button.title = updateAsked ? String(localized: "Updating…") : String(localized: "Update Add-on")
             state.button = button
             state.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.updateAddOn() }
             showEmpty(state)
         } else if current == .goals, !searching, store.goalsNeedAddOn {
             // [goals-addon] Goals is there, and the add-on on the computer is from before it.
-            var state = PageStates.empty(symbol: "flag", title: "Goals Need a Newer Add-on",
-                                         text: "Update \(AddOnUpdate.pushName) on \(HostWord.phrase) to set goals, milestones and the tasks under them.")
+            var state = PageStates.empty(symbol: "flag", title: String(localized: "Goals Need a Newer Add-on"),
+                                         text: String(localized: "Update \(AddOnUpdate.pushName) on \(HostWord.phrase) to set goals, milestones and the tasks under them."))
             var button = UIButton.Configuration.hqEmptyAction()
-            button.title = updateAsked ? "Updating…" : "Update Add-on"
+            button.title = updateAsked ? String(localized: "Updating…") : String(localized: "Update Add-on")
             state.button = button
             state.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.updateAddOn() }
             showEmpty(state)
@@ -1592,7 +1593,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             case .searchMiss(let words) where activeFilters.isEmpty:
                 showEmpty(PageStates.searchMiss(words))
             case .failed(let reason):
-                showEmpty(PageStates.error(title: "Couldn’t Load Tasks", reason: reason) { [weak self] in
+                showEmpty(PageStates.error(title: String(localized: "Couldn’t Load Tasks"), reason: reason) { [weak self] in
                     Task { await self?.store.refresh(force: true) }
                 })
             default:
@@ -1604,7 +1605,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
 
     /// What the page says with no tasks at all (or, in the bar's Filter, none with one bot or of your own).
     static func nothingText(scope: String, botName: String) -> String {
-        if scope == PagesScope.all { return "Add what you need to do. Bots add tasks from your chats too, and get their part ready for you." }
+        if scope == PagesScope.all { return String(localized: "Add what you need to do. Bots add tasks from your chats too, and get their part ready for you.") }
         return scope == PagesScope.me ? "Nothing of your own yet." : "Nothing with \(botName) yet."
     }
 
@@ -1717,28 +1718,28 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             var out: [UIMenuElement] = []
             if !store.readOnlyGateway && store.sectionsSupported {
                 out.append(UIMenu(options: .displayInline, children: [
-                    UIAction(title: "New List…", image: UIImage(systemName: "folder.badge.plus")) { [weak self] _ in
+                    UIAction(title: String(localized: "New List…"), image: UIImage(systemName: "folder.badge.plus")) { [weak self] _ in
                         self?.promptNewList(moving: [])
                     },
                 ]))
             }
             out.append(UIMenu(options: .displayInline, children: [
-                UIAction(title: "Completed Logbook…", image: UIImage(systemName: "book.closed")) { [weak self] _ in
+                UIAction(title: String(localized: "Completed Logbook…"), image: UIImage(systemName: "book.closed")) { [weak self] _ in
                     self?.openLogbook()
                 },
-                UIAction(title: "Import from Reminders…", image: UIImage(systemName: "square.and.arrow.down")) { [weak self] _ in
+                UIAction(title: String(localized: "Import from Reminders…"), image: UIImage(systemName: "square.and.arrow.down")) { [weak self] _ in
                     self?.importReminders()
                 },
             ]))
-            out.append(UIAction(title: "Tasks Settings…", image: UIImage(systemName: "gearshape")) { [weak self] _ in self?.openSettings() })
+            out.append(UIAction(title: String(localized: "Tasks Settings…"), image: UIImage(systemName: "gearshape")) { [weak self] _ in self?.openSettings() })
             return out
         }
         var filters: [UIMenuElement] = []
         if nestsBotScope, bots.count >= 2 { filters.append(ScopeMenu.filter(scope: scope, bots: bots)) }
         if store.fieldsSupported && (searching || (current != .suggested && current != .goals)) {
             let priSubtitle = priorityFilter.map { TodoViews.priorityWord($0) }
-            let priChoices: [(Int?, String)] = [(nil, "Any Priority"), (1, "High"), (2, "Medium"), (3, "Low")]
-            let priMenu = UIMenu(title: "Priority", image: UIImage(systemName: "flag"),
+            let priChoices: [(Int?, String)] = [(nil, String(localized: "Any Priority")), (1, String(localized: "High")), (2, String(localized: "Medium")), (3, String(localized: "Low"))]
+            let priMenu = UIMenu(title: String(localized: "Priority"), image: UIImage(systemName: "flag"),
                                  options: .singleSelection, children: priChoices.map { level, title in
                 UIAction(title: title, state: priorityFilter == level ? .on : .off) { [weak self] _ in
                     PagesHaptics.selection()
@@ -1750,7 +1751,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             filters.append(priMenu)
             let tags = TodoViews.allTags(in: store.tasks)
             if !tags.isEmpty || tagFilter != nil {
-                var tagActions = [UIAction(title: "All Tags", state: tagFilter == nil ? .on : .off) { [weak self] _ in
+                var tagActions = [UIAction(title: String(localized: "All Tags"), state: tagFilter == nil ? .on : .off) { [weak self] _ in
                     PagesHaptics.selection()
                     self?.tagFilter = nil
                     self?.filtersChanged(animated: true)
@@ -1762,7 +1763,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
                         self?.filtersChanged(animated: true)
                     }
                 }
-                let tagMenu = UIMenu(title: "Tag", image: UIImage(systemName: "tag"),
+                let tagMenu = UIMenu(title: String(localized: "Tag"), image: UIImage(systemName: "tag"),
                                      options: .singleSelection, children: tagActions)
                 tagMenu.accessibilityValue = tagFilter.map { "#\($0)" }
                 filters.append(tagMenu)
@@ -1774,13 +1775,13 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             // Upcoming stays grouped by day; Sort By orders the tasks inside each day.
             let sort = store.settings.sort
             let defaultTitle = currentList != nil ? "My Order" : "Default"
-            var sorts: [(String, String, String)] = [("smart", defaultTitle, "hand.draw"), ("due", "Due Date", "calendar"), ("added", "Date Added", "clock")]
+            var sorts: [(String, String, String)] = [("smart", defaultTitle, "hand.draw"), ("due", String(localized: "Due Date"), "calendar"), ("added", String(localized: "Date Added"), "clock")]
             // [tasks-first] By priority, on an add-on that keeps one (0.9.53).
             if store.fieldsSupported || sort == "priority" { sorts.insert(("priority", "Priority", "flag"), at: 2) }
             // Upcoming is by date already, so no Due Date there; a Due Date picked elsewhere reads as Default (by time).
             if current == .upcoming { sorts.removeAll { $0.0 == "due" } }
             let shown = current == .upcoming && sort == "due" ? "smart" : sort
-            let sortMenu = UIMenu(title: "Sort By", image: UIImage(systemName: "arrow.up.arrow.down"),
+            let sortMenu = UIMenu(title: String(localized: "Sort By"), image: UIImage(systemName: "arrow.up.arrow.down"),
                                   options: .singleSelection, children: sorts.map { key, title, symbol in
                 UIAction(title: title, image: UIImage(systemName: symbol), state: shown == key ? .on : .off) { [weak self] _ in
                     self?.setLayout(sort: key)
@@ -1790,11 +1791,11 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             organize.append(sortMenu)
         }
         if current != .suggested && current != .goals {
-            organize.append(UIAction(title: "Select Tasks", image: UIImage(systemName: "checkmark.circle")) { [weak self] _ in
+            organize.append(UIAction(title: String(localized: "Select Tasks"), image: UIImage(systemName: "checkmark.circle")) { [weak self] _ in
                 self?.setSelecting(true)
             })
         }
-        organize.append(UIAction(title: "Completed Logbook…", image: UIImage(systemName: "book.closed")) { [weak self] _ in
+        organize.append(UIAction(title: String(localized: "Completed Logbook…"), image: UIImage(systemName: "book.closed")) { [weak self] _ in
             self?.openLogbook()
         })
         var out: [UIMenuElement] = []
@@ -1802,23 +1803,23 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         out.append(UIMenu(options: .displayInline, children: organize))
         if let listID = currentList, !store.readOnlyGateway && store.sectionsSupported {
             out.append(UIMenu(options: .displayInline, children: [
-                UIAction(title: "Edit List…", image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in
+                UIAction(title: String(localized: "Edit List…"), image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in
                     self?.editList(listID)
                 },
-                UIAction(title: "Rename List…", image: UIImage(systemName: "pencil")) { [weak self] _ in
+                UIAction(title: String(localized: "Rename List…"), image: UIImage(systemName: "pencil")) { [weak self] _ in
                     self?.renameList(listID)
                 },
-                UIAction(title: "Delete List…", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+                UIAction(title: String(localized: "Delete List…"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
                     self?.deleteList(listID)
                 },
             ]))
         }
         out.append(UIMenu(options: .displayInline, children: [
-            UIAction(title: "Import from Reminders…", image: UIImage(systemName: "square.and.arrow.down")) { [weak self] _ in
+            UIAction(title: String(localized: "Import from Reminders…"), image: UIImage(systemName: "square.and.arrow.down")) { [weak self] _ in
                 self?.importReminders()
             },
         ]))
-        out.append(UIAction(title: "Tasks Settings…", image: UIImage(systemName: "gearshape")) { [weak self] _ in self?.openSettings() })
+        out.append(UIAction(title: String(localized: "Tasks Settings…"), image: UIImage(systemName: "gearshape")) { [weak self] _ in self?.openSettings() })
         return out
     }
 
@@ -1838,7 +1839,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         Task {
             if await store.reschedule(ids, to: date, hasTime: hasTime, preserveTime: !hasTime) {
                 PagesHaptics.success()
-                notices.show("Rescheduled \(ids.count) \(ids.count == 1 ? "task" : "tasks") to \(label)")
+                notices.show(String(localized: "Rescheduled \(ids.count) \(ids.count == 1 ? "task" : "tasks") to \(label)"))
             } else {
                 PagesHaptics.error()
             }
@@ -1849,7 +1850,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         let ids = groups.first { $0.0 == .overdue }?.1 ?? []
         guard !ids.isEmpty else { return }
         PagesHaptics.selection()
-        let picker = TodoDatePicker.make(date: Date(), hasTime: false, rings: true, title: "Reschedule Overdue") { [weak self] date, hasTime in
+        let picker = TodoDatePicker.make(date: Date(), hasTime: false, rings: true, title: String(localized: "Reschedule Overdue")) { [weak self] date, hasTime in
             self?.rescheduleOverdue(to: date, hasTime: hasTime)
         }
         present(picker, animated: true)
@@ -1889,21 +1890,21 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         guard !ids.isEmpty else { return [] }
         let now = Date()
         var items: [UIMenuElement] = [
-            UIAction(title: "Today", image: UIImage(systemName: "sun.max")) { [weak self] _ in
+            UIAction(title: String(localized: "Today"), image: UIImage(systemName: "sun.max")) { [weak self] _ in
                 self?.scheduleTasks(ids, to: now, preserveTime: true, after: after)
             },
-            UIAction(title: "Tomorrow", image: UIImage(systemName: "sunrise")) { [weak self] _ in
+            UIAction(title: String(localized: "Tomorrow"), image: UIImage(systemName: "sunrise")) { [weak self] _ in
                 self?.scheduleTasks(ids, to: Calendar.current.date(byAdding: .day, value: 1, to: now), preserveTime: true, after: after)
             },
-            UIAction(title: "Next Week", image: UIImage(systemName: "calendar")) { [weak self] _ in
+            UIAction(title: String(localized: "Next Week"), image: UIImage(systemName: "calendar")) { [weak self] _ in
                 self?.scheduleTasks(ids, to: Calendar.current.date(byAdding: .day, value: 7, to: now), preserveTime: true, after: after)
             },
-            UIAction(title: "Choose Date…", image: UIImage(systemName: "calendar.badge.plus")) { [weak self] _ in
+            UIAction(title: String(localized: "Choose Date…"), image: UIImage(systemName: "calendar.badge.plus")) { [weak self] _ in
                 self?.pickSchedule(for: ids, after: after)
             },
         ]
         if ids.contains(where: { store.task($0)?.due != nil }) {
-            items.append(UIAction(title: "No Date", image: UIImage(systemName: "calendar.badge.minus"), attributes: .destructive) { [weak self] _ in
+            items.append(UIAction(title: String(localized: "No Date"), image: UIImage(systemName: "calendar.badge.minus"), attributes: .destructive) { [weak self] _ in
                 self?.scheduleTasks(ids, to: nil, after: after)
             })
         }
@@ -1924,7 +1925,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             }
         }
         if current != [0] {
-            items.append(UIAction(title: "No Priority", attributes: .destructive) { [weak self] _ in
+            items.append(UIAction(title: String(localized: "No Priority"), attributes: .destructive) { [weak self] _ in
                 guard let self else { return }
                 PagesHaptics.selection()
                 Task {
@@ -1939,15 +1940,15 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
     private func assignChoices(for task: TodoTask) -> [UIMenuElement] {
         let choices = PagesNames.scopeChoices(bots)
         guard !choices.isEmpty else { return [] }
-        let justMe = UIAction(title: "Just Me", image: UIImage(systemName: "person"), state: task.whoKind == .me ? .on : .off) { [weak self] _ in
+        let justMe = UIAction(title: String(localized: "Just Me"), image: UIImage(systemName: "person"), state: task.whoKind == .me ? .on : .off) { [weak self] _ in
             self?.assignTask(task.id, who: .me, bot: nil)
         }
-        let together = UIMenu(title: "With Me", children: choices.map { bot in
+        let together = UIMenu(title: String(localized: "With Me"), children: choices.map { bot in
             UIAction(title: bot.name, state: task.whoKind == .together && task.helper == bot.id ? .on : .off) { [weak self] _ in
                 self?.assignTask(task.id, who: .together, bot: bot.id)
             }
         })
-        let solo = UIMenu(title: "By Itself", children: choices.map { bot in
+        let solo = UIMenu(title: String(localized: "By Itself"), children: choices.map { bot in
             UIAction(title: bot.name, state: task.whoKind == .bot && task.helper == bot.id ? .on : .off) { [weak self] _ in
                 self?.assignTask(task.id, who: .bot, bot: bot.id)
             }
@@ -1983,7 +1984,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         Task {
             if let copy = await store.duplicate(id) {
                 PagesHaptics.success()
-                notices.show("Duplicated “\(copy.title)”")
+                notices.show(String(localized: "Duplicated “\(copy.title)”"))
             } else {
                 PagesHaptics.error()
             }
@@ -1992,26 +1993,26 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
 
     private func showScheduleSheet(for id: String, source: UIView?) {
         guard !store.readOnlyGateway, let task = store.task(id) else { return }
-        let sheet = UIAlertController(title: "Schedule “\(task.title)”", message: nil, preferredStyle: .actionSheet)
+        let sheet = UIAlertController(title: String(localized: "Schedule “\(task.title)”"), message: nil, preferredStyle: .actionSheet)
         let now = Date()
-        sheet.addAction(UIAlertAction(title: "Today", style: .default) { [weak self] _ in
+        sheet.addAction(UIAlertAction(title: String(localized: "Today"), style: .default) { [weak self] _ in
             self?.scheduleTasks([id], to: now, preserveTime: true)
         })
-        sheet.addAction(UIAlertAction(title: "Tomorrow", style: .default) { [weak self] _ in
+        sheet.addAction(UIAlertAction(title: String(localized: "Tomorrow"), style: .default) { [weak self] _ in
             self?.scheduleTasks([id], to: Calendar.current.date(byAdding: .day, value: 1, to: now), preserveTime: true)
         })
-        sheet.addAction(UIAlertAction(title: "Next Week", style: .default) { [weak self] _ in
+        sheet.addAction(UIAlertAction(title: String(localized: "Next Week"), style: .default) { [weak self] _ in
             self?.scheduleTasks([id], to: Calendar.current.date(byAdding: .day, value: 7, to: now), preserveTime: true)
         })
-        sheet.addAction(UIAlertAction(title: "Choose Date…", style: .default) { [weak self] _ in
+        sheet.addAction(UIAlertAction(title: String(localized: "Choose Date…"), style: .default) { [weak self] _ in
             self?.pickSchedule(for: [id])
         })
         if task.due != nil {
-            sheet.addAction(UIAlertAction(title: "No Date", style: .destructive) { [weak self] _ in
+            sheet.addAction(UIAlertAction(title: String(localized: "No Date"), style: .destructive) { [weak self] _ in
                 self?.scheduleTasks([id], to: nil)
             })
         }
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         if let popover = sheet.popoverPresentationController {
             popover.sourceView = source ?? view
             popover.sourceRect = source?.bounds ?? CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
@@ -2032,7 +2033,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         // moves to Done.
         PagesHaptics.success()
         ticking.insert(id)
-        HQAnnounce.say("Done: \(task.title)")
+        HQAnnounce.say(String(localized: "Done: \(task.title)"))
         let save = TaskCheckOff.submit(id, store: store, reduced: HQMotion.reduced) { _ = blowAway(id) }
         if HQMotion.reduced { reload(animated: false) }
         Task { [weak self] in
@@ -2088,7 +2089,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             } else {
                 // It landed in another view: say which, with the way there.
                 let home = self.home(of: task)
-                self.notices.show("Added “\(task.title)” to \(home.name)", seconds: 5, action: ("Show", { [weak self] in
+                self.notices.show(String(localized: "Added “\(task.title)” to \(home.name)"), seconds: 5, action: (String(localized: "Show"), { [weak self] in
                     self?.show(home.view)
                     self?.reveal(task.id)
                 }))
@@ -2099,10 +2100,10 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
 
     /// Where an open task of yours shows first: its list, else by its date, else Inbox.
     private func home(of task: TodoTask) -> (view: TodoView, name: String) {
-        if TodoViews.botsOwn(task) { return (.bots, "Bots") }
+        if TodoViews.botsOwn(task) { return (.bots, String(localized: "Bots")) }
         if let id = task.section, let name = listName(id) { return (.list(id), name) }
-        guard let due = TodoDates.due(task.due) else { return (.inbox, "Inbox") }
-        return Calendar.current.startOfDay(for: due.date) > Calendar.current.startOfDay(for: Date()) ? (.upcoming, "Upcoming") : (.today, "Today")
+        guard let due = TodoDates.due(task.due) else { return (.inbox, String(localized: "Inbox")) }
+        return Calendar.current.startOfDay(for: due.date) > Calendar.current.startOfDay(for: Date()) ? (.upcoming, String(localized: "Upcoming")) : (.today, String(localized: "Today"))
     }
 
     #if targetEnvironment(macCatalyst)
@@ -2192,7 +2193,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
     /// already rolled forward to its next date, so it has no Undo.
     private func offerUndoDone(_ task: TodoTask) {
         guard task.repeatRule == nil || task.whoKind == .bot else { return }
-        UndoPill.show(label: "Marked Done", wayBack: "“\(task.title)” is back on the list", in: self) { [weak self] in
+        UndoPill.show(label: String(localized: "Marked Done"), wayBack: String(localized: "“\(task.title)” is back on the list"), in: self) { [weak self] in
             guard let self else { return }   // the pill plays Undo's tap
             Task { if await !self.store.setDone(task.id, false) { PagesHaptics.error() } }
         }
@@ -2289,11 +2290,11 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         if shown.isEmpty {
             let text: String
             if page.looking {
-                text = "\(botName(page.bot)) is looking now. New ideas show here in a minute or two."
+                text = String(localized: "\(botName(page.bot)) is looking now. New ideas show here in a minute or two.")
             } else if scoped != PagesScope.all {
                 text = "Nothing new for \(botName(scoped))."
             } else {
-                text = "Nothing new. \(botName(page.bot)) looks again at \(TaskIdeasHead.time(page.at))."
+                text = String(localized: "Nothing new. \(botName(page.bot)) looks again at \(TaskIdeasHead.time(page.at)).")
             }
             snapshot.appendItems([.ideaNote(.quiet(text))], toSection: .ideas)
         } else {
@@ -2340,9 +2341,9 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
             guard let task else { PagesHaptics.error(); self.reload(animated: false); return }
             PagesHaptics.success()   // once the gateway took it
             await self.store.refresh(force: true)
-            let words = start ? "Added. \(self.botName(idea.bot)) is starting on it." : "Added “\(task.title)” to your tasks"
+            let words = start ? String(localized: "Added. \(self.botName(idea.bot)) is starting on it.") : String(localized: "Added “\(task.title)” to your tasks")
             HQAnnounce.say(words)
-            self.notices.show(words, seconds: 5, action: ("Show", { [weak self] in self?.openTask(task.id) }))
+            self.notices.show(words, seconds: 5, action: (String(localized: "Show"), { [weak self] in self?.openTask(task.id) }))
         }
     }
 
@@ -2354,7 +2355,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         // the selection tick, the faintest cue there is, which a phone can let pass unfelt; a press that takes a row
         // away is a light impact, as the Undo pill's Undo.
         Haptics.play(.light)
-        let pill = UndoPill.show(label: "Dismissed", in: self) { [weak self] in
+        let pill = UndoPill.show(label: String(localized: "Dismissed"), in: self) { [weak self] in
             guard let self else { return }
             Task { if await !self.ideas.restore(idea) { PagesHaptics.error() } }
         }
@@ -2385,16 +2386,16 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         return UIContextMenuConfiguration(identifier: id as NSString, previewProvider: nil) { [weak self] _ in
             guard let self else { return nil }
             var adds: [UIMenuElement] = [
-                UIAction(title: "Add to Tasks", image: UIImage(systemName: "plus.circle")) { [weak self] _ in self?.addIdea(id, start: false) },
+                UIAction(title: String(localized: "Add to Tasks"), image: UIImage(systemName: "plus.circle")) { [weak self] _ in self?.addIdea(id, start: false) },
             ]
             if idea.botHelps {
-                adds.append(UIAction(title: "Add & Let \(self.botName(idea.bot)) Start", image: UIImage(systemName: "play.circle")) { [weak self] _ in
+                adds.append(UIAction(title: String(localized: "Add & Let \(self.botName(idea.bot)) Start"), image: UIImage(systemName: "play.circle")) { [weak self] _ in
                     self?.addIdea(id, start: true)
                 })
             }
             return UIMenu(children: [
                 UIMenu(options: .displayInline, children: adds),
-                UIAction(title: "Dismiss", image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in
+                UIAction(title: String(localized: "Dismiss"), image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in
                     self?.dismissIdea(id)
                 },
             ])
@@ -2406,14 +2407,14 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         guard idea(id) != nil, !store.readOnlyGateway else { return nil }
         let action: UIContextualAction
         if leading {
-            action = UIContextualAction(style: .normal, title: "Add") { [weak self] _, _, finish in
+            action = UIContextualAction(style: .normal, title: String(localized: "Add")) { [weak self] _, _, finish in
                 self?.addIdea(id, start: false)
                 finish(true)
             }
             action.image = UIImage(systemName: "plus")
             action.backgroundColor = .systemGreen
         } else {
-            action = UIContextualAction(style: .destructive, title: "Dismiss") { [weak self] _, _, finish in
+            action = UIContextualAction(style: .destructive, title: String(localized: "Dismiss")) { [weak self] _, _, finish in
                 self?.dismissIdea(id)
                 finish(true)
             }
@@ -2434,7 +2435,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
     /// Asks for a name, makes the list, moves `ids` into it (Move To › New List…) and shows it.
     private func promptNewList(moving ids: [String], after: (() -> Void)? = nil) {
         guard !store.readOnlyGateway else { notices.show(JobsStore.readOnlyNotice); return }
-        askName(title: "New List", message: "Group your tasks your way, like Home, Work or Errands.", name: "", action: "Add") { [weak self] name in
+        askName(title: String(localized: "New List"), message: String(localized: "Group your tasks your way, like Home, Work or Errands."), name: "", action: String(localized: "Add")) { [weak self] name in
             guard let self else { return }
             Task {
                 guard let made = await self.store.addSection(named: name) else { PagesHaptics.error(); return }
@@ -2448,7 +2449,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
 
     private func renameList(_ id: String) {
         guard let section = store.sections.first(where: { $0.id == id }) else { return }
-        askName(title: "Rename List", message: nil, name: section.name, action: "Save") { [weak self] name in
+        askName(title: String(localized: "Rename List"), message: nil, name: section.name, action: String(localized: "Save")) { [weak self] name in
             guard let self else { return }
             let next = self.store.sections.map { list -> TodoUserSection in
                 guard list.id == id else { return list }
@@ -2469,12 +2470,12 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
     }
 
     private func deleteList(_ id: String) {
-        let name = listName(id) ?? "List"
+        let name = listName(id) ?? String(localized: "List")
         let inside = store.tasks.filter { $0.section == id }
         let message = TodoWords.deleteListMessage(open: inside.filter { !$0.isDone }.count, done: inside.filter(\.isDone).count)
         let alert = UIAlertController(title: "Delete “\(name)”?", message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Delete List", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Delete List"), style: .destructive) { [weak self] _ in
             guard let self else { return }
             // The result's cue, as Rename List's (the confirm button was the press).
             Task {
@@ -2520,7 +2521,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
                   let words = TodoLists.offerDone(after) else { return }
             AppLog.note("tasks", "offer \(button.action.rawValue): \(offer.tasks.count) tasks, \(offer.move.count) to move")
             guard TodoLists.canUndo(after) else { notices.show(words); return }
-            notices.show(words, action: (title: "Undo", handler: { [weak self] in self?.undoOffer(id) }))
+            notices.show(words, action: (title: String(localized: "Undo"), handler: { [weak self] in self?.undoOffer(id) }))
         }
     }
 
@@ -2563,7 +2564,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
                   let words = GoalOffers.done(after) else { return }
             if after.kind == "checkin" && after.added.isEmpty { return }   // "Got It": nothing was added, nothing to say
             guard after.state == "accepted" else { notices.show(words); return }
-            notices.show(words, action: (title: "Undo", handler: { [weak self] in self?.undoOffer(id) }))
+            notices.show(words, action: (title: String(localized: "Undo"), handler: { [weak self] in self?.undoOffer(id) }))
         }
     }
 
@@ -2606,13 +2607,13 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         save.isEnabled = !blank(name)
         alert.addTextField { [weak save] field in
             field.text = name
-            field.placeholder = "List Name"
+            field.placeholder = String(localized: "List Name")
             field.autocapitalizationType = .words
             field.returnKeyType = .done
             field.accessibilityIdentifier = "tasks.list-name"
             field.addAction(UIAction { [weak save, weak field] _ in save?.isEnabled = !blank(field?.text) }, for: .editingChanged)
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(save)
         alert.preferredAction = save
         // Rename: the old name is selected, so typing replaces it.
@@ -2636,7 +2637,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
                 }
             }
         }
-        let make = UIAction(title: "New List…", image: UIImage(systemName: "plus")) { [weak self] _ in
+        let make = UIAction(title: String(localized: "New List…"), image: UIImage(systemName: "plus")) { [weak self] _ in
             self?.promptNewList(moving: ids, after: after)
         }
         return [UIMenu(options: .displayInline, children: places), make]
@@ -2703,7 +2704,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         guard !ids.isEmpty else { return }
         let title = ids.count == 1 ? "Delete 1 Task?" : "Delete \(ids.count) Tasks?"
         let sheet = UIAlertController(title: title, message: nil, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "Delete", style: .destructive) { [weak self] _ in
+        sheet.addAction(UIAlertAction(title: String(localized: "Delete"), style: .destructive) { [weak self] _ in
             guard let self else { return }
             self.setSelecting(false)
             // One cue for the lot, once every delete has answered: success, or error if any was refused.
@@ -2717,7 +2718,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
                 if allGone { PagesHaptics.success() } else { PagesHaptics.error() }
             }
         })
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         sheet.popoverPresentationController?.barButtonItem = selectDeleteItem
         present(sheet, animated: true)
     }
@@ -2882,7 +2883,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
     }
 
     private func configureGoalHeader(_ header: UICollectionViewListCell, _ key: GoalGroupKey) {
-        let title = switch key { case .active: "Active"; case .someday: "Someday"; case .achieved: "Achieved"; case .letGo: "Let Go"; case .found: "Goals" }
+        let title = switch key { case .active: String(localized: "Active"); case .someday: String(localized: "Someday"); case .achieved: String(localized: "Achieved"); case .letGo: String(localized: "Let Go"); case .found: "Goals" }
         let count = goalGroups.first { $0.0 == key }?.1.count ?? 0
         var view = TodoGroupHeaderView(title: title, detail: nil, count: count)
         if key == .achieved || key == .letGo {
@@ -2902,7 +2903,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         guard snapshot.itemIdentifiers.contains(.shelf) else { return }
         snapshot.reconfigureItems([.shelf])
         dataSource.apply(snapshot, animatingDifferences: !HQMotion.reduced)
-        HQAnnounce.say(GoalShelfFold.folded ? "Goals hidden" : "Goals shown")
+        HQAnnounce.say(GoalShelfFold.folded ? String(localized: "Goals hidden") : String(localized: "Goals shown"))
     }
 
     private func toggleGoalFold(_ key: GoalGroupKey) {
@@ -3151,49 +3152,49 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         let stale = isStale(path)
         return UIContextMenuConfiguration(identifier: id as NSString, previewProvider: nil) { [weak self] _ in
             guard let self else { return nil }
-            let keep = UIAction(title: "Keep", image: UIImage(systemName: "pin")) { [weak self] _ in self?.keep(id) }
+            let keep = UIAction(title: String(localized: "Keep"), image: UIImage(systemName: "pin")) { [weak self] _ in self?.keep(id) }
             // [goals] Add to Goal, beside Move To (docs/goals.md "A task in a goal").
             let goalRow: [UIMenuElement] = GoalChoices.menu(for: id, store: self.store) { [weak self] goal in self?.openGoal(goal) }.map { [$0] } ?? []
-            let schedule = UIMenu(title: "Schedule",
+            let schedule = UIMenu(title: String(localized: "Schedule"),
                                   image: UIImage(systemName: "calendar"), children: self.scheduleChoices(for: [id]))
             schedule.accessibilityValue = task.due.flatMap { _ in TodoWords.dueTile(task, now: Date()) }
             var triage: [UIMenuElement] = [schedule]
             if self.store.fieldsSupported {
-                let priority = UIMenu(title: "Priority",
+                let priority = UIMenu(title: String(localized: "Priority"),
                                       image: UIImage(systemName: "flag"), children: self.priorityChoices(for: [id]))
                 priority.accessibilityValue = task.priority > 0 ? TodoViews.priorityWord(task.priority) : nil
                 triage.append(priority)
             }
             let assignItems = self.assignChoices(for: task)
             if !assignItems.isEmpty {
-                let assign = UIMenu(title: "Assign",
+                let assign = UIMenu(title: String(localized: "Assign"),
                                     image: UIImage(systemName: "person.2"), children: assignItems)
                 assign.accessibilityValue = TodoViews.who(task, botName: self.botName)
                 triage.append(assign)
             }
-            let moveTo = UIMenu(title: "Move To",
+            let moveTo = UIMenu(title: String(localized: "Move To"),
                                 image: UIImage(systemName: "folder"), children: self.moveChoices(for: [id]))
             moveTo.accessibilityValue = self.listName(task.section)
             triage.append(moveTo)
             triage += goalRow
             return UIMenu(children: [
                 UIMenu(options: .displayInline, children: (stale ? [keep] : []) + [
-                    UIAction(title: "Open Task", image: UIImage(systemName: "arrow.up.forward.square")) { [weak self] _ in self?.openTask(id) },
-                    UIAction(title: task.isDone ? "Mark Not Done" : "Mark Done",
+                    UIAction(title: String(localized: "Open Task"), image: UIImage(systemName: "arrow.up.forward.square")) { [weak self] _ in self?.openTask(id) },
+                    UIAction(title: task.isDone ? String(localized: "Mark Not Done") : String(localized: "Mark Done"),
                              image: UIImage(systemName: task.isDone ? "circle" : "checkmark.circle")) { [weak self] _ in self?.toggleDone(id) },
                 ]),
                 UIMenu(options: .displayInline, children: triage),
                 UIMenu(options: .displayInline, children: [
-                    UIAction(title: "Duplicate", image: UIImage(systemName: "plus.square.on.square")) { [weak self] _ in
+                    UIAction(title: String(localized: "Duplicate"), image: UIImage(systemName: "plus.square.on.square")) { [weak self] _ in
                         self?.duplicateTask(id)
                     },
-                    UIAction(title: "Select", image: UIImage(systemName: "checkmark.circle.badge.plus")) { [weak self] _ in
+                    UIAction(title: String(localized: "Select"), image: UIImage(systemName: "checkmark.circle.badge.plus")) { [weak self] _ in
                         guard let self else { return }
                         self.setSelecting(true)
                         self.togglePicked(id)
                     },
                 ]),
-                UIAction(title: "Delete…", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+                UIAction(title: String(localized: "Delete…"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
                     guard let self else { return }
                     self.confirmDelete(id, source: self.dataSource.indexPath(for: .task(id)).flatMap { self.collectionView.cellForItem(at: $0) })
                 },
@@ -3206,15 +3207,15 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         guard !store.readOnlyGateway else { notices.show(JobsStore.readOnlyNotice); return }
         guard let task = store.task(id), presentedViewController == nil else { return }
         let title = task.title.isEmpty ? "Untitled Task" : task.title
-        let sheet = UIAlertController(title: "Delete “\(title)”?", message: "It goes from the list for you and your bots.",
+        let sheet = UIAlertController(title: String(localized: "Delete “\(title)”?"), message: String(localized: "It goes from the list for you and your bots."),
                                       preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "Delete Task", style: .destructive) { [weak self] _ in
+        sheet.addAction(UIAlertAction(title: String(localized: "Delete Task"), style: .destructive) { [weak self] _ in
             guard let self else { return }
             Task {
                 if await self.store.delete(id) { PagesHaptics.success() } else { PagesHaptics.error() }
             }
         })
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         if let popover = sheet.popoverPresentationController {
             popover.sourceView = source ?? view
             popover.sourceRect = source?.bounds ?? CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
@@ -3226,7 +3227,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         guard !selecting else { return nil }
         if let id = ideaID(at: path) { return ideaSwipe(id, leading: true) }
         guard let id = taskID(at: path), let task = store.task(id) else { return nil }
-        let done = UIContextualAction(style: .normal, title: task.isDone ? "Not Done" : "Done") { [weak self] _, _, finish in
+        let done = UIContextualAction(style: .normal, title: task.isDone ? String(localized: "Not Done") : String(localized: "Done")) { [weak self] _, _, finish in
             self?.toggleDone(id)
             finish(true)
         }
@@ -3241,7 +3242,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         guard !selecting else { return nil }
         if let id = ideaID(at: path) { return ideaSwipe(id, leading: false) }
         guard let id = taskID(at: path) else { return nil }
-        let delete = UIContextualAction(style: .destructive, title: "Delete") { [weak self] _, view, finish in
+        let delete = UIContextualAction(style: .destructive, title: String(localized: "Delete")) { [weak self] _, view, finish in
             guard let self else { finish(false); return }
             // A full swipe asks first; it never deletes by itself.
             self.confirmDelete(id, source: self.collectionView.cellForItem(at: path) ?? view)
@@ -3250,7 +3251,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         delete.image = UIImage(systemName: "trash.fill")
         var actions = [delete]
         if let task = store.task(id), !task.isDone {
-            let schedule = UIContextualAction(style: .normal, title: "Schedule") { [weak self] _, view, finish in
+            let schedule = UIContextualAction(style: .normal, title: String(localized: "Schedule")) { [weak self] _, view, finish in
                 guard let self else { finish(false); return }
                 self.showScheduleSheet(for: id, source: self.collectionView.cellForItem(at: path) ?? view)
                 finish(true)
@@ -3261,7 +3262,7 @@ final class TasksViewController: UIViewController, UICollectionViewDelegate, UIS
         }
         if isStale(path) {
             // "Still Need These?": Keep beside Delete (a full swipe still deletes, as on every row).
-            let keep = UIContextualAction(style: .normal, title: "Keep") { [weak self] _, _, finish in
+            let keep = UIContextualAction(style: .normal, title: String(localized: "Keep")) { [weak self] _, _, finish in
                 self?.keep(id)
                 finish(true)
             }

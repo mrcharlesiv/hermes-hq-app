@@ -9,7 +9,7 @@ import SwiftUI
 import UIKit
 
 enum BackdropWords {
-    static func title(_ place: Backdrop.Place) -> String { place == .app ? "App Background" : "Chat Background" }
+    static func title(_ place: Backdrop.Place) -> String { place == .app ? String(localized: "App Background") : String(localized: "Chat Background") }
 
     /// The value a background's row shows: what the place draws.
     @MainActor static func value(_ place: Backdrop.Place) -> String {
@@ -18,16 +18,16 @@ enum BackdropWords {
 
     @MainActor static func value(of backdrop: Backdrop) -> String {
         if backdrop.place == .chats, BackdropLines.offered { return BackdropLines.name(backdrop.lookLines) }
-        if backdrop.followsApp { return "Same as App" }
+        if backdrop.followsApp { return String(localized: "Same as App") }
         return name(backdrop.chosen)
     }
 
     static func name(_ source: Backdrop.Source?) -> String {
         switch source {
-        case nil: "None"
+        case nil: String(localized: "None")
         case .preset(let preset): preset.label
-        case .photo: "Your Photo"
-        case .color: "Custom Color"
+        case .photo: String(localized: "Your Photo")
+        case .color: String(localized: "Custom Color")
         }
     }
 
@@ -38,22 +38,22 @@ enum BackdropWords {
         return nil
     }
 
-    static var rowsNote: String { "A picture behind the app’s pages, and one behind chats, or the same for both. The \(ThemeSide.current.lookName) keeps its plain pages. \(DeviceWord.onlyHere)" }
-    static var appNote: String { "Behind Sessions, Bots, Jobs, More, Settings and the pages they open. Wash blends the page color over it so rows stay readable. \(DeviceWord.onlyHere)" }
-    static var chatNote: String { "Behind every chat. Wash blends the page color over it so text and dividers stay readable. \(DeviceWord.onlyHere)" }
+    static var rowsNote: String { String(localized: "A picture behind the app’s pages, and one behind chats, or the same for both. The \(ThemeSide.current == .openClaw ? String(localized: "OpenClaw Look") : String(localized: "Hermes Look")) keeps its plain pages. Set on this \(DeviceWord.name) only.") }
+    static var appNote: String { String(localized: "Behind Sessions, Bots, Jobs, More, Settings and the pages they open. Wash blends the page color over it so rows stay readable. Set on this \(DeviceWord.name) only.") }
+    static var chatNote: String { String(localized: "Behind every chat. Wash blends the page color over it so text and dividers stay readable. Set on this \(DeviceWord.name) only.") }
     /// [backdrop-cards]
-    static let cardsNote = "Cards lay a theme-matched backing behind each list so text stays readable. With Reduce Transparency on, Glass cards are solid."
-    static let sameNote = "Chats show the app’s picture, with their own Wash and Blur."
+    static var cardsNote: String { String(localized: "Cards lay a theme-matched backing behind each list so text stays readable. With Reduce Transparency on, Glass cards are solid.") }
+    static var sameNote: String { String(localized: "Chats show the app’s picture, with their own Wash and Blur.") }
     /// Added under the preview while the Hermes Look is on, which keeps its plain pages.
     // [openclaw-themes] The look's name follows the side.
-    static var desktopNote: String { "The \(ThemeSide.current.lookName) is on, so it shows once you switch back to Native." }
+    static var desktopNote: String { String(localized: "The \(ThemeSide.current == .openClaw ? String(localized: "OpenClaw Look") : String(localized: "Hermes Look")) is on, so it shows once you switch back to Native.") }
 }
 
 /// [theme-pages] Settings › Appearance › Backgrounds: the two rows, each opening its page.
 enum BackgroundsSettings {
     static func make() -> UIViewController {
         let opener = BackgroundOpener()
-        let page = SettingsPageController(title: "Backgrounds", BackgroundsSettingsView(opener: opener))
+        let page = SettingsPageController(title: String(localized: "Backgrounds"), BackgroundsSettingsView(opener: opener))
         opener.host = page
         page.view.accessibilityIdentifier = "settings.backgrounds"
         page.view.backgroundColor = HQPalette.page
@@ -165,19 +165,19 @@ private enum CardChoice: String, Hashable, CaseIterable {
 
     var title: String {
         switch self {
-        case .off: "Off"
-        case .tinted: "Tinted"
-        case .glass: "Glass"
-        case .solid: "Solid"
+        case .off: String(localized: "Off")
+        case .tinted: String(localized: "Tinted")
+        case .glass: String(localized: "Glass")
+        case .solid: String(localized: "Solid")
         }
     }
 
     var caption: String {
         switch self {
-        case .off: "Text straight on wallpaper"
-        case .tinted: "Soft theme-tinted blur"
-        case .glass: "Liquid Glass cards"
-        case .solid: "Opaque theme cards"
+        case .off: String(localized: "Text straight on wallpaper")
+        case .tinted: String(localized: "Soft theme-tinted blur")
+        case .glass: String(localized: "Liquid Glass cards")
+        case .solid: String(localized: "Opaque theme cards")
         }
     }
 
@@ -397,7 +397,7 @@ struct BackgroundPage: View {
                             .foregroundStyle(Color.hqLabel2)
                             .accessibilityIdentifier("theme.backgroundCardStyleLine")
                     }
-                    HQSegmentedPicker("Cards", options: CardChoice.allCases.map { ($0.title, $0) },
+                    HQSegmentedPicker(String(localized: "Cards"), options: CardChoice.allCases.map { ($0.title, $0) },
                                       selection: Binding(get: { choice }, set: { next in
                                           guard next != choice else { return }
                                           Haptics.play(.selection)
@@ -465,7 +465,7 @@ struct BackgroundPage: View {
         case .photo: break   // a photo is chosen through its menu
         case .color(let hex): backdrop.setColor(hex)
         }
-        HQAnnounce.say("\(BackdropWords.title(place)): \(BackdropWords.name(source)).")
+        HQAnnounce.say(String(localized: "\(BackdropWords.title(place)): \(BackdropWords.name(source))."))
     }
 
     private func finishDim() {
@@ -478,12 +478,12 @@ struct BackgroundPage: View {
 private extension BackdropPreset.Group {
     var shortTitle: String {
         switch self {
-        case .classic: "Classic"
-        case .solids: "Solids"
-        case .photographic: "Photo"
-        case .illustrated: "Illustrated"
-        case .painted: "Painted"
-        case .doodles: "Doodles"
+        case .classic: String(localized: "Classic")
+        case .solids: String(localized: "Solids")
+        case .photographic: String(localized: "Photo")
+        case .illustrated: String(localized: "Illustrated")
+        case .painted: String(localized: "Painted")
+        case .doodles: String(localized: "Doodles")
         }
     }
 }
@@ -535,7 +535,7 @@ private struct BackdropGrid: View {
         switch item {
         case .none:
             Button { pick(nil) } label: {
-                BackdropTile(name: "None", selected: backdrop.chosen == nil) {
+                BackdropTile(name: String(localized: "None"), selected: backdrop.chosen == nil) {
                     ZStack {
                         Color.hqPage
                         Image(systemName: "circle.slash").font(Font.hq(.title3)).foregroundStyle(Color.hqLabel2)
@@ -543,7 +543,7 @@ private struct BackdropGrid: View {
                 }
             }
             .buttonStyle(.plain)
-            .modifier(TileTraits(name: "None", selected: backdrop.chosen == nil, id: "\(place.rawValue).none"))
+            .modifier(TileTraits(name: String(localized: "None"), selected: backdrop.chosen == nil, id: "\(place.rawValue).none"))
         case .preset(let preset):
             let selected = backdrop.chosen == .preset(preset)
             Button { pick(.preset(preset)) } label: {
@@ -566,7 +566,7 @@ private struct BackdropGrid: View {
                 Haptics.play(.selection)
                 pickColor(customHex)
             } label: {
-                BackdropTile(name: "Custom", selected: customHex != nil) {
+                BackdropTile(name: String(localized: "Custom"), selected: customHex != nil) {
                     ZStack {
                         if let customHex {
                             BackdropTilePicture(source: .color(customHex), folder: nil, traits: traits)
@@ -596,7 +596,7 @@ private struct BackdropGrid: View {
                 }
             }
             .buttonStyle(.plain)
-            .modifier(TileTraits(name: customHex == nil ? "Custom" : "Custom Color, choose another", selected: customHex != nil,
+            .modifier(TileTraits(name: customHex == nil ? String(localized: "Custom") : String(localized: "Custom Color, choose another"), selected: customHex != nil,
                                  id: "\(place.rawValue).color"))
         case .photo:
             let photo: Backdrop.Source? = if case .photo = backdrop.chosen { backdrop.chosen } else { nil }
@@ -606,7 +606,7 @@ private struct BackdropGrid: View {
                 Button { pickPhoto(.file) } label: { Label("Choose File", systemImage: "folder") }
                     .accessibilityIdentifier("theme.backgroundFile")
             } label: {
-                BackdropTile(name: "Your Photo", selected: photo != nil) {
+                BackdropTile(name: String(localized: "Your Photo"), selected: photo != nil) {
                     ZStack {
                         if let photo {
                             BackdropTilePicture(source: photo, folder: backdrop.folder, traits: traits)
@@ -621,7 +621,7 @@ private struct BackdropGrid: View {
             .menuOrder(.fixed)
             .buttonStyle(.plain)
             .disabled(busy)
-            .modifier(TileTraits(name: photo == nil ? "Your Photo" : "Your Photo, choose another", selected: photo != nil,
+            .modifier(TileTraits(name: photo == nil ? String(localized: "Your Photo") : String(localized: "Your Photo, choose another"), selected: photo != nil,
                                  id: "\(place.rawValue).photo"))
         }
     }
@@ -832,10 +832,10 @@ private struct BackdropPreview: View {
 
 /// Three rows as the Bots list draws them, with real Hermes bot faces (demo bots Otto, Ivy, Wren).
 private struct AppRowsPreview: View {
-    private static let rows: [(profile: String, name: String, line: String, time: String)] = [
-        ("otto", "Otto", "Drafted release notes for build 1275.", "9:41"),
-        ("ivy", "Ivy", "Weekly metrics are saved in Files.", "9:12"),
-        ("wren", "Wren", "Here’s the revised onboarding copy.", "8:05"),
+    private static var rows: [(profile: String, name: String, line: String, time: String)] = [
+        ("otto", "Otto", String(localized: "Drafted release notes for build 1275."), "9:41"),
+        ("ivy", "Ivy", String(localized: "Weekly metrics are saved in Files."), "9:12"),
+        ("wren", "Wren", String(localized: "Here’s the revised onboarding copy."), "8:05"),
     ]
 
     var body: some View {

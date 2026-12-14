@@ -11,7 +11,7 @@ final class AboutController: UIHostingController<HQScaledRoot<AboutView>> {
     /// marked as the root's rows are.
     init(services: any AppServices, router: SettingsRouter, reveal: String? = nil) {
         super.init(rootView: HQScaledRoot(AboutView(services: services, router: router, reveal: reveal)))
-        title = "About"
+        title = String(localized: "About")
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -34,46 +34,46 @@ struct AboutView: View {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "1.0"
         let build = info?["CFBundleVersion"] as? String ?? "1"
-        return "\(short) (\(build))"
+        return String(localized: "\(short) (\(build))")
     }
 
     var body: some View {
         ScrollViewReader { proxy in
         List { Group {
-            let gatewayVersion = (services as? SettingsServices)?.gatewayVersion ?? "Unavailable"
+            let gatewayVersion = (services as? SettingsServices)?.gatewayVersion ?? String(localized: "Unavailable")
             Section {
-                InfoRow("Version", value: Self.appVersion)
-                InfoRow("Hermes on Your Gateway", value: gatewayVersion)
+                InfoRow(String(localized: "Version"), value: Self.appVersion)
+                InfoRow(String(localized: "Hermes on Your Gateway"), value: gatewayVersion)
             } header: { HQSectionLabel {
                 Text(AppIdentity.current.displayName)
             } } footer: { HQSectionFooter {
                 Text("Your personal agent, based on Hermes Agent by Nous Research (MIT).")
             } }
-            .hqFormGroup([("Version", Self.appVersion), ("Hermes on Your Gateway", gatewayVersion)])
+            .hqFormGroup([(String(localized: "Version"), Self.appVersion), (String(localized: "Hermes on Your Gateway"), gatewayVersion)])
             Section {
-                NavRow(title: "What’s New") {
+                NavRow(title: String(localized: "What’s New")) {
                     WhatsNewCoordinator.shared.showWhatsNew(from: router.presenter)
                 }
                 .accessibilityIdentifier("about.whats-new")
                 .revealRow("about.whats-new", revealed)
                 if WhatsNewGate.supportsReviewScreen(isMac: DeviceWord.isMac) {
-                    NavRow(title: "Rate HQ") {
+                    NavRow(title: String(localized: "Rate HQ")) {
                         WhatsNewCoordinator.shared.showReview(from: router.presenter)
                     }
                     .accessibilityIdentifier("about.rate")
                     .revealRow("about.rate", revealed)
                 }
-                LinkRow(title: "Support", url: URL(string: "https://gethermeshq.com/support")!)
-                LinkRow(title: "Privacy Policy", url: URL(string: "https://gethermeshq.com/privacy")!)
-                NavRow(title: "Open-Source Licenses") {
-                    router.push("Open-Source Licenses", LicensesView(router: router))
+                LinkRow(title: String(localized: "Support"), url: URL(string: "https://gethermeshq.com/support")!)
+                LinkRow(title: String(localized: "Privacy Policy"), url: URL(string: "https://gethermeshq.com/privacy")!)
+                NavRow(title: String(localized: "Open-Source Licenses")) {
+                    router.push(String(localized: "Open-Source Licenses"), LicensesView(router: router))
                 }
                 .accessibilityIdentifier("about.licenses")
             }
             let isOpenClaw = services.account?.isOpenClaw == true
             Section {
-                NavRow(title: "Diagnostics") {
-                    router.push("Diagnostics", DiagnosticsView(services: services, router: router))
+                NavRow(title: String(localized: "Diagnostics")) {
+                    router.push(String(localized: "Diagnostics"), DiagnosticsView(services: services, router: router))
                 }
                 .accessibilityIdentifier("about.diagnostics")
                 if !isOpenClaw {
@@ -96,7 +96,7 @@ struct AboutView: View {
                 // Detailed Logging writes this device's own log (Diagnostics' Share Logs), whether or not anything is sent,
                 // so it is always here (it was hidden, and still on, while Send Performance Logs was off).
                 // Uniform 1-line rows in Troubleshooting: explanations live in the section footer and Mac tooltips.
-                let detailedHelp = "Every request, reply step and send, in this \(DeviceWord.name)’s log, so problems can be traced afterwards."
+                let detailedHelp = String(localized: "Every request, reply step and send, in this \(DeviceWord.name)’s log, so problems can be traced afterwards.")
                 Toggle(isOn: Binding(get: { detailed }, set: { on in
                     Haptics.play(.selection)
                     detailed = on
@@ -111,12 +111,12 @@ struct AboutView: View {
                 .accessibilityIdentifier("about.detailed-log")
                 .revealRow("about.detailed-log", revealed)
                 if perfLog, !isOpenClaw {
-                    let markHelp = "Flags this moment in the log on \(HostWord.phrase)."
+                    let markHelp = String(localized: "Flags this moment in the log on \(HostWord.localizedPhrase).")
                     if DeviceWord.isMac {
                         HStack(spacing: dp(12)) {
                             Text("Performance Log").foregroundStyle(Color.hqLabel)
                             Spacer(minLength: 12)
-                            Button(marked ? "Marked" : SettingsSearch.markLabel, action: markMoment)
+                            Button(marked ? String(localized: "Marked") : SettingsSearch.markLabel, action: markMoment)
                                 .hqMacBordered()   // [mac] Stress test 2026-10-28 #55 (round 6): the Mac push button
                                 .accessibilityIdentifier("about.mark")
                         }
@@ -126,7 +126,7 @@ struct AboutView: View {
                         .revealRow("about.mark", revealed)
                     } else {
                         Button(action: markMoment) {
-                            Text(marked ? "Marked" : SettingsSearch.markLabel).foregroundStyle(Color.hqTint)
+                            Text(marked ? String(localized: "Marked") : SettingsSearch.markLabel).foregroundStyle(Color.hqTint)
                         }
                         .accessibilityHint(markHelp)
                         .accessibilityIdentifier("about.mark")
@@ -140,8 +140,8 @@ struct AboutView: View {
                 if isOpenClaw {
                     Text("Detailed logs stay on this \(DeviceWord.name) until you share them from Diagnostics.")
                 } else {
-                    let base = "Timings and connection events go only to \(HostWord.phrase), never anyone else, with no message content. Detailed Logging records requests and replies in this \(DeviceWord.name)’s own log."
-                    Text(perfLog ? "\(base) Mark a Slow Moment flags this moment in the log." : base)
+                    let base = String(localized: "Timings and connection events go only to \(HostWord.localizedPhrase), never anyone else, with no message content. Detailed Logging records requests and replies in this \(DeviceWord.name)’s own log.")
+                    Text(perfLog ? String(localized: "\(base) Mark a Slow Moment flags this moment in the log.") : base)
                 }
             } }
         }.hqMacSettingsRowInsets() }
@@ -166,7 +166,7 @@ struct AboutView: View {
         LogUploader.shared.markMoment()
         Haptics.play(.success)
         marked = true
-        HQAnnounce.say("Marked")   // UX study #71: the 2 s "Marked" is heard, not only seen
+        HQAnnounce.say(String(localized: "Marked"))   // UX study #71: the 2 s "Marked" is heard, not only seen
         Task {
             try? await Task.sleep(for: .seconds(2))
             marked = false
@@ -203,9 +203,10 @@ struct LinkRow: View {
     /// [macpass-settings2] The help said "in Safari" on the Mac whatever browser opens it (Settings › Open Links In,
     /// or the Mac's default browser): now the one that will.
     private var hint: String {
-        let host = url.host() ?? "the page"
-        if case .inApp = LinkOpener.choice { return "Opens \(host) in the app." }
-        return "Opens \(host) in \(LinkOpener.outsideTitle.replacingOccurrences(of: "Open in ", with: ""))."
+        let host = url.host() ?? String(localized: "the page")
+        if case .inApp = LinkOpener.choice { return String(localized: "Opens \(host) in the app.") }
+        let browser = LinkOpener.outsideTitle.replacingOccurrences(of: "Open in ", with: "")
+        return String(localized: "Opens \(host) in \(browser).")
     }
 }
 
@@ -246,7 +247,7 @@ struct LicensesView: View {
                     Text(LicenseNotices.failure).foregroundStyle(Color.hqLabel2).padding(.vertical, dp(12))
                         .accessibilityIdentifier("licenses.failed")
                 } else {
-                    HQDelayedProgressView(label: "Loading…", labelFont: Font.hq(.body))
+                    HQDelayedProgressView(label: String(localized: "Loading…"), labelFont: Font.hq(.body))
                         .hqRowPadding(4)   // [mac] Stress test 2026-10-28 round 9: the list's one room on the Mac
                 }
             } header: { HQSectionLabel {
@@ -306,11 +307,13 @@ enum LogSharing {
     static func summary() -> String {
         let records = DiagnosticLog.shared.crashRecords()
         guard let last = records.first else {
-            return "The app keeps a log of what it did and any crashes, on this \(DeviceWord.name) only. No messages or passwords are in it."
+            return String(localized: "The app keeps a log of what it did and any crashes, on this \(DeviceWord.name) only. No messages or passwords are in it.")
         }
         let date = (try? last.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
-            .map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "recently"
-        return "\(records.count) crash record\(records.count == 1 ? "" : "s"); latest \(date). Share them with the developer. No messages or passwords are in the log."
+            .map { $0.formatted(date: .abbreviated, time: .shortened) } ?? String(localized: "recently")
+        return records.count == 1
+            ? String(localized: "1 crash record; latest \(date). Share it with the developer. No messages or passwords are in the log.")
+            : String(localized: "\(records.count) crash records; latest \(date). Share them with the developer. No messages or passwords are in the log.")
     }
 
     /// A zip still being made: a second tap waits for it rather than making another.

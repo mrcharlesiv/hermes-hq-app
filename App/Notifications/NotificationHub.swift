@@ -94,10 +94,10 @@ import UIKit
         // [#595] Neither category uses `.foreground` so both pushed and local approval alerts mirror their Approve Once
         // and Deny buttons directly onto a paired Apple Watch and run in the background without opening the iPhone app.
         // UX study #147: title case, as iOS's own action buttons are.
-        let approve = UNNotificationAction(identifier: "approve", title: "Approve Once", options: [.authenticationRequired])
-        let deny = UNNotificationAction(identifier: "deny", title: "Deny", options: [.destructive])
-        let approveLocal = UNNotificationAction(identifier: "approve", title: "Approve Once", options: [.authenticationRequired])
-        let denyLocal = UNNotificationAction(identifier: "deny", title: "Deny", options: [.destructive])
+        let approve = UNNotificationAction(identifier: "approve", title: String(localized: "Approve Once"), options: [.authenticationRequired])
+        let deny = UNNotificationAction(identifier: "deny", title: String(localized: "Deny"), options: [.destructive])
+        let approveLocal = UNNotificationAction(identifier: "approve", title: String(localized: "Approve Once"), options: [.authenticationRequired])
+        let denyLocal = UNNotificationAction(identifier: "deny", title: String(localized: "Deny"), options: [.destructive])
         return [UNNotificationCategory(identifier: approvalCategory, actions: [approve, deny], intentIdentifiers: [], options: []),
                 UNNotificationCategory(identifier: localApprovalCategory, actions: [approveLocal, denyLocal], intentIdentifiers: [], options: [])]
     }
@@ -296,7 +296,7 @@ import UIKit
         guard remember(marker), !PushRegistrar.shared.delivers("credits"),
               UIApplication.shared.applicationState != .active else { return }
         let current = epoch
-        Task { _ = await self.post(kind: "credits", session: "", id: marker, title: "Credits", about: text, epoch: current) }
+        Task { _ = await self.post(kind: "credits", session: "", id: marker, title: String(localized: "Credits"), about: text, epoch: current) }
     }
     nonisolated static let creditKeys: Set<String> = ["credits.depleted", "credits.restored"]
 
@@ -329,7 +329,7 @@ import UIKit
                 about = NotificationText.preview(params["risk"]?.string ?? params["description"]?.string ?? "")
             case "network":
                 let site = NotificationText.preview(params["label"]?.string ?? params["host"]?.string ?? "")
-                text = site.isEmpty ? "Website access needed" : "Website access needed: \(site)"
+                text = site.isEmpty ? String(localized: "Website access needed") : String(localized: "Website access needed: \(site)")
                 about = NotificationText.preview(params["risk"]?.string ?? params["description"]?.string ?? "")
             default:
                 text = NotificationText.commandSummary(params["command"]?.string ?? "")
@@ -443,7 +443,7 @@ import UIKit
         // The same words the system's banner would carry: the reply as plain text (masked, clipped) and the chat's title.
         let copy = NotificationText.notification(kind: "message.complete", who: entry.who, text: body)
         let resolvedFace = entry.accountId == nil ? face?(entry.profile) : entry.accountId.flatMap { scopedFace?($0, entry.profile) }
-        let alert = PeekAlert(name: name.isEmpty ? "New reply" : name, body: body.isEmpty ? "" : copy.body, chat: copy.subtitle,
+        let alert = PeekAlert(name: name.isEmpty ? String(localized: "New reply") : name, body: body.isEmpty ? "" : copy.body, chat: copy.subtitle,
                               session: entry.stored, profile: entry.profile, accountId: entry.accountId, face: resolvedFace)
         PresenceNotice.shared.dismiss(up: true)   // [presence] one banner at the banner spot: the newer one wins
         showRoutePeek(alert, in: window)

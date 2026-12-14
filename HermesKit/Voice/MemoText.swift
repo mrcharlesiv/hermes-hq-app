@@ -17,7 +17,7 @@ nonisolated struct VoiceMemo: Equatable, Sendable {
     /// file's name (`memoTitle`, never the gateway's copy name).
     var title: String {
         let name = (path as NSString).lastPathComponent
-        return VoiceMemo.isRecordedMemoName(name) ? "Voice Memo" : name
+        return VoiceMemo.isRecordedMemoName(name) ? String(localized: "Voice Memo") : name
     }
 
     /// `voice-memo.m4a`, `voice-memo-3.wav`: how clients recognise a recorded memo (W:src/voice-memo.ts:12).
@@ -29,8 +29,8 @@ nonisolated struct VoiceMemo: Equatable, Sendable {
     var transcriptText: String {
         switch transcript {
         case .text(let t): return t
-        case .off: return "No transcript: speech-to-text is off on your gateway."
-        case .failed, .pending: return "No transcript"
+        case .off: return String(localized: "No transcript: speech-to-text is off on your gateway.")
+        case .failed, .pending: return String(localized: "No transcript")
         }
     }
 
@@ -45,8 +45,8 @@ nonisolated struct VoiceMemo: Equatable, Sendable {
 
     /// One line for a plain-text transcript ("Voice memo: …").
     var transcriptLine: String {
-        let said = hasTranscript ? transcriptText : "(no transcript)"
-        return ["\(title): \(said)", rest].filter { !$0.isEmpty }.joined(separator: "\n")
+        let said = hasTranscript ? transcriptText : String(localized: "(no transcript)")
+        return [String(localized: "\(title): \(said)"), rest].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     static let off = "(unavailable: speech-to-text is off on the gateway)"

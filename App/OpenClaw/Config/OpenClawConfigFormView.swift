@@ -180,7 +180,7 @@ struct OpenClawConfigNodeEditor: View {
         VStack(alignment: .leading, spacing: dp(12)) {
             header
             if showsErrors && model.isDirty {
-                OCNotice("Save or discard your raw edits before changing settings here.", tone: .warn)
+                OCNotice(String(localized: "Save or discard your raw edits before changing settings here."), tone: .warn)
             }
             if showsErrors, let err = model.errorMessage {
                 OCNotice(err, tone: .bad)
@@ -210,7 +210,7 @@ struct OpenClawConfigNodeEditor: View {
                 OCLabel(sectionTitle)
                 Spacer(minLength: 0)
                 if wide && (canWrite || model.saving) {
-                    OCHint(model.saving ? "Saving…" : "Changes save as you make them")
+                    OCHint(model.saving ? String(localized: "Saving…") : String(localized: "Changes save as you make them"))
                 }
                 if path.first == "env" { envPeekButton }
                 reloadChip
@@ -222,10 +222,10 @@ struct OpenClawConfigNodeEditor: View {
     @ViewBuilder private var reloadChip: some View {
         if let reloadKind {
             if reloadKind == "restart" {
-                OCChip("Gateway restart", tone: .warn, systemImage: "arrow.clockwise")
+                OCChip(String(localized: "Gateway restart"), tone: .warn, systemImage: "arrow.clockwise")
                     .accessibilityLabel("Reload impact: gateway restart")
             } else if reloadKind == "hot" {
-                OCChip("Hot reload", tone: .ok, systemImage: "arrow.clockwise")
+                OCChip(String(localized: "Hot reload"), tone: .ok, systemImage: "arrow.clockwise")
                     .accessibilityLabel("Reload impact: hot reload")
             } else {
                 OCChip(reloadKind.capitalized)
@@ -238,7 +238,7 @@ struct OpenClawConfigNodeEditor: View {
         Button {
             envRevealed.toggle()
         } label: {
-            Label(envRevealed ? "Hide env values" : "Reveal env values", systemImage: envRevealed ? "eye.slash" : "eye")
+            Label(envRevealed ? String(localized: "Hide env values") : String(localized: "Reveal env values"), systemImage: envRevealed ? "eye.slash" : "eye")
                 .labelStyle(.iconOnly)
         }
         .ocButton(.secondary, iconOnly: true)
@@ -247,10 +247,10 @@ struct OpenClawConfigNodeEditor: View {
 
     private var advancedRow: some View {
         HStack(alignment: .center, spacing: dp(8)) {
-            OCLabel("Advanced settings")
+            OCLabel(String(localized: "Advanced settings"))
             Spacer(minLength: 0)
             Toggle(isOn: $showAdvancedFields) {
-                OCHint("Show advanced fields")
+                OCHint(String(localized: "Show advanced fields"))
             }
             .ocSwitch()
             .fixedSize()
@@ -260,7 +260,7 @@ struct OpenClawConfigNodeEditor: View {
     @ViewBuilder private var fieldsCard: some View {
         let list = rows
         if list.isEmpty {
-            OCCard { OCHint("Only advanced fields here. Turn on Show advanced fields to see them.") }
+            OCCard { OCHint(String(localized: "Only advanced fields here. Turn on Show advanced fields to see them.")) }
         } else {
             let fewGroups = fewTopGroups
             VStack(alignment: .leading, spacing: 0) {
@@ -293,9 +293,9 @@ struct OpenClawConfigNodeEditor: View {
         let current = OpenClawConfigSchemaSupport.value(at: path, in: model.effectiveConfig)
         if let current, !current.isNull {
             OCCode(path.first == "env" && !envRevealed ? Self.masked(current) : Self.pretty(current))
-            OCHint("The form has no fields for this section. Use Raw to edit it.")
+            OCHint(String(localized: "The form has no fields for this section. Use Raw to edit it."))
         } else {
-            OCCard { OCHint("No structured properties declared here. Use Raw to edit map keys directly.") }
+            OCCard { OCHint(String(localized: "No structured properties declared here. Use Raw to edit map keys directly.")) }
         }
         Button("Open Raw editor") {
             model.mode = .raw
@@ -318,7 +318,7 @@ struct OpenClawConfigNodeEditor: View {
         guard let object = value.object else { return "••••••••" }
         return object.keys.sorted().map { key in
             let inner = object[key]
-            if let nested = inner?.object { return "\(key): { \(nested.count) hidden }" }
+            if let nested = inner?.object { return String(localized: "\(key): { \(nested.count) hidden }") }
             return "\(key): ••••••••"
         }
         .joined(separator: "\n")
@@ -473,7 +473,7 @@ struct OpenClawConfigNodeEditor: View {
                 .accessibilityLabel("Less")
                 OpenClawConfigTextCell(
                     value: Self.numberText(current),
-                    placeholder: "Default",
+                    placeholder: String(localized: "Default"),
                     secure: false,
                     keyboard: field.integer ? .numberPad : .decimalPad,
                     centered: true,
@@ -546,13 +546,13 @@ struct OpenClawConfigNodeEditor: View {
         if field.kind == .number {
             if field.integer {
                 guard let whole = Int(trimmed) else {
-                    model.errorMessage = "\(field.title) needs a whole number."
+                    model.errorMessage = String(localized: "\(field.title) needs a whole number.")
                     return
                 }
                 save(field, .number(Double(whole)))
             } else {
                 guard let number = Double(trimmed.replacingOccurrences(of: ",", with: ".")) else {
-                    model.errorMessage = "\(field.title) needs a number."
+                    model.errorMessage = String(localized: "\(field.title) needs a number.")
                     return
                 }
                 save(field, .number(number))
@@ -573,10 +573,10 @@ struct OpenClawConfigNodeEditor: View {
 
     private func opaqueRow(_ field: OpenClawConfigField, current: JSONValue?) -> some View {
         let summary: String = {
-            guard let current, !current.isNull else { return "Default" }
+            guard let current, !current.isNull else { return String(localized: "Default") }
             if let object = current.object { return object.count == 1 ? "1 setting" : "\(object.count) settings" }
             if let list = current.array { return list.count == 1 ? "1 item" : "\(list.count) items" }
-            return "Set"
+            return String(localized: "Set")
         }()
         return HStack(alignment: .center, spacing: dp(12)) {
             OpenClawConfigRowNames(title: field.title, help: field.help)
@@ -752,7 +752,7 @@ private struct OpenClawConfigListCell: View {
                 .accessibilityLabel("Add to \(title)")
             }
             if items.isEmpty && !adding {
-                OCHint("No items yet. Tap Add to create one.")
+                OCHint(String(localized: "No items yet. Tap Add to create one."))
                     .frame(maxWidth: .infinity, alignment: .center)
             }
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in

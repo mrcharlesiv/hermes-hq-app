@@ -5,7 +5,7 @@
 import UIKit
 
 enum MessageActionsSheet {
-    static let name = "Message actions"
+    static let name = String(localized: "Message actions")
 
     /// The menu's actions in order, submenus flattened ("More › Branch"), disabled and hidden items left out.
     static func actions(of menu: UIMenu, prefix: String = "") -> [(title: String, destructive: Bool, action: UIAction)] {
@@ -36,7 +36,7 @@ enum MessageActionsSheet {
                 item.action.performWithSender(source, target: nil)
             })
         }
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         sheet.popoverPresentationController?.sourceView = source
         sheet.popoverPresentationController?.sourceRect = source.bounds
         top.present(sheet, animated: true)

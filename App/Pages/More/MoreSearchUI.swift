@@ -342,7 +342,7 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UICollectionViewDel
             bots = items
         } else {
             bots = context.botChoices.map { bot in
-                MoreSearch.Item(id: bot.id, title: bot.name, detail: bot.id == "default" || bot.id == bot.name ? "Bot" : "Bot · \(bot.id)",
+                MoreSearch.Item(id: bot.id, title: bot.name, detail: bot.id == "default" || bot.id == bot.name ? String(localized: "Bot") : String(localized: "Bot · \(bot.id)"),
                                 keywords: [bot.id, bot.role ?? ""])
             }
         }
@@ -383,14 +383,14 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UICollectionViewDel
                                   uniquingKeysWith: { first, _ in first })
         var placedPageIDs: Set<String> = []
         var pages: [MoreSearch.Item] = tabs.compactMap { tab in
-            guard let title = tab.tabBarItem.title, title != "More" else { return nil }
             let tag = tab.tabBarItem.accessibilityIdentifier ?? ""
+            guard let title = tab.tabBarItem.title, tag != "tab-more" else { return nil }
             let pageID = tag.hasPrefix("tab-page-") ? String(tag.dropFirst("tab-page-".count)) : nil
             if let pageID { placedPageIDs.insert(pageID) }
-            let symbol = Self.tabSymbols[title] ?? pageID.flatMap { pageRows[$0]?.symbol }.map(PagesTabs.outlineSymbol)
+            let symbol = Self.tabSymbols[tag] ?? pageID.flatMap { pageRows[$0]?.symbol }.map(PagesTabs.outlineSymbol)
             let keywords = pageID.map { pageKeywords($0) + (MoreSearch.pageKeywords[$0] ?? []) } ?? []
             // On the Mac a place is a sidebar row, not a tab (Mac polish: no iPhone words on the Mac).
-            return MoreSearch.Item(id: Self.tabID(tab), title: title, detail: DeviceWord.isMac ? "Sidebar" : "Tab",
+            return MoreSearch.Item(id: Self.tabID(tab), title: title, detail: DeviceWord.isMac ? String(localized: "Sidebar") : String(localized: "Tab"),
                                    keywords: keywords, symbol: symbol, tabPageID: pageID)
         }
         // Audit 863 (08d-4): each page's own search words ("telegram" finds Messaging, "memory" Star Map).
@@ -417,8 +417,13 @@ final class MoreSearchUI: NSObject, UISearchResultsUpdating, UICollectionViewDel
         }
     }
 
-    private static let tabSymbols = ["Bots": "person.2", "Sessions": "bubble.left.and.bubble.right", "Jobs": "calendar.badge.clock",
-                                     "Kanban": "rectangle.split.3x1", "Artifacts": "photo.on.rectangle"]
+    private static let tabSymbols = [
+        "tab-bots": "person.2",
+        "tab-sessions": "bubble.left.and.bubble.right",
+        "tab-jobs": "calendar.badge.clock",
+        "tab-kanban": "rectangle.split.3x1",
+        "tab-artifacts": "photo.on.rectangle",
+    ]
 
     private static func kanbanTab() -> (index: Int, page: KanbanViewController)? {
         for (index, tab) in (MainTabController.current?.placedTabs ?? []).enumerated() {
@@ -621,7 +626,7 @@ private actor PaletteWorker {
             guard session.title != RosterRules.botChatTitle, !session.title.hasPrefix("Group: ") else { continue }
             let id = session.profile + "|" + session.id
             guard next[id] == nil else { continue }
-            let bot = session.profile.isEmpty ? "No One" : names[session.profile] ?? SessionsViewController.readableProfileName(session.profile)
+            let bot = session.profile.isEmpty ? String(localized: "No One") : names[session.profile] ?? SessionsViewController.readableProfileName(session.profile)
             let row: Cached
             if let old = cache[id], old.title == session.title, old.date == session.lastActive,
                old.bot == bot, old.item.keywords.first == (session.preview ?? "") {
@@ -629,7 +634,7 @@ private actor PaletteWorker {
             } else {
                 let title = session.title.trimmingCharacters(in: .whitespacesAndNewlines)
                 let detail = bot + (session.lastActive.map { " · " + day.string(from: $0) } ?? "")
-                let item = MoreSearch.Item(id: id, title: title.isEmpty ? "Untitled Chat" : title,
+                let item = MoreSearch.Item(id: id, title: title.isEmpty ? String(localized: "Untitled Chat") : title,
                                            detail: detail, keywords: [session.preview ?? ""])
                 row = Cached(title: session.title, date: session.lastActive, bot: bot, item: item)
             }

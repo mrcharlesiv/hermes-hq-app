@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 @MainActor final class FileSaver: NSObject, UIDocumentPickerDelegate {
     /// Whether menus offer Save As… (the Mac: the phone saves through the share sheet).
     static let offered = DeviceWord.isMac
-    static let title = "Save As…"
+    static let title = String(localized: "Save As…")
     static let symbol = "square.and.arrow.down"
 
     private static var open: [FileSaver] = []
@@ -45,7 +45,7 @@ import UniformTypeIdentifiers
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         if urls.first != nil {
             Haptics.play(.success)
-            MenusHUD.show("Saved", in: host?.view)
+            MenusHUD.show(String(localized: "Saved"), in: host?.view)
             AppLog.trace("files", "save panel saved")
         }
         finish()

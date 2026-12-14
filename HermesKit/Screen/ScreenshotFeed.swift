@@ -23,16 +23,16 @@ nonisolated struct RecentScreenSession: Sendable, Equatable {
 
 nonisolated enum ScreenshotRules {
     private static let actions: [String: String] = [
-        "capture": "Looked at the screen", "screenshot": "Looked at the screen",
-        "click": "Clicked", "left_click": "Clicked", "double_click": "Double-clicked", "right_click": "Right-clicked",
-        "middle_click": "Clicked", "type": "Typed", "key": "Pressed keys", "hotkey": "Pressed keys",
-        "press_key": "Pressed keys", "scroll": "Scrolled", "drag": "Dragged", "move": "Moved the pointer",
-        "mouse_move": "Moved the pointer", "zoom": "Zoomed in", "wait": "Waited",
+        "capture": String(localized: "Looked at the screen"), "screenshot": String(localized: "Looked at the screen"),
+        "click": String(localized: "Clicked"), "left_click": String(localized: "Clicked"), "double_click": String(localized: "Double-clicked"), "right_click": String(localized: "Right-clicked"),
+        "middle_click": String(localized: "Clicked"), "type": String(localized: "Typed"), "key": String(localized: "Pressed keys"), "hotkey": String(localized: "Pressed keys"),
+        "press_key": String(localized: "Pressed keys"), "scroll": String(localized: "Scrolled"), "drag": String(localized: "Dragged"), "move": String(localized: "Moved the pointer"),
+        "mouse_move": String(localized: "Moved the pointer"), "zoom": String(localized: "Zoomed in"), "wait": String(localized: "Waited"),
     ]
     private static let browser: [String: String] = [
-        "browser_vision": "Looked at the page", "browser_screenshot": "Looked at the page",
-        "browser_click": "Clicked in the browser", "browser_type": "Typed in the browser",
-        "browser_scroll": "Scrolled the page", "browser_snapshot": "Read the page", "browser_back": "Went back",
+        "browser_vision": String(localized: "Looked at the page"), "browser_screenshot": String(localized: "Looked at the page"),
+        "browser_click": String(localized: "Clicked in the browser"), "browser_type": String(localized: "Typed in the browser"),
+        "browser_scroll": String(localized: "Scrolled the page"), "browser_snapshot": String(localized: "Read the page"), "browser_back": String(localized: "Went back"),
     ]
 
     /// Tool arguments arrive as an object, or as the JSON text of one.
@@ -49,19 +49,19 @@ nonisolated enum ScreenshotRules {
         let record = arguments(args)
         if tool.hasPrefix("computer_use") {
             let action = (record["action"]?.string ?? "").lowercased()
-            let did = actions[action] ?? "Used the computer"
-            if let app = record["app"]?.string, !app.isEmpty { return "\(did) in \(app)" }
+            let did = actions[action] ?? String(localized: "Used the computer")
+            if let app = record["app"]?.string, !app.isEmpty { return String(localized: "\(did) in \(app)") }
             return did
         }
         if tool == "browser_navigate" {
             // The web's `new URL(url).host`: the host as written, with its port when it names one.
             if let url = record["url"]?.string, let parts = URLComponents(string: url), parts.scheme?.isEmpty == false,
                let host = parts.host, !host.isEmpty {
-                return "Opened \(host.lowercased())\(parts.port.map { ":\($0)" } ?? "")"
+                return String(localized: "Opened \(host.lowercased())\(parts.port.map { ":\($0)" } ?? "")")
             }
-            return "Opened a page"
+            return String(localized: "Opened a page")
         }
-        return browser[tool] ?? "Used the browser"
+        return browser[tool] ?? String(localized: "Used the browser")
     }
 
     /// The arguments of each tool call in the rows, by call id (assistant rows' `tool_calls[].function.arguments`).
@@ -115,10 +115,10 @@ nonisolated enum ScreenshotRules {
     static func shotAge(at: Double?, now: Double, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
         guard let at else { return "" }
         let seconds = Int(max(0, min(now - at, 4e9)).rounded())
-        if seconds < 10 { return "just now" }
-        if seconds < 60 { return "\(seconds) s ago" }
-        if seconds < 3600 { return "\(seconds / 60) min ago" }
-        if seconds < 86_400 { return "\(seconds / 3600) h ago" }
+        if seconds < 10 { return String(localized: "just now") }
+        if seconds < 60 { return String(localized: "\(seconds) s ago") }
+        if seconds < 3600 { return String(localized: "\(seconds / 60) min ago") }
+        if seconds < 86_400 { return String(localized: "\(seconds / 3600) h ago") }
         let format = DateFormatter()
         format.locale = locale
         format.timeZone = timeZone
@@ -143,23 +143,23 @@ nonisolated enum ScreenshotRules {
     static func heading(_ reason: ScreenSession.Fallback, name: String, host: ScreenHostKind?, blocker: String?,
                         managed: Bool = false) -> (title: String, detail: String) {
         if managed, case .unavailable = reason {
-            return ("Screen isn’t on this Hermes Cloud release yet",
-                    "Nous updates Hermes on its agents. Meanwhile, \(name)’s latest screenshot shows here.")
+            return (String(localized: "Screen isn’t on this Hermes Cloud release yet"),
+                    String(localized: "Nous updates Hermes on its agents. Meanwhile, \(name)’s latest screenshot shows here."))
         }
         switch reason {
         case .unsupported:
-            return (host == .windows ? "Live screen sharing isn’t available on \(HostWord.phrase)"
-                                     : "Screen sharing isn’t set up on \(HostWord.phrase)",
-                    "Instead, \(name)’s latest screenshot shows here and updates while the bot works.")
+            return (host == .windows ? String(localized: "Live screen sharing isn’t available on \(HostWord.phrase)")
+                                     : String(localized: "Screen sharing isn’t set up on \(HostWord.phrase)"),
+                    String(localized: "Instead, \(name)’s latest screenshot shows here and updates while the bot works."))
         case .blocked:
             var lead = ""
             if let blocker, !blocker.isEmpty {
                 lead = (blocker.hasSuffix(".") ? String(blocker.dropLast()) : blocker) + ". "
             }
-            return ("Screen sharing needs attention", "\(lead)Meanwhile, \(name)’s latest screenshot shows here.")
+            return (String(localized: "Screen sharing needs attention"), String(localized: "\(lead)Meanwhile, \(name)’s latest screenshot shows here."))
         case .unavailable:
-            return ("Screen needs a newer Hermes",
-                    "Update Hermes on \(HostWord.updateTarget) to watch live. Meanwhile, \(name)’s latest screenshot shows here.")
+            return (String(localized: "Screen needs a newer Hermes"),
+                    String(localized: "Update Hermes on \(HostWord.updateTarget) to watch live. Meanwhile, \(name)’s latest screenshot shows here."))
         }
     }
 
@@ -311,11 +311,11 @@ nonisolated enum ScreenshotRules {
     /// The line the picture frame holds when there is no picture.
     var emptyLine: String {
         switch state {
-        case .searching: "Looking for screenshots…"
-        case .none: "No screenshots yet. When \(name) uses its computer or browser, the newest one appears here."
-        case .unreachable: "Can’t reach the gateway to look for screenshots. Trying again…"
-        case .loading: "Loading the screenshot…"
-        case .unloadable: "Can’t load the screenshot. Trying again…"
+        case .searching: String(localized: "Looking for screenshots…")
+        case .none: String(localized: "No screenshots yet. When \(name) uses its computer or browser, the newest one appears here.")
+        case .unreachable: String(localized: "Can’t reach the gateway to look for screenshots. Trying again…")
+        case .loading: String(localized: "Loading the screenshot…")
+        case .unloadable: String(localized: "Can’t load the screenshot. Trying again…")
         case .expired: ToolScreenshots.expiredNote
         case .shown: ""
         }

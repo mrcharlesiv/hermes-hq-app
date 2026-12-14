@@ -62,7 +62,7 @@ struct VideoPoster {
             let formatted = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
             parts.append(formatted)
         }
-        return parts.isEmpty ? "Video" : parts.joined(separator: " · ")
+        return parts.isEmpty ? String(localized: "Video") : parts.joined(separator: " · ")
     }
 
     func cached(path: String, name: String, context: MediaContext) -> VideoPoster? {

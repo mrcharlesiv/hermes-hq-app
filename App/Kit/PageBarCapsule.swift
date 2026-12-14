@@ -27,7 +27,7 @@ import UIKit
         /// The search controller the magnifier unfolds; nil: no Search button.
         var search: UISearchController?
         var compose: Compose?
-        var composeLabel = "New Chat"
+        var composeLabel = String(localized: "New Chat")
         /// [bots-plus] The pencil only ever means a new chat (Sessions); a page whose button makes something else passes
         /// "plus" (Bots, Webhooks). Owner 2026-11-03, menu review #3.
         var composeSymbol = "square.and.pencil"
@@ -35,7 +35,7 @@ import UIKit
         // open (docs/spec/3x-sessions.md §5.4): the button is a real UIButton in the same capsule, whose
         // `contextMenuInteraction` takes `updateVisibleMenu`. Bots has the same button, so the two pages' Filters sit in
         // the same place (owner 2026-10-24: Bots' plain bar item sat 2.7 pt left of Sessions' button).
-        var filterLabel = "Filter"
+        var filterLabel = String(localized: "Filter")
         // [/sessions-m9]
     }
 
@@ -113,7 +113,7 @@ import UIKit
             objc_setAssociatedObject(host, Self.hostKey, self, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)   // [keys] `on(_:)`
             let item = UIBarButtonItem(image: UIImage(systemName: "magnifyingglass"),
                                        primaryAction: UIAction { [weak self] _ in self?.openSearch() })
-            item.accessibilityLabel = "Search"
+            item.accessibilityLabel = String(localized: "Search")
             // [mac] Stress test 2026-10-28 #66: the pointer's tip (the label) names what this magnifier searches, as
             // its field's placeholder does ("Search Jobs"), since up to three showed at once.
             if DeviceWord.isMac, let words = search.searchBar.placeholder, words.hasPrefix("Search "), words.count > 7 {
@@ -164,7 +164,7 @@ import UIKit
     func setFilterActive(_ active: Bool, token: String?, label: String? = nil) {
         filterActive = active
         let image = UIImage(systemName: active ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
-        let words = label ?? (active ? "Filter, \(token ?? "") on" : "Filter")
+        let words = label ?? (active ? String(localized: "Filter, \(token ?? "") on") : String(localized: "Filter"))
         filterButton?.setImage(image, for: .normal)
         filterButton?.accessibilityLabel = words
         filterButton?.accessibilityValue = active ? token : nil

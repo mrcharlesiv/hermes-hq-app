@@ -41,11 +41,11 @@ final class TerminalKeyBar: UIView, UIInputViewAudioFeedback {
         keys.spacing = Self.gap
         keys.alignment = .center
         addSubview(keys)
-        keys.addArrangedSubview(key("esc", spoken: "Escape", id: "esc") { $0.send([0x1b]) })
-        let ctrl = key("ctrl", spoken: "Control", id: "ctrl") { [weak self] _ in self?.toggleControl() }
+        keys.addArrangedSubview(key("esc", spoken: String(localized: "Escape"), id: "esc") { $0.send([0x1b]) })
+        let ctrl = key("ctrl", spoken: String(localized: "Control"), id: "ctrl") { [weak self] _ in self?.toggleControl() }
         self.ctrl = ctrl
         keys.addArrangedSubview(ctrl)
-        keys.addArrangedSubview(key("tab", spoken: "Tab", id: "tab") { $0.send([0x09]) })
+        keys.addArrangedSubview(key("tab", spoken: String(localized: "Tab"), id: "tab") { $0.send([0x09]) })
 
         let pad = TerminalArrowPad { [weak self] direction in
             guard let terminal = self?.terminal else { return }
@@ -66,7 +66,7 @@ final class TerminalKeyBar: UIView, UIInputViewAudioFeedback {
         ])
 
         // The drag that hides the keyboard can't be seen by VoiceOver: the bar offers it.
-        accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Hide Keyboard") { [weak self] _ in
+        accessibilityCustomActions = [UIAccessibilityCustomAction(name: String(localized: "Hide Keyboard")) { [weak self] _ in
             self?.terminal?.resignFirstResponder() ?? false
         }]
 
@@ -175,10 +175,10 @@ final class TerminalArrowPad: UIControl {
 
         var spoken: String {
             switch self {
-            case .left: "Left"
-            case .up: "Up"
-            case .down: "Down"
-            case .right: "Right"
+            case .left: String(localized: "Left")
+            case .up: String(localized: "Up")
+            case .down: String(localized: "Down")
+            case .right: String(localized: "Right")
             }
         }
     }

@@ -22,15 +22,15 @@ struct ChatCrumb: Equatable {
     /// Helpers at work in this chat now.
     var helpers = 0
 
-    static let mainName = "Main"
+    static let mainName = String(localized: "Main")
 
     var helpersWords: String? {
         guard helpers > 0 else { return nil }
-        return helpers == 1 ? "1 helper" : "\(helpers) helpers"
+        return helpers == 1 ? String(localized: "1 helper") : String(localized: "\(helpers) helpers")
     }
 
     /// Read out in place of the title.
-    var spoken: [String] { [bot, chat, working ? "Working" : nil, helpersWords].compactMap { $0 } }
+    var spoken: [String] { [bot, chat, working ? String(localized: "Working") : nil, helpersWords].compactMap { $0 } }
 
     /// The side of the chat's dot.
     @MainActor static var dotSide: CGFloat { dp(7) }
@@ -96,7 +96,7 @@ final class ChatCrumbWho: UIView {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         isAccessibilityElement = false
-        me.text = "Me"
+        me.text = String(localized: "Me")
         me.textAlignment = .center
         me.textColor = ChatPalette.label2
         me.backgroundColor = ChatPalette.fill3

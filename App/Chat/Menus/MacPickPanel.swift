@@ -682,12 +682,12 @@ import UIKit
         emptyNote = nil
         switch content {
         case .loading:
-            table.accessibilityLabel = "Loading"
+            table.accessibilityLabel = String(localized: "Loading")
         case .rows:
             table.accessibilityLabel = nil
             if sections.isEmpty {
                 let label = UILabel()
-                label.text = query.isEmpty ? "Nothing to show" : "No Results for \u{201C}\(query)\u{201D}"
+                label.text = query.isEmpty ? String(localized: "Nothing to show") : String(localized: "No Results for \u{201C}\(query)\u{201D}")
                 label.font = HQFont.preferred(.subheadline)
                 label.textColor = HQPalette.label2
                 label.textAlignment = .center
@@ -1194,13 +1194,13 @@ final class MacPickRowCell: UITableViewCell {
         // [Mac AAA 2026-11-16] On the accent mark a filled star takes the row's own colour, as its title does: the
         // accent star on the accent mark all but vanished.
         star.tintColor = starred ? (marked ? HQPalette.label : ChatPalette.tint) : HQPalette.label2
-        star.accessibilityLabel = "Favorite \(row.title)"
+        star.accessibilityLabel = String(localized: "Favorite \(row.title)")
         star.accessibilityTraits = starred ? [.button, .selected] : .button
         star.accessibilityIdentifier = row.starIdentifier
         star.toolTip = ComposerDrawerModel.favoriteAction(favorited: starred).title
         isAccessibilityElement = true
         accessibilityLabel = row.accessibilityLabel
-        accessibilityValue = row.checked ? "Current" : nil
+        accessibilityValue = row.checked ? String(localized: "Current") : nil
         accessibilityTraits = row.enabled ? (row.checked ? [.button, .selected] : .button) : [.button, .notEnabled]
         accessibilityIdentifier = row.identifier
         // The star stays its own element (VoiceOver's custom action on the row).
@@ -1310,11 +1310,11 @@ final class MacPickHeader: UITableViewHeaderFooterView, UIContextMenuInteraction
         label.attributedText = words
         accessibilityLabel = title
         accessibilityIdentifier = fold.map { "models.provider.\($0.key)" }
-        accessibilityValue = fold.map { $0.folded ? "Collapsed, \($0.count) model\($0.count == 1 ? "" : "s")" : "Expanded" }
+        accessibilityValue = fold.map { $0.folded ? ($0.count == 1 ? String(localized: "Collapsed, 1 model") : String(localized: "Collapsed, \($0.count) models")) : String(localized: "Expanded") }
         accessibilityTraits = fold == nil ? .header : [.header, .button]
         var actions: [UIAccessibilityCustomAction] = []
-        if fold != nil, canFoldAll { actions.append(UIAccessibilityCustomAction(name: "Collapse All") { [weak self] _ in self?.onAll?(true); return true }) }
-        if fold != nil, canOpenAll { actions.append(UIAccessibilityCustomAction(name: "Expand All") { [weak self] _ in self?.onAll?(false); return true }) }
+        if fold != nil, canFoldAll { actions.append(UIAccessibilityCustomAction(name: String(localized: "Collapse All")) { [weak self] _ in self?.onAll?(true); return true }) }
+        if fold != nil, canOpenAll { actions.append(UIAccessibilityCustomAction(name: String(localized: "Expand All")) { [weak self] _ in self?.onAll?(false); return true }) }
         accessibilityCustomActions = actions
         setNeedsLayout()
     }
@@ -1332,8 +1332,8 @@ final class MacPickHeader: UITableViewHeaderFooterView, UIContextMenuInteraction
         let foldAll = canFoldAll, openAll = canOpenAll
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
             var items: [UIMenuElement] = []
-            if foldAll { items.append(UIAction(title: "Collapse All", image: UIImage(systemName: "rectangle.compress.vertical")) { [weak self] _ in self?.onAll?(true) }) }
-            if openAll { items.append(UIAction(title: "Expand All", image: UIImage(systemName: "rectangle.expand.vertical")) { [weak self] _ in self?.onAll?(false) }) }
+            if foldAll { items.append(UIAction(title: String(localized: "Collapse All"), image: UIImage(systemName: "rectangle.compress.vertical")) { [weak self] _ in self?.onAll?(true) }) }
+            if openAll { items.append(UIAction(title: String(localized: "Expand All"), image: UIImage(systemName: "rectangle.expand.vertical")) { [weak self] _ in self?.onAll?(false) }) }
             return UIMenu(children: items)
         }
     }

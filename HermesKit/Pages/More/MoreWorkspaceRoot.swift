@@ -110,11 +110,11 @@ nonisolated enum MoreWorkspaceRoot {
     /// Where the root comes from, under its path (`PhoneFilesHeader`'s source line).
     static func sourceLine(_ source: Source, chatTitle: String?) -> String {
         switch source {
-        case .chosen: return "Folder you chose"
+        case .chosen: return String(localized: "Folder you chose")
         case .chat:
             let title = chatTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return title.isEmpty ? "The folder of your last chat" : "The folder of “\(title)”"
-        case .gateway: return "The default folder on \(HostWord.phrase)"   // [mac] Stress test 2026-10-28 #60: one name for the host
+            return title.isEmpty ? String(localized: "The folder of your last chat") : String(localized: "The folder of “\(title)”")
+        case .gateway: return String(localized: "The default folder on \(HostWord.phrase)")   // [mac] Stress test 2026-10-28 #60: one name for the host
         }
     }
 
@@ -128,7 +128,7 @@ nonisolated enum MoreWorkspaceRoot {
     /// What Files says when its folder cannot be read: the reason in words, never "(ENOENT)" (`folderErrorText`; the
     /// titles in the app's Title Case).
     static func folderErrorText(_ code: String, chatFolder: Bool) -> Words {
-        let folder = chatFolder ? "This chat’s folder" : "This folder"
+        let folder = chatFolder ? String(localized: "This chat’s folder") : String(localized: "This folder")
         let reason = code.trimmingCharacters(in: .whitespacesAndNewlines)
         func starts(_ word: String) -> Bool {
             guard reason.hasPrefix(word) else { return false }
@@ -136,13 +136,13 @@ nonisolated enum MoreWorkspaceRoot {
             guard let next = reason.dropFirst(word.count).unicodeScalars.first else { return true }
             return !(CharacterSet.alphanumerics.contains(next) || next == "_")
         }
-        if starts("ENOENT") { return Words(title: "Folder Not Found", body: "\(folder) no longer exists on \(HostWord.phrase).") }
+        if starts("ENOENT") { return Words(title: String(localized: "Folder Not Found"), body: String(localized: "\(folder) no longer exists on \(HostWord.phrase).")) }
         if starts("EACCES") || starts("EPERM") {
-            return Words(title: "Can’t Open This Folder",
-                         body: "\(HostWord.sentence) doesn’t allow HQ to read \(chatFolder ? "this chat’s folder" : "this folder").")
+            return Words(title: String(localized: "Can’t Open This Folder"),
+                         body: String(localized: "\(HostWord.sentence) doesn’t allow HQ to read \(chatFolder ? String(localized: "this chat’s folder") : String(localized: "this folder"))."))
         }
-        if starts("ENOTDIR") { return Words(title: "Not a Folder", body: "\(folder) is a file on \(HostWord.phrase), not a folder.") }
-        return Words(title: "Couldn’t Read This Folder", body: reason.isEmpty ? "\(HostWord.sentence) did not say why." : reason)
+        if starts("ENOTDIR") { return Words(title: String(localized: "Not a Folder"), body: String(localized: "\(folder) is a file on \(HostWord.phrase), not a folder.")) }
+        return Words(title: String(localized: "Couldn’t Read This Folder"), body: reason.isEmpty ? String(localized: "\(HostWord.sentence) did not say why.") : reason)
     }
 
     static let previewKB = 512
@@ -153,19 +153,19 @@ nonisolated enum MoreWorkspaceRoot {
             let text = String(format: "%.1f", Double(bytes) / 1_048_576)
             return (text.hasSuffix(".0") ? String(text.dropLast(2)) : text) + " MB"
         }
-        return "\(Int((Double(bytes) / 1024).rounded())) KB"
+        return String(localized: "\(Int((Double(bytes) / 1024).rounded())) KB")
     }
 
     /// "Showing the first 512 KB of 2.5 MB." (`truncatedNotice`).
     static func truncatedNotice(byteSize: Int?) -> String {
-        if let byteSize, byteSize > previewKB * 1024 { return "Showing the first \(previewKB) KB of \(fileSize(byteSize))." }
-        return "Showing the first \(previewKB) KB."
+        if let byteSize, byteSize > previewKB * 1024 { return String(localized: "Showing the first \(previewKB) KB of \(fileSize(byteSize)).") }
+        return String(localized: "Showing the first \(previewKB) KB.")
     }
 
     // MARK: Review
 
-    static let noChanges = Words(title: "No Changes", body: "Nothing has changed in this folder since its last saved version.")
-    static let notGit = Words(title: "Not a Git Folder", body: "Changes shows what changed in a project that uses Git.")
+    static let noChanges = Words(title: String(localized: "No Changes"), body: String(localized: "Nothing has changed in this folder since its last saved version."))
+    static let notGit = Words(title: String(localized: "Not a Git Folder"), body: String(localized: "Changes shows what changed in a project that uses Git."))
 
     /// A refused review list that means "this folder is not a repository" (git's own words in the 400's detail).
     static func isNotGit(reason: String) -> Bool {
@@ -188,7 +188,7 @@ nonisolated enum MoreWorkspaceRoot {
     static func linesWord(added: Int, removed: Int, status: String, path: String) -> String? {
         guard added <= 0, removed <= 0 else { return nil }
         if ["R", "C"].contains(statusLetter(status)) { return "" }
-        return opening(name: path) == .download ? "Binary" : "—"
+        return opening(name: path) == .download ? String(localized: "Binary") : "—"
     }
 
     /// The letter a change shows ("M", "A", "D", "R", "C", "U", "?"): one upper-case character, "M" when unknown.

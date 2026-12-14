@@ -146,13 +146,13 @@ import UIKit
         var groups: [UIMenuElement] = []
         if choice == .page("tasks") {
             groups.append(UIMenu(options: .displayInline, children: [
-                UIAction(title: "Open in New Window", image: UIImage(systemName: "macwindow.badge.plus")) { _ in MacTasksWindow.open() },
+                UIAction(title: String(localized: "Open in New Window"), image: UIImage(systemName: "macwindow.badge.plus")) { _ in MacTasksWindow.open() },
             ]))
         }
         groups.append(moveGroup(.place(choice)))
         if TabOrder.canHide(choice, from: currentTabs) {
             groups.append(UIMenu(options: .displayInline, children: [
-                UIAction(title: "Remove from Sidebar", image: UIImage(systemName: "minus.circle")) { _ in remove(.place(choice)) },
+                UIAction(title: String(localized: "Remove from Sidebar"), image: UIImage(systemName: "minus.circle")) { _ in remove(.place(choice)) },
             ]))
         }
         return UIMenu(children: groups + spaceMenu().children)
@@ -160,14 +160,14 @@ import UIKit
 
     /// [sidebar-separators] A separator's Control-click: Move Up, Move Down, Remove Separator, then the sidebar's menu.
     static func separatorMenu(_ entry: SidebarEntry) -> UIMenu {
-        let remove = UIAction(title: "Remove Separator", image: UIImage(systemName: "minus.circle")) { _ in Self.remove(entry) }
+        let remove = UIAction(title: String(localized: "Remove Separator"), image: UIImage(systemName: "minus.circle")) { _ in Self.remove(entry) }
         return UIMenu(children: [moveGroup(entry), UIMenu(options: .displayInline, children: [remove])] + spaceMenu().children)
     }
 
     private static func moveGroup(_ entry: SidebarEntry) -> UIMenu {
-        let up = UIAction(title: "Move Up", image: UIImage(systemName: "arrow.up"),
+        let up = UIAction(title: String(localized: "Move Up"), image: UIImage(systemName: "arrow.up"),
                           attributes: canMove(entry, by: -1) ? [] : .disabled) { _ in move(entry, by: -1) }
-        let down = UIAction(title: "Move Down", image: UIImage(systemName: "arrow.down"),
+        let down = UIAction(title: String(localized: "Move Down"), image: UIImage(systemName: "arrow.down"),
                             attributes: canMove(entry, by: 1) ? [] : .disabled) { _ in move(entry, by: 1) }
         return UIMenu(options: .displayInline, children: [up, down])
     }
@@ -177,17 +177,17 @@ import UIKit
 
     /// The sidebar's own menu (a Control-click between rows): Add to Sidebar ▸, Sidebar Settings….
     static func spaceMenu() -> UIMenu {
-        let add = UIMenu(title: "Add to Sidebar", image: UIImage(systemName: "plus"), children: addMenuItems())
-        let settings = UIAction(title: "Sidebar Settings…", image: UIImage(systemName: "gearshape")) { _ in openSettings() }
+        let add = UIMenu(title: String(localized: "Add to Sidebar"), image: UIImage(systemName: "plus"), children: addMenuItems())
+        let settings = UIAction(title: String(localized: "Sidebar Settings…"), image: UIImage(systemName: "gearshape")) { _ in openSettings() }
         var view: [UIMenuElement] = []
         // Settings › Appearance › Sidebar controls placement. The menu can filter an existing list.
         if MacSidebar.botsInSidebar && currentTabs.contains(.main(.bots)) {
-            view.append(UIAction(title: "Pinned Bots Only", state: MacSidebar.pinnedOnly ? .on : .off) { _ in
+            view.append(UIAction(title: String(localized: "Pinned Bots Only"), state: MacSidebar.pinnedOnly ? .on : .off) { _ in
                 MacSidebar.pinnedOnly.toggle()
             })
         }
         // [sidebar-usage] What is left on each plan, at the sidebar's foot.
-        view.append(UIAction(title: "Plan Usage", state: SidebarUsageStore.shown ? .on : .off) { _ in
+        view.append(UIAction(title: String(localized: "Plan Usage"), state: SidebarUsageStore.shown ? .on : .off) { _ in
             SidebarUsageStore.shown.toggle()
         })
         return UIMenu(children: [UIMenu(options: .displayInline, children: [add]), UIMenu(options: .displayInline, children: view),
@@ -202,9 +202,9 @@ import UIKit
         let tools = places.filter(\.fromTools).map(item)
         var groups: [UIMenuElement] = []
         if !others.isEmpty { groups.append(UIMenu(options: .displayInline, children: others)) }
-        if !tools.isEmpty { groups.append(UIMenu(title: "From Tools", options: .displayInline, children: tools)) }
-        let separator = UIAction(title: SidebarLayout.separatorTitle, image: UIImage(systemName: SidebarLayout.separatorSymbol)) { _ in addSeparator() }
-        groups.append(UIMenu(title: "Layout", options: .displayInline, children: [separator]))
+        if !tools.isEmpty { groups.append(UIMenu(title: String(localized: "From Tools"), options: .displayInline, children: tools)) }
+        let separator = UIAction(title: String(localized: "Separator"), image: UIImage(systemName: SidebarLayout.separatorSymbol)) { _ in addSeparator() }
+        groups.append(UIMenu(title: String(localized: "Layout"), options: .displayInline, children: [separator]))
         return groups
     }
 
@@ -212,9 +212,9 @@ import UIKit
     static func moreRowMenu(rowID: String) -> UIMenu? {
         guard let choice = choice(forMoreRow: rowID) else { return nil }
         return UIMenu(children: [
-            UIAction(title: "Add to Sidebar", image: UIImage(systemName: "plus")) { _ in add(choice) },
+            UIAction(title: String(localized: "Add to Sidebar"), image: UIImage(systemName: "plus")) { _ in add(choice) },
             UIMenu(options: .displayInline, children: [
-                UIAction(title: "Sidebar Settings…", image: UIImage(systemName: "gearshape")) { _ in openSettings() },
+                UIAction(title: String(localized: "Sidebar Settings…"), image: UIImage(systemName: "gearshape")) { _ in openSettings() },
             ]),
         ])
     }

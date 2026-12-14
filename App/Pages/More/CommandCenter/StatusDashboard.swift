@@ -22,7 +22,7 @@ enum MacDash {
         let close = UIBarButtonItem(image: UIImage(systemName: "xmark"), primaryAction: UIAction { _ in
             MainTabController.current?.split?.closeDetail(animated: true)
         })
-        close.accessibilityLabel = "Close"
+        close.accessibilityLabel = String(localized: "Close")
         close.accessibilityIdentifier = "dash.detail.close"
         page.navigationItem.leftBarButtonItem = close
         #endif
@@ -170,8 +170,8 @@ struct StatusDashboard: View {
 
     private var summary: (words: String, detail: String, color: Color, symbol: String) {
         if let failed { return ("Couldn’t Load Status", failed, .hqOrange, "exclamationmark.triangle.fill") }
-        guard let status = model.status else { return ("Loading…", "", .hqLabel2, "circle.dotted") }
-        if !model.online { return ("Not Connected", MorePages.offlineFooter, .hqLabel2, "wifi.slash") }
+        guard let status = model.status else { return (String(localized: "Loading…"), "", .hqLabel2, "circle.dotted") }
+        if !model.online { return (String(localized: "Not Connected"), MorePages.offlineFooter, .hqLabel2, "wifi.slash") }
         if status.gatewayRunning == false {
             return ("Messaging Is Stopped", "Bots can’t answer in their chat apps until it runs again.", .hqRed, "xmark.octagon.fill")
         }
@@ -182,7 +182,7 @@ struct StatusDashboard: View {
                     "exclamationmark.triangle.fill")
         }
         // [Mac AAA 2026-11-16] "…and its messaging apps are up" beside a Messaging Apps tile reading None.
-        return ("Everything Is Running", status.platforms.isEmpty ? "The gateway is up." : "The gateway and its messaging apps are up.",
+        return (String(localized: "Everything Is Running"), status.platforms.isEmpty ? String(localized: "The gateway is up.") : String(localized: "The gateway and its messaging apps are up."),
                 .green, "checkmark.circle.fill")
     }
 
@@ -232,17 +232,17 @@ struct StatusDashboard: View {
         let check = model.update
         let updateNote: (String, Color) = check.map { check in
             check.updateAvailable ? (CommandCenterSystem.updateWords(check), Color.hqTint) : (check.words, Color.hqLabel2)
-        } ?? (model.updateChecked ? "Couldn’t check for updates" : "Checking for updates…", Color.hqLabel2)
+        } ?? (model.updateChecked ? String(localized: "Couldn’t check for updates") : String(localized: "Checking for updates…"), Color.hqLabel2)
         return HStack(spacing: dp(16)) {
-            MacDashTile(title: "Messaging", value: status.gatewayWords,
-                        dot: status.gatewayRunning.map { $0 ? .green : Color.hqRed }, note: "The gateway’s chat-app service")
+            MacDashTile(title: String(localized: "Messaging"), value: status.gatewayWords,
+                        dot: status.gatewayRunning.map { $0 ? .green : Color.hqRed }, note: String(localized: "The gateway’s chat-app service"))
                 .accessibilityIdentifier("command-center.gateway")
             MacDashTile(title: "Hermes", value: status.version ?? "—", note: updateNote.0, noteColor: updateNote.1)
                 .accessibilityIdentifier("command-center.version")
-            MacDashTile(title: "Active Sessions", value: status.sessionsWords, note: "Chats running right now")
+            MacDashTile(title: String(localized: "Active Sessions"), value: status.sessionsWords, note: String(localized: "Chats running right now"))
                 .accessibilityIdentifier("command-center.sessions")
-            MacDashTile(title: "Messaging Apps", value: status.platforms.isEmpty ? "None" : "\(up) of \(status.platforms.count)",
-                        note: status.platforms.isEmpty ? "Set up in Messaging" : down > 0 ? "\(down) with an error" : "connected",
+            MacDashTile(title: String(localized: "Messaging Apps"), value: status.platforms.isEmpty ? "None" : "\(up) of \(status.platforms.count)",
+                        note: status.platforms.isEmpty ? String(localized: "Set up in Messaging") : down > 0 ? "\(down) with an error" : "connected",
                         noteColor: down > 0 ? .hqRed : .hqLabel2)
         }
     }
@@ -250,7 +250,7 @@ struct StatusDashboard: View {
     // MARK: Recent logs
 
     private var logsCard: some View {
-        MacDashCard(title: "Recent Logs") {
+        MacDashCard(title: String(localized: "Recent Logs")) {
             if logs.busy, logs.load != .loading { ProgressView().controlSize(.small) }   // [Mac AAA 2026-11-16] one spinner while loading
             Menu {
                 Picker("Show", selection: $logs.level) {
@@ -258,7 +258,7 @@ struct StatusDashboard: View {
                 }
                 // [macpass-tools] Round 3: the choices in the menu itself; a menu Picker is a one-item "Show ›" submenu.
                 .pickerStyle(.inline)
-            } label: { MacDashPop(lead: "Show", value: logs.level.title) }
+            } label: { MacDashPop(lead: String(localized: "Show"), value: logs.level.title) }
             .buttonStyle(.plain).fixedSize()
             .accessibilityIdentifier("command-center.logs.level")
             Button("Open") { model.openLogs() }
@@ -336,7 +336,7 @@ struct StatusDashboard: View {
     // MARK: The side cards
 
     private func appsCard(_ status: GatewayStatusReport) -> some View {
-        MacDashCard(title: "Messaging Apps") {
+        MacDashCard(title: String(localized: "Messaging Apps")) {
             if model.canOpenMessaging {
                 Button("Messaging") { model.openMessaging() }.hqMacBordered().fixedSize()
                     .accessibilityIdentifier("command-center.messaging")
@@ -365,7 +365,7 @@ struct StatusDashboard: View {
                     .buttonStyle(.plain)
                     .allowsHitTesting(fix)
                     .accessibilityElement(children: .combine)
-                    .accessibilityHint(fix ? "Opens Messaging" : "")
+                    .accessibilityHint(fix ? String(localized: "Opens Messaging") : "")
                     .accessibilityIdentifier("command-center.platform.\(platform.id)")
                 }
                 Text("For the whole gateway, all bots together.").font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
@@ -378,14 +378,14 @@ struct StatusDashboard: View {
         let check = model.update
         let canUpdate = !model.readOnly && check?.updateAvailable == true
         let recheck = (check == nil || check?.couldNotCheck == true) && model.updateChecked
-        return MacDashCard(title: "Hermes Update") {
+        return MacDashCard(title: String(localized: "Hermes Update")) {
             VStack(alignment: .leading, spacing: dp(8)) {
                 if let run = model.updateRun {
                     HermesUpdateRow(run: run).buttonStyle(.plain)
                 } else {
                     HStack(spacing: dp(12)) {
                         VStack(alignment: .leading, spacing: dp(2)) {
-                            Text(check.map(CommandCenterSystem.updateWords) ?? (model.updateChecked ? "Couldn’t Check" : "Checking…"))
+                            Text(check.map(CommandCenterSystem.updateWords) ?? (model.updateChecked ? String(localized: "Couldn’t Check") : String(localized: "Checking…")))
                                 .font(Font.hq(.body)).foregroundStyle(Color.hqLabel)
                             Text(model.status?.versionWords ?? "").font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
                         }
@@ -413,7 +413,7 @@ struct StatusDashboard: View {
     }
 
     private var maintenanceCard: some View {
-        MacDashCard(title: "Maintenance") {
+        MacDashCard(title: String(localized: "Maintenance")) {
             VStack(spacing: 0) {
                 ForEach(Array(MaintenanceAction.allCases.enumerated()), id: \.element.id) { index, action in
                     if index > 0 { HQHairline() }
@@ -453,7 +453,7 @@ struct StatusDashboard: View {
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("command-center.maintenance.output")
                 }
-                Text(model.online ? "These run on \(HostWord.phrase). Nothing is sent anywhere else." : MorePages.offlineFooter)
+                Text(model.online ? String(localized: "These run on \(HostWord.phrase). Nothing is sent anywhere else.") : MorePages.offlineFooter)
                     .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.top, dp(8))
             }

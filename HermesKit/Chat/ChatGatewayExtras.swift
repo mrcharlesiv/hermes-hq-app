@@ -88,7 +88,7 @@ nonisolated struct BackgroundProcess: Hashable, Sendable, Identifiable {
     /// ("npm test", "make · app" for `cd ~/app && make`), not a bare `cd …`; "Background command" when it has none.
     var title: String {
         let name = BackgroundTaskText.title(command: effectiveCommand)
-        return name == "background process" ? "Background command" : name
+        return name == "background process" ? String(localized: "Background command") : name
     }
 
     /// [background] The row's line while the job has printed nothing: where its output goes when it writes to a file.
@@ -96,8 +96,8 @@ nonisolated struct BackgroundProcess: Hashable, Sendable, Identifiable {
 
     /// "Running · 3m" (or "Running" while the time is unknown).
     var detail: String {
-        guard isRunning else { return exitCode.map { "Exited (code \($0))" } ?? "Exited" }
-        return uptimeSeconds.map { "Running · \(Self.duration($0))" } ?? "Running"
+        guard isRunning else { return exitCode.map { String(localized: "Exited (code \($0))") } ?? String(localized: "Exited") }
+        return uptimeSeconds.map { String(localized: "Running · \(Self.duration($0))") } ?? String(localized: "Running")
     }
 
     /// `tail` with ANSI escape sequences stripped, carriage-return overwrites collapsed, and outer blank lines trimmed.
@@ -127,8 +127,8 @@ nonisolated struct BackgroundProcess: Hashable, Sendable, Identifiable {
     static func chipWords(_ running: [BackgroundProcess]) -> String? {
         switch running.count {
         case 0: return nil
-        case 1: return running[0].uptimeSeconds.map { "Background task · \(duration($0))" } ?? "Background task"
-        default: return "\(running.count) background tasks"
+        case 1: return running[0].uptimeSeconds.map { String(localized: "Background task · \(duration($0))") } ?? String(localized: "Background task")
+        default: return String(localized: "\(running.count) background tasks")
         }
     }
 
@@ -158,7 +158,7 @@ nonisolated struct BackgroundProcess: Hashable, Sendable, Identifiable {
     /// Short freshness phrase for when output last changed ("Updated just now", "Updated 2m ago").
     static func freshnessWords(since timestamp: Double, now: Double) -> String {
         let age = max(0, Int((now - timestamp).rounded(.down)))
-        return age < 5 ? "Updated just now" : "Updated \(duration(age)) ago"
+        return age < 5 ? String(localized: "Updated just now") : String(localized: "Updated \(duration(age)) ago")
     }
 
     static func duration(_ seconds: Int) -> String {
@@ -265,12 +265,12 @@ nonisolated enum MessageReactions {
     /// The Tapback's name for the menu and VoiceOver.
     static func name(_ emoji: String) -> String {
         switch emoji {
-        case "❤️": "Heart"
-        case "👍": "Thumbs Up"
-        case "👎": "Thumbs Down"
-        case "😂": "Ha Ha"
-        case "‼️": "Exclamation Marks"
-        case "❓": "Question Mark"
+        case "❤️": String(localized: "Heart")
+        case "👍": String(localized: "Thumbs Up")
+        case "👎": String(localized: "Thumbs Down")
+        case "😂": String(localized: "Ha Ha")
+        case "‼️": String(localized: "Exclamation Marks")
+        case "❓": String(localized: "Question Mark")
         default: emoji
         }
     }

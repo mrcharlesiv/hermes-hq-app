@@ -138,12 +138,12 @@ nonisolated enum BotDMs {
                 out![index].parts = [.text("")]
             case .noReply:
                 out![index].role = .system
-                out![index].parts = [.text(who.map { "No reply from \($0.name) yet" } ?? "No reply yet")]
+                out![index].parts = [.text(who.map { String(localized: "No reply from \($0.name) yet") } ?? String(localized: "No reply yet"))]
             case .failed(let reason):
                 out![index].role = .system
-                let name = who?.name ?? "the other bot"
+                let name = who?.name ?? String(localized: "the other bot")
                 let why = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-                out![index].parts = [.text("Couldn’t reach \(name)" + (why.isEmpty ? "" : ": " + ChatText.clip(why, max: 200)))]
+                out![index].parts = [.text(why.isEmpty ? String(localized: "Couldn’t reach \(name)") : String(localized: "Couldn’t reach \(name): \(ChatText.clip(why, max: 200))"))]
             }
         }
         return (out ?? messages, out != nil)

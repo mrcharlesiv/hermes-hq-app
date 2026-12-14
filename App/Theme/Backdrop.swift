@@ -1204,7 +1204,7 @@ struct PageBackdropLayer: UIViewRepresentable {
                     do {
                         try await (place == .app ? Backdrop.app : Backdrop.chats).setPhoto(photo)
                         Haptics.play(.success)   // your own photo is the background (a preset tile ticks as it's picked)
-                        HQAnnounce.say(place == .app ? "App background set." : "Chat background set.")
+                        HQAnnounce.say(place == .app ? String(localized: "App background set.") : String(localized: "Chat background set."))
                     } catch {
                         AppLog.trace("backdrop", "\(place.rawValue) background not stored: \(error)")
                         BotPhotoPicker.explain(.unreadable, from: Self.activeHost)
@@ -1263,7 +1263,7 @@ struct PageBackdropLayer: UIViewRepresentable {
         let controller = UIColorPickerViewController()
         controller.delegate = picker
         controller.supportsAlpha = false
-        controller.title = "Custom Color"
+        controller.title = String(localized: "Custom Color")
         if let initial {
             let ink = BackdropPreset.Ink(hex: initial)
             controller.selectedColor = UIColor(red: ink.r, green: ink.g, blue: ink.b, alpha: 1)
@@ -1307,7 +1307,7 @@ struct PageBackdropLayer: UIViewRepresentable {
             apply(hex)
         }
         if lastApplied != nil {
-            HQAnnounce.say("\(place == .app ? "App background" : "Chat background"): Custom Color.")
+            HQAnnounce.say(place == .app ? String(localized: "App background: Custom Color.") : String(localized: "Chat background: Custom Color."))
         }
         if Self.current === self { Self.current = nil }
     }

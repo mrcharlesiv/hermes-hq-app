@@ -275,7 +275,7 @@ extension AppModel: GroupServices {
                     navigation.popToRootViewController(animated: true)
                 }
                 if !GroupActions.deletingHere.contains(name) {
-                    _ = UndoPill.show(label: "“\(name)” was deleted.", in: host, showsUndo: false) {}
+                    _ = UndoPill.show(label: String(localized: "“\(name)” was deleted."), in: host, showsUndo: false) {}
                 }
             }
             if let presented = screen.presentedViewController { presented.dismiss(animated: true, completion: pop) } else { pop() }

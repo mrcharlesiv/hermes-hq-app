@@ -110,9 +110,9 @@ struct ProjectPillRun: View {
     @ViewBuilder private func pill(_ index: Int, _ project: SessionProjectPill, among shown: [SessionProjectPill]) -> some View {
         let picked = model.pickedProjects.contains(project.key)
         let lifted = drag?.key == project.key
-        let spoken = [project.label + " project", project.state.spoken, project.archived ? "Archived" : nil]
+        let spoken = [project.label + " project", project.state.spoken, project.archived ? String(localized: "Archived") : nil]
             .compactMap { $0 }.joined(separator: ", ")
-        let archive = project.archived ? "Unarchive Project" : "Archive Project"
+        let archive = project.archived ? String(localized: "Unarchive Project") : String(localized: "Archive Project")
         let lead = ProjectPillMark.pillLead(state: project.state, archived: project.archived)
         SessionPill(caption: project.label, name: spoken, picked: picked,
                     identifier: "sessions.chip.project.\(index)", hasFace: true, lead: lead, lifted: lifted) {
@@ -123,8 +123,8 @@ struct ProjectPillRun: View {
         }
         .opacity(project.archived && !picked ? 0.6 : 1)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { widths[project.key] = $0 }
-        .accessibilityAction(named: "Icon & Color…") { model.onLookProject(project.key, project.label) }
-        .accessibilityAction(named: "Project Settings…") { model.onSettingsProject(project.key, project.label) }
+        .accessibilityAction(named: String(localized: "Icon & Color…")) { model.onLookProject(project.key, project.label) }
+        .accessibilityAction(named: String(localized: "Project Settings…")) { model.onSettingsProject(project.key, project.label) }
         .accessibilityAction(named: archive) { model.onArchiveProject(project.key, !project.archived) }
         .accessibilityActions {
             if index > 0 {
@@ -143,12 +143,12 @@ struct ProjectPillRun: View {
                                       set: { if !$0, menuFor == project.key { menuFor = nil } }),
                  attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
             VStack(alignment: .leading, spacing: 0) {
-                popoverItem("Icon & Color…", symbol: "paintbrush", id: "sessions.chip.project.look") {
+                popoverItem(String(localized: "Icon & Color…"), symbol: "paintbrush", id: "sessions.chip.project.look") {
                     menuFor = nil
                     model.onLookProject(project.key, project.label)
                 }
                 Divider()
-                popoverItem("Project Settings…", symbol: "gearshape", id: "sessions.chip.project.settings") {
+                popoverItem(String(localized: "Project Settings…"), symbol: "gearshape", id: "sessions.chip.project.settings") {
                     menuFor = nil
                     model.onSettingsProject(project.key, project.label)
                 }

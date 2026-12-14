@@ -101,7 +101,7 @@ nonisolated enum VoiceWire {
     }
 
     static func unplayable(_ mime: String) -> String {
-        "Your gateway’s voice uses a format \(DeviceWord.subject) can’t play (\(mime.isEmpty ? "unknown" : mime)). Pick another Text to Speech provider in Settings › Voice."
+        String(localized: "Your gateway’s voice uses a format \(DeviceWord.subject) can’t play (\(mime.isEmpty ? String(localized: "unknown") : mime)). Pick another Text to Speech provider in Settings › Voice.")
     }
 
     /// The file extension `AVAudioPlayer` wants for a clip of this kind.
@@ -166,11 +166,11 @@ nonisolated enum VoiceWire {
             let body = http.body.map { String($0.prefix(600)) } ?? ""
             let detail = "HTTP \(http.status)" + (body.isEmpty ? "" : "\n" + VoiceReport.scrub(body))
             if let said, !said.isEmpty { return VoiceFailure(reason: said, detail: detail) }
-            return VoiceFailure(reason: "Couldn’t \(what). \(http.plainWords)", detail: detail)
+            return VoiceFailure(reason: String(localized: "Couldn’t \(what). \(http.plainWords)"), detail: detail)
         }
         if let rpc = error as? RPCError { return VoiceFailure(reason: rpc.message, detail: nil) }
         if let localized = error as? LocalizedError, let text = localized.errorDescription { return VoiceFailure(reason: text, detail: nil) }
-        return VoiceFailure(reason: "Couldn’t \(what). Check your connection, then try again.", detail: String(describing: type(of: error)))
+        return VoiceFailure(reason: String(localized: "Couldn’t \(what). Check your connection, then try again."), detail: String(describing: type(of: error)))
     }
 }
 
@@ -217,43 +217,43 @@ nonisolated enum VoiceGateway {
     /// Speech to text (§3.2). Empty words are an answer, not a failure.
     static func transcribe(client: any GatewayClient, file: URL, mime: String, profile: String?) async -> Result<String, VoiceFailure> {
         guard let transfers = client as? any GatewayTransfers else {
-            return .failure(VoiceFailure(reason: "This gateway can’t transcribe.", detail: nil))
+            return .failure(VoiceFailure(reason: String(localized: "This gateway can’t transcribe."), detail: nil))
         }
         do {
             let (body, _) = try await MemoUploader.transcribeBody(file: file, mime: mime)
-            if Task.isCancelled { return .failure(VoiceFailure(reason: "Cancelled.", detail: nil)) }
+            if Task.isCancelled { return .failure(VoiceFailure(reason: String(localized: "Cancelled."), detail: nil)) }
             let data = try await transfers.transfer("POST", "/api/audio/transcribe", query: VoiceWire.profileQuery(profile), body: body,
                                                     contentType: "application/json", timeout: VoiceWire.transcribeTimeout)
             guard let answer = try? JSONValue.parse(data), answer.object != nil else {
-                return .failure(VoiceFailure(reason: "Your gateway’s answer wasn’t understood.", detail: VoiceReport.scrub(String(decoding: data.prefix(300), as: UTF8.self))))
+                return .failure(VoiceFailure(reason: String(localized: "Your gateway’s answer wasn’t understood."), detail: VoiceReport.scrub(String(decoding: data.prefix(300), as: UTF8.self))))
             }
             if answer["ok"]?.bool == false {
-                let said = answer["detail"]?.string ?? answer["error"]?.string ?? "The gateway could not transcribe that."
+                let said = answer["detail"]?.string ?? answer["error"]?.string ?? String(localized: "The gateway could not transcribe that.")
                 AppLog.note("voice", "transcribe refused by the gateway")
                 return .failure(VoiceFailure(reason: said, detail: nil))
             }
             return .success((answer["transcript"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
         } catch {
             AppLog.note("voice", "transcribe failed: \(GatewayFailure.from(error).code)")
-            return .failure(VoiceWire.failure(error, doing: "transcribe what you said"))
+            return .failure(VoiceWire.failure(error, doing: String(localized: "transcribe what you said")))
         }
     }
 
     /// One clip of speech (§3.4). Throws `VoiceFailure`; an unplayable kind is named in the reason.
     static func speak(client: any GatewayClient, text: String, profile: String?) async throws -> SpeechClip {
-        guard let transfers = client as? any GatewayTransfers else { throw VoiceFailure(reason: "This gateway can’t speak.", detail: nil) }
+        guard let transfers = client as? any GatewayTransfers else { throw VoiceFailure(reason: String(localized: "This gateway can’t speak."), detail: nil) }
         do {
             let body = try JSONSerialization.data(withJSONObject: ["text": text])
             let data = try await transfers.transfer("POST", "/api/audio/speak", query: VoiceWire.profileQuery(profile), body: body,
                                                     contentType: "application/json", timeout: VoiceWire.speakTimeout)
             guard let answer = try? JSONValue.parse(data), answer.object != nil else {
-                throw VoiceFailure(reason: "Your gateway’s answer wasn’t understood.", detail: nil)
+                throw VoiceFailure(reason: String(localized: "Your gateway’s answer wasn’t understood."), detail: nil)
             }
             if answer["ok"]?.bool == false {
-                throw VoiceFailure(reason: answer["detail"]?.string ?? answer["error"]?.string ?? "The gateway could not make speech.", detail: nil)
+                throw VoiceFailure(reason: answer["detail"]?.string ?? answer["error"]?.string ?? String(localized: "The gateway could not make speech."), detail: nil)
             }
             guard let url = answer["data_url"]?.string, let decoded = VoiceWire.decodeDataURL(url) else {
-                throw VoiceFailure(reason: "Your gateway sent no audio.", detail: nil)
+                throw VoiceFailure(reason: String(localized: "Your gateway sent no audio."), detail: nil)
             }
             let mime = answer["mime_type"]?.string ?? decoded.mime
             guard VoiceWire.canPlay(mime) else {
@@ -262,7 +262,7 @@ nonisolated enum VoiceGateway {
             }
             return SpeechClip(data: decoded.data, mime: mime)
         } catch {
-            throw VoiceWire.failure(error, doing: "speak the reply")
+            throw VoiceWire.failure(error, doing: String(localized: "speak the reply"))
         }
     }
 
@@ -309,7 +309,7 @@ nonisolated enum VoiceGateway {
 
     /// The streamed speech socket (§3.3), not yet resumed.
     static func speakSocket(client: any GatewayClient, profile: String?) async throws -> URLSessionWebSocketTask {
-        guard let sockets = client as? any GatewayVoiceSockets else { throw VoiceFailure(reason: "This gateway can’t stream speech.", detail: nil) }
+        guard let sockets = client as? any GatewayVoiceSockets else { throw VoiceFailure(reason: String(localized: "This gateway can’t stream speech."), detail: nil) }
         return try await sockets.voiceSocket(path: VoiceWire.speakStream, query: VoiceWire.profileQuery(profile))
     }
 }
@@ -341,7 +341,7 @@ nonisolated extension VoiceGateway {
     /// `LiveVoiceWire.sessionPath`: trades the phone's offer for OpenAI's answer. Throws `VoiceFailure` with
     /// the gateway's own words (no key: 503; OpenAI refused: 502).
     static func liveSession(client: any GatewayClient, profile: String?, sdp: String, history: JSONValue) async throws -> String {
-        guard let transfers = client as? any GatewayTransfers else { throw VoiceFailure(reason: "This gateway can’t start GPT-Live.", detail: nil) }
+        guard let transfers = client as? any GatewayTransfers else { throw VoiceFailure(reason: String(localized: "This gateway can’t start GPT-Live."), detail: nil) }
         let data: Data
         do {
             data = try await transfers.transfer("POST", LiveVoiceWire.sessionPath, query: VoiceWire.profileQuery(profile),
@@ -349,12 +349,12 @@ nonisolated extension VoiceGateway {
                                                 contentType: "application/json", timeout: LiveVoiceWire.sessionTimeout)
         } catch {
             AppLog.note("voice", "gpt-live session start failed: \(GatewayFailure.from(error).code)")
-            throw VoiceWire.failure(error, doing: "start GPT-Live")
+            throw VoiceWire.failure(error, doing: String(localized: "start GPT-Live"))
         }
         guard let answer = LiveVoiceWire.answerSDP(data) else {
             let said = (try? JSONValue.parse(data)).flatMap { $0["detail"]?.string ?? $0["error"]?.string }
             AppLog.note("voice", "gpt-live session start: answer not understood")
-            throw VoiceFailure(reason: said ?? "Your gateway’s answer wasn’t understood.",
+            throw VoiceFailure(reason: said ?? String(localized: "Your gateway’s answer wasn’t understood."),
                                detail: VoiceReport.scrub(String(decoding: data.prefix(300), as: UTF8.self)))
         }
         AppLog.trace("voice", "gpt-live session started")
@@ -388,19 +388,19 @@ nonisolated extension VoiceGateway {
     /// `GrokLiveWire.sessionPath`: the add-on's answer as text, checked to hold a session. Throws `VoiceFailure` with
     /// the add-on's own words (no credentials: 503; xAI refused: 502).
     static func grokSession(client: any GatewayClient, profile: String?) async throws -> String {
-        guard let transfers = client as? any GatewayTransfers else { throw VoiceFailure(reason: "This gateway can’t start Grok Live.", detail: nil) }
+        guard let transfers = client as? any GatewayTransfers else { throw VoiceFailure(reason: String(localized: "This gateway can’t start Grok Live."), detail: nil) }
         let data: Data
         do {
             data = try await transfers.transfer("POST", GrokLiveWire.sessionPath, query: VoiceWire.profileQuery(profile), body: Data("{}".utf8),
                                                 contentType: "application/json", timeout: GrokLiveWire.sessionTimeout)
         } catch {
             AppLog.note("voice", "grok-live session start failed: \(GatewayFailure.from(error).code)")
-            throw VoiceWire.failure(error, doing: "start Grok Live")
+            throw VoiceWire.failure(error, doing: String(localized: "start Grok Live"))
         }
         guard GrokLiveSession(json: try? JSONValue.parse(data)) != nil else {
             let said = (try? JSONValue.parse(data)).flatMap { $0["detail"]?.string ?? $0["error"]?.string }
             AppLog.note("voice", "grok-live session start: answer not understood")
-            throw VoiceFailure(reason: said ?? "Your gateway’s answer wasn’t understood.", detail: nil)
+            throw VoiceFailure(reason: said ?? String(localized: "Your gateway’s answer wasn’t understood."), detail: nil)
         }
         AppLog.trace("voice", "grok-live session issued")
         return String(decoding: data, as: UTF8.self)

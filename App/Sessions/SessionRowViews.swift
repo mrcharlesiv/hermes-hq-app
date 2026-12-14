@@ -141,7 +141,7 @@ struct SessionRowView: View {
     private var displayTitle: String {
         let base = Self.title(session)
         if (session.isMainChat || base == "Main chat"), !ownerName.isEmpty {
-            return "\(ownerName) · Main chat"
+            return String(localized: "\(ownerName) · Main chat")
         }
         return base
     }
@@ -152,12 +152,12 @@ struct SessionRowView: View {
         var parts: [String] = []
         if let repo = session.openClawRepo, !repo.isEmpty {
             if let branch = session.branch, !branch.isEmpty {
-                parts.append("\(repo) ⎇ \(Self.branchShown(branch))")
+                parts.append(String(localized: "\(repo) ⎇ \(Self.branchShown(branch))"))
             } else {
                 parts.append(repo)
             }
         } else if let branch = session.branch, !branch.isEmpty {
-            parts.append("⎇ \(Self.branchShown(branch))")
+            parts.append(String(localized: "⎇ \(Self.branchShown(branch))"))
         }
         if let host = session.openClawNodeHost, !host.isEmpty { parts.append(host) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -166,7 +166,7 @@ struct SessionRowView: View {
     /// Snooze wake subtitle when an OpenClaw session is snoozed and idle.
     private var openClawSnoozedLine: String? {
         guard session.isSnoozed(), let wake = session.openClawSnoozedUntil else { return nil }
-        return "Snoozed until \(ListTime.string(wake))"
+        return String(localized: "Snoozed until \(ListTime.string(wake))")
     }
 
     /// [openclaw-from] A side chat names the chat it branched from before its preview: "↳ Main chat · …".
@@ -338,7 +338,7 @@ struct SessionRowView: View {
         let showBot = showOwnerInline && !nested && !ownerName.isEmpty
         let contextMeta: String? = {
             if let projectLabel, !projectLabel.isEmpty {
-                return showBot ? "\(projectLabel) · \(ownerName)" : projectLabel
+                return showBot ? String(localized: "\(projectLabel) · \(ownerName)") : projectLabel
             }
             return showBot ? ownerName : nil
         }()
@@ -476,7 +476,7 @@ struct SessionRowView: View {
                             .controlSize(.mini)
                             .scaleEffect(0.75)
                             .frame(width: dp(10), height: dp(10))
-                        Text(session.openClawHelpers == 1 ? "1 helper working" : "\(session.openClawHelpers) helpers working")
+                        Text(session.openClawHelpers == 1 ? String(localized: "1 helper working") : String(localized: "\(session.openClawHelpers) helpers working"))
                             .font(Font.hq(.caption, weight: .medium))
                             .foregroundStyle(Color.hqTintText)
                             .lineLimit(1)
@@ -590,7 +590,7 @@ struct SessionRowView: View {
                 }
                 if let checks = pr.checks, checks.passed > 0, checks.failed == 0, checks.running == 0 {
                     let total = checks.passed + checks.failed + checks.running
-                    parts.append("\(checks.passed)/\(total) checks")
+                    parts.append(String(localized: "\(checks.passed)/\(total) checks"))
                 }
                 if !parts.isEmpty { return parts.joined(separator: " · ") }
             }
@@ -649,10 +649,10 @@ struct SessionRowView: View {
     private var cardStatus: (words: String, color: Color)? {
         if session.status == .needsInput {
             let detail = session.inputDetail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return (detail.isEmpty ? "Needs Your Input" : detail, Color.hqOrange)
+            return (detail.isEmpty ? String(localized: "Needs Your Input") : detail, Color.hqOrange)
         }
         if session.isRunning || session.status == .working {
-            return (session.step.map(LiveSteps.line) ?? "Working…", workingInk)
+            return (session.step.map(LiveSteps.line) ?? String(localized: "Working…"), workingInk)
         }
         return nil
     }
@@ -824,7 +824,7 @@ struct SessionRowView: View {
                     Image(systemName: "xmark.circle.fill")
                         .hqSymbolFont(DeviceWord.isMac ? MacGlyph.accessorySize : 12, weight: .semibold, cap: DeviceWord.isMac ? 24 : 20)
                         .foregroundStyle(Color.hqRed)
-                    let label = (tags.shown.first?.number ?? pr.number).map { "#\($0) · \(failedCount) failed" } ?? "\(failedCount) failed"
+                    let label = (tags.shown.first?.number ?? pr.number).map { String(localized: "#\($0) · \(failedCount) failed") } ?? String(localized: "\(failedCount) failed")
                     Text(verbatim: label)
                         .font(Font.hq(.footnote, weight: .medium)).monospacedDigit()
                         .foregroundStyle(Color.hqLabel2)
@@ -976,7 +976,7 @@ struct SessionRowView: View {
             rest = Text("Needs Your Input").foregroundStyle(Color.hqOrange)
         } else if session.isRunning || session.status == .working {
             // [toolnow] The step it is on ("Reading package.json…"), else "Working…".
-            rest = Text(session.step.map(LiveSteps.line) ?? "Working…").foregroundStyle(portalRow ? detailColor : workingInk)
+            rest = Text(session.step.map(LiveSteps.line) ?? String(localized: "Working…")).foregroundStyle(portalRow ? detailColor : workingInk)
         } else if let pending = session.pending {
             let prefix = Text(pending.prefix).hqWeight(.semibold, in: lineStyle).foregroundStyle(pending.failed ? Color.hqRed : Color.hqLabel)
             rest = Text("\(prefix) \(Text(pending.text).foregroundStyle(detailColor))")
@@ -1011,27 +1011,27 @@ struct SessionRowView: View {
         if codingProject {
             // Match the visible line rather than announcing the regular list's preview/status a second time.
             var parts = [Self.title(session)]
-            if let branchLead { parts.append("Branch " + branchLead) }   // [project-branch-rows]
+            if let branchLead { parts.append(String(localized: "Branch ") + branchLead) }   // [project-branch-rows]
             if let codingLine, !codingLine.isEmpty { parts.append(codingLine) }
             parts.append(ownerName)
-            if detail.contains(.tokens), let tokens = SessionRowWords.compactTokens(session.tokens) { parts.append("\(tokens) tokens") }
+            if detail.contains(.tokens), let tokens = SessionRowWords.compactTokens(session.tokens) { parts.append(String(localized: "\(tokens) tokens")) }
             if detail.contains(.cost), let cost = SessionRowWords.cost(session.cost) { parts.append(cost) }
             if detail.contains(.time), !time.isEmpty { parts.append(time) }
-            if session.unread { parts.append("Unread") }
-            if session.pinned { parts.append("Pinned") } else if session.projectPinned { parts.append("Pinned in project") }
-            if session.archived { parts.append("Archived") }
-            if let pr = session.pullRequest, !pr.isPendingCheck { parts.append("Pull request: " + pr.summary) }
+            if session.unread { parts.append(String(localized: "Unread")) }
+            if session.pinned { parts.append(String(localized: "Pinned")) } else if session.projectPinned { parts.append(String(localized: "Pinned in project")) }
+            if session.archived { parts.append(String(localized: "Archived")) }
+            if let pr = session.pullRequest, !pr.isPendingCheck { parts.append(String(localized: "Pull request: ") + pr.summary) }
             if let verdict = codingVerdict { parts.append(verdict.spoken) }   // [pr-verdict]
-            if muted { parts.append("Muted") }
-            if let color = SessionColors.name(session.color), !color.isEmpty { parts.append("Color: " + color) }
-            if busy { parts.append("Deleting") }
-            if let origin { parts.append("From \(ChatSource.label(origin))") }
+            if muted { parts.append(String(localized: "Muted")) }
+            if let color = SessionColors.name(session.color), !color.isEmpty { parts.append(String(localized: "Color: ") + color) }
+            if busy { parts.append(String(localized: "Deleting")) }
+            if let origin { parts.append(String(localized: "From \(ChatSource.label(origin))")) }
             return parts.joined(separator: ". ")
         }
         let label = SessionRowWords.accessibilityLabel(title: Self.title(session), session: session, ownerName: ownerName, detail: detail, time: time,
                                            snippet: session.searchSnippet.map(SessionSearch.plain), colorName: SessionColors.name(session.color),
                                            busy: busy, muted: muted, showPR: codingProject)
-        return origin.map { "\(label). From \(ChatSource.label($0))" } ?? label
+        return origin.map { String(localized: "\(label). From \(ChatSource.label($0))") } ?? label
     }
 }
 
@@ -1105,8 +1105,12 @@ struct SessionHeaderFold {
     /// "12 chats, 3 new": a closed group's count. [sessions-ux] One word on the page for a reply not read yet: "new",
     /// as New for You and the New pill say (a closed heading said "unread" and a project's page "Ready").
     static func countWords(total: Int, unread: Int, unit: String = "chat") -> String {
-        let chats = total == 1 ? "1 \(unit)" : "\(total) \(unit)s"
-        return unread > 0 ? "\(chats), \(unread) new" : chats
+        let chats: String = if unit == "project" {
+            total == 1 ? String(localized: "1 project") : String(localized: "\(total) projects")
+        } else {
+            total == 1 ? String(localized: "1 chat") : String(localized: "\(total) chats")
+        }
+        return unread > 0 ? String(localized: "\(chats), \(unread) new") : chats
     }
 }
 
@@ -1157,17 +1161,17 @@ struct SessionProjectSummary {
 
     var statusWords: String? {
         switch digestState {
-        case .needsYou: needs > 1 ? "\(needs) need you" : "Needs you"
-        case .ready: "\(max(1, ready)) new"
-        case .working: busy > 1 ? "\(busy) working" : "Working"
+        case .needsYou: needs > 1 ? String(localized: "\(needs) need you") : String(localized: "Needs you")
+        case .ready: String(localized: "\(max(1, ready)) new")
+        case .working: busy > 1 ? String(localized: "\(busy) working") : String(localized: "Working")
         case .quiet: nil
         }
     }
 
     var preview: String? {
         if let pathSuffix { return pathSuffix }
-        if home { return "Chats without a project" }
-        if total == 0 { return verifiedEmpty ? "No chats yet" : "No recent chats" }
+        if home { return String(localized: "Chats without a project") }
+        if total == 0 { return verifiedEmpty ? String(localized: "No chats yet") : String(localized: "No recent chats") }
         guard showPreview else { return nil }
         let text = digestSubtitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return text.isEmpty ? latestTitle : text
@@ -1177,12 +1181,12 @@ struct SessionProjectSummary {
     var whoWords: String {
         let chats: String
         if let whole, whole != total {
-            chats = "\(total) of \(whole) chats"
+            chats = String(localized: "\(total) of \(whole) chats")
         } else {
-            chats = total == 1 ? "1 chat" : "\(total) chats"
+            chats = total == 1 ? String(localized: "1 chat") : String(localized: "\(total) chats")
         }
-        guard !bots.isEmpty else { return total == 0 ? "No chats yet" : chats }
-        let names = bots.count > 3 ? "\(bots.count) bots" : bots.map(\.name).joined(separator: ", ")
+        guard !bots.isEmpty else { return total == 0 ? String(localized: "No chats yet") : chats }
+        let names = bots.count > 3 ? String(localized: "\(bots.count) bots") : bots.map(\.name).joined(separator: ", ")
         return "\(names) · \(chats)"
     }
 }
@@ -1313,7 +1317,7 @@ struct SessionDateHeaderView: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(spokenLabel)
             .accessibilityValue(spokenValue)
-            .accessibilityHint(fold.map { $0.opensPage ? "Opens the project." : $0.collapsed ? "Shows the chats in this group." : "Hides the chats in this group." } ?? "")
+            .accessibilityHint(fold.map { $0.opensPage ? String(localized: "Opens the project.") : $0.collapsed ? String(localized: "Shows the chats in this group.") : String(localized: "Hides the chats in this group.") } ?? "")
             .accessibilityAddTraits(fold == nil ? .isHeader : [.isHeader, .isButton])
             .accessibilityAction { fold?.toggle() }
             .accessibilityActions {
@@ -1323,10 +1327,10 @@ struct SessionDateHeaderView: View {
                 if let onNewChat { Button("New Chat in \(title)", action: onNewChat) }
                 if let order {
                     if let onFavorite = order.onFavorite {
-                        Button(order.favorite ? "Remove from Favorites" : "Add to Favorites", action: onFavorite)
+                        Button(order.favorite ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"), action: onFavorite)
                     }
                     if let onArchive = order.onArchive {
-                        Button(order.archived ? "Unarchive Project" : "Archive Project", action: onArchive)
+                        Button(order.archived ? String(localized: "Unarchive Project") : String(localized: "Archive Project"), action: onArchive)
                     }
                     if let up = order.onMoveUp { Button("Move Up", action: up) }
                     if let down = order.onMoveDown { Button("Move Down", action: down) }
@@ -1387,7 +1391,7 @@ struct SessionDateHeaderView: View {
                                 .contentShape(.interaction, RaisedHitShape(above: Self.hitAbove))
                         }
                         .buttonStyle(.plain)
-                        .hqIconLabel("New Chat in \(title)")
+                        .hqIconLabel(String(localized: "New Chat in \(title)"))
                         .accessibilityIdentifier("sessions.header.newChat")
                     }
                     if showsCaptionMenu { menuButton(height: Self.captionHeight, above: Self.hitAbove) }
@@ -1465,7 +1469,7 @@ struct SessionDateHeaderView: View {
 
     /// [header-menus] The header's ⋯: its hold menu's items, as the hold menu lists them.
     private func menuButton(height: CGFloat, above: CGFloat) -> some View {
-        HeaderMoreButton(label: "Actions for \(title)", identifier: "sessions.header.menu", glyph: desk ? 13 : 15,
+        HeaderMoreButton(label: String(localized: "Actions for \(title)"), identifier: "sessions.header.menu", glyph: desk ? 13 : 15,
                          cap: desk ? 18 : 22, height: height, above: above) {
             ProjectHeaderMenuItems(onLook: onLook, onSettings: onSettings, onRename: onRename, onNewChat: onNewChat, onDelete: onDelete, order: order)
         }
@@ -1516,14 +1520,14 @@ struct SessionDateHeaderView: View {
             // Working ring about 5 pt from the screen's edge on the iPhone.
             if let mark {
                 ProjectStateMark(state: mark).frame(width: dp(12))
-            } else if title == "Needs You" {
+            } else if (title == "Needs You" || title == String(localized: "Needs You")) {
                 StatusDiamond(size: dp(6.5), color: Color.hqOrange).frame(width: dp(12))
-            } else if title == "Working" {
+            } else if (title == "Working" || title == String(localized: "Working")) {
                 StatusWorkingRing(size: dp(10.5), lineWidth: dp(1.5), neutral: true).frame(width: dp(12))
             }
             // [desktoplook2] In the look no font on the Text: one set there beats the label's (UX study #196).
             // Text.font(nil) is still a font of the Text's own (the body font), so the look's branch sets none at all.
-            let titleInk: Color = dropTarget ? Color.hqTint : (title == "Needs You" ? Color.hqOrange : ink(over && fold != nil))
+            let titleInk: Color = dropTarget ? Color.hqTint : ((title == "Needs You" || title == String(localized: "Needs You")) ? Color.hqOrange : ink(over && fold != nil))
             Group {
                 if Theme.isDesktop { Text(title) } else { Text(title).font(Font.hq(Self.captionStyle, weight: .medium)) }
             }
@@ -1545,7 +1549,7 @@ struct SessionDateHeaderView: View {
                 caret(fold.collapsed)
                 // [sessions-ux] New for You's badge already counts it (closed it read "New for You 5 › 5 · 5 unread").
                 if fold.collapsed, tally == nil, badge == nil {
-                    Text(fold.unread > 0 ? "\(fold.total) · \(fold.unread) new" : "\(fold.total)")
+                    Text(fold.unread > 0 ? String(localized: "\(fold.total) · \(fold.unread) new") : "\(fold.total)")
                         .font(Font.hq(.subheadline))
                         .foregroundStyle(Color.hqHeadCount(contrast, phone: .hqLabel3))
                         .monospacedDigit()
@@ -1610,11 +1614,11 @@ struct SessionDateHeaderView: View {
             .onTapGesture { onFoldCaption?() }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(caption)
-            .accessibilityValue(onFoldCaption == nil ? "" : "Expanded")
-            .accessibilityHint(onFoldCaption == nil ? "" : "Hides the \(things).")
+            .accessibilityValue(onFoldCaption == nil ? "" : String(localized: "Expanded"))
+            .accessibilityHint(onFoldCaption == nil ? "" : String(localized: "Hides the \(things)."))
             .accessibilityAddTraits(onFoldCaption == nil ? .isHeader : [.isHeader, .isButton])
             .accessibilityAction { onFoldCaption?() }
-            .accessibilityIdentifier(caption == "Other Projects" ? "sessions.projects.other" : "sessions.\(things).caption")
+            .accessibilityIdentifier((caption == "Other Projects" || caption == String(localized: "Other Projects")) ? "sessions.projects.other" : "sessions.\(things).caption")
             if let seeAll { seeAllButton(seeAll) }
             if let onCreateProject {
                 Button(action: onCreateProject) {
@@ -1638,7 +1642,7 @@ struct SessionDateHeaderView: View {
                     .buttonStyle(.plain)
                     .frame(minWidth: dp(44), minHeight: Self.captionHeight, alignment: .trailing)
                     .contentShape(.interaction, RaisedHitShape(above: Self.hitAbove))
-                    .accessibilityLabel(ownGroups ? "Edit Groups" : "Reorder Projects")
+                    .accessibilityLabel(ownGroups ? String(localized: "Edit Groups") : String(localized: "Reorder Projects"))
                     .accessibilityIdentifier("sessions.\(things).edit")
             }
         }
@@ -1654,7 +1658,7 @@ struct SessionDateHeaderView: View {
     private func seeAllButton(_ seeAll: SessionSeeAll) -> some View {
         Button(action: seeAll.toggle) {
             HStack(spacing: dp(4)) {
-                Text(seeAll.expanded ? "Show Less" : "See All \(seeAll.total)")
+                Text(seeAll.expanded ? String(localized: "Show Less") : String(localized: "See All \(seeAll.total)"))
                 Image(systemName: seeAll.expanded ? "chevron.up" : "chevron.down")
                     .font(DeviceWord.isMac ? MacGlyph.closeFont(weight: .semibold) : Font.hq(.caption2, weight: .semibold))
                     .imageScale(DeviceWord.isMac ? .medium : .small)
@@ -1666,7 +1670,7 @@ struct SessionDateHeaderView: View {
             .contentShape(.interaction, RaisedHitShape(above: Self.hitAbove))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(seeAll.expanded ? "Show Less" : "See All \(seeAll.total) \(seeAll.kind)")
+        .accessibilityLabel(seeAll.expanded ? String(localized: "Show Less") : String(localized: "See All \(seeAll.total) \(seeAll.kind)"))
         .accessibilityIdentifier("sessions.seeAll.\(seeAll.kind.lowercased())")
     }
 
@@ -1694,17 +1698,17 @@ struct SessionDateHeaderView: View {
     /// You keep their name alone here and say their figures in the value.
     private var spokenLabel: String {
         if summary != nil || badge != nil { return spokenTitle }
-        return fold.map { fold in fold.collapsed ? "\(spokenTitle), \(SessionHeaderFold.countWords(total: fold.total, unread: fold.unread, unit: fold.unit))" : spokenTitle } ?? spokenTitle
+        return fold.map { fold in fold.collapsed ? String(localized: "\(spokenTitle), \(SessionHeaderFold.countWords(total: fold.total, unread: fold.unread, unit: fold.unit))") : spokenTitle } ?? spokenTitle
     }
 
     /// Then: Collapsed or Expanded, and [sessions-layout] a project's count, newest chat and time, or New for You's count.
     private var spokenValue: String {
-        var parts = fold.map { $0.opensPage ? [] : [$0.collapsed ? "Collapsed" : "Expanded"] } ?? []
+        var parts = fold.map { $0.opensPage ? [] : [$0.collapsed ? String(localized: "Collapsed") : String(localized: "Expanded")] } ?? []
         // [project-sections] An open section says its count here (a closed one's is in its name, as every group's).
         if let tally, fold?.collapsed != true { parts.append(tally == 1 ? "1 chat" : "\(tally) chats") }
         if let summary {
             if fold?.opensPage == true {
-                if order?.favorite == true { parts.append("Favorite") }
+                if order?.favorite == true { parts.append(String(localized: "Favorite")) }
                 if let status = summary.statusWords { parts.append(status) }
                 if let preview = summary.preview { parts.append(preview) }
                 if !summary.time.isEmpty { parts.append(summary.time) }
@@ -1713,8 +1717,8 @@ struct SessionDateHeaderView: View {
             // [project-cards] Who is in it and how many, then unread, a bot at work, the newest chat.
             parts.append(summary.whoWords)
             if summary.unread > 0 { parts.append("\(summary.unread) new") }
-            if summary.working { parts.append("a bot is working") }
-            if summary.collapsed, let latest = summary.latestTitle, !latest.isEmpty { parts.append("newest: \(latest)") }
+            if summary.working { parts.append(String(localized: "a bot is working")) }
+            if summary.collapsed, let latest = summary.latestTitle, !latest.isEmpty { parts.append(String(localized: "newest: \(latest)")) }
             if !summary.time.isEmpty { parts.append(summary.time) }
         } else if let badge, badge > 0 {
             parts.append(SessionHeaderFold.countWords(total: badge, unread: 0))
@@ -1815,7 +1819,7 @@ struct SessionHeaderOrder {
 
 extension SessionDateHeaderView {
     /// VoiceOver says a favorite's star.
-    fileprivate var spokenTitle: String { order?.favorite == true ? "\(title), Favorite" : title }
+    fileprivate var spokenTitle: String { order?.favorite == true ? String(localized: "\(title), Favorite") : title }
 }
 
 /// A project header's hold menu: Rename Project…, New Chat; Add to Favorites, Move Up, Move Down, Reorder Projects…;
@@ -1874,14 +1878,14 @@ private struct ProjectHeaderMenuItems: View {
             Section {
                 if let onFavorite = order.onFavorite {
                     Button(action: onFavorite) {
-                        Label(order.favorite ? "Remove from Favorites" : "Add to Favorites",
+                        Label(order.favorite ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"),
                               systemImage: order.favorite ? "star.slash" : "star")
                     }
                     .accessibilityIdentifier("sessions.header.favorite")
                 }
                 if let onArchive = order.onArchive {
                     Button(action: onArchive) {
-                        Label(order.archived ? "Unarchive Project" : "Archive Project",
+                        Label(order.archived ? String(localized: "Unarchive Project") : String(localized: "Archive Project"),
                               systemImage: order.archived ? "tray.and.arrow.up" : "archivebox")
                     }
                     .accessibilityIdentifier("sessions.header.archive")
@@ -1920,7 +1924,7 @@ struct SessionShowMoreRow: View {
                 .font(Font.hq(.subheadline, weight: .semibold))
                 .foregroundStyle(Color.hqLabel3)
                 .frame(width: ProjectCard.column)   // [ui-sizing] the chat rows' column, Compact's too (was 40)
-            Text(more > 0 ? "Show \(more) more" : "Show less")
+            Text(more > 0 ? String(localized: "Show \(more) more") : String(localized: "Show less"))
                 .font(Font.hq(.subheadline, weight: .medium))
                 .foregroundStyle(Color.hqTintText)
             Spacer(minLength: 0)

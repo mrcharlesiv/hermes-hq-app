@@ -17,13 +17,15 @@ struct SettingsDirectory {
 
     let groups: [Group]
 
-    private static let openClawGroups = [
-        Group("Agent Settings", [.openClaw("models"), .openClaw("voice"), .openClaw("search"), .openClaw("approvals")]),
-        Group("Profile & Data", [.openClaw("profile"), .openClaw("secrets"), .openClaw("memory-import")]),
-        Group("Gateway", [.openClaw("config"), .openClaw("devices"), .openClaw("portals"), .openClaw("status"),
-                          .openClaw("labs"), .openClaw("debug")]),
-        Group("About", [.openClaw("about"), .about]),
-    ]
+    private static var openClawGroups: [Group] {
+        [
+            Group(String(localized: "Agent Settings"), [.openClaw("models"), .openClaw("voice"), .openClaw("search"), .openClaw("approvals")]),
+            Group(String(localized: "Profile & Data"), [.openClaw("profile"), .openClaw("secrets"), .openClaw("memory-import")]),
+            Group(String(localized: "Gateway"), [.openClaw("config"), .openClaw("devices"), .openClaw("portals"), .openClaw("status"),
+                              .openClaw("labs"), .openClaw("debug")]),
+            Group(String(localized: "About"), [.openClaw("about"), .about]),
+        ]
+    }
 
     private static let setupPageIDs = Set(openClawGroups.flatMap(\.items).compactMap { item -> String? in
         guard case .openClaw(let id) = item else { return nil }
@@ -38,25 +40,25 @@ struct SettingsDirectory {
     }
 
     init(openClaw: Bool, connected: Bool, hasConfig: Bool, moreIDs: [String] = []) {
-        var groups = [Group("App", openClaw ? [.appearance, .chat, .sounds]
+        var groups = [Group(String(localized: "App"), openClaw ? [.appearance, .chat, .sounds]
                                            : [.appearance, .chat, .notifications, .sounds, .deviceAccess])]
         // The Mac has no More tab. These setup pages are supplied by its live registry.
         if !moreIDs.isEmpty {
-            groups.append(Group("Bots & Channels", moreIDs.map(SettingsDestination.more)))
+            groups.append(Group(String(localized: "Bots & Channels"), moreIDs.map(SettingsDestination.more)))
         }
         if openClaw {
-            groups += connected ? Self.openClawGroups : [Group("About", [.about])]
+            groups += connected ? Self.openClawGroups : [Group(String(localized: "About"), [.about])]
         } else if hasConfig {
             groups += [
-                Group("Models & Providers", [.config("model"), .providers, .keys, .billing]),
-                Group("Bot Behavior", [.config("chat"), .config("voice"), .config("memory"), .proactivity]),
-                Group("Tools & Workspace", [.capabilities, .config("workspace"), .config("browser"), .config("safety"), .config("advanced")]),
-                Group("Personal", [.passwords, .shopping]),
-                Group("Backup & About", [.backup, .about]),
+                Group(String(localized: "Models & Providers"), [.config("model"), .providers, .keys, .billing]),
+                Group(String(localized: "Bot Behavior"), [.config("chat"), .config("voice"), .config("memory"), .proactivity]),
+                Group(String(localized: "Tools & Workspace"), [.capabilities, .config("workspace"), .config("browser"), .config("safety"), .config("advanced")]),
+                Group(String(localized: "Personal"), [.passwords, .shopping]),
+                Group(String(localized: "Backup & About"), [.backup, .about]),
             ]
         } else {
-            groups.append(Group("Voice & Tools", DeviceWord.isMac ? [.config("voice"), .capabilities] : [.config("voice")]))
-            groups.append(Group("About", [.about]))
+            groups.append(Group(String(localized: "Voice & Tools"), DeviceWord.isMac ? [.config("voice"), .capabilities] : [.config("voice")]))
+            groups.append(Group(String(localized: "About"), [.about]))
         }
         self.groups = groups
     }
@@ -166,25 +168,25 @@ enum SettingsDestination: Hashable, Identifiable {
 
     func title(services: any AppServices, moreRows: [MoreRow] = []) -> String {
         switch self {
-        case .gateway: "Gateway"
+        case .gateway: String(localized: "Gateway")
         case .appearance: AppearancePage.title
         case .chat: ChatSettingsPage.title
-        case .notifications: "Notifications"
+        case .notifications: String(localized: "Notifications")
         case .sounds: SoundsHapticsPage.title
-        case .deviceAccess: "Device Access"
-        case .proactivity: DeviceWord.isMac ? "Proactivity" : ProactivityBetaPage.title
+        case .deviceAccess: String(localized: "Device Access")
+        case .proactivity: DeviceWord.isMac ? String(localized: "Proactivity") : ProactivityBetaPage.title
         case .openClaw(let id): SettingsSearch.openClawPages.first { $0.id == storageKey }?.label ?? id.capitalized
         case .config(let id):
             ConfigCatalog.section(id).map { ConfigScreens.displayTitle(for: $0, services: services) } ?? id.capitalized
-        case .capabilities: "Capabilities"
-        case .passwords: "Passwords"
-        case .shopping: "Shopping & Payments"
-        case .providers: "Providers"
-        case .keys: "Keys"
-        case .billing: "Billing"
+        case .capabilities: String(localized: "Capabilities")
+        case .passwords: String(localized: "Passwords")
+        case .shopping: String(localized: "Shopping & Payments")
+        case .providers: String(localized: "Providers")
+        case .keys: String(localized: "Keys")
+        case .billing: String(localized: "Billing")
         case .more(let id): moreRows.first { $0.id == id }?.title ?? id.capitalized
         case .backup: BackupResetPage.title
-        case .about: "About"
+        case .about: String(localized: "About")
         }
     }
 

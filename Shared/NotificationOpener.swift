@@ -103,10 +103,12 @@ nonisolated enum NotificationOpener {
     static func unopened(_ content: UNNotificationContent) -> UNNotificationContent {
         let renamed = content.title == "Dispatch"
         let hasExtra = content.userInfo["dispatch"] != nil || content.userInfo[PushSeal.openedProofKey] != nil
-        guard renamed || !content.categoryIdentifier.isEmpty || hasExtra,
+        let isPlaceholder = content.body == "New notification"
+        guard renamed || isPlaceholder || !content.categoryIdentifier.isEmpty || hasExtra,
               let copy = content.mutableCopy() as? UNMutableNotificationContent else { return content }
         copy.categoryIdentifier = ""
         if renamed { copy.title = "HQ" }
+        if isPlaceholder { copy.body = String(localized: "New notification") }
         if hasExtra {
             var info = copy.userInfo
             info["dispatch"] = nil
@@ -122,7 +124,7 @@ nonisolated enum NotificationOpener {
         guard let copy = content.mutableCopy() as? UNMutableNotificationContent else { return content }
         copy.title = "HQ"
         copy.subtitle = ""
-        copy.body = "New notification"
+        copy.body = String(localized: "New notification")
         copy.categoryIdentifier = ""
         var info = copy.userInfo
         info["dispatch"] = nil

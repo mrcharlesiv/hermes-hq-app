@@ -67,7 +67,7 @@ import ActivityKit
         #if canImport(ActivityKit) && !targetEnvironment(macCatalyst)
         let link = Self.link(chat.storedSessionId)
         let attributes = TalkActivityAttributes(name: name, startedAt: Date(), link: link, accent: HQPalette.cardAccent)
-        let state = TalkActivityAttributes.ContentState(phase: TalkDockView.Phase.starting.rawValue, title: "Starting…", muted: false,
+        let state = TalkActivityAttributes.ContentState(phase: TalkDockView.Phase.starting.rawValue, title: String(localized: "Starting…"), muted: false,
                                                         link: link)
         let previous = activity, left = lingering
         activity = nil
@@ -118,7 +118,7 @@ import ActivityKit
         #endif
         guard enabled else { return }
         let now = Date()
-        let final = TalkActivityAttributes.ContentState(phase: "ended", title: away ?? "Ended", muted: false, link: shown.link, endedAt: now)
+        let final = TalkActivityAttributes.ContentState(phase: "ended", title: away ?? String(localized: "Ended"), muted: false, link: shown.link, endedAt: now)
         enqueue { [weak self] in
             guard let self, let id = self.activity else { return }
             self.activity = nil

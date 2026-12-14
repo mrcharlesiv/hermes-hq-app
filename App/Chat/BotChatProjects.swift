@@ -8,8 +8,8 @@ nonisolated struct BotChatProject: Equatable {
     let botCount: Int
 
     var summary: String {
-        let count = chats.count == 1 ? "1 chat" : "\(chats.count) chats"
-        return botCount > 1 ? "\(count) · \(botCount) bots" : count
+        let count = chats.count == 1 ? String(localized: "1 chat") : String(localized: "\(chats.count) chats")
+        return botCount > 1 ? String(localized: "\(count) · \(botCount) bots") : count
     }
 
     /// A chat in a shared folder can make a bot a participant before that bot has the

@@ -106,7 +106,7 @@ struct OpenClawDashboardReport: View {
                     if let block = OpenClawReportBlock.decode(raw) {
                         content(block)
                     } else {
-                        OCHint("This part of the report isn’t available in HQ.")
+                        OCHint(String(localized: "This part of the report isn’t available in HQ."))
                     }
                 }
             }
@@ -190,7 +190,7 @@ private struct ReportTable: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
-        if rows.isEmpty { OCHint("No rows to display.") }
+        if rows.isEmpty { OCHint(String(localized: "No rows to display.")) }
     }
 
     private var grid: some View {

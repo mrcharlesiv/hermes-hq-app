@@ -30,6 +30,15 @@ nonisolated struct PluginDashboardPage: Sendable, Hashable, Identifiable {
     var version: String
     var id: String { name }
 
+    var displayLabel: String {
+        switch name {
+        case "hermes-achievements": String(localized: "Achievements")
+        case "hermes-hq-proactive": String(localized: "Proactivity (Beta)")
+        default: label
+        }
+    }
+
+
     var symbol: String { PluginDashboardPage.symbol(forLucide: icon) }
 
     /// The bundle's and stylesheet's URL path (`/dashboard-plugins/@<profile>/<name>/<file>`; the default bot's

@@ -10,14 +10,14 @@ nonisolated enum KanbanModel {
 
     /// Blocked covers every block kind (your input, another task, a missing tool, a retry): each row says which.
     static let statusHelp: [String: String] = [
-        "blocked": "Waiting on something, often you.",
-        "triage": "A bot turns the idea into a proper task first.",
-        "todo": "Waits until the tasks it depends on are done.",
-        "scheduled": "Waiting for its scheduled time.",
-        "ready": "The assigned bot picks it up within a minute.",
-        "running": "A bot is working on it.",
-        "review": "A bot is checking the work.",
-        "done": "Finished. The result is on the task.",
+        "blocked": String(localized: "Waiting on something, often you."),
+        "triage": String(localized: "A bot turns the idea into a proper task first."),
+        "todo": String(localized: "Waits until the tasks it depends on are done."),
+        "scheduled": String(localized: "Waiting for its scheduled time."),
+        "ready": String(localized: "The assigned bot picks it up within a minute."),
+        "running": String(localized: "A bot is working on it."),
+        "review": String(localized: "A bot is checking the work."),
+        "done": String(localized: "Finished. The result is on the task."),
     ]
 
     /// A status's list heading, "2 Tasks · A bot is working on it": the help without its full stop (a heading, often drawn in
@@ -31,21 +31,21 @@ nonisolated enum KanbanModel {
 
     /// The line under a task's title: a running task names the bot doing it ("Deploys is working on it.").
     static func statusLine(_ status: String, worker: String?) -> String {
-        if status == "running", let worker, !worker.isEmpty { return "\(worker) is working on it." }
+        if status == "running", let worker, !worker.isEmpty { return String(localized: "\(worker) is working on it.") }
         return statusHelp[status] ?? ""
     }
 
     /// The task sheet's Priority value, with which way it counts ("3 (higher goes first)", as its menu's title says).
-    static func priorityWords(_ priority: Int) -> String { priority == 0 ? "None" : "\(priority) (higher goes first)" }
+    static func priorityWords(_ priority: Int) -> String { priority == 0 ? String(localized: "None") : String(localized: "\(priority) (higher goes first)") }
 
     /// An unassigned task's Assigned To, and the Assign To choice that unassigns: the board's default bot runs it when
     /// there is one ("Deploys (default)"), else no one does.
-    static func nobodyWords(defaultBot: String) -> String { defaultBot.isEmpty ? "No One" : "\(defaultBot) (default)" }
+    static func nobodyWords(defaultBot: String) -> String { defaultBot.isEmpty ? String(localized: "No One") : String(localized: "\(defaultBot) (default)") }
 
     /// Column labels (`i18n.ts` `col.*.label`).
     static let statusLabels: [String: String] = [
-        "triage": "Triage", "todo": "Todo", "scheduled": "Scheduled", "ready": "Ready", "running": "Running",
-        "blocked": "Blocked", "review": "Review", "done": "Done", "archived": "Archived",
+        "triage": String(localized: "Triage"), "todo": String(localized: "Todo"), "scheduled": String(localized: "Scheduled"), "ready": String(localized: "Ready"), "running": String(localized: "Running"),
+        "blocked": String(localized: "Blocked"), "review": String(localized: "Review"), "done": String(localized: "Done"), "archived": String(localized: "Archived"),
     ]
 
     static func label(_ status: String) -> String {
@@ -57,9 +57,9 @@ nonisolated enum KanbanModel {
     static func isLocked(_ status: String) -> Bool { lockedColumns.contains(status) }
 
     static let lockedReasons: [String: String] = [
-        "review": "A bot moves tasks into Review when it checks the work.",
-        "running": "A bot moves a task into Running when it starts work on it.",
-        "scheduled": "A bot schedules a task when it gives it a time to start.",
+        "review": String(localized: "A bot moves tasks into Review when it checks the work."),
+        "running": String(localized: "A bot moves a task into Running when it starts work on it."),
+        "scheduled": String(localized: "A bot schedules a task when it gives it a time to start."),
     ]
 
     /// The chips a board shows: every known status in order, then any the backend adds, never `archived`.
@@ -92,14 +92,15 @@ nonisolated enum KanbanModel {
 
     /// Done reads as history: Today, Yesterday, This Week, then months ("September", "June 2025").
     static func doneGroup(_ seconds: Double?, now: Date = Date(), calendar: Calendar = .current) -> String {
-        guard let seconds, seconds > 0 else { return "Earlier" }
+        guard let seconds, seconds > 0 else { return String(localized: "Earlier") }
         let date = Date(timeIntervalSince1970: seconds)
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
-        if days <= 0 { return "Today" }
-        if days == 1 { return "Yesterday" }
-        if days < 7 { return "This Week" }
-        let month = JobWords.months[calendar.component(.month, from: date) - 1]
-        return calendar.component(.year, from: date) == calendar.component(.year, from: now) ? month : "\(month) \(calendar.component(.year, from: date))"
+        if days <= 0 { return String(localized: "Today") }
+        if days == 1 { return String(localized: "Yesterday") }
+        if days < 7 { return String(localized: "This Week") }
+        let format = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+            ? String(localized: "MMMM") : String(localized: "MMMM yyyy")
+        return ListTime.formatter(format, calendar: calendar).string(from: date)
     }
 
     /// Consecutive runs under one heading, in the order given.
@@ -117,13 +118,13 @@ nonisolated enum KanbanModel {
     static func shortAge(_ seconds: Double?, now: Date = Date()) -> String {
         guard let seconds, seconds > 0 else { return "" }
         let elapsed = max(0, now.timeIntervalSince1970 - seconds)
-        if elapsed < 60 { return "now" }
-        if elapsed < 3600 { return "\(Int(elapsed / 60))m" }
-        if elapsed < 86_400 { return "\(Int(elapsed / 3600))h" }
-        if elapsed < 86_400 * 14 { return "\(Int(elapsed / 86_400))d" }
-        if elapsed < 86_400 * 60 { return "\(Int(elapsed / (86_400 * 7)))w" }
-        if elapsed < 86_400 * 365 { return "\(Int(elapsed / (86_400 * 30)))mo" }
-        return "\(Int(elapsed / (86_400 * 365)))y"
+        if elapsed < 60 { return String(localized: "now") }
+        if elapsed < 3600 { return String(localized: "\(Int(elapsed / 60))m") }
+        if elapsed < 86_400 { return String(localized: "\(Int(elapsed / 3600))h") }
+        if elapsed < 86_400 * 14 { return String(localized: "\(Int(elapsed / 86_400))d") }
+        if elapsed < 86_400 * 60 { return String(localized: "\(Int(elapsed / (86_400 * 7)))w") }
+        if elapsed < 86_400 * 365 { return String(localized: "\(Int(elapsed / (86_400 * 30)))mo") }
+        return String(localized: "\(Int(elapsed / (86_400 * 365)))y")
     }
 
     /// The task sheet's Running For, units spelled out: "Just started", "12 min", "3 hr", "2 days" ("" for no time).
@@ -131,35 +132,36 @@ nonisolated enum KanbanModel {
     static func runningFor(_ seconds: Double?, now: Date = Date()) -> String {
         guard let seconds, seconds > 0 else { return "" }
         let elapsed = max(0, now.timeIntervalSince1970 - seconds)
-        if elapsed < 60 { return "Just started" }
-        if elapsed < 3600 { return "\(Int(elapsed / 60)) min" }
-        if elapsed < 86_400 { return "\(Int(elapsed / 3600)) hr" }
+        if elapsed < 60 { return String(localized: "Just started") }
+        if elapsed < 3600 { return String(localized: "\(Int(elapsed / 60)) min") }
+        if elapsed < 86_400 { return String(localized: "\(Int(elapsed / 3600)) hr") }
         let days = Int(elapsed / 86_400)
-        return days == 1 ? "1 day" : "\(days) days"
+        return days == 1 ? String(localized: "1 day") : String(localized: "\(days) days")
     }
 
     /// "3h ago", "Just now", "".
     static func ago(_ seconds: Double?, now: Date = Date()) -> String {
         let age = shortAge(seconds, now: now)
-        return age.isEmpty ? "" : age == "now" ? "Just now" : "\(age) ago"
+        let justNow = seconds.map { now.timeIntervalSince1970 - $0 < 60 } ?? false
+        return age.isEmpty ? "" : justNow ? String(localized: "Just now") : String(localized: "\(age) ago")
     }
 
     static func blockReason(_ kind: String?) -> String {
         switch kind {
-        case "needs_input": return "Needs your input"
-        case "dependency": return "Waiting on another task"
-        case "capability": return "Missing a tool or skill"
-        case "transient": return "Will try again"
-        default: return "Needs you"
+        case "needs_input": return String(localized: "Needs your input")
+        case "dependency": return String(localized: "Waiting on another task")
+        case "capability": return String(localized: "Missing a tool or skill")
+        case "transient": return String(localized: "Will try again")
+        default: return String(localized: "Needs you")
         }
     }
 
     /// The step a person usually takes from a status (a row's leading swipe, the sheet's primary button).
     static func quickMove(_ status: String) -> (to: String, label: String)? {
         switch status {
-        case "blocked": return ("ready", "Unblock")
-        case "triage", "todo": return ("ready", "Mark Ready")
-        case "done": return ("ready", "Reopen")
+        case "blocked": return ("ready", String(localized: "Unblock"))
+        case "triage", "todo": return ("ready", String(localized: "Mark Ready"))
+        case "done": return ("ready", String(localized: "Reopen"))
         default: return nil
         }
     }
@@ -224,23 +226,23 @@ nonisolated enum KanbanModel {
     /// A board's name as people read it: its own name, else its slug in words.
     /// [kanban-boards] The gateway's own board: it can be renamed, never deleted (`kanban_db_boards.remove_board`).
     static let defaultBoardSlug = "default"
-    static let defaultBoardKept = "The default board can’t be deleted. You can rename it."
+    static let defaultBoardKept = String(localized: "The default board can’t be deleted. You can rename it.")
     static func canDelete(_ slug: String) -> Bool { !slug.isEmpty && slug != defaultBoardSlug }
 
     /// [kanban-boards] Delete Board's confirmation: what goes with it, and that the gateway keeps a copy.
     static func deleteBoardMessage(title: String, total: Int?) -> String {
         let tasks: String
         switch total ?? 0 {
-        case 0: tasks = "It has no tasks."
-        case 1: tasks = "Its 1 task goes with it."
-        default: tasks = "Its \(total ?? 0) tasks go with it."
+        case 0: tasks = String(localized: "It has no tasks.")
+        case 1: tasks = String(localized: "Its 1 task goes with it.")
+        default: tasks = String(localized: "Its \(total ?? 0) tasks go with it.")
         }
-        return "“\(title)” leaves Kanban on every device. \(tasks) Hermes keeps an archived copy on your gateway computer."
+        return String(localized: "“\(title)” leaves Kanban on every device. \(tasks) Hermes keeps an archived copy on your gateway computer.")
     }
 
     static func boardTitle(slug: String, name: String?) -> String {
         if let name = name?.pgTrim, !name.isEmpty, name != slug { return name }
-        if slug.isEmpty || slug == "default" { return "Default Board" }
+        if slug.isEmpty || slug == "default" { return String(localized: "Default Board") }
         let upper: Set<String> = ["ai", "ha", "ui", "ux", "api", "ios", "qa", "seo", "crm", "kpi", "mvp"]
         return slug.split(whereSeparator: { $0 == "-" || $0 == "_" }).map { part in
             let word = String(part)
@@ -268,27 +270,29 @@ nonisolated enum KanbanModel {
         switch kind {
         case "created":
             let where_ = col("status") ?? "", assignee = str("assignee") ?? ""
-            return ("created\(where_.isEmpty ? "" : " in \(where_)")\(assignee.isEmpty ? "" : " · assigned to \(assignee)")", nil)
+            var created = where_.isEmpty ? String(localized: "created") : String(localized: "created in \(where_)")
+            if !assignee.isEmpty { created = String(localized: "\(created) · assigned to \(assignee)") }
+            return (created, nil)
         case "status":
             let reason = str("reason")
-            return ("moved to \(col("status") ?? "?")", reason == "parent_reopened" ? "parent \(str("parent") ?? "") reopened" : reason)
+            return (String(localized: "moved to \(col("status") ?? "?")"), reason == "parent_reopened" ? String(localized: "parent \(str("parent") ?? "") reopened") : reason)
         case "assigned":
-            if let assignee = str("assignee") { return ("assigned to \(assignee)", nil) }
-            return ("unassigned", nil)
-        case "commented": return ("comment by \(str("author") ?? "someone")", nil)
-        case "claimed": return (str("source_status") == "review" ? "claimed by a review agent" : "claimed by a worker", nil)
-        case "spawned": return ("worker started", p["pid"].flatMap { $0.isNull ? nil : "pid \($0.pgString ?? "")" })
-        case "completed": return ("completed", nil)
-        case "blocked": return ("blocked — needs human input", str("reason"))
+            if let assignee = str("assignee") { return (String(localized: "assigned to \(assignee)"), nil) }
+            return (String(localized: "unassigned"), nil)
+        case "commented": return (String(localized: "comment by \(str("author") ?? String(localized: "someone"))"), nil)
+        case "claimed": return (str("source_status") == "review" ? String(localized: "claimed by a review agent") : String(localized: "claimed by a worker"), nil)
+        case "spawned": return (String(localized: "worker started"), p["pid"].flatMap { $0.isNull ? nil : "pid \($0.pgString ?? "")" })
+        case "completed": return (String(localized: "completed"), nil)
+        case "blocked": return (String(localized: "blocked — needs human input"), str("reason"))
         case "unblocked":
             let c = col("status") ?? ""
-            return ("unblocked\(c.isEmpty ? " → Ready" : " → \(c)")", nil)
-        case "reclaimed": return ("reclaimed — returned to the queue", str("reason"))
-        case "specified": return ("spec written by the triage agent", nil)
-        case "promoted": return ("dependencies done — promoted to Ready", nil)
-        case "scheduled": return ("scheduled for later", str("reason"))
-        case "archived": return ("archived", nil)
-        case "reprioritized": return ("priority set to \(p["priority"]?.pgString ?? "?")", nil)
+            return (c.isEmpty ? String(localized: "unblocked → Ready") : String(localized: "unblocked → \(c)"), nil)
+        case "reclaimed": return (String(localized: "reclaimed — returned to the queue"), str("reason"))
+        case "specified": return (String(localized: "spec written by the triage agent"), nil)
+        case "promoted": return (String(localized: "dependencies done — promoted to Ready"), nil)
+        case "scheduled": return (String(localized: "scheduled for later"), str("reason"))
+        case "archived": return (String(localized: "archived"), nil)
+        case "reprioritized": return (String(localized: "priority set to \(p["priority"]?.pgString ?? "?")"), nil)
         default:
             let detail = p.keys.sorted().compactMap { key -> String? in
                 guard let value = p[key], !value.isNull, value.object == nil, value.array == nil else { return nil }
@@ -305,17 +309,17 @@ nonisolated enum KanbanModel {
         if case .string(let raw) = payload, let data = raw.data(using: .utf8), let parsed = try? JSONValue.parse(data), let o = parsed.object { p = o }
         else if let o = payload.object { p = o }
         if kind == "heartbeat" {
-            if let note = p["note"]?.string { return ("Progress update", note) }
-            return ("Progress update", line.detail.map { RX.c(#"^note="#).replace($0, with: "", all: false) })
+            if let note = p["note"]?.string { return (String(localized: "Progress update"), note) }
+            return (String(localized: "Progress update"), line.detail.map { RX.c(#"^note="#).replace($0, with: "", all: false) })
         }
         if kind == "commented", let author = p["author"]?.string {
-            return ("Comment from \(author == "desktop" ? "you" : botName(author))", nil)
+            return (String(localized: "Comment from \(author == "desktop" ? String(localized: "you") : botName(author))"), nil)
         }
         return line
     }
 
     /// "Running is set by the dispatcher…" — or a generic word for an unknown locked status.
-    static func lockedReason(_ status: String) -> String { lockedReasons[status] ?? "\(label(status)) is set by the board." }
+    static func lockedReason(_ status: String) -> String { lockedReasons[status] ?? String(localized: "\(label(status)) is set by the board.") }
 
     /// A reclaim writes an administrative note into the summary slot (hidden).
     static func isAdminSummary(_ summary: String) -> Bool {

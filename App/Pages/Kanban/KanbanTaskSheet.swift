@@ -315,7 +315,7 @@ final class KanbanTaskModel {
             self.comment = ""
             guard requeue else { return }
             self.run(KanbanWriteWords.restart, { api, board in try await api.reclaim(id, board: board) }) { [weak self] in
-                self?.show("Note posted. The task starts again with it.")
+                self?.show(String(localized: "Note posted. The task starts again with it."))
             }
         }
     }
@@ -351,17 +351,17 @@ final class KanbanTaskModel {
     func confirmDelete() {
         guard let task, let controller else { return }
         if store.readOnlyGateway { KanbanFeedback.readOnly(from: controller); return }
-        let sheet = UIAlertController(title: "Delete This Task?",
-                                      message: "“\(task.title)” is deleted for every bot and device. This can’t be undone.",
+        let sheet = UIAlertController(title: String(localized: "Delete This Task?"),
+                                      message: String(localized: "“\(task.title)” is deleted for every bot and device. This can’t be undone."),
                                       preferredStyle: .actionSheet)
         let id = task.id
-        sheet.addAction(UIAlertAction(title: "Delete Task", style: .destructive) { [weak self] _ in
+        sheet.addAction(UIAlertAction(title: String(localized: "Delete Task"), style: .destructive) { [weak self] _ in
             self?.dictation.cancel(why: "the task was deleted")
             self?.run("delete", { api, board in try await api.delete(id, board: board) }) { [weak self] in
                 (self?.controller as? KanbanTaskHostController)?.close()
             }
         })
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         sheet.popoverPresentationController?.sourceItem = controller.navigationItem.hqOwnRightItem   // [mac] #55: ⋯, not Done
         controller.present(sheet, animated: true)
     }
@@ -369,26 +369,26 @@ final class KanbanTaskModel {
     func copy(_ text: String, _ what: String) {
         UIPasteboard.general.string = text
         PagesHaptics.success()
-        HQToast.copied("Copied \(what)", in: controller)   // [toast] the one "Copied"
+        HQToast.copied(String(localized: "Copied \(what)"), in: controller)   // [toast] the one "Copied"
     }
 
     func askPriority() {
         guard let task, let controller else { return }
-        let alert = UIAlertController(title: "Priority", message: "Higher numbers are picked up first.", preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "Priority"), message: String(localized: "Higher numbers are picked up first."), preferredStyle: .alert)
         alert.addTextField { field in
             field.text = String(task.priority ?? 0)
             field.keyboardType = .numberPad
             field.placeholder = "0"
             field.addNumberPadDone()   // [diagnostics]
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        let set = UIAlertAction(title: "Set", style: .default) { [weak self, weak alert] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        let set = UIAlertAction(title: String(localized: "Set"), style: .default) { [weak self, weak alert] _ in
             let text = alert?.textFields?.first?.text?.pgTrim ?? ""
             // Audit 863: a priority that isn't a whole number is said, not dropped unsaid.
             guard !text.isEmpty else { return }   // nothing typed: nothing changed
             guard let value = Int(text), value >= 0 else {
                 PagesHaptics.error()
-                self?.show("Priority is a whole number, 0 or more")
+                self?.show(String(localized: "Priority is a whole number, 0 or more"))
                 return
             }
             self?.setPriority(value)
@@ -445,7 +445,7 @@ enum KanbanTaskSheet {
             let close = UIBarButtonItem(image: closeImage, primaryAction: UIAction { _ in
                 MainTabController.current?.split?.closeDetail(animated: true)
             })
-            close.accessibilityLabel = "Close Task"
+            close.accessibilityLabel = String(localized: "Close Task")
             close.accessibilityIdentifier = "kanban.task.close"
             host.navigationItem.leftBarButtonItem = close
         }
@@ -462,7 +462,7 @@ final class KanbanTaskHostController: UIHostingController<HQScaledRoot<KanbanTas
         self.model = model
         super.init(rootView: HQScaledRoot(KanbanTaskView(model: model)))
         model.controller = self
-        title = "Task"
+        title = String(localized: "Task")
         if sheet {
             // [mac] Stress test 2026-10-28 #55: Done trailing on the Mac, after ⋯.
             navigationItem.hqPlaceClose(UIBarButtonItem.hqClose(action: UIAction { [weak self] _ in
@@ -477,17 +477,17 @@ final class KanbanTaskHostController: UIHostingController<HQScaledRoot<KanbanTas
                 guard let model, let task = model.task else { completion([]); return }
                 completion([
                     UIMenu(options: .displayInline, children: [
-                        UIAction(title: "Copy Title", image: UIImage(systemName: "doc.on.doc")) { _ in model.copy(task.title.isEmpty ? task.id : task.title, "title") },
-                        UIAction(title: "Copy Task ID", image: UIImage(systemName: "doc.on.clipboard")) { _ in model.copy(task.id, "task ID") },
+                        UIAction(title: String(localized: "Copy Title"), image: UIImage(systemName: "doc.on.doc")) { _ in model.copy(task.title.isEmpty ? task.id : task.title, "title") },
+                        UIAction(title: String(localized: "Copy Task ID"), image: UIImage(systemName: "doc.on.clipboard")) { _ in model.copy(task.id, "task ID") },
                     ]),
                     UIMenu(options: .displayInline, children: [
-                        UIAction(title: "Archive", image: UIImage(systemName: "archivebox")) { _ in model.archive() },
-                        UIAction(title: "Delete", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in model.confirmDelete() },
+                        UIAction(title: String(localized: "Archive"), image: UIImage(systemName: "archivebox")) { _ in model.archive() },
+                        UIAction(title: String(localized: "Delete"), image: UIImage(systemName: "trash"), attributes: .destructive) { _ in model.confirmDelete() },
                     ]),
                 ])
             },
         ]))
-        more.accessibilityLabel = "More"
+        more.accessibilityLabel = String(localized: "More")
         navigationItem.rightBarButtonItem = more
         applyBarLook()
         NotificationCenter.default.addObserver(self, selector: #selector(themeChanged), name: Theme.didChange, object: nil)
@@ -833,7 +833,7 @@ struct KanbanTaskView: View {
         let ago = KanbanModel.ago(task.createdAt)
         let by = task.createdBy.flatMap { $0.isEmpty ? nil : model.botName($0) }
         if ago.isEmpty { return by.map { "Created by \($0)" } }
-        return "Created \(ago == "Just now" ? "just now" : ago)" + (by.map { " by \($0)" } ?? "")
+        return "Created \(ago == "Just now" ? "just now" : ago)" + (by.map { String(localized: " by \($0)") } ?? "")
     }
 
     /// What is happening now, one block: the bot at work, what the board needs from you, or the usual next move.
@@ -849,7 +849,7 @@ struct KanbanTaskView: View {
             if diagnostics.isEmpty, task.status == "blocked" {
                 // A blocked task the board says nothing more about: its reason, with Unblock in the same card.
                 TaskCallout(severity: "warning", title: KanbanModel.blockReason(task.blockKind),
-                            detail: "The bot stopped and is waiting. Add a comment with what it needs, then unblock it.",
+                            detail: String(localized: "The bot stopped and is waiting. Add a comment with what it needs, then unblock it."),
                             primary: quick, model: model)
             }
             ForEach(Array(diagnostics.enumerated()), id: \.offset) { index, diagnostic in
@@ -858,8 +858,8 @@ struct KanbanTaskView: View {
                 TaskCallout(diagnostic: diagnostic, primary: index == 0 ? quick : nil, model: model)
             }
             if unassignedReady {
-                TaskCallout(severity: "warning", title: "Won’t Run Yet",
-                            detail: "No one is assigned and this board has no default bot. Assign it to a bot below.",
+                TaskCallout(severity: "warning", title: String(localized: "Won’t Run Yet"),
+                            detail: String(localized: "No one is assigned and this board has no default bot. Assign it to a bot below."),
                             primary: nil, model: model)
             }
             if let quick, diagnostics.isEmpty, task.status != "blocked" {
@@ -952,7 +952,7 @@ struct KanbanTaskView: View {
                             Circle()
                                 .fill(Color.hqGreen)
                                 .frame(width: dp(6), height: dp(6))
-                            Text(running.isEmpty ? "Started just now" : "\(running) so far")
+                            Text(running.isEmpty ? String(localized: "Started just now") : "\(running) so far")
                                 .font(Font.hq(.footnote, weight: .medium))
                                 .monospacedDigit()
                                 .foregroundStyle(Color.hqGreen)
@@ -1106,7 +1106,7 @@ struct KanbanTaskView: View {
                     }
                 }
             } else {
-                tile("Assigned To", busy: busy) {
+                tile(String(localized: "Assigned To"), busy: busy) {
                     if let who = task.assignee {
                         HeadImage(raw: model.head(who), profile: who, size: chips ? 18 : 24)
                         Text(model.botName(who))
@@ -1141,7 +1141,7 @@ struct KanbanTaskView: View {
                     }
                 }
             } else {
-                tile("Priority", busy: busy) {
+                tile(String(localized: "Priority"), busy: busy) {
                     if current == 0 {
                         Text("None").foregroundStyle(Color.hqLabel2)
                     } else {
@@ -1431,7 +1431,7 @@ struct KanbanTaskView: View {
             // inside the box the box lost its top corners and a stray separator ran under it; as a one-row section
             // the row's rounded mask cut the ends off the look's square strip.
             if feeds.count > 1 {
-                HQSegmentedPicker("Task history", options: feeds.map { feed in
+                HQSegmentedPicker(String(localized: "Task history"), options: feeds.map { feed in
                     (feed == .comments ? (detail.comments.isEmpty ? "Comments" : "Comments \(detail.comments.count)") : feed.rawValue.capitalized, feed)
                 }, selection: $model.feed)   // [desktoplook3]
                 .textCase(nil)
@@ -1442,7 +1442,7 @@ struct KanbanTaskView: View {
             }
         } footer: { HQSectionFooter {
             if shown == .comments {
-                Text(model.running ? "The bot reads new comments while it works." : "Comments are part of what the bot reads when it picks this up.")
+                Text(model.running ? String(localized: "The bot reads new comments while it works.") : String(localized: "Comments are part of what the bot reads when it picks this up."))
             }
         } }
     }
@@ -1526,7 +1526,7 @@ struct KanbanTaskView: View {
             } else {
                 HStack(alignment: .bottom, spacing: dp(8)) {
                     KanbanCommentField(
-                        placeholder: running ? "Message the bot working on this" : "Add a comment",
+                        placeholder: running ? String(localized: "Message the bot working on this") : String(localized: "Add a comment"),
                         text: $model.comment,
                         panel: panel,
                         sending: sending || dictating,
@@ -1548,7 +1548,7 @@ struct KanbanTaskView: View {
                         }
                         .hqPointerFill(Circle(), on: dictateOn)
                         .disabled(!dictateOn)
-                        .hqIconLabel("Dictate")
+                        .hqIconLabel(String(localized: "Dictate"))
                         .accessibilityHint("Say your comment. The words go in this field.")
                         .accessibilityIdentifier("kanban.task.dictate")
                     }
@@ -1563,7 +1563,7 @@ struct KanbanTaskView: View {
                     }
                     .hqPointerFill(Circle(), on: canSend)
                     .disabled(!canSend)
-                    .hqIconLabel(running ? "Send" : "Comment")
+                    .hqIconLabel(running ? String(localized: "Send") : String(localized: "Comment"))
                     .accessibilityIdentifier("kanban.task.send")
                 }
             }
@@ -1840,7 +1840,7 @@ private struct TaskCallout: View {
                         .font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel)
                         .lineSpacing(1.5)
                     if long {
-                        Button(open ? "Show Less" : "Show More") { Haptics.play(.selection); open.toggle() }
+                        Button(open ? String(localized: "Show Less") : String(localized: "Show More")) { Haptics.play(.selection); open.toggle() }
                             .font(Font.hq(.footnote, weight: .semibold)).tint(tone).buttonStyle(.borderless)
                     }
                 }
@@ -1920,7 +1920,7 @@ struct FoldedMarkdown: View {
             AttributedTextView(text: attributed, maxLines: open ? 0 : lines)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             if open || AttributedTextView.exceeds(attributed, lines: lines, width: width) {
-                Button(open ? "Show Less" : "Show More") { Haptics.play(.selection); HQMotion.withAnimation(.snappy) { open.toggle() } }
+                Button(open ? String(localized: "Show Less") : String(localized: "Show More")) { Haptics.play(.selection); HQMotion.withAnimation(.snappy) { open.toggle() } }
                     .font(Font.hq(.footnote, weight: .semibold))
                     .buttonStyle(.borderless)
             }

@@ -32,7 +32,7 @@ nonisolated final class LoopbackRelay: @unchecked Sendable { // State lives on `
     static let shared = LoopbackRelay()
     static let connectionLimit = 4
     static let listenerLimit = 8
-    static let page = "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Signed in</title><body style=\"font:17px -apple-system,system-ui;margin:3rem 1.5rem;text-align:center\"><h2>&#10003; Signed in</h2><p>Return to HQ to finish connecting.</p>"
+    static var page: String { "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>\(String(localized: "Signed in"))</title><body style=\"font:17px -apple-system,system-ui;margin:3rem 1.5rem;text-align:center\"><h2>&#10003; \(String(localized: "Signed in"))</h2><p>\(String(localized: "Return to HQ to finish connecting."))</p>" }
 
     private let headDeadline: TimeInterval
     private let queue = DispatchQueue(label: "ai.hermes.hqnative.oauth-relay")
@@ -56,9 +56,9 @@ nonisolated final class LoopbackRelay: @unchecked Sendable { // State lives on `
     private func listenOn(port requestedPort: NWEndpoint.Port, closeBrowser: @escaping @Sendable () -> Void, lifetime: TimeInterval) async throws -> (id: String, redirectURI: String) {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: requestedPort)
-        guard let listener = try? NWListener(using: parameters) else { throw Failure(message: "Couldn't start the sign-in callback listener") }
+        guard let listener = try? NWListener(using: parameters) else { throw Failure(message: String(localized: "Couldn't start the sign-in callback listener")) }
         let id: String = try queue.sync {
-            guard entries.count < Self.listenerLimit else { throw Failure(message: "Too many sign-ins are already waiting") }
+            guard entries.count < Self.listenerLimit else { throw Failure(message: String(localized: "Too many sign-ins are already waiting")) }
             defer { next += 1 }
             let id = String(next)
             entries[id] = Entry(listener, closeBrowser: closeBrowser)
@@ -78,7 +78,7 @@ nonisolated final class LoopbackRelay: @unchecked Sendable { // State lives on `
             }
             listener.start(queue: queue)
         }
-        guard let port, port > 0 else { cancel(id); throw Failure(message: "Couldn't start the sign-in callback listener") }
+        guard let port, port > 0 else { cancel(id); throw Failure(message: String(localized: "Couldn't start the sign-in callback listener")) }
         return (id, "http://127.0.0.1:\(port)/callback")
     }
 

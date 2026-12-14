@@ -114,39 +114,39 @@ nonisolated enum QuickTileKind: String, CaseIterable, Sendable {
     /// The name a new tile of this kind is given (the setup form's Name starts with it).
     func defaultName(bot: String?, job: String?, page: String?) -> String {
         switch self {
-        case .newChat: "New Chat"
-        case .memo: "Memo"
-        case .talk: "Talk"
-        case .send: "Message"
-        case .openChat: bot.flatMap { $0.isEmpty ? nil : $0 } ?? "Open Chat"
-        case .addTask: "Add Task"
-        case .runJob: job.flatMap { $0.isEmpty ? nil : $0 } ?? "Run Job"
-        case .page: page.flatMap { $0.isEmpty ? nil : $0 } ?? "Page"
-        case .search: "Search Chats"
-        case .dashboardTile: page.flatMap { $0.isEmpty ? nil : $0 } ?? "Tile"
-        case .tasks: page.flatMap { $0.isEmpty ? nil : $0 } ?? "Today"
-        case .goal: page.flatMap { $0.isEmpty ? nil : $0 } ?? "Goal"
-        case .needsYou: "Needs You"
-        case .botCard: bot.flatMap { $0.isEmpty ? nil : $0 } ?? "Bot"
-        case .groupChat: page.flatMap { $0.isEmpty ? nil : $0 } ?? "Group Chat"
-        case .chatSession: page.flatMap { $0.isEmpty ? nil : $0 } ?? "Chat"
-        case .jobCard: job.flatMap { $0.isEmpty ? nil : $0 } ?? "Upcoming Jobs"
-        case .kanban: page.flatMap { $0.isEmpty ? nil : $0 } ?? "Kanban"
-        case .gatewayStatus: "Gateway"
-        case .usage: "Usage"
-        case .approvals: "Approvals"
-        case .activeRuns: "Active Now"
-        case .inlineAsk: bot.flatMap { $0.isEmpty ? nil : "Ask \($0)" } ?? "Inline Ask"
-        case .livePeek: "Browser & Screen"
-        case .proactivity: "Proactivity"
-        case .prompt: page.flatMap { $0.isEmpty ? nil : $0 } ?? "Saved Prompt"
-        case .slashCommand: page.flatMap { $0.isEmpty ? nil : $0 } ?? "Command"
-        case .quickAsk: bot.flatMap { $0.isEmpty ? nil : "Ask \($0)" } ?? "Quick Ask"
-        case .dashboardPage: page.flatMap { $0.isEmpty ? nil : $0 } ?? "Dashboard Page"
-        case .filesFolder: page.flatMap { $0.isEmpty ? nil : $0 } ?? "Folder"
-        case .link: page.flatMap { $0.isEmpty ? nil : $0 } ?? "Web Link"
-        case .routine: "Routine"
-        case .section: "Section"
+        case .newChat: String(localized: "New Chat")
+        case .memo: String(localized: "Memo")
+        case .talk: String(localized: "Talk")
+        case .send: String(localized: "Message")
+        case .openChat: bot.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Open Chat")
+        case .addTask: String(localized: "Add Task")
+        case .runJob: job.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Run Job")
+        case .page: page.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Page")
+        case .search: String(localized: "Search Chats")
+        case .dashboardTile: page.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Tile")
+        case .tasks: page.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Today")
+        case .goal: page.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Goal")
+        case .needsYou: String(localized: "Needs You")
+        case .botCard: bot.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Bot")
+        case .groupChat: page.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Group Chat")
+        case .chatSession: page.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Chat")
+        case .jobCard: job.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Upcoming Jobs")
+        case .kanban: page.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Kanban")
+        case .gatewayStatus: String(localized: "Gateway")
+        case .usage: String(localized: "Usage")
+        case .approvals: String(localized: "Approvals")
+        case .activeRuns: String(localized: "Active Now")
+        case .inlineAsk: bot.flatMap { $0.isEmpty ? nil : String(localized: "Ask \($0)") } ?? String(localized: "Inline Ask")
+        case .livePeek: String(localized: "Browser & Screen")
+        case .proactivity: String(localized: "Proactivity")
+        case .prompt: page.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Saved Prompt")
+        case .slashCommand: page.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Command")
+        case .quickAsk: bot.flatMap { $0.isEmpty ? nil : String(localized: "Ask \($0)") } ?? String(localized: "Quick Ask")
+        case .dashboardPage: page.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Dashboard Page")
+        case .filesFolder: page.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Folder")
+        case .link: page.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Web Link")
+        case .routine: String(localized: "Routine")
+        case .section: String(localized: "Section")
         }
     }
 
@@ -215,13 +215,13 @@ nonisolated enum QuickTileSize: String, Codable, CaseIterable, Sendable {
     /// Human title for menus and pickers (note: avoids "Tall" for widgets so Q16's "no Tall/Short for pictures" stays distinct).
     var title: String {
         switch self {
-        case .mini: "Mini"
-        case .small: "Small"
-        case .wide: "Wide"
-        case .tallCard: "Vertical"
-        case .large: "Large"
-        case .banner: "Banner"
-        case .extraLarge: "Extra Large"
+        case .mini: String(localized: "Mini")
+        case .small: String(localized: "Small")
+        case .wide: String(localized: "Wide")
+        case .tallCard: String(localized: "Vertical")
+        case .large: String(localized: "Large")
+        case .banner: String(localized: "Banner")
+        case .extraLarge: String(localized: "Extra Large")
         }
     }
 
@@ -281,12 +281,12 @@ nonisolated struct QuickRoutineStep: Codable, Equatable, Identifiable, Sendable 
 
         var title: String {
             switch self {
-            case .runJob: "Run Job"
-            case .send: "Send Message"
-            case .slashCommand: "Run Command"
-            case .openPage: "Open Page"
-            case .openChat: "Open Bot Chat"
-            case .openTile: "Open Dashboard Tile"
+            case .runJob: String(localized: "Run Job")
+            case .send: String(localized: "Send Message")
+            case .slashCommand: String(localized: "Run Command")
+            case .openPage: String(localized: "Open Page")
+            case .openChat: String(localized: "Open Bot Chat")
+            case .openTile: String(localized: "Open Dashboard Tile")
             }
         }
 
@@ -340,16 +340,16 @@ nonisolated struct QuickRoutineStep: Codable, Equatable, Identifiable, Sendable 
 
     var summary: String {
         switch knownKind {
-        case .runJob: return "Run \(jobName ?? job ?? "job")"
+        case .runJob: return String(localized: "Run \(jobName ?? job ?? String(localized: "job"))")
         case .send:
-            let who = botName ?? bot ?? "bot"
+            let who = botName ?? bot ?? String(localized: "bot")
             let words = (message ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            return words.isEmpty ? "Send to \(who)" : "Send “\(String(words.prefix(24)))” to \(who)"
-        case .slashCommand: return "\(command ?? "/command") to \(botName ?? bot ?? "bot")"
-        case .openPage: return "Open \(pageName ?? page ?? "page")"
-        case .openChat: return "Open \(botName ?? bot ?? "chat")"
-        case .openTile: return "Open \(pinName ?? "tile")"
-        case nil: return "Unknown step"
+            return words.isEmpty ? String(localized: "Send to \(who)") : String(localized: "Send “\(String(words.prefix(24)))” to \(who)")
+        case .slashCommand: return String(localized: "\(command ?? "/command") to \(botName ?? bot ?? String(localized: "bot"))")
+        case .openPage: return String(localized: "Open \(pageName ?? page ?? String(localized: "page"))")
+        case .openChat: return String(localized: "Open \(botName ?? bot ?? String(localized: "chat"))")
+        case .openTile: return String(localized: "Open \(pinName ?? String(localized: "tile"))")
+        case nil: return String(localized: "Unknown step")
         }
     }
 }
@@ -361,21 +361,21 @@ nonisolated struct FavoritePage: Codable, Equatable, Hashable, Identifiable, Sen
     var symbol: String? = nil
 
     static let mainId = "main"
-    static let main = FavoritePage(id: mainId, name: "Home")
+    static let main = FavoritePage(id: mainId, name: String(localized: "Home"))
 
     static let symbolChoices: [(symbol: String, label: String)] = [
-        ("star.fill", "Favorites"),
-        ("house.fill", "Home"),
-        ("briefcase.fill", "Work"),
-        ("sun.max.fill", "Daily"),
-        ("bolt.fill", "Ops"),
-        ("chart.bar.fill", "Metrics"),
-        ("bubble.left.and.bubble.right.fill", "Chats"),
-        ("checklist", "Tasks"),
-        ("chevron.left.forwardslash.chevron.right", "Code"),
-        ("heart.fill", "Personal"),
-        ("sparkles", "AI"),
-        ("globe", "Web"),
+        ("star.fill", String(localized: "Favorites")),
+        ("house.fill", String(localized: "Home")),
+        ("briefcase.fill", String(localized: "Work")),
+        ("sun.max.fill", String(localized: "Daily")),
+        ("bolt.fill", String(localized: "Ops")),
+        ("chart.bar.fill", String(localized: "Metrics")),
+        ("bubble.left.and.bubble.right.fill", String(localized: "Chats")),
+        ("checklist", String(localized: "Tasks")),
+        ("chevron.left.forwardslash.chevron.right", String(localized: "Code")),
+        ("heart.fill", String(localized: "Personal")),
+        ("sparkles", String(localized: "AI")),
+        ("globe", String(localized: "Web")),
     ]
 }
 
@@ -515,7 +515,7 @@ nonisolated struct QuickTile: Codable, Equatable, Identifiable, Sendable {
     init(unreadable raw: JSONValue) {
         id = raw["id"]?.string ?? Self.stableID(raw)
         kind = raw["kind"]?.string ?? "unknown"
-        name = raw["name"]?.string ?? "Unknown Action"
+        name = raw["name"]?.string ?? String(localized: "Unknown Action")
         symbol = "questionmark.square.dashed"
         color = QuickTileColor.gray.rawValue
         wide = raw["wide"]?.bool ?? false
@@ -648,52 +648,52 @@ nonisolated struct QuickTile: Codable, Equatable, Identifiable, Sendable {
     func subtitle(botName current: String?) -> String {
         let who = current ?? botName ?? bot ?? ""
         switch known {
-        case .memo: return "to \(who)"
-        case .talk: return "with \(who)"
+        case .memo: return String(localized: "to \(who)")
+        case .talk: return String(localized: "with \(who)")
         case .newChat:
-            if let project = projectName ?? project, !project.isEmpty { return "in \(project)" }
-            return "with \(who)"
-        case .send: return flag == true ? "with \(who)" : "asks \(who)"
-        case .openChat: return "chat with \(who)"
-        case .addTask: return bot == nil ? "for me" : "for \(who)"
-        case .runJob: return "run job"
-        case .page: return "page"
-        case .search: return "all chats"
+            if let project = projectName ?? project, !project.isEmpty { return String(localized: "in \(project)") }
+            return String(localized: "with \(who)")
+        case .send: return flag == true ? String(localized: "with \(who)") : String(localized: "asks \(who)")
+        case .openChat: return String(localized: "chat with \(who)")
+        case .addTask: return bot == nil ? String(localized: "for me") : String(localized: "for \(who)")
+        case .runJob: return String(localized: "run job")
+        case .page: return String(localized: "page")
+        case .search: return String(localized: "all chats")
         case .dashboardTile: return "tile"
-        case .tasks: return taskViewName ?? "tasks"
-        case .goal: return "goal"
-        case .needsYou: return "attention"
-        case .botCard: return who.isEmpty ? "bot" : who
-        case .groupChat: return "group chat"
-        case .chatSession: return who.isEmpty ? "chat" : "with \(who)"
-        case .jobCard: return (job ?? "").isEmpty ? "upcoming jobs" : "job"
+        case .tasks: return taskViewName ?? String(localized: "tasks")
+        case .goal: return String(localized: "goal")
+        case .needsYou: return String(localized: "attention")
+        case .botCard: return who.isEmpty ? String(localized: "bot") : who
+        case .groupChat: return String(localized: "group chat")
+        case .chatSession: return who.isEmpty ? String(localized: "chat") : String(localized: "with \(who)")
+        case .jobCard: return (job ?? "").isEmpty ? String(localized: "upcoming jobs") : String(localized: "job")
         case .kanban:
             if let col = columnStatus, !col.isEmpty { return KanbanModel.label(col) }
-            return boardName ?? "board"
-        case .gatewayStatus: return "status"
-        case .usage: return "\(days ?? 7) days"
-        case .approvals: return "approvals"
-        case .activeRuns: return "running"
-        case .inlineAsk: return who.isEmpty ? "ask inline" : "ask \(who)"
-        case .livePeek: return "live view"
-        case .proactivity: return who.isEmpty ? "check-ins" : who
-        case .prompt: return flag == true ? "with \(who)" : "asks \(who)"
+            return boardName ?? String(localized: "board")
+        case .gatewayStatus: return String(localized: "status")
+        case .usage: return String(localized: "\(days ?? 7) days")
+        case .approvals: return String(localized: "approvals")
+        case .activeRuns: return String(localized: "running")
+        case .inlineAsk: return who.isEmpty ? String(localized: "ask inline") : String(localized: "ask \(who)")
+        case .livePeek: return String(localized: "live view")
+        case .proactivity: return who.isEmpty ? String(localized: "check-ins") : who
+        case .prompt: return flag == true ? String(localized: "with \(who)") : String(localized: "asks \(who)")
         case .slashCommand:
             let cmd = command ?? "/command"
             return who.isEmpty ? cmd : "\(cmd) · \(who)"
-        case .quickAsk: return who.isEmpty ? "quick ask" : "ask \(who)"
-        case .dashboardPage: return "dashboard"
-        case .filesFolder: return folderName ?? "files"
+        case .quickAsk: return who.isEmpty ? String(localized: "quick ask") : String(localized: "ask \(who)")
+        case .dashboardPage: return String(localized: "dashboard")
+        case .filesFolder: return folderName ?? String(localized: "files")
         case .link:
             if let raw = url, let host = URL(string: raw)?.host, !host.isEmpty {
                 return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
             }
-            return "link"
+            return String(localized: "link")
         case .routine:
             let count = steps?.count ?? 0
-            return count == 1 ? "1 step" : "\(count) steps"
-        case .section: return "section"
-        case nil: return "needs a newer app"
+            return count == 1 ? String(localized: "1 step") : String(localized: "\(count) steps")
+        case .section: return String(localized: "section")
+        case nil: return String(localized: "needs a newer app")
         }
     }
 }
@@ -802,14 +802,14 @@ nonisolated enum QuickTileRoute: Equatable, Sendable {
         case .talk: return .talk(profile: bot)
         case .openChat, .botCard: return .openChat(profile: bot)
         case .send:
-            guard let words else { return .unavailable("Add the words to send in Edit.") }
+            guard let words else { return .unavailable(String(localized: "Add the words to send in Edit.")) }
             return tile.flag == true ? .sendInChat(profile: bot, words: words) : .sendInBackground(profile: bot, words: words)
         case .prompt:
-            guard let words else { return .unavailable("Choose a prompt in Edit.") }
+            guard let words else { return .unavailable(String(localized: "Choose a prompt in Edit.")) }
             return tile.flag == true ? .sendInChat(profile: bot, words: words) : .sendInBackground(profile: bot, words: words)
         case .slashCommand:
             let cmd = (tile.command ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !cmd.isEmpty else { return .unavailable("Choose a command in Edit.") }
+            guard !cmd.isEmpty else { return .unavailable(String(localized: "Choose a command in Edit.")) }
             return .slashCommand(profile: bot, command: cmd)
         case .quickAsk:
             return .quickAsk(profile: bot, defaultOpen: tile.flag ?? true)
@@ -837,12 +837,12 @@ nonisolated enum QuickTileRoute: Equatable, Sendable {
         case .link:
             guard let raw = tile.url?.trimmingCharacters(in: .whitespacesAndNewlines),
                   let parsed = Self.normalizedURL(raw) else {
-                return .unavailable("Add a valid web address in Edit.")
+                return .unavailable(String(localized: "Add a valid web address in Edit."))
             }
             return .link(parsed)
         case .routine:
             let steps = tile.steps ?? []
-            guard !steps.isEmpty else { return .unavailable("Add at least one step in Edit.") }
+            guard !steps.isEmpty else { return .unavailable(String(localized: "Add at least one step in Edit.")) }
             return .routine(steps, name: tile.name)
         case .section: return .toggleSection(id: tile.id)
         }
@@ -859,70 +859,70 @@ nonisolated enum QuickTileRoute: Equatable, Sendable {
 }
 
 nonisolated enum QuickTileRules {
-    static let newerApp = "This action needs a newer version of HQ."
+    static let newerApp = String(localized: "This action needs a newer version of HQ.")
 
     /// One sentence when the tile's target isn't on this gateway (nil: it is, or that isn't known yet).
     static func missing(_ tile: QuickTile, world: QuickTileWorld) -> String? {
         guard let kind = tile.known else { return newerApp }
         if kind.needsBot || ((kind == .addTask || kind == .proactivity) && tile.bot != nil),
            let bot = tile.bot, !bot.isEmpty, let bots = world.bots {
-            if bots[bot] == nil { return "\(tile.botName ?? bot) isn’t on this gateway." }
+            if bots[bot] == nil { return String(localized: "\(tile.botName ?? bot) isn’t on this gateway.") }
         }
-        if kind.needsBot, (tile.bot ?? "").isEmpty { return "Choose a bot for this action in Edit." }
+        if kind.needsBot, (tile.bot ?? "").isEmpty { return String(localized: "Choose a bot for this action in Edit.") }
         if kind == .runJob {
-            guard let job = tile.job, !job.isEmpty else { return "Choose a job for this action in Edit." }
-            if let jobs = world.jobs, !jobs.contains(job) { return "“\(tile.jobName ?? tile.name)” isn’t on this gateway." }
+            guard let job = tile.job, !job.isEmpty else { return String(localized: "Choose a job for this action in Edit.") }
+            if let jobs = world.jobs, !jobs.contains(job) { return String(localized: "“\(tile.jobName ?? tile.name)” isn’t on this gateway.") }
         }
         if kind == .jobCard, let job = tile.job, !job.isEmpty, let jobs = world.jobs, !jobs.contains(job) {
-            return "“\(tile.jobName ?? tile.name)” isn’t on this gateway."
+            return String(localized: "“\(tile.jobName ?? tile.name)” isn’t on this gateway.")
         }
         if kind == .page {
-            guard let page = tile.page, !page.isEmpty else { return "Choose a page for this action in Edit." }
-            if let pages = world.pages, pages[page] == nil { return "\(tile.pageName ?? tile.name) isn’t on this gateway." }
+            guard let page = tile.page, !page.isEmpty else { return String(localized: "Choose a page for this action in Edit.") }
+            if let pages = world.pages, pages[page] == nil { return String(localized: "\(tile.pageName ?? tile.name) isn’t on this gateway.") }
         }
         if kind == .dashboardTile {
             guard let pin = tile.pin, !pin.isEmpty else { return notOnDashboard(tile) }
             if let pins = world.pins, pins[pin] == nil { return notOnDashboard(tile) }
         }
         if kind == .tasks {
-            if world.tasksEnabled == false { return "Tasks is turned off in Settings." }
+            if world.tasksEnabled == false { return String(localized: "Tasks is turned off in Settings.") }
             if let view = tile.taskView, view.hasPrefix("list:"), let lists = world.taskLists {
                 let listId = String(view.dropFirst(5))
-                if lists[listId] == nil { return "“\(tile.taskViewName ?? tile.name)” isn’t on this gateway." }
+                if lists[listId] == nil { return String(localized: "“\(tile.taskViewName ?? tile.name)” isn’t on this gateway.") }
             }
         }
         if kind == .goal {
-            if world.tasksEnabled == false { return "Tasks is turned off in Settings." }
-            guard let goalId = tile.goalId, !goalId.isEmpty else { return "Choose a goal in Edit." }
-            if let goals = world.goals, goals[goalId] == nil { return "“\(tile.goalName ?? tile.name)” isn’t on this gateway." }
+            if world.tasksEnabled == false { return String(localized: "Tasks is turned off in Settings.") }
+            guard let goalId = tile.goalId, !goalId.isEmpty else { return String(localized: "Choose a goal in Edit.") }
+            if let goals = world.goals, goals[goalId] == nil { return String(localized: "“\(tile.goalName ?? tile.name)” isn’t on this gateway.") }
         }
         if kind == .groupChat {
-            guard let key = tile.roomKey, !key.isEmpty else { return "Choose a group chat in Edit." }
-            if let rooms = world.rooms, rooms[key] == nil { return "“\(tile.roomName ?? tile.name)” isn’t on this gateway." }
+            guard let key = tile.roomKey, !key.isEmpty else { return String(localized: "Choose a group chat in Edit.") }
+            if let rooms = world.rooms, rooms[key] == nil { return String(localized: "“\(tile.roomName ?? tile.name)” isn’t on this gateway.") }
         }
         if kind == .chatSession {
-            guard let sessionId = tile.sessionId, !sessionId.isEmpty else { return "Choose a chat in Edit." }
+            guard let sessionId = tile.sessionId, !sessionId.isEmpty else { return String(localized: "Choose a chat in Edit.") }
             if let bots = world.bots, let bot = tile.bot, !bot.isEmpty, bots[bot] == nil {
-                return "\(tile.botName ?? bot) isn’t on this gateway."
+                return String(localized: "\(tile.botName ?? bot) isn’t on this gateway.")
             }
         }
         if kind == .kanban, let slug = tile.boardSlug, !slug.isEmpty, let boards = world.boards, boards[slug] == nil {
-            return "“\(tile.boardName ?? tile.name)” isn’t on this gateway."
+            return String(localized: "“\(tile.boardName ?? tile.name)” isn’t on this gateway.")
         }
         if kind == .dashboardPage, let id = tile.dashboardPageId, !id.isEmpty, id != "main",
            let dashPages = world.dashboardPages, dashPages[id] == nil {
-            return "“\(tile.dashboardPageName ?? tile.name)” isn’t on your Dashboard any more."
+            return String(localized: "“\(tile.dashboardPageName ?? tile.name)” isn’t on your Dashboard any more.")
         }
         if kind == .filesFolder, (tile.folderPath ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "Choose a folder in Edit."
+            return String(localized: "Choose a folder in Edit.")
         }
         if kind == .link, QuickTileRoute.normalizedURL(tile.url ?? "") == nil {
-            return "Add a valid web address in Edit."
+            return String(localized: "Add a valid web address in Edit.")
         }
         return nil
     }
 
-    static func notOnDashboard(_ tile: QuickTile) -> String { "“\(tile.pinName ?? tile.name)” isn’t on your Dashboard any more." }
+    static func notOnDashboard(_ tile: QuickTile) -> String { String(localized: "“\(tile.pinName ?? tile.name)” isn’t on your Dashboard any more.") }
 
     /// Whether a tile belongs to another gateway when "This Gateway Only" filter is on.
     static func isOtherGateway(_ tile: QuickTile, world: QuickTileWorld) -> Bool {
@@ -1026,7 +1026,7 @@ nonisolated struct QuickTileList: Equatable, Sendable {
         guard let index = tiles.firstIndex(where: { $0.id == id }) else { return nil }
         var copy = tiles[index]
         copy.id = UUID().uuidString
-        copy.name = copy.name.isEmpty ? "Copy" : "\(copy.name) Copy"
+        copy.name = copy.name.isEmpty ? String(localized: "Copy") : String(localized: "\(copy.name) Copy")
         tiles.insert(copy, at: index + 1)
         return copy
     }
@@ -1078,7 +1078,7 @@ nonisolated struct QuickTileList: Equatable, Sendable {
     mutating func addPage(name: String, symbol: String? = nil) -> FavoritePage {
         ensureMainPage()
         let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let page = FavoritePage(id: UUID().uuidString, name: cleaned.isEmpty ? "Page \(pages.count)" : cleaned,
+        let page = FavoritePage(id: UUID().uuidString, name: cleaned.isEmpty ? String(localized: "Page \(pages.count)") : cleaned,
                                 symbol: symbol?.nilIfEmpty)
         pages.append(page)
         return page
@@ -1328,19 +1328,19 @@ nonisolated enum FavoritePreset: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .commandCenter: "Command Center"
-        case .dailyFocus: "Daily Focus"
-        case .voiceFirst: "Voice & Capture"
-        case .builderOps: "Builder & Ops"
+        case .commandCenter: String(localized: "Command Center")
+        case .dailyFocus: String(localized: "Daily Focus")
+        case .voiceFirst: String(localized: "Voice & Capture")
+        case .builderOps: String(localized: "Builder & Ops")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .commandCenter: "Needs You, Today’s tasks, live bot, quick strip, and status."
-        case .dailyFocus: "Today’s tasks, active goal, quick capture, and voice."
-        case .voiceFirst: "One-tap Memo, Talk, Quick Ask, and Add Task."
-        case .builderOps: "Gateway, Usage, Active Now, Upcoming Jobs, and Kanban."
+        case .commandCenter: String(localized: "Needs You, Today’s tasks, live bot, quick strip, and status.")
+        case .dailyFocus: String(localized: "Today’s tasks, active goal, quick capture, and voice.")
+        case .voiceFirst: String(localized: "One-tap Memo, Talk, Quick Ask, and Add Task.")
+        case .builderOps: String(localized: "Gateway, Usage, Active Now, Upcoming Jobs, and Kanban.")
         }
     }
 
@@ -1374,19 +1374,19 @@ nonisolated enum FavoritePreset: String, CaseIterable, Identifiable, Sendable {
             var out: [QuickTile] = []
             if bot != nil {
                 var memo = forBot(QuickTile(kind: .memo, size: .mini))
-                memo.name = "Memo"
+                memo.name = String(localized: "Memo")
                 var talk = forBot(QuickTile(kind: .talk, size: .mini))
-                talk.name = "Talk"
-                var ask = forBot(QuickTile(kind: .quickAsk, name: "Ask", size: .mini))
+                talk.name = String(localized: "Talk")
+                var ask = forBot(QuickTile(kind: .quickAsk, name: String(localized: "Ask"), size: .mini))
                 ask.flag = true
-                var task = stamp(QuickTile(kind: .addTask, name: "Task", size: .mini))
+                var task = stamp(QuickTile(kind: .addTask, name: String(localized: "Task"), size: .mini))
                 task.symbol = "plus.circle.fill"
                 out += [memo, talk, ask, task]
             }
-            out.append(stamp(QuickTile(kind: .needsYou, name: "Needs You", size: .wide)))
-            var today = stamp(QuickTile(kind: .tasks, name: "Today", size: .wide))
+            out.append(stamp(QuickTile(kind: .needsYou, name: String(localized: "Needs You"), size: .wide)))
+            var today = stamp(QuickTile(kind: .tasks, name: String(localized: "Today"), size: .wide))
             today.taskView = "today"
-            today.taskViewName = "Today"
+            today.taskViewName = String(localized: "Today")
             out.append(today)
             if let bot {
                 var botTile = forBot(QuickTile(kind: .botCard, name: bot.name, size: .wide))
@@ -1394,17 +1394,17 @@ nonisolated enum FavoritePreset: String, CaseIterable, Identifiable, Sendable {
                 botTile.botName = bot.name
                 out.append(botTile)
             }
-            out.append(stamp(QuickTile(kind: .gatewayStatus, name: "Gateway", size: .small)))
-            var usage = stamp(QuickTile(kind: .usage, name: "Usage", size: .small))
+            out.append(stamp(QuickTile(kind: .gatewayStatus, name: String(localized: "Gateway"), size: .small)))
+            var usage = stamp(QuickTile(kind: .usage, name: String(localized: "Usage"), size: .small))
             usage.days = 7
             out.append(usage)
             return out
 
         case .dailyFocus:
             var out: [QuickTile] = []
-            var today = stamp(QuickTile(kind: .tasks, name: "Today", size: .large))
+            var today = stamp(QuickTile(kind: .tasks, name: String(localized: "Today"), size: .large))
             today.taskView = "today"
-            today.taskViewName = "Today"
+            today.taskViewName = String(localized: "Today")
             out.append(today)
             if let goal {
                 var goalTile = stamp(QuickTile(kind: .goal, name: goal.title, size: .wide))
@@ -1412,8 +1412,8 @@ nonisolated enum FavoritePreset: String, CaseIterable, Identifiable, Sendable {
                 goalTile.goalName = goal.title
                 out.append(goalTile)
             }
-            out.append(stamp(QuickTile(kind: .needsYou, name: "Needs You", size: .wide)))
-            out.append(stamp(QuickTile(kind: .addTask, name: "Add Task", size: .small)))
+            out.append(stamp(QuickTile(kind: .needsYou, name: String(localized: "Needs You"), size: .wide)))
+            out.append(stamp(QuickTile(kind: .addTask, name: String(localized: "Add Task"), size: .small)))
             if bot != nil {
                 out.append(forBot(QuickTile(kind: .memo, size: .small)))
             } else {
@@ -1424,12 +1424,12 @@ nonisolated enum FavoritePreset: String, CaseIterable, Identifiable, Sendable {
         case .voiceFirst:
             var out: [QuickTile] = []
             if let bot {
-                out.append(forBot(QuickTile(kind: .memo, name: "Voice Memo", size: .small)))
-                out.append(forBot(QuickTile(kind: .talk, name: "Talk", size: .small)))
-                var ask = forBot(QuickTile(kind: .quickAsk, name: "Quick Ask", size: .wide))
+                out.append(forBot(QuickTile(kind: .memo, name: String(localized: "Voice Memo"), size: .small)))
+                out.append(forBot(QuickTile(kind: .talk, name: String(localized: "Talk"), size: .small)))
+                var ask = forBot(QuickTile(kind: .quickAsk, name: String(localized: "Quick Ask"), size: .wide))
                 ask.flag = true
                 out.append(ask)
-                var chat = forBot(QuickTile(kind: .newChat, name: "New Chat", size: .wide))
+                var chat = forBot(QuickTile(kind: .newChat, name: String(localized: "New Chat"), size: .wide))
                 chat.flag = true
                 out.append(chat)
                 out.append(forBot(QuickTile(kind: .botCard, name: bot.name, size: .wide)))
@@ -1440,20 +1440,20 @@ nonisolated enum FavoritePreset: String, CaseIterable, Identifiable, Sendable {
 
         case .builderOps:
             var out: [QuickTile] = [
-                stamp(QuickTile(kind: .gatewayStatus, name: "Gateway", size: .small)),
+                stamp(QuickTile(kind: .gatewayStatus, name: String(localized: "Gateway"), size: .small)),
             ]
-            var usage = stamp(QuickTile(kind: .usage, name: "Usage", size: .small))
+            var usage = stamp(QuickTile(kind: .usage, name: String(localized: "Usage"), size: .small))
             usage.days = 7
             out.append(usage)
-            out.append(stamp(QuickTile(kind: .activeRuns, name: "Active Now", size: .wide)))
-            out.append(stamp(QuickTile(kind: .jobCard, name: "Upcoming Jobs", size: .wide)))
-            out.append(stamp(QuickTile(kind: .kanban, name: "Kanban", size: .wide)))
-            var terminal = stamp(QuickTile(kind: .page, name: "Terminal", symbol: "apple.terminal.fill", color: .gray, size: .small))
+            out.append(stamp(QuickTile(kind: .activeRuns, name: String(localized: "Active Now"), size: .wide)))
+            out.append(stamp(QuickTile(kind: .jobCard, name: String(localized: "Upcoming Jobs"), size: .wide)))
+            out.append(stamp(QuickTile(kind: .kanban, name: String(localized: "Kanban"), size: .wide)))
+            var terminal = stamp(QuickTile(kind: .page, name: String(localized: "Terminal"), symbol: "apple.terminal.fill", color: .gray, size: .small))
             terminal.page = "terminal"
-            terminal.pageName = "Terminal"
-            var changes = stamp(QuickTile(kind: .page, name: "Changes", symbol: "plus.forwardslash.minus", color: .green, size: .small))
+            terminal.pageName = String(localized: "Terminal")
+            var changes = stamp(QuickTile(kind: .page, name: String(localized: "Changes"), symbol: "plus.forwardslash.minus", color: .green, size: .small))
             changes.page = "review"
-            changes.pageName = "Changes"
+            changes.pageName = String(localized: "Changes")
             out += [terminal, changes]
             return out
         }

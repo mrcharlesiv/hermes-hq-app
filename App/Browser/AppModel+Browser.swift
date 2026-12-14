@@ -91,7 +91,7 @@ extension AppModel {
             var items: [UIMenuElement] = []
             #if targetEnvironment(macCatalyst)
             if screen.onNewBrowserTab != nil, let toggle = screen.onToggleInAppBrowser {
-                let action = UIAction(title: screen.isInAppBrowserOpen?() == true ? "Hide Browser" : "Browser",
+                let action = UIAction(title: screen.isInAppBrowserOpen?() == true ? String(localized: "Hide Browser") : String(localized: "Browser"),
                                       image: UIImage(systemName: "globe")) { _ in toggle() }
                 action.accessibilityIdentifier = "chat.more.preview"
                 items.append(action)
@@ -99,10 +99,10 @@ extension AppModel {
             #endif
             if let watch = screen.onWatchAgentBrowser {
                 let rule = BrowserMenuRule.chatItem(offline: menus?.offline ?? false)
-                let item = UIAction(title: DeviceWord.isMac ? "Watch Browser" : BrowserMenuRule.title,
+                let item = UIAction(title: String(localized: "Watch Browser"),
                                     subtitle: rule.subtitle, image: UIImage(systemName: "safari"),
                                     attributes: rule.disabled ? .disabled : []) { _ in watch() }
-                if rule.disabled { item.accessibilityHint = "Offline" }
+                if rule.disabled { item.accessibilityHint = String(localized: "Offline") }
                 item.accessibilityIdentifier = "chat.more.browser"
                 items.append(item)
             }
@@ -136,7 +136,7 @@ extension AppModel {
         BotMenuHooks.providers[.watchBrowser] = { [weak self] bot, host in
             guard self?.account?.isOpenClaw != true else { return nil }
             guard self?.browser != nil else { return nil }
-            return .action("Watch Browser", "safari") { [weak self, weak host] in
+            return .action(String(localized: "Watch Browser"), "safari") { [weak self, weak host] in
                 guard let self, let host else { return }
                 self.openBrowser(BrowserScope(profile: bot.id, title: bot.name), from: host)
             }

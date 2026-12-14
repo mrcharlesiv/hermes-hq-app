@@ -17,7 +17,7 @@ nonisolated enum HostedRoomLog {
         guard let object = raw?.object, let roomId = object["room_id"]?.string, !roomId.isEmpty,
               object["disbanded_at"]?.double == nil else { return nil }
         let name = object["name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        var room = GroupRoom(name: name.isEmpty ? "Group Chat" : name, roomId: roomId)
+        var room = GroupRoom(name: name.isEmpty ? String(localized: "Group Chat") : name, roomId: roomId)
         room.members = members(object["members"])
         room.hosted = HostedRoomRef(owner: owner, roomId: roomId, cursor: 0, latest: object["latest_seq"]?.int ?? 0,
                                     revision: object["revision"]?.int ?? 0, epoch: nil)
@@ -136,10 +136,10 @@ nonisolated enum HostedRoomLog {
                 out.clearsBoundedPause = true
                 var text = (payload?["text"]?.string ?? payload?["content"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 let files = payload?["attachments"]?.array?.count ?? 0
-                if files > 0 { text += (text.isEmpty ? "" : "\n\n") + (files == 1 ? "(1 attachment)" : "(\(files) attachments)") }
+                if files > 0 { text += (text.isEmpty ? "" : "\n\n") + (files == 1 ? String(localized: "(1 attachment)") : String(localized: "(\(files) attachments)")) }
                 // A post the gateway's scheduler made (`cron:` actor) is not yours: it says so in its name.
                 let scheduled = actor?["id"]?.string?.hasPrefix("cron") == true
-                let from = scheduled ? GroupAuthor(kind: .user, name: "Scheduled", source: "cron", gateway: nil) : .you
+                let from = scheduled ? GroupAuthor(kind: .user, name: String(localized: "Scheduled"), source: "cron", gateway: nil) : .you
                 out.entries.append(GroupMessage(id: id, at: at, from: from, text: text, thread: thread, truncated: nil))
             case "message.member":
                 let speaker = member(actor?["id"]?.string ?? payload?["member_id"]?.string, profile: actor?["profile"]?.string)
@@ -399,7 +399,7 @@ nonisolated enum HostedRoomLog {
         pendingCreates[intent] = nil
         guard let room = HostedRoomLog.room(result["room"], owner: owner) else {
             refresh(force: true)
-            throw BotWriteError(title: "Couldn’t Open \(name)", reason: "Hermes made the group chat, but the app couldn’t read its answer. It will show in your list shortly.")
+            throw BotWriteError(title: String(localized: "Couldn’t Open \(name)"), reason: String(localized: "Hermes made the group chat, but the app couldn’t read its answer. It will show in your list shortly."))
         }
         made[room.key] = Date()
         store.upsertHosted(room)
@@ -593,11 +593,11 @@ nonisolated enum HostedRoomLog {
             var reason: String?
             do {
                 let result = try await self?.client.call("groups.send", params, timeout: .seconds(30))
-                if result?["accepted"]?.bool == false { reason = "Hermes didn’t take the message." }
+                if result?["accepted"]?.bool == false { reason = String(localized: "Hermes didn’t take the message.") }
             } catch let error as RPCError {
                 reason = Self.words(error)
             } catch {
-                reason = (error as? LocalizedError)?.errorDescription ?? "Couldn’t reach Hermes."
+                reason = (error as? LocalizedError)?.errorDescription ?? String(localized: "Couldn’t reach Hermes.")
             }
             guard let self else { return }
             self.sending.remove(clientId)
@@ -645,7 +645,7 @@ nonisolated enum HostedRoomLog {
                                                                  "event_id": .string(Self.cancelId()), "name": .string(name)], timeout: .seconds(20))
             store.update(key, sync: false) { $0.name = result["room"]?["name"]?.string ?? name }
         } catch let error as RPCError {
-            throw BotWriteError(title: "Couldn’t Rename \(room.name)", reason: Self.words(error))
+            throw BotWriteError(title: String(localized: "Couldn’t Rename \(room.name)"), reason: Self.words(error))
         }
     }
 
@@ -666,7 +666,7 @@ nonisolated enum HostedRoomLog {
             _ = await readState(key)
             return result
         } catch let error as RPCError {
-            throw BotWriteError(title: "Couldn’t Update Members of \(room.name)", reason: Self.words(error))
+            throw BotWriteError(title: String(localized: "Couldn’t Update Members of \(room.name)"), reason: Self.words(error))
         }
     }
 
@@ -676,7 +676,7 @@ nonisolated enum HostedRoomLog {
             _ = try await client.call("groups.disband", ["profile": .string(ref.owner), "room_id": .string(ref.roomId),
                                                          "cancel_id": .string(Self.cancelId())], timeout: .seconds(30))
         } catch let error as RPCError where !(error.message == "not_found" || error.data?["reason"]?.string == "not_found") {
-            throw BotWriteError(title: "Couldn’t Delete \(room.name)", reason: Self.words(error))
+            throw BotWriteError(title: String(localized: "Couldn’t Delete \(room.name)"), reason: Self.words(error))
         }
         watchers.removeValue(forKey: key)?.cancel()
         store.removeHosted(key)
@@ -689,16 +689,16 @@ nonisolated enum HostedRoomLog {
         guard let room = store.room(key), let ref = room.hosted else { return }
         guard action.isApproval, action.executionGeneration >= 1,
               let requestId = action.requestId, !requestId.isEmpty else {
-            throw BotWriteError(title: "Couldn’t Answer Approval", reason: "This group chat approval is no longer available.")
+            throw BotWriteError(title: String(localized: "Couldn’t Answer Approval"), reason: String(localized: "This group chat approval is no longer available."))
         }
         guard choice == .once || choice == .deny else {
-            throw BotWriteError(title: "Couldn’t Answer Approval", reason: "Group approvals only support Allow Once or Deny.")
+            throw BotWriteError(title: String(localized: "Couldn’t Answer Approval"), reason: String(localized: "Group approvals only support Allow Once or Deny."))
         }
         if !action.choices.isEmpty, !action.choices.contains(choice.rawValue) {
-            throw BotWriteError(title: "Couldn’t Answer Approval", reason: "That choice is not offered for this approval.")
+            throw BotWriteError(title: String(localized: "Couldn’t Answer Approval"), reason: String(localized: "That choice is not offered for this approval."))
         }
         if choice == .once, !action.isReviewableApproval {
-            throw BotWriteError(title: "Couldn’t Answer Approval", reason: "Allow once requires a reviewable command or description.")
+            throw BotWriteError(title: String(localized: "Couldn’t Answer Approval"), reason: String(localized: "Allow once requires a reviewable command or description."))
         }
         let params: JSONValue = [
             "profile": .string(ref.owner),
@@ -714,7 +714,7 @@ nonisolated enum HostedRoomLog {
             _ = await readState(key)
             pull(key)
         } catch let error as RPCError {
-            throw BotWriteError(title: "Couldn’t Answer Approval", reason: Self.words(error))
+            throw BotWriteError(title: String(localized: "Couldn’t Answer Approval"), reason: Self.words(error))
         }
     }
 
@@ -733,7 +733,7 @@ nonisolated enum HostedRoomLog {
             }
             watch(key)
         } catch let error as RPCError {
-            throw BotWriteError(title: "Couldn’t Continue Discussion", reason: Self.words(error))
+            throw BotWriteError(title: String(localized: "Couldn’t Continue Discussion"), reason: Self.words(error))
         }
     }
 
@@ -741,7 +741,7 @@ nonisolated enum HostedRoomLog {
     func setContext(_ key: String, purpose: String, notes: String, routing: String? = nil, leadMemberId: String? = nil) async throws {
         guard let room = store.room(key), let ref = room.hosted else { return }
         guard HostedRoomContext.notesUTF8Count(notes) <= HostedRoomContext.maxNotesBytes else {
-            throw BotWriteError(title: "Notes Too Long", reason: "Shared notes can be at most \(HostedRoomContext.maxNotesBytes) bytes.")
+            throw BotWriteError(title: String(localized: "Notes Too Long"), reason: String(localized: "Shared notes can be at most \(HostedRoomContext.maxNotesBytes) bytes."))
         }
         let normalizedPurpose = HostedRoomContext.normalizePurpose(purpose)
         var params: [String: JSONValue] = [
@@ -759,7 +759,7 @@ nonisolated enum HostedRoomLog {
                 ?? HostedRoomContext(purpose: normalizedPurpose, notes: notes, routing: routing ?? "everyone", leadMemberId: leadMemberId ?? "")
             store.update(key, sync: false) { $0.hostedContext = saved }
         } catch let error as RPCError {
-            throw BotWriteError(title: "Couldn’t Save Context", reason: Self.words(error))
+            throw BotWriteError(title: String(localized: "Couldn’t Save Context"), reason: Self.words(error))
         }
     }
 
@@ -788,11 +788,11 @@ nonisolated enum HostedRoomLog {
     /// A refusal in plain words: the gateway's own sentence when it has one, else what the code means.
     static func words(_ error: RPCError) -> String {
         switch error.message {
-        case "invalid_params": return "Hermes didn’t accept that."
-        case "permission_denied": return "This sign-in can’t change this group chat."
-        case "not_found": return "This group chat is gone from Hermes."
-        case "runtime_draining": return "Hermes is restarting. Try again in a moment."
-        case "": return "Couldn’t reach Hermes."
+        case "invalid_params": return String(localized: "Hermes didn’t accept that.")
+        case "permission_denied": return String(localized: "This sign-in can’t change this group chat.")
+        case "not_found": return String(localized: "This group chat is gone from Hermes.")
+        case "runtime_draining": return String(localized: "Hermes is restarting. Try again in a moment.")
+        case "": return String(localized: "Couldn’t reach Hermes.")
         default: return error.message.contains("_") && !error.message.contains(" ") ? HostedRoomLog.plainReason(error.message) : error.message
         }
     }

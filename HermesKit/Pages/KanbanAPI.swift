@@ -36,7 +36,7 @@ nonisolated struct KanbanAPI: Sendable {
     @concurrent
     func task(_ id: String, board: String) async throws -> KanbanTaskDetail {
         let json = try await PagesREST.json(client, "GET", taskPath(id), query: q(board))
-        guard let detail = KanbanTaskDetail(json: json) else { throw PagesMessageError("The gateway sent a task this app can’t read.") }
+        guard let detail = KanbanTaskDetail(json: json) else { throw PagesMessageError(String(localized: "The gateway sent a task this app can’t read.")) }
         return detail
     }
 
@@ -124,7 +124,7 @@ nonisolated struct KanbanAPI: Sendable {
     func estimate(_ id: String, board: String) async throws -> String {
         let json = try await PagesREST.json(client, "POST", taskPath(id, "/estimate"), query: q(board), json: .object([:]), timeout: 120)
         guard json["ok"]?.bool == true else {
-            throw PagesMessageError(json["reason"]?.string ?? "Couldn’t estimate this task.")
+            throw PagesMessageError(json["reason"]?.string ?? String(localized: "Couldn’t estimate this task."))
         }
         let tokens = json["est_tokens"]?.double ?? 0
         let compact: String
@@ -132,7 +132,7 @@ nonisolated struct KanbanAPI: Sendable {
         else if tokens >= 1000 { compact = String(format: "%gK", (tokens / 100).rounded() / 10) }
         else { compact = String(Int(tokens)) }
         let complexity = json["complexity"]?.string ?? ""
-        return "About \(compact) tokens\(complexity.isEmpty ? "" : " · \(complexity)")"
+        return complexity.isEmpty ? String(localized: "About \(compact) tokens") : String(localized: "About \(compact) tokens · \(complexity)")
     }
 }
 

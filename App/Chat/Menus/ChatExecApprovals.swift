@@ -17,18 +17,18 @@ import UIKit
         /// OpenClaw's own word for it (its Approvals page).
         var title: String {
             switch self {
-            case .off: "Off"
-            case .onMiss: "On miss"
-            case .always: "Always"
+            case .off: String(localized: "Off")
+            case .onMiss: String(localized: "On miss")
+            case .always: String(localized: "Always")
             }
         }
 
         /// What it does, under the word in the menu.
         var line: String {
             switch self {
-            case .off: "Never ask before a command runs"
-            case .onMiss: "Ask when a command is not on the allowlist"
-            case .always: "Ask before every command"
+            case .off: String(localized: "Never ask before a command runs")
+            case .onMiss: String(localized: "Ask when a command is not on the allowlist")
+            case .always: String(localized: "Ask before every command")
             }
         }
     }
@@ -84,9 +84,9 @@ import UIKit
 
     /// The row's and the shield's words: "Ask: On miss".
     var summary: String {
-        if let ask { return "Ask: \(ask.title)" }
-        if error != nil { return "Not read" }
-        return loading ? "Reading…" : "Ask: …"
+        if let ask { return String(localized: "Ask: \(ask.title)") }
+        if error != nil { return String(localized: "Not read") }
+        return loading ? String(localized: "Reading…") : String(localized: "Ask: …")
     }
 
     /// Reads the policy. A read under half a minute old is kept unless `force`.
@@ -102,7 +102,7 @@ import UIKit
         if model.policyLoaded {
             read()
         } else {
-            error = "Couldn’t read the approval policy. " + (model.errorMessage ?? "The gateway did not answer.")
+            error = model.errorMessage.map { String(localized: "Couldn’t read the approval policy. \($0)") } ?? String(localized: "Couldn’t read the approval policy. The gateway did not answer.")
             AppLog.note("chat", "exec approvals: read failed")
         }
         changed()
@@ -115,7 +115,7 @@ import UIKit
         // A read in flight shares the Approvals page's model: saving over it could send a half-read file back.
         guard !saving, !loading else { return false }
         guard canEdit else {
-            error = "This device can’t change the approval policy. It needs the gateway’s admin scope."
+            error = String(localized: "This device can’t change the approval policy. It needs the gateway’s admin scope.")
             changed()
             return false
         }
@@ -127,7 +127,7 @@ import UIKit
         await model.loadPolicy()
         guard model.policyLoaded else {
             saving = false
-            error = "Couldn’t change approvals. " + (model.errorMessage ?? "The gateway did not answer.")
+            error = model.errorMessage.map { String(localized: "Couldn’t change approvals. \($0)") } ?? String(localized: "Couldn’t change approvals. The gateway did not answer.")
             changed()
             return false
         }
@@ -138,7 +138,7 @@ import UIKit
             read()
             AppLog.note("chat", "exec approvals: ask set to \(next.rawValue)")
         } else {
-            error = "Couldn’t change approvals. " + (model.errorMessage ?? "The gateway refused the change.")
+            error = model.errorMessage.map { String(localized: "Couldn’t change approvals. \($0)") } ?? String(localized: "Couldn’t change approvals. The gateway refused the change.")
             // The unsaved choice is not the policy: the next read shows what the gateway holds.
             loaded = false
             AppLog.note("chat", "exec approvals: save failed")
@@ -153,7 +153,7 @@ import UIKit
         ask = Ask(rawValue: explicit ? model.askChoice : model.resolvedAsk)
         loaded = true
         readAt = Date()
-        error = ask == nil ? "The gateway’s approval mode is one this app does not know." : nil
+        error = ask == nil ? String(localized: "The gateway’s approval mode is one this app does not know.") : nil
     }
 
     private func changed() {
@@ -173,7 +173,7 @@ import UIKit
             action.accessibilityIdentifier = "model.panel.exec.\(mode.rawValue)"
             return action
         }
-        let title = canEdit ? "When the gateway asks before a command runs" : "Only an admin device can change this"
+        let title = canEdit ? String(localized: "When the gateway asks before a command runs") : String(localized: "Only an admin device can change this")
         return [UIMenu(title: title, options: .displayInline, children: modes)]
     }
 

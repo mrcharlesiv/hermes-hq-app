@@ -151,18 +151,18 @@ nonisolated enum ControlRules {
     /// "Goal active · Turn 3/20", "Goal paused · Turn 3", "Goal done · 5 turns", "Goal blocked · Turn 14/20".
     static func chipWords(_ goal: GoalSnapshot) -> String {
         let state: String
-        if goal.lastVerdict == .blocked { state = "Goal blocked" }
-        else if goal.waitBarrier != nil { state = "Goal waiting" }
-        else if goal.status == .paused { state = "Goal paused" }
-        else if goal.status == .done { state = "Goal done" }
-        else { state = "Goal active" }
+        if goal.lastVerdict == .blocked { state = String(localized: "Goal blocked") }
+        else if goal.waitBarrier != nil { state = String(localized: "Goal waiting") }
+        else if goal.status == .paused { state = String(localized: "Goal paused") }
+        else if goal.status == .done { state = String(localized: "Goal done") }
+        else { state = String(localized: "Goal active") }
         let suffix: String
         if goal.status == .done {
-            suffix = " · \(goal.turnsUsed) turn\(goal.turnsUsed == 1 ? "" : "s")"
+            suffix = goal.turnsUsed == 1 ? String(localized: " · 1 turn") : String(localized: " · \(goal.turnsUsed) turns")
         } else if goal.maxTurns > 0 {
-            suffix = " · Turn \(goal.turnsUsed)/\(goal.maxTurns)"
+            suffix = String(localized: " · Turn \(goal.turnsUsed)/\(goal.maxTurns)")
         } else if goal.turnsUsed > 0 {
-            suffix = " · Turn \(goal.turnsUsed)"
+            suffix = String(localized: " · Turn \(goal.turnsUsed)")
         } else {
             suffix = ""
         }
@@ -172,7 +172,7 @@ nonisolated enum ControlRules {
     /// The card's reason line: the wait condition, else why it paused, else the judge's last reason.
     static func reason(_ goal: GoalSnapshot) -> String? {
         if let barrier = goal.waitBarrier {
-            return barrier.reason.isEmpty ? "Wait condition" : "Wait condition: \(barrier.reason)"
+            return barrier.reason.isEmpty ? String(localized: "Wait condition") : String(localized: "Wait condition: \(barrier.reason)")
         }
         if let paused = goal.pausedReason, !paused.isEmpty { return paused }
         if let last = goal.lastReason, !last.isEmpty { return last }
@@ -185,26 +185,26 @@ nonisolated enum ControlRules {
 
     /// The Goal Details sheet's sections, in order (label, body, monospace).
     static func detailSections(_ goal: GoalSnapshot, formatDate: (Double) -> String) -> [(label: String, text: String, mono: Bool)] {
-        var out: [(String, String, Bool)] = [("Objective", goal.title, false)]
+        var out: [(String, String, Bool)] = [(String(localized: "Objective"), goal.title, false)]
         let c = goal.contract
-        for (label, text) in [("Outcome", c.outcome), ("Verification", c.verification), ("Constraints", c.constraints),
-                              ("Boundaries", c.boundaries), ("Stop when", c.stopWhen)] where !text.isEmpty {
+        for (label, text) in [(String(localized: "Outcome"), c.outcome), (String(localized: "Verification"), c.verification), (String(localized: "Constraints"), c.constraints),
+                              (String(localized: "Boundaries"), c.boundaries), (String(localized: "Stop when"), c.stopWhen)] where !text.isEmpty {
             out.append((label, text, false))
         }
         if let barrier = goal.waitBarrier {
             var line: String
             switch barrier {
-            case .until(let at, _): line = "Waiting until \(formatDate(at))"
-            case .session(let target, _): line = "Waiting on session \(target)"
-            case .pid(let target, _): line = "Waiting on process \(target)"
+            case .until(let at, _): line = String(localized: "Waiting until \(formatDate(at))")
+            case .session(let target, _): line = String(localized: "Waiting on session \(target)")
+            case .pid(let target, _): line = String(localized: "Waiting on process \(target)")
             }
             if !barrier.reason.isEmpty { line += "\n\(barrier.reason)" }
-            out.append(("Wait condition", line, false))
+            out.append((String(localized: "Wait condition"), line, false))
         }
         for gate in goal.gates {
-            var lines = [gate.command, "\(gate.attempts)/\(gate.maxRetries) attempts", "\(gate.timeoutSeconds)s timeout"]
-            lines.append(gate.lastExitCode.map { "Exit code: \($0)" } ?? "Pending")
-            out.append(("Quality gates", lines.joined(separator: "\n"), true))
+            var lines = [gate.command, String(localized: "\(gate.attempts)/\(gate.maxRetries) attempts"), String(localized: "\(gate.timeoutSeconds)s timeout")]
+            lines.append(gate.lastExitCode.map { String(localized: "Exit code: \($0)") } ?? String(localized: "Pending"))
+            out.append((String(localized: "Quality gates"), lines.joined(separator: "\n"), true))
         }
         return out.map { (label: $0.0, text: $0.1, mono: $0.2) }
     }
@@ -213,6 +213,6 @@ nonisolated enum ControlRules {
     static func actionFailure(_ message: String) -> String {
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
         let clipped = trimmed.count > 240 ? String(trimmed.prefix(239)) + "…" : trimmed
-        return "Action failed: \(clipped.isEmpty ? "unknown error" : clipped)"
+        return String(localized: "Action failed: \(clipped.isEmpty ? String(localized: "unknown error") : clipped)")
     }
 }

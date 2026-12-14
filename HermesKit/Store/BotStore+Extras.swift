@@ -31,17 +31,17 @@ extension BotStore {
         look["image"] = nil
         look["pet"] = nil
         let title = RosterText.trimmed(meta["title"])
-        look["title"] = .string(title.map { "\($0) (copy)" } ?? "")
+        look["title"] = .string(title.map { String(localized: "\($0) (copy)") } ?? "")
         return look
     }
 
     /// Duplicates a bot. Returns the new profile's name.
     @discardableResult
     func duplicateBot(name base: String, display: String) async throws -> String {
-        let failTitle = "Couldn’t Duplicate \(display)"
+        let failTitle = String(localized: "Couldn’t Duplicate \(display)")
         if readOnlyGateway { throw BotWriteError(title: failTitle, reason: BotWriteError.readOnlyReason) }
         guard let name = Self.duplicateName(of: base, taken: Set(effectiveProfiles().map(\.name))) else {
-            throw BotWriteError(title: failTitle, reason: "No free name for the duplicate.")
+            throw BotWriteError(title: failTitle, reason: String(localized: "No free name for the duplicate."))
         }
         let original = effectiveProfiles().first { $0.name == base }
         let description = original?.description ?? ""
@@ -80,9 +80,9 @@ extension BotStore {
 
     /// Deletes a bot's profile on the gateway: its memory, skills, settings and chats.
     func deleteBot(name: String, display: String) async throws {
-        let failTitle = "Couldn’t Delete \(display)"
+        let failTitle = String(localized: "Couldn’t Delete \(display)")
         if readOnlyGateway { throw BotWriteError(title: failTitle, reason: BotWriteError.readOnlyReason) }
-        guard !isDefaultBot(name) else { throw BotWriteError(title: failTitle, reason: "The default profile cannot be deleted.") }
+        guard !isDefaultBot(name) else { throw BotWriteError(title: failTitle, reason: String(localized: "The default profile cannot be deleted.")) }
         let path = "/api/profiles/" + (name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(["/"])) ?? name)
         do {
             _ = try await client.rest("DELETE", path, query: [], body: nil)
@@ -103,7 +103,7 @@ extension BotStore {
            let detail = RosterText.trimmed(value["detail"]) ?? RosterText.trimmed(value["error"]) {
             return String(detail.prefix(200))
         }
-        return error.status == 409 ? "This bot is busy. Try again in a moment." : BotWriteError.notSavedReason
+        return error.status == 409 ? String(localized: "This bot is busy. Try again in a moment.") : BotWriteError.notSavedReason
     }
 
     /// This phone's copies of a deleted bot: its row, meta, pin order, unread marks and minted chat.

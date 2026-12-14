@@ -22,29 +22,29 @@ import UIKit
             node.identifier = "voice.options.\(option.rawValue)"
             return node
         }
-        var read = item(.readReplies, asList ? (readsAloud ? "Turn Off Read Replies Aloud" : "Turn On Read Replies Aloud") : "Read Replies Aloud",
+        var read = item(.readReplies, asList ? (readsAloud ? String(localized: "Turn Off Read Replies Aloud") : String(localized: "Turn On Read Replies Aloud")) : String(localized: "Read Replies Aloud"),
                         "speaker.wave.2")
         read.checked = readsAloud && !asList
         read.keepsOpen = !asList
         var middle = [read]
         if dictation != .hidden {
-            var dictate = item(.dictate, "Dictate with Hermes", "mic")
+            var dictate = item(.dictate, String(localized: "Dictate with Hermes"), "mic")
             if dictation == .speechToTextOff {
                 dictate.disabled = true
-                dictate.hint = "Speech to Text is off"
+                dictate.hint = String(localized: "Speech to Text is off")
             }
             middle.append(dictate)
         }
-        var top = [item(.start, "Start Voice Conversation", "waveform")]
+        var top = [item(.start, String(localized: "Start Voice Conversation"), "waveform")]
         if let voice { top.append(voice) }
         return [
             BotMenuNode(title: "", kind: .inline(top)),
             BotMenuNode(title: "", kind: .inline(middle)),
-            BotMenuNode(title: "", kind: .inline([item(.how, "How Voice Works", "info.circle"), item(.settings, "Voice Settings…", "gearshape")])),
+            BotMenuNode(title: "", kind: .inline([item(.how, String(localized: "How Voice Works"), "info.circle"), item(.settings, String(localized: "Voice Settings…"), "gearshape")])),
         ]
     }
 
-    static func optionsTitle(name: String) -> String { "Voice with \(name)" }
+    static func optionsTitle(name: String) -> String { String(localized: "Voice with \(name)") }
 
     /// Dictate with Hermes for one chat screen: offered, and whether the bot's Speech to Text is off (unknown counts as on).
     /// [mac] The Chat menu's Dictate item reads it too.
@@ -117,10 +117,10 @@ import UIKit
                         Task { @MainActor in
                             do {
                                 try await LiveVoiceSaver.save(engine, voice: voice.id, client: client, profile: profile)
-                                MenusHUD.show("\(name) will speak as \(voice.name)", symbol: "waveform", in: screen?.view)
+                                MenusHUD.show(String(localized: "\(name) will speak as \(voice.name)"), symbol: "waveform", in: screen?.view)
                             } catch {
                                 Haptics.play(.error)
-                                MenusHUD.show("Couldn’t change the voice", symbol: "exclamationmark.triangle", in: screen?.view)
+                                MenusHUD.show(String(localized: "Couldn’t change the voice"), symbol: "exclamationmark.triangle", in: screen?.view)
                             }
                         }
                     }
@@ -131,7 +131,7 @@ import UIKit
                 })
             }
         }
-        var node = BotMenuNode(title: "Voice", kind: .submenu([BotMenuNode(title: "", kind: .deferred(load))]))
+        var node = BotMenuNode(title: String(localized: "Voice"), kind: .submenu([BotMenuNode(title: "", kind: .deferred(load))]))
         node.image = "person.wave.2"
         node.hint = known.map { LiveVoices.name(LiveVoices.normalized($0, engine), engine) }
         node.identifier = "voice.options.voice"
@@ -156,12 +156,12 @@ import UIKit
         -> (memo: [UIMenuElement], talk: [UIMenuElement]) {
         var memoItems: [UIMenuElement] = [], talkItems: [UIMenuElement] = []
         if micAvailable {
-            let action = UIAction(title: "Voice Memo", image: UIImage(systemName: "mic")) { _ in memo() }
+            let action = UIAction(title: String(localized: "Voice Memo"), image: UIImage(systemName: "mic")) { _ in memo() }
             action.accessibilityIdentifier = "composer.plus.memo"
             memoItems.append(action)
         }
         if talkAllowed {
-            let action = UIAction(title: "Talk with \(name)", image: UIImage(systemName: "waveform")) { _ in talk() }
+            let action = UIAction(title: String(localized: "Talk with \(name)"), image: UIImage(systemName: "waveform")) { _ in talk() }
             action.accessibilityIdentifier = "composer.plus.talk"
             talkItems.append(action)
         }

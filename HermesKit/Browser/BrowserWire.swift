@@ -169,13 +169,13 @@ nonisolated enum BrowserCard {
 
     /// The card's words (the shelf chip).
     static func words(_ row: BrowserRow, name: String) -> String {
-        if row.ask != nil && row.control == .bot { return "\(name) needs you in its browser" }
+        if row.ask != nil && row.control == .bot { return String(localized: "\(name) needs you in its browser") }
         switch row.control {
-        case .person: return "You’re using \(name)’s browser"
-        case .waiting: return "Handing you the browser…"
+        case .person: return String(localized: "You’re using \(name)’s browser")
+        case .waiting: return String(localized: "Handing you the browser…")
         case .bot:
             let host = BrowserAddress(row.url).host
-            return !host.isEmpty && host != "New Tab" ? "Browsing \(host)" : "Using its browser"
+            return !host.isEmpty && host != String(localized: "New Tab") ? String(localized: "Browsing \(host)") : String(localized: "Using its browser")
         }
     }
 
@@ -194,11 +194,11 @@ nonisolated enum BrowserCard {
     /// One line for a Bots row (nil when the browser is not news).
     static func statusLine(_ row: BrowserRow?) -> String? {
         guard let row, row.inUse else { return nil }
-        if row.ask != nil && row.control == .bot { return "Needs you in its browser" }
-        if row.control == .person { return "You’re using its browser" }
-        if row.control == .waiting { return "Handing you its browser…" }
-        guard let host = webHost(row.url ?? "") else { return "Using its browser" }
-        return "Browsing \(host)"
+        if row.ask != nil && row.control == .bot { return String(localized: "Needs you in its browser") }
+        if row.control == .person { return String(localized: "You’re using its browser") }
+        if row.control == .waiting { return String(localized: "Handing you its browser…") }
+        guard let host = webHost(row.url ?? "") else { return String(localized: "Using its browser") }
+        return String(localized: "Browsing \(host)")
     }
 
     /// The site a web address names, as the row says it ("example.com"). Nil for anything that is not a web page
@@ -208,7 +208,7 @@ nonisolated enum BrowserCard {
         guard let parts = URLComponents(string: url), let scheme = parts.scheme?.lowercased(),
               scheme == "http" || scheme == "https", let named = parts.host, !named.isEmpty else { return nil }
         let host = BrowserAddress(url).host
-        return host.isEmpty || host == "New Tab" ? nil : host
+        return host.isEmpty || host == String(localized: "New Tab") ? nil : host
     }
 }
 
@@ -297,7 +297,7 @@ nonisolated enum BrowserServerMessage: Sendable {
         switch type {
         case "ping": return .ping
         case "ended": return .ended(text("reason", 32).flatMap { $0.isEmpty ? nil : $0 } ?? "closed")
-        case "error": return .error(text("message", 300).flatMap { $0.isEmpty ? nil : $0 } ?? "The browser didn’t take that.")
+        case "error": return .error(text("message", 300).flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "The browser didn’t take that."))
         case "copied": return .copied(text("text", 65536) ?? "")
         case "state": return parseState(object).map(BrowserServerMessage.state)
         case "frame": return parseFrame(object).map(BrowserServerMessage.frame)
@@ -492,8 +492,8 @@ nonisolated struct BrowserAddress: Sendable, Equatable {
             host = String(url.prefix(80)); secure = false; return
         }
         switch scheme {
-        case "data", "blob": host = "Local page"; secure = false
-        case "about": host = url == "about:blank" ? "New Tab" : String(url.prefix(80)); secure = false
+        case "data", "blob": host = String(localized: "Local page"); secure = false
+        case "about": host = url == "about:blank" ? String(localized: "New Tab") : String(url.prefix(80)); secure = false
         default:
             var h = parts.host ?? ""
             if h.hasPrefix("www.") { h.removeFirst(4) }
@@ -673,34 +673,34 @@ nonisolated struct BrowserEmptyCopy: Sendable, Equatable {
         let error: String? = { if case .some(.some(let o)) = own { return o.error }; return nil }()
         switch status {
         case "ready", "starting", "external", "unknown", "loading":
-            return .init(title: "Opening \(name)’s Browser", body: "It shows here in a moment.", waiting: true)
+            return .init(title: String(localized: "Opening \(name)’s Browser"), body: String(localized: "It shows here in a moment."), waiting: true)
         case "not_responding":
-            return .init(title: "\(name)’s Browser Isn’t Responding", body: "It restarts on its own within a minute.", waiting: true)
+            return .init(title: String(localized: "\(name)’s Browser Isn’t Responding"), body: String(localized: "It restarts on its own within a minute."), waiting: true)
         case "no_chrome":
             // UX study #140: the plain next step is where to get it, on that computer (no button: nothing on this device
             // can install it, and nobody has confirmed a bot can).
-            return .init(title: "Chrome Isn’t Installed", body: "\(name) needs Google Chrome on \(HostWord.phrase) for a browser you can watch. On that computer, download it from google.com/chrome; once it’s installed, \(name)’s browser starts by itself.")
+            return .init(title: String(localized: "Chrome Isn’t Installed"), body: String(localized: "\(name) needs Google Chrome on \(HostWord.phrase) for a browser you can watch. On that computer, download it from google.com/chrome; once it’s installed, \(name)’s browser starts by itself."))
         case "port_taken", "no_port":
             // [ux] Plain words first; the plugin's own detail (which port) under them.
-            let lead = "Another app on \(HostWord.phrase) is using what \(name)’s browser needs. Once it’s free, the browser starts by itself."
-            return .init(title: "\(name)’s Browser Can’t Start", body: error.map { "\(lead)\n\n\($0)" } ?? lead)
+            let lead = String(localized: "Another app on \(HostWord.phrase) is using what \(name)’s browser needs. Once it’s free, the browser starts by itself.")
+            return .init(title: String(localized: "\(name)’s Browser Can’t Start"), body: error.map { "\(lead)\n\n\($0)" } ?? lead)
         case "config_error":
-            return .init(title: "\(name)’s Browser Can’t Start", body: "\(name)’s settings file on \(HostWord.phrase) has a mistake in it. Once it’s fixed, the browser starts by itself.")
+            return .init(title: String(localized: "\(name)’s Browser Can’t Start"), body: String(localized: "\(name)’s settings file on \(HostWord.phrase) has a mistake in it. Once it’s fixed, the browser starts by itself."))
         case "camofox":
-            return .init(title: "Browser Can’t Be Shown", body: "\(name) uses Camofox, a browser HQ can’t show.")
+            return .init(title: String(localized: "Browser Can’t Be Shown"), body: String(localized: "\(name) uses Camofox, a browser HQ can’t show."))
         case "remote", "fixed":
-            return .init(title: "Browser Can’t Be Shown", body: "\(name) is connected to a browser HQ can’t reach.")
+            return .init(title: String(localized: "Browser Can’t Be Shown"), body: String(localized: "\(name) is connected to a browser HQ can’t reach."))
         case "real_profile":
-            return .init(title: "No Browser Open", body: "\(name) browses with a copy of your browser profile that Hermes opens for each task. When it opens a page, you’ll see it here.")
+            return .init(title: String(localized: "No Browser Open"), body: String(localized: "\(name) browses with a copy of your browser profile that Hermes opens for each task. When it opens a page, you’ll see it here."))
         case "released":
-            return .init(title: "No Browser of Its Own", body: "\(name)’s browser was set up by hand, so HQ leaves it alone. When it opens a page HQ can show, you’ll see it here.")
+            return .init(title: String(localized: "No Browser of Its Own"), body: String(localized: "\(name)’s browser was set up by hand, so HQ leaves it alone. When it opens a page HQ can show, you’ll see it here."))
         case "off":
-            return .init(title: "Browser Watching Is Off", body: "The browser add-on is turned off in \(name)’s plugins. Turn it on there to watch \(name)’s browser here.",
+            return .init(title: String(localized: "Browser Watching Is Off"), body: String(localized: "The browser add-on is turned off in \(name)’s plugins. Turn it on there to watch \(name)’s browser here."),
                          action: .plugins)
         case "older":
-            return .init(title: "No Browser Open", body: "When \(name) opens a web page, you’ll see it here live. Update the browser add-on and every bot keeps a browser of its own, ready to watch any time.")
+            return .init(title: String(localized: "No Browser Open"), body: String(localized: "When \(name) opens a web page, you’ll see it here live. Update the browser add-on and every bot keeps a browser of its own, ready to watch any time."))
         default:
-            return .init(title: "No Browser Open", body: "When \(name) opens a web page, you’ll see it here live.")
+            return .init(title: String(localized: "No Browser Open"), body: String(localized: "When \(name) opens a web page, you’ll see it here live."))
         }
     }
 }
@@ -711,19 +711,19 @@ extension BrowserEmptyCopy {
     /// line said "an add-on update for this Hermes is on the way" until 3.8.0 was out. Current and off all the same:
     /// no button, since reinstalling brings back the same version.
     static func addOnOff(_ health: JSONValue) -> BrowserEmptyCopy {
-        let lead = "This version of Hermes changed something the browser add\u{2011}on needs"
+        let lead = String(localized: "This version of Hermes changed something the browser add\u{2011}on needs")
         let what = BrowserHealth.driftWords(health).map { "\(lead): \($0)." } ?? "\(lead)."
         guard BrowserAddOn.need(health) == .off else {
-            return .init(title: "Browser Add\u{2011}on Is Off",
-                         body: "\(what) Reinstalling won’t help \u{2014} an add\u{2011}on update for this Hermes is on the way.")
+            return .init(title: String(localized: "Browser Add\u{2011}on Is Off"),
+                         body: String(localized: "\(what) Reinstalling won’t help \u{2014} an add\u{2011}on update for this Hermes is on the way."))
         }
-        return .init(title: "Browser Add\u{2011}on Is Off",
-                     body: "\(what) Add\u{2011}on \(BrowserAddOn.wantedVersion) fixes this. Update it to watch your bots’ browsers again.",
+        return .init(title: String(localized: "Browser Add\u{2011}on Is Off"),
+                     body: String(localized: "\(what) Add\u{2011}on \(BrowserAddOn.wantedVersion) fixes this. Update it to watch your bots’ browsers again."),
                      action: .update)
     }
 
     /// [browser-update] The Off screen's button.
-    static let updateButton = "Update the Add\u{2011}on"
+    static let updateButton = String(localized: "Update the Add\u{2011}on")
 }
 
 /// Typing the person entered while the watch socket was away, in order, sent once it is back.
@@ -776,7 +776,7 @@ nonisolated enum BrowserLinkRule {
 
 /// [presence] Chat ⋯ › Watch Browser (spec 3x-presence §9): dimmed while the link is not ready.
 nonisolated enum BrowserMenuRule {
-    static let title = "Watch Browser"
+    static let title = String(localized: "Watch Browser")
     static func chatItem(offline: Bool) -> (subtitle: String?, disabled: Bool) {
         (nil, offline)
     }

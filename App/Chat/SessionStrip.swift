@@ -233,7 +233,7 @@ nonisolated enum SessionStripRules {
             let said = (chat.preview ?? "").split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
             out.append(SessionStripEntry(id: chat.id, title: chat.title, isBotChat: false, working: working,
                                          unread: chat.unread && !isCurrent, current: isCurrent,
-                                         detail: working ? (chat.step ?? "Working…") : said, pinned: chat.pinned))
+                                         detail: working ? (chat.step ?? String(localized: "Working…")) : said, pinned: chat.pinned))
         }
         return out
     }
@@ -286,7 +286,7 @@ nonisolated enum SessionStripRules {
             let said = (chat.preview ?? "").split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
             out.append(SessionStripEntry(id: chat.id, title: chat.title, isBotChat: false, working: working,
                                          unread: chat.unread && !isCurrent, current: isCurrent,
-                                         detail: working ? (chat.step ?? "Working…") : said, pinned: chat.pinned))
+                                         detail: working ? (chat.step ?? String(localized: "Working…")) : said, pinned: chat.pinned))
             if tier <= 3 { stickyIds.append(chat.id) }
         }
         return (out, stickyIds)
@@ -340,7 +340,7 @@ extension SessionStripRules {
     /// The Chats tab's groups, each chat in the first that fits: Active (at work, then a reply not read), Pinned, Today,
     /// Earlier. Within a group the chats keep the order they came in (newest first); an empty group is left out.
     static func groups(_ chats: [SessionSummary], now: Date = Date(), calendar: Calendar = .current) -> [BotChatGroup] {
-        let titles = ["Active", "Pinned", "Today", "Earlier"]
+        let titles = [String(localized: "Active"), String(localized: "Pinned"), String(localized: "Today"), String(localized: "Earlier")]
         var held: [[SessionSummary]] = Array(repeating: [], count: titles.count)
         let today = calendar.startOfDay(for: now)
         var working: [SessionSummary] = []
@@ -1077,9 +1077,9 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
         newChat.isPointerInteractionEnabled = true
         newChat.translatesAutoresizingMaskIntoConstraints = false
         newChat.accessibilityIdentifier = "chat.strip.new"
-        newChat.accessibilityLabel = "New Chat"
+        newChat.accessibilityLabel = String(localized: "New Chat")
         if tabs {
-            newChat.toolTip = "New Chat"
+            newChat.toolTip = String(localized: "New Chat")
             PointerEffects.surface(newChat, pill: true)
         }
         newChat.addAction(UIAction { [weak self] _ in
@@ -1418,7 +1418,7 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
                 if buttons.count == entries.count {
                     for (button, entry) in zip(buttons, entries) {
                         pillEntries[ObjectIdentifier(button)] = entry
-                        let botTip = entry.isBotChat ? "\(entry.title) — Bot Chat" : entry.title
+                        let botTip = entry.isBotChat ? String(localized: "\(entry.title) — Bot Chat") : entry.title
                         let tip = entry.detail.isEmpty ? botTip : entry.title + "\n" + entry.detail
                         if button.toolTip != tip { button.toolTip = tip }
                     }
@@ -1475,7 +1475,7 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
         config.cornerStyle = .capsule
         config.contentInsets = tabs ? NSDirectionalEdgeInsets(top: dp(4), leading: dp(8), bottom: dp(4), trailing: dp(6))
             : NSDirectionalEdgeInsets(top: dp(4), leading: dp(6), bottom: dp(4), trailing: dp(8))
-        let words = !tabs ? "All \(count)" : more > 0 ? "\(more) more" : "All"
+        let words = !tabs ? String(localized: "All \(count)") : more > 0 ? String(localized: "\(more) more") : String(localized: "All")
         config.attributedTitle = AttributedString(words, attributes: AttributeContainer([.font: tabs ? macFont(weight: .regular) : phoneFont(weight: .regular)]))
         let chevronSize: CGFloat = tabs ? (9.5 * max(MacIdiom.design, ChatTitleView.macChrome)).rounded() : 9.5
         config.image = UIImage(systemName: "chevron.right",
@@ -1484,8 +1484,8 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
         config.imagePadding = 3
         config.baseForegroundColor = ChatPalette.label2
         allChats.configuration = config
-        allChats.accessibilityLabel = tabs && more > 0 ? "All chats, \(more) more" : "All chats, \(count)"
-        allChats.toolTip = "All Chats"
+        allChats.accessibilityLabel = tabs && more > 0 ? String(localized: "All chats, \(more) more") : String(localized: "All chats, \(count)")
+        allChats.toolTip = String(localized: "All Chats")
     }
 
     func showAll() {
@@ -1582,7 +1582,7 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
             let rect = box.inset(by: UIEdgeInsets(top: insetV, left: 0, bottom: insetV, right: 0))
             return PointerEffects.Outline(rect: rect, radius: HQShape.radius(dp(6), .control))
         }
-        let botTip = entry.isBotChat ? "\(entry.title) — Bot Chat" : entry.title
+        let botTip = entry.isBotChat ? String(localized: "\(entry.title) — Bot Chat") : entry.title
         button.toolTip = entry.detail.isEmpty ? botTip : entry.title + "\n" + entry.detail
         if !entry.isBotChat { button.menu = tabMenu(entry) }
         return button
@@ -1617,30 +1617,30 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
     private func tabMenu(_ entry: SessionStripEntry) -> UIMenu {
         var items: [UIMenuElement] = []
         if !entry.current {
-            items.append(UIAction(title: "Open", image: UIImage(systemName: "bubble.left")) { [weak self] _ in
+            items.append(UIAction(title: String(localized: "Open"), image: UIImage(systemName: "bubble.left")) { [weak self] _ in
                 guard let self, let screen = self.screen, let app = self.app else { return }
                 SessionStrip.open(entry, from: screen, app: app)
             })
         }
         if entry.unread {
-            items.append(UIAction(title: "Mark as Read", image: UIImage(systemName: "envelope.open")) { [weak self] _ in
+            items.append(UIAction(title: String(localized: "Mark as Read"), image: UIImage(systemName: "envelope.open")) { [weak self] _ in
                 self?.act(entry, failed: "") { store, chat in store.setUnread(chat, false) }
             })
         }
-        items.append(UIAction(title: entry.pinned ? "Unpin" : "Pin", image: UIImage(systemName: entry.pinned ? "pin.slash" : "pin")) { [weak self] _ in
-            self?.act(entry, failed: entry.pinned ? "Couldn’t unpin that chat." : "Couldn’t pin that chat.") { store, chat in
+        items.append(UIAction(title: entry.pinned ? String(localized: "Unpin") : String(localized: "Pin"), image: UIImage(systemName: entry.pinned ? "pin.slash" : "pin")) { [weak self] _ in
+            self?.act(entry, failed: entry.pinned ? String(localized: "Couldn’t unpin that chat.") : String(localized: "Couldn’t pin that chat.")) { store, chat in
                 try await store.setPinned(chat, !entry.pinned)
             }
         })
         var tail: [UIMenuElement] = []
         if !entry.current, !entry.working, !entry.unread, !entry.pinned {
-            tail.append(UIAction(title: "Remove from Tabs", image: UIImage(systemName: "xmark")) { [weak self] _ in
+            tail.append(UIAction(title: String(localized: "Remove from Tabs"), image: UIImage(systemName: "xmark")) { [weak self] _ in
                 guard let screen = self?.screen else { return }
                 SessionStrip.forget(entry.id, profile: screen.session.profile.isEmpty ? "default" : screen.session.profile)
             })
         }
-        tail.append(UIAction(title: "Archive", image: UIImage(systemName: "archivebox")) { [weak self] _ in
-            self?.act(entry, failed: "Couldn’t archive that chat.") { store, chat in try await store.setArchived(chat, true) }
+        tail.append(UIAction(title: String(localized: "Archive"), image: UIImage(systemName: "archivebox")) { [weak self] _ in
+            self?.act(entry, failed: String(localized: "Couldn’t archive that chat.")) { store, chat in try await store.setArchived(chat, true) }
         })
         items.append(UIMenu(options: .displayInline, children: tail))
         return UIMenu(children: items)
@@ -1659,8 +1659,8 @@ final class SessionStripController: UIViewController, UIScrollViewDelegate {
     private func pill(_ entry: SessionStripEntry, index: Int) -> UIButton {
         let button = tabs ? tab(entry) : phoneTab(entry)
         button.accessibilityIdentifier = tabs ? (entry.isBotChat ? "chat.strip.bot" : "chat.strip.pill.\(index)") : "strip.session.\(entry.id)"
-        button.accessibilityLabel = [entry.title, entry.isBotChat ? "Bot Chat" : nil, entry.working ? "Working" : nil,
-                                     entry.unread ? "New reply" : nil, tabs && entry.pinned ? "Pinned" : nil].compactMap { $0 }.joined(separator: ", ")
+        button.accessibilityLabel = [entry.title, entry.isBotChat ? String(localized: "Bot Chat") : nil, entry.working ? String(localized: "Working") : nil,
+                                     entry.unread ? String(localized: "New reply") : nil, tabs && entry.pinned ? String(localized: "Pinned") : nil].compactMap { $0 }.joined(separator: ", ")
         if entry.current { button.accessibilityTraits.insert(.selected) }
         button.addAction(UIAction { [weak self] _ in
             guard let self, let screen = self.screen else { return }

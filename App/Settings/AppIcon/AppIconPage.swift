@@ -18,7 +18,7 @@ struct AppIconPage: View {
     var body: some View {
         List { Group {
             Section {
-                HQSegmentedPicker("Look", options: AppIconLook.allCases.map { (title: $0.title, value: $0) },
+                HQSegmentedPicker(String(localized: "Look"), options: AppIconLook.allCases.map { (title: $0.title, value: $0) },
                                   selection: Binding(get: { look }, set: { new in pickLook(new) }), ticks: false)   // `pick` ticks
                     .accessibilityIdentifier("app-icon.look")
             } header: { HQSectionLabel {
@@ -94,12 +94,16 @@ struct AppIconPage: View {
     }
 
     private var lookFooter: String {
-        let device = DeviceWord.isMac ? "Mac" : DeviceWord.name
-        let place = DeviceWord.isMac ? "The Dock icon" : "Your icon"
         switch look {
-        case .automatic: return "\(place) turns light or dark with your \(device)."
-        case .light: return "\(place) stays light, even when your \(device) is dark."
-        case .dark: return "\(place) stays dark, even when your \(device) is light."
+        case .automatic:
+            return DeviceWord.isMac ? String(localized: "The Dock icon turns light or dark with your Mac.")
+                                    : String(localized: "Your icon turns light or dark with your \(DeviceWord.name).")
+        case .light:
+            return DeviceWord.isMac ? String(localized: "The Dock icon stays light, even when your Mac is dark.")
+                                    : String(localized: "Your icon stays light, even when your \(DeviceWord.name) is dark.")
+        case .dark:
+            return DeviceWord.isMac ? String(localized: "The Dock icon stays dark, even when your Mac is light.")
+                                    : String(localized: "Your icon stays dark, even when your \(DeviceWord.name) is light.")
         }
     }
 
@@ -121,7 +125,7 @@ struct AppIconPage: View {
             if picking == 0 { HQMotion.withAnimation(.snappy) { (current, look) = AppIcons.worn } }
             // iOS's own words are a system error's ("The operation couldn’t be completed…"), not a reason.
             Haptics.play(.error)
-            refusal = "iOS didn’t change the icon. Try again in a moment."
+            refusal = String(localized: "iOS didn’t change the icon. Try again in a moment.")
         }
     }
 }

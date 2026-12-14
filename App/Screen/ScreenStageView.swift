@@ -352,18 +352,18 @@ final class ScreenStageView: UIView {
     // MARK: Accessibility (§6.3)
 
     private func refreshAccessibility() {
-        accessibilityLabel = botName.isEmpty ? "The bot’s screen" : "\(botName)’s screen"
+        accessibilityLabel = botName.isEmpty ? String(localized: "The bot’s screen") : "\(botName)’s screen"
         accessibilityTraits = control ? [.allowsDirectInteraction] : [.image]
         let zoom = [
-            UIAccessibilityCustomAction(name: "Zoom in") { [weak self] _ in self?.zoom(by: 1.5) ?? false },
-            UIAccessibilityCustomAction(name: "Zoom out") { [weak self] _ in self?.zoom(by: 1 / 1.5) ?? false },
-            UIAccessibilityCustomAction(name: "Fit screen") { [weak self] _ in self?.fit() ?? false },
+            UIAccessibilityCustomAction(name: String(localized: "Zoom in")) { [weak self] _ in self?.zoom(by: 1.5) ?? false },
+            UIAccessibilityCustomAction(name: String(localized: "Zoom out")) { [weak self] _ in self?.zoom(by: 1 / 1.5) ?? false },
+            UIAccessibilityCustomAction(name: String(localized: "Fit screen")) { [weak self] _ in self?.fit() ?? false },
         ]
         let pointer = [
-            UIAccessibilityCustomAction(name: "Click") { [weak self] _ in self?.act(.click(1)) ?? false },
-            UIAccessibilityCustomAction(name: "Right-click") { [weak self] _ in self?.act(.click(4)) ?? false },
-            UIAccessibilityCustomAction(name: "Scroll up") { [weak self] _ in self?.act(.wheel(down: false)) ?? false },
-            UIAccessibilityCustomAction(name: "Scroll down") { [weak self] _ in self?.act(.wheel(down: true)) ?? false },
+            UIAccessibilityCustomAction(name: String(localized: "Click")) { [weak self] _ in self?.act(.click(1)) ?? false },
+            UIAccessibilityCustomAction(name: String(localized: "Right-click")) { [weak self] _ in self?.act(.click(4)) ?? false },
+            UIAccessibilityCustomAction(name: String(localized: "Scroll up")) { [weak self] _ in self?.act(.wheel(down: false)) ?? false },
+            UIAccessibilityCustomAction(name: String(localized: "Scroll down")) { [weak self] _ in self?.act(.wheel(down: true)) ?? false },
         ]
         accessibilityCustomActions = control ? pointer + zoom : zoom
     }

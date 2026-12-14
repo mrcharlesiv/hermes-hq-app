@@ -11,7 +11,7 @@ final class CapabilitiesHubController: UIHostingController<HQScaledRoot<Capabili
     init(services: any AppServices, settingsPage: Bool = false, reveal: String? = nil) {
         let router = SettingsRouter(services: services, navigation: nil)
         super.init(rootView: HQScaledRoot(CapabilitiesHubView(services: services, router: router, settingsPage: settingsPage, reveal: reveal)))
-        title = "Capabilities"
+        title = String(localized: "Capabilities")
         navigationItem.largeTitleDisplayMode = .never
         view.accessibilityIdentifier = "capabilities.hub"
         #if targetEnvironment(macCatalyst)
@@ -70,7 +70,7 @@ struct CapabilitiesHubView: View {
         return app.settingsHub.capabilitiesStore?.readOnlyGateway != true
     }
 
-    static let footer = "Each bot has its own. Choose the bot at the top of each page."
+    static let footer = String(localized: "Each bot has its own. Choose the bot at the top of each page.")
     /// [composio-row] Under the Mac's Composio row: why it is apart from the four lists.
     static let composioFooter = "Apps through your own Composio API key, shared by the bots you choose."
     /// [composio-row] Owner 2026-11-12 ("get it right"): on the Mac, where More dissolves and Connectors lives on this
@@ -139,7 +139,7 @@ struct CapabilitiesHubView: View {
                 if !on { PluginUpdateFlow.shared.cancelLaunchCheck() }
                 AppLog.note("settings", "automatic plugin update checks \(on ? "on" : "off")")
             })) {
-                SettingsRowLabel(title: "Check Automatically", systemImage: "arrow.triangle.2.circlepath")
+                SettingsRowLabel(title: String(localized: "Check Automatically"), systemImage: "arrow.triangle.2.circlepath")
             }
             .onAppear { checkAutomatically = PluginUpdateReminder.isAutomatic(account: app.account?.id) }
             .onReceive(NotificationCenter.default.publisher(for: .hqGatewayDidSwitch)) { _ in

@@ -28,7 +28,7 @@ final class StepScreenshotBlock: UIView {
         self.context = context
         super.init(frame: .zero)
         let label = UILabel()
-        label.text = "Screenshot"
+        label.text = String(localized: "Screenshot")
         label.font = HQFont.preferred(.footnote)
         label.adjustsFontForContentSizeCategory = true
         label.textColor = HQPalette.label2
@@ -37,9 +37,9 @@ final class StepScreenshotBlock: UIView {
         frameView.layer.cornerCurve = .continuous
         frameView.clipsToBounds = true
         frameView.isAccessibilityElement = true
-        frameView.accessibilityLabel = "Screenshot"
+        frameView.accessibilityLabel = String(localized: "Screenshot")
         frameView.accessibilityTraits = [.image, .button]
-        frameView.accessibilityHint = "Opens it larger."
+        frameView.accessibilityHint = String(localized: "Opens it larger.")
         frameView.accessibilityIdentifier = "step.screenshot"
         picture.contentMode = .scaleAspectFit
         picture.translatesAutoresizingMaskIntoConstraints = false
@@ -52,7 +52,7 @@ final class StepScreenshotBlock: UIView {
         note.numberOfLines = 0
         note.textColor = HQPalette.label2
         note.accessibilityIdentifier = "step.screenshot.expired"
-        link.configuration?.title = "Open image: \(shot.fileName)"
+        link.configuration?.title = String(localized: "Open image: \(shot.fileName)")
         link.configuration?.contentInsets = NSDirectionalEdgeInsets(top: dp(12), leading: 0, bottom: dp(12), trailing: 0)
         link.contentHorizontalAlignment = .leading
         link.accessibilityIdentifier = "step.screenshot.open"

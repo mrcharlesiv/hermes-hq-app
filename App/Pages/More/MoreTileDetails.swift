@@ -52,7 +52,7 @@ import UIKit
         let count = list.tiles.count { $0.known != .section && !QuickTileRules.isOtherGateway($0, world: world) }
         guard count > 0 else { return nil }
         if QuickTileStore.isUneditedStarter(list) { return count == 1 ? "1 action" : "\(count) actions" }
-        return "\(count) saved"
+        return String(localized: "\(count) saved")
     }
 
     static func tasks(_ tasks: [TodoTask], now: Date = Date(), calendar: Calendar = .current) -> String {
@@ -68,6 +68,6 @@ import UIKit
 
     static func pinned(_ pins: [ArtifactPin], scope: String) -> String {
         let count = pins.count { scope == PagesScope.all || $0.profile == scope }
-        return "\(count) pinned"
+        return String(localized: "\(count) pinned")
     }
 }

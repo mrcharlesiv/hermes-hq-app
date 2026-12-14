@@ -9,7 +9,7 @@ import Foundation
 
 nonisolated enum AttachmentSender {
     /// What a photo-only send says (parity; your bubble hides it, A4).
-    static let defaultQuestion = "What do you see in this image?"
+    static let defaultQuestion = String(localized: "What do you see in this image?")
 
     /// The `prompt.submit` text: the files' refs (one per line), a blank line, then your words; photos alone send the
     /// default question.
@@ -72,7 +72,7 @@ nonisolated enum AttachmentSender {
             let result = try await client.call("image.attach", imageAttachParams(session: session, path: path, profile: profile),
                                                timeout: .seconds(60))
             guard result["attached"]?.bool == true else {
-                return .failure(.refused(result["message"]?.nonEmptyString ?? "Your gateway didn’t accept “\(name)”."))
+                return .failure(.refused(result["message"]?.nonEmptyString ?? String(localized: "Your gateway didn’t accept “\(name)”.")))
             }
             return .success(Attached(refText: nil, storedPath: result["path"]?.nonEmptyString ?? path, uploaded: false,
                                      width: result["width"]?.int, height: result["height"]?.int))
@@ -81,10 +81,10 @@ nonisolated enum AttachmentSender {
                 AppLog.trace("transfer", "image.attach \(AppLog.tag(session)): stale runtime (\(error.code)), will resume and attach again")
                 return .failure(.staleRuntime(error))
             }
-            return .failure(.refused(error.message.isEmpty ? "Your gateway didn’t accept “\(name)”." : error.message))
+            return .failure(.refused(error.message.isEmpty ? String(localized: "Your gateway didn’t accept “\(name)”.") : error.message))
         } catch {
             AppLog.swallowed("transfer", "image.attach \(AppLog.tag(session))", error)
-            return .failure(.refused("Your gateway didn’t accept “\(name)”."))
+            return .failure(.refused(String(localized: "Your gateway didn’t accept “\(name)”.")))
         }
     }
 
@@ -121,10 +121,10 @@ nonisolated enum AttachmentSender {
         do {
             let result = try await client.call("image.attach_bytes", .object(p), timeout: .seconds(60))
             guard result["attached"]?.bool == true, let path = result["path"]?.nonEmptyString else {
-                return .failure(.refused(result["message"]?.nonEmptyString ?? "Your gateway didn’t accept “\(name)”."))
+                return .failure(.refused(result["message"]?.nonEmptyString ?? String(localized: "Your gateway didn’t accept “\(name)”.")))
             }
             let mime = result["mime"]?.nonEmptyString ?? imageMime(name: name)
-            guard authorityImageMimes.contains(mime) else { return .failure(.refused("Your gateway didn’t accept “\(name)”.")) }
+            guard authorityImageMimes.contains(mime) else { return .failure(.refused(String(localized: "Your gateway didn’t accept “\(name)”."))) }
             return .success((Attached(refText: nil, storedPath: path, uploaded: false, width: nil, height: nil), mime))
         } catch let error as RPCError {
             if isStale(error) && error.message != "invalid_params" {
@@ -132,10 +132,10 @@ nonisolated enum AttachmentSender {
                 return .failure(.staleRuntime(error))
             }
             return .failure(.refused(error.message.isEmpty || error.message == "invalid_params"
-                                     ? "Your gateway didn’t accept “\(name)”." : error.message))
+                                     ? String(localized: "Your gateway didn’t accept “\(name)”.") : error.message))
         } catch {
             AppLog.swallowed("transfer", "image.attach_bytes \(AppLog.tag(session))", error)
-            return .failure(.refused("Your gateway didn’t accept “\(name)”."))
+            return .failure(.refused(String(localized: "Your gateway didn’t accept “\(name)”.")))
         }
     }
 
@@ -145,7 +145,7 @@ nonisolated enum AttachmentSender {
             let result = try await client.call("file.attach", fileAttachParams(session: session, path: path, name: name, profile: profile),
                                                timeout: .seconds(60))
             guard result["attached"]?.bool != false, let ref = result["ref_text"]?.nonEmptyString else {
-                return .failure(.refused(result["message"]?.nonEmptyString ?? "Your gateway didn’t accept “\(name)”."))
+                return .failure(.refused(result["message"]?.nonEmptyString ?? String(localized: "Your gateway didn’t accept “\(name)”.")))
             }
             let stored = result["path"]?.nonEmptyString ?? result["ref_path"]?.nonEmptyString ?? path
             return .success(Attached(refText: ref, storedPath: stored, uploaded: result["uploaded"]?.bool == true))
@@ -154,10 +154,10 @@ nonisolated enum AttachmentSender {
                 AppLog.trace("transfer", "file.attach \(AppLog.tag(session)): stale runtime (\(error.code)), will resume and attach again")
                 return .failure(.staleRuntime(error))
             }
-            return .failure(.refused(error.message.isEmpty ? "Your gateway didn’t accept “\(name)”." : error.message))
+            return .failure(.refused(error.message.isEmpty ? String(localized: "Your gateway didn’t accept “\(name)”.") : error.message))
         } catch {
             AppLog.swallowed("transfer", "file.attach \(AppLog.tag(session))", error)
-            return .failure(.refused("Your gateway didn’t accept “\(name)”."))
+            return .failure(.refused(String(localized: "Your gateway didn’t accept “\(name)”.")))
         }
     }
 

@@ -28,7 +28,7 @@ nonisolated enum TitleMutation {
         } else if case .identity(let snapshot) = try await SessionWrite.snapshot(client, id: owner, profile: profile) {
             identity = snapshot
         } else {
-            throw MenusError("This chat isn’t ready to rename yet. Try again in a moment.")
+            throw MenusError(String(localized: "This chat isn’t ready to rename yet. Try again in a moment."))
         }
         // A different rename supersedes the previous retry, even when the user later
         // changes back to its title. A late response cannot consume a newer retry.

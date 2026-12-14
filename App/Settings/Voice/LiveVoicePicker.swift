@@ -107,7 +107,7 @@ import UIKit
     static func saveForEveryBot(_ engine: TalkEngine, voice: String, keeping: Set<String> = [], services: any AppServices) async -> [String] {
         guard let key = LiveVoices.key(engine), let patch = LiveVoices.patch(engine, voice: voice),
               let settings = services as? GatewaySettingsServices, let api = settings.settingsAPI else { return [] }
-        if settings.isReadOnlyGateway { return ["your bots"] }
+        if settings.isReadOnlyGateway { return [String(localized: "your bots")] }
         settings.configStore?.set(key, .string(voice))
         settings.configStore?.flush()
         let others = services.bots.filter { !BotModelPages.isDefault($0.id) && !keeping.contains($0.id) }
@@ -198,7 +198,7 @@ struct LiveVoiceRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isPlaying ? "Stop \(voice.name)" : "Hear \(voice.name)")
+            .accessibilityLabel(isPlaying ? String(localized: "Stop \(voice.name)") : String(localized: "Hear \(voice.name)"))
             .accessibilityIdentifier("\(prefix).\(voice.id).play")
         }
         .hqRowPadding(0)
@@ -262,9 +262,9 @@ struct LiveVoiceSection: View {
             .onChange(of: engine) { _, _ in chosen = nil; failed = []; samples.stop() }
             .onDisappear { samples.stop() }
         } else {
-            let note = "Standard speaks with your Text to Speech voice."
+            let note = String(localized: "Standard speaks with your Text to Speech voice.")
             Section {
-                ValueRow(title: "Standard Voice", value: nil) {
+                ValueRow(title: String(localized: "Standard Voice"), value: nil) {
                     if let page = ConfigCatalog.page("voice.speech") { ConfigScreens.open(page: page, router: router) }
                 }
                 .accessibilityHint(note)
@@ -280,7 +280,7 @@ struct LiveVoiceSection: View {
 
     private var footer: String {
         var text = LiveVoices.sharedFooter
-        if !failed.isEmpty { text += " Couldn’t save it for \(ListFormatter.localizedString(byJoining: failed))." }
+        if !failed.isEmpty { text += String(localized: " Couldn’t save it for \(ListFormatter.localizedString(byJoining: failed)).") }
         return text
     }
 
@@ -307,12 +307,12 @@ struct LiveVoiceSection: View {
         guard var top = router.presenter else { chosen = nil; return }
         while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
         asking = true
-        let alert = UIAlertController(title: "Change Every Bot’s Voice?", message: LiveVoices.ownVoicesMessage(own, engine), preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Change All Bots", style: .default) { _ in save(voice, keeping: []) })
+        let alert = UIAlertController(title: String(localized: "Change Every Bot’s Voice?"), message: LiveVoices.ownVoicesMessage(own, engine), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Change All Bots"), style: .default) { _ in save(voice, keeping: []) })
         alert.addAction(UIAlertAction(title: LiveVoices.keepOwnTitle(own.count), style: .default) { _ in
             save(voice, keeping: Set(own.map(\.id)))
         })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in
             asking = false
             chosen = nil   // the tick goes back to the saved voice
         })
@@ -349,7 +349,7 @@ struct BotVoicePage: View {
         List { Group {
             ConfigFailureSection(store: store)
             if store.config == nil {
-                LoadingSection(text: "Loading settings…")
+                LoadingSection(text: String(localized: "Loading settings…"))
             } else {
                 Section {
                     ForEach(LiveVoices.voices(engine)) { voice in
@@ -393,7 +393,7 @@ extension BotModelPages {
         let engine = LiveVoices.engine(chosen: TalkController.chosenEngine, config: store.config)
         let own = isDefault(bot.id)
         if engine.isLive {
-            let page = SettingsPageController(title: "Voice", BotVoicePage(botName: bot.name, engine: engine, store: store)
+            let page = SettingsPageController(title: String(localized: "Voice"), BotVoicePage(botName: bot.name, engine: engine, store: store)
                                                 .hqMacFormSide(in: navigation))
             page.onDisappear = { store.flush() }
             router.push(page)

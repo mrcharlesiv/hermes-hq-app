@@ -437,7 +437,7 @@ final class AppModel: AppServices {
     /// profile, made on the gateway (`session.create`) as the chat opens; it lists in Sessions once it has a message.
     /// `folder`: a project's root (Sessions › a project's New Chat); the chat starts there instead of the default folder.
     func newChat(for bot: Bot, folder: String? = nil) -> ChatSessionModel {
-        freshChat(for: bot, folder: folder, shownTitle: "New Chat", extra: [:], created: nil)
+        freshChat(for: bot, folder: folder, shownTitle: String(localized: "New Chat"), extra: [:], created: nil)
     }
 
     /// [start-page] The Mac's start page: a new chat with the bot that is made on the gateway by its first message, not
@@ -453,13 +453,13 @@ final class AppModel: AppServices {
     /// [project-new-chat-model] A project's New Chat: `start` is what its settings add to `session.create` (`model` and
     /// `provider`, `reasoning_effort`); empty, the call is the one above exactly.
     func newChat(for bot: Bot, folder: String?, start: [String: JSONValue]) -> ChatSessionModel {
-        freshChat(for: bot, folder: folder, shownTitle: "New Chat", extra: start, created: nil)
+        freshChat(for: bot, folder: folder, shownTitle: String(localized: "New Chat"), extra: start, created: nil)
     }
 
     /// [tile-chats] A tile's own chat (New Tile, Change…, a tile's button with no chat yet): born hidden, as a task's
     /// is, so no list on any device nor the desktop app's sidebar shows it; the tile opens it (owner 2026-11-21).
     func tileChat(for bot: Bot) -> ChatSessionModel {
-        freshChat(for: bot, folder: nil, shownTitle: "New Chat", extra: ["hidden": true], created: nil)
+        freshChat(for: bot, folder: nil, shownTitle: String(localized: "New Chat"), extra: ["hidden": true], created: nil)
     }
 
     /// [tasks] A task's own chat: born hidden (never in Sessions, nor the desktop app's sidebar) under `sessionTitle`,
@@ -491,7 +491,7 @@ final class AppModel: AppServices {
                                        let made = try await SessionCreate.call(client, profile: profile, params,
                                                                                folder: folder, timeout: .seconds(30), threadSeed: threadSeed)
                                        guard let stored = RosterText.trimmed(made["stored_session_id"]) ?? RosterText.trimmed(made["session_id"])
-                                       else { throw RPCError(code: 4007, message: "The gateway didn’t start a new chat.", data: nil) }
+                                       else { throw RPCError(code: 4007, message: String(localized: "The gateway didn’t start a new chat."), data: nil) }
                                        if let created { await MainActor.run { created(stored) } }
                                        return stored
                                    }, startsNew: true)

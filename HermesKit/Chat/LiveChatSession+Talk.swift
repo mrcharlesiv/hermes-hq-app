@@ -490,7 +490,7 @@ extension LiveChatSession: ChatVoiceTurns {
                     return nil
                 }.joined(separator: "\n")
                 // [voice record] An earlier voice chat's words, without the note that is for the bot alone.
-                if let record = VoiceChatRecord.parse(words) { return (false, "(Said in an earlier voice chat) " + record.words) }
+                if let record = VoiceChatRecord.parse(words) { return (false, String(localized: "(Said in an earlier voice chat) \(record.words)")) }
                 return words.isEmpty ? nil : (false, words)
             case .assistant:
                 let words = SpeechText.sanitizeForSpeech(LiveChatSession.spoken(message).text)

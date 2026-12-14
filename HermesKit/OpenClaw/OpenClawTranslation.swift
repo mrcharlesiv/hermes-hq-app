@@ -532,7 +532,7 @@ nonisolated enum OpenClawTranslation {
                                 textParts.append("![Photo](\(url))")
                             }
                         } else {
-                            textParts.append(b["fileName"]?.nonEmptyString ?? "Photo")
+                            textParts.append(b["fileName"]?.nonEmptyString ?? String(localized: "Photo"))
                         }
                     case "attachment", "audio", "video":
                         let file = b["attachment"] ?? block
@@ -701,9 +701,9 @@ nonisolated enum OpenClawTranslation {
             }
             if let descBase, !descBase.isEmpty { return descBase }
             if let title, !title.isEmpty { return title }
-            if kind == "system-agent" { return "Approve OpenClaw system change" }
-            if kind == "plugin" { return "Approve plugin action" }
-            return command.isEmpty ? "Approve command execution" : "Run shell command"
+            if kind == "system-agent" { return String(localized: "Approve OpenClaw system change") }
+            if kind == "plugin" { return String(localized: "Approve plugin action") }
+            return command.isEmpty ? String(localized: "Approve command execution") : String(localized: "Run shell command")
         }()
         let cwd = reqObj["cwd"]?.string ?? payload["cwd"]?.string
         let host = reqObj["host"]?.string ?? reqObj["nodeId"]?.string ?? payload["host"]?.string
@@ -961,11 +961,11 @@ nonisolated enum OpenClawTranslation {
                     let mins = max(1, ms / 60_000.0)
                     schedOut["minutes"] = .number(mins)
                     if ms < 60_000 {
-                        display = "Every \(max(1, Int((ms / 1000.0).rounded())))s"
+                        display = String(localized: "Every \(max(1, Int((ms / 1000.0).rounded())))s")
                     } else {
                         display = mins >= 60 && mins.truncatingRemainder(dividingBy: 60) == 0
-                            ? "Every \(Int(mins / 60))h"
-                            : "Every \(Int(mins.rounded()))m"
+                            ? String(localized: "Every \(Int(mins / 60))h")
+                            : String(localized: "Every \(Int(mins.rounded()))m")
                     }
                 }
                 if let anchor = sched["anchorMs"]?.int { out["oc_schedule_anchor_ms"] = .number(Double(anchor)) }
@@ -979,18 +979,18 @@ nonisolated enum OpenClawTranslation {
                 }
             case "on-exit":
                 if let cmd = sched["command"]?.string, !cmd.isEmpty {
-                    display = "On exit: \(cmd)"
+                    display = String(localized: "On exit: \(cmd)")
                 } else {
-                    display = "On process exit"
+                    display = String(localized: "On process exit")
                 }
             case "stream":
                 if let arr = sched["command"]?.array {
                     let joined = arr.compactMap(\.string).joined(separator: " ")
-                    display = joined.isEmpty ? "Stream trigger" : "Stream: \(joined)"
+                    display = joined.isEmpty ? String(localized: "Stream trigger") : String(localized: "Stream: \(joined)")
                 } else if let cmd = sched["command"]?.string, !cmd.isEmpty {
-                    display = "Stream: \(cmd)"
+                    display = String(localized: "Stream: \(cmd)")
                 } else {
-                    display = "Stream trigger"
+                    display = String(localized: "Stream trigger")
                 }
             default:
                 if let cmd = sched["command"]?.string { display = cmd }
@@ -1189,7 +1189,7 @@ nonisolated enum OpenClawTranslation {
     /// Builds OpenClaw `cron.add` params from HQ's `POST /api/cron/jobs` JSON body.
     static func openClawCronAddParams(from body: JSONValue, profile: String?) -> JSONValue {
         let prompt = RosterText.trimmed(body["prompt"]) ?? ""
-        let name = RosterText.trimmed(body["name"]) ?? (prompt.isEmpty ? "Scheduled Job" : String(prompt.prefix(48)))
+        let name = RosterText.trimmed(body["name"]) ?? (prompt.isEmpty ? String(localized: "Scheduled Job") : String(prompt.prefix(48)))
         let scheduleRaw = RosterText.trimmed(body["schedule"]) ?? "0 9 * * *"
         let tz = RosterText.trimmed(body["oc_schedule_tz"])
         let staggerMs = body["oc_schedule_stagger_ms"]?.int
@@ -1381,12 +1381,12 @@ nonisolated enum OpenClawTranslation {
             let summary = RosterText.trimmed(e["summary"])
                 ?? RosterText.trimmed(e["error"])
                 ?? RosterText.trimmed(e["errorReason"])
-                ?? (status.isEmpty ? "Completed" : status.capitalized)
+                ?? (status.isEmpty ? String(localized: "Completed") : status.capitalized)
 
             var row: [String: JSONValue] = [
                 "id": .string(uniqueId),
                 "source": .string("openclaw_cron_run"),
-                "title": .string(RosterText.trimmed(e["jobName"]) ?? "Job Run"),
+                "title": .string(RosterText.trimmed(e["jobName"]) ?? String(localized: "Job Run")),
                 "preview": .string(summary),
             ]
             if let runId { row["oc_run_id"] = .string(runId) }
@@ -1428,8 +1428,8 @@ nonisolated enum OpenClawTranslation {
     /// Translates OpenClaw `channels.status` into HQ's `GET /api/cron/delivery-targets` payload.
     static func cronDeliveryTargetsPayload(fromChannelsStatus payload: JSONValue?) -> JSONValue {
         var targets: [JSONValue] = [
-            .object(["id": .string("local"), "name": .string("Local only"), "home_target_set": .bool(true)]),
-            .object(["id": .string("last"), "name": .string("Last active channel"), "home_target_set": .bool(true)]),
+            .object(["id": .string("local"), "name": .string(String(localized: "Local only")), "home_target_set": .bool(true)]),
+            .object(["id": .string("last"), "name": .string(String(localized: "Last active channel")), "home_target_set": .bool(true)]),
         ]
         let order = payload?["channelOrder"]?.array?.compactMap(\.string) ?? []
         let labels = payload?["channelLabels"]?.object ?? [:]
@@ -1741,8 +1741,8 @@ nonisolated enum OpenClawTranslation {
 
                     let title = RosterText.trimmed(item["name"]) ?? threadId
                     var excerptParts: [String] = []
-                    if existingKey != nil { excerptParts.append("Imported") }
-                    if isArchived { excerptParts.append("Archived") }
+                    if existingKey != nil { excerptParts.append(String(localized: "Imported")) }
+                    if isArchived { excerptParts.append(String(localized: "Archived")) }
                     if let branch = RosterText.trimmed(item["gitBranch"]) { excerptParts.append(branch) }
                     else if let st = RosterText.trimmed(item["status"]) { excerptParts.append(st) }
 
@@ -1768,7 +1768,7 @@ nonisolated enum OpenClawTranslation {
         ]
         if let firstHost {
             if pendingHosts > 0 {
-                out["host"] = .string("\(firstHost) (scanning \(pendingHosts) more…)")
+                out["host"] = .string(String(localized: "\(firstHost) (scanning \(pendingHosts) more…)"))
             } else if !hostNotices.isEmpty {
                 out["host"] = .string("\(firstHost) · \(hostNotices.first!)")
             } else {

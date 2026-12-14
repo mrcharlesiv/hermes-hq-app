@@ -19,9 +19,9 @@ nonisolated struct BotWriteError: Error, LocalizedError, Sendable, Equatable {
 
     var errorDescription: String? { reason }
 
-    static let readOnlyReason = "Changes are turned off for this gateway in this build."
-    static let notSavedReason = "Your gateway didn’t save the change."
-    static var unsupportedReason: String { "This gateway can’t save bot settings yet. Update Hermes on \(HostWord.updateTarget), then try again." }
+    static var readOnlyReason: String { String(localized: "Changes are turned off for this gateway in this build.") }
+    static var notSavedReason: String { String(localized: "Your gateway didn’t save the change.") }
+    static var unsupportedReason: String { String(localized: "This gateway can’t save bot settings yet. Update Hermes on \(HostWord.updateTarget), then try again.") }
 }
 
 /// Edit Bot's two parts (§6.3): each is nil when it wasn't sent, else whether the gateway applied it.
@@ -46,7 +46,7 @@ nonisolated enum HeadSaveError: Error, LocalizedError, Sendable, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .conflict: return "This bot’s head was changed on another device. Save again to replace it with yours."
+        case .conflict: return String(localized: "This bot’s head was changed on another device. Save again to replace it with yours.")
         case .failed(let reason): return reason
         }
     }
@@ -244,20 +244,20 @@ nonisolated struct HubSkill: Identifiable, Sendable, Hashable {
     /// The desktop's trust badge (`hub.trust`), in Title Case.
     var trustWord: String {
         switch trust {
-        case "builtin": "Built-in"
-        case "trusted": "Trusted"
-        default: "Community"
+        case "builtin": String(localized: "Built-in")
+        case "trusted": String(localized: "Trusted")
+        default: String(localized: "Community")
         }
     }
 
     /// The hub source's label (`_SKILL_HUB_SOURCE_LABELS`), else the source id.
     var sourceWord: String {
         switch source {
-        case "official": "Official (Nous)"
-        case "hermes-index": "Hermes Index"
+        case "official": String(localized: "Official (Nous)")
+        case "hermes-index": String(localized: "Hermes Index")
         case "skills-sh": "skills.sh"
-        case "well-known": "Well-Known"
-        case "url": "Direct URL"
+        case "well-known": String(localized: "Well-Known")
+        case "url": String(localized: "Direct URL")
         case "github": "GitHub"
         case "clawhub": "ClawHub"
         case "lobehub": "LobeHub"

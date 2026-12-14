@@ -8,41 +8,41 @@ struct ChatStarter: Equatable {
     let draft: String
 
     static func suggestions(bot: String, role: String?, about: String?, inProject: Bool) -> [Self] {
-        let plan = Self(title: "Plan my day", symbol: "checklist",
+        let plan = Self(title: String(localized: "Plan my day"), symbol: "checklist",
                         draft: "Help me plan today. Ask what’s on my list, then suggest what to tackle first and why.")
-        let update = Self(title: "Draft a project update", symbol: "envelope",
+        let update = Self(title: String(localized: "Draft a project update"), symbol: "envelope",
                           draft: "Help me write a short project update. Ask what changed, what’s blocked and what comes next.")
-        let notes = Self(title: "Summarize my notes", symbol: "doc.text.fill",
+        let notes = Self(title: String(localized: "Summarize my notes"), symbol: "doc.text.fill",
                          draft: "Summarize the notes I share into key decisions, open questions and next steps.")
-        let review = Self(title: "Review recent changes", symbol: "plus.forwardslash.minus",
+        let review = Self(title: String(localized: "Review recent changes"), symbol: "plus.forwardslash.minus",
                           draft: "Review recent changes in this project. Flag possible regressions and missing tests. Leave the files unchanged.")
-        let next = Self(title: "Pick the next step", symbol: "checklist",
+        let next = Self(title: String(localized: "Pick the next step"), symbol: "checklist",
                         draft: "Help me decide what to do next on this project. Ask what matters most and suggest a concrete first step.")
-        let compare = Self(title: "Compare my options", symbol: "rectangle.split.2x1",
+        let compare = Self(title: String(localized: "Compare my options"), symbol: "rectangle.split.2x1",
                            draft: "Help me compare my options. Ask what I’m choosing between and which tradeoffs matter most.")
         let words = Set([bot, role, about].compactMap { $0 }.joined(separator: " ")
             .lowercased().split { !$0.isLetter }.map(String.init))
         if !words.isDisjoint(with: ["code", "coding", "developer", "engineering", "builds", "software"]) {
-            return [review, Self(title: "Make a test plan", symbol: "checklist",
+            return [review, Self(title: String(localized: "Make a test plan"), symbol: "checklist",
                                  draft: "Help me design a test plan for a change. Ask about the feature and the risks first."),
-                    Self(title: "Explain the code", symbol: "doc.text.fill",
+                    Self(title: String(localized: "Explain the code"), symbol: "doc.text.fill",
                          draft: "Walk me through the code I share. Explain the main flow, assumptions and edge cases.")]
         }
         if inProject {
-            return [next, Self(title: "Summarize this project", symbol: "folder.fill",
+            return [next, Self(title: String(localized: "Summarize this project"), symbol: "folder.fill",
                                draft: "Give me an overview of this project, its main files and what I should read first."), update]
         }
         if !words.isDisjoint(with: ["research", "researcher", "analysis", "analyst", "reading"]) {
-            return [compare, Self(title: "Check a claim", symbol: "magnifyingglass",
+            return [compare, Self(title: String(localized: "Check a claim"), symbol: "magnifyingglass",
                                   draft: "Help me check a claim. Ask me for the claim and its source, then separate the evidence from assumptions."), notes]
         }
         if !words.isDisjoint(with: ["notes", "meetings", "notetaker"]) {
-            return [notes, Self(title: "Find action items", symbol: "checklist",
+            return [notes, Self(title: String(localized: "Find action items"), symbol: "checklist",
                                 draft: "Turn the notes I share into action items. Include owners and dates only when the notes mention them."), update]
         }
         if !words.isDisjoint(with: ["writing", "write", "writer", "editor", "email", "replies"]) {
             if words.contains("planning") { return [plan, update, notes] }
-            return [update, Self(title: "Polish a draft", symbol: "square.and.pencil",
+            return [update, Self(title: String(localized: "Polish a draft"), symbol: "square.and.pencil",
                 draft: "Help me tighten a draft while keeping my voice. Ask me for the text and who will read it."), notes]
         }
         return [plan, compare, notes]
@@ -78,7 +78,7 @@ final class ChatStartersView: UIView {
             let row = UIButton(configuration: .plain()).hqPad()
             row.accessibilityIdentifier = "chat.intro.starter.\(index)"
             row.accessibilityLabel = item.title
-            row.accessibilityHint = "Fills the message box for you to edit."
+            row.accessibilityHint = String(localized: "Fills the message box for you to edit.")
             row.addAction(UIAction { [weak self] _ in self?.onPick?(item) }, for: .touchUpInside)
             let icon = UIImageView(image: UIImage(systemName: item.symbol))
             icon.tintColor = Theme.inkIcons == .plain ? ChatPalette.label : colors[index % colors.count]

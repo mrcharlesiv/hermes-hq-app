@@ -110,7 +110,7 @@ final class MoreToolsHeader: UICollectionReusableView {
         name.text = title
         name.font = HQSectionHeaderStyle.uiFont
         hint.font = HQFont.preferred(.footnote)
-        hint.text = pinHint ? "Hold to pin" : nil
+        hint.text = pinHint ? String(localized: "Hold to pin") : nil
     }
 }
 
@@ -154,7 +154,7 @@ final class MoreToolCell: UICollectionViewCell {
         value.textColor = status?.isIssue == true ? HQPalette.red : HQPalette.label2
         options.isHidden = menu == nil
         options.menu = menu
-        options.accessibilityLabel = "\(row.title) options"
+        options.accessibilityLabel = String(localized: "\(row.title) options")
         options.accessibilityIdentifier = "more.options.\(row.id)"
         accessibilityIdentifier = "more-row-\(row.id)"
         accessibilityLabel = row.title

@@ -7,7 +7,7 @@ import UIKit
 final class CronInboxViewController: UIHostingController<CronInboxView> {
     init(store: CronInboxStore, profile: String?, onOpen: @escaping (CronInboxItem) -> Void) {
         super.init(rootView: CronInboxView(store: store, profile: profile, onOpen: onOpen))
-        title = "Inbox"
+        title = String(localized: "Inbox")
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -20,6 +20,13 @@ struct CronInboxView: View {
     enum Filter: String, CaseIterable {
         case all = "All"
         case unread = "Unread"
+
+        var displayLabel: String {
+            switch self {
+            case .all: String(localized: "All")
+            case .unread: String(localized: "Unread")
+            }
+        }
     }
 
     let store: CronInboxStore
@@ -38,9 +45,9 @@ struct CronInboxView: View {
     var body: some View {
         List {
             Section {
-                HQSegmentedPicker("Filter", options: [
-                    (title: "All", value: Filter.all),
-                    (title: store.unreadCount > 0 ? "Unread (\(store.unreadCount))" : "Unread", value: Filter.unread),
+                HQSegmentedPicker(String(localized: "Filter"), options: [
+                    (title: Filter.all.displayLabel, value: Filter.all),
+                    (title: store.unreadCount > 0 ? String(localized: "Unread (\(store.unreadCount))") : Filter.unread.displayLabel, value: Filter.unread),
                 ], selection: $filter)
                 .hqRowPadding(4)
                 .accessibilityIdentifier("cron-inbox.filter")
@@ -162,6 +169,8 @@ private struct CronInboxRow: View {
         }
         .padding(.vertical, dp(4))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.jobName)\(item.unread ? ", unread" : "")\(item.running ? ", running" : "")\(item.preview.isEmpty ? "" : ", \(item.preview)")")
+        .accessibilityLabel(item.jobName + (item.unread ? String(localized: ", unread") : "")
+                            + (item.running ? String(localized: ", running") : "")
+                            + (item.preview.isEmpty ? "" : ", \(item.preview)"))
     }
 }

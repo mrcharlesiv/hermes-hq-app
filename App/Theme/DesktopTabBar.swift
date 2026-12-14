@@ -734,7 +734,7 @@ private final class TabButton: UIControl {
         badgeLabel.font = style == .glass
             ? UIFont.systemFont(ofSize: dp(12), weight: .semibold)       // a11y-font-ok: compact capsule tab bar badge
             : UIFont.systemFont(ofSize: dp(11), weight: .semibold)   // a11y-font-ok: Desktop Look badge is a fixed size like the desktop app
-        accessibilityValue = (badge ?? "").isEmpty ? item.accessibilityValue : "\(badge ?? "") new"
+        accessibilityValue = (badge ?? "").isEmpty ? item.accessibilityValue : String(localized: "\(badge ?? "") new")
         if style == .glass { setNeedsLayout() }
     }
 

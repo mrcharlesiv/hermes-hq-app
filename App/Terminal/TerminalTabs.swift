@@ -166,16 +166,16 @@ final class TerminalTabStrip: UIView {
         button.translatesAutoresizingMaskIntoConstraints = false
         button.accessibilityIdentifier = "terminal.tab.\(index + 1)"
         button.accessibilityLabel = title
-        button.accessibilityValue = "Tab \(index + 1) of \(count)"
+        button.accessibilityValue = String(localized: "Tab \(index + 1) of \(count)")
         if front { button.accessibilityTraits.insert(.selected) }
         button.addAction(UIAction { [weak self] _ in self?.onSelect?(index) }, for: .primaryActionTriggered)
         // Hold a tab to name, move or close it (any tab, not only the one in front). The button's own menu: a context
         // menu interaction (the only hold a drag can start from) puts the keyboard away while it's up.
         let first = index == 0, last = index == count - 1
         button.menu = menu(index, count: count)
-        var actions = [UIAccessibilityCustomAction(name: "Rename") { [weak self] _ in self?.onRename?(index); return true }]
-        if !first { actions.append(UIAccessibilityCustomAction(name: "Move Left") { [weak self] _ in self?.onMove?(index, index - 1); return true }) }
-        if !last { actions.append(UIAccessibilityCustomAction(name: "Move Right") { [weak self] _ in self?.onMove?(index, index + 1); return true }) }
+        var actions = [UIAccessibilityCustomAction(name: String(localized: "Rename")) { [weak self] _ in self?.onRename?(index); return true }]
+        if !first { actions.append(UIAccessibilityCustomAction(name: String(localized: "Move Left")) { [weak self] _ in self?.onMove?(index, index - 1); return true }) }
+        if !last { actions.append(UIAccessibilityCustomAction(name: String(localized: "Move Right")) { [weak self] _ in self?.onMove?(index, index + 1); return true }) }
         button.accessibilityCustomActions = actions
         let stripH = max(Self.height, HQFont.scaled(Self.height).rounded())
         NSLayoutConstraint.activate([
@@ -201,7 +201,7 @@ final class TerminalTabStrip: UIView {
         x.contentInsets = .zero
         let close = UIButton(configuration: x).hqPad()
         close.translatesAutoresizingMaskIntoConstraints = false
-        close.accessibilityLabel = "Close Tab"
+        close.accessibilityLabel = String(localized: "Close Tab")
         close.accessibilityIdentifier = "terminal.tab.close"
         close.addAction(UIAction { [weak self] _ in self?.onClose?(index) }, for: .primaryActionTriggered)
         PointerEffects.outline(close) { [weak close] in
@@ -233,15 +233,15 @@ extension TerminalTabStrip {
         let first = index == 0, last = index == count - 1
         return UIMenu(children: [
             UIMenu(options: .displayInline, children: [
-                UIAction(title: "Rename Tab…", image: UIImage(systemName: "pencil")) { [weak self] _ in self?.onRename?(index) },
-                UIAction(title: "Move Left", image: UIImage(systemName: "arrow.left"), attributes: first ? .disabled : []) { [weak self] _ in
+                UIAction(title: String(localized: "Rename Tab…"), image: UIImage(systemName: "pencil")) { [weak self] _ in self?.onRename?(index) },
+                UIAction(title: String(localized: "Move Left"), image: UIImage(systemName: "arrow.left"), attributes: first ? .disabled : []) { [weak self] _ in
                     self?.onMove?(index, index - 1)
                 },
-                UIAction(title: "Move Right", image: UIImage(systemName: "arrow.right"), attributes: last ? .disabled : []) { [weak self] _ in
+                UIAction(title: String(localized: "Move Right"), image: UIImage(systemName: "arrow.right"), attributes: last ? .disabled : []) { [weak self] _ in
                     self?.onMove?(index, index + 1)
                 },
             ]),
-            UIAction(title: "Close Tab", image: UIImage(systemName: "xmark"), attributes: .destructive) { [weak self] _ in
+            UIAction(title: String(localized: "Close Tab"), image: UIImage(systemName: "xmark"), attributes: .destructive) { [weak self] _ in
                 self?.onClose?(index)
             },
         ])

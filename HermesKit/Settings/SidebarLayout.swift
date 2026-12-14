@@ -32,7 +32,7 @@ nonisolated enum SidebarLayout {
     /// Each separator as the key of the place before it ("" at the top), top to bottom. Absent until the first read on
     /// a Mac, which carries over where the 2026-11-22 divider stood (`migrated`).
     static let key = "hqn.sidebarSeparators"
-    static let separatorTitle = "Separator"
+    static var separatorTitle: String { String(localized: "Separator") }
     static let separatorSymbol = "minus"
 
     // MARK: Stored

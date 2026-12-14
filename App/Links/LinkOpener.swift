@@ -39,9 +39,9 @@ enum LinkOpener {
             return "Open in \(name)"
         }
         #if targetEnvironment(macCatalyst)
-        if let page = URL(string: "https://example.com"), let name = MacFileWindow.defaultApp(for: page) { return "Open in \(name)" }
+        if let page = URL(string: "https://example.com"), let name = MacFileWindow.defaultApp(for: page) { return String(localized: "Open in \(name)") }
         #endif
-        return "Open in Safari"
+        return String(localized: "Open in Safari")
     }
 
     // MARK: Opening

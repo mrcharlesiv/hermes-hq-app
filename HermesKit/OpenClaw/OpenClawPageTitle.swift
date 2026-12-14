@@ -1,34 +1,34 @@
 // One visible name per OpenClaw destination across search, More, Settings, pins and navigation bars.
 // The route IDs stay independent of the copy. Former names are search terms in SettingsSearch.
 nonisolated enum OpenClawPageTitle {
-    static let models = "Models"
-    static let search = "Web Search"
-    static let config = "Gateway Config"
-    static let approvals = "Approvals"
-    static let questions = "Questions"
-    static let voice = "Voice & Speech"
-    static let devices = "Devices & Nodes"
-    static let status = "Gateway Status"
-    static let labs = "Labs"
-    static let debug = "Debug & Logs"
-    static let about = "About & Updates"
-    static let secrets = "Secrets & Env"
-    static let profile = "Profile"
-    static let skills = "Skills"
-    static let skillWorkshop = "Skill Workshop"
-    static let plugins = "Plugins"
-    static let mcp = "MCP Servers"
-    static let channels = "Channels"
-    static let dreaming = "Dreaming"
-    static let memory = "Memory & Wiki"
-    static let memoryImport = "Memory Import"
-    static let workboard = "Workboard"
-    static let dashboards = "Dashboards"
-    static let activity = "Activity"
-    static let systems = "Systems"
-    static let portals = "Portals"
-    static let live = "Live Workspace"
-    static let custodian = "Ask OpenClaw"
-    static let meetings = "Meetings"
-    static let files = "Agent Files"
+    static var models: String { String(localized: "Models") }
+    static var search: String { String(localized: "Web Search") }
+    static var config: String { String(localized: "Gateway Config") }
+    static var approvals: String { String(localized: "Approvals") }
+    static var questions: String { String(localized: "Questions") }
+    static var voice: String { String(localized: "Voice & Speech") }
+    static var devices: String { String(localized: "Devices & Nodes") }
+    static var status: String { String(localized: "Gateway Status") }
+    static var labs: String { String(localized: "Labs") }
+    static var debug: String { String(localized: "Debug & Logs") }
+    static var about: String { String(localized: "About & Updates") }
+    static var secrets: String { String(localized: "Secrets & Env") }
+    static var profile: String { String(localized: "Profile") }
+    static var skills: String { String(localized: "Skills") }
+    static var skillWorkshop: String { String(localized: "Skill Workshop") }
+    static var plugins: String { String(localized: "Plugins") }
+    static var mcp: String { String(localized: "MCP Servers") }
+    static var channels: String { String(localized: "Channels") }
+    static var dreaming: String { String(localized: "Dreaming") }
+    static var memory: String { String(localized: "Memory & Wiki") }
+    static var memoryImport: String { String(localized: "Memory Import") }
+    static var workboard: String { String(localized: "Workboard") }
+    static var dashboards: String { String(localized: "Dashboards") }
+    static var activity: String { String(localized: "Activity") }
+    static var systems: String { String(localized: "Systems") }
+    static var portals: String { String(localized: "Portals") }
+    static var live: String { String(localized: "Live Workspace") }
+    static var custodian: String { String(localized: "Ask OpenClaw") }
+    static var meetings: String { String(localized: "Meetings") }
+    static var files: String { String(localized: "Agent Files") }
 }

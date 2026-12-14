@@ -260,7 +260,7 @@ enum PageStates {
         return config
     }
 
-    static func searchMiss(_ words: String, text: String = "Check the spelling, or try another word.") -> UIContentUnavailableConfiguration {
+    static func searchMiss(_ words: String, text: String = String(localized: "Check the spelling, or try another word.")) -> UIContentUnavailableConfiguration {
         HQEmptyState.search(words, text: text)
     }
 }

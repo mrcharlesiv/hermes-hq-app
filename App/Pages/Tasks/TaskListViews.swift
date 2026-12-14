@@ -229,8 +229,8 @@ struct TaskOfferCard: View {
 struct TaskCloseOfferCard: View {
     var line: String
     var enabled: Bool
-    var yes = "Mark Done"
-    var no = "Keep Open"
+    var yes = String(localized: "Mark Done")
+    var no = String(localized: "Keep Open")
     var identifier = "task.close-offer"
     var done: () -> Void
     var keep: () -> Void
@@ -317,7 +317,7 @@ enum TaskListEditSheet {
         model.onDelete = onDelete
         let host = UIHostingController(rootView: HQScaledRoot(TaskListEditView(model: model)))
         model.controller = host
-        let nav = ChatSheet.wrap(host, title: "Edit List")
+        let nav = ChatSheet.wrap(host, title: String(localized: "Edit List"))
         nav.sheetPresentationController?.selectedDetentIdentifier = .large
         return nav
     }

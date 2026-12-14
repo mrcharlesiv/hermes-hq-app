@@ -248,7 +248,7 @@ class ChatBaseCell: UITableViewCell {
         bar.isUserInteractionEnabled = false
         bar.accessibilityIdentifier = "chat.spoken-bar"
         bar.isAccessibilityElement = true
-        bar.accessibilityLabel = "Being read aloud"
+        bar.accessibilityLabel = String(localized: "Being read aloud")
         contentView.addSubview(bar)
         spokenBar = bar
         guard !HQMotion.reduced else { return }
@@ -953,7 +953,7 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
             ]
             // [a11y] Button Shapes: a text-only button is underlined, as the system does for its own plain buttons.
             if HQAccessibility.buttonShapes { showMoreLook[.underlineStyle] = NSUnderlineStyle.single.rawValue }
-            showMoreLabel.attributedText = NSAttributedString(string: "Show More", attributes: showMoreLook)
+            showMoreLabel.attributedText = NSAttributedString(string: String(localized: "Show More"), attributes: showMoreLook)
             let lineH = style.timeLineHeight
             showMoreLabel.frame = CGRect(x: dp(10), y: frame.height - ChatMetrics.timeBottom - lineH, width: max(0, frame.width - dp(20)), height: lineH)
             let wordsW = min(showMoreLabel.frame.width, ceil(showMoreLabel.attributedText?.size().width ?? 0))
@@ -972,7 +972,7 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         let valueDate = spec.time ?? spec.spokenTime
         let fallbackTimeText = b.timeText
         let valueBuilder: () -> String? = {
-            pending ? "Sending" : valueDate.map(Self.spokenWhen) ?? fallbackTimeText
+            pending ? String(localized: "Sending") : valueDate.map(Self.spokenWhen) ?? fallbackTimeText
         }
         bubble.spokenValue = valueBuilder
         let hasShowMore = b.showMoreFrame != nil
@@ -983,10 +983,10 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
             let files = (isStreaming && !HQAccessibility.voiceOver) ? [] : self.fileActions(b)
             var actions: [UIAccessibilityCustomAction] = []
             if hasShowMore {
-                actions.append(UIAccessibilityCustomAction(name: "Show More") { [weak self] _ in self?.showMoreTapped(); return true })
+                actions.append(UIAccessibilityCustomAction(name: String(localized: "Show More")) { [weak self] _ in self?.showMoreTapped(); return true })
             }
             if self.delegate?.chatCellCanReply(rowId: capturedRowId) == true {
-                actions.append(UIAccessibilityCustomAction(name: "Reply") { [weak self] _ in
+                actions.append(UIAccessibilityCustomAction(name: String(localized: "Reply")) { [weak self] _ in
                     guard let self else { return false }
                     self.delegate?.chatCellReply(rowId: self.rowId)
                     return true
@@ -1060,7 +1060,7 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
             text.enumerateAttribute(.chatLink, in: NSRange(location: 0, length: text.length)) { value, _, _ in
                 guard let url = value as? URL, seen.insert(url).inserted else { return }
                 if let proposal = PhoneProposal.parse(url) {   // [phone-calls] an agent's call proposal
-                    actions.append(UIAccessibilityCustomAction(name: "Call \(proposal.name ?? phoneShown(proposal.to))") { [weak self] _ in
+                    actions.append(UIAccessibilityCustomAction(name: String(localized: "Call \(proposal.name ?? phoneShown(proposal.to))")) { [weak self] _ in
                         self?.delegate?.chatCellOpen(url: url)
                         return true
                     })
@@ -1070,17 +1070,17 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
                     guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
                     // Two links to one site are told apart by their address.
                     var site = url.host() ?? url.absoluteString
-                    if web.contains(where: { $0.name == "Open \(site)" }) {
+                    if web.contains(where: { $0.name == String(localized: "Open \(site)") }) {
                         site = url.absoluteString.replacingOccurrences(of: #"^https?://"#, with: "", options: .regularExpression)
                     }
-                    web.append(UIAccessibilityCustomAction(name: "Open \(site)") { [weak self] _ in
+                    web.append(UIAccessibilityCustomAction(name: String(localized: "Open \(site)")) { [weak self] _ in
                         self?.delegate?.chatCellOpen(url: url)
                         return true
                     })
                     return
                 }
                 let name = FileLinks.place(path).name ?? (path as NSString).lastPathComponent
-                actions.append(UIAccessibilityCustomAction(name: "Open \(name)") { [weak self] _ in
+                actions.append(UIAccessibilityCustomAction(name: String(localized: "Open \(name)")) { [weak self] _ in
                     self?.delegate?.chatCellOpen(url: url)
                     return true
                 })
@@ -1562,7 +1562,7 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         #if targetEnvironment(macCatalyst)
         // [mac] With part of the message selected, Copy Selection takes that part, ahead of the message's own menu.
         if let selected = selectedText {
-            let copy = UIAction(title: "Copy Selection", image: UIImage(systemName: "text.cursor")) { _ in
+            let copy = UIAction(title: String(localized: "Copy Selection"), image: UIImage(systemName: "text.cursor")) { _ in
                 UIPasteboard.general.string = selected
                 Haptics.play(.success)
             }
@@ -1582,14 +1582,14 @@ final class ChatBubbleCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         // [mac] Stress test 2026-10-28 #16: Swipe to Reply's menu twin in this short menu too (the Mac has no swipe).
         if menu == nil, delegate?.chatCellCanReply(rowId: rowId) == true {
             let id = rowId
-            let reply = UIAction(title: "Reply", image: UIImage(systemName: "arrowshape.turn.up.left")) { [weak self] _ in
+            let reply = UIAction(title: String(localized: "Reply"), image: UIImage(systemName: "arrowshape.turn.up.left")) { [weak self] _ in
                 self?.delegate?.chatCellReply(rowId: id)
             }
             reply.accessibilityIdentifier = "message.reply"
             extra.insert(reply, at: 0)
         }
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
-            menu ?? UIMenu(children: [UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { _ in
+            menu ?? UIMenu(children: [UIAction(title: String(localized: "Copy"), image: UIImage(systemName: "doc.on.doc")) { _ in
                 UIPasteboard.general.string = text
                 Haptics.play(.success)
             }] + extra)
@@ -2055,8 +2055,8 @@ final class ChatToolCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         spinner.frame = glyph.frame.insetBy(dx: -dp(2), dy: -dp(2))
         rowButton.accessibilityLabel = (t.spokenTitle ?? t.title) + (t.meta.map { ", " + $0 } ?? "")
         // A run of one opens its step sheet; longer runs open in place.
-        rowButton.accessibilityValue = t.single ? nil : (t.expanded ? "Expanded" : "Collapsed")
-        rowButton.accessibilityHint = t.single ? "Shows the step’s details" : nil
+        rowButton.accessibilityValue = t.single ? nil : (t.expanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
+        rowButton.accessibilityHint = t.single ? String(localized: "Shows the step’s details") : nil
         isGroup = t.group != nil
         chevron.isHidden = isGroup
         rowButton.isEnabled = true
@@ -2220,10 +2220,10 @@ final class ChatToolCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         rowButton.isEnabled = group.opens
         rowButton.accessibilityTraits = group.opens ? .button : .staticText
         // "4 updates: From Hermes, Delegated 1 task, To Hermes, To Hermes", or a single line's own words.
-        rowButton.accessibilityLabel = group.count > 1 ? "\(group.count) updates: " + group.titles.joined(separator: ", ") : (t.spokenTitle ?? t.title)
-        rowButton.accessibilityValue = group.opens && !t.single && group.count == 1 && !group.helperDetails ? (t.groupOpen ? "Expanded" : "Collapsed") : nil
-        rowButton.accessibilityHint = !group.opens ? nil : t.single ? "Shows the step’s details"
-            : group.helperDetails ? "Shows all helpers, reports and controls" : group.count > 1 ? "Shows them" : "Shows the message"
+        rowButton.accessibilityLabel = group.count > 1 ? String(localized: "\(group.count) updates: \(group.titles.joined(separator: ", "))") : (t.spokenTitle ?? t.title)
+        rowButton.accessibilityValue = group.opens && !t.single && group.count == 1 && !group.helperDetails ? (t.groupOpen ? String(localized: "Expanded") : String(localized: "Collapsed")) : nil
+        rowButton.accessibilityHint = !group.opens ? nil : t.single ? String(localized: "Shows the step’s details")
+            : group.helperDetails ? String(localized: "Shows all helpers, reports and controls") : group.count > 1 ? String(localized: "Shows them") : String(localized: "Shows the message")
     }
 
     private func link(at gr: UIGestureRecognizer) -> URL? {
@@ -2247,7 +2247,7 @@ final class ChatToolCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         var actions: [UIAccessibilityCustomAction] = []
         string.enumerateAttribute(.chatLink, in: NSRange(location: 0, length: string.length)) { value, _, _ in
             guard let url = value as? URL else { return }
-            actions.append(UIAccessibilityCustomAction(name: "Open \(url.host() ?? url.absoluteString)") { [weak self] _ in
+            actions.append(UIAccessibilityCustomAction(name: String(localized: "Open \(url.host() ?? url.absoluteString)")) { [weak self] _ in
                 self?.delegate?.chatCellOpen(url: url)
                 return true
             })
@@ -2317,17 +2317,17 @@ final class ChatToolCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         if let frame = t.showAllFrame {
             showAllRow.frame = frame
             showAllLabel.font = style.tool
-            showAllLabel.text = "Show All \(t.stepCount) Steps"
+            showAllLabel.text = String(localized: "Show All \(t.stepCount) Steps")
             showAllLabel.frame = showAllRow.bounds
             showAllRow.accessibilityLabel = showAllLabel.text
         }
         if let frame = t.showLessFrame {
             showLessRow.frame = frame
             showLessLabel.font = style.tool
-            showLessLabel.text = "Show Less"
+            showLessLabel.text = String(localized: "Show Less")
             showLessLabel.frame = showLessRow.bounds
             showLessRule.frame = CGRect(x: 0, y: 0, width: frame.width, height: hairline)
-            showLessRow.accessibilityLabel = "Show Less"
+            showLessRow.accessibilityLabel = String(localized: "Show Less")
         }
     }
 
@@ -2487,7 +2487,7 @@ final class ChatLineCell: ChatBaseCell {
         var actions: [UIAccessibilityCustomAction] = []
         string.enumerateAttribute(.chatLink, in: NSRange(location: 0, length: string.length)) { value, _, _ in
             guard let url = value as? URL else { return }
-            actions.append(UIAccessibilityCustomAction(name: "Open \(url.host() ?? url.absoluteString)") { [weak self] _ in
+            actions.append(UIAccessibilityCustomAction(name: String(localized: "Open \(url.host() ?? url.absoluteString)")) { [weak self] _ in
                 self?.delegate?.chatCellOpen(url: url)
                 return true
             })
@@ -2531,7 +2531,7 @@ final class ChatLineCell: ChatBaseCell {
             tapPlate.frame = Self.wordsFrame(l).insetBy(dx: -dp(8), dy: -dp(3))
             tapPlate.layer.cornerRadius = tapPlate.frame.height / 2
             accessibilityTraits = .button
-            accessibilityHint = "Checks whether \(HostWord.phrase) got this message"
+            accessibilityHint = String(localized: "Checks whether \(HostWord.phrase) got this message")
             accessibilityIdentifier = "chat.delivery-check"
         } else {
             tap.isHidden = true
@@ -2694,7 +2694,7 @@ final class ChatErrorCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         close.image = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(14), weight: .semibold))
         close.baseForegroundColor = ChatPalette.tintText
         closeButton.configuration = close
-        closeButton.accessibilityLabel = "Close"
+        closeButton.accessibilityLabel = String(localized: "Close")
         closeButton.addTarget(self, action: #selector(dismissTapped), for: .touchUpInside)
         card.addSubview(closeButton)
         var details = UIButton.Configuration.plain()
@@ -2726,7 +2726,7 @@ final class ChatErrorCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         PointerEffects.button(closeButton)
         PointerEffects.surface(detailsButton, pill: true)
         PointerEffects.button(retryButton)
-        closeButton.toolTip = "Close"
+        closeButton.toolTip = String(localized: "Close")
         #endif
         card.addInteraction(UIContextMenuInteraction(delegate: self))
         card.isAccessibilityElement = false
@@ -2761,17 +2761,17 @@ final class ChatErrorCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         close?.image = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: icon, weight: .semibold))
         closeButton.configuration = close
         var details = detailsButton.configuration
-        details?.attributedTitle = AttributedString("Details", attributes: AttributeContainer([.font: font]))
+        details?.attributedTitle = AttributedString(String(localized: "Details"), attributes: AttributeContainer([.font: font]))
         details?.image = UIImage(systemName: "info.circle", withConfiguration: UIImage.SymbolConfiguration(pointSize: icon, weight: .regular))
         detailsButton.configuration = details
         if let frame = e.retryFrame {
             retryButton.isHidden = false
             retryButton.frame = frame
             var retry = retryButton.configuration
-            retry?.attributedTitle = AttributedString(e.chooseModel ? "Choose a Model" : RetryCapsuleMetrics.title, attributes: AttributeContainer([.font: font]))
+            retry?.attributedTitle = AttributedString(e.chooseModel ? String(localized: "Choose a Model") : RetryCapsuleMetrics.title, attributes: AttributeContainer([.font: font]))
             retry?.image = e.chooseModel ? nil : UIImage(systemName: "arrow.clockwise", withConfiguration: UIImage.SymbolConfiguration(pointSize: icon, weight: .semibold))
             retryButton.configuration = retry
-            retryButton.accessibilityLabel = e.chooseModel ? "Choose a Model" : nil
+            retryButton.accessibilityLabel = e.chooseModel ? String(localized: "Choose a Model") : nil
             chooseModel = e.chooseModel
         } else {
             retryButton.isHidden = true
@@ -2793,7 +2793,7 @@ final class ChatErrorCell: ChatBaseCell, UIContextMenuInteractionDelegate {
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
         let text = copyText
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
-            UIMenu(children: [UIAction(title: "Copy Details", image: UIImage(systemName: "doc.on.doc")) { _ in
+            UIMenu(children: [UIAction(title: String(localized: "Copy Details"), image: UIImage(systemName: "doc.on.doc")) { _ in
                 UIPasteboard.general.string = text
                 Haptics.play(.success)
             }])
@@ -2890,7 +2890,7 @@ final class ChatWaitingCell: ChatBaseCell {
 
     #if targetEnvironment(macCatalyst)
     /// [mac] Stress test 2026-10-31: nothing under the pointer said the thinking row opens its steps.
-    private let stepsTip = UIToolTipInteraction(defaultToolTip: "Show Steps")
+    private let stepsTip = UIToolTipInteraction(defaultToolTip: String(localized: "Show Steps"))
     #endif
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -2914,7 +2914,7 @@ final class ChatWaitingCell: ChatBaseCell {
         stepsTip.isEnabled = stepsTap.isEnabled   // [mac] 2026-10-31: the pointer's word for the click
         #endif
         accessibilityTraits = stepsTap.isEnabled ? [.updatesFrequently, .button] : .updatesFrequently
-        accessibilityHint = stepsTap.isEnabled ? "Shows every step" : nil
+        accessibilityHint = stepsTap.isEnabled ? String(localized: "Shows every step") : nil
         // [backdrop] On a picture the pill keeps the bubbles' column: what it holds moves in by its inset, and the words
         // leave room for its far end.
         let inset = Backdrop.chats.shows ? Self.pillInset : 0
@@ -3129,8 +3129,8 @@ final class ChatActionsCell: ChatBaseCell {
         durationLabel.accessibilityIdentifier = "chat.turn-duration"
         durationLabel.isHidden = true
         contentView.addSubview(durationLabel)
-        for (button, label, id) in [(copyButton, "Copy", "chat.copy-reply"), (readButton, "Read Aloud", "chat.read-reply"),
-                                    (regenerateButton, "Regenerate", "chat.regenerate-reply"), (moreButton, "More", "chat.reply-more")] {
+        for (button, label, id) in [(copyButton, String(localized: "Copy"), "chat.copy-reply"), (readButton, String(localized: "Read Aloud"), "chat.read-reply"),
+                                    (regenerateButton, String(localized: "Regenerate"), "chat.regenerate-reply"), (moreButton, String(localized: "More"), "chat.reply-more")] {
             button.layer.cornerRadius = dp(22)
             button.tintColor = ChatPalette.label2
             button.accessibilityLabel = label
@@ -3221,7 +3221,7 @@ final class ChatActionsCell: ChatBaseCell {
         copyText = spec.copyText
         restore?.cancel()
         setGlyph("doc.on.doc")
-        copyButton.accessibilityLabel = "Copy"   // a reused row isn't "Copied"
+        copyButton.accessibilityLabel = String(localized: "Copy")   // a reused row isn't "Copied"
         // [talk] Read Aloud takes the second place; the others move one 48 pt step along.
         readState = nil
         readButton.setImage(nil, for: .normal)
@@ -3278,11 +3278,11 @@ final class ChatActionsCell: ChatBaseCell {
         Haptics.play(.success)
         ChatTapCopy.acknowledge(over: self, localCheck: true)
         copyButton.hqBlurMorph { [weak self] in self?.setGlyph("checkmark") }
-        copyButton.accessibilityLabel = "Copied"
+        copyButton.accessibilityLabel = String(localized: "Copied")
         restore?.cancel()
         let work = DispatchWorkItem { [weak self] in
             self?.copyButton.hqBlurMorph { [weak self] in self?.setGlyph("doc.on.doc") }
-            self?.copyButton.accessibilityLabel = "Copy"
+            self?.copyButton.accessibilityLabel = String(localized: "Copy")
         }
         restore = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
@@ -3300,7 +3300,7 @@ enum ChatTapCopy {
     /// During Undo, keep feedback beside the copied content wherever it has a visible Copy button.
     static func acknowledge(over view: UIView, localCheck: Bool) {
         if localCheck, HQToast.recovery(in: view) != nil {
-            HQAnnounce.say("Copied")
+            HQAnnounce.say(String(localized: "Copied"))
         } else {
             HQToast.copied(over: view)
         }

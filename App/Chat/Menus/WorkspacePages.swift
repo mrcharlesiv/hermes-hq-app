@@ -54,7 +54,7 @@ final class WorkspacePage: UITableViewController {
     /// The page in its sheet (the ✕ leading, as every sheet).
     static func make(_ kind: Kind, workspace: ChatWorkspace, directory: String?, media: MediaContext? = nil, highlight: String? = nil) -> UINavigationController {
         let root = WorkspacePage(kind: kind, workspace: workspace, directory: directory, media: media, highlight: highlight)
-        let sheet = ChatSheet.wrap(root, title: kind == .files ? "Files" : "Changes", detents: [.large()])
+        let sheet = ChatSheet.wrap(root, title: kind == .files ? String(localized: "Files") : String(localized: "Changes"), detents: [.large()])
         SheetStyle.widen(sheet, to: 780, from: nil)   // [ipad-polish] file names and a file's text at a readable width
         return sheet
     }
@@ -77,7 +77,7 @@ final class WorkspacePage: UITableViewController {
         guard let name, !name.isEmpty else { return make(.files, workspace: workspace, directory: folder, media: media) }
         let sure = FileLinks.hasExtension(name)
         let root = WorkspacePage(kind: .files, workspace: workspace, directory: folder, media: media, reveal: sure ? nil : name)
-        let sheet = ChatSheet.wrap(root, title: "Files", detents: [.large()])
+        let sheet = ChatSheet.wrap(root, title: String(localized: "Files"), detents: [.large()])
         SheetStyle.widen(sheet, to: 780, from: nil)   // [ipad-polish]
         if sure { sheet.pushViewController(root.filePage(WorkspaceEntry(name: name, path: path, isDirectory: false)), animated: false) }
         AppLog.trace("chatui", "file link opened in Files (\(sure ? "file" : "folder or file"))")
@@ -128,7 +128,7 @@ final class WorkspacePage: UITableViewController {
                 self?.content = next
                 if let self, self.announceRefresh {
                     self.announceRefresh = false
-                    MenusHUD.show("Refreshed", in: self.navigationController?.view ?? self.view)
+                    MenusHUD.show(String(localized: "Refreshed"), in: self.navigationController?.view ?? self.view)
                 }
                 self?.revealNamed()
                 self?.highlightNamed()
@@ -150,23 +150,23 @@ final class WorkspacePage: UITableViewController {
         case .loading:
             empty = .loading()
         case .noFolder:
-            empty = HQEmptyState.configuration(symbol: "folder", title: "No Folder Yet", text: kind == .files
-                ? "This chat has no folder on \(HostWord.phrase) yet. Its files show here once it has one."
-                : "This chat has no folder on \(HostWord.phrase) yet. Its changes show here once it has one.")
+            empty = HQEmptyState.configuration(symbol: "folder", title: String(localized: "No Folder Yet"), text: kind == .files
+                ? String(localized: "This chat has no folder on \(HostWord.phrase) yet. Its files show here once it has one.")
+                : String(localized: "This chat has no folder on \(HostWord.phrase) yet. Its changes show here once it has one."))
         case .failed(let reason):
-            var config = HQEmptyState.configuration(symbol: "exclamationmark.triangle", title: kind == .files ? "Couldn’t Load Files" : "Couldn’t Load Changes", text: reason)
+            var config = HQEmptyState.configuration(symbol: "exclamationmark.triangle", title: kind == .files ? String(localized: "Couldn’t Load Files") : String(localized: "Couldn’t Load Changes"), text: reason)
             var retry = UIButton.Configuration.hqPush()
-            retry.title = "Try Again"
+            retry.title = String(localized: "Try Again")
             config.button = retry
             config.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.reload() }
             empty = config
         case .entries(let entries) where entries.isEmpty:
             var config = UIContentUnavailableConfiguration.empty().hqScaled()
             config.image = UIImage(systemName: "folder")
-            config.text = "Empty Folder"
+            config.text = String(localized: "Empty Folder")
             empty = config
         case .changes(let changes) where changes.isEmpty:
-            var config = HQEmptyState.configuration(symbol: "checkmark.circle", title: "No Changes", text: "Nothing has changed in this chat’s folder since its last saved version.")
+            var config = HQEmptyState.configuration(symbol: "checkmark.circle", title: String(localized: "No Changes"), text: String(localized: "Nothing has changed in this chat’s folder since its last saved version."))
             empty = config
         default:
             break
@@ -197,7 +197,7 @@ final class WorkspacePage: UITableViewController {
         if let entry = entries.first(where: { $0.name == name }) {
             open(entry, animated: true)
         } else {
-            MenusHUD.show("Couldn’t find \(name) here", symbol: "questionmark.folder", in: navigationController?.view ?? view, seconds: 2.5)
+            MenusHUD.show(String(localized: "Couldn’t find \(name) here"), symbol: "questionmark.folder", in: navigationController?.view ?? view, seconds: 2.5)
         }
     }
 
@@ -401,7 +401,7 @@ final class WorkspacePage: UITableViewController {
             cell.accessibilityIdentifier = "workspace.change.\(change.path)"
             if let padCell = cell as? PadChangeCell {
                 padCell.set(change, compact: config, largestCount: largestChangeCount)
-                cell.accessibilityLabel = "\(change.path), \(change.statusName), \(change.added) added, \(change.removed) removed"
+                cell.accessibilityLabel = String(localized: "\(change.path), \(change.statusName), \(change.added) added, \(change.removed) removed")
                 return cell
             }
         default:
@@ -422,7 +422,7 @@ final class WorkspacePage: UITableViewController {
             let workspace = self.workspace, directory = self.directory ?? ""
             navigationController?.pushViewController(WorkspaceTextPage(title: (change.path as NSString).lastPathComponent, diff: true) {
                 let diff = try await workspace.diff(in: directory, file: change)
-                return diff.isEmpty ? "No differences to show." : diff
+                return diff.isEmpty ? String(localized: "No differences to show.") : diff
             }, animated: true)
         default:
             break
@@ -463,7 +463,7 @@ final class WorkspacePage: UITableViewController {
             return page
         }
         let viewer = ArtifactTextViewController(title: entry.name, markdown: true, language: nil, load: read)
-        viewer.loadingText = "Loading \(entry.name)…"
+        viewer.loadingText = String(localized: "Loading \(entry.name)…")
         viewer.openInQuickLook = fallback
         viewer.shareItem = file
         viewer.linkOpener = { [weak self] target, fragment, from in
@@ -508,7 +508,7 @@ final class WorkspacePage: UITableViewController {
         guard let media else { return }
         // The sheet's navigation controller presents: this list may be under the text page that offered Quick Look.
         let host: UIViewController = navigationController ?? self
-        let hud = MenusHUD.show("Downloading…", symbol: nil, in: host.view, seconds: nil)
+        let hud = MenusHUD.show(String(localized: "Downloading…"), symbol: nil, in: host.view, seconds: nil)
         Task { [weak host] in
             do {
                 let page = HTMLPageSheet.opens(name: entry.name)
@@ -581,7 +581,7 @@ final class WorkspaceTextPage: UIViewController {
         let share = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), primaryAction: UIAction { [weak self] _ in
             self?.shareNow()
         })
-        share.accessibilityLabel = "Share"
+        share.accessibilityLabel = String(localized: "Share")
         share.accessibilityIdentifier = "workspace.share"
         share.isEnabled = false      // nothing to share while it loads, or after it couldn't
         navigationItem.rightBarButtonItem = share
@@ -627,19 +627,19 @@ final class WorkspaceTextPage: UIViewController {
         var config = UIContentUnavailableConfiguration.empty().hqScaled()
         guard error is NotText else {
             config.image = UIImage(systemName: "exclamationmark.triangle")
-            config.text = "Couldn’t Open"
+            config.text = String(localized: "Couldn’t Open")
             config.secondaryText = MenusError.text(error)
             return config
         }
         config.image = UIImage(systemName: "doc")
-        config.text = "Not a Text File"
+        config.text = String(localized: "Not a Text File")
         guard let openElsewhere else {
-            config.secondaryText = "This file can’t be shown as text."
+            config.secondaryText = String(localized: "This file can’t be shown as text.")
             return config
         }
-        config.secondaryText = "This file can’t be shown as text. Open it in Quick Look or another app."
+        config.secondaryText = String(localized: "This file can’t be shown as text. Open it in Quick Look or another app.")
         var open = UIButton.Configuration.hqPush()
-        open.title = "Open File"
+        open.title = String(localized: "Open File")
         config.button = open
         config.buttonProperties.primaryAction = UIAction { _ in openElsewhere() }
         return config

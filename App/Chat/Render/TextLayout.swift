@@ -851,7 +851,7 @@ nonisolated enum TextLayout {
                 // [chat-refine] A summary too long for its row gives way to its count, whole, instead of being cut.
                 let swapped = oneLineSwaps(line, group: t.group, failed: failed, width: width, style: style)
                 var layout = toolRow(title: swapped ? line.short ?? line.title : line.title, glyph: line.glyph,
-                                     meta: t.group != nil ? nil : failed > 0 ? "\(failed) Failed" : swapped ? nil : line.meta,
+                                     meta: t.group != nil ? nil : failed > 0 ? String(localized: "\(failed) Failed") : swapped ? nil : line.meta,
                                      metaIsError: failed > 0, live: t.live, expanded: t.expanded && !opensStep, single: opensStep,
                                      steps: t.expanded && !opensStep ? t.tools : [], thought: t.expanded ? line.thought : nil,
                                      gap: gap, width: width, style: style, capsSteps: true, centered: t.group != nil)
@@ -869,7 +869,7 @@ nonisolated enum TextLayout {
             let title = ChatRunSummary.summarize(t.tools, live: t.live)
             let failedAlone = t.tools.count == 1 && t.tools[0].state == .failed
             let note = t.tools.count == 1 && !t.live ? t.tools[0].note : nil   // [transcript] "10 KB output"
-            return toolRow(title: title, glyph: ChatRunSummary.glyph(forSummary: title), meta: failedAlone ? "Failed" : note,
+            return toolRow(title: title, glyph: ChatRunSummary.glyph(forSummary: title), meta: failedAlone ? String(localized: "Failed") : note,
                            metaIsError: failedAlone, live: t.live, expanded: t.expanded && t.tools.count > 1,
                            single: t.tools.count == 1, steps: t.expanded ? t.tools : [], thought: nil, gap: gap,
                            width: width, style: style)
@@ -1014,7 +1014,7 @@ nonisolated enum TextLayout {
         let text = NSMutableAttributedString()
         switch c.what {
         case .replyingTo:
-            text.append(NSAttributedString(string: "Replying to ", attributes: plain))
+            text.append(NSAttributedString(string: String(localized: "Replying to "), attributes: plain))
             text.append(NSAttributedString(string: c.name, attributes: named))
             if !c.rest.isEmpty { text.append(NSAttributedString(string: "  " + c.rest, attributes: plain)) }
         case .source:
@@ -1150,7 +1150,7 @@ nonisolated enum TextLayout {
             let room = max(0, width - 2 * ChatMetrics.sideInset - 2 * 10 - lead - trail)
             return ceil((line.title as NSString).size(withAttributes: [.font: font]).width) > room
         }
-        let meta = failed > 0 ? "\(failed) Failed" : line.meta
+        let meta = failed > 0 ? String(localized: "\(failed) Failed") : line.meta
         let metaW = meta.map { ceil(($0 as NSString).size(withAttributes: [.font: style.toolMeta]).width) + 8 } ?? 0
         let room = replyWidth(width) - 2 * ChatMetrics.toolRowPadH - style.toolGlyph - ChatMetrics.toolGap - style.toolChevron - 8 - metaW
         return ceil((line.title as NSString).size(withAttributes: [.font: style.tool]).width) > room
@@ -1598,7 +1598,7 @@ nonisolated enum TextLayout {
         if fullWidth || (plainReply && !DeviceWord.isMac) { contentWidth = max(contentWidth, maxText) }
         var showMoreWidth: CGFloat = 0
         if showMore {
-            let more = NSAttributedString(string: "Show More", attributes: [.font: style.timeBold])
+            let more = NSAttributedString(string: String(localized: "Show More"), attributes: [.font: style.timeBold])
             showMoreWidth = max(44, ceil(more.size().width) + dp(20))
             contentWidth = max(contentWidth, showMoreWidth + reserve)
         }
@@ -1821,7 +1821,7 @@ nonisolated enum TextLayout {
                 }
                 for call in steps[firstStep...] {
                     let stepTitle = ChatRunSummary.summarize([call], live: live && call.state == .running)
-                    stepLines.append((stepTitle, call.state == .failed ? "Failed" : nil,
+                    stepLines.append((stepTitle, call.state == .failed ? String(localized: "Failed") : nil,
                                       CGRect(x: dp(12), y: y, width: cardW - 24, height: stepH), call.state == .failed,
                                       call.state == .running))
                     y += stepH
@@ -1965,7 +1965,7 @@ nonisolated enum TextLayout {
         // [ui-sizing 2026-11-09] Both actions side by side when each half has room for its word ("Choose a Model" the
         // longest): two full-width 44 pt buttons stacked made a two-line error the tallest card in the chat.
         let half = (columnW - 8) / 2
-        let longest = ("Choose a Model" as NSString).size(withAttributes: [.font: style.errorBody]).width + 32
+        let longest = (String(localized: "Choose a Model") as NSString).size(withAttributes: [.font: style.errorBody]).width + 32
         if e.retry || e.chooseModel {
             if half >= longest {
                 retryFrame = CGRect(x: pad, y: y, width: half, height: buttonH)
@@ -2130,7 +2130,7 @@ nonisolated enum TextKitPool {
 /// The stopped row's Retry capsule (spec 06 §5.6.3, `.aui-error-action`): a 14 pt refresh glyph and an 11.5 pt label in
 /// the accent, a 1 pt accent border at 35 %, no fill, padding 1.6 / 8.8 pt.
 nonisolated enum RetryCapsuleMetrics {
-    static let title = "Try Again"
+    static let title = String(localized: "Try Again")
     static let gap: CGFloat = MacIdiom.half(4.8)
     static let padH: CGFloat = MacIdiom.half(8.8)
 

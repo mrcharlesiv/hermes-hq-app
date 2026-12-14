@@ -221,10 +221,10 @@ final class BlockView: UIView, UIScrollViewDelegate {
         config.image = UIImage(systemName: "doc.on.doc", withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(12), weight: .regular))
         config.baseForegroundColor = ChatPalette.label2
         copyButton.configuration = config
-        copyButton.accessibilityLabel = "Copy Code"
+        copyButton.accessibilityLabel = String(localized: "Copy Code")
         copyButton.addTarget(self, action: #selector(copyCode), for: .touchUpInside)
         addSubview(copyButton)
-        expandButton.accessibilityLabel = "Expand table"
+        expandButton.accessibilityLabel = String(localized: "Expand table")
         expandButton.accessibilityIdentifier = "chat.table.expand"
         expandButton.isHidden = true
         expandButton.addTarget(self, action: #selector(expandTable), for: .primaryActionTriggered)
@@ -258,7 +258,7 @@ final class BlockView: UIView, UIScrollViewDelegate {
         PointerEffects.button(copyButton)
         PointerEffects.button(toggleButton)
         addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(cardHover(_:))))   // [portal] `restyleCopy`
-        copyButton.toolTip = "Copy Code"
+        copyButton.toolTip = String(localized: "Copy Code")
         #endif
         bottomMask.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeGenerationTrait.self]) { (view: BlockView, _) in
@@ -813,7 +813,7 @@ final class BlockView: UIView, UIScrollViewDelegate {
         #endif
         toggleButton.configuration = config
         toggleButton.isHidden = false
-        toggleButton.accessibilityLabel = open ? "Show Less Code" : remaining.map { "Show \($0)" } ?? "Show All Code"
+        toggleButton.accessibilityLabel = open ? String(localized: "Show Less Code") : remaining.map { String(localized: "Show \($0)") } ?? String(localized: "Show All Code")
         #if targetEnvironment(macCatalyst)
         toggleButton.toolTip = toggleButton.accessibilityLabel
         let width: CGFloat = dp(44)
@@ -1246,7 +1246,7 @@ final class TableFooterControl: UIButton {
         count.textColor = ChatPalette.label2
         word.font = HQFont.scaled(12, weight: .semibold, like: .caption1, cap: 20)
         word.textColor = ChatPalette.tintText
-        word.text = "Expand"
+        word.text = String(localized: "Expand")
         glyph.tintColor = ChatPalette.tintText
         glyph.contentMode = .center
         glyph.isUserInteractionEnabled = false

@@ -255,7 +255,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         self.makeChat = makeChat
         self.inMore = inMore
         super.init(nibName: nil, bundle: nil)
-        title = "Bots"
+        title = String(localized: "Bots")
         if !inMore {
             services.onBotsChange = { [weak self] in
                 self?.onDataChange?()
@@ -308,7 +308,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         // One capsule top right. The search field stays folded away until the magnifier opens it.
         searchController.searchResultsUpdater = self
         searchController.obscuresBackgroundDuringPresentation = false
-        searchController.searchBar.placeholder = DeviceWord.isMac ? "Search Bots" : "Search"   // [mac] stress test #66
+        searchController.searchBar.placeholder = DeviceWord.isMac ? String(localized: "Search Bots") : String(localized: "Search")
         searchController.searchBar.searchTextField.accessibilityIdentifier = "bots.search.field"
         let hasOrganizer = services is SettingsServices
         bar = PageBarCapsule(host: self, configuration: .init(
@@ -331,8 +331,8 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             let chats = UIBarButtonItem(image: UIImage(systemName: "bubble.left.and.bubble.right"),
                                         primaryAction: UIAction { [weak self] _ in self?.openAllChats(of: nil) })
             chats.accessibilityIdentifier = "bots.all-chats"
-            chats.accessibilityLabel = "All Chats"
-            chats.accessibilityHint = "Shows chats for all bots on the current gateway."
+            chats.accessibilityLabel = String(localized: "All Chats")
+            chats.accessibilityHint = String(localized: "Shows chats for all bots on the current gateway.")
             navigationItem.rightBarButtonItems = (navigationItem.rightBarButtonItems ?? []) + [chats]
         }
         // [bots-plus] On the Mac a + is hairline strokes: one weight step heavier, as Jobs' + (#58), so it reads as heavy
@@ -352,14 +352,14 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             collectionView.dragInteractionEnabled = true
             #endif
             if !inMore {   // [more-bots] the gateway switcher is on the tabs' titles; a page under More has Back
-                let switcher = GatewayTitleSwitcher(host: self, services: services, settings: settings, baseTitle: "Bots")
+                let switcher = GatewayTitleSwitcher(host: self, services: services, settings: settings, baseTitle: String(localized: "Bots"))
                 switcher.onDeactivate = { [weak self] in self?.updateSubtitle() }
                 titleSwitcher = switcher
             }
         } else if !inMore {
             let account = UIBarButtonItem(image: UIImage(systemName: "person.crop.circle"),
                                           primaryAction: UIAction { [weak self] _ in self?.showAccount() })
-            account.accessibilityLabel = "Account"
+            account.accessibilityLabel = String(localized: "Account")
             navigationItem.leftBarButtonItem = account
         }
 
@@ -1337,7 +1337,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             // as Hidden is).
             if kind == .all, !plan.hidden.isEmpty {
                 if let index = sections.firstIndex(where: { $0.id == .hidden }) { sections[index].rooms = plan.hidden }
-                else { sections.append(BotListSection(id: .hidden, title: "Hidden", bots: [], rooms: plan.hidden)) }
+                else { sections.append(BotListSection(id: .hidden, title: String(localized: "Hidden"), bots: [], rooms: plan.hidden)) }
             }
         }
         if groupBy == .none {
@@ -1641,7 +1641,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         }
 
         if !roster.hiddenBots.isEmpty || !roster.hiddenRooms.isEmpty {
-            sections.append(BotListSection(id: .hidden, title: "Hidden", bots: roster.hiddenBots.map(\.bot), rooms: roster.hiddenRooms.map(\.room)))
+            sections.append(BotListSection(id: .hidden, title: String(localized: "Hidden"), bots: roster.hiddenBots.map(\.bot), rooms: roster.hiddenRooms.map(\.room)))
             snapshot.appendSections([.list(.hidden)])
             snapshot.appendItems([.header(.hidden)])
             if !collapsed.contains(.hidden) {
@@ -1683,7 +1683,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             var empty = HQEmptyState.configuration(symbol: "line.3.horizontal.decrease.circle", title: kind == .groups ? "No Group Chats" : "No Bots",   // [groups]
                                                    text: kind == .groups ? "No group chat matches \(activity.title)." : "No bot matches \(activity.title).")
             var clear = UIButton.Configuration.hqPush()
-            clear.title = "Clear Filters"
+            clear.title = String(localized: "Clear Filters")
             empty.button = clear
             empty.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.clearFilters() }
             config = empty
@@ -2107,7 +2107,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         let choices = BotActivityFilter.allCases.map { choice in
             UIAction(title: choice.title, state: choice == activity ? .on : .off) { [weak self] _ in self?.setActivity(choice) }
         }
-        let activityMenu = UIMenu(title: "Activity", image: UIImage(systemName: "clock.arrow.circlepath"),
+        let activityMenu = UIMenu(title: String(localized: "Activity"), image: UIImage(systemName: "clock.arrow.circlepath"),
                                   options: .singleSelection, children: choices)
         activityMenu.accessibilityValue = activity.title
         var items: [UIMenuElement] = [activityMenu]
@@ -2120,7 +2120,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                     action.accessibilityIdentifier = "filter.show.\(choice.rawValue)"
                     return action
                 }
-                let showMenu = UIMenu(title: "Show", image: UIImage(systemName: "person.2"), options: .singleSelection, children: kinds)
+                let showMenu = UIMenu(title: String(localized: "Show"), image: UIImage(systemName: "person.2"), options: .singleSelection, children: kinds)
                 showMenu.accessibilityValue = kind.title
                 items.insert(showMenu, at: 0)
             }
@@ -2128,7 +2128,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         var tail: [UIMenuElement] = []
         if !isOpenClaw, let hidden = showHiddenAction() { tail.append(hidden) }
         if activity != .all || (!isOpenClaw && kind != .all) {   // [groups]
-            tail.append(UIAction(title: "Clear Filters", image: UIImage(systemName: "xmark")) { [weak self] _ in self?.clearFilters() })
+            tail.append(UIAction(title: String(localized: "Clear Filters"), image: UIImage(systemName: "xmark")) { [weak self] _ in self?.clearFilters() })
         }
         if !tail.isEmpty { items.append(UIMenu(options: .displayInline, children: tail)) }
         return items
@@ -2146,7 +2146,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         guard hiddenCount > 0 else { return nil }
         let showing = railShowsHidden
         // Owner 2026-11-17 (Mac calls Q12): the count in the words ("Show 3 Hidden Bots"), not in brackets after them.
-        return UIAction(title: "Show \(hiddenCount) Hidden \(hiddenCount == 1 ? "Bot" : "Bots")", image: UIImage(systemName: "eye"),
+        return UIAction(title: hiddenCount == 1 ? String(localized: "Show \(hiddenCount) Hidden Bot") : String(localized: "Show \(hiddenCount) Hidden Bots"), image: UIImage(systemName: "eye"),
                         state: showing ? .on : .off) { [weak self] _ in
             Haptics.play(.selection)
             self?.setSection(.hidden, collapsed: showing)
@@ -2171,7 +2171,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                 action.accessibilityIdentifier = "filter.sort.\(choice.rawValue)"
                 return action
             }
-            let sortMenu = UIMenu(title: "Sort By", image: UIImage(systemName: "arrow.up.arrow.down"),
+            let sortMenu = UIMenu(title: String(localized: "Sort By"), image: UIImage(systemName: "arrow.up.arrow.down"),
                                   options: .singleSelection, children: sorts)
             sortMenu.accessibilityValue = sortOrder.title
             items.append(sortMenu)
@@ -2185,7 +2185,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             action.accessibilityIdentifier = "filter.groupby.\(choice.rawValue)"
             return action
         }
-        let groupMenu = UIMenu(title: "Group By", image: UIImage(systemName: "square.stack.3d.up"),
+        let groupMenu = UIMenu(title: String(localized: "Group By"), image: UIImage(systemName: "square.stack.3d.up"),
                                options: .singleSelection, children: groupings)
         groupMenu.accessibilityValue = groupBy.title
         items.append(groupMenu)
@@ -2199,7 +2199,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             action.accessibilityIdentifier = "filter.pinned.\(choice.rawValue)"
             return action
         }
-        let pinnedMenu = UIMenu(title: "Pinned Bots", image: UIImage(systemName: "pin"),
+        let pinnedMenu = UIMenu(title: String(localized: "Pinned Bots"), image: UIImage(systemName: "pin"),
                                 options: .singleSelection, children: looks)
         pinnedMenu.accessibilityValue = BotPinnedLook.saved.title
         items.append(pinnedMenu)
@@ -2222,7 +2222,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         let nodes = BotChatsChoice.menuNodes(current: all, own: nil, all: all) { [weak self] picked in
             self?.setChatsUnder(picked ?? .standard)
         }
-        let menu = UIMenu(title: "Chats Under Bots", image: UIImage(systemName: "bubble.left.and.bubble.right"),
+        let menu = UIMenu(title: String(localized: "Chats Under Bots"), image: UIImage(systemName: "bubble.left.and.bubble.right"),
                           children: UIMenuBuilderResult.elements(nodes))
         menu.accessibilityValue = all.summary
         return menu
@@ -2485,7 +2485,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
                     }
                     var actions = [open]
                     if self?.usesChatDrawer == true, !scoped.bot.hidden {
-                        actions.append(UIAction(title: "View Chats", image: UIImage(systemName: "bubble.left.and.bubble.right")) { [weak self] _ in
+                        actions.append(UIAction(title: String(localized: "View Chats"), image: UIImage(systemName: "bubble.left.and.bubble.right")) { [weak self] _ in
                             guard let self, let appModel = self.appModel else { return }
                             appModel.focusGatewayForUnifiedOpen(accountId: scoped.accountId, from: self) { [weak self] in
                                 guard self?.services.account?.id == scoped.accountId else { return }
@@ -2504,8 +2504,8 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
         guard let indexPath = indexPaths.first, let bot = bot(at: indexPath) else { return nil }
         if let organizer { return organizer.contextMenu(for: bot) }                 // settings stream: the full row menu
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            let open = UIAction(title: "Open Chat", image: UIImage(systemName: "bubble.left")) { _ in self?.open(bot.id) }
-            let read = UIAction(title: "Mark as Read", image: UIImage(systemName: "checkmark.message"),
+            let open = UIAction(title: String(localized: "Open Chat"), image: UIImage(systemName: "bubble.left")) { _ in self?.open(bot.id) }
+            let read = UIAction(title: String(localized: "Mark as Read"), image: UIImage(systemName: "checkmark.message"),
                                 attributes: bot.unread ? [] : .disabled) { _ in self?.markRead(bot.id) }
             return UIMenu(children: [open, read])
         }

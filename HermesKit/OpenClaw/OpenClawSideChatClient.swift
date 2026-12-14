@@ -58,12 +58,12 @@ final class OpenClawSideChatModel {
     }
 
     var unavailableReason: String? {
-        if sessionKey.isEmpty { return "Start this chat before asking a side question." }
+        if sessionKey.isEmpty { return String(localized: "Start this chat before asking a side question.") }
         if client.openClawHandshakeInfo?.supportsMethod("sessions.companion.ask") == false {
-            return "This gateway doesn’t support Side Chat."
+            return String(localized: "This gateway doesn’t support Side Chat.")
         }
         if client.openClawHandshakeInfo?.hasScope("operator.read") == false {
-            return "Your account doesn’t have permission to use Side Chat."
+            return String(localized: "Your account doesn’t have permission to use Side Chat.")
         }
         return nil
     }
@@ -152,7 +152,7 @@ final class OpenClawSideChatModel {
         let raw = (explicitQuestion ?? draft).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return }
         if raw.utf16.count > Self.maxQuestionUTF16 {
-            errorMessage = "Side chat questions must be \(Self.maxQuestionUTF16) characters or fewer."
+            errorMessage = String(localized: "Side chat questions must be \(Self.maxQuestionUTF16) characters or fewer.")
             return
         }
         let quote = stagedQuote.map { Self.truncateUTF16($0.trimmingCharacters(in: .whitespacesAndNewlines), maxCodeUnits: Self.maxSelectionContextUTF16) }
@@ -189,7 +189,7 @@ final class OpenClawSideChatModel {
         do {
             let result = try await client.openClawNativeRequest("sessions.companion.reset", params: .object(params), timeout: .seconds(15))
             guard result["ok"]?.bool == true else {
-                errorMessage = "The gateway couldn’t clear this side chat."
+                errorMessage = String(localized: "The gateway couldn’t clear this side chat.")
                 return
             }
             turns.removeAll()
@@ -216,7 +216,7 @@ final class OpenClawSideChatModel {
         do {
             let res = try await client.openClawNativeRequest("sessions.companion.ask", params: .object(params), timeout: .seconds(60))
             guard let text = RosterText.trimmed(res["answer"]) else {
-                updateTurn(id: turnId, answer: "The gateway returned an empty answer.", isPending: false, isError: true, isBusyRetryable: false, createdAt: nil)
+                updateTurn(id: turnId, answer: String(localized: "The gateway returned an empty answer."), isPending: false, isError: true, isBusyRetryable: false, createdAt: nil)
                 return
             }
             let ts = OpenClawTranslation.unixSeconds(res["ts"]).map { Date(timeIntervalSince1970: $0) }
@@ -225,7 +225,7 @@ final class OpenClawSideChatModel {
             let detail = OpenClawErrors.detailCode(for: error)?.uppercased() ?? ""
             let isBusy = detail == "SESSION_COMPANION_BUSY"
             let msg = isBusy
-                ? "Companion is busy answering another request. Tap Retry in a moment."
+                ? String(localized: "Companion is busy answering another request. Tap Retry in a moment.")
                 : OpenClawErrors.message(for: error)
             updateTurn(id: turnId, answer: msg, isPending: false, isError: true, isBusyRetryable: isBusy, createdAt: nil)
         }

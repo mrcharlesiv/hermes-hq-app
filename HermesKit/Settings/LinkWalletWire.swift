@@ -45,15 +45,15 @@ nonisolated enum LinkWalletWire {
         var summaryLine: String {
             guard authenticated else {
                 if !cliInstalled && !canInstall {
-                    return "Requires Node.js on the gateway computer"
+                    return String(localized: "Requires Node.js on the gateway computer")
                 }
-                return "Approve bot shopping checkouts in Link with one tap"
+                return String(localized: "Approve bot shopping checkouts in Link with one tap")
             }
             if let card = defaultCard {
-                let extra = cards.count > 1 ? " · +\(cards.count - 1) more" : ""
+                let extra = cards.count > 1 ? String(localized: " · +\(cards.count - 1) more") : ""
                 return "\(card.displayName)\(extra)"
             }
-            return "Connected · Add a card in Link to start paying"
+            return String(localized: "Connected · Add a card in Link to start paying")
         }
     }
 
@@ -90,7 +90,7 @@ nonisolated enum LinkWalletWire {
         case let other where !other.isEmpty:
             return other.prefix(1).uppercased() + other.dropFirst()
         default:
-            return "Card"
+            return String(localized: "Card")
         }
     }
 
@@ -135,7 +135,7 @@ nonisolated enum LinkWalletWire {
         case "authorize":
             let phrase = (body["phrase"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard let url = safeLinkURL(body["verification_url"] as? String), !phrase.isEmpty else {
-                return (id, .failed("Link did not return a valid approval URL and phrase.", code: "bad_login_response"))
+                return (id, .failed(String(localized: "Link did not return a valid approval URL and phrase."), code: "bad_login_response"))
             }
             return (id, .authorize(url: url, phrase: phrase))
         case "done":
@@ -150,6 +150,6 @@ nonisolated enum LinkWalletWire {
     static func failure(_ body: [String: Any]?) -> String {
         let detail = (body?["detail"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !detail.isEmpty { return detail }
-        return "Could not connect Stripe Link. Try again."
+        return String(localized: "Could not connect Stripe Link. Try again.")
     }
 }

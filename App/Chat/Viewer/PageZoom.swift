@@ -78,10 +78,10 @@ import UIKit
         init(compact: Bool = false, onChange: @escaping @MainActor () -> Void) {
             self.compact = compact
             out = UIBarButtonItem(image: UIImage(systemName: "minus.magnifyingglass"), primaryAction: UIAction { _ in PageZoom.change(by: -1) })
-            out.accessibilityLabel = "Zoom Out"
+            out.accessibilityLabel = String(localized: "Zoom Out")
             out.accessibilityIdentifier = "page.zoom.out"
             into = UIBarButtonItem(image: UIImage(systemName: "plus.magnifyingglass"), primaryAction: UIAction { _ in PageZoom.change(by: 1) })
-            into.accessibilityLabel = "Zoom In"
+            into.accessibilityLabel = String(localized: "Zoom In")
             into.accessibilityIdentifier = "page.zoom.in"
             level = UIBarButtonItem(title: "100%", image: nil, primaryAction: nil, menu: nil)
             level.accessibilityIdentifier = "page.zoom.level"
@@ -102,13 +102,13 @@ import UIKit
         private func refresh() {
             let now = PageZoom.percent
             level.title = "\(now)%"
-            level.accessibilityLabel = "Zoom, \(now) percent"
+            level.accessibilityLabel = String(localized: "Zoom, \(now) percent")
             let steps = compact ? [
-                UIAction(title: "Zoom In", image: UIImage(systemName: "plus.magnifyingglass"), attributes: PageZoom.canChange(by: 1) ? [] : .disabled) { _ in PageZoom.change(by: 1) },
-                UIAction(title: "Zoom Out", image: UIImage(systemName: "minus.magnifyingglass"), attributes: PageZoom.canChange(by: -1) ? [] : .disabled) { _ in PageZoom.change(by: -1) },
+                UIAction(title: String(localized: "Zoom In"), image: UIImage(systemName: "plus.magnifyingglass"), attributes: PageZoom.canChange(by: 1) ? [] : .disabled) { _ in PageZoom.change(by: 1) },
+                UIAction(title: String(localized: "Zoom Out"), image: UIImage(systemName: "minus.magnifyingglass"), attributes: PageZoom.canChange(by: -1) ? [] : .disabled) { _ in PageZoom.change(by: -1) },
             ] : []
             level.menu = UIMenu(children: steps + [
-                UIAction(title: "Actual Size", attributes: now == 100 ? .disabled : []) { _ in PageZoom.percent = 100 },
+                UIAction(title: String(localized: "Actual Size"), attributes: now == 100 ? .disabled : []) { _ in PageZoom.percent = 100 },
                 UIMenu(options: [.displayInline, .singleSelection], children: PageZoom.steps.map { step in
                     UIAction(title: "\(step)%", state: step == now ? .on : .off) { _ in PageZoom.percent = step }
                 }),

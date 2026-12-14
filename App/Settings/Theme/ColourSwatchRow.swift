@@ -191,21 +191,21 @@ extension MessageColour {
 
     var title: String {
         switch self {
-        case .theme: "Theme"
-        case .botFace: "Bot’s Face"
-        case .custom: "Custom"
-        case .face: "Bot’s Face"
+        case .theme: String(localized: "Theme")
+        case .botFace: String(localized: "Bot’s Face")
+        case .custom: String(localized: "Custom")
+        case .face: String(localized: "Bot’s Face")
         case .preset(let preset):
             switch preset {
-            case .blue: "Blue"
-            case .indigo: "Indigo"
-            case .purple: "Purple"
-            case .pink: "Pink"
-            case .red: "Red"
-            case .orange: "Orange"
-            case .green: "Green"
-            case .teal: "Teal"
-            case .graphite: "Graphite"
+            case .blue: String(localized: "Blue")
+            case .indigo: String(localized: "Indigo")
+            case .purple: String(localized: "Purple")
+            case .pink: String(localized: "Pink")
+            case .red: String(localized: "Red")
+            case .orange: String(localized: "Orange")
+            case .green: String(localized: "Green")
+            case .teal: String(localized: "Teal")
+            case .graphite: String(localized: "Graphite")
             }
         }
     }
@@ -221,13 +221,13 @@ struct BotColourSection: View {
 
     private var account: String? { DefaultProjectFolder.activeAccount }
 
-    static let note = "The color of your own messages in this bot’s chat. The first choice follows Settings › Chat Bubbles; the second is the color of this bot’s face."
+    static var note: String { String(localized: "The color of your own messages in this bot’s chat. The first choice follows Settings › Chat Bubbles; the second is the color of this bot’s face.") }
 
     var body: some View {
         let state = Theme.shared.state
         if !state.desktopLook {
             Section {
-                ColourSwatchRow(title: "Color", value: Self.title(choice), state: state, swatches: swatches(state),
+                ColourSwatchRow(title: String(localized: "Color"), value: Self.title(choice), state: state, swatches: swatches(state),
                                 picked: Self.swatchID(choice), custom: Self.customHex(choice), identifier: "bot-info.colour") { swatch in
                     set(BotMessageColour.Choice(stored: swatch.id))
                 } pickCustom: { hex in
@@ -254,15 +254,15 @@ struct BotColourSection: View {
         let face = Head.resolve(bot.head, profile: bot.id).messageColour
         // What Chat Bubbles gives this bot's chat today.
         let app = state.messageColour == .botFace ? face : state.messageColour
-        return [ColourSwatch(id: "app", title: "Same as Chat Bubbles", colour: app, symbol: "bubble.left.and.bubble.right.fill"),
-                ColourSwatch(id: "face", title: "Face", colour: face, symbol: "face.smiling")]
+        return [ColourSwatch(id: "app", title: String(localized: "Same as Chat Bubbles"), colour: app, symbol: "bubble.left.and.bubble.right.fill"),
+                ColourSwatch(id: "face", title: String(localized: "Face"), colour: face, symbol: "face.smiling")]
             + MessageColour.Preset.allCases.map { ColourSwatch(.preset($0)) }
     }
 
     static func title(_ choice: BotMessageColour.Choice) -> String {
         switch choice {
-        case .app: "Chat Bubbles"
-        case .face: "Face"
+        case .app: String(localized: "Chat Bubbles")
+        case .face: String(localized: "Face")
         case .colour(let colour): colour.title
         }
     }

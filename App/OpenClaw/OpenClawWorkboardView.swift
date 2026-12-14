@@ -35,9 +35,9 @@ final class OpenClawWorkboardModel {
 
         var title: String {
             switch self {
-            case .stale: "No recent activity"
-            case .missingProof: "Done without evidence"
-            case .failures: "Failed runs"
+            case .stale: String(localized: "No recent activity")
+            case .missingProof: String(localized: "Done without evidence")
+            case .failures: String(localized: "Failed runs")
             }
         }
     }
@@ -279,26 +279,26 @@ final class OpenClawWorkboardModel {
     func sessionState(_ card: Card) -> SessionState {
         let run = (card.executionStatus ?? "").lowercased()
         if extras[card.id]?.stale == true {
-            return SessionState(title: "Stale", detail: "No recent session activity", tone: .warn, marks: true)
+            return SessionState(title: String(localized: "Stale"), detail: String(localized: "No recent session activity"), tone: .warn, marks: true)
         }
         guard let key = card.sessionKey, !key.isEmpty else {
-            return SessionState(title: "No session", detail: "Start or link a session", tone: .neutral,
+            return SessionState(title: String(localized: "No session"), detail: String(localized: "Start or link a session"), tone: .neutral,
                                 marks: card.status.lowercased() == "ready")
         }
         if card.status.lowercased() == "running" || run == "running" || run == "active" {
-            return SessionState(title: "Running", detail: "Active run in progress", tone: .ok, marks: true)
+            return SessionState(title: String(localized: "Running"), detail: String(localized: "Active run in progress"), tone: .ok, marks: true)
         }
         switch run {
         case "failed", "killed", "timeout":
-            return SessionState(title: "Failed", detail: "Open the session to review the failure", tone: .bad, marks: true)
+            return SessionState(title: String(localized: "Failed"), detail: String(localized: "Open the session to review the failure"), tone: .bad, marks: true)
         case "done", "succeeded", "completed":
-            return SessionState(title: "Completed", detail: "Run completed", tone: .ok, marks: true)
+            return SessionState(title: String(localized: "Completed"), detail: String(localized: "Run completed"), tone: .ok, marks: true)
         case "stopped", "cancelled":
-            return SessionState(title: "Stopped", detail: "The run was stopped", tone: .neutral, marks: true)
+            return SessionState(title: String(localized: "Stopped"), detail: String(localized: "The run was stopped"), tone: .neutral, marks: true)
         case "queued":
-            return SessionState(title: "Queued", detail: "Waiting for an agent", tone: .neutral, marks: true)
+            return SessionState(title: String(localized: "Queued"), detail: String(localized: "Waiting for an agent"), tone: .neutral, marks: true)
         default:
-            return SessionState(title: "Linked", detail: "No active run", tone: .neutral, marks: false)
+            return SessionState(title: String(localized: "Linked"), detail: String(localized: "No active run"), tone: .neutral, marks: false)
         }
     }
 
@@ -307,23 +307,23 @@ final class OpenClawWorkboardModel {
     var activeFilters: [ActiveFilter] {
         var out: [ActiveFilter] = []
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !q.isEmpty { out.append(ActiveFilter(id: "query", label: "Search: \u{201C}\(q)\u{201D}")) }
+        if !q.isEmpty { out.append(ActiveFilter(id: "query", label: String(localized: "Search: \u{201C}\(q)\u{201D}"))) }
         if isSessionsBoardSelected {
             if sessionsPeopleFilter == "__me__" {
-                out.append(ActiveFilter(id: "people", label: "Show sessions: Involving me"))
+                out.append(ActiveFilter(id: "people", label: String(localized: "Show sessions: Involving me")))
             } else if sessionsPeopleFilter != "__all__" {
                 let name = sessionsPeople.first { $0.id == sessionsPeopleFilter }?.label ?? sessionsPeopleFilter
-                out.append(ActiveFilter(id: "people", label: "Show sessions: \(name)"))
+                out.append(ActiveFilter(id: "people", label: String(localized: "Show sessions: \(name)")))
             }
             return out
         }
-        if selectedAgentFilter != "all" { out.append(ActiveFilter(id: "agent", label: "Agent: \(agentName(selectedAgentFilter))")) }
-        if selectedPriority != "all" { out.append(ActiveFilter(id: "priority", label: "Priority: \(selectedPriority.capitalized)")) }
+        if selectedAgentFilter != "all" { out.append(ActiveFilter(id: "agent", label: String(localized: "Agent: \(agentName(selectedAgentFilter))"))) }
+        if selectedPriority != "all" { out.append(ActiveFilter(id: "priority", label: String(localized: "Priority: \(selectedPriority.capitalized)"))) }
         for kind in AttentionFilter.allCases where attention.contains(kind) {
-            out.append(ActiveFilter(id: "attention.\(kind.rawValue)", label: "Needs attention: \(kind.title)"))
+            out.append(ActiveFilter(id: "attention.\(kind.rawValue)", label: String(localized: "Needs attention: \(kind.title)")))
         }
-        if donePeriod == .week { out.append(ActiveFilter(id: "done", label: "Done cards: Last 7 days")) }
-        if showArchived { out.append(ActiveFilter(id: "archived", label: "Include archived")) }
+        if donePeriod == .week { out.append(ActiveFilter(id: "done", label: String(localized: "Done cards: Last 7 days"))) }
+        if showArchived { out.append(ActiveFilter(id: "archived", label: String(localized: "Include archived"))) }
         return out
     }
 
@@ -461,7 +461,7 @@ final class OpenClawWorkboardModel {
 
     func enableWorkboardPlugin() async {
         guard isAdmin else {
-            errorMessage = "Enabling the Workboard plugin requires operator.admin scope."
+            errorMessage = String(localized: "Enabling the Workboard plugin requires operator.admin scope.")
             return
         }
         busy = true
@@ -550,7 +550,7 @@ final class OpenClawWorkboardModel {
             (1...60).contains(column.label.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count) &&
                 (1...400).contains(column.description.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count)
         }) else {
-            errorMessage = "Each column needs a label of up to 60 characters and a description of up to 400."
+            errorMessage = String(localized: "Each column needs a label of up to 60 characters and a description of up to 400.")
             return
         }
         busy = true
@@ -966,7 +966,7 @@ final class OpenClawWorkboardModel {
     private func handleCardMutationError(_ error: Error) {
         if OpenClawWorkboardSupport.isCardConflict(error) {
             conflictServerCard = OpenClawWorkboardSupport.conflictCard(from: error)
-            errorMessage = "Card changed on the gateway while editing. Reload the latest version or overwrite."
+            errorMessage = String(localized: "Card changed on the gateway while editing. Reload the latest version or overwrite.")
         } else {
             errorMessage = OpenClawErrors.message(for: error)
         }
@@ -1018,47 +1018,47 @@ final class OpenClawWorkboardModel {
 
     static func eventLabel(_ event: CardEvent) -> String {
         switch event.kind {
-        case "created": "Created"
-        case "edited": "Edited"
+        case "created": String(localized: "Created")
+        case "edited": String(localized: "Edited")
         case "moved": event.toStatus.map { "Moved to \(statusLabel($0))" } ?? "Moved"
-        case "linked": "Linked session"
-        case "specified": "Specified"
-        case "decomposed": "Decomposed"
-        case "claimed": "Claimed"
-        case "heartbeat": "Heartbeat"
-        case "execution_updated": "Agent updated"
-        case "attempt_started": "Attempt started"
-        case "attempt_updated": "Attempt updated"
-        case "comment_added": "Comment added"
-        case "link_added": "Link added"
-        case "proof_added": "Proof added"
-        case "artifact_added": "Artifact added"
-        case "attachment_added": "Attachment added"
-        case "diagnostic": "Diagnostic"
-        case "notification": "Notification"
-        case "dispatch": "Dispatch"
-        case "orchestration": "Orchestration"
-        case "protocol_violation": "Protocol violation"
-        case "archived": "Archived"
-        case "unarchived": "Unarchived"
-        case "stale": "Stale session"
+        case "linked": String(localized: "Linked session")
+        case "specified": String(localized: "Specified")
+        case "decomposed": String(localized: "Decomposed")
+        case "claimed": String(localized: "Claimed")
+        case "heartbeat": String(localized: "Heartbeat")
+        case "execution_updated": String(localized: "Agent updated")
+        case "attempt_started": String(localized: "Attempt started")
+        case "attempt_updated": String(localized: "Attempt updated")
+        case "comment_added": String(localized: "Comment added")
+        case "link_added": String(localized: "Link added")
+        case "proof_added": String(localized: "Proof added")
+        case "artifact_added": String(localized: "Artifact added")
+        case "attachment_added": String(localized: "Attachment added")
+        case "diagnostic": String(localized: "Diagnostic")
+        case "notification": String(localized: "Notification")
+        case "dispatch": String(localized: "Dispatch")
+        case "orchestration": String(localized: "Orchestration")
+        case "protocol_violation": String(localized: "Protocol violation")
+        case "archived": String(localized: "Archived")
+        case "unarchived": String(localized: "Unarchived")
+        case "stale": String(localized: "Stale session")
         default: event.kind.replacingOccurrences(of: "_", with: " ").capitalized
         }
     }
 
     static func statusLabel(_ status: String) -> String {
         switch status.lowercased() {
-        case "all": "All"
-        case "triage": "Triage"
-        case "backlog": "Backlog"
-        case "todo": "Todo"
-        case "scheduled": "Scheduled"
-        case "ready": "Ready"
-        case "running": "Running"
-        case "review": "Review"
-        case "blocked": "Blocked"
-        case "in_progress", "in-progress": "In progress"
-        case "done", "completed": "Done"
+        case "all": String(localized: "All")
+        case "triage": String(localized: "Triage")
+        case "backlog": String(localized: "Backlog")
+        case "todo": String(localized: "Todo")
+        case "scheduled": String(localized: "Scheduled")
+        case "ready": String(localized: "Ready")
+        case "running": String(localized: "Running")
+        case "review": String(localized: "Review")
+        case "blocked": String(localized: "Blocked")
+        case "in_progress", "in-progress": String(localized: "In progress")
+        case "done", "completed": String(localized: "Done")
         default: sentenceCase(status.replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: "-", with: " "))
         }
     }
@@ -1204,17 +1204,17 @@ struct OpenClawWorkboardView: View {
 
     /// The gateway ships Workboard switched off: say so and offer to switch it on.
     private var disabledCard: some View {
-        OCSection("Workboard plugin") {
+        OCSection(String(localized: "Workboard plugin")) {
             OCCard {
                 Text("Workboard is bundled with OpenClaw but disabled on this gateway.")
                     .font(Font.hq(.subheadline))
                     .foregroundStyle(Color.hqLabel)
-                OCHint("Enable the Workboard plugin to manage Kanban cards, agent dispatch, and rule-based Sessions boards.")
+                OCHint(String(localized: "Enable the Workboard plugin to manage Kanban cards, agent dispatch, and rule-based Sessions boards."))
                 if model.isAdmin {
                     Button {
                         Task { await model.enableWorkboardPlugin() }
                     } label: {
-                        Label(model.busy ? "Enabling…" : "Enable Workboard plugin", systemImage: "power.circle.fill")
+                        Label(model.busy ? String(localized: "Enabling…") : String(localized: "Enable Workboard plugin"), systemImage: "power.circle.fill")
                     }
                     .ocButton(.primary)
                     .disabled(model.busy)
@@ -1271,7 +1271,7 @@ struct OpenClawWorkboardView: View {
     private var sessionsSummary: String {
         let sessions = model.sessionsColumns.reduce(0) { $0 + model.visibleSessions(in: $1).count }
         let columns = model.sessionsColumns.count
-        return "\(sessions) \(sessions == 1 ? "session" : "sessions") in \(columns) \(columns == 1 ? "column" : "columns")"
+        return String(localized: "\(sessions) \(sessions == 1 ? String(localized: "session") : String(localized: "sessions")) in \(columns) \(columns == 1 ? String(localized: "column") : String(localized: "columns"))")
     }
 
     /// The status tabs folded into one menu on a phone ("All work", as on the web).
@@ -1387,7 +1387,7 @@ private struct WorkboardHead: View {
     private var stacked: some View {
         VStack(alignment: .leading, spacing: dp(12)) {
             HStack(spacing: dp(10)) {
-                OCLabel("Board")
+                OCLabel(String(localized: "Board"))
                 Spacer(minLength: 0)
                 boardMenu
             }
@@ -1399,7 +1399,7 @@ private struct WorkboardHead: View {
     }
 
     private var boardWords: String {
-        guard let board = model.selectedBoard else { return "All boards" }
+        guard let board = model.selectedBoard else { return String(localized: "All boards") }
         return board.name
     }
 
@@ -1407,10 +1407,10 @@ private struct WorkboardHead: View {
         guard wide else { return nil }
         guard let board = model.selectedBoard else {
             let active = model.cards.filter { !$0.archived }.count
-            return "\(active) active · \(model.cards.count) total"
+            return String(localized: "\(active) active · \(model.cards.count) total")
         }
-        if board.kind == "sessions" { return "Sessions board" }
-        return "\(board.activeCount) active · \(board.totalCount) total"
+        if board.kind == "sessions" { return String(localized: "Sessions board") }
+        return String(localized: "\(board.activeCount) active · \(board.totalCount) total")
     }
 
     private var boardMenu: some View {
@@ -1419,7 +1419,7 @@ private struct WorkboardHead: View {
                 Text("All boards (\(model.cards.filter { !$0.archived }.count))").tag("__all__")
                 ForEach(model.visibleBoards) { board in
                     let kind = board.kind == "sessions" ? "Sessions board" : "\(board.activeCount) active · \(board.totalCount) total"
-                    Text("\(board.name) · \(kind)\(board.archived ? " · Archived" : "")").tag(board.id)
+                    Text("\(board.name) · \(kind)\(board.archived ? String(localized: " · Archived") : "")").tag(board.id)
                 }
             }
             if model.canWrite {
@@ -1477,7 +1477,7 @@ private struct WorkboardHead: View {
                 Button {
                     Task { await model.dispatchReady() }
                 } label: {
-                    if icons { Image(systemName: "play") } else { Label(model.busy ? "Starting…" : "Start agents", systemImage: "play") }
+                    if icons { Image(systemName: "play") } else { Label(model.busy ? String(localized: "Starting…") : String(localized: "Start agents"), systemImage: "play") }
                 }
                 .ocButton(.secondary, iconOnly: icons)
                 .disabled(model.busy)
@@ -1517,7 +1517,7 @@ private struct WorkboardMoreMenu: View {
                     model.bulkMode.toggle()
                     if !model.bulkMode { model.selectedBulkCardIds.removeAll() }
                 } label: {
-                    Label(model.bulkMode ? "Done selecting" : "Select cards", systemImage: "checkmark.circle")
+                    Label(model.bulkMode ? String(localized: "Done selecting") : String(localized: "Select cards"), systemImage: "checkmark.circle")
                 }
             }
             if let board = model.selectedBoard, model.canWrite {

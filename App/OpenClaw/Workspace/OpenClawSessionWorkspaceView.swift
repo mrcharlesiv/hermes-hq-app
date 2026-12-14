@@ -14,7 +14,7 @@ enum OpenClawSessionWorkspaceScreen {
         let model = OpenClawSessionWorkspaceModel(client: client, account: account, sessionKey: sessionKey, sessionTitle: title)
         let page = MorePageController(
             // The bar names the page (sessions-2); the session's own title heads the page under it.
-            title: "Session Tools",
+            title: String(localized: "Session Tools"),
             identifier: "openclaw.session-tools.page",
             OpenClawSessionWorkspaceView(model: model)
         )
@@ -239,7 +239,7 @@ final class OpenClawSessionWorkspaceModel {
         } catch {
             guard !Task.isCancelled, key == readKey, token == currentRead else { return }
             readError = OpenClawErrors.isUnknownMethod(error)
-                ? "This gateway doesn’t support \(tab.rawValue)."
+                ? String(localized: "This gateway doesn’t support \(String(localized: LocalizedStringResource(stringLiteral: tab.rawValue))).")
                 : OpenClawErrors.message(for: error)
         }
     }
@@ -290,12 +290,12 @@ final class OpenClawSessionWorkspaceModel {
 
     var diffUnavailableCopy: String {
         switch diffUnavailableReason {
-        case "unknown_session": "This session is not registered on the gateway."
-        case "not_git": "This session’s workspace is not a git repository."
-        case "unknown_commit": "The selected commit could not be found in this repository."
-        case "workspace_stopped": "The cloud workspace is stopped. Wake or resume the session to inspect its diff."
-        case let other?: "Diff unavailable (\(other))."
-        case nil: "No git changes in this scope."
+        case "unknown_session": String(localized: "This session is not registered on the gateway.")
+        case "not_git": String(localized: "This session’s workspace is not a git repository.")
+        case "unknown_commit": String(localized: "The selected commit could not be found in this repository.")
+        case "workspace_stopped": String(localized: "The cloud workspace is stopped. Wake or resume the session to inspect its diff.")
+        case let other?: String(localized: "Diff unavailable (\(other)).")
+        case nil: String(localized: "No git changes in this scope.")
         }
     }
 
@@ -313,7 +313,7 @@ final class OpenClawSessionWorkspaceModel {
             if let shared = res["shared"], let login = RosterText.trimmed(shared["login"]),
                let source = RosterText.trimmed(shared["source"]), let id = shared["accountId"]?.int {
                 let expected: JSONValue = .object(["source": .string(source), "accountId": .number(Double(id)), "login": .string(login)])
-                choices.append(GitHubPublisher(id: "shared", label: "Shared @\(login)", selection: .object([
+                choices.append(GitHubPublisher(id: "shared", label: String(localized: "Shared @\(login)"), selection: .object([
                     "source": .string("shared"), "expected": expected
                 ])))
             }
@@ -322,7 +322,7 @@ final class OpenClawSessionWorkspaceModel {
                let generation = RosterText.trimmed(personal["generation"]),
                let account = personal["account"], let login = RosterText.trimmed(account["login"]),
                let id = account["accountId"]?.int {
-                choices.append(GitHubPublisher(id: "personal", label: "Personal @\(login)", selection: .object([
+                choices.append(GitHubPublisher(id: "personal", label: String(localized: "Personal @\(login)"), selection: .object([
                     "source": .string("personal"), "generation": .string(generation),
                     "account": .object(["accountId": .number(Double(id)), "login": .string(login)])
                 ])))
@@ -348,10 +348,10 @@ final class OpenClawSessionWorkspaceModel {
     var publicationValidation: String? {
         let title = prTitleDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         if title.contains(where: \.isNewline) || title.utf16.count > 256 {
-            return "Use a single line of up to 256 characters for the title."
+            return String(localized: "Use a single line of up to 256 characters for the title.")
         }
         if prBodyDraft.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count > 8192 {
-            return "Use up to 8,192 characters for the description."
+            return String(localized: "Use up to 8,192 characters for the description.")
         }
         return nil
     }
@@ -408,12 +408,12 @@ final class OpenClawSessionWorkspaceModel {
                url.user == nil, url.password == nil {
                 prUrl = address
             }
-            if !restoring { noticeMessage = "Pull request published." }
+            if !restoring { noticeMessage = String(localized: "Pull request published.") }
         case "requested", "publishing", "needs_confirmation":
             pendingPublicationID = RosterText.trimmed(result["requestId"])
             publicationProgress = RosterText.trimmed(result["message"]) ?? "Waiting for GitHub."
         default:
-            errorMessage = "The gateway didn’t confirm publication. Check GitHub before trying again."
+            errorMessage = String(localized: "The gateway didn’t confirm publication. Check GitHub before trying again.")
         }
     }
 
@@ -431,7 +431,7 @@ final class OpenClawSessionWorkspaceModel {
             "sessionKey": .string(sessionKey), "requestId": .string(requestID)
         ]), timeout: .seconds(20))
         guard let result = status["result"], result["requestId"]?.string == requestID else {
-            errorMessage = "The gateway couldn’t verify this publication request."
+            errorMessage = String(localized: "The gateway couldn’t verify this publication request.")
             return
         }
         applyPublication(result)
@@ -520,7 +520,7 @@ final class OpenClawSessionWorkspaceModel {
                 "sessionKey": .string(sessionKey),
                 "leafEntryId": .string(branch.id),
             ]), timeout: .seconds(15))
-            noticeMessage = "Switched active conversation branch."
+            noticeMessage = String(localized: "Switched active conversation branch.")
             if tab == .branches { await loadCurrentTab() }
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -538,7 +538,7 @@ final class OpenClawSessionWorkspaceModel {
             let newKey = RosterText.trimmed(res["sessionKey"] ?? res["key"]) ?? "new session"
             restoredEditorText = res["editorText"]?.string
             restoredAttachmentCount = res["editorAttachments"]?.array?.count ?? 0
-            noticeMessage = "Forked into \(newKey)."
+            noticeMessage = String(localized: "Forked into \(newKey).")
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
         }
@@ -554,7 +554,7 @@ final class OpenClawSessionWorkspaceModel {
             ]), timeout: .seconds(20))
             restoredEditorText = res["editorText"]?.string
             restoredAttachmentCount = res["editorAttachments"]?.array?.count ?? 0
-            noticeMessage = "Rewound session before selected user message."
+            noticeMessage = String(localized: "Rewound session before selected user message.")
             if tab == .branches { await loadCurrentTab() }
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -589,7 +589,7 @@ final class OpenClawSessionWorkspaceModel {
         busy = true; errorMessage = nil; noticeMessage = nil; defer { busy = false }
         do {
             _ = try await client.openClawNativeRequest("sessions.storage.run", params: .object([:]), timeout: .seconds(30))
-            noticeMessage = "Session storage maintenance started."
+            noticeMessage = String(localized: "Session storage maintenance started.")
             if tab == .storage { await loadCurrentTab() }
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
@@ -613,7 +613,7 @@ struct OpenClawSessionWorkspaceView: View {
         OCPage {
             sessionHead
             if !model.availableTabs.isEmpty {
-                OCTabs(model.availableTabs, selection: $model.tab, identifier: "openclaw.session-tools.tabs") { $0.rawValue }
+                OCTabs(model.availableTabs, selection: $model.tab, identifier: "openclaw.session-tools.tabs") { String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)) }
                     .disabled(model.busy || model.saving)
             }
             if let notice = model.noticeMessage {
@@ -629,7 +629,7 @@ struct OpenClawSessionWorkspaceView: View {
                 }
             }
             if model.loading && model.tab != .companion {
-                ProgressView("Loading \(model.tab.rawValue)…").controlSize(.small).frame(maxWidth: .infinity)
+                ProgressView(String(localized: "Loading \(String(localized: LocalizedStringResource(stringLiteral: model.tab.rawValue)))…")).controlSize(.small).frame(maxWidth: .infinity)
             }
             if !model.availableTabs.isEmpty && (model.readError == nil || model.tab == .files || model.tab == .diff) {
                 tabContent
@@ -670,16 +670,16 @@ struct OpenClawSessionWorkspaceView: View {
     private func githubSheet(_ conf: OpenClawSessionWorkspaceModel.GitHubConfirmation) -> some View {
         NavigationStack {
             OCPage {
-                OCSection("Confirm GitHub push / PR", hint: "Nothing is pushed until you confirm.") {
+                OCSection(String(localized: "Confirm GitHub push / PR"), hint: String(localized: "Nothing is pushed until you confirm.")) {
                     OCRows {
-                        if let login = conf.account["login"]?.string { OCRow("Publisher", value: "@\(login)") }
-                        if conf.pushRepository != conf.repository { OCRow("Push to", value: conf.pushRepository, monoValue: true) }
-                        OCRow("Repository", value: conf.repository, monoValue: true)
-                        OCRow("Branch", value: "\(conf.branch) → \(conf.baseBranch)", monoValue: true)
+                        if let login = conf.account["login"]?.string { OCRow(String(localized: "Publisher"), value: "@\(login)") }
+                        if conf.pushRepository != conf.repository { OCRow(String(localized: "Push to"), value: conf.pushRepository, monoValue: true) }
+                        OCRow(String(localized: "Repository"), value: conf.repository, monoValue: true)
+                        OCRow(String(localized: "Branch"), value: "\(conf.branch) → \(conf.baseBranch)", monoValue: true)
                     }
                 }
                 if let error = model.errorMessage { OCNotice(error, tone: .bad) }
-                Button(model.busy ? "Confirming…" : "Confirm & Publish") {
+                Button(model.busy ? String(localized: "Confirming…") : String(localized: "Confirm & Publish")) {
                     Task { await model.confirmGitHubPublish(conf) }
                 }
                 .ocButton(.primary, fullWidth: true)
@@ -790,7 +790,7 @@ private struct OpenClawSessionPatchCard: View {
                 .padding(.vertical, dp(10))
                 .ocCardBack(.control, fill: OCColor.inset)
         } else {
-            OCCard { OCEmpty("No patch preview available.") }
+            OCCard { OCEmpty(String(localized: "No patch preview available.")) }
         }
     }
 }
@@ -811,7 +811,7 @@ private struct OpenClawSessionDiffTab: View {
     private var branchLine: String? {
         guard !model.branchName.isEmpty else { return nil }
         let extra = model.baseRef.isEmpty ? "" : " (base \(model.baseRef)\(model.aheadCount > 0 ? ", +\(model.aheadCount)" : ""))"
-        return "Branch \(model.branchName)\(extra)"
+        return String(localized: "Branch \(model.branchName)\(extra)")
     }
 
     /// The file whose patch shows beside the list in a wide pane: the picked one, or the first.
@@ -828,18 +828,18 @@ private struct OpenClawSessionDiffTab: View {
             OCCard { OCEmpty(model.diffUnavailableCopy, systemImage: "arrow.triangle.branch") }
         } else if wide {
             HStack(alignment: .top, spacing: dp(14)) {
-                OCSection("Changes", count: model.diffFiles.count) { fileList }
+                OCSection(String(localized: "Changes"), count: model.diffFiles.count) { fileList }
                     .frame(width: dp(280))
-                OCSection("Session diff · \(shownFile?.path ?? "")") {
+                OCSection(String(localized: "Session diff · \(shownFile?.path ?? "")")) {
                     OpenClawSessionPatchCard(patch: shownFile?.patch)
                 }
             }
         } else {
-            OCSection("Changes", count: model.diffFiles.count) { fileList }
+            OCSection(String(localized: "Changes"), count: model.diffFiles.count) { fileList }
             // The patch of the first (or picked) file under the list, as sessions-2 shows it; a tap on a file still
             // opens its whole patch in a sheet.
             if let file = shownFile {
-                OCSection("Session diff · \((file.path as NSString).lastPathComponent)") {
+                OCSection(String(localized: "Session diff · \((file.path as NSString).lastPathComponent)")) {
                     OpenClawSessionPatchCard(patch: file.patch, maxLines: 24)
                 }
             }
@@ -853,13 +853,13 @@ private struct OpenClawSessionDiffTab: View {
     /// The scope, as a named section like the ones under it (one leading edge for every heading): the choice fills the
     /// card's width, the branch and the counts under it.
     private var scopeBar: some View {
-        OCSection("Scope") {
+        OCSection(String(localized: "Scope")) {
             OCCard(spacing: 10) { scopeCard }
         }
     }
 
     @ViewBuilder private var scopeCard: some View {
-        OCSeg("Scope", options: scopes, selection: $model.diffScope, fills: true)
+        OCSeg(String(localized: "Scope"), options: scopes, selection: $model.diffScope, fills: true)
             .frame(maxWidth: .infinity)
             .accessibilityIdentifier("openclaw.session-tools.scope")
         if model.diffScope == "commit", !model.diffCommits.isEmpty {
@@ -894,7 +894,7 @@ private struct OpenClawSessionDiffTab: View {
     }
 
     private var commitLabel: String {
-        guard let c = model.diffCommits.first(where: { $0.sha == model.selectedCommitSha }) else { return "Commit" }
+        guard let c = model.diffCommits.first(where: { $0.sha == model.selectedCommitSha }) else { return String(localized: "Commit") }
         return "\(c.shortSha) \(c.subject)"
     }
 
@@ -940,10 +940,10 @@ private struct OpenClawSessionDiffTab: View {
     }
 
     private var pullRequest: some View {
-        OCSection("GitHub pull request") {
+        OCSection(String(localized: "GitHub pull request")) {
             OCCard(spacing: 12) {
                 if let repo = model.prRepository {
-                    OCFieldGroup("Repository") {
+                    OCFieldGroup(String(localized: "Repository")) {
                         Text(repo).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .ocField(mono: true)
@@ -955,7 +955,7 @@ private struct OpenClawSessionDiffTab: View {
                         : AnyLayout(HStackLayout(alignment: .top, spacing: dp(10)))
                     fields {
                         if !model.branchName.isEmpty {
-                            OCFieldGroup("Branch") {
+                            OCFieldGroup(String(localized: "Branch")) {
                                 Text(model.branchName).textSelection(.enabled)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .padding(.vertical, dp(6))
@@ -965,7 +965,7 @@ private struct OpenClawSessionDiffTab: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         if let pub = model.publisher {
-                            OCFieldGroup("Publisher") {
+                            OCFieldGroup(String(localized: "Publisher")) {
                                 if model.publishers.count > 1 {
                                     Menu {
                                         Picker("Publisher", selection: $model.publisherID) {
@@ -988,12 +988,12 @@ private struct OpenClawSessionDiffTab: View {
                 }
                 let drafts = AnyLayout(wide ? AnyLayout(HStackLayout(alignment: .top, spacing: dp(12))) : AnyLayout(VStackLayout(alignment: .leading, spacing: dp(12))))
                 drafts {
-                    OCFieldGroup("PR title (optional)") {
+                    OCFieldGroup(String(localized: "PR title (optional)")) {
                         TextField("Title", text: $model.prTitleDraft)
                             .ocField()
                             .accessibilityIdentifier("openclaw.session-tools.pr-title")
                     }
-                    OCFieldGroup("PR description (optional)") {
+                    OCFieldGroup(String(localized: "PR description (optional)")) {
                         TextField("What changed and why", text: $model.prBodyDraft, axis: .vertical)
                             .lineLimit(1...4)
                             .ocField()
@@ -1011,13 +1011,13 @@ private struct OpenClawSessionDiffTab: View {
                 } else if model.loadingPublishers {
                     ProgressView("Checking GitHub…").controlSize(.small)
                 } else if model.publisher == nil {
-                    OCHint("Connect a GitHub account or configure a shared publisher on the gateway.")
+                    OCHint(String(localized: "Connect a GitHub account or configure a shared publisher on the gateway."))
                 } else {
                     if let issue = model.publicationValidation { OCNotice(issue, tone: .warn) }
                     Button {
                         reviewPublisher = model.publisher
                     } label: {
-                        Label(model.busy ? "Publishing…" : "Publish Pull Request", systemImage: "arrow.triangle.pull")
+                        Label(model.busy ? String(localized: "Publishing…") : String(localized: "Publish Pull Request"), systemImage: "arrow.triangle.pull")
                     }
                     .ocButton(.primary, fullWidth: !wide)
                     .disabled(model.busy || model.loading || model.publicationValidation != nil)
@@ -1031,7 +1031,7 @@ private struct OpenClawSessionDiffTab: View {
                         }
                         Button("Cancel", role: .cancel) {}
                     } message: { publisher in
-                        Text("Use \(publisher.label) to push \(model.branchName.isEmpty ? "this branch" : model.branchName) and open a pull request on GitHub.")
+                        Text("Use \(publisher.label) to push \(model.branchName.isEmpty ? String(localized: "this branch") : model.branchName) and open a pull request on GitHub.")
                     }
                 }
                 if let pr = model.prUrl, let url = URL(string: pr) {
@@ -1061,7 +1061,7 @@ private struct OpenClawSessionCompanionTab: View {
             }
             OpenClawCompanionStatus(model: companion)
             if companion.turns.isEmpty && !companion.loadingHistory && companion.unavailableReason == nil {
-                OCHint("Ask about this conversation without interrupting your agent. Answers also appear in Side Chat.")
+                OCHint(String(localized: "Ask about this conversation without interrupting your agent. Answers also appear in Side Chat."))
             }
             ForEach(companion.turns) { turn in
                 OpenClawCompanionTurnView(model: companion, turn: turn)
@@ -1078,9 +1078,9 @@ private struct OpenClawSessionBranchesTab: View {
     @State private var rewindTarget: OpenClawSessionWorkspaceModel.UserTurnEntry?
 
     var body: some View {
-        OCSection("Transcript branches") {
+        OCSection(String(localized: "Transcript branches")) {
             if model.branches.isEmpty {
-                OCCard { OCEmpty("No conversation branches found for this session.", systemImage: "arrow.triangle.branch") }
+                OCCard { OCEmpty(String(localized: "No conversation branches found for this session."), systemImage: "arrow.triangle.branch") }
             } else {
                 OCRows {
                     ForEach(model.branches) { branch in
@@ -1088,7 +1088,7 @@ private struct OpenClawSessionBranchesTab: View {
                             OCRowIcon(systemName: "arrow.triangle.branch", tone: branch.active ? .accent : .neutral)
                         } trailing: {
                             if branch.active {
-                                OCChip("Active", tone: .ok)
+                                OCChip(String(localized: "Active"), tone: .ok)
                             } else if model.supports("sessions.branches.switch", scope: "operator.admin") {
                                 Button("Switch to Branch") { Task { await model.switchBranch(branch) } }
                                     .ocButton()
@@ -1101,9 +1101,9 @@ private struct OpenClawSessionBranchesTab: View {
         }
 
         if model.canRewind || model.canFork {
-            OCSection("Your messages") {
+            OCSection(String(localized: "Your messages")) {
                 if model.userTurns.isEmpty {
-                    OCCard { OCEmpty("No saved messages on this branch yet.") }
+                    OCCard { OCEmpty(String(localized: "No saved messages on this branch yet.")) }
                 } else {
                     OCRows {
                         ForEach(model.userTurns) { turn in
@@ -1129,7 +1129,7 @@ private struct OpenClawSessionBranchesTab: View {
                     .foregroundStyle(Color.hqLabel)
                 OCCode(restored)
                 if model.restoredAttachmentCount > 0 {
-                    OCHint("\(model.restoredAttachmentCount) attachment(s) returned with draft.")
+                    OCHint(String(localized: "\(model.restoredAttachmentCount) attachment(s) returned with draft."))
                 }
                 Button {
                     UIPasteboard.general.string = restored
@@ -1190,24 +1190,24 @@ private struct OpenClawSessionStorageTab: View {
             Text("Transcript Storage")
                 .font(Font.hq(.subheadline, weight: .semibold))
                 .foregroundStyle(Color.hqLabel)
-            line("Hot Transcripts", "\(model.hotTranscripts)")
-            line("Archived Transcripts", "\(model.coldTranscripts)")
-            if !model.dbSizeText.isEmpty { line("Total Storage", model.dbSizeText) }
-            if !model.walSizeText.isEmpty { line("WAL Size", model.walSizeText) }
-            if !model.archiveSizeText.isEmpty { line("Archive + Embedded", model.archiveSizeText) }
+            line(String(localized: "Hot Transcripts"), "\(model.hotTranscripts)")
+            line(String(localized: "Archived Transcripts"), "\(model.coldTranscripts)")
+            if !model.dbSizeText.isEmpty { line(String(localized: "Total Storage"), model.dbSizeText) }
+            if !model.walSizeText.isEmpty { line(String(localized: "WAL Size"), model.walSizeText) }
+            if !model.archiveSizeText.isEmpty { line(String(localized: "Archive + Embedded"), model.archiveSizeText) }
             OCDivider()
             HStack(spacing: dp(6)) {
                 Text("Maintenance").font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
                 Spacer(minLength: dp(8))
                 OCDot(model.maintenanceRunning ? .ok : .neutral)
-                Text(model.maintenanceRunning ? "Running" : "Idle").font(OCLook.mono).foregroundStyle(Color.hqLabel)
+                Text(model.maintenanceRunning ? String(localized: "Running") : String(localized: "Idle")).font(OCLook.mono).foregroundStyle(Color.hqLabel)
             }
             .accessibilityElement(children: .combine)
             if let last = model.maintenanceLastCompleted {
-                line("Last Completed", last.formatted(date: .abbreviated, time: .shortened))
+                line(String(localized: "Last Completed"), last.formatted(date: .abbreviated, time: .shortened))
             }
             if model.maintenanceArchivedCount > 0 {
-                line("Archived by Maintenance", "\(model.maintenanceArchivedCount)")
+                line(String(localized: "Archived by Maintenance"), "\(model.maintenanceArchivedCount)")
             }
             if let err = model.maintenanceLastError, !err.isEmpty {
                 Text(err).font(Font.hq(.caption)).foregroundStyle(Color.hqRed).fixedSize(horizontal: false, vertical: true)
@@ -1215,7 +1215,7 @@ private struct OpenClawSessionStorageTab: View {
             Button {
                 Task { await model.runStorageMaintenance() }
             } label: {
-                Label(model.busy ? "Running…" : "Run Storage Maintenance", systemImage: "externaldrive")
+                Label(model.busy ? String(localized: "Running…") : String(localized: "Run Storage Maintenance"), systemImage: "externaldrive")
             }
             .ocButton(fullWidth: true)
             .disabled(model.busy || model.maintenanceRunning || !model.supports("sessions.storage.run", scope: "operator.admin"))

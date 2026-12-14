@@ -27,7 +27,7 @@ enum OpenClawSystemsWorktreesScreen {
             let refresh = UIBarButtonItem(image: UIImage(systemName: "arrow.clockwise"), primaryAction: UIAction { [weak model] _ in
                 Task { await model?.loadAll() }
             })
-            refresh.accessibilityLabel = "Refresh"
+            refresh.accessibilityLabel = String(localized: "Refresh")
             page.navigationItem.rightBarButtonItem = refresh
         }
         return page
@@ -46,8 +46,8 @@ final class OpenClawSystemsWorktreesModel {
         var title: String {
             switch self {
             case .systems: OpenClawPageTitle.systems
-            case .workers: "Cloud Workers"
-            case .worktrees: "Worktrees"
+            case .workers: String(localized: "Cloud Workers")
+            case .worktrees: String(localized: "Worktrees")
             case .portals: OpenClawPageTitle.portals
             }
         }
@@ -68,9 +68,9 @@ final class OpenClawSystemsWorktreesModel {
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .profiles: "Profiles"
-            case .pool: "Pool"
-            case .snapshots: "Snapshots"
+            case .profiles: String(localized: "Profiles")
+            case .pool: String(localized: "Pool")
+            case .snapshots: String(localized: "Snapshots")
             }
         }
     }
@@ -109,9 +109,9 @@ final class OpenClawSystemsWorktreesModel {
 
         var kindWord: String {
             switch kind {
-            case .host: "Gateway host"
-            case .worker: "Worker"
-            case .node: "Paired node"
+            case .host: String(localized: "Gateway host")
+            case .worker: String(localized: "Worker")
+            case .node: String(localized: "Paired node")
             }
         }
 
@@ -468,7 +468,7 @@ final class OpenClawSystemsWorktreesModel {
                 }
                 let free = freeBytes.flatMap { $0 >= 0 ? SafeInt.exact($0) : nil }.map { fmt.string(fromByteCount: Int64($0)) } ?? "?"
                 let tot = totalBytes.flatMap { $0 >= 0 ? SafeInt.exact($0) : nil }.map { fmt.string(fromByteCount: Int64($0)) } ?? "?"
-                return DiskRow(mount: mount, usedPercent: pct, summary: "\(free) free of \(tot)")
+                return DiskRow(mount: mount, usedPercent: pct, summary: String(localized: "\(free) free of \(tot)"))
             }
         } catch {
             guard !Task.isCancelled, read == systemsRead else { return }
@@ -584,7 +584,7 @@ final class OpenClawSystemsWorktreesModel {
         let host = environments.first { $0.type == "local" }
         var out: [Machine] = [Machine(
             id: "gateway",
-            name: machineName.isEmpty ? "Gateway host" : machineName,
+            name: machineName.isEmpty ? String(localized: "Gateway host") : machineName,
             kind: .host,
             status: "Online",
             online: true,
@@ -651,7 +651,7 @@ final class OpenClawSystemsWorktreesModel {
             let msg = RosterText.trimmed(res["message"])
             let summary = [state.uppercased(), free.map { "\($0) free" }, msg].compactMap { $0 }.joined(separator: " · ")
             probeResults[name] = summary
-            noticeMessage = "Probed storage \"\(name)\": \(state)."
+            noticeMessage = String(localized: "Probed storage \"\(name)\": \(state).")
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
         }
@@ -669,7 +669,7 @@ final class OpenClawSystemsWorktreesModel {
                 baseHash: snap.hash
             )
             desktopSetupEnabled = true
-            noticeMessage = "Enabled Host Desktop on gateway."
+            noticeMessage = String(localized: "Enabled Host Desktop on gateway.")
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
         }
@@ -768,9 +768,9 @@ final class OpenClawSystemsWorktreesModel {
             }
             let label: String
             switch state {
-            case "releasing": label = "Releasing"
-            case "ready": label = "Ready"
-            case "preparing": label = "Preparing"
+            case "releasing": label = String(localized: "Releasing")
+            case "ready": label = String(localized: "Ready")
+            case "preparing": label = String(localized: "Preparing")
             default: label = expired ? "Expired" : "Needs attention"
             }
             return PoolWorker(
@@ -833,12 +833,12 @@ final class OpenClawSystemsWorktreesModel {
         do {
             let params = OpenClawSystemsSupport.buildDestroyEnvironmentParams(environmentId: env.id)
             _ = try await client.openClawNativeRequest("environments.destroy", params: params, timeout: .seconds(25))
-            noticeMessage = "Destroyed worker \(env.label)."
+            noticeMessage = String(localized: "Destroyed worker \(env.label).")
             await loadWorkersAndCrabbox()
         } catch {
             let msg = OpenClawErrors.message(for: error)
             if msg.lowercased().contains("invalid_state") || msg.lowercased().contains("attached") {
-                errorMessage = "Worker \"\(env.label)\" still has attached sessions. Reclaim or close those sessions before destroying it."
+                errorMessage = String(localized: "Worker \"\(env.label)\" still has attached sessions. Reclaim or close those sessions before destroying it.")
             } else {
                 errorMessage = msg
             }
@@ -853,7 +853,7 @@ final class OpenClawSystemsWorktreesModel {
                 "profileId": .string(profileId),
                 "idempotencyKey": .string(UUID().uuidString),
             ]), timeout: .seconds(45))
-            noticeMessage = "Created cloud worker from profile \(profileId)."
+            noticeMessage = String(localized: "Created cloud worker from profile \(profileId).")
             await loadWorkersAndCrabbox()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -869,7 +869,7 @@ final class OpenClawSystemsWorktreesModel {
                 "projectPath": .string(path),
             ]), timeout: .seconds(45))
             showingPrepareSheet = false
-            noticeMessage = "Started warm snapshot prepare for \(prof)."
+            noticeMessage = String(localized: "Started warm snapshot prepare for \(prof).")
             await loadWorkersAndCrabbox()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -899,7 +899,7 @@ final class OpenClawSystemsWorktreesModel {
                 params: OpenClawSystemsSupport.buildCrabboxCheckpointParams(checkpointId: previous),
                 timeout: .seconds(30)
             )
-            noticeMessage = "Rolled back to snapshot \(previous.prefix(12))."
+            noticeMessage = String(localized: "Rolled back to snapshot \(previous.prefix(12)).")
             await loadWorkersAndCrabbox()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -914,7 +914,7 @@ final class OpenClawSystemsWorktreesModel {
                 params: OpenClawSystemsSupport.buildCrabboxCheckpointParams(checkpointId: img.checkpointId),
                 timeout: .seconds(30)
             )
-            noticeMessage = "Deleted warm image \(img.checkpointId.prefix(12))."
+            noticeMessage = String(localized: "Deleted warm image \(img.checkpointId.prefix(12)).")
             await loadWorkersAndCrabbox()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -928,7 +928,7 @@ final class OpenClawSystemsWorktreesModel {
                 params: OpenClawSystemsSupport.buildCrabboxRecoverParams(selector: selector),
                 timeout: .seconds(25)
             )
-            noticeMessage = "Recovered Crabbox capture state for \(selector)."
+            noticeMessage = String(localized: "Recovered Crabbox capture state for \(selector).")
             await loadWorkersAndCrabbox()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -954,7 +954,7 @@ final class OpenClawSystemsWorktreesModel {
         guard isAdmin else { return }
         guard let snap = try? await OpenClawConfigPatcher.fetch(client: client, timeout: .seconds(12)) else {
             configLoaded = false
-            if tab == .workers { errorMessage = "Couldn’t refresh worker settings. Editing is unavailable until they load." }
+            if tab == .workers { errorMessage = String(localized: "Couldn’t refresh worker settings. Editing is unavailable until they load.") }
             return
         }
         let config = snap.effectiveConfig
@@ -1002,7 +1002,7 @@ final class OpenClawSystemsWorktreesModel {
     /// One merge patch to the gateway's config, on a fresh hash (the call `enableHostDesktop` makes).
     private func patchCloudConfig(_ patch: JSONValue, note: String, success: String) async -> Bool {
         guard isAdmin else {
-            errorMessage = "Administrator access is required to manage cloud worker profiles."
+            errorMessage = String(localized: "Administrator access is required to manage cloud worker profiles.")
             return false
         }
         busy = true; errorMessage = nil; noticeMessage = nil; defer { busy = false }
@@ -1022,7 +1022,7 @@ final class OpenClawSystemsWorktreesModel {
     func savePoolLimit() async {
         let text = poolLimitDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty, Int(text) == nil || !text.allSatisfy(\.isNumber) {
-            errorMessage = "Enter a whole number for the prepared pool, or leave it empty for the default."
+            errorMessage = String(localized: "Enter a whole number for the prepared pool, or leave it empty for the default.")
             return
         }
         let value: JSONValue = Int(text).map { .number(Double($0)) } ?? .null
@@ -1047,25 +1047,25 @@ final class OpenClawSystemsWorktreesModel {
     func problem(in draft: ProfileDraft) -> String? {
         let id = draft.profileId
         let idOK = id.range(of: "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$", options: .regularExpression) != nil
-        if !idOK { return "The profile ID needs letters, numbers, dashes or underscores, and must start with a letter or number." }
-        if draft.originalId == nil, configProfiles.contains(where: { $0.id == id }) { return "A profile with this ID already exists." }
-        if let original = draft.originalId, !configProfiles.contains(where: { $0.id == original }) { return "This profile is no longer in the config." }
-        if draft.backend.trimmingCharacters(in: .whitespaces).isEmpty { return "Enter the Crabbox backend." }
-        if draft.target.count > 64 { return "The operating system is too long." }
-        if draft.warmImage == "on", !draft.target.isEmpty, draft.target != "linux" { return "Warm images need the linux operating system." }
+        if !idOK { return String(localized: "The profile ID needs letters, numbers, dashes or underscores, and must start with a letter or number.") }
+        if draft.originalId == nil, configProfiles.contains(where: { $0.id == id }) { return String(localized: "A profile with this ID already exists.") }
+        if let original = draft.originalId, !configProfiles.contains(where: { $0.id == original }) { return String(localized: "This profile is no longer in the config.") }
+        if draft.backend.trimmingCharacters(in: .whitespaces).isEmpty { return String(localized: "Enter the Crabbox backend.") }
+        if draft.target.count > 64 { return String(localized: "The operating system is too long.") }
+        if draft.warmImage == "on", !draft.target.isEmpty, draft.target != "linux" { return String(localized: "Warm images need the linux operating system.") }
         let machineClass = draft.machineClass.trimmingCharacters(in: .whitespaces)
-        if machineClass.isEmpty || machineClass.count > 128 { return "Enter the machine class." }
+        if machineClass.isEmpty || machineClass.count > 128 { return String(localized: "Enter the machine class.") }
         let duration = "^\\+?((\\d+(\\.\\d*)?|\\.\\d+)(ns|us|ms|s|m|h))+$"
         for (name, value) in [("Max lifetime", draft.ttl), ("Idle stop", draft.idleTimeout)] {
             let text = value.trimmingCharacters(in: .whitespaces)
             let valid = text.range(of: duration, options: .regularExpression) != nil && text.contains(where: { $0.isNumber && $0 != "0" })
-            if !valid { return "\(name) needs a duration such as 8h or 45m." }
+            if !valid { return String(localized: "\(name) needs a duration such as 8h or 45m.") }
         }
         let ready = draft.readyWorkers.trimmingCharacters(in: .whitespaces)
-        if !ready.isEmpty, Int(ready) == nil || !ready.allSatisfy(\.isNumber) { return "Ready workers needs a whole number." }
+        if !ready.isEmpty, Int(ready) == nil || !ready.allSatisfy(\.isNumber) { return String(localized: "Ready workers needs a whole number.") }
         let suspend = draft.suspendAfter.trimmingCharacters(in: .whitespaces)
         if !suspend.isEmpty, suspend.range(of: "^\\d+(\\.\\d+)?(ms|s|m|h|d)$", options: .regularExpression) == nil {
-            return "Suspend after needs a duration such as 30m."
+            return String(localized: "Suspend after needs a duration such as 30m.")
         }
         return nil
     }
@@ -1114,7 +1114,7 @@ final class OpenClawSystemsWorktreesModel {
     func deleteProfile(_ row: ProfileRow) async {
         confirmDeleteProfile = nil
         guard configProfiles.contains(where: { $0.id == row.id }) else {
-            errorMessage = "This profile is no longer in the config."
+            errorMessage = String(localized: "This profile is no longer in the config.")
             return
         }
         var cloud: [String: JSONValue] = ["profiles": .object([row.id: .null])]
@@ -1146,15 +1146,15 @@ final class OpenClawSystemsWorktreesModel {
 
     func saveRepository(_ draft: RepoDraft) async -> Bool {
         guard let repository = Self.repositoryIdentity(draft.repository) else {
-            errorMessage = "Enter a repository such as github.com/example/storefront."
+            errorMessage = String(localized: "Enter a repository such as github.com/example/storefront.")
             return false
         }
         guard configProfiles.contains(where: { $0.id == draft.profileId }) else {
-            errorMessage = "Choose a profile for this repository."
+            errorMessage = String(localized: "Choose a profile for this repository.")
             return false
         }
         if repository != draft.original?.repository, repoDefaults.contains(where: { $0.repository == repository }) {
-            errorMessage = "This repository already has a default profile."
+            errorMessage = String(localized: "This repository already has a default profile.")
             return false
         }
         var entries: [String: JSONValue] = [repository: .string(draft.profileId)]
@@ -1182,7 +1182,7 @@ final class OpenClawSystemsWorktreesModel {
         let draft = retentionDraft
         let fields = [draft.refreshAfter, draft.retainUnused].map { $0.trimmingCharacters(in: .whitespaces) }
         guard fields.allSatisfy({ !$0.isEmpty }) else {
-            errorMessage = "Enter both durations, such as 24h and 14d."
+            errorMessage = String(localized: "Enter both durations, such as 24h and 14d.")
             return
         }
         let warm: [String: JSONValue] = [
@@ -1283,7 +1283,7 @@ final class OpenClawSystemsWorktreesModel {
             _ = try await client.openClawNativeRequest("worktrees.create", params: .object(params), timeout: .seconds(30))
             showingCreateWorktree = false
             wtNameDraft = ""
-            noticeMessage = "Created worktree."
+            noticeMessage = String(localized: "Created worktree.")
             await loadWorktreesAndProjects()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -1299,7 +1299,7 @@ final class OpenClawSystemsWorktreesModel {
             let res = try await client.openClawNativeRequest("worktrees.remove", params: .object(params), timeout: .seconds(25))
             let outcome = OpenClawSystemsSupport.evaluateWorktreeRemoveResult(res)
             if outcome.removed {
-                noticeMessage = "Removed worktree \(wt.name)."
+                noticeMessage = String(localized: "Removed worktree \(wt.name).")
                 await loadWorktreesAndProjects()
             } else if let snapErr = outcome.snapshotError, !force {
                 // Explicitly prompt for user data-loss confirmation naming `snapshotError` before `force: true`!
@@ -1315,7 +1315,7 @@ final class OpenClawSystemsWorktreesModel {
         busy = true; errorMessage = nil; noticeMessage = nil; defer { busy = false }
         do {
             _ = try await client.openClawNativeRequest("worktrees.restore", params: .object(["id": .string(wt.id)]), timeout: .seconds(30))
-            noticeMessage = "Restored worktree \(wt.name)."
+            noticeMessage = String(localized: "Restored worktree \(wt.name).")
             await loadWorktreesAndProjects()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -1343,7 +1343,7 @@ final class OpenClawSystemsWorktreesModel {
         do {
             _ = try await client.openClawNativeRequest("projects.add", params: .object(params), timeout: .seconds(45))
             showingAddProject = false; gitUrlDraft = ""; projectNameDraft = ""
-            noticeMessage = "Added Git repository."
+            noticeMessage = String(localized: "Added Git repository.")
             await loadWorktreesAndProjects()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -1358,7 +1358,7 @@ final class OpenClawSystemsWorktreesModel {
         do {
             _ = try await client.openClawNativeRequest("projects.register", params: .object(params), timeout: .seconds(25))
             showingAddProject = false; localPathDraft = ""; projectNameDraft = ""
-            noticeMessage = "Registered local repository."
+            noticeMessage = String(localized: "Registered local repository.")
             await loadWorktreesAndProjects()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -1378,7 +1378,7 @@ final class OpenClawSystemsWorktreesModel {
             let res = try await client.openClawNativeRequest("projects.searchRemote", params: .object(["query": .string(q)]), timeout: .seconds(20))
             guard !Task.isCancelled, q == remoteSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
             if res["credential"]?.string == "missing" {
-                errorMessage = "GitHub remote search credential is not configured on this gateway."
+                errorMessage = String(localized: "GitHub remote search credential is not configured on this gateway.")
                 remoteSearchResults = []
                 return
             }
@@ -1407,7 +1407,7 @@ final class OpenClawSystemsWorktreesModel {
                 "deleteCheckout": .bool(deleteProjectCheckout),
             ]), timeout: .seconds(25))
             deleteProjectCheckout = false
-            noticeMessage = "Removed project \(project.displayName)."
+            noticeMessage = String(localized: "Removed project \(project.displayName).")
             await loadWorktreesAndProjects()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -1434,7 +1434,7 @@ final class OpenClawSystemsWorktreesModel {
 
     func openNewPortal() async {
         guard canWrite, let port = Int(portalPortDraft.trimmingCharacters(in: .whitespacesAndNewlines)), (1...65535).contains(port) else {
-            errorMessage = "Enter a valid TCP port (1–65535)."
+            errorMessage = String(localized: "Enter a valid TCP port (1–65535).")
             return
         }
         busy = true; errorMessage = nil; noticeMessage = nil; defer { busy = false }
@@ -1447,7 +1447,7 @@ final class OpenClawSystemsWorktreesModel {
             _ = try await client.openClawNativeRequest("portal.open", params: .object(params), timeout: .seconds(20))
             showingOpenPortal = false
             portalTitleDraft = ""
-            noticeMessage = "Opened portal on port \(port)."
+            noticeMessage = String(localized: "Opened portal on port \(port).")
             await loadPortals()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -1457,7 +1457,7 @@ final class OpenClawSystemsWorktreesModel {
         busy = true; errorMessage = nil; noticeMessage = nil; defer { busy = false }
         do {
             _ = try await client.openClawNativeRequest("portal.close", params: .object(["id": .string(portal.id)]), timeout: .seconds(15))
-            noticeMessage = "Closed portal \(portal.title)."
+            noticeMessage = String(localized: "Closed portal \(portal.title).")
             await loadPortals()
         } catch { errorMessage = OpenClawErrors.message(for: error) }
     }
@@ -1517,7 +1517,7 @@ struct OCSystemsFamilyHeader: View {
             .accessibilityIdentifier("openclaw.systems.error")
         }
         if model.firstLoad {
-            HQDelayedProgressView(label: "Loading \(model.tab.title.lowercased())…")
+            HQDelayedProgressView(label: String(localized: "Loading \(model.tab.title.lowercased())…"))
         }
     }
 }
@@ -1576,7 +1576,7 @@ extension View {
     static func shortAgo(_ ms: Double?) -> String? {
         guard let ms, ms > 0 else { return nil }
         let delta = Date().timeIntervalSince1970 * 1000 - ms
-        guard abs(delta) >= 60_000, let span = span(abs(delta)) else { return "just now" }
+        guard abs(delta) >= 60_000, let span = span(abs(delta)) else { return String(localized: "just now") }
         return delta >= 0 ? "\(span) ago" : "in \(span)"
     }
 
@@ -1593,7 +1593,7 @@ extension View {
     static func span(_ ms: Double?) -> String? {
         guard let ms, ms.isFinite, ms >= 0 else { return nil }
         let minutes = SafeInt.clamped((ms / 60_000).rounded(.down), min: 0)
-        if minutes < 60 { return "\(max(minutes, 0))m" }
+        if minutes < 60 { return String(localized: "\(max(minutes, 0))m") }
         if minutes < 60 * 48 { return "\(minutes / 60)h" }
         return "\(minutes / (60 * 24))d"
     }

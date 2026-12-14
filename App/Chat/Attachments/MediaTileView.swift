@@ -153,7 +153,7 @@ final class MediaTileView: UIView {
         setMore(more)
         self.item = item
         accessibilityLabel = item.label
-        accessibilityHint = item.rendering ? nil : more > 0 ? "Opens this photo and \(more) more" : "Opens the photo"
+        accessibilityHint = item.rendering ? nil : more > 0 ? String(localized: "Opens this photo and \(more) more") : String(localized: "Opens the photo")
         layoutIfNeeded()
         observeUpload(item)
         // A card grown past what the picture was decoded for (a reply picture's shape learnt): decode it again, the
@@ -343,10 +343,10 @@ final class MediaTileView: UIView {
         if opensAsLink {
             // A generated image that won't load offers itself as a link (spec §7.7); it still retries on its own.
             failure.configure(.openLink(name: name), height: bounds.height)
-            accessibilityLabel = "Couldn’t load \(name). \(DeviceWord.Tap) to open."
+            accessibilityLabel = String(localized: "Couldn’t load \(name). \(DeviceWord.Tap) to open.")
         } else {
             failure.configure(.retry(name: name, generated: false), height: bounds.height)
-            accessibilityLabel = "Couldn’t load \(name). \(DeviceWord.Tap) to try again."
+            accessibilityLabel = String(localized: "Couldn’t load \(name). \(DeviceWord.Tap) to try again.")
         }
     }
 
@@ -359,7 +359,7 @@ final class MediaTileView: UIView {
         imageView.image = nil
         failure.isHidden = false
         failure.configure(.tooLarge(name: item?.attachment.name ?? "Photo"), height: bounds.height)
-        accessibilityLabel = "Photo too large to load. \(DeviceWord.Tap) to open."
+        accessibilityLabel = String(localized: "Photo too large to load. \(DeviceWord.Tap) to open.")
     }
 
     /// Automatic retry, once per trigger (spec §7.4): back on screen, back in the foreground.
@@ -441,13 +441,13 @@ final class MediaTileView: UIView {
         scrim.isHidden = fraction == nil
         ring.isHidden = fraction == nil
         if let fraction { ring.progress = fraction }
-        accessibilityValue = stage ?? fraction.map { "Uploading, \(Int($0 * 100)) percent" }
+        accessibilityValue = stage ?? fraction.map { String(localized: "Uploading, \(Int($0 * 100)) percent") }
     }
 
     // MARK: Shimmer (a generated image still rendering)
 
     private func startShimmer() {
-        accessibilityLabel = "Rendering image"
+        accessibilityLabel = String(localized: "Rendering image")
         shimmer.frame = bounds
         shimmerBar.frame = shimmer.bounds
         if shimmer.superview == nil { insertSubview(shimmer, at: 0) }
@@ -547,18 +547,18 @@ final class PhotoRetryTile: UIView {
         switch kind {
         case .retry(let name, let generated):
             glyph.image = UIImage(systemName: "arrow.clockwise", withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(22), weight: .regular))
-            title.text = generated ? "Couldn’t load image" : "Couldn’t load photo"
-            action.text = "\(DeviceWord.Tap) to try again"
+            title.text = generated ? String(localized: "Couldn’t load image") : String(localized: "Couldn’t load photo")
+            action.text = String(localized: "\(DeviceWord.Tap) to try again")
             nameLabel.text = name
         case .tooLarge(let name):
             glyph.image = UIImage(systemName: "photo", withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(22), weight: .regular))
-            title.text = "Photo too large to load"
-            action.text = "\(DeviceWord.Tap) to open"
+            title.text = String(localized: "Photo too large to load")
+            action.text = String(localized: "\(DeviceWord.Tap) to open")
             nameLabel.text = name
         case .openLink(let name):
             glyph.image = UIImage(systemName: "photo", withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(22), weight: .regular))
-            title.text = "Couldn’t load image"
-            action.text = "Open image: \(name)"
+            title.text = String(localized: "Couldn’t load image")
+            action.text = String(localized: "Open image: \(name)")
             nameLabel.text = nil
         }
         for l in [title, action, nameLabel] { l.isHidden = compact }

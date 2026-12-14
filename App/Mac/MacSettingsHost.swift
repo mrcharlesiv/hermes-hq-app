@@ -121,12 +121,12 @@ private final class MacSettingsPaneDelegate: NSObject, UINavigationControllerDel
         // (`MacCloseItem.drawsPrimary`), not a word in the accent.
         if MacCloseItem.drawsPrimary(semibold: true) {
             let closeAction = onClose
-            let item = MacCloseItem(word: "Done", semibold: true, action: UIAction { _ in closeAction?() })
+            let item = MacCloseItem(word: String(localized: "Done"), semibold: true, action: UIAction { _ in closeAction?() })
             item.accessibilityIdentifier = Self.closeID
             item.accessibilityLabel = "Close Settings"
             item.customView?.accessibilityIdentifier = Self.closeID
-            item.customView?.accessibilityLabel = "Close Settings"
-            (item.customView as? UIButton)?.toolTip = "Close Settings (Esc)"
+            item.customView?.accessibilityLabel = String(localized: "Close Settings")
+            (item.customView as? UIButton)?.toolTip = String(localized: "Close Settings (Esc)")
             page.navigationItem.rightBarButtonItems = [item] + existing
             return
         }
@@ -134,14 +134,14 @@ private final class MacSettingsPaneDelegate: NSObject, UINavigationControllerDel
         // "Controls drawn the Mac way"). Unconfigured, so the Mac draws bare words, no push-button bezel.
         // Custom, not system: a system button took the window's dimmed tint and drew the word mid-grey (112 on 13).
         let button = UIButton(type: .custom).hqPad()
-        button.setTitle("Done", for: .normal)
+        button.setTitle(String(localized: "Done"), for: .normal)
         button.titleLabel?.font = MacSidebar.font(MacSidebar.placeSize, weight: .medium)
         button.setTitleColor(HQPalette.tintText, for: .normal)
         button.setTitleColor(HQPalette.tintText.withAlphaComponent(0.56), for: .highlighted)
         button.isPointerInteractionEnabled = true
         button.accessibilityIdentifier = Self.closeID
         button.accessibilityLabel = "Close Settings"
-        button.toolTip = "Close Settings (Esc)"
+        button.toolTip = String(localized: "Close Settings (Esc)")
         let closeAction = onClose
         button.addAction(UIAction { _ in closeAction?() }, for: .touchUpInside)
         button.translatesAutoresizingMaskIntoConstraints = false
@@ -686,7 +686,7 @@ final class MacSettingsController {
             return true
         case "browser-use-cloud":
             select(.config("browser"))
-            let cloud = SettingsPageController(title: "Browser Use Cloud", BrowserCloudSettingsView(model: BrowserCloudSettingsModel(
+            let cloud = SettingsPageController(title: String(localized: "Browser Use Cloud"), BrowserCloudSettingsView(model: BrowserCloudSettingsModel(
                 service: (services as? AppModel)?.browser, router: router, setUp: BrowserCloudSettingsModel.setUp(services, router: router))))
             router.push(cloud)
             return true
@@ -774,11 +774,11 @@ final class MacSettingsController {
         case .shopping:
             return ShoppingPaymentsPageController(router: router)
         case .providers:
-            return SettingsPageController(title: "Providers", ProvidersPageView(router: router))
+            return SettingsPageController(title: String(localized: "Providers"), ProvidersPageView(router: router))
         case .keys:
-            return SettingsPageController(title: "Keys", KeysPageView(router: router))
+            return SettingsPageController(title: String(localized: "Keys"), KeysPageView(router: router))
         case .billing:
-            return SettingsPageController(title: "Billing", BillingPageView(router: router))
+            return SettingsPageController(title: String(localized: "Billing"), BillingPageView(router: router))
         case .openClaw:
             if let app = model.services as? AppModel, let page = SettingsNavigator.openClawPage(section.storageKey, app: app) {
                 return page

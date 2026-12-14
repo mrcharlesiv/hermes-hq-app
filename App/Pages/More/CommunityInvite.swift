@@ -58,7 +58,7 @@ enum HQCommunity {
         recordLaunch()
         PagesTabs.registerMoreSection(MoreSection(id: sectionID, header: nil) {
             guard !cardClosed() else { return [] }
-            return [MoreRow(id: "discord-invite", title: "Join the HQ Discord", symbol: nil, image: nil, tile: .clear, make: {
+            return [MoreRow(id: "discord-invite", title: String(localized: "Join the HQ Discord"), symbol: nil, image: nil, tile: .clear, make: {
                 openInvite(from: "more card")
                 return nil
             }, card: {

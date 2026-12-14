@@ -12,9 +12,9 @@ nonisolated struct SkillsEmptyWords: Equatable, Sendable {
     /// `hasAvailable`: Hermes offers skills this bot hasn't installed (listed under the empty card).
     static func make(botName: String, hasAvailable: Bool) -> SkillsEmptyWords {
         hasAvailable
-            ? SkillsEmptyWords(title: "No Skills Installed",
-                               text: "Install one from the list below, or ask \(botName) in a chat to make one.",
-                               action: "Search Skills")
-            : SkillsEmptyWords(title: "No Skills Installed", text: "Ask \(botName) in a chat to make one.", action: nil)
+            ? SkillsEmptyWords(title: String(localized: "No Skills Installed"),
+                               text: String(localized: "Install one from the list below, or ask \(botName) in a chat to make one."),
+                               action: String(localized: "Search Skills"))
+            : SkillsEmptyWords(title: String(localized: "No Skills Installed"), text: String(localized: "Ask \(botName) in a chat to make one."), action: nil)
     }
 }

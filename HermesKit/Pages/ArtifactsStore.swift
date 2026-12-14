@@ -160,7 +160,7 @@ final class ArtifactsStore {
             let listedAt = Date()
             guard generation == passGeneration else { return }
             if !listing.failedNames.isEmpty {
-                onNotice?("Couldn’t list \(listing.failedNames.joined(separator: ", "))’s chats, so their artifacts are missing.", 10)
+                onNotice?(String(localized: "Couldn’t list \(ListFormatter.localizedString(byJoining: listing.failedNames))’s chats, so their artifacts are missing."), 10)
             }
             let result = await index.run(
                 sessions: listing.sessions, listedProfiles: listing.listed, retainedProfiles: listing.failed, retain: Self.retain,
@@ -187,14 +187,14 @@ final class ArtifactsStore {
             loadError = nil
             if !result.read.isEmpty { onSessionsRead?(result.read, listedAt) }
             if !result.failures.isEmpty {
-                onNotice?("Skipped \(result.failures.count) of \(listing.sessions.count) recent sessions while indexing artifacts.", 10)
+                onNotice?(String(localized: "Skipped \(result.failures.count) of \(listing.sessions.count) recent sessions while indexing artifacts."), 10)
             }
             AppLog.trace("pages", "artifacts pass #\(generation) done in \(AppLog.ms(since: start)) ms: \(listing.sessions.count) sessions, \(result.read.count) read, \(result.failures.count) failed, \(artifacts.count) shown")
         } catch {
             guard generation == passGeneration, !(error is CancellationError) else { return }
             loadError = PagesREST.reason(error)
             AppLog.note("pages", "artifacts pass #\(generation) failed after \(AppLog.ms(since: start)) ms: \(loadError ?? "?")")
-            if !artifacts.isEmpty { onNotice?("Couldn’t refresh. Showing what was saved.", 3) }
+            if !artifacts.isEmpty { onNotice?(String(localized: "Couldn’t refresh. Showing what was saved."), 3) }
         }
         guard generation == passGeneration else { return }
         refreshing = false
@@ -260,7 +260,7 @@ final class ArtifactsStore {
         }
         if pages.isEmpty {
             AppLog.note("pages", "artifacts listing: all \(names.count) profiles failed")
-            throw errors.first ?? PagesMessageError("No bot’s chats could be listed.")
+            throw errors.first ?? PagesMessageError(String(localized: "No bot’s chats could be listed."))
         }
         var seen = Set<String>()
         var rows: [ArtifactSessionRow] = []

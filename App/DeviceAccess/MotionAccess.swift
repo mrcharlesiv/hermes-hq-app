@@ -21,7 +21,7 @@ enum MotionAccess: DeviceAccessHandler {
 
     /// Audit 09-10: said when the switch is turned on, rather than it flipping back without a word.
     static func unsupported(_ key: String) -> String? {
-        CMMotionActivityManager.isActivityAvailable() ? nil : "This \(DeviceWord.name) doesn’t sense motion and activity."
+        CMMotionActivityManager.isActivityAvailable() ? nil : String(localized: "This \(DeviceWord.name) doesn’t sense motion and activity.")
     }
 
     /// A tiny query triggers the system prompt the first time.

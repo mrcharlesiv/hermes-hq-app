@@ -75,7 +75,7 @@ import UIKit
         }
     }
 
-    static let unreachable = "Can’t reach this bot"
+    static let unreachable = String(localized: "Can’t reach this bot")
 
     /// A bot's Talk tile: its chat opens, then the conversation starts there. A chat that never opened says so (a tile
     /// that silently did nothing would be a control that does nothing); a chat the person left starts nothing.
@@ -92,7 +92,7 @@ import UIKit
     static func showStartFailed(name: String, over presenter: UIViewController, animated: Bool = true) {
         guard presenter.presentedViewController == nil, presenter.viewIfLoaded?.window != nil else { return }
         Haptics.play(.error)   // as `FailureAlert`
-        let alert = UIAlertController(title: "Couldn’t Start Talking", message: "\(name)’s chat didn’t open.", preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "Couldn’t Start Talking"), message: String(localized: "\(name)’s chat didn’t open."), preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
         alert.view.accessibilityIdentifier = "talk.start-failed"
         presenter.present(alert, animated: animated)
@@ -155,21 +155,21 @@ import UIKit
         switch failure {
         case .microphoneDenied:
             // [mac] Mac polish #11: the Mac's microphone switch is in System Settings, not Hermes HQ's own Settings.
-            MemoNotice(tone: .warning, title: "Microphone Access Is Off",
-                       message: "Turn on Microphone for \(app) in \(DeviceWord.isMac ? DeviceWord.settingsApp : "Settings") to talk with \(name).",
+            MemoNotice(tone: .warning, title: String(localized: "Microphone Access Is Off"),
+                       message: String(localized: "Turn on Microphone for \(app) in \(DeviceWord.isMac ? DeviceWord.settingsApp : "Settings") to talk with \(name)."),
                        action: .openSettings)
         case .speechToTextOff:
-            MemoNotice(tone: .warning, title: "Voice Unavailable",
-                       message: "Speech to Text is off on your gateway. Turn it on in Settings › Voice › Speech to Text, then try again.",
+            MemoNotice(tone: .warning, title: String(localized: "Voice Unavailable"),
+                       message: String(localized: "Speech to Text is off on your gateway. Turn it on in Settings › Voice › Speech to Text, then try again."),
                        action: .voiceSettings)
         case .engine(let detail):
-            MemoNotice(tone: .error, title: "Voice Didn’t Start", message: "Couldn’t start microphone recording.", detail: detail, action: .retryTalk)
+            MemoNotice(tone: .error, title: String(localized: "Voice Didn’t Start"), message: String(localized: "Couldn’t start microphone recording."), detail: detail, action: .retryTalk)
         case .noMicrophone:
-            MemoNotice(tone: .error, title: "Voice Didn’t Start", message: "No microphone was found.")
+            MemoNotice(tone: .error, title: String(localized: "Voice Didn’t Start"), message: String(localized: "No microphone was found."))
         case .notOnScreen:
             // [talk-background] Only the start needs the app on screen; the conversation then goes on with it away.
-            MemoNotice(tone: .info, title: "Voice Didn’t Start",
-                       message: "Talk starts while \(app) is on screen, then keeps going when you leave. \(DeviceWord.Tap) Talk to start again.")
+            MemoNotice(tone: .info, title: String(localized: "Voice Didn’t Start"),
+                       message: String(localized: "Talk starts while \(app) is on screen, then keeps going when you leave. \(DeviceWord.Tap) Talk to start again."))
         }
     }
 }

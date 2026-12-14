@@ -73,7 +73,7 @@ import UIKit
 
     /// Hides the row, shows "Chat Deleted · Undo" over `host` and sends the delete when it ends without Undo.
     @discardableResult
-    static func run(label: String = "Chat Deleted", in host: UIViewController?, hide: () -> Void,
+    static func run(label: String = String(localized: "Chat Deleted"), in host: UIViewController?, hide: () -> Void,
                     restore: @escaping () -> Void, commit: @escaping () async throws -> Void,
                     failed: @escaping (Error) -> Void) -> DeferredDelete {
         let pending = DeferredDelete(hide: hide, restore: restore, commit: commit, failed: failed)
@@ -82,7 +82,7 @@ import UIKit
             pending.undo()
             return pending
         }
-        let groupable = label == "Chat Deleted"
+        let groupable = label == "Chat Deleted" || label == String(localized: "Chat Deleted")
         // A sheet may cover another host in the same window. Keep its Undo on the surface the person can reach.
         if groupable, let toast = HQToast.recovery(in: view), toast.superview === view,
            let batch = toast.chatDeletes, batch.groupable {

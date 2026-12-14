@@ -326,13 +326,13 @@ import UIKit
         button.showsMenuAsPrimaryAction = true
         let switches: [UIMenuElement] = model.settingsHub.accounts.compactMap { gateway in
             guard !gateway.isCurrent, gateway.id != account.id, gateway.hasSession else { return nil }
-            return UIAction(title: "Switch to \(gateway.title)") { [weak self] _ in
+            return UIAction(title: String(localized: "Switch to \(gateway.title)")) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self, self.generation == run, self.stage == .app, self.model.canRevealLaunch(account) else { return }
                     do { try await self.model.settingsHub.switchTo(gateway.id) }
                     catch {
                         guard self.generation == run, self.model.canRevealLaunch(account) else { return }
-                        FailureAlert.present(error, fallbackTitle: "Couldn’t Switch Gateway", from: self.host?.window?.rootViewController)
+                        FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Switch Gateway"), from: self.host?.window?.rootViewController)
                     }
                 }
             }
@@ -343,12 +343,12 @@ import UIKit
                       self.model.canRevealLaunch(account), self.model.launchBlocker == .loading else { return }
                 self.model.retryFirstLaunchList()
             },
-            UIAction(title: "Use a Different Gateway") { [weak self] _ in
+            UIAction(title: String(localized: "Use a Different Gateway")) { [weak self] _ in
                 guard let self, self.generation == run, self.stage == .app,
                       self.model.canRevealLaunch(account) else { return }
                 self.differentGateway()
             },
-            UIAction(title: "Dismiss") { [weak button] _ in button?.removeFromSuperview() }
+            UIAction(title: String(localized: "Dismiss")) { [weak button] _ in button?.removeFromSuperview() }
         ])
         button.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(button)
@@ -783,7 +783,7 @@ import UIKit
                 guard self.generation == run else { return }
                 AppLog.note("launch", "offline switch failed: \(type(of: error))")
                 let title = self.model.settingsHub.accounts.first(where: { $0.id == id })?.title ?? GatewayNaming.unnamed
-                FailureAlert.present(error, fallbackTitle: "Couldn’t Switch to \(title)", from: self.host?.window?.rootViewController)
+                FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Switch to \(title)"), from: self.host?.window?.rootViewController)
                 return
             }
             AppLog.note("launch", "offline screen: switched gateway")
@@ -808,7 +808,7 @@ import UIKit
                 guard self.generation == run else { return }
                 AppLog.note("launch", "sign-in form switch failed: \(type(of: error))")
                 let title = self.model.settingsHub.accounts.first(where: { $0.id == id })?.title ?? GatewayNaming.unnamed
-                FailureAlert.present(error, fallbackTitle: "Couldn’t Switch to \(title)", from: self.host?.window?.rootViewController)
+                FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Switch to \(title)"), from: self.host?.window?.rootViewController)
                 return
             }
             AppLog.note("launch", "sign-in form: switched gateway")

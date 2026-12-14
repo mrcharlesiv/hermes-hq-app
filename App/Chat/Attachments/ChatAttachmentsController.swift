@@ -10,13 +10,13 @@ private extension AttachmentPrepareError {
     /// For logs only: the reason without the file name (`tooLarge` carries it).
     var logReason: String {
         switch self {
-        case .tooLarge: return "too large"
-        case .unreadablePhoto: return "unreadable photo"
-        case .unreadableFile: return "unreadable file"
-        case .locationNotRemoved: return "location not removed"
-        case .cameraNotSaved: return "camera not saved"
-        case .limitReached: return "limit reached"
-        case .cancelled: return "cancelled"
+        case .tooLarge: return String(localized: "too large")
+        case .unreadablePhoto: return String(localized: "unreadable photo")
+        case .unreadableFile: return String(localized: "unreadable file")
+        case .locationNotRemoved: return String(localized: "location not removed")
+        case .cameraNotSaved: return String(localized: "camera not saved")
+        case .limitReached: return String(localized: "limit reached")
+        case .cancelled: return String(localized: "cancelled")
         }
     }
 }
@@ -141,7 +141,7 @@ private extension AttachmentPrepareError {
             return ComposerPlusMenu.paste(enabled: self.count < AttachmentStaging.maxPerMessage) { [weak self] in self?.pasteFromBoard() }
         }
         plusMenu.register(.link) { [weak self] in
-            let item = UIAction(title: "Link…", image: UIImage(systemName: "link")) { [weak self] _ in self?.presentLinkDialog() }
+            let item = UIAction(title: String(localized: "Link…"), image: UIImage(systemName: "link")) { [weak self] _ in self?.presentLinkDialog() }
             item.accessibilityIdentifier = "composer.plus.link"
             return [item]
         }
@@ -149,7 +149,7 @@ private extension AttachmentPrepareError {
         plusMenu.register(.commands) { [weak self] in
             guard let screen = self?.screen, screen.composer.showsCommands else { return [] }
             let attrs: UIMenuElement.Attributes = screen.composer.commandsEnabled ? [] : .disabled
-            let title = DeviceWord.isMac ? "Commands…" : "Commands"
+            let title = DeviceWord.isMac ? String(localized: "Commands…") : String(localized: "Commands")
             let item = UIAction(title: title, image: UIImage(systemName: "slash.circle"), attributes: attrs) { [weak screen] _ in
                 screen?.presentCommandsSheet()
             }
@@ -231,7 +231,7 @@ private extension AttachmentPrepareError {
 
     private func presentLinkDialog() {
         guard let screen else { return }
-        let alert = UIAlertController(title: "Add Link", message: LinkDialogDelegate.message, preferredStyle: .alert)
+        let alert = UIAlertController(title: String(localized: "Add Link"), message: LinkDialogDelegate.message, preferredStyle: .alert)
         alert.view.accessibilityIdentifier = "link.dialog"
         var attach: UIAlertAction!
         let commit: (String) -> Void = { [weak self] text in self?.attachLink(LinkText.normalised(text)) }
@@ -245,10 +245,10 @@ private extension AttachmentPrepareError {
             field.clearButtonMode = .whileEditing
             field.accessibilityIdentifier = "link.field"
         }
-        attach = UIAlertAction(title: "Attach", style: .default) { [weak alert] _ in commit(alert?.textFields?.first?.text ?? "") }
+        attach = UIAlertAction(title: String(localized: "Attach"), style: .default) { [weak alert] _ in commit(alert?.textFields?.first?.text ?? "") }
         attach.isEnabled = false
         attach.accessibilityIdentifier = "link.attach"
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(attach)
         #if !targetEnvironment(macCatalyst)
         alert.preferredAction = attach
@@ -463,11 +463,11 @@ private extension AttachmentPrepareError {
         Haptics.play(.error)   // alert or notice, as `FailureAlert`
         guard !(top is UIAlertController), top.presentedViewController == nil, !top.isBeingPresented else {
             // A reason that already says what failed ("Couldn’t upload …") stands alone.
-            screen.showNotice(reason.hasPrefix("Couldn") ? reason : "Couldn’t attach: \(reason)")
+            screen.showNotice(reason.hasPrefix("Couldn") || reason.hasPrefix(String(localized: "Couldn’t attach")) ? reason : String(localized: "Couldn’t attach: \(reason)"))
             return
         }
-        let alert = UIAlertController(title: "Couldn’t Attach", message: reason, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        let alert = UIAlertController(title: String(localized: "Couldn’t Attach"), message: reason, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
         top.present(alert, animated: true)
     }
 
@@ -486,9 +486,9 @@ private extension AttachmentPrepareError {
         if item.kind == .image {
             let media = MediaItem(attachment: MessageAttachment(kind: .image, source: .local(draftId: id), name: item.name,
                                                                 pixelWidth: item.pixelWidth, pixelHeight: item.pixelHeight),
-                                  index: -1, context: sender.mediaContext, label: "Photo, \(item.name)")
+                                  index: -1, context: sender.mediaContext, label: String(localized: "Photo, \(item.name)"))
             MediaViewerController.present(from: screen, items: [media], index: 0,
-                                          markupMode: .apply(confirmTitle: "Apply Markup"),
+                                          markupMode: .apply(confirmTitle: String(localized: "Apply Markup")),
                                           onMarkup: { [weak self] edited, prompt in
                 self?.attachMarkup(edited, note: prompt, replacing: id)
             }) { [weak view] _ in view }
@@ -669,8 +669,8 @@ nonisolated enum LibraryImport {
 /// The Link… alert's field: Attach follows whether the text is a link; Return (Go) attaches a link and does nothing
 /// for anything else; a hint replaces the message while the text is not a link.
 @MainActor final class LinkDialogDelegate: NSObject, UITextFieldDelegate {
-    static let message = "The page is fetched and included with your next message."
-    static let hint = "Include the full URL, e.g. https://…"
+    static let message = String(localized: "The page is fetched and included with your next message.")
+    static let hint = String(localized: "Include the full URL, e.g. https://…")
     private weak var alert: UIAlertController?
     private weak var attach: UIAlertAction?
     private var commit: ((String) -> Void)?

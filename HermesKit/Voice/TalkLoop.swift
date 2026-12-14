@@ -134,7 +134,7 @@ nonisolated struct TalkLoopState: Sendable, Equatable {
 }
 
 nonisolated enum TalkLoop {
-    static let meterFailure = "The microphone isn’t giving a level, so %@ can’t tell when you stop talking."
+    static var meterFailure: String { String(localized: "The microphone isn’t giving a level, so %@ can’t tell when you stop talking.") }
 
     static func reduce(_ state: inout TalkLoopState, _ input: TalkLoopInput, now: TimeInterval, app: String = "HQ") -> [TalkLoopEffect] {
         guard !state.ended else {
@@ -309,14 +309,14 @@ nonisolated enum TalkLoop {
             guard state.status == .transcribing else { break }
             state.transcribeFailures += 1
             if state.transcribeFailures >= TalkClock.transcribeFailureLimit {
-                end(.stopped(title: "Voice Transcription Failed", message: TalkDockState.shortReason(reason) ?? "\(HostWord.sentence) couldn’t turn speech into text.",
+                end(.stopped(title: String(localized: "Voice Transcription Failed"), message: TalkDockState.shortReason(reason) ?? String(localized: "\(HostWord.sentence) couldn’t turn speech into text."),
                              detail: TalkDockState.noticeDetail(reason: reason, detail: detail)))
                 break
             }
             effects.append(.haptic(.error))
             listen()
-            state.problem = TalkDockState.problemLine("Voice Transcription Failed", reason: reason)
-            state.problemDetail = TalkDockState.problemDetail("Voice Transcription Failed", reason: reason, detail: detail)
+            state.problem = TalkDockState.problemLine(String(localized: "Voice Transcription Failed"), reason: reason)
+            state.problemDetail = TalkDockState.problemDetail(String(localized: "Voice Transcription Failed"), reason: reason, detail: detail)
 
         case .turnRunning(let running):
             let was = state.turnRunning
@@ -367,7 +367,7 @@ nonisolated enum TalkLoop {
         case .speechFailed(let reason, let fatal, let detail):
             guard state.speech != .none else { break }
             if fatal {
-                end(.stopped(title: "Voice Playback Failed", message: TalkDockState.shortReason(reason) ?? "\(HostWord.sentence) couldn’t make the reply’s speech.",
+                end(.stopped(title: String(localized: "Voice Playback Failed"), message: TalkDockState.shortReason(reason) ?? String(localized: "\(HostWord.sentence) couldn’t make the reply’s speech."),
                              detail: TalkDockState.noticeDetail(reason: reason, detail: detail)))
                 break
             }
@@ -378,8 +378,8 @@ nonisolated enum TalkLoop {
             } else {
                 listen()
             }
-            state.problem = TalkDockState.problemLine("Voice Playback Failed", reason: reason)
-            state.problemDetail = TalkDockState.problemDetail("Voice Playback Failed", reason: reason, detail: nil)
+            state.problem = TalkDockState.problemLine(String(localized: "Voice Playback Failed"), reason: reason)
+            state.problemDetail = TalkDockState.problemDetail(String(localized: "Voice Playback Failed"), reason: reason, detail: nil)
 
         case .bargeSpeech:
             guard state.bargeArmed, state.status == .thinking || state.status == .speaking else { break }
@@ -483,7 +483,7 @@ nonisolated enum TalkLoop {
             }
 
         case .chatClosed(let reason):
-            end(.stopped(title: "Voice Transcription Failed", message: "This chat can’t send right now.", detail: reason.isEmpty ? nil : reason))
+            end(.stopped(title: String(localized: "Voice Transcription Failed"), message: String(localized: "This chat can’t send right now."), detail: reason.isEmpty ? nil : reason))
 
         case .finish(let reason):
             end(reason)

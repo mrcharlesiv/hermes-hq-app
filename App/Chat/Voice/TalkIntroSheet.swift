@@ -22,30 +22,30 @@ final class TalkIntroSheet: UIViewController {
     /// The sheet's rows, in order.
     static func rows(_ form: Form, name: String, app: String, sendOnRelease: Bool, micMode: MicButtonMode = .memo) -> [Row] {
         var rows = [
-            Row(symbol: "waveform", title: "Just Talk", body: "Pause when you’re done, and \(name) answers out loud."),
-            Row(symbol: "hand.raised.fill", title: "Interrupt Anytime", body: "Start talking or \(DeviceWord.tap) Interrupt to cut in."),
-            Row(symbol: "text.bubble", title: "It’s all in the chat", body: "What you say and what \(name) answers appear in the chat as messages."),
+            Row(symbol: "waveform", title: String(localized: "Just Talk"), body: String(localized: "Pause when you’re done, and \(name) answers out loud.")),
+            Row(symbol: "hand.raised.fill", title: String(localized: "Interrupt Anytime"), body: String(localized: "Start talking or \(DeviceWord.tap) Interrupt to cut in.")),
+            Row(symbol: "text.bubble", title: String(localized: "It’s all in the chat"), body: String(localized: "What you say and what \(name) answers appear in the chat as messages.")),
             // [talk-background] The conversation goes on with the app away (3x-talk-background.md); this row said "Keep
             // <app> open: the conversation stops if you lock your iPhone or switch apps". Mac stress #42: the Mac's symbol.
-            Row(symbol: deviceSymbol, title: "Keeps Going in the Background",
-                body: "Lock your \(DeviceWord.name) or switch apps and the conversation carries on. Quitting \(app) ends it."),
+            Row(symbol: deviceSymbol, title: String(localized: "Keeps Going in the Background"),
+                body: String(localized: "Lock your \(DeviceWord.name) or switch apps and the conversation carries on. Quitting \(app) ends it.")),
         ]
         guard form == .info else { return rows }
         // [mac] Stress test 2026-10-28 #27: a mouse clicks and holds (as the memo tips say).
-        let hold = DeviceWord.isMac ? "Click and hold" : "Hold"
+        let hold = DeviceWord.isMac ? String(localized: "Click and hold") : String(localized: "Hold")
         switch micMode {
         case .memo:
-            rows.append(Row(symbol: "mic", title: "Voice Memos", body: sendOnRelease
-                ? "\(hold) the mic and talk, then let go to send. A quick \(DeviceWord.tap) records hands-free and keeps going if you switch apps; \(DeviceWord.tap) Send when you’re done."
-                : "\(hold) the mic and talk; letting go stops it, so you can play it back before you send. A quick \(DeviceWord.tap) records hands-free and keeps going if you switch apps."))
+            rows.append(Row(symbol: "mic", title: String(localized: "Voice Memos"), body: sendOnRelease
+                ? String(localized: "\(hold) the mic and talk, then let go to send. A quick \(DeviceWord.tap) records hands-free and keeps going if you switch apps; \(DeviceWord.tap) Send when you’re done.")
+                : String(localized: "\(hold) the mic and talk; letting go stops it, so you can play it back before you send. A quick \(DeviceWord.tap) records hands-free and keeps going if you switch apps.")))
         case .dictate:
-            rows.append(Row(symbol: "mic", title: "Dictation", body: sendOnRelease
-                ? "\(hold) the mic and speak, then let go to send. A quick \(DeviceWord.tap) dictates hands-free and keeps going if you switch apps; \(DeviceWord.tap) Stop to edit or Send right away."
-                : "\(hold) the mic and speak; letting go puts your words in the message box to edit. A quick \(DeviceWord.tap) dictates hands-free and keeps going if you switch apps."))
+            rows.append(Row(symbol: "mic", title: String(localized: "Dictation"), body: sendOnRelease
+                ? String(localized: "\(hold) the mic and speak, then let go to send. A quick \(DeviceWord.tap) dictates hands-free and keeps going if you switch apps; \(DeviceWord.tap) Stop to edit or Send right away.")
+                : String(localized: "\(hold) the mic and speak; letting go puts your words in the message box to edit. A quick \(DeviceWord.tap) dictates hands-free and keeps going if you switch apps.")))
         }
         // "The conversation", not "voice": beside Voice memos, "voice" read as either (memos never pause).
-        rows.append(Row(symbol: "pause.circle", title: "If a Conversation Pauses",
-                        body: "A call, Siri or 2 minutes of silence pauses the conversation. \(DeviceWord.Tap) Resume in the message field; Copy Details shows what went wrong."))
+        rows.append(Row(symbol: "pause.circle", title: String(localized: "If a Conversation Pauses"),
+                        body: String(localized: "A call, Siri or 2 minutes of silence pauses the conversation. \(DeviceWord.Tap) Resume in the message field; Copy Details shows what went wrong.")))
         return rows
     }
 
@@ -106,7 +106,7 @@ final class TalkIntroSheet: UIViewController {
         scroll.addSubview(stack)
 
         let title = UILabel()
-        title.text = form == .intro ? "Talk with \(name)" : "How Voice Works"
+        title.text = form == .intro ? String(localized: "Talk with \(name)") : String(localized: "How Voice Works")
         title.font = UIFontMetrics(forTextStyle: .title2).scaledFont(for: HQFont.system(ofSize: 22, weight: .hqBold))
         title.textColor = HQPalette.label
         title.adjustsFontForContentSizeCategory = true
@@ -147,7 +147,7 @@ final class TalkIntroSheet: UIViewController {
 
         if form == .intro {
             var start = UIButton.Configuration.borderedProminent()
-            start.title = "Start Talking"
+            start.title = String(localized: "Start Talking")
             if Theme.inkIcons != nil { start.baseForegroundColor = HQPalette.onTint }   // [paper-ink] ivory accent in dark
             start.cornerStyle = .capsule
             start.buttonSize = .large
@@ -162,14 +162,14 @@ final class TalkIntroSheet: UIViewController {
             stack.addArrangedSubview(startButton)
             stack.setCustomSpacing(dp(4), after: startButton)
             var later = UIButton.Configuration.plain()
-            later.title = "Not Now"
+            later.title = String(localized: "Not Now")
             let laterButton = UIButton(configuration: later, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) }).hqPad()
             laterButton.accessibilityIdentifier = "talk.intro.not-now"
             laterButton.heightAnchor.constraint(greaterThanOrEqualToConstant: dp(44)).isActive = true
             stack.addArrangedSubview(laterButton)
         } else {
             var done = UIButton.Configuration.borderedProminent()
-            done.title = "Done"
+            done.title = String(localized: "Done")
             if Theme.inkIcons != nil { done.baseForegroundColor = HQPalette.onTint }   // [paper-ink] ivory accent in dark
             done.cornerStyle = .capsule
             done.buttonSize = .large

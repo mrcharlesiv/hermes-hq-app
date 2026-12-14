@@ -14,7 +14,7 @@ nonisolated enum DelegationMode {
     static let knownModes = [defaultMode, modelMap, profileRoutes]
 
     static let advancedDelegationPluginName = "advanced-delegation"
-    static let advancedDelegationRepoSource = "NousResearch/hermes-official-plugins#advanced-delegation"
+    static let advancedDelegationRepoSource = String(localized: "NousResearch/hermes-official-plugins#advanced-delegation")
 
     /// `service_tier` values accepted by `web_routers/delegation.py` (empty = inherit provider/subagent default).
     static let serviceTiers = ["normal", "fast", "ultrafast"]
@@ -37,9 +37,9 @@ nonisolated enum DelegationMode {
 
     static func title(for mode: String, backends: [DelegationBackendInfo] = []) -> String {
         switch mode {
-        case defaultMode: return "Default"
-        case modelMap: return "Model routes"
-        case profileRoutes: return "Profile routes"
+        case defaultMode: return String(localized: "Default")
+        case modelMap: return String(localized: "Model routes")
+        case profileRoutes: return String(localized: "Profile routes")
         default:
             if let label = backends.first(where: { $0.name == mode })?.label, !label.isEmpty { return label }
             return ConfigText.pretty(mode)
@@ -52,38 +52,38 @@ nonisolated enum DelegationMode {
         }
         switch mode {
         case defaultMode:
-            return "Every subagent uses Subagent Model below, else your main model."
+            return String(localized: "Every subagent uses Subagent Model below, else your main model.")
         case modelMap:
-            return "Name a few models. The agent picks one for each subagent."
+            return String(localized: "Name a few models. The agent picks one for each subagent.")
         case profileRoutes:
-            return "Subagents run as one of your Hermes profiles, with its own model, skills, and keys."
+            return String(localized: "Subagents run as one of your Hermes profiles, with its own model, skills, and keys.")
         default:
-            return "From a plugin. Its settings live with that plugin."
+            return String(localized: "From a plugin. Its settings live with that plugin.")
         }
     }
 
     static func serviceTierLabel(_ tier: String) -> String {
         switch tier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "": return "Subagent Default"
-        case "normal": return "Normal"
-        case "fast": return "Fast"
-        case "ultrafast": return "Ultrafast"
+        case "": return String(localized: "Subagent Default")
+        case "normal": return String(localized: "Normal")
+        case "fast": return String(localized: "Fast")
+        case "ultrafast": return String(localized: "Ultrafast")
         default: return ConfigText.pretty(tier)
         }
     }
 
     static func reasoningEffortLabel(_ effort: String) -> String {
         let trimmed = effort.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return "Subagent Default" }
+        if trimmed.isEmpty { return String(localized: "Subagent Default") }
         return ConfigRenderer.optionLabel(key: "delegation.reasoning_effort", trimmed)
     }
 
     static func apiModeLabel(_ mode: String) -> String {
         switch mode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "": return "Automatic"
-        case "chat_completions": return "Chat Completions"
-        case "codex_responses": return "Codex Responses"
-        case "anthropic_messages": return "Anthropic Messages"
+        case "": return String(localized: "Automatic")
+        case "chat_completions": return String(localized: "Chat Completions")
+        case "codex_responses": return String(localized: "Codex Responses")
+        case "anthropic_messages": return String(localized: "Anthropic Messages")
         default: return ConfigText.pretty(mode)
         }
     }
@@ -346,7 +346,7 @@ nonisolated struct DelegationModelRoute: Sendable, Hashable, Identifiable {
             let n = fallbackProviders.count
             parts.append("+\(n) \(n == 1 ? "fallback" : "fallbacks")")
         } else if disableFallbacks {
-            parts.append("No fallback")
+            parts.append(String(localized: "No fallback"))
         }
         return parts.joined(separator: " · ")
     }
@@ -512,24 +512,24 @@ nonisolated struct DelegationModelRouteDraft: Sendable, Hashable {
             switch self {
             case .required:
                 switch field {
-                case .name: return "Enter a route name."
-                case .description: return "Add a short description so the agent knows when to pick this route."
-                case .provider: return "Choose a provider or enter a custom endpoint URL."
-                case .model: return "Choose or enter a model."
+                case .name: return String(localized: "Enter a route name.")
+                case .description: return String(localized: "Add a short description so the agent knows when to pick this route.")
+                case .provider: return String(localized: "Choose a provider or enter a custom endpoint URL.")
+                case .model: return String(localized: "Choose or enter a model.")
                 case .baseURL, .daybreak: return ""
                 }
             case .spaces:
-                return "Route names can’t contain spaces."
+                return String(localized: "Route names can’t contain spaces.")
             case .duplicate:
-                return "Another route already uses that name."
+                return String(localized: "Another route already uses that name.")
             case .invalidBaseURL:
-                return "Enter a valid http:// or https:// URL (for example http://localhost:8080/v1)."
+                return String(localized: "Enter a valid http:// or https:// URL (for example http://localhost:8080/v1).")
             case .daybreakRequiresCodex:
-                return "Daybreak requires the OpenAI Codex provider."
+                return String(localized: "Daybreak requires the OpenAI Codex provider.")
             case .daybreakRequiresPlugin:
-                return "Your Advanced Delegation plugin doesn’t run Daybreak routes yet. Update it, or turn Daybreak off."
+                return String(localized: "Your Advanced Delegation plugin doesn’t run Daybreak routes yet. Update it, or turn Daybreak off.")
             case .daybreakModelUnlisted:
-                return "This model isn’t listed for Daybreak on your account. Turn Daybreak off or pick another model."
+                return String(localized: "This model isn’t listed for Daybreak on your account. Turn Daybreak off or pick another model.")
             }
         }
     }
@@ -681,10 +681,10 @@ nonisolated enum DelegationPresetName {
 
     static func problem(_ raw: String) -> String? {
         let name = normalized(raw)
-        guard !name.isEmpty else { return "Enter a preset name." }
+        guard !name.isEmpty else { return String(localized: "Enter a preset name.") }
         let range = NSRange(name.startIndex..., in: name)
         guard pattern.firstMatch(in: name, range: range) != nil else {
-            return "Use letters, digits, periods, underscores, or hyphens (start with a letter or digit, up to 64 characters)."
+            return String(localized: "Use letters, digits, periods, underscores, or hyphens (start with a letter or digit, up to 64 characters).")
         }
         return nil
     }
@@ -761,13 +761,13 @@ nonisolated struct DelegationRoutingState: Sendable, Equatable {
             if !trimmed.isEmpty, !knownProfiles.contains(trimmed) { knownProfiles.append(trimmed) }
         }
         let defaultBackends = [
-            DelegationBackendInfo(name: DelegationMode.defaultMode, label: "Default",
+            DelegationBackendInfo(name: DelegationMode.defaultMode, label: String(localized: "Default"),
                                   description: DelegationMode.blurb(for: DelegationMode.defaultMode),
                                   available: true, builtin: true),
-            DelegationBackendInfo(name: DelegationMode.modelMap, label: "Model routes",
+            DelegationBackendInfo(name: DelegationMode.modelMap, label: String(localized: "Model routes"),
                                   description: DelegationMode.blurb(for: DelegationMode.modelMap),
                                   available: true, builtin: false),
-            DelegationBackendInfo(name: DelegationMode.profileRoutes, label: "Profile routes",
+            DelegationBackendInfo(name: DelegationMode.profileRoutes, label: String(localized: "Profile routes"),
                                   description: DelegationMode.blurb(for: DelegationMode.profileRoutes),
                                   available: true, builtin: false),
         ]
@@ -854,16 +854,16 @@ nonisolated struct DelegationRoutingState: Sendable, Equatable {
         switch configured {
         case DelegationMode.modelMap:
             if let fallback = modelMap.defaultRoute {
-                return "Subagent Model and Subagent Provider aren’t used while Model routes is active. Tasks without a route use “\(fallback)”."
+                return String(localized: "Subagent Model and Subagent Provider aren’t used while Model routes is active. Tasks without a route use “\(fallback)”.")
             }
-            return "Subagent Model and Subagent Provider aren’t used while Model routes is active. Tasks without a route use the main model."
+            return String(localized: "Subagent Model and Subagent Provider aren’t used while Model routes is active. Tasks without a route use the main model.")
         case DelegationMode.profileRoutes:
             if let fallback = profileRoutes.defaultProfile {
-                return "Subagent Model and Subagent Provider aren’t used while Profile routes is active. Tasks without a profile run as “\(fallback)”."
+                return String(localized: "Subagent Model and Subagent Provider aren’t used while Profile routes is active. Tasks without a profile run as “\(fallback)”.")
             }
-            return "Subagent Model and Subagent Provider aren’t used while Profile routes is active. Tasks without a profile use the main model."
+            return String(localized: "Subagent Model and Subagent Provider aren’t used while Profile routes is active. Tasks without a profile use the main model.")
         default:
-            return "Subagent Model and Subagent Provider aren’t used while \(summaryLabel) is active."
+            return String(localized: "Subagent Model and Subagent Provider aren’t used while \(summaryLabel) is active.")
         }
     }
 

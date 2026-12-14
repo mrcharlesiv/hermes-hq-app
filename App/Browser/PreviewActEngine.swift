@@ -54,20 +54,20 @@ enum PreviewActEngine {
     static func statusSummary(action: String, target: String?, botName: String) -> String {
         let who = botName.isEmpty ? "Hermes" : botName
         switch action {
-        case "elements": return "\(who) is inspecting the page…"
-        case "click": return target.map { "\(who) clicked \($0)" } ?? "\(who) clicked an element"
-        case "hover": return target.map { "\(who) hovered \($0)" } ?? "\(who) hovered an element"
-        case "type": return target.map { "\(who) typed in \($0)" } ?? "\(who) typed in a field"
-        case "press": return "\(who) pressed a key"
-        case "scroll": return "\(who) scrolled the page"
-        case "back": return "\(who) went back"
-        case "forward": return "\(who) went forward"
-        case "reload": return "\(who) reloaded the page"
-        case "pin": return "\(who) highlighted an element"
-        case "hold": return "\(who) marked elements on screen"
-        case "unpin": return "\(who) cleared highlights"
-        case "strobe": return "\(who) scanned the page"
-        default: return "\(who) is working on this page…"
+        case "elements": return String(localized: "\(who) is inspecting the page…")
+        case "click": return target.map { String(localized: "\(who) clicked \($0)") } ?? String(localized: "\(who) clicked an element")
+        case "hover": return target.map { String(localized: "\(who) hovered \($0)") } ?? String(localized: "\(who) hovered an element")
+        case "type": return target.map { String(localized: "\(who) typed in \($0)") } ?? String(localized: "\(who) typed in a field")
+        case "press": return String(localized: "\(who) pressed a key")
+        case "scroll": return String(localized: "\(who) scrolled the page")
+        case "back": return String(localized: "\(who) went back")
+        case "forward": return String(localized: "\(who) went forward")
+        case "reload": return String(localized: "\(who) reloaded the page")
+        case "pin": return String(localized: "\(who) highlighted an element")
+        case "hold": return String(localized: "\(who) marked elements on screen")
+        case "unpin": return String(localized: "\(who) cleared highlights")
+        case "strobe": return String(localized: "\(who) scanned the page")
+        default: return String(localized: "\(who) is working on this page…")
         }
     }
 

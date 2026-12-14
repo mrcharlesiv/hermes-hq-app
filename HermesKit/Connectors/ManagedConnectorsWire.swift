@@ -36,29 +36,29 @@ nonisolated enum ConnectorErrorReason: String, CaseIterable, Sendable {
     /// The plain sentence for this refusal. Every reason has one; none names a code.
     var words: String {
         switch self {
-        case .invalidParams: "Hermes didn’t accept this request. Update Hermes, then try again."
-        case .notOwner: "This can only be changed from the place it was started."
-        case .unsupportedRuntime: "This bot’s apps are managed on the computer it runs on."
-        case .connectorRequestFailed: "The connector service didn’t answer. Try again."
-        case .invalidConnectorResponse: "The connector service sent an answer Hermes couldn’t read. Try again later."
-        case .unknownTarget: "That sign-in is no longer open. Connect again."
-        case .linkStillValid: "The sign-in link is still open. Finish the sign-in in your browser, or open the link again."
-        case .reissueRefused: "This sign-in can’t be started again. Close it, then connect again."
-        case .unknownOperation: "That sign-in has already ended."
-        case .invalidAnswer: "That answer wasn’t accepted. Try again."
-        case .needsNousAuth: "Sign in to Nous to use managed apps."
-        case .connectorNotFound: "This app is no longer in the catalog."
-        case .toolsUnavailable: "Tool list unavailable."
-        case .connectorsUnavailable: "Managed apps are not available for this account yet."
-        case .catalogUnavailable: "The app catalog is unavailable right now. Try again later."
-        case .accountsUnavailable: "Nous could not reach your connected accounts right now. Try again later."
-        case .connectionNotFound: "That sign-in was already removed."
-        case .policyUnavailable: "Rules cannot be changed right now."
-        case .policyConflict: "Someone changed this rule while you were editing."
-        case .forbiddenScope: "This account isn’t allowed to change connector rules."
-        case .orgRequired: "Select an organization in Nous to manage connector rules."
-        case .orgAccessDenied: "This account cannot manage connectors for this organization."
-        case .invalidPolicy: "That change isn’t allowed by your connector rules."
+        case .invalidParams: String(localized: "Hermes didn’t accept this request. Update Hermes, then try again.")
+        case .notOwner: String(localized: "This can only be changed from the place it was started.")
+        case .unsupportedRuntime: String(localized: "This bot’s apps are managed on the computer it runs on.")
+        case .connectorRequestFailed: String(localized: "The connector service didn’t answer. Try again.")
+        case .invalidConnectorResponse: String(localized: "The connector service sent an answer Hermes couldn’t read. Try again later.")
+        case .unknownTarget: String(localized: "That sign-in is no longer open. Connect again.")
+        case .linkStillValid: String(localized: "The sign-in link is still open. Finish the sign-in in your browser, or open the link again.")
+        case .reissueRefused: String(localized: "This sign-in can’t be started again. Close it, then connect again.")
+        case .unknownOperation: String(localized: "That sign-in has already ended.")
+        case .invalidAnswer: String(localized: "That answer wasn’t accepted. Try again.")
+        case .needsNousAuth: String(localized: "Sign in to Nous to use managed apps.")
+        case .connectorNotFound: String(localized: "This app is no longer in the catalog.")
+        case .toolsUnavailable: String(localized: "Tool list unavailable.")
+        case .connectorsUnavailable: String(localized: "Managed apps are not available for this account yet.")
+        case .catalogUnavailable: String(localized: "The app catalog is unavailable right now. Try again later.")
+        case .accountsUnavailable: String(localized: "Nous could not reach your connected accounts right now. Try again later.")
+        case .connectionNotFound: String(localized: "That sign-in was already removed.")
+        case .policyUnavailable: String(localized: "Rules cannot be changed right now.")
+        case .policyConflict: String(localized: "Someone changed this rule while you were editing.")
+        case .forbiddenScope: String(localized: "This account isn’t allowed to change connector rules.")
+        case .orgRequired: String(localized: "Select an organization in Nous to manage connector rules.")
+        case .orgAccessDenied: String(localized: "This account cannot manage connectors for this organization.")
+        case .invalidPolicy: String(localized: "That change isn’t allowed by your connector rules.")
         case .aliasTaken: AccountWords.aliasTaken
         }
     }
@@ -86,15 +86,15 @@ nonisolated struct ConnectorFailure: Error, Sendable, Equatable {
         self.init(reason: nil, code: nil, message: (error as? LocalizedError)?.errorDescription ?? "\(error)")
     }
 
-    static var tooOldWords: String { "This gateway’s Hermes doesn’t have managed apps yet. Update Hermes on \(HostWord.updateTarget) to use them." }
+    static var tooOldWords: String { String(localized: "This gateway’s Hermes doesn’t have managed apps yet. Update Hermes on \(HostWord.updateTarget) to use them.") }
 
     /// What the person reads. `fallback` is the sentence for a failure with no reason (a dropped link, a timeout).
-    func words(fallback: String = "Something went wrong. Try again.") -> String {
+    func words(fallback: String = String(localized: "Something went wrong. Try again.")) -> String {
         if let reason { return reason.words }
         if tooOld { return Self.tooOldWords }
         if let code {
             let rpc = RPCError(code: code, message: message, data: nil)
-            if rpc.isTimeout || rpc.isConnectionLost || rpc.isNotConnected { return "Can’t reach your gateway right now. Try again when it’s back." }
+            if rpc.isTimeout || rpc.isConnectionLost || rpc.isNotConnected { return String(localized: "Can’t reach your gateway right now. Try again when it’s back.") }
         }
         return fallback
     }
@@ -144,14 +144,14 @@ nonisolated struct ConnectorAccountRow: Sendable, Equatable, Identifiable {
     var needsReconnect: Bool { ["expired", "failed", "inactive", "revoked"].contains(status) }
     /// The status badge (`accounts.status`), nil while active.
     var statusWords: String? {
-        if disabled { return "Replaced by a reconnect" }
+        if disabled { return String(localized: "Replaced by a reconnect") }
         switch status {
         case "active": return nil
-        case "expired": return "Access expired"
-        case "failed": return "Couldn’t connect"
-        case "inactive": return "Inactive"
-        case "pending": return "Waiting for sign-in"
-        case "revoked": return "Access revoked"
+        case "expired": return String(localized: "Access expired")
+        case "failed": return String(localized: "Couldn’t connect")
+        case "inactive": return String(localized: "Inactive")
+        case "pending": return String(localized: "Waiting for sign-in")
+        case "revoked": return String(localized: "Access revoked")
         default: return status.capitalized
         }
     }
@@ -170,20 +170,20 @@ nonisolated struct ConnectorAccountRow: Sendable, Equatable, Identifiable {
 
 /// The desktop's words for named accounts (`en_connector_accounts.ts`), in the app's Title Case on buttons.
 nonisolated enum AccountWords {
-    static let aliasHint = "Lowercase letters, numbers and dashes, up to 32. For example work or home."
-    static let aliasInvalid = "Use lowercase letters, numbers and dashes, starting with a letter or number."
-    static let aliasTaken = "That name is already used."
-    static let renameGone = "That account is no longer there. It was removed or replaced by a reconnect."
-    static let removeBody = "Hermes stops acting as this account. Your other accounts stay connected."
-    static func removeTitle(app: String, name: String) -> String { "Remove the \(name) \(app) account?" }
-    static func retired(_ count: Int) -> String { "\(count) retired" }
+    static let aliasHint = String(localized: "Lowercase letters, numbers and dashes, up to 32. For example work or home.")
+    static let aliasInvalid = String(localized: "Use lowercase letters, numbers and dashes, starting with a letter or number.")
+    static let aliasTaken = String(localized: "That name is already used.")
+    static let renameGone = String(localized: "That account is no longer there. It was removed or replaced by a reconnect.")
+    static let removeBody = String(localized: "Hermes stops acting as this account. Your other accounts stay connected.")
+    static func removeTitle(app: String, name: String) -> String { String(localized: "Remove the \(name) \(app) account?") }
+    static func retired(_ count: Int) -> String { String(localized: "\(count) retired") }
 
     /// A refused rename or add, in words (`refusal`): a taken name, a bad name, a gone account, else the reason's words.
     static func refusal(_ failure: ConnectorFailure) -> String {
         switch failure.reason {
         case .invalidParams: return aliasInvalid
         case .connectionNotFound: return renameGone
-        default: return failure.words(fallback: "That change was not saved.")
+        default: return failure.words(fallback: String(localized: "That change was not saved."))
         }
     }
 }

@@ -7,8 +7,8 @@ final class HelpersPanelController: UIViewController {
     /// The tab came on screen (the open helper's tail is read while it shows).
     var onShown: (() -> Void)?
     private let scroll = UIScrollView()
-    private let empty = InspectorEmptyView(symbol: "person.2", title: "No Helpers",
-                                           hint: "Helpers a bot starts during a reply are listed here, with their steps.")
+    private let empty = InspectorEmptyView(symbol: "person.2", title: String(localized: "No Helpers"),
+                                           hint: String(localized: "Helpers a bot starts during a reply are listed here, with their steps."))
     private var timer: Timer?
     private var visibilityObserver: NSObjectProtocol?
     private var isAppeared = false

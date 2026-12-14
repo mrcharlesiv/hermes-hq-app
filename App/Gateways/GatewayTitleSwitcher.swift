@@ -80,14 +80,14 @@ import UIKit
     }
 
     private func allGatewaysLabel(in rows: [GatewayAccountRow]) -> String {
-        rows.contains(where: { $0.account.isOpenClaw }) ? "All Hermes Gateways" : "All Gateways"
+        rows.contains(where: { $0.account.isOpenClaw }) ? String(localized: "All Hermes Gateways") : String(localized: "All Gateways")
     }
 
     /// "Switching to X…", "Offline · All Gateways", "All Gateways", "Offline · X", "X"; a news dot first when another gateway has news.
     var subtitleText: String {
         let rows = gateways.accounts
         if let switching = gateways.switchingTo, let row = rows.first(where: { $0.id == switching }) {
-            return "Switching to \(row.title)…"
+            return String(localized: "Switching to \(row.title)…")
         }
         let title = isAllGatewaysActive(in: rows)
             ? allGatewaysLabel(in: rows)
@@ -135,7 +135,7 @@ import UIKit
         // The switch landed: say where we are now (once, from the page on screen).
         if let was = announcedSwitch, switching == nil {
             announcedSwitch = nil
-            if was == rowsCurrentTitle, host?.viewIfLoaded?.window != nil { HQAnnounce.say("Now on \(was)") }
+            if was == rowsCurrentTitle, host?.viewIfLoaded?.window != nil { HQAnnounce.say(String(localized: "Now on \(was)")) }
         } else if let switching {
             announcedSwitch = switching
         }
@@ -163,7 +163,7 @@ import UIKit
         config.titleLineBreakMode = .byTruncatingTail
         let button = TallTouchButton(configuration: config).hqPad()
         button.showsMenuAsPrimaryAction = true
-        button.menu = UIMenu(title: "Gateways", children: [UIDeferredMenuElement.uncached { [weak self] completion in
+        button.menu = UIMenu(title: String(localized: "Gateways"), children: [UIDeferredMenuElement.uncached { [weak self] completion in
             completion(self.map { $0.menu([]).children } ?? [])
         }])
         button.accessibilityIdentifier = "gateway-switcher"
@@ -257,7 +257,7 @@ import UIKit
 
     private func menuContent() -> UIMenu {
         let gatewayItems = [allGatewaysItem()].compactMap { $0 } + gatewayItems()
-        let add = UIAction(title: "Add Gateway…", image: UIImage(systemName: "plus")) { [weak self] _ in
+        let add = UIAction(title: String(localized: "Add Gateway…"), image: UIImage(systemName: "plus")) { [weak self] _ in
             guard let self else { return }
             GatewaySwitchGuard.confirm(switchingTo: nil, from: self.host) { [weak self] in
                 guard let self else { return }
@@ -293,11 +293,11 @@ import UIKit
             desktop.accessibilityIdentifier = "gateway-menu-cloud-desktop"
             openDesktop = desktop
         }
-        let manage = UIAction(title: "Manage Gateways…", image: UIImage(systemName: "gearshape")) { [weak self] _ in
+        let manage = UIAction(title: String(localized: "Manage Gateways…"), image: UIImage(systemName: "gearshape")) { [weak self] _ in
             guard let self, let host = self.host else { return }
             SettingsScreens.presentGateways(from: host, services: self.services)
         }
-        return UIMenu(title: "Gateways", children: [
+        return UIMenu(title: String(localized: "Gateways"), children: [
             UIMenu(options: .displayInline, children: gatewayItems),
             UIMenu(options: .displayInline, children: [openDesktop, manageCloud, add, cloud, manage].compactMap { $0 }),
         ])
@@ -330,10 +330,10 @@ import UIKit
             } catch GatewaySwitchError.needsSignIn(let account) {
                 AddGatewayFlow.present(from: self.host, services: self.services, prefill: account)
             } catch let error as AccountStorageError {      // [offline] §3.4: the storage sentence, in the same alert
-                FailureAlert.present(title: "Couldn’t Switch to \(row.title)", reason: StartupProblems.storage,
+                FailureAlert.present(title: String(localized: "Couldn’t Switch to \(row.title)"), reason: StartupProblems.storage,
                                      detail: "\(error)", from: self.host, whole: true) { [weak self] in self?.switchTo(row) }
             } catch {
-                FailureAlert.present(title: "Couldn’t Switch to \(row.title)",
+                FailureAlert.present(title: String(localized: "Couldn’t Switch to \(row.title)"),
                                      reason: GatewaySwitchError.reason(switchingTo: row.title),
                                      detail: "\(error)", from: self.host) { [weak self] in self?.switchTo(row) }
             }

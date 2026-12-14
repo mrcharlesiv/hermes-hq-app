@@ -44,7 +44,7 @@ final class PhotoFramerController: UIViewController, UIGestureRecognizerDelegate
         self.load = load
         self.completion = completion
         super.init(nibName: nil, bundle: nil)
-        title = "Move and Scale"
+        title = String(localized: "Move and Scale")
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.hidesBackButton = true
     }
@@ -122,7 +122,7 @@ final class PhotoFramerController: UIViewController, UIGestureRecognizerDelegate
             zoomRow.addSubview(glyph)
         }
         slider.accessibilityIdentifier = "photo-framer.zoom"
-        slider.accessibilityLabel = "Zoom"
+        slider.accessibilityLabel = String(localized: "Zoom")
         slider.isContinuous = true
         slider.minimumValue = 1
         slider.maximumValue = Float(PhotoFrame.maxZoom)
@@ -131,9 +131,9 @@ final class PhotoFramerController: UIViewController, UIGestureRecognizerDelegate
         zoomRow.addSubview(slider)
         view.addSubview(zoomRow)
 
-        cancelItem = UIBarButtonItem(title: "Cancel", style: .plain, target: self, action: #selector(cancel))
+        cancelItem = UIBarButtonItem(title: String(localized: "Cancel"), style: .plain, target: self, action: #selector(cancel))
         cancelItem.accessibilityIdentifier = "photo-framer.cancel"
-        chooseItem = UIBarButtonItem(title: "Choose", style: .prominent, target: self, action: #selector(choose))
+        chooseItem = UIBarButtonItem(title: String(localized: "Choose"), style: .prominent, target: self, action: #selector(choose))
         chooseItem.accessibilityIdentifier = "photo-framer.choose"
         toolbarItems = [cancelItem, UIBarButtonItem(systemItem: .flexibleSpace), chooseItem]
 
@@ -260,8 +260,8 @@ final class PhotoFramerController: UIViewController, UIGestureRecognizerDelegate
         chooseItem?.setProminentEnabled(ready)
         cancelItem?.isEnabled = !rendering
         for recognizer in stage.gestureRecognizers ?? [] { recognizer.isEnabled = ready }
-        stage.accessibilityLabel = photo == nil ? "Loading photo" : "Photo"
-        stage.accessibilityHint = photo == nil ? nil : (DeviceWord.isMac ? "Use" : "Pinch or use") + " the zoom slider to size the photo, and drag it to place it in the frame."
+        stage.accessibilityLabel = photo == nil ? String(localized: "Loading photo") : String(localized: "Photo")
+        stage.accessibilityHint = photo == nil ? nil : (DeviceWord.isMac ? String(localized: "Use") : String(localized: "Pinch or use")) + String(localized: " the zoom slider to size the photo, and drag it to place it in the frame.")
     }
 
     // MARK: - Moving and sizing
@@ -321,27 +321,27 @@ final class PhotoFramerController: UIViewController, UIGestureRecognizerDelegate
 
     /// "120 percent, moved 10 percent left and 5 percent up": what VoiceOver says for the photo's place.
     static func describe(_ view: PhotoFrame) -> String {
-        let zoom = "\(Int((view.zoom * 100).rounded())) percent"
+        let zoom = String(localized: "\(Int((view.zoom * 100).rounded())) percent")
         let x = Int((view.x * 100).rounded()), y = Int((view.y * 100).rounded())
-        if x == 0, y == 0 { return zoom + ", centered" }
+        if x == 0, y == 0 { return zoom + String(localized: ", centered") }
         var parts: [String] = []
-        if x != 0 { parts.append("\(abs(x)) percent \(x < 0 ? "left" : "right")") }
-        if y != 0 { parts.append("\(abs(y)) percent \(y < 0 ? "up" : "down")") }
-        return zoom + ", moved " + parts.joined(separator: " and ")
+        if x != 0 { parts.append(x < 0 ? String(localized: "\(abs(x)) percent left") : String(localized: "\(abs(x)) percent right")) }
+        if y != 0 { parts.append(y < 0 ? String(localized: "\(abs(y)) percent up") : String(localized: "\(abs(y)) percent down")) }
+        return zoom + String(localized: ", moved ") + parts.joined(separator: String(localized: " and "))
     }
 
     /// Someone who cannot drag moves the photo a twentieth of the frame at a time.
     private func stageActions() -> [UIAccessibilityCustomAction] {
         guard photo != nil, !rendering else { return [] }
-        let moves: [(String, Double, Double)] = [("Move Left", -Self.nudge, 0), ("Move Right", Self.nudge, 0),
-                                                 ("Move Up", 0, -Self.nudge), ("Move Down", 0, Self.nudge)]
+        let moves: [(String, Double, Double)] = [(String(localized: "Move Left"), -Self.nudge, 0), (String(localized: "Move Right"), Self.nudge, 0),
+                                                 (String(localized: "Move Up"), 0, -Self.nudge), (String(localized: "Move Down"), 0, Self.nudge)]
         var actions = moves.map { name, dx, dy in
             UIAccessibilityCustomAction(name: name) { [weak self] _ in
                 guard let self, let photo = self.photo else { return false }
                 let next = self.placement.panned(photo.size, dx: dx, dy: dy)
                 let moved = next != self.placement
                 self.set(next)
-                HQAnnounce.say(moved ? "Moved" : "At the edge")
+                HQAnnounce.say(moved ? String(localized: "Moved") : String(localized: "At the edge"))
                 return true
             }
         }
@@ -477,7 +477,7 @@ private final class FramerWindowView: UIView {
 /// The zoom slider: says "120 percent", and steps a tenth of its range for VoiceOver.
 private final class ZoomSlider: UISlider {
     override var accessibilityValue: String? {
-        get { "\(Int((Double(value) * 100).rounded())) percent" }
+        get { String(localized: "\(Int((Double(value) * 100).rounded())) percent") }
         set {}
     }
 

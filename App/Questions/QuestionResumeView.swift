@@ -9,7 +9,7 @@ final class QuestionResumeView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         button.accessibilityIdentifier = "question.resume"
-        button.accessibilityHint = "Reopens the question with your answers kept."
+        button.accessibilityHint = String(localized: "Reopens the question with your answers kept.")
         button.addAction(UIAction { [weak self] _ in self?.onTap?() }, for: .primaryActionTriggered)
         button.translatesAutoresizingMaskIntoConstraints = false
         addSubview(button)
@@ -30,7 +30,7 @@ final class QuestionResumeView: UIView {
 
     func show(_ dock: QuestionDockView) {
         count = dock.prompt.questions.count
-        button.accessibilityValue = count > 1 ? "Question \(dock.page + 1) of \(count)" : nil
+        button.accessibilityValue = count > 1 ? String(localized: "Question \(dock.page + 1) of \(count)") : nil
         applyLook()
     }
 
@@ -38,7 +38,7 @@ final class QuestionResumeView: UIView {
 
     private func applyLook() {
         var c = Theme.isDesktop ? UIButton.Configuration.filled() : UIButton.Configuration.hqGlass()
-        c.title = count > 1 ? "Answer questions" : "Answer question"
+        c.title = count > 1 ? String(localized: "Answer questions") : String(localized: "Answer question")
         c.image = UIImage(systemName: "chevron.up", withConfiguration: UIImage.SymbolConfiguration(textStyle: .body, scale: .small))
         c.imagePlacement = .trailing
         c.imagePadding = 10

@@ -107,7 +107,7 @@ struct CustomProviderFailure: Error, LocalizedError {
 }
 
 private extension SettingsErrorText {
-    static var offline: String { "HQ can’t reach your gateway right now. Try again when it’s back." }
+    static var offline: String { String(localized: "HQ can’t reach your gateway right now. Try again when it’s back.") }
 }
 
 // MARK: - Pushes
@@ -117,16 +117,16 @@ enum CustomProviderPages {
     /// A provider's page, or an empty one (nil) to add one.
     static func open(_ provider: CustomProvider?, model: CustomProvidersModel, router: SettingsRouter) {
         let draft = provider.map(CustomProviderDraft.init) ?? CustomProviderDraft()
-        router.push(provider?.name ?? "New Provider", CustomProviderEditor(model: model, router: router, original: draft))
+        router.push(provider?.name ?? String(localized: "New Provider"), CustomProviderEditor(model: model, router: router, original: draft))
     }
 
     /// Delete, after asking (the provider's page and, [provider-add], its row in the list). `done` gets the failure in
     /// words, or nil once it is gone. Worded Remove, as the list's swipe and the provider's page say it.
     static func confirmDelete(_ provider: CustomProvider, model: CustomProvidersModel, from presenter: UIViewController?,
                               started: @escaping () -> Void = {}, done: @escaping (String?) -> Void) {
-        TextPrompt.confirm(title: "Remove \(provider.name)?",
-                           message: "It and its saved key are removed from \(HostWord.phrase). This can’t be undone.",
-                           action: "Remove", from: presenter) {
+        TextPrompt.confirm(title: String(localized: "Remove \(provider.name)?"),
+                           message: String(localized: "It and its saved key are removed from \(HostWord.localizedPhrase). This can’t be undone."),
+                           action: String(localized: "Remove"), from: presenter) {
             started()
             Task {
                 do {
@@ -196,13 +196,13 @@ struct CustomProviderEditor: View {
                     }
                 } else if !model.readOnly {
                     Section {
-                        Button(busy ? "Working…" : "Make Default") { makeDefault(saved) }
+                        Button(busy ? String(localized: "Working…") : String(localized: "Make Default")) { makeDefault(saved) }
                             .disabled(locked || draft.differs(from: original))
                             .hqMacFormButton()
                             .accessibilityIdentifier("custom-provider.make-default")
                     } footer: { HQSectionFooter {
                         // [model-scope] Owner 2026-11-03: whose default it becomes (the default bot's alone).
-                        Text(draft.differs(from: original) ? "Save your changes first."
+                        Text(draft.differs(from: original) ? String(localized: "Save your changes first.")
                              : SettingsWords.customProviderDefaultFooter(model: saved.model.isEmpty ? nil : ModelNames.displayModelName(saved.model),
                                                                          provider: saved.name, defaultBot: router.defaultBotName))
                             .accessibilityIdentifier("custom-provider.make-default-footer")
@@ -215,7 +215,7 @@ struct CustomProviderEditor: View {
                             .hqMacFormButton(destructive: true)
                             .accessibilityIdentifier("custom-provider.delete")
                     } footer: { HQSectionFooter {
-                        Text("Removes it and its saved key from \(HostWord.phrase).")
+                        Text("Removes it and its saved key from \(HostWord.localizedPhrase).")
                     } }
                 }
             }
@@ -228,7 +228,7 @@ struct CustomProviderEditor: View {
                 if saving {
                     ProgressView()
                 } else if !model.readOnly {
-                    Button(original.isNew ? "Add" : "Save") { save() }
+                    Button(original.isNew ? String(localized: "Add") : String(localized: "Save")) { save() }
                         .keyboardShortcut(.return, modifiers: .command)   // ⌘Return saves, as in New Job
                         .fontWeight(.semibold)
                         .disabled(!canSave)
@@ -248,9 +248,9 @@ struct CustomProviderEditor: View {
 
     private var providerSection: some View {
         Section {
-            ProviderFieldRow(label: "Name", placeholder: "e.g. Home Server", text: $draft.name, capitalize: true,
+            ProviderFieldRow(label: String(localized: "Name"), placeholder: String(localized: "e.g. Home Server"), text: $draft.name, capitalize: true,
                              identifier: "custom-provider.name")
-            ProviderFieldRow(label: "Address", placeholder: "http://127.0.0.1:8080/v1", text: $draft.baseURL, keyboard: .URL,
+            ProviderFieldRow(label: String(localized: "Address"), placeholder: "http://127.0.0.1:8080/v1", text: $draft.baseURL, keyboard: .URL,
                              identifier: "custom-provider.address")
         } footer: { HQSectionFooter {
             if let problem = draft.addressProblem {
@@ -266,8 +266,8 @@ struct CustomProviderEditor: View {
         Section {
             if DeviceWord.isMac {
                 // The form's bordered pop-up in the field column, as Name and Address above it.
-                MacFormRow(label: "Connection") {
-                    MacPopUp(label: "Connection", selection: $draft.mode, options: CustomProviderMode.allCases) { $0.title }
+                MacFormRow(label: String(localized: "Connection")) {
+                    MacPopUp(label: String(localized: "Connection"), selection: $draft.mode, options: CustomProviderMode.allCases) { $0.title }
                 }
                 .disabled(locked)
                 .accessibilityIdentifier("custom-provider.mode")
@@ -279,7 +279,7 @@ struct CustomProviderEditor: View {
                 .disabled(locked)
                 .accessibilityIdentifier("custom-provider.mode")
             }
-            Button(testing ? "Testing…" : "Test Connection") { runTest() }
+            Button(testing ? String(localized: "Testing…") : String(localized: "Test Connection")) { runTest() }
                 .disabled(testing || draft.baseURL.trimmingCharacters(in: .whitespaces).isEmpty || draft.addressProblem != nil)
                 .hqMacPushButton(leading: true)
                 .accessibilityIdentifier("custom-provider.test")
@@ -301,7 +301,7 @@ struct CustomProviderEditor: View {
 
     private var keySection: some View {
         Section {
-            ProviderFieldRow(label: "Key", placeholder: keyPlaceholder, text: $draft.key, secure: true,
+            ProviderFieldRow(label: String(localized: "Key"), placeholder: keyPlaceholder, text: $draft.key, secure: true,
                              identifier: "custom-provider.key")
                 .disabled(locked)
             if saved?.hasKey == true, draft.key.isEmpty {
@@ -323,28 +323,28 @@ struct CustomProviderEditor: View {
     }
 
     private var keyPlaceholder: String {
-        if draft.removeKey { return "Removed when you save" }
-        return saved?.hasKey == true ? "Saved · type to replace" : "Optional"
+        if draft.removeKey { return String(localized: "Removed when you save") }
+        return saved?.hasKey == true ? String(localized: "Saved · type to replace") : String(localized: "Optional")
     }
 
     private var keyFooter: String {
-        if draft.removeKey { return "The saved key is removed when you save." }
-        return "Saved on \(HostWord.phrase), never in HQ. Leave it empty if the service needs none."
+        if draft.removeKey { return String(localized: "The saved key is removed when you save.") }
+        return String(localized: "Saved on \(HostWord.localizedPhrase), never in HQ. Leave it empty if the service needs none.")
     }
 
     private var modelsSection: some View {
         Section {
-            ChooserRow(title: "Default Model", value: draft.model.isEmpty ? nil : ModelNames.displayModelName(draft.model)) {
-                router.push("Default Model", CustomProviderModelChooser(choices: choices, current: draft.model) { picked in
+            ChooserRow(title: String(localized: "Default Model"), value: draft.model.isEmpty ? nil : ModelNames.displayModelName(draft.model)) {
+                router.push(String(localized: "Default Model"), CustomProviderModelChooser(choices: choices, current: draft.model) { picked in
                     draft.choose(picked)
                     router.navigation?.popViewController(animated: true)
                 })
             }
             .disabled(locked)
             .accessibilityIdentifier("custom-provider.model")
-            SwitchRow(title: "Find Models Automatically", isOn: $draft.discoverModels, disabled: locked)
+            SwitchRow(title: String(localized: "Find Models Automatically"), isOn: $draft.discoverModels, disabled: locked)
                 .accessibilityIdentifier("custom-provider.discover")
-            ProviderFieldRow(label: "Context Window", placeholder: "Automatic", text: $draft.contextLength, keyboard: .numberPad,
+            ProviderFieldRow(label: String(localized: "Context Window"), placeholder: String(localized: "Automatic"), text: $draft.contextLength, keyboard: .numberPad,
                              identifier: "custom-provider.context")
                 .disabled(locked)
         } header: { HQSectionLabel {
@@ -359,10 +359,10 @@ struct CustomProviderEditor: View {
     }
 
     private var modelsFooter: String {
-        let discover = draft.discoverModels ? "Hermes asks the service which models it has." : "Only the models saved for it are offered."
+        let discover = draft.discoverModels ? String(localized: "Hermes asks the service which models it has.") : String(localized: "Only the models saved for it are offered.")
         let context = original.contextLength.isEmpty
-            ? "Context Window is the most a chat can hold, in tokens; empty lets Hermes work it out."
-            : "Context Window is the most a chat can hold, in tokens."
+            ? String(localized: "Context Window is the most a chat can hold, in tokens; empty lets Hermes work it out.")
+            : String(localized: "Context Window is the most a chat can hold, in tokens.")
         return "\(discover) \(context)"
     }
 
@@ -557,10 +557,10 @@ struct CustomProviderModelChooser: View {
                     .hqMacPushButton(leading: true)
                     .accessibilityIdentifier("custom-provider.models.use")
             } header: { HQSectionLabel {
-                Text(choices.isEmpty ? "Model" : "Another Model")
+                Text(choices.isEmpty ? String(localized: "Model") : String(localized: "Another Model"))
             } } footer: { HQSectionFooter {
-                Text(choices.isEmpty ? "Type the model’s name as the service spells it, or go back and use Test Connection to list its models."
-                     : "Type the model’s name as the service spells it.")
+                Text(choices.isEmpty ? String(localized: "Type the model’s name as the service spells it, or go back and use Test Connection to list its models.")
+                     : String(localized: "Type the model’s name as the service spells it."))
             } }
         }.hqMacSettingsRowInsets() }
         .settingsList().hqMacSettingsRows()

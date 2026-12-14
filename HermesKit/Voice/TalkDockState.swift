@@ -12,10 +12,10 @@ nonisolated struct TalkDockView: Equatable, Sendable {
         case sendNow, spinner, stop, interrupt
         var label: String {
             switch self {
-            case .sendNow: "Send Now"
-            case .spinner: "Transcribing"
-            case .stop: "Stop"
-            case .interrupt: "Interrupt"
+            case .sendNow: String(localized: "Send Now")
+            case .spinner: String(localized: "Transcribing")
+            case .stop: String(localized: "Stop")
+            case .interrupt: String(localized: "Interrupt")
             }
         }
         var symbol: String? {
@@ -44,27 +44,27 @@ nonisolated enum TalkDockState {
                   _ center: TalkDockView.Center, _ enabled: Bool) -> TalkDockView {
             TalkDockView(phase: phase, title: title, hint: hint, visual: visual, center: center, centerEnabled: enabled)
         }
-        if muted { return view(.muted, "Muted", "\(name) can’t hear you. \(DeviceWord.Tap) Mute to talk again.", .muted, .sendNow, false) }
-        if reconnecting { return view(.reconnecting, "Reconnecting…", "Waiting for your gateway.", .wait, .sendNow, false) }
+        if muted { return view(.muted, String(localized: "Muted"), String(localized: "\(name) can’t hear you. \(DeviceWord.Tap) Mute to talk again."), .muted, .sendNow, false) }
+        if reconnecting { return view(.reconnecting, String(localized: "Reconnecting…"), String(localized: "Waiting for your gateway."), .wait, .sendNow, false) }
         switch status {
         case .transcribing:
-            return view(.transcribing, "Transcribing…", "Turning your words into text.", .think, .spinner, false)
+            return view(.transcribing, String(localized: "Transcribing…"), String(localized: "Turning your words into text."), .think, .spinner, false)
         case .thinking:
-            return view(.thinking, "Thinking…", bargeIn ? "\(name) is working on it. Talking now interrupts." : "\(name) is working on it.",
+            return view(.thinking, String(localized: "Thinking…"), bargeIn ? String(localized: "\(name) is working on it. Talking now interrupts.") : String(localized: "\(name) is working on it."),
                         .think, .stop, true)
         case .speaking:
-            return view(.speaking, "\(name) is speaking", bargeIn ? "Start talking or \(DeviceWord.tap) Interrupt to cut in." : "\(DeviceWord.Tap) Interrupt to cut in.",
+            return view(.speaking, String(localized: "\(name) is speaking"), bargeIn ? String(localized: "Start talking or \(DeviceWord.tap) Interrupt to cut in.") : String(localized: "\(DeviceWord.Tap) Interrupt to cut in."),
                         .speak, .interrupt, true)
         case .listening:
             if lostSpeech {
-                return view(.lostSpeech, "Listening", "Didn’t send what you said while reconnecting. Say it again.", .listen, .sendNow, true)
+                return view(.lostSpeech, String(localized: "Listening"), String(localized: "Didn’t send what you said while reconnecting. Say it again."), .listen, .sendNow, true)
             }
-            if silence != .ok { return view(.stillListening, "Still Listening", "Talk when you’re ready, or \(DeviceWord.tap) End.", .listen, .sendNow, true) }
-            return view(.listening, "Listening", "Go ahead. It sends when you pause.", .listen, .sendNow, true)
+            if silence != .ok { return view(.stillListening, String(localized: "Still Listening"), String(localized: "Talk when you’re ready, or \(DeviceWord.tap) End."), .listen, .sendNow, true) }
+            return view(.listening, String(localized: "Listening"), String(localized: "Go ahead. It sends when you pause."), .listen, .sendNow, true)
         case .idle:
             return listened
-                ? view(.listening, "Listening", "Go ahead. It sends when you pause.", .listen, .sendNow, false)
-                : view(.starting, "Starting…", "Getting the microphone ready.", .wait, .sendNow, false)
+                ? view(.listening, String(localized: "Listening"), String(localized: "Go ahead. It sends when you pause."), .listen, .sendNow, false)
+                : view(.starting, String(localized: "Starting…"), String(localized: "Getting the microphone ready."), .wait, .sendNow, false)
         }
     }
 
@@ -82,26 +82,26 @@ nonisolated enum TalkDockState {
 
     /// The word the away pill shows for a status (§6.6): idle reads Listening.
     static func pillStatus(_ status: TalkStatus, muted: Bool) -> String {
-        if muted { return "Muted" }
+        if muted { return String(localized: "Muted") }
         switch status {
-        case .idle, .listening: return "Listening"
-        case .transcribing: return "Transcribing"
-        case .thinking: return "Thinking"
-        case .speaking: return "Speaking"
+        case .idle, .listening: return String(localized: "Listening")
+        case .transcribing: return String(localized: "Transcribing")
+        case .thinking: return String(localized: "Thinking")
+        case .speaking: return String(localized: "Speaking")
         }
     }
 
     static func pausedWhy(_ cause: TalkPauseCause, app: String) -> String {
         switch cause {
-        case .interrupted: "A call or Siri took the microphone."
-        case .background: "Voice stops when \(app) leaves the screen."
-        case .silence: "Paused after 2 minutes of silence."
-        case .routeLost: "The headset or microphone disconnected."
+        case .interrupted: String(localized: "A call or Siri took the microphone.")
+        case .background: String(localized: "Voice stops when \(app) leaves the screen.")
+        case .silence: String(localized: "Paused after 2 minutes of silence.")
+        case .routeLost: String(localized: "The headset or microphone disconnected.")
         }
     }
 
     static func pausedNotice(_ cause: TalkPauseCause, name: String, detail: String? = nil, app: String) -> TalkNotice {
-        TalkNotice(kind: .paused, title: "Voice Paused", message: "\(pausedWhy(cause, app: app)) Your chat with \(name) is saved.",
+        TalkNotice(kind: .paused, title: String(localized: "Voice Paused"), message: String(localized: "\(pausedWhy(cause, app: app)) Your chat with \(name) is saved."),
                    detail: detail?.isEmpty == false ? detail : nil, action: .resume, cause: cause)
     }
 
@@ -116,7 +116,7 @@ nonisolated enum TalkDockState {
             let rest = message.dropFirst(title.count).drop { $0 == "." || $0 == " " }
             if !rest.isEmpty { body = String(rest) }
         }
-        return TalkNotice(kind: .stopped, title: title.isEmpty ? "Voice Stopped" : title, message: body,
+        return TalkNotice(kind: .stopped, title: title.isEmpty ? String(localized: "Voice Stopped") : title, message: body,
                           detail: detail?.isEmpty == false ? detail : nil, action: denied ? .openSettings : .tryAgain, cause: nil)
     }
 
@@ -127,22 +127,22 @@ nonisolated enum TalkDockState {
 
     /// `problem`: a turn failed since the person left the chat; the word says so beside the pill's warning glyph.
     static func pillLabel(name: String, status: TalkStatus, muted: Bool, elapsed: TimeInterval, problem: Bool = false) -> String {
-        "\(name) · \(problem ? "Problem" : pillStatus(status, muted: muted)) · \(formatElapsed(elapsed))"
+        String(localized: "\(name) · \(problem ? String(localized: "Problem") : pillStatus(status, muted: muted)) · \(formatElapsed(elapsed))")
     }
 
     /// Names the bot, so with several chats away the person knows which one the pill opens.
     static func pillLabel(notice: TalkNotice, name: String) -> String {
-        "\(name) · \(notice.kind == .paused ? "Voice Paused" : "Voice Stopped") · \(DeviceWord.Tap) for details"
+        String(localized: "\(name) · \(notice.kind == .paused ? String(localized: "Voice Paused") : String(localized: "Voice Stopped")) · \(DeviceWord.Tap) for details")
     }
 
-    static func endedCaption(elapsed: TimeInterval) -> String { "Voice chat ended · \(formatElapsed(elapsed))" }
+    static func endedCaption(elapsed: TimeInterval) -> String { String(localized: "Voice chat ended · \(formatElapsed(elapsed))") }
 
     /// The audio route's name as the dock shows it (§6.5).
     static func routeName(_ kind: TalkRouteKind, portName: String?, device: String) -> String {
         switch kind {
         case .none, .receiver: return device
-        case .speaker: return "Speaker"
-        case .headphones: return "Headphones"
+        case .speaker: return String(localized: "Speaker")
+        case .headphones: return String(localized: "Headphones")
         case .other:
             let name = (portName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return name.isEmpty ? device : name
@@ -181,14 +181,14 @@ nonisolated extension TalkDockState {
         let shows = view.centerEnabled && view.center != .spinner
         let title: String, label: String, symbol: String
         switch view.center {
-        case .sendNow: (title, label, symbol) = ("Stop", "Stop Listening and Send", "stop.fill")
-        case .stop: (title, label, symbol) = ("Stop", "Stop", "stop.fill")
-        case .interrupt: (title, label, symbol) = ("Interrupt", "Interrupt", "hand.raised.fill")
-        case .spinner: (title, label, symbol) = ("Transcribing", "Transcribing", "ellipsis")
+        case .sendNow: (title, label, symbol) = (String(localized: "Stop"), String(localized: "Stop Listening and Send"), "stop.fill")
+        case .stop: (title, label, symbol) = (String(localized: "Stop"), String(localized: "Stop"), "stop.fill")
+        case .interrupt: (title, label, symbol) = (String(localized: "Interrupt"), String(localized: "Interrupt"), "hand.raised.fill")
+        case .spinner: (title, label, symbol) = (String(localized: "Transcribing"), String(localized: "Transcribing"), "ellipsis")
         }
         return TalkBarControls(showsCenter: shows, centerTitle: title, centerLabel: label, centerSymbol: symbol,
-                               muteSymbol: muted ? "mic.slash" : "mic", muteTitle: muted ? "Unmute" : "Mute",
-                               muteLabel: muted ? "Unmute Microphone" : "Mute Microphone")
+                               muteSymbol: muted ? "mic.slash" : "mic", muteTitle: muted ? String(localized: "Unmute") : String(localized: "Mute"),
+                               muteLabel: muted ? String(localized: "Unmute Microphone") : String(localized: "Mute Microphone"))
     }
 
     /// The bar's status words: the state's title; the very first listening turn ever shows the hint instead
@@ -200,7 +200,7 @@ nonisolated extension TalkDockState {
     /// The status where the bot's name is already shown beside it (the bar's second line, the Live Activity's
     /// heading): "Speaking", not "Ivy is speaking" (owner, 2026-10-27: the bar's words were cut off). Every other
     /// state's title is already a word or two. VoiceOver still hears the whole title.
-    static func shortTitle(_ view: TalkDockView) -> String { view.phase == .speaking ? "Speaking" : view.title }
+    static func shortTitle(_ view: TalkDockView) -> String { view.phase == .speaking ? String(localized: "Speaking") : view.title }
 
     /// The bar's second line: who, and for how long ("Ivy · 0:03").
     static func barDetail(name: String, elapsed: String) -> String { "\(name) · \(elapsed)" }
@@ -212,10 +212,10 @@ nonisolated extension TalkDockState {
         if routeIsExternal(kind) {
             let name = routeName(kind, portName: portName, device: "")
             return TalkSpeakerButton(symbol: routeSymbol(portType: portType, name: portName), on: false, picker: true,
-                                     label: "Audio Output", value: name.isEmpty ? "Other" : name)
+                                     label: String(localized: "Audio Output"), value: name.isEmpty ? String(localized: "Other") : name)
         }
         return TalkSpeakerButton(symbol: loudspeaker ? "speaker.wave.2.fill" : "speaker.wave.2", on: loudspeaker, picker: false,
-                                 label: "Speaker", value: loudspeaker ? "On" : "Off")
+                                 label: String(localized: "Speaker"), value: loudspeaker ? String(localized: "On") : String(localized: "Off"))
     }
 
     /// The one line above the bar, or nil: there is none in a normal state (owner, after build 308: two stacked boxes
@@ -255,8 +255,8 @@ nonisolated extension TalkDockState {
     /// The Speak Replies switch in the bar: its glyph (never a slash: beside the mic a slashed speaker read as muted,
     /// owner after build 308; off is the same glyph in grey) and its words.
     static func speakRepliesSymbol(_ on: Bool) -> String { on ? "speaker.wave.2.fill" : "speaker.wave.2" }
-    static let speakRepliesLabel = "Speak Replies"
-    static func speakRepliesValue(_ on: Bool) -> String { on ? "On" : "Off" }
+    static var speakRepliesLabel: String { String(localized: "Speak Replies") }
+    static func speakRepliesValue(_ on: Bool) -> String { on ? String(localized: "On") : String(localized: "Off") }
 
     // MARK: One turn's failure
 
@@ -271,7 +271,7 @@ nonisolated extension TalkDockState {
 
     /// The bar's one line for a turn that failed: "<title>. <reason>" when the reason is a sentence, else "<title>.".
     static func problemLine(_ title: String, reason: String) -> String {
-        shortReason(reason).map { "\(title). \($0)" } ?? "\(title)."
+        shortReason(reason).map { String(localized: "\(title). \($0)") } ?? String(localized: "\(title).")
     }
 
     /// What Copy Details copies for that turn: the title with the whole reason, then the detail, scrubbed.
@@ -360,7 +360,7 @@ nonisolated extension TalkDockState {
     static func routeChoices(inputs: [(uid: String, type: String, name: String)], current: String?) -> [TalkRouteChoice] {
         let builtIn = inputs.filter { $0.type == "MicrophoneBuiltIn" }
         let others = inputs.filter { $0.type != "MicrophoneBuiltIn" }
-        return builtIn.prefix(1).map { TalkRouteChoice(uid: $0.uid, title: "Speaker", symbol: "speaker.wave.2", current: $0.uid == current) }
+        return builtIn.prefix(1).map { TalkRouteChoice(uid: $0.uid, title: String(localized: "Speaker"), symbol: "speaker.wave.2", current: $0.uid == current) }
             + others.map { TalkRouteChoice(uid: $0.uid, title: $0.name, symbol: routeSymbol(portType: inputPortOutput($0.type), name: $0.name),
                                            current: $0.uid == current) }
     }

@@ -231,7 +231,7 @@ enum ChatStepSheet {
     /// code, the file change, Duration. `detail` is the call's full detail (the row's `summary` is only its first line:
     /// verification round 2 found a 4-line `git log` cut to one line and a file edit's output shown as "{").
     static func make(title: String, call: ToolCall, detail: ToolDetail? = nil) -> UIViewController {
-        ChatSheet.wrap(ChatBlocksViewController(heading: title, blocks: blocks(call: call, detail: detail)), title: "Step")
+        ChatSheet.wrap(ChatBlocksViewController(heading: title, blocks: blocks(call: call, detail: detail)), title: String(localized: "Step"))
     }
 
     static func blocks(call: ToolCall, detail: ToolDetail?) -> [ChatBlocksViewController.Block] {
@@ -247,7 +247,7 @@ enum ChatStepSheet {
         }
         let args = ChatRunSummary.args(call)
         if call.name == "terminal" || call.name == "execute_code" {
-            add("Command", detail?.command ?? ChatRunSummary.firstString(args, ["command", "code"]))
+            add(String(localized: "Command"), detail?.command ?? ChatRunSummary.firstString(args, ["command", "code"]))
         } else {
             add("Input", detail?.input ?? call.argsText)
         }
@@ -258,12 +258,12 @@ enum ChatStepSheet {
             if let code = detail.exitCode { add("Exit Code", String(code)) }
             add("Changes", detail.inlineDiff)
             // Nothing but a summary (a cached copy with no output kept): still say what the step returned.
-            if blocks.count <= 1, detail.errorText == nil { add(call.state == .failed ? "Error" : "Output", call.summary) }
+            if blocks.count <= 1, detail.errorText == nil { add(call.state == .failed ? String(localized: "Error") : String(localized: "Output"), call.summary) }
         } else {
-            add(call.state == .failed ? "Error" : "Output", call.summary)
+            add(call.state == .failed ? String(localized: "Error") : String(localized: "Output"), call.summary)
         }
-        if let d = call.durationSeconds { blocks.append(.init(label: "Duration", text: String(format: "%.1f s", d), mono: false)) }
-        if blocks.isEmpty { blocks.append(.init(label: "Details", text: "No details for this step.", mono: false)) }
+        if let d = call.durationSeconds { blocks.append(.init(label: String(localized: "Duration"), text: String(format: "%.1f s", d), mono: false)) }
+        if blocks.isEmpty { blocks.append(.init(label: String(localized: "Details"), text: String(localized: "No details for this step."), mono: false)) }
         return blocks
     }
 }
@@ -277,7 +277,7 @@ enum ChatErrorDetailsSheet {
     /// is as tall as that, not half the screen with its lower half empty.
     static func make(details: String, retry: (() -> Void)? = nil) -> UIViewController {
         var copy: UIAction!
-        copy = UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { action in
+        copy = UIAction(title: String(localized: "Copy"), image: UIImage(systemName: "doc.on.doc")) { action in
             UIPasteboard.general.string = details
             Haptics.play(.success)
             HQToast.copied(over: action.sender as? UIView)   // [toast] the one "Copied"
@@ -286,12 +286,12 @@ enum ChatErrorDetailsSheet {
         var actions: [UIAction] = [copy]
         var navigation: UINavigationController?
         if let retry {
-            actions.insert(UIAction(title: "Try Again", image: UIImage(systemName: "arrow.clockwise")) { _ in
+            actions.insert(UIAction(title: String(localized: "Try Again"), image: UIImage(systemName: "arrow.clockwise")) { _ in
                 navigation?.dismiss(animated: true) { retry() }
             }, at: 0)
         }
-        let body = ChatBlocksViewController(heading: words.title, blocks: [.init(label: "Technical details", text: details)], footer: actions,
-                                            note: words.text, actionsFirst: true, primary: retry == nil ? nil : "Try Again")
+        let body = ChatBlocksViewController(heading: words.title, blocks: [.init(label: String(localized: "Technical details"), text: details)], footer: actions,
+                                            note: words.text, actionsFirst: true, primary: retry == nil ? nil : String(localized: "Try Again"))
         let fitted = UISheetPresentationController.Detent.custom(identifier: .init("error.fitted")) { [weak body] context in
             guard let body else { return nil }
             let width = body.viewIfLoaded?.bounds.width ?? 0
@@ -299,7 +299,7 @@ enum ChatErrorDetailsSheet {
             let wanted = body.fittedHeight(width: width > 0 ? width : 390) + 64 + 20
             return min(context.maximumDetentValue, max(220, wanted))
         }
-        let wrapped = ChatSheet.wrap(body, title: "Error Details", detents: [fitted, .large()])
+        let wrapped = ChatSheet.wrap(body, title: String(localized: "Error Details"), detents: [fitted, .large()])
         navigation = wrapped
         return wrapped
     }
@@ -317,7 +317,7 @@ enum ChatInfoSheet {
                      profileName: ((String) -> String)? = nil) -> UIViewController {
         let content = makeContent(model: model, account: account, modelName: modelName, store: store, progress: progress, profileName: profileName)
         (content as? ChatInfoList)?.inSheet = true
-        return ChatSheet.wrap(content, title: "Chat Info")
+        return ChatSheet.wrap(content, title: String(localized: "Chat Info"))
     }
 
     /// [mac-layout] The rows alone, for the Mac's inspector (no sheet, no Done).
@@ -326,7 +326,7 @@ enum ChatInfoSheet {
                             profileName: ((String) -> String)? = nil) -> UIViewController {
         let source = SessionInfoSheetSource(model: model, account: account, modelName: modelName, store: store, profileName: profileName)
         let title = model.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return ChatInfoList(name: title.isEmpty ? "This chat" : title, head: model.head, profile: model.profile, source: source,
+        return ChatInfoList(name: title.isEmpty ? String(localized: "This chat") : title, head: model.head, profile: model.profile, source: source,
                             panel: DeviceWord.isMac, progress: progress)
     }
 }
@@ -352,9 +352,9 @@ private final class ChatInfoList: UITableViewController {
     private var prRows: [(title: String, status: SessionPRStatus, label: String, focus: PullRequestCard.Focus)] {
         guard let pr = pullRequest else { return [] }
         let items = pr.items ?? []
-        guard items.count > 1 || (pr.manual && !items.isEmpty) else { return [("Pull Request", pr, pr.summary, .lead)] }
-        let listed = items.enumerated().map { ($1.number == nil ? "Branch" : "Pull Request", $1.status, $1.label, PullRequestCard.Focus.item($0)) }
-        return pr.manual ? [("Code Changes", pr, "Closed, marked by you", .lead)] + listed : listed
+        guard items.count > 1 || (pr.manual && !items.isEmpty) else { return [(String(localized: "Pull Request"), pr, pr.summary, .lead)] }
+        let listed = items.enumerated().map { ($1.number == nil ? String(localized: "Branch") : String(localized: "Pull Request"), $1.status, $1.label, PullRequestCard.Focus.item($0)) }
+        return pr.manual ? [(String(localized: "Code Changes"), pr, String(localized: "Closed, marked by you"), .lead)] + listed : listed
     }
     private var ticker: Timer?
     /// The chat's running background commands (`process.list`), asked every 3 s while the sheet shows; the section is
@@ -454,7 +454,7 @@ private final class ChatInfoList: UITableViewController {
     private func macFooter() -> UIView {
         let footer = UIView(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: dp(56)))
         var config = UIButton.Configuration.hqPush()
-        config.title = "Copy Chat Info"
+        config.title = String(localized: "Copy Chat Info")
         let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in self?.copyAll() }).hqPad()
         button.accessibilityIdentifier = "info.copy-all"
         button.translatesAutoresizingMaskIntoConstraints = false
@@ -563,7 +563,7 @@ private final class ChatInfoList: UITableViewController {
                 try await live.stopCommand(command.id)
                 Haptics.play(.success)
             } catch {
-                FailureAlert.present(title: "Couldn’t Stop the Command", reason: MenusError.text(error), from: self)
+                FailureAlert.present(title: String(localized: "Couldn’t Stop the Command"), reason: MenusError.text(error), from: self)
             }
             if let list = await live.runningCommands() {
                 self?.commands = []          // the list the gateway gives now, whatever the sheet thought
@@ -670,14 +670,14 @@ private final class ChatInfoList: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        section == commandSection ? "Running Commands" : nil
+        section == commandSection ? String(localized: "Running Commands") : nil
     }
 
     /// Desktop Look: the header is the look's label (capitals, tracked, small), as every other header in the look.
     override func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
         guard section == commandSection, Theme.isDesktop, let header = view as? UITableViewHeaderFooterView else { return }
-        header.contentConfiguration = HQSectionHeaderStyle.content("Running Commands")   // [design-study step 2] the one section header
-        header.accessibilityLabel = "Running Commands"
+        header.contentConfiguration = HQSectionHeaderStyle.content(String(localized: "Running Commands"))   // [design-study step 2] the one section header
+        header.accessibilityLabel = String(localized: "Running Commands")
     }
 
     private func commandCell(_ command: BackgroundProcess, at indexPath: IndexPath) -> UITableViewCell {
@@ -696,7 +696,7 @@ private final class ChatInfoList: UITableViewController {
         cell.contentConfiguration = content
         cell.selectionStyle = .none
         cell.accessibilityIdentifier = "info.command.\(indexPath.row)"
-        cell.accessibilityCustomActions = [UIAccessibilityCustomAction(name: "Stop") { [weak self] _ in
+        cell.accessibilityCustomActions = [UIAccessibilityCustomAction(name: String(localized: "Stop")) { [weak self] _ in
             self?.stop(command)
             return true
         }]
@@ -706,7 +706,7 @@ private final class ChatInfoList: UITableViewController {
     override func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
         guard indexPath.section == commandSection, indexPath.row < commands.count else { return nil }
         let command = commands[indexPath.row]
-        let stop = UIContextualAction(style: .destructive, title: "Stop") { [weak self] _, _, done in
+        let stop = UIContextualAction(style: .destructive, title: String(localized: "Stop")) { [weak self] _, _, done in
             self?.stop(command)
             done(true)
         }
@@ -730,7 +730,7 @@ private final class ChatInfoList: UITableViewController {
             // Copy Session Info: every row as `Label: value (note)`, with the raw ids.
             let cell = tableView.dequeueReusableCell(withIdentifier: "copy-all", for: indexPath)
             var content = UIListContentConfiguration.cell().hqScaled()
-            content.text = "Copy Chat Info"
+            content.text = String(localized: "Copy Chat Info")
             content.textProperties.font = HQFont.preferred(.body)
             content.textProperties.color = HQPalette.tintText
             content.textProperties.alignment = .center
@@ -753,7 +753,7 @@ private final class ChatInfoList: UITableViewController {
             cell.selectionStyle = .default
             cell.accessibilityIdentifier = index == 0 ? "info.pull-request" : "info.pull-request.\(index)"
             cell.accessibilityLabel = "\(title), " + label
-            cell.accessibilityHint = "Shows pull request details"
+            cell.accessibilityHint = String(localized: "Shows pull request details")
             return cell
         }
         let row = rows[indexPath.row]
@@ -792,7 +792,7 @@ private final class ChatInfoList: UITableViewController {
             cell.contentConfiguration = content
             cell.accessoryType = .disclosureIndicator
             cell.accessibilityIdentifier = "info.task-progress"
-            cell.accessibilityHint = "Shows saved steps and notes"
+            cell.accessibilityHint = String(localized: "Shows saved steps and notes")
             return cell
         }
     }
@@ -802,12 +802,12 @@ private final class ChatInfoList: UITableViewController {
         if let note = row.note, let cell = cell as? ChatInfoNoteCell {
             // MENUS (spec 1x §4.3): the value with its note smaller under it; both wrap, and at the accessibility
             // sizes they stack under the label like the other rows (verification: AX3 clipped a fixed-size accessory).
-            cell.configure(label: row.label, value: row.value, note: note, mono: row.mono, bar: row.bar)
+            cell.configure(label: row.localizedLabel, value: row.value, note: note, mono: row.mono, bar: row.bar)
             cell.accessibilityIdentifier = row.identifier
             return
         }
         var content = UIListContentConfiguration.valueCell().hqScaled()
-        content.text = row.label
+        content.text = row.localizedLabel
         content.secondaryText = row.value
         content.prefersSideBySideTextAndSecondaryText = !row.mono
         // The note rows' fonts and colours (ChatInfoNoteCell), so Desktop Look draws every row the same size: the
@@ -818,7 +818,7 @@ private final class ChatInfoList: UITableViewController {
         content.secondaryTextProperties.color = ChatPalette.label2
         if row.mono {
             content = UIListContentConfiguration.subtitleCell().hqScaled()
-            content.text = row.label
+            content.text = row.localizedLabel
             content.textProperties.font = HQFont.preferred(.body)
             content.textProperties.color = ChatPalette.label
             content.secondaryText = row.value
@@ -831,7 +831,7 @@ private final class ChatInfoList: UITableViewController {
         }
         cell.contentConfiguration = content
         cell.selectionStyle = row.copiesValue ? .default : .none
-        cell.accessibilityHint = row.copiesValue ? "Copies it" : nil
+        cell.accessibilityHint = row.copiesValue ? String(localized: "Copies it") : nil
         cell.accessibilityIdentifier = row.identifier
     }
 
@@ -893,12 +893,12 @@ private final class ChatInfoList: UITableViewController {
             // A command's menu: Copy Command, and Stop (the swipe's action, for a mouse or a hold).
             let command = commands[indexPath.row]
             return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-                let copy = UIAction(title: "Copy Command", image: UIImage(systemName: "doc.on.doc")) { _ in
+                let copy = UIAction(title: String(localized: "Copy Command"), image: UIImage(systemName: "doc.on.doc")) { _ in
                     UIPasteboard.general.string = command.command
                     Haptics.play(.success)
                     HQToast.copied(over: self?.view.window)
                 }
-                let stop = UIAction(title: "Stop Command", image: UIImage(systemName: "stop.circle"), attributes: .destructive) { _ in
+                let stop = UIAction(title: String(localized: "Stop Command"), image: UIImage(systemName: "stop.circle"), attributes: .destructive) { _ in
                     self?.stop(command)
                 }
                 stop.accessibilityIdentifier = "info.command.stop"
@@ -909,7 +909,7 @@ private final class ChatInfoList: UITableViewController {
         // Copy: the row as Copy Session Info writes it (raw ids), else `Label: value (note)`.
         let text = rows[indexPath.row].copyText
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
-            UIMenu(children: [UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc")) { _ in
+            UIMenu(children: [UIAction(title: String(localized: "Copy"), image: UIImage(systemName: "doc.on.doc")) { _ in
                 UIPasteboard.general.string = text
                 Haptics.play(.success)   // as a tap on the row and Copy Chat Info
 #if DEBUG
@@ -1149,7 +1149,7 @@ private final class ChatInfoFormCell: UITableViewCell {
             contentView.preservesSuperviewLayoutMargins = false
             contentView.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: InspectorLook.margin, bottom: 0, trailing: InspectorLook.margin)
         }
-        label.text = row.label
+        label.text = row.localizedLabel
         value.text = row.value
         value.font = row.mono ? UIFontMetrics(forTextStyle: .body).scaledFont(for: HQFont.mono(ofSize: 13, weight: .regular))
             : HQFont.preferred(.body)
@@ -1174,7 +1174,7 @@ private final class ChatInfoFormCell: UITableViewCell {
         note.isHidden = row.note == nil
         bar.isHidden = row.bar == nil
         bar.share = row.bar ?? 0
-        accessibilityLabel = row.label
+        accessibilityLabel = row.localizedLabel
         accessibilityValue = row.note.map { "\(row.value), \($0)" } ?? row.value
         accessibilityIdentifier = row.identifier
     }

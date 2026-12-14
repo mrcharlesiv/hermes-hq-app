@@ -152,7 +152,7 @@ import UIKit
 
     /// Check the exact PostScript name: Core Text silently substitutes an available face for an unknown one.
     nonisolated private static func registerHack() -> Bool {
-        for weight in ["Regular", "Bold"] {
+        for weight in [String(localized: "Regular"), String(localized: "Bold")] {
             let expected = "HackNFM-\(weight)"
             func available() -> Bool {
                 CTFontCopyPostScriptName(CTFontCreateWithName(expected as CFString, 13, nil)) as String == expected
@@ -258,9 +258,9 @@ import UIKit
     /// [duo] An iPhone with Touch ID (iPhone Duo's side button, iPhone SE's Home button) says Touch ID.
     static var name: String {
         #if targetEnvironment(macCatalyst)
-        hasTouchID ? "Touch ID" : "Password"
+        hasTouchID ? String(localized: "Touch ID") : String(localized: "Password")
         #else
-        hasTouchID ? "Touch ID" : "Face ID"
+        hasTouchID ? String(localized: "Touch ID") : String(localized: "Face ID")
         #endif
     }
 
@@ -276,9 +276,9 @@ import UIKit
     /// What unlocks it, inside a sentence ("Unlock with … to open the shell").
     static var means: String {
         #if targetEnvironment(macCatalyst)
-        hasTouchID ? "Touch ID or your Mac’s password" : "your Mac’s password"
+        hasTouchID ? String(localized: "Touch ID or your Mac’s password") : String(localized: "your Mac’s password")
         #else
-        hasTouchID ? "Touch ID or your passcode" : "Face ID or your passcode"
+        hasTouchID ? String(localized: "Touch ID or your passcode") : String(localized: "Face ID or your passcode")
         #endif
     }
 
@@ -300,7 +300,7 @@ import UIKit
 
     static func unlock() async -> Answer {
         guard isRequired else { return .unlocked }
-        return await ask("Unlock the Terminal")
+        return await ask(String(localized: "Unlock the Terminal"))
     }
 
     /// Audit 09-1: turning Require Face ID off asks for Face ID (or the passcode) first. Otherwise whoever held the
@@ -308,7 +308,7 @@ import UIKit
     /// may still turn it off (the locked page says so); turning it on asks nothing.
     static func mayTurnOff() async -> Bool {
         guard isRequired else { return true }
-        return await ask("Turn off Require \(name) for the Terminal") != .refused
+        return await ask(String(localized: "Turn off Require \(name) for the Terminal")) != .refused
     }
 
     private static func ask(_ reason: String) async -> Answer {

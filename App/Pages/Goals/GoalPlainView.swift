@@ -120,7 +120,7 @@ struct GoalPlainView: View {
     @ViewBuilder private func looksDone(_ goal: Goal) -> some View {
         if !model.gone, model.store.goalBotsSupported, let offer = GoalBots.looksDone(goal) {
             TaskCloseOfferCard(line: GoalBots.looksDoneText(offer, goal: goal, botName: model.botName), enabled: !model.readOnly,
-                               yes: GoalBots.looksDoneYes(offer), no: "Not Yet", identifier: "goal.looks-done",
+                               yes: GoalBots.looksDoneYes(offer), no: String(localized: "Not Yet"), identifier: "goal.looks-done",
                                done: { model.answerLooksDone(true) }, keep: { model.answerLooksDone(false) })
                 .padding(.horizontal, dp(16))
                 .padding(.top, dp(8))
@@ -262,7 +262,7 @@ struct GoalPlainView: View {
     /// Rule 5: a milestone whose tasks are all done, or every milestone done. A question, never automatic.
     @ViewBuilder private func offer(_ goal: Goal) -> some View {
         if !model.gone, let offer = model.offer(goal) {
-            TaskCloseOfferCard(line: offer.text, enabled: !model.readOnly, yes: offer.yes, no: "Not Yet", identifier: "goal.offer",
+            TaskCloseOfferCard(line: offer.text, enabled: !model.readOnly, yes: offer.yes, no: String(localized: "Not Yet"), identifier: "goal.offer",
                                done: { model.answer(offer, yes: true) }, keep: { model.answer(offer, yes: false) })
                 .padding(.horizontal, dp(16))
                 .padding(.top, dp(8))
@@ -289,7 +289,7 @@ struct GoalPlainView: View {
                     .padding(.vertical, dp(4))
                     .accessibilityIdentifier("goal.title.field")
             } else {
-                Text(goal.title.isEmpty ? "Untitled Goal" : goal.title)
+                Text(goal.title.isEmpty ? String(localized: "Untitled Goal") : goal.title)
                     .font(Font.hqSystem(.title3, design: .default, weight: .semibold))
                     .foregroundStyle(goal.state == .active ? Color.hqLabel : Color.hqLabel2)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 4)
@@ -299,11 +299,11 @@ struct GoalPlainView: View {
                     .contentShape(Rectangle())
                     .onTapGesture { model.editTitle() }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(goal.title.isEmpty ? "Untitled Goal" : goal.title)
+                    .accessibilityLabel(goal.title.isEmpty ? String(localized: "Untitled Goal") : goal.title)
                     .accessibilityValue(fraction.map { "\(Int(($0 * 100).rounded(.down))) percent" } ?? "No plan yet")
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityHint(model.readOnly ? "" : "Renames the goal")
-                    .accessibilityAction(named: "Rename") { model.editTitle() }
+                    .accessibilityAction(named: String(localized: "Rename")) { model.editTitle() }
                     .accessibilityIdentifier("goal.title")
             }
         }
@@ -442,7 +442,7 @@ struct GoalPlainView: View {
                         .contentShape(Rectangle())
                         .onTapGesture { model.editWhy() }
                         .accessibilityLabel("Why: \(goal.why)")
-                        .accessibilityHint(model.readOnly ? "" : "Edits the why")
+                        .accessibilityHint(model.readOnly ? "" : String(localized: "Edits the why"))
                         .accessibilityAddTraits(.isButton)
                         .accessibilityIdentifier("goal.why")
                 }
@@ -506,10 +506,10 @@ struct GoalPlainView: View {
 
     private func quietLine(number: Bool, date: Bool, why: Bool, steps: Bool) -> some View {
         HStack(spacing: dp(20)) {
-            if number { quiet("+ Number", id: "goal.number.add") { model.editNumber() } }
-            if date { quiet("+ Date", id: "goal.date.add") { model.pickDate() } }
-            if why { quiet("+ Why", id: "goal.why.add") { model.editWhy() } }
-            if steps { quiet("+ Milestones", id: "goal.milestones.first") { model.addingMilestone = true } }
+            if number { quiet(String(localized: "+ Number"), id: "goal.number.add") { model.editNumber() } }
+            if date { quiet(String(localized: "+ Date"), id: "goal.date.add") { model.pickDate() } }
+            if why { quiet(String(localized: "+ Why"), id: "goal.why.add") { model.editWhy() } }
+            if steps { quiet(String(localized: "+ Milestones"), id: "goal.milestones.first") { model.addingMilestone = true } }
         }
         .fixedSize()
     }
@@ -579,7 +579,7 @@ struct GoalPlainView: View {
         let canAdd = !model.gone && !model.readOnly && list.count < 30
         if !list.isEmpty || model.addingMilestone {
             TaskBand()
-            TaskSectionHead(title: "Milestones", count: list.isEmpty ? nil : "\(list.filter(\.done).count) of \(list.count)") {
+            TaskSectionHead(title: String(localized: "Milestones"), count: list.isEmpty ? nil : "\(list.filter(\.done).count) of \(list.count)") {
                 if canAdd { addMilestoneButton }
             }
             .accessibilityIdentifier("goal.milestones")
@@ -643,7 +643,7 @@ struct GoalPlainView: View {
             .buttonStyle(.plain)
             .disabled(!canEdit)
             .accessibilityHidden(true)   // the row speaks for it, with Mark Done as its action
-            .accessibilityLabel(milestone.done ? "Mark \(milestone.title) Not Done" : "Mark \(milestone.title) Done")
+            .accessibilityLabel(milestone.done ? String(localized: "Mark \(milestone.title) Not Done") : String(localized: "Mark \(milestone.title) Done"))
             .accessibilityIdentifier("goal.milestone.box.\(milestone.title)")
         } text: {
             (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: dp(2)))
@@ -668,13 +668,13 @@ struct GoalPlainView: View {
         .accessibilityLabel([milestone.title, detail.replacingOccurrences(of: " · ", with: ", ")].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityValue(milestone.done ? "Done" : (open ? "Open" : ""))
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint(open ? "Hides its tasks" : "Shows its tasks")
+        .accessibilityHint(open ? String(localized: "Hides its tasks") : String(localized: "Shows its tasks"))
         .accessibilityAction { model.toggleOpen(milestone, in: goal) }
-        .accessibilityAction(named: milestone.done ? "Mark Not Done" : "Mark Done") { if canEdit { model.toggleMilestone(milestone) } }
+        .accessibilityAction(named: milestone.done ? String(localized: "Mark Not Done") : String(localized: "Mark Done")) { if canEdit { model.toggleMilestone(milestone) } }
         .accessibilityIdentifier("goal.milestone.\(milestone.title)")
         .contextMenu {
             if canEdit {
-                Button(milestone.done ? "Mark Not Done" : "Mark Done", systemImage: milestone.done ? "square" : "checkmark.square") { model.toggleMilestone(milestone) }
+                Button(milestone.done ? String(localized: "Mark Not Done") : String(localized: "Mark Done"), systemImage: milestone.done ? "square" : "checkmark.square") { model.toggleMilestone(milestone) }
                 Button("Rename…", systemImage: "pencil") { model.renameMilestone(milestone) }
                 Button("Set Date…", systemImage: "calendar") { model.setMilestoneDate(milestone) }
                 if milestone.due != nil { Button("No Date", systemImage: "minus.circle") { model.clearMilestoneDate(milestone) } }
@@ -699,7 +699,7 @@ struct GoalPlainView: View {
         if plain || !under.isEmpty || model.adding == .loose {
             let shown = under.filter { !$0.isDone || model.ticking.contains($0.id) }
             TaskBand()
-            TaskSectionHead(title: plain ? "Tasks" : "No Milestone",
+            TaskSectionHead(title: plain ? String(localized: "Tasks") : String(localized: "No Milestone"),
                             count: plain ? GoalViews.count(under) : "\(under.filter { !$0.isDone }.count)") { EmptyView() }
             .accessibilityIdentifier("goal.loose")
             ForEach(shown) { task in taskRow(task, goal: goal, indent: 0) }
@@ -728,7 +728,7 @@ struct GoalPlainView: View {
 
     @ViewBuilder private func taskMenu(_ task: TodoTask, goal: Goal) -> some View {
         Button("Open Task", systemImage: "arrow.up.forward.square") { model.openTask(task.id) }
-        Button(task.isDone ? "Mark Not Done" : "Mark Done", systemImage: task.isDone ? "circle" : "checkmark.circle") { model.toggleTask(task.id) }
+        Button(task.isDone ? String(localized: "Mark Not Done") : String(localized: "Mark Done"), systemImage: task.isDone ? "circle" : "checkmark.circle") { model.toggleTask(task.id) }
         if !model.readOnly {
             if !goal.milestones.isEmpty {
                 Menu("Milestone") {

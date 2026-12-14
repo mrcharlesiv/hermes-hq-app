@@ -33,7 +33,7 @@ nonisolated enum MarkdownMedia {
             let raw = String(dest.dropFirst("#media-inline:".count))
             let key = raw.removingPercentEncoding ?? raw
             return MediaRef(kind: .image, attachment: MessageAttachment(kind: .image, source: .inline(mediaKey: key), name: "Image"),
-                            label: title.isEmpty ? "Image" : title)
+                            label: title.isEmpty ? String(localized: "Image") : title)
         }
         // A `data:` image still in the text (a live reply, before its stored row is folded) is never decoded here: the
         // renderer can run on the main thread (spec §7.5). It shows its alt text until the turn-end read replaces it.
@@ -70,7 +70,7 @@ nonisolated enum MarkdownMedia {
         var t = title.trimmingCharacters(in: .whitespaces)
         for prefix in ["Image: ", "Video: ", "Audio: ", "File: "] where t.hasPrefix(prefix) { t = String(t.dropFirst(prefix.count)) }
         if t.isEmpty { t = name }
-        return kind == .image ? (t == name ? "Photo, \(name)" : t) : t
+        return kind == .image ? (t == name ? String(localized: "Photo, \(name)") : t) : t
     }
 
     /// A `MEDIA:` link's words inside a sentence: its name, without the "Image: " / "File: " the preprocessing put there.
@@ -101,7 +101,7 @@ nonisolated enum MarkdownMedia {
         guard s.hasPrefix("#media:") || s.hasPrefix("#media-inline:") else { return nil }
         if s.hasPrefix("#media-inline:") {
             let key = String(s.dropFirst("#media-inline:".count))
-            return ref(destination: "#media-inline:" + (key.removingPercentEncoding ?? key), title: "Image", image: true)
+            return ref(destination: "#media-inline:" + (key.removingPercentEncoding ?? key), title: String(localized: "Image"), image: true)
         }
         return ref(destination: s, title: "", image: false)
     }
@@ -168,8 +168,8 @@ nonisolated enum MarkdownMedia {
 nonisolated enum MediaUnavailable {
     static func words(_ error: MediaLoadError) -> String {
         switch error {
-        case .forbidden: return "Image · your gateway keeps this file private"
-        default: return "Image · not on your gateway"
+        case .forbidden: return String(localized: "Image · your gateway keeps this file private")
+        default: return String(localized: "Image · not on your gateway")
         }
     }
 }

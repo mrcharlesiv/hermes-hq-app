@@ -99,6 +99,14 @@ nonisolated struct OpenClawDreamingEntry: Identifiable, Equatable, Sendable {
         case dailyLog = "Daily Log"
         case live = "Live"
         case mixed = "Mixed"
+
+        var displayLabel: String {
+            switch self {
+            case .dailyLog: String(localized: "Daily Log")
+            case .live: String(localized: "Live")
+            case .mixed: String(localized: "Mixed")
+            }
+        }
     }
 
     var origin: Origin {
@@ -145,8 +153,8 @@ nonisolated struct OpenClawDreamPhaseStatus: Identifiable, Equatable, Sendable {
     var minPatternStrength: Double?
 
     var statusLabel: String {
-        if !enabled { return "Off" }
-        return managedCronPresent ? "Active" : "Not scheduled"
+        if !enabled { return String(localized: "Off") }
+        return managedCronPresent ? String(localized: "Active") : String(localized: "Not scheduled")
     }
 }
 
@@ -180,7 +188,7 @@ nonisolated struct OpenClawDreamingPayload: Equatable, Sendable {
     static func parse(_ dream: JSONValue) -> OpenClawDreamingPayload {
         let enabled = dream["enabled"]?.bool ?? false
         let rawPhases = dream["phases"]?.object ?? [:]
-        let order: [(String, String)] = [("light", "Light"), ("deep", "Deep"), ("rem", "REM")]
+        let order: [(String, String)] = [("light", String(localized: "Light")), ("deep", String(localized: "Deep")), ("rem", "REM")]
         var parsedPhases: [OpenClawDreamPhaseStatus] = []
         var sharedCron: String?
         var sharedNextRunAtMs: Double?
@@ -313,7 +321,7 @@ nonisolated enum OpenClawMemoryStatus: Equatable, Sendable {
         if raw["searchRuntimeRegistered"]?.bool == false {
             return .noSearchRuntime(
                 agentId: agentId,
-                error: RosterText.trimmed(raw["embedding"]?["error"]) ?? "Memory search runtime unavailable."
+                error: RosterText.trimmed(raw["embedding"]?["error"]) ?? String(localized: "Memory search runtime unavailable.")
             )
         }
 
@@ -328,7 +336,7 @@ nonisolated enum OpenClawMemoryStatus: Equatable, Sendable {
 
         // Shape 4: Gateway probe error path without `dreaming` (`doctor-j6iQK6Zw.mjs:474-481`)
         if raw["dreaming"]?.object == nil, embOK == false, emb?["checked"]?.bool != false {
-            return .probeError(agentId: agentId, message: embError ?? "Gateway memory probe failed.")
+            return .probeError(agentId: agentId, message: embError ?? String(localized: "Gateway memory probe failed."))
         }
 
         // Shape 3: Standard built-in / memory-core status
@@ -397,7 +405,7 @@ nonisolated enum OpenClawDreamDiaryParser {
 
         let entries: [OpenClawDreamDiaryEntry] = blocks.enumerated().map { idx, block in
             var blockLines = block.components(separatedBy: .newlines)
-            var dateLabel = "Entry \(idx + 1)"
+            var dateLabel = String(localized: "Entry \(idx + 1)")
             if let firstIdx = blockLines.firstIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
                 let first = blockLines[firstIdx].trimmingCharacters(in: .whitespaces)
                 if first.hasPrefix("*") && first.hasSuffix("*") && first.count > 2 {
@@ -569,7 +577,7 @@ nonisolated enum OpenClawSessionBackfillRunner {
             if candidates > 0, !advanced {
                 throw RPCError(
                     code: -32603,
-                    message: "Session backfill cursor did not advance after \(batches) batch(es); stopping to avoid repeating work.",
+                    message: String(localized: "Session backfill cursor did not advance after \(batches) batch(es); stopping to avoid repeating work."),
                     data: nil
                 )
             }
@@ -577,7 +585,7 @@ nonisolated enum OpenClawSessionBackfillRunner {
             if candidates == 0 {
                 exhausted = isExhausted
                 if !isExhausted {
-                    warning = "Backfill returned 0 candidates before reporting cursor exhaustion."
+                    warning = String(localized: "Backfill returned 0 candidates before reporting cursor exhaustion.")
                 }
                 let final = OpenClawBackfillProgress(
                     batches: batches,
@@ -612,7 +620,7 @@ nonisolated enum OpenClawSessionBackfillRunner {
             totalCandidates: totalCandidates,
             totalStaged: totalStaged,
             exhausted: false,
-            warning: "Reached \(maxBatches)-batch safety cap; run Apply again to continue."
+            warning: String(localized: "Reached \(maxBatches)-batch safety cap; run Apply again to continue.")
         )
     }
 

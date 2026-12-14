@@ -19,7 +19,7 @@ extension ChatViewController: ChatPromptCellHandling {
         let blocks = thread.map { ChatBlocksViewController.Block(label: [$0.from, $0.when].filter { !$0.isEmpty }.joined(separator: " · "), text: $0.text, mono: false) }
         let page = ChatBlocksViewController(heading: nil, blocks: blocks)
         page.view.accessibilityIdentifier = "draft.thread.sheet"
-        present(ChatSheet.wrap(page, title: thread.count == 1 ? "Previous Message" : "Conversation"), animated: true)
+        present(ChatSheet.wrap(page, title: thread.count == 1 ? String(localized: "Previous Message") : String(localized: "Conversation")), animated: true)
         guard thread.count > 1 else { return }
         // Once the sheet has its size (it is still rising): the newest message, at the bottom.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak page] in

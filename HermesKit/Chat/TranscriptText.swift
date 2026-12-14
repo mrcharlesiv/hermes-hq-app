@@ -110,7 +110,7 @@ nonisolated enum ChatTranscript {
         let time = clock.string(from: date)
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
         if days == 0 { return time }
-        if days == 1 { return "Yesterday \(time)" }
+        if days == 1 { return String(localized: "Yesterday \(time)") }
         let day = DateFormatter()
         day.locale = locale
         day.calendar = calendar
@@ -130,7 +130,7 @@ nonisolated enum ChatTranscript {
     static let pageLimit = 500
     /// The web stops when the JSON passes this many characters (`getAllSessionMessages`).
     static let characterCap = 32_000_000
-    static let tooLong = "This chat is too long to share from \(DeviceWord.subject)."
+    static var tooLong: String { String(localized: "This chat is too long to share from \(DeviceWord.subject).") }
 
     /// Every stored row, oldest first: `order=oldest&limit=500&offset=n` until a page is short, has no pagination, or
     /// is empty; an error past 32,000,000 characters. Folded like history (spec 03 §6).
@@ -189,7 +189,7 @@ nonisolated enum ChatTranscript {
                 return seen.insert(id).inserted
             })
             guard page.possiblyTruncated else { break }
-            guard page.nextOffset > offset else { throw MenusError("OpenClaw couldn’t load the rest of this chat.") }
+            guard page.nextOffset > offset else { throw MenusError(String(localized: "OpenClaw couldn’t load the rest of this chat.")) }
             offset = page.nextOffset
         }
         return pages.reversed().flatMap { $0 }

@@ -140,7 +140,7 @@ struct ComputerInfoSection: View {
                 // Gone with its sheet (or its account): nothing to say it over.
                 guard let host, host.viewIfLoaded?.window != nil else { return }
                 let said: Error = (error as? BotWriteError).map(NoticeWriteWords.plain) ?? error
-                FailureAlert.present(said, fallbackTitle: "Couldn’t Change the Alert", from: host) { flip(on) }
+                FailureAlert.present(said, fallbackTitle: String(localized: "Couldn’t Change the Alert"), from: host) { flip(on) }
             }
         }
     }

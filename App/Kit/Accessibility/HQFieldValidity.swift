@@ -9,8 +9,8 @@ enum HQFieldValidity {
     /// The hint a field at fault carries; nil when it is fine.
     nonisolated static func hint(invalid: Bool, message: String?) -> String? {
         guard invalid else { return nil }
-        guard let message, !message.isEmpty else { return "Invalid" }
-        return "Invalid. \(message)"
+        guard let message, !message.isEmpty else { return String(localized: "Invalid") }
+        return String(localized: "Invalid. \(message)")
     }
 }
 

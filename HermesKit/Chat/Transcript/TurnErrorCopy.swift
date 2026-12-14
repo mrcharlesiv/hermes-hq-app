@@ -60,7 +60,7 @@ nonisolated enum TurnErrors {
         TRx(#"resets? in\s+(\d+)\s*s(?:ec(?:ond)?s?)?\b"#, [.caseInsensitive]),
     ]
     private static let provider = TRx(#"\b([A-Z][\w-]*|openai-codex|codex|anthropic|openai)\b provider (?:quota|rate)"#, [.caseInsensitive])
-    static let cutOffTitle = "The reply was cut off"
+    static var cutOffTitle: String { String(localized: "The reply was cut off") }
 
     /// When the provider's limit lifts (unix seconds), from the wait the error text names.
     static func resetsAt(_ text: String, now: Date) -> TimeInterval? {
@@ -92,8 +92,8 @@ nonisolated enum TurnErrors {
                                      at: Date?, locale: Locale, timeZone: TimeZone) -> TurnErrorCopy {
         let resets = resetsAt(text, now: at ?? now)
         let reset = resets.flatMap { $0 > now.timeIntervalSince1970 ? resetTimeLabel($0, now: now, locale: locale, timeZone: timeZone) : nil } ?? ""
-        return TurnErrorCopy(kind: kind, title: reset.isEmpty ? title : "\(title) until \(reset)",
-                             body: reset.isEmpty ? otherwise : "Choose another model, or wait until then.",
+        return TurnErrorCopy(kind: kind, title: reset.isEmpty ? title : String(localized: "\(title) until \(reset)"),
+                             body: reset.isEmpty ? otherwise : String(localized: "Choose another model, or wait until then."),
                              primary: .chooseModel, resetsAt: resets)
     }
 
@@ -105,51 +105,51 @@ nonisolated enum TurnErrors {
     static func copy(_ text: String, now: Date = Date(), at: Date? = nil, locale: Locale = .autoupdatingCurrent,
                      timeZone: TimeZone = .autoupdatingCurrent) -> TurnErrorCopy? {
         if owned.test(text) {
-            return TurnErrorCopy(kind: .anotherWindow, title: "This chat is open somewhere else",
-                                 body: "\(HostWord.sentence), or another window, has this chat open, so it can’t answer here. Start a new chat, or close it there and try again.",
+            return TurnErrorCopy(kind: .anotherWindow, title: String(localized: "This chat is open somewhere else"),
+                                 body: String(localized: "\(HostWord.sentence), or another window, has this chat open, so it can’t answer here. Start a new chat, or close it there and try again."),
                                  primary: .newChat)
         }
         if limit.test(text) {
             let resets = resetsAt(text, now: at ?? now)
             let name = provider.groups(text)?[1] ?? nil
             let reset = resets.flatMap { $0 > now.timeIntervalSince1970 ? resetTimeLabel($0, now: now, locale: locale, timeZone: timeZone) : nil } ?? ""
-            let who = name.map { "\($0.prefix(1).uppercased())\($0.dropFirst()) usage limit" } ?? "Usage limit"
-            return TurnErrorCopy(kind: .usageLimit, title: "\(who) reached\(reset.isEmpty ? "" : " until \(reset)")",
-                                 body: reset.isEmpty ? "Choose another model, or try again later." : "Choose another model, or wait until then.",
+            let who = name.map { String(localized: "\($0.prefix(1).uppercased() + $0.dropFirst()) usage limit") } ?? String(localized: "Usage limit")
+            return TurnErrorCopy(kind: .usageLimit, title: reset.isEmpty ? String(localized: "\(who) reached") : String(localized: "\(who) reached until \(reset)"),
+                                 body: reset.isEmpty ? String(localized: "Choose another model, or try again later.") : String(localized: "Choose another model, or wait until then."),
                                  primary: .chooseModel, resetsAt: resets)
         }
         if billing.test(text) {
-            return providerCopy(.billing, title: "Low on credit", otherwise: "Choose another model, or add credit with its provider.",
+            return providerCopy(.billing, title: String(localized: "Low on credit"), otherwise: String(localized: "Choose another model, or add credit with its provider."),
                                 text: text, now: now, at: at, locale: locale, timeZone: timeZone)
         }
         if badApiKey.test(text) {
-            return providerCopy(.badApiKey, title: "This model’s API key failed", otherwise: "Choose another model, or fix the API key with its provider.",
+            return providerCopy(.badApiKey, title: String(localized: "This model’s API key failed"), otherwise: String(localized: "Choose another model, or fix the API key with its provider."),
                                 text: text, now: now, at: at, locale: locale, timeZone: timeZone)
         }
         if providerDown.test(text) {
             // A retry can genuinely work here (the outage is usually brief), so the body still names it, even though
             // the card's one button stays "Choose a Model" (decision: no separate Switch Provider button).
-            let title = overloaded.test(text) ? "This model’s provider is overloaded" : "This model’s provider had a problem"
-            return providerCopy(.providerDown, title: title, otherwise: "Choose another model, or try again in a moment.",
+            let title = overloaded.test(text) ? String(localized: "This model’s provider is overloaded") : String(localized: "This model’s provider had a problem")
+            return providerCopy(.providerDown, title: title, otherwise: String(localized: "Choose another model, or try again in a moment."),
                                 text: text, now: now, at: at, locale: locale, timeZone: timeZone)
         }
         if modelGone.test(text) {
             // Gone for good: no reset, and a retry would just fail the same way again.
-            return TurnErrorCopy(kind: .modelGone, title: "This model is gone",
-                                 body: "Choose another model to continue this chat.", primary: .chooseModel)
+            return TurnErrorCopy(kind: .modelGone, title: String(localized: "This model is gone"),
+                                 body: String(localized: "Choose another model to continue this chat."), primary: .chooseModel)
         }
         if start.test(text) {
-            return TurnErrorCopy(kind: .modelStart, title: "This chat’s model couldn’t start",
-                                 body: "\(HostWord.sentence) couldn’t start this chat’s model. Choose another model, or check the model’s provider there.",
+            return TurnErrorCopy(kind: .modelStart, title: String(localized: "This chat’s model couldn’t start"),
+                                 body: String(localized: "\(HostWord.sentence) couldn’t start this chat’s model. Choose another model, or check the model’s provider there."),
                                  primary: .chooseModel)
         }
         if busy.test(text) {
-            return TurnErrorCopy(kind: .gatewayBusy, title: "\(HostWord.sentence) is busy",   // UX study #24
-                                 body: "It didn’t answer in time while it checked its model. Try again in a moment.", primary: .retry)
+            return TurnErrorCopy(kind: .gatewayBusy, title: String(localized: "\(HostWord.sentence) is busy"),   // UX study #24
+                                 body: String(localized: "It didn’t answer in time while it checked its model. Try again in a moment."), primary: .retry)
         }
         if cut.test(text) {
             return TurnErrorCopy(kind: .cutOff, title: cutOffTitle,
-                                 body: "The connection dropped before the reply finished. \(DeviceWord.Tap) Try Again to send it again.", primary: .retry)
+                                 body: String(localized: "The connection dropped before the reply finished. \(DeviceWord.Tap) Try Again to send it again."), primary: .retry)
         }
         return nil
     }
@@ -205,13 +205,13 @@ nonisolated enum TurnErrors {
         if retryAlone.test(text) { return nil }
         if let groups = retryOr.groups(text), let rest = groups[1] { return period(cap(rest.trimmingCharacters(in: .whitespaces))) }
         if let groups = moment.groups(text) {
-            if let rest = groups[1], !rest.isEmpty { return "\(cap(rest.trimmingCharacters(in: .whitespaces))), or send it again in a moment." }
-            return "Send it again in a moment."
+            if let rest = groups[1], !rest.isEmpty { return String(localized: "\(cap(rest.trimmingCharacters(in: .whitespaces))), or send it again in a moment.") }
+            return String(localized: "Send it again in a moment.")
         }
-        if later.test(text) { return "Send it again later." }
-        var out = thenRetry.replace(text, with: ", then send it again")
-        out = tryAgain.replace(out, with: "send it again")
-        out = leadRetry.replace(out, with: "Send it again")
+        if later.test(text) { return String(localized: "Send it again later.") }
+        var out = thenRetry.replace(text, with: String(localized: ", then send it again"))
+        out = tryAgain.replace(out, with: String(localized: "send it again"))
+        out = leadRetry.replace(out, with: String(localized: "Send it again"))
         return out
     }
 
@@ -293,7 +293,7 @@ nonisolated struct SessionProblem: Equatable, Sendable {
     var primary: Primary
 
     /// The chat could not be reopened (§6.5): a resume that lands clears it.
-    var reopen: Bool { title == "Couldn’t reopen this chat" }
+    var reopen: Bool { title == String(localized: "Couldn’t reopen this chat") }
 
     /// What Copy puts on the pasteboard.
     var copyText: String {
@@ -307,27 +307,27 @@ nonisolated struct SessionProblem: Equatable, Sendable {
         guard !raw.isEmpty, !TurnErrors.isIgnoredSessionError(raw) else { return nil }
         let known = TurnErrors.copy(raw, now: now)
         let bot = botName.trimmingCharacters(in: .whitespaces)
-        let title = known?.title ?? (TurnErrors.isReopenFailure(raw) ? "Couldn’t reopen this chat"
-                                     : "\(bot.isEmpty ? "Hermes" : bot) reported a problem")
+        let title = known?.title ?? (TurnErrors.isReopenFailure(raw) ? String(localized: "Couldn’t reopen this chat")
+                                     : String(localized: "\(bot.isEmpty ? "Hermes" : bot) reported a problem"))
         let short = raw.count <= 240 && !raw.contains(where: \.isNewline)
-        let body = known?.body ?? (short ? raw : "Something went wrong with this chat. Copy the details if it keeps happening.")
+        let body = known?.body ?? (short ? raw : String(localized: "Something went wrong with this chat. Copy the details if it keeps happening."))
         let choose = !room && (known?.kind == .usageLimit || known?.kind == .modelStart)
         return SessionProblem(title: title, body: body, detail: raw, primary: choose ? .chooseModel : .tryAgain)
     }
 
     /// [locked-chat] The gateway won't open this chat any more (`LiveChatSession.isChatLocked`): nothing sent here can
     /// reach the bot, so the card's one action is a new chat with the same bot, the words carried over.
-    static let chatLockedTitle = "This chat can’t take messages"
+    static var chatLockedTitle: String { String(localized: "This chat can’t take messages") }
     static func chatLocked(detail: String) -> SessionProblem {
         SessionProblem(title: chatLockedTitle,
-                       body: "Hermes won’t open this chat any more, so messages sent here can’t reach it. Your message is still in the box below. Continue in a new chat with the same bot.",
+                       body: String(localized: "Hermes won’t open this chat any more, so messages sent here can’t reach it. Your message is still in the box below. Continue in a new chat with the same bot."),
                        detail: detail, primary: .newChat)
     }
 
     /// A cold bot that never came up (§6.5): both resume attempts failed or timed out.
     static func reopenFailed(starting: Bool) -> SessionProblem {
-        let body = starting ? "This chat is still starting on \(HostWord.phrase)." : "\(HostWord.sentence) didn’t answer in time."
-        return SessionProblem(title: "Couldn’t reopen this chat", body: body, detail: body, primary: .tryAgain)
+        let body = starting ? String(localized: "This chat is still starting on \(HostWord.phrase).") : String(localized: "\(HostWord.sentence) didn’t answer in time.")
+        return SessionProblem(title: String(localized: "Couldn’t reopen this chat"), body: body, detail: body, primary: .tryAgain)
     }
 }
 
@@ -338,22 +338,22 @@ nonisolated struct SendFailure: Equatable, Sendable {
     var offline: Bool
     var at: Date
 
-    static let title = "Couldn’t Send"
+    static var title: String { String(localized: "Couldn’t Send") }
 
     var body: String {
-        if timedOut { return "\(HostWord.sentence) didn’t answer in time. Your message is still in the box below." }
-        if offline { return "You’re offline. Your message is still in the box below." }
+        if timedOut { return String(localized: "\(HostWord.sentence) didn’t answer in time. Your message is still in the box below.") }
+        if offline { return String(localized: "You’re offline. Your message is still in the box below.") }
         // 4090 SESSION_NOT_OWNED: the gateway's "another Hermes window/terminal" is often this phone's own earlier
         // connection (it opens chats as "desktop"), so the card says it plainly; the Details line is behind Copy.
         if TurnErrors.owned.test(reason) {
-            return "Your message is still in the box below. Hermes has this chat open somewhere else, like the Hermes desktop app. Close it there and try again, or start a new chat."
+            return String(localized: "Your message is still in the box below. Hermes has this chat open somewhere else, like the Hermes desktop app. Close it there and try again, or start a new chat.")
         }
         // 4090 SESSION_OWNER_BUSY: the gateway's own words name "the gateway" twice and an internal queue (build 337).
         if TurnErrors.ownerBusy.test(reason) {
-            return "Your message is still in the box below. Hermes is still running a reply in this chat. Send it again when that reply is done."
+            return String(localized: "Your message is still in the box below. Hermes is still running a reply in this chat. Send it again when that reply is done.")
         }
         let words = SendFailure.oneSentence(reason)
-        return words.isEmpty ? "Your message is still in the box below." : "Your message is still in the box below. \(words)"
+        return words.isEmpty ? String(localized: "Your message is still in the box below.") : String(localized: "Your message is still in the box below. \(words)")
     }
 
     /// The gateway's whole refusal, for the card's Copy, when it carries a `Details:` line (who holds the chat, and

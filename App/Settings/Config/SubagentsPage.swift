@@ -62,7 +62,7 @@ final class SubagentsRoutingModel {
     }
 
     var mainBotName: String {
-        guard let app = services as? AppModel, let bot = try? MainBotRequest.mainBot(app.bots) else { return "Your Main Bot" }
+        guard let app = services as? AppModel, let bot = try? MainBotRequest.mainBot(app.bots) else { return String(localized: "Your Main Bot") }
         return bot.name
     }
 
@@ -94,7 +94,7 @@ final class SubagentsRoutingModel {
                 if state == nil, let config = store.config {
                     state = DelegationRoutingState.fromConfig(config, hostProfiles: hostProfiles)
                 }
-                loadError = SettingsErrorText.load(error)
+                loadError = SettingsPageErrorWords.map(SettingsErrorText.load(error))
             }
         }
         inFlightLoad = task
@@ -151,11 +151,11 @@ final class SubagentsRoutingModel {
                 )
             }
             if result.consentRequired {
-                pluginError = "Hermes asks to confirm this plugin in its terminal: hermes plugins install \(DelegationMode.advancedDelegationRepoSource) --enable"
+                pluginError = String(localized: "Hermes asks to confirm this plugin in its terminal: hermes plugins install \(DelegationMode.advancedDelegationRepoSource) --enable")
                 return false
             }
             if !result.ok && result.name == nil {
-                pluginError = result.warnings.first ?? "Couldn’t install Advanced Delegation."
+                pluginError = result.warnings.first.map(SettingsPageErrorWords.map) ?? String(localized: "Couldn’t install Advanced Delegation.")
                 return false
             }
         } catch {
@@ -179,9 +179,9 @@ final class SubagentsRoutingModel {
         await loadPluginState()
         await loadPresets()
         if state?.needsAdvancedDelegationPlugin == false {
-            pluginNotice = "Advanced Delegation is installed and ready."
+            pluginNotice = String(localized: "Advanced Delegation is installed and ready.")
         } else {
-            pluginNotice = "Installed Advanced Delegation. Restart Hermes if the new modes haven’t appeared yet."
+            pluginNotice = String(localized: "Installed Advanced Delegation. Restart Hermes if the new modes haven’t appeared yet.")
         }
         return true
     }
@@ -196,7 +196,7 @@ final class SubagentsRoutingModel {
         do {
             let result = try await capabilities.plugin(.toggle(key: key, enable: true), profile: pluginProfile)
             if !result.ok {
-                pluginError = result.warnings.first ?? "Couldn’t turn on Advanced Delegation."
+                pluginError = result.warnings.first.map(SettingsPageErrorWords.map) ?? String(localized: "Couldn’t turn on Advanced Delegation.")
                 return false
             }
         } catch {
@@ -207,9 +207,9 @@ final class SubagentsRoutingModel {
         await loadPluginState()
         await loadPresets()
         if state?.needsAdvancedDelegationPlugin == false {
-            pluginNotice = "Advanced Delegation is turned on and ready."
+            pluginNotice = String(localized: "Advanced Delegation is turned on and ready.")
         } else {
-            pluginNotice = "Turned on Advanced Delegation. Restart Hermes if the new modes haven’t appeared yet."
+            pluginNotice = String(localized: "Turned on Advanced Delegation. Restart Hermes if the new modes haven’t appeared yet.")
         }
         return true
     }
@@ -219,7 +219,7 @@ final class SubagentsRoutingModel {
         do {
             try app.canAskMainBot()
         } catch {
-            pluginError = (error as? LocalizedError)?.errorDescription ?? MainBotRequest.couldNotSend
+            pluginError = SettingsPageErrorWords.map((error as? LocalizedError)?.errorDescription ?? MainBotRequest.couldNotSend)
             return
         }
         pluginBusy = true
@@ -238,12 +238,13 @@ final class SubagentsRoutingModel {
         do {
             try await MainBotRequest.queue(
                 text: prompt,
-                title: "Restart Hermes so Advanced Delegation loads.",
+                title: String(localized: "Restart Hermes so Advanced Delegation loads."),
                 linkReady: { [weak app] in app?.connection == .ready }
             )
-            pluginNotice = "Asked \(mainBotName) to restart Hermes. \(DeviceWord.Tap) Check Again once it’s back."
+            let tap = DeviceWord.isMac ? String(localized: "Click") : String(localized: "Tap")
+            pluginNotice = String(localized: "Asked \(mainBotName) to restart Hermes. \(tap) Check Again once it’s back.")
         } catch {
-            pluginError = (error as? LocalizedError)?.errorDescription ?? MainBotRequest.couldNotSend
+            pluginError = SettingsPageErrorWords.map((error as? LocalizedError)?.errorDescription ?? MainBotRequest.couldNotSend)
         }
     }
 
@@ -287,7 +288,7 @@ final class SubagentsRoutingModel {
             return true
         } catch {
             AppLog.note("settings", "delegation preset use failed: \(type(of: error))")
-            presetError = SettingsErrorText.save(error)
+            presetError = SettingsPageErrorWords.map(SettingsErrorText.save(error))
             return false
         }
     }
@@ -296,7 +297,7 @@ final class SubagentsRoutingModel {
     func savePreset(_ rawName: String, overwrite: Bool = false) async -> Bool {
         guard !readOnly, !presetBusy else { return false }
         if let problem = DelegationPresetName.problem(rawName) {
-            presetError = problem
+            presetError = SettingsPageErrorWords.map(problem)
             return false
         }
         let name = DelegationPresetName.normalized(rawName)
@@ -309,7 +310,7 @@ final class SubagentsRoutingModel {
             return true
         } catch {
             AppLog.note("settings", "delegation preset save failed: \(type(of: error))")
-            presetError = SettingsErrorText.save(error)
+            presetError = SettingsPageErrorWords.map(SettingsErrorText.save(error))
             return false
         }
     }
@@ -318,13 +319,13 @@ final class SubagentsRoutingModel {
     func renamePreset(from oldName: String, to rawNewName: String) async -> Bool {
         guard !readOnly, !presetBusy else { return false }
         if let problem = DelegationPresetName.problem(rawNewName) {
-            presetError = problem
+            presetError = SettingsPageErrorWords.map(problem)
             return false
         }
         let newName = DelegationPresetName.normalized(rawNewName)
         guard newName != oldName else { return true }
         if presets?.names.contains(newName) == true {
-            presetError = "Another preset is already named “\(newName)”."
+            presetError = String(localized: "Another preset is already named “\(newName)”.")
             return false
         }
         presetBusy = true
@@ -336,7 +337,7 @@ final class SubagentsRoutingModel {
             return true
         } catch {
             AppLog.note("settings", "delegation preset rename failed: \(type(of: error))")
-            presetError = SettingsErrorText.save(error)
+            presetError = SettingsPageErrorWords.map(SettingsErrorText.save(error))
             return false
         }
     }
@@ -353,7 +354,7 @@ final class SubagentsRoutingModel {
             return true
         } catch {
             AppLog.note("settings", "delegation preset delete failed: \(type(of: error))")
-            presetError = SettingsErrorText.save(error)
+            presetError = SettingsPageErrorWords.map(SettingsErrorText.save(error))
             return false
         }
     }
@@ -363,7 +364,7 @@ final class SubagentsRoutingModel {
     @discardableResult
     func setDefaultSubagentModel(provider: String, model: String) async -> Bool {
         guard !readOnly else {
-            saveFailure = BotWriteError.readOnlyReason
+            saveFailure = SettingsPageErrorWords.map(BotWriteError.readOnlyReason)
             saveDetail = nil
             retrySave = nil
             return false
@@ -393,7 +394,7 @@ final class SubagentsRoutingModel {
                 succeeded = true
             } catch {
                 AppLog.note("settings", "default subagent model save failed: \(type(of: error))")
-                let text = SettingsErrorText.save(error)
+                let text = SettingsPageErrorWords.map(SettingsErrorText.save(error))
                 let raw = (error as? HTTPError).map { "HTTP \($0.status)" } ?? (error as? RPCError)?.message
                 self.saveFailure = text
                 self.saveDetail = raw == text ? nil : raw
@@ -533,7 +534,7 @@ final class SubagentsRoutingModel {
         afterSuccess: (@MainActor () async -> Void)? = nil
     ) -> Task<Bool, Never> {
         guard !readOnly else {
-            saveFailure = BotWriteError.readOnlyReason
+            saveFailure = SettingsPageErrorWords.map(BotWriteError.readOnlyReason)
             saveDetail = nil
             retrySave = nil
             return Task { false }
@@ -570,7 +571,7 @@ final class SubagentsRoutingModel {
                 succeeded = true
             } catch {
                 AppLog.note("settings", "delegation routing save failed: \(type(of: error))")
-                let text = SettingsErrorText.save(error)
+                let text = SettingsPageErrorWords.map(SettingsErrorText.save(error))
                 let raw = (error as? HTTPError).map { "HTTP \($0.status)" } ?? (error as? RPCError)?.message
                 self.saveFailure = text
                 self.saveDetail = raw == text ? nil : raw
@@ -683,7 +684,7 @@ struct SubagentsView: View {
                                         excluding: DelegationMode.inactiveFields,
                                         showsLoadState: state != nil || store.phase != .loading,
                                         showsFailure: false,
-                                        sectionHeader: "Subagent Defaults")
+                                        sectionHeader: String(localized: "Subagent Defaults"))
                 }
             }.hqMacSettingsRowInsets() }
             .settingsList().hqMacSettingsRows()
@@ -740,7 +741,7 @@ struct SubagentsView: View {
                     let entered = DelegationPresetName.normalized(presetNameDraft)
                     presetNameDraft = ""
                     if let problem = DelegationPresetName.problem(entered) {
-                        routing.presetError = problem
+                        routing.presetError = SettingsPageErrorWords.map(problem)
                     } else if routing.presets?.names.contains(entered) == true {
                         presetPendingOverwrite = entered
                     } else {
@@ -805,6 +806,85 @@ struct SubagentsView: View {
         }
     }
 
+    // MARK: Localized words for the HermesKit delegation rules (backend titles/blurbs, route summaries and
+    // the inactive-model notice are built in English there; a plugin backend's own label/description from
+    // the gateway passes through unless it is one of the known lines).
+
+    private static func localizedBackendTitle(_ mode: String, in state: DelegationRoutingState) -> String {
+        switch mode {
+        case DelegationMode.defaultMode: return String(localized: "Default")
+        case DelegationMode.modelMap: return String(localized: "Model routes")
+        case DelegationMode.profileRoutes: return String(localized: "Profile routes")
+        default:
+            switch DelegationMode.title(for: mode, backends: state.backends) {
+            case "Default": return String(localized: "Default")
+            case "Model routes": return String(localized: "Model routes")
+            case "Profile routes": return String(localized: "Profile routes")
+            default: return DelegationMode.title(for: mode, backends: state.backends)
+            }
+        }
+    }
+
+    private static func localizedBackendBlurb(_ mode: String, in state: DelegationRoutingState) -> String {
+        switch DelegationMode.blurb(for: mode, backends: state.backends) {
+        case "Every subagent uses Subagent Model below, else your main model.":
+            return String(localized: "Every subagent uses Subagent Model below, else your main model.")
+        case "Name a few models. The agent picks one for each subagent.":
+            return String(localized: "Name a few models. The agent picks one for each subagent.")
+        case "Subagents run as one of your Hermes profiles, with its own model, skills, and keys.":
+            return String(localized: "Subagents run as one of your Hermes profiles, with its own model, skills, and keys.")
+        case "From a plugin. Its settings live with that plugin.":
+            return String(localized: "From a plugin. Its settings live with that plugin.")
+        default:
+            return DelegationMode.blurb(for: mode, backends: state.backends)
+        }
+    }
+
+    private static func localizedRouteSummary(_ route: DelegationModelRoute, catalog: ModelCatalogModel) -> String {
+        var parts: [String] = []
+        if !route.provider.isEmpty {
+            parts.append(catalog.providerName(route.provider))
+        } else if !route.baseURL.isEmpty {
+            parts.append(URL(string: route.baseURL)?.host ?? route.baseURL)
+        }
+        if !route.model.isEmpty {
+            parts.append(catalog.modelName(route.provider, route.model))
+        }
+        if !route.reasoningEffort.isEmpty {
+            parts.append(ModelRouteEditorView.localizedReasoningEffortLabel(route.reasoningEffort))
+        }
+        if !route.serviceTier.isEmpty {
+            parts.append(ModelRouteEditorView.localizedServiceTierLabel(route.serviceTier))
+        }
+        if route.daybreak {
+            parts.append(String(localized: "Daybreak"))
+        }
+        if !route.fallbackProviders.isEmpty {
+            let n = route.fallbackProviders.count
+            parts.append(n == 1 ? String(localized: "+1 fallback") : String(localized: "+\(n) fallbacks"))
+        } else if route.disableFallbacks {
+            parts.append(String(localized: "No fallback"))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private static func localizedInactiveSummary(_ state: DelegationRoutingState) -> String {
+        switch state.configured {
+        case DelegationMode.modelMap:
+            if let fallback = state.modelMap.defaultRoute {
+                return String(localized: "Subagent Model and Subagent Provider aren’t used while Model routes is active. Tasks without a route use “\(fallback)”.")
+            }
+            return String(localized: "Subagent Model and Subagent Provider aren’t used while Model routes is active. Tasks without a route use the main model.")
+        case DelegationMode.profileRoutes:
+            if let fallback = state.profileRoutes.defaultProfile {
+                return String(localized: "Subagent Model and Subagent Provider aren’t used while Profile routes is active. Tasks without a profile run as “\(fallback)”.")
+            }
+            return String(localized: "Subagent Model and Subagent Provider aren’t used while Profile routes is active. Tasks without a profile use the main model.")
+        default:
+            return String(localized: "Subagent Model and Subagent Provider aren’t used while \(localizedBackendTitle(state.configured, in: state)) is active.")
+        }
+    }
+
     private func refreshAll() async {
         async let configLoad: Void = store.load(force: true)
         async let catalogLoad: Void = catalog.load()
@@ -860,14 +940,14 @@ struct SubagentsView: View {
             } header: { HQSectionLabel {
                 Text("Delegation Backend")
             } } footer: { HQSectionFooter {
-                let base = "Choose how subagents pick their model. Mode changes apply to new chats; in a running chat, use /delegation <mode> --now."
+                let base = String(localized: "Choose how subagents pick their model. Mode changes apply to new chats; in a running chat, use /delegation <mode> --now.")
                 Text(SettingsWords.botScoped(base, bot: botName, defaultBot: router.defaultBotName, otherBots: router.hasOtherBots))
                     .accessibilityIdentifier("subagents.backend.footer")
             } }
         } else if routing.loading {
-            LoadingSection(text: "Loading subagent routing…")
+            LoadingSection(text: String(localized: "Loading subagent routing…"))
         } else if let error = routing.loadError {
-            LoadFailureSection(title: "Couldn’t Load Delegation Routing", text: error) {
+            LoadFailureSection(title: String(localized: "Couldn’t Load Delegation Routing"), text: error) {
                 Task { await refreshAll() }
             }
         }
@@ -877,15 +957,15 @@ struct SubagentsView: View {
         let selected = state.configured == mode
         let available = state.isAvailable(mode)
         let info = state.backendInfo(mode)
-        let title = DelegationMode.title(for: mode, backends: state.backends)
+        let title = Self.localizedBackendTitle(mode, in: state)
         let isThirdParty = !DelegationMode.knownModes.contains(mode) && !(info?.builtin ?? false)
         let detail: String = {
             if !available {
-                if let reason = info?.reason, !reason.isEmpty { return reason }
-                if DelegationMode.isPluginMode(mode) { return "Install and enable the Advanced Delegation plugin to use this mode." }
-                return "Unavailable on this gateway."
+                if let reason = info?.reason, !reason.isEmpty { return SettingsPageErrorWords.map(reason) }
+                if DelegationMode.isPluginMode(mode) { return String(localized: "Install and enable the Advanced Delegation plugin to use this mode.") }
+                return String(localized: "Unavailable on this gateway.")
             }
-            return DelegationMode.blurb(for: mode, backends: state.backends)
+            return Self.localizedBackendBlurb(mode, in: state)
         }()
         return Button {
             guard !selected, available, !routing.readOnly else { return }
@@ -900,11 +980,11 @@ struct SubagentsView: View {
                             .font(Font.hq(.body))
                             .foregroundStyle(available ? Color.hqLabel : Color.hqLabel2)
                         if selected && state.isBlocked {
-                            statusPill("Not running", foreground: Color.hqOrange, fill: Color.hqOrange.opacity(0.12))
+                            statusPill(String(localized: "Not running"), foreground: Color.hqOrange, fill: Color.hqOrange.opacity(0.12))
                         } else if selected {
-                            statusPill("In use", foreground: Color.hqGreen, fill: Color.hqGreen.opacity(0.12))
+                            statusPill(String(localized: "In use"), foreground: Color.hqGreen, fill: Color.hqGreen.opacity(0.12))
                         } else if (!available && DelegationMode.isPluginMode(mode)) || isThirdParty {
-                            statusPill("Plugin", foreground: Color.hqLabel2, fill: Color.hqFill3)
+                            statusPill(String(localized: "Plugin"), foreground: Color.hqLabel2, fill: Color.hqFill3)
                         }
                     }
                     Text(detail)
@@ -942,7 +1022,7 @@ struct SubagentsView: View {
             Label("Active Backend Unavailable", systemImage: "exclamationmark.triangle.fill")
                 .font(Font.hq(.subheadline, weight: .semibold))
                 .foregroundStyle(Color.hqOrange)
-            Text("\(reason) Subagents are blocked until this backend is available or you switch back to Default.")
+            Text("\(SettingsPageErrorWords.map(reason)) \(String(localized: "Subagents are blocked until this backend is available or you switch back to Default."))")
                 .font(Font.hq(.footnote))
                 .foregroundStyle(Color.hqLabel2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -991,8 +1071,8 @@ struct SubagentsView: View {
                 }
             case .missing:
                 Text(routing.pluginManagementUnavailable
-                     ? "Update Hermes on \(HostWord.phrase) or run `hermes plugins install \(DelegationMode.advancedDelegationRepoSource) --enable` to unlock Model routes and Profile routes."
-                     : "Install the official Advanced Delegation plugin to unlock Model routes and Profile routes for \(profileDisplayName).")
+                     ? String(localized: "Update Hermes on \(HostWord.localizedPhrase) or run `hermes plugins install \(DelegationMode.advancedDelegationRepoSource) --enable` to unlock Model routes and Profile routes.")
+                     : String(localized: "Install the official Advanced Delegation plugin to unlock Model routes and Profile routes for \(profileDisplayName)."))
                     .font(Font.hq(.footnote))
                     .foregroundStyle(Color.hqLabel2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1057,7 +1137,7 @@ struct SubagentsView: View {
             } label: {
                 HStack(spacing: dp(6)) {
                     if routing.pluginBusy { ProgressView().controlSize(.small) }
-                    Text(routing.pluginBusy ? "Installing…" : "Install Advanced Delegation")
+                    Text(routing.pluginBusy ? String(localized: "Installing…") : String(localized: "Install Advanced Delegation"))
                 }
             }
             .hqMacPushOnly()
@@ -1070,7 +1150,7 @@ struct SubagentsView: View {
             } label: {
                 HStack(spacing: dp(6)) {
                     if routing.pluginBusy { ProgressView().controlSize(.small) }
-                    Text(routing.pluginBusy ? "Turning On…" : "Turn On Advanced Delegation")
+                    Text(routing.pluginBusy ? String(localized: "Turning On…") : String(localized: "Turn On Advanced Delegation"))
                 }
             }
             .hqMacPushOnly()
@@ -1083,7 +1163,7 @@ struct SubagentsView: View {
             } label: {
                 HStack(spacing: dp(6)) {
                     if routing.pluginBusy { ProgressView().controlSize(.small) }
-                    Text(routing.pluginBusy ? "Asking…" : "Ask \(routing.mainBotName) to Restart Hermes")
+                    Text(routing.pluginBusy ? String(localized: "Asking…") : String(localized: "Ask \(routing.mainBotName) to Restart Hermes"))
                 }
             }
             .hqMacPushOnly()
@@ -1102,7 +1182,7 @@ struct SubagentsView: View {
         let baseURL = store.value("delegation.base_url")?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let hasOverride = !model.isEmpty || !provider.isEmpty || DelegationRoutingState.hasDirectEndpoint(in: store.config)
         let summary: String = {
-            if routing.savingDefaultModel { return "Saving…" }
+            if routing.savingDefaultModel { return String(localized: "Saving…") }
             if !model.isEmpty {
                 if !provider.isEmpty { return catalog.describe(provider: provider, model: model) }
                 if !baseURL.isEmpty { return "\(model) · \(URL(string: baseURL)?.host ?? baseURL)" }
@@ -1110,10 +1190,10 @@ struct SubagentsView: View {
             }
             if !provider.isEmpty { return catalog.providerName(provider) }
             if !baseURL.isEmpty { return URL(string: baseURL)?.host ?? baseURL }
-            return "Main Model (Inherited)"
+            return String(localized: "Main Model (Inherited)")
         }()
         return Section {
-            ChooserRow(title: "Subagent Model", value: summary) {
+            ChooserRow(title: String(localized: "Subagent Model"), value: summary) {
                 openDefaultModelChooser(currentProvider: provider, currentModel: model, hasOverride: hasOverride)
             }
             .disabled(routing.readOnly || routing.savingDefaultModel)
@@ -1144,11 +1224,11 @@ struct SubagentsView: View {
         openedChildScreen = true
         let view = ModelChooserView(
             catalog: catalog,
-            title: "Subagent Model",
+            title: String(localized: "Subagent Model"),
             currentProvider: currentProvider,
             currentModel: currentModel,
             note: router.modelScope(bot: botName),
-            clearTitle: "Main Model (Inherited)",
+            clearTitle: String(localized: "Main Model (Inherited)"),
             clearSelected: !hasOverride,
             onClear: {
                 router.closeChooser()
@@ -1158,7 +1238,7 @@ struct SubagentsView: View {
             router.closeChooser()
             Task { _ = await routing.setDefaultSubagentModel(provider: provider, model: model) }
         }
-        router.openChooser("Subagent Model", view)
+        router.openChooser(String(localized: "Subagent Model"), view)
     }
 
     // MARK: Model routes (`delegation.backends.model_map`)
@@ -1211,16 +1291,15 @@ struct SubagentsView: View {
             Text("Model Routes")
         } } footer: { HQSectionFooter {
             Text(DeviceWord.isMac
-                 ? "Only route names and descriptions are shown to the agent. \(DeviceWord.hold) a route to make it default, reorder, or delete it."
-                 : "Only route names and descriptions are shown to the agent. Tap a route to edit it or swipe to delete.")
+                 ? String(localized: "Only route names and descriptions are shown to the agent. \(String(localized: "Control\u{2011}click")) a route to make it default, reorder, or delete it.")
+                 : String(localized: "Only route names and descriptions are shown to the agent. Tap a route to edit it or swipe to delete."))
         } }
     }
 
     private func modelRouteRow(_ route: DelegationModelRoute, index: Int, map: DelegationModelMap,
                                supportsDaybreak: Bool) -> some View {
         let isDefault = map.defaultRoute == route.name
-        let summary = route.summaryLine(providerName: { catalog.providerName($0) },
-                                        modelName: { catalog.modelName($0, $1) })
+        let summary = Self.localizedRouteSummary(route, catalog: catalog)
         return Button {
             openRouteEditor(route: route, state: routing.state ?? DelegationRoutingState())
         } label: {
@@ -1231,7 +1310,7 @@ struct SubagentsView: View {
                             .font(Font.hqMono(.body, weight: .medium))
                             .foregroundStyle(Color.hqLabel)
                         if isDefault {
-                            statusPill("Default", foreground: Color.hqTintText, fill: Color.hqTint.opacity(0.12))
+                            statusPill(String(localized: "Default"), foreground: Color.hqTintText, fill: Color.hqTint.opacity(0.12))
                         }
                     }
                     if !route.description.isEmpty {
@@ -1309,9 +1388,9 @@ struct SubagentsView: View {
             }
         )
         if DeviceWord.isMac {
-            MacFormRow(label: "Default Route", help: "Used when a subagent task doesn’t pick a route.") {
-                MacPopUp(label: "Default Route", selection: selection, options: choices) { value in
-                    value.isEmpty ? "Main Model (None)" : value
+            MacFormRow(label: String(localized: "Default Route"), help: String(localized: "Used when a subagent task doesn’t pick a route.")) {
+                MacPopUp(label: String(localized: "Default Route"), selection: selection, options: choices) { value in
+                    value.isEmpty ? String(localized: "Main Model (None)") : value
                 }
                 .disabled(routing.readOnly)
             }
@@ -1319,7 +1398,7 @@ struct SubagentsView: View {
         } else {
             Picker("Default Route", selection: selection) {
                 ForEach(choices, id: \.self) { value in
-                    Text(value.isEmpty ? "Main Model (None)" : value).tag(value)
+                    Text(value.isEmpty ? String(localized: "Main Model (None)") : value).tag(value)
                 }
             }
             .disabled(routing.readOnly)
@@ -1335,7 +1414,7 @@ struct SubagentsView: View {
     private func openRouteEditor(route: DelegationModelRoute?, state: DelegationRoutingState) {
         openedChildScreen = true
         let taken = state.modelMap.options.map(\.name).filter { $0 != route?.name }
-        let title = route == nil ? "New Model Route" : "Edit Route"
+        let title = route == nil ? String(localized: "New Model Route") : String(localized: "Edit Route")
         let editor = ModelRouteEditorView(
             route: route,
             taken: taken,
@@ -1385,7 +1464,7 @@ struct SubagentsView: View {
                                 .font(Font.hqMono(.body))
                                 .foregroundStyle(Color.hqLabel)
                             if isActive {
-                                statusPill("Active", foreground: Color.hqGreen, fill: Color.hqGreen.opacity(0.12))
+                                statusPill(String(localized: "Active"), foreground: Color.hqGreen, fill: Color.hqGreen.opacity(0.12))
                             }
                             Spacer(minLength: 8)
                             if isApplying {
@@ -1526,9 +1605,9 @@ struct SubagentsView: View {
             }
         )
         if DeviceWord.isMac {
-            MacFormRow(label: "Default Profile", help: "Used when a subagent task doesn’t pick a profile.") {
-                MacPopUp(label: "Default Profile", selection: selection, options: choices) { value in
-                    value.isEmpty ? "Main Model (None)" : value
+            MacFormRow(label: String(localized: "Default Profile"), help: String(localized: "Used when a subagent task doesn’t pick a profile.")) {
+                MacPopUp(label: String(localized: "Default Profile"), selection: selection, options: choices) { value in
+                    value.isEmpty ? String(localized: "Main Model (None)") : value
                 }
                 .disabled(routing.readOnly)
             }
@@ -1536,7 +1615,7 @@ struct SubagentsView: View {
         } else {
             Picker("Default Profile", selection: selection) {
                 ForEach(choices, id: \.self) { value in
-                    Text(value.isEmpty ? "Main Model (None)" : value).tag(value)
+                    Text(value.isEmpty ? String(localized: "Main Model (None)") : value).tag(value)
                 }
             }
             .disabled(routing.readOnly)
@@ -1552,7 +1631,7 @@ struct SubagentsView: View {
                 Label("Subagent Model & Provider Inactive", systemImage: "info.circle")
                     .font(Font.hq(.subheadline, weight: .semibold))
                     .foregroundStyle(Color.hqLabel)
-                Text(state.inactiveSubagentModelSummary)
+                Text(Self.localizedInactiveSummary(state))
                     .font(Font.hq(.footnote))
                     .foregroundStyle(Color.hqLabel2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1602,7 +1681,7 @@ private struct ProfileRouteRow: View {
                 onToggle(on)
             })) {
                 HStack(spacing: dp(6)) {
-                    Text(missing ? "\(name) (missing)" : name)
+                    Text(missing ? String(localized: "\(name) (missing)") : name)
                         .font(Font.hq(.body))
                         .foregroundStyle(missing ? Color.hqLabel2 : Color.hqLabel)
                     if let displayName, !missing {
@@ -1725,15 +1804,15 @@ struct ModelRouteEditorView: View {
 
     private var daybreakSubtitle: String {
         if !supportsDaybreak {
-            return "Your Advanced Delegation plugin doesn’t run Daybreak routes yet. Update it, or turn Daybreak off."
+            return String(localized: "Your Advanced Delegation plugin doesn’t run Daybreak routes yet. Update it, or turn Daybreak off.")
         }
         if !DelegationMode.isCodexProvider(draft.provider) {
-            return "Requires the OpenAI Codex provider."
+            return String(localized: "Requires the OpenAI Codex provider.")
         }
         if modelOffersDaybreak == false {
-            return "This model isn’t listed for Daybreak on your account."
+            return String(localized: "This model isn’t listed for Daybreak on your account.")
         }
-        return "Run this route with OpenAI’s Daybreak trusted-access program."
+        return String(localized: "Run this route with OpenAI’s Daybreak trusted-access program.")
     }
 
     var body: some View {
@@ -1766,7 +1845,7 @@ struct ModelRouteEditorView: View {
                     if saving {
                         ProgressView()
                     } else if !readOnly {
-                        Button(route == nil ? "Add" : "Save") { submit(proxy: proxy) }
+                        Button(route == nil ? String(localized: "Add") : String(localized: "Save")) { submit(proxy: proxy) }
                             .keyboardShortcut(.return, modifiers: .command)
                             .fontWeight(.semibold)
                             .disabled(saving)
@@ -1808,18 +1887,18 @@ struct ModelRouteEditorView: View {
             return p == .required ? nil : p
         }()
         return Section {
-            fieldRow(label: "Name", placeholder: "e.g. fast, deep, local", text: $draft.name,
+            fieldRow(label: String(localized: "Name"), placeholder: String(localized: "e.g. fast, deep, local"), text: $draft.name,
                      monospaced: true, capitalize: false, id: "subagents.route-editor.name")
                 .id(Self.identityAnchor)
-            fieldRow(label: "Description", placeholder: "What tasks should use this route", text: $draft.description,
+            fieldRow(label: String(localized: "Description"), placeholder: String(localized: "What tasks should use this route"), text: $draft.description,
                      monospaced: false, capitalize: true, id: "subagents.route-editor.description")
         } header: { HQSectionLabel {
             Text("Route")
         } } footer: { HQSectionFooter {
             if let p = liveNameError {
-                Text(p.message(for: .name)).foregroundStyle(Color.hqRed)
+                Text(SettingsPageErrorWords.map(p.message(for: .name))).foregroundStyle(Color.hqRed)
             } else if submitted, let p = problems[.description] {
-                Text(p.message(for: .description)).foregroundStyle(Color.hqRed)
+                Text(SettingsPageErrorWords.map(p.message(for: .description))).foregroundStyle(Color.hqRed)
             } else {
                 Text("The agent only sees the route name and description — never your provider credentials or endpoint.")
             }
@@ -1835,9 +1914,9 @@ struct ModelRouteEditorView: View {
                     }
                     return draft.model
                 }
-                return DeviceWord.isMac ? ConfigUnits.none : "Choose Model"
+                return DeviceWord.isMac ? String(localized: "None") : String(localized: "Choose Model")
             }()
-            ChooserRow(title: "Provider & Model", value: modelSummary) {
+            ChooserRow(title: String(localized: "Provider & Model"), value: modelSummary) {
                 openModelChooser()
             }
             .disabled(readOnly)
@@ -1845,16 +1924,16 @@ struct ModelRouteEditorView: View {
             .accessibilityIdentifier("subagents.route-editor.model-chooser")
 
             if showEndpoint || (draft.provider.isEmpty && !draft.model.isEmpty) {
-                fieldRow(label: "Model ID", placeholder: "e.g. qwen3-coder", text: $draft.model,
+                fieldRow(label: String(localized: "Model ID"), placeholder: String(localized: "e.g. qwen3-coder"), text: $draft.model,
                          monospaced: true, capitalize: false, id: "subagents.route-editor.model-id")
             }
         } header: { HQSectionLabel {
             Text("Model")
         } } footer: { HQSectionFooter {
             if submitted, let p = problems[.provider] {
-                Text(p.message(for: .provider)).foregroundStyle(Color.hqRed)
+                Text(SettingsPageErrorWords.map(p.message(for: .provider))).foregroundStyle(Color.hqRed)
             } else if submitted, let p = problems[.model] {
-                Text(p.message(for: .model)).foregroundStyle(Color.hqRed)
+                Text(SettingsPageErrorWords.map(p.message(for: .model))).foregroundStyle(Color.hqRed)
             }
         } }
     }
@@ -1873,17 +1952,17 @@ struct ModelRouteEditorView: View {
         )
         return Section {
             if DeviceWord.isMac {
-                MacFormRow(label: "Reasoning Effort") {
-                    MacPopUp(label: "Reasoning Effort", selection: effortBinding, options: effortOptions) {
-                        DelegationMode.reasoningEffortLabel($0)
+                MacFormRow(label: String(localized: "Reasoning Effort")) {
+                    MacPopUp(label: String(localized: "Reasoning Effort"), selection: effortBinding, options: effortOptions) {
+                        Self.localizedReasoningEffortLabel($0)
                     }
                     .disabled(readOnly)
                 }
                 .id(Self.optionsAnchor)
                 .accessibilityIdentifier("subagents.route-editor.reasoning")
-                MacFormRow(label: "Speed Tier") {
-                    MacPopUp(label: "Speed Tier", selection: tierBinding, options: tierOptions) {
-                        DelegationMode.serviceTierLabel($0)
+                MacFormRow(label: String(localized: "Speed Tier")) {
+                    MacPopUp(label: String(localized: "Speed Tier"), selection: tierBinding, options: tierOptions) {
+                        Self.localizedServiceTierLabel($0)
                     }
                     .disabled(readOnly)
                 }
@@ -1891,7 +1970,7 @@ struct ModelRouteEditorView: View {
             } else {
                 Picker("Reasoning Effort", selection: effortBinding) {
                     ForEach(effortOptions, id: \.self) { effort in
-                        Text(DelegationMode.reasoningEffortLabel(effort)).tag(effort)
+                        Text(Self.localizedReasoningEffortLabel(effort)).tag(effort)
                     }
                 }
                 .disabled(readOnly)
@@ -1899,7 +1978,7 @@ struct ModelRouteEditorView: View {
                 .accessibilityIdentifier("subagents.route-editor.reasoning")
                 Picker("Speed Tier", selection: tierBinding) {
                     ForEach(tierOptions, id: \.self) { tier in
-                        Text(DelegationMode.serviceTierLabel(tier)).tag(tier)
+                        Text(Self.localizedServiceTierLabel(tier)).tag(tier)
                     }
                 }
                 .disabled(readOnly)
@@ -1907,7 +1986,7 @@ struct ModelRouteEditorView: View {
             }
             if showsDaybreak {
                 SwitchRow(
-                    title: "Daybreak",
+                    title: String(localized: "Daybreak"),
                     subtitle: daybreakSubtitle,
                     isOn: $draft.daybreak,
                     disabled: readOnly || (!daybreakEligible && !draft.daybreak)
@@ -1918,7 +1997,7 @@ struct ModelRouteEditorView: View {
             Text("Options")
         } } footer: { HQSectionFooter {
             if let p = problems[.daybreak] {
-                Text(p.message(for: .daybreak)).foregroundStyle(Color.hqRed)
+                Text(SettingsPageErrorWords.map(p.message(for: .daybreak))).foregroundStyle(Color.hqRed)
             } else if caps?.reasoning == false {
                 Text("This model doesn’t report reasoning effort support. Normal turns Fast off for this route.")
             } else {
@@ -1973,8 +2052,8 @@ struct ModelRouteEditorView: View {
             }
             if draft.fallbackProviders.isEmpty {
                 SwitchRow(
-                    title: "Disable Inherited Fallbacks",
-                    subtitle: "Don’t fall back to your default subagent fallback chain if this route fails.",
+                    title: String(localized: "Disable Inherited Fallbacks"),
+                    subtitle: String(localized: "Don’t fall back to your default subagent fallback chain if this route fails."),
                     isOn: $draft.disableFallbacks,
                     disabled: readOnly
                 )
@@ -1984,10 +2063,10 @@ struct ModelRouteEditorView: View {
                 if DeviceWord.isMac {
                     HStack(spacing: 0) {
                         MacAddRemoveButtons(
-                            addLabel: "Add Fallback",
-                            removeLabel: "Remove Fallback",
-                            addHelp: "Add Fallback Provider…",
-                            removeHelp: "Remove the Selected Fallback",
+                            addLabel: String(localized: "Add Fallback"),
+                            removeLabel: String(localized: "Remove Fallback"),
+                            addHelp: String(localized: "Add Fallback Provider…"),
+                            removeHelp: String(localized: "Remove the Selected Fallback"),
                             canRemove: selectedFallback != nil && !draft.fallbackProviders.isEmpty,
                             add: openFallbackChooser,
                             remove: { if let i = selectedFallback { removeFallback(i) } },
@@ -2009,7 +2088,7 @@ struct ModelRouteEditorView: View {
             if let fallbackNotice {
                 Text(fallbackNotice).foregroundStyle(Color.hqOrange)
             } else if !draft.fallbackProviders.isEmpty {
-                Text("Tried in order if this route’s primary model fails. \(DeviceWord.hold) a fallback to reorder or remove it.")
+                Text("Tried in order if this route’s primary model fails. \(DeviceWord.isMac ? String(localized: "Control\u{2011}click") : String(localized: "touch and hold")) a fallback to reorder or remove it.")
             } else if draft.disableFallbacks {
                 Text("This route won’t fall back to other models if its primary model fails.")
             } else {
@@ -2022,11 +2101,11 @@ struct ModelRouteEditorView: View {
         let hasBaseURL = !draft.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return Section {
             if showEndpoint {
-                fieldRow(label: "Base URL", placeholder: "http://localhost:8080/v1", text: $draft.baseURL,
+                fieldRow(label: String(localized: "Base URL"), placeholder: "http://localhost:8080/v1", text: $draft.baseURL,
                          monospaced: true, capitalize: false, keyboard: .URL, id: "subagents.route-editor.base-url")
                     .id(Self.endpointAnchor)
                 if DeviceWord.isMac {
-                    MacFormRow(label: "API Key") {
+                    MacFormRow(label: String(localized: "API Key")) {
                         TextField("Optional", text: $draft.apiKey)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -2051,9 +2130,9 @@ struct ModelRouteEditorView: View {
                     set: { draft.apiMode = $0 }
                 )
                 if DeviceWord.isMac {
-                    MacFormRow(label: "API Mode") {
-                        MacPopUp(label: "API Mode", selection: apiModeBinding, options: DelegationMode.apiModes) {
-                            DelegationMode.apiModeLabel($0)
+                    MacFormRow(label: String(localized: "API Mode")) {
+                        MacPopUp(label: String(localized: "API Mode"), selection: apiModeBinding, options: DelegationMode.apiModes) {
+                            Self.localizedApiModeLabel($0)
                         }
                         .disabled(readOnly)
                     }
@@ -2061,7 +2140,7 @@ struct ModelRouteEditorView: View {
                 } else {
                     Picker("API Mode", selection: apiModeBinding) {
                         ForEach(DelegationMode.apiModes, id: \.self) { mode in
-                            Text(DelegationMode.apiModeLabel(mode)).tag(mode)
+                            Text(Self.localizedApiModeLabel(mode)).tag(mode)
                         }
                     }
                     .disabled(readOnly)
@@ -2097,15 +2176,52 @@ struct ModelRouteEditorView: View {
             Text("Custom Endpoint")
         } } footer: { HQSectionFooter {
             if let p = problems[.baseURL] {
-                Text(p.message(for: .baseURL)).foregroundStyle(Color.hqRed)
+                Text(SettingsPageErrorWords.map(p.message(for: .baseURL))).foregroundStyle(Color.hqRed)
             } else if showEndpoint, !draft.provider.isEmpty, hasBaseURL {
                 Text("Custom Base URL overrides \(catalog.providerName(draft.provider))’s default endpoint. Clear either one above if unintended.")
             } else {
                 Text(showEndpoint
-                     ? "Optional OpenAI-compatible base URL (such as a local model server). Leave API Key as-is to keep a stored key on \(HostWord.phrase)."
-                     : "Optional — only needed for a custom OpenAI-compatible endpoint without a configured provider.")
+                     ? String(localized: "Optional OpenAI-compatible base URL (such as a local model server). Leave API Key as-is to keep a stored key on \(HostWord.localizedPhrase).")
+                     : String(localized: "Optional — only needed for a custom OpenAI-compatible endpoint without a configured provider."))
             }
         } }
+    }
+
+    // MARK: Localized option labels (`DelegationMode` builds these in English in HermesKit)
+
+    static func localizedReasoningEffortLabel(_ effort: String) -> String {
+        switch effort.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "": return String(localized: "Subagent Default")
+        case "none": return String(localized: "Off")
+        case "minimal": return String(localized: "Minimal")
+        case "low": return String(localized: "Low")
+        case "medium": return String(localized: "Medium")
+        case "high": return String(localized: "High")
+        case "xhigh": return String(localized: "Extra High")
+        case "max": return String(localized: "Max")
+        case "ultra": return String(localized: "Ultra")
+        default: return DelegationMode.reasoningEffortLabel(effort)
+        }
+    }
+
+    static func localizedServiceTierLabel(_ tier: String) -> String {
+        switch tier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "": return String(localized: "Subagent Default")
+        case "normal": return String(localized: "Normal")
+        case "fast": return String(localized: "Fast")
+        case "ultrafast": return String(localized: "Ultrafast")
+        default: return DelegationMode.serviceTierLabel(tier)
+        }
+    }
+
+    static func localizedApiModeLabel(_ mode: String) -> String {
+        switch mode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "": return String(localized: "Automatic")
+        case "chat_completions": return String(localized: "Chat Completions")
+        case "codex_responses": return String(localized: "Codex Responses")
+        case "anthropic_messages": return String(localized: "Anthropic Messages")
+        default: return DelegationMode.apiModeLabel(mode)
+        }
     }
 
     // MARK: Helpers
@@ -2146,7 +2262,7 @@ struct ModelRouteEditorView: View {
             && !draft.baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let view = ModelChooserView(
             catalog: catalog,
-            title: "Route Model",
+            title: String(localized: "Route Model"),
             currentProvider: draft.provider,
             currentModel: draft.model,
             note: router.modelScope(bot: botName)
@@ -2165,13 +2281,13 @@ struct ModelRouteEditorView: View {
             }
             fallbackNotice = nil
         }
-        router.openChooser("Route Model", view)
+        router.openChooser(String(localized: "Route Model"), view)
     }
 
     private func openFallbackChooser() {
         let view = ModelChooserView(
             catalog: catalog,
-            title: "Add Fallback",
+            title: String(localized: "Add Fallback"),
             currentProvider: "",
             currentModel: "",
             note: router.modelScope(bot: botName)
@@ -2179,19 +2295,19 @@ struct ModelRouteEditorView: View {
             router.closeChooser()
             if draft.matchesPrimary(provider: provider, model: model) {
                 Haptics.play(.error)
-                fallbackNotice = "That model is already this route’s primary model."
+                fallbackNotice = String(localized: "That model is already this route’s primary model.")
                 return
             }
             if draft.hasFallback(provider: provider, model: model) {
                 Haptics.play(.error)
-                fallbackNotice = "That model is already in this route’s fallback list."
+                fallbackNotice = String(localized: "That model is already in this route’s fallback list.")
                 return
             }
             fallbackNotice = nil
             draft.disableFallbacks = false
             draft.fallbackProviders.append(DelegationFallback(provider: provider, model: model))
         }
-        router.openChooser("Add Fallback", view)
+        router.openChooser(String(localized: "Add Fallback"), view)
     }
 
     private func removeFallback(_ index: Int) {
@@ -2219,7 +2335,7 @@ struct ModelRouteEditorView: View {
             if ok {
                 router.navigation?.popViewController(animated: true)
             } else {
-                failure = saveError() ?? "Your gateway didn’t accept the change."
+                failure = saveError() ?? String(localized: "Your gateway didn’t accept the change.")
             }
         }
     }
@@ -2243,7 +2359,7 @@ struct ModelRouteEditorView: View {
                 Haptics.play(.success)
                 router.navigation?.popViewController(animated: true)
             } else {
-                failure = saveError() ?? "Your gateway didn’t accept the change."
+                failure = saveError() ?? String(localized: "Your gateway didn’t accept the change.")
             }
         }
     }
@@ -2259,7 +2375,7 @@ extension BotModelPages {
         let own = isDefault(bot.id)
         let router = SettingsRouter(services: services, navigation: navigation)
         let page = SettingsPageController(
-            title: "Subagents",
+            title: String(localized: "Subagents"),
             SubagentsView(store: store, router: router, botName: own ? nil : bot.name)
                 .hqMacFormSide(in: navigation)
         )

@@ -73,7 +73,7 @@ extension OpenClawSessionWorkspaceModel {
         guard !Task.isCancelled, currentRead == token else { return }
         let browser = res["browser"]
         if browser == nil && !folderPath.isEmpty && searchQuery.isEmpty {
-            throw RPCError(code: -32000, message: "This folder is no longer available. Go back to its parent folder.", data: nil)
+            throw RPCError(code: -32000, message: String(localized: "This folder is no longer available. Go back to its parent folder."), data: nil)
         }
         sessionFiles = (res["files"]?.array ?? res["entries"]?.array ?? []).compactMap(SessionFileEntry.init)
         browserFiles = browser?["entries"]?.array?.compactMap(SessionFileEntry.init)
@@ -142,7 +142,7 @@ extension OpenClawSessionWorkspaceModel {
             }
             openFile?.hash = newHash
             openFile?.savedContent = editor.content
-            noticeMessage = "Saved \((editor.path as NSString).lastPathComponent)."
+            noticeMessage = String(localized: "Saved \((editor.path as NSString).lastPathComponent).")
             showFileSheet = false
             if tab == .files { await loadCurrentTab() }
         } catch {
@@ -166,7 +166,7 @@ extension OpenClawSessionWorkspaceModel {
                 errorMessage = RosterText.trimmed(reply["error"]) ?? "The gateway couldn’t open the workspace."
                 return
             }
-            noticeMessage = "Opened the workspace on the gateway host."
+            noticeMessage = String(localized: "Opened the workspace on the gateway host.")
         } catch {
             errorMessage = OpenClawErrors.message(for: error)
         }
@@ -190,9 +190,9 @@ struct OpenClawSessionFilesTab: View {
 
     private var listColumn: some View {
         let files = model.visibleFiles
-        return OCSection("Session workspace", count: model.loading || model.readError != nil ? nil : files.count) {
+        return OCSection(String(localized: "Session workspace"), count: model.loading || model.readError != nil ? nil : files.count) {
             if model.browserFiles != nil {
-                OCSeg("Files", options: [("Workspace", .workspace), ("Touched", .touched)], selection: $model.fileScope, fills: true)
+                OCSeg(String(localized: "Files"), options: [("Workspace", .workspace), ("Touched", .touched)], selection: $model.fileScope, fills: true)
                     .accessibilityIdentifier("openclaw.session-tools.file-scope")
             }
             OCSearchField(model.browsing ? "Search workspace…" : "Filter files…", text: $model.fileSearch)
@@ -216,7 +216,7 @@ struct OpenClawSessionFilesTab: View {
             if !model.loading && model.readError == nil {
                 if files.isEmpty {
                     OCCard {
-                        OCEmpty(emptyCopy, systemImage: model.searchQuery.isEmpty ? "folder" : "magnifyingglass")
+                        OCEmpty(emptyCopy, systemImage: model.searchQuery.isEmpty ? String(localized: "folder") : "magnifyingglass")
                     }
                 } else {
                     OCRows {
@@ -224,7 +224,7 @@ struct OpenClawSessionFilesTab: View {
                     }
                 }
                 if model.browsing && model.fileListTruncated {
-                    OCHint("Only the first matches are shown. Narrow your search to find more files.")
+                    OCHint(String(localized: "Only the first matches are shown. Narrow your search to find more files."))
                 }
             }
             if !wide && model.canRevealWorkspace {
@@ -238,7 +238,7 @@ struct OpenClawSessionFilesTab: View {
     }
 
     private var emptyCopy: String {
-        if !model.searchQuery.isEmpty { return "No matching files." }
+        if !model.searchQuery.isEmpty { return String(localized: "No matching files.") }
         return model.browsing ? "This folder is empty." : "No files touched in this session."
     }
 
@@ -309,7 +309,7 @@ struct OpenClawSessionFilesTab: View {
                     .frame(minHeight: dp(360), maxHeight: dp(620))
             }
         } else {
-            OCCard { OCEmpty("No file open", message: "Choose a file to preview it here.", systemImage: "doc.text") }
+            OCCard { OCEmpty(String(localized: "No file open"), message: String(localized: "Choose a file to preview it here."), systemImage: "doc.text") }
         }
     }
 }
@@ -324,9 +324,9 @@ private struct OpenClawSessionFilePreview: View {
                 .scaledToFit()
                 .accessibilityLabel((file.path as NSString).lastPathComponent)
         } else if file.binary {
-            OCEmpty("Preview unavailable", message: "This file can’t be displayed inline.", systemImage: "doc")
+            OCEmpty(String(localized: "Preview unavailable"), message: String(localized: "This file can’t be displayed inline."), systemImage: "doc")
         } else {
-            if !file.editable { OCHint("Read-only preview") }
+            if !file.editable { OCHint(String(localized: "Read-only preview")) }
             ScrollView {
                 Text(file.content)
                     .font(Font.hqSystem(.footnote, design: .monospaced))
@@ -389,7 +389,7 @@ struct OpenClawSessionFileSheet: View {
                     }
                     if file.editable {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button(model.saving ? "Saving…" : "Save") { Task { await model.saveOpenFile() } }
+                            Button(model.saving ? String(localized: "Saving…") : String(localized: "Save")) { Task { await model.saveOpenFile() } }
                                 .keyboardShortcut("s", modifiers: .command)
                                 .disabled(model.saving || !file.isDirty)
                         }

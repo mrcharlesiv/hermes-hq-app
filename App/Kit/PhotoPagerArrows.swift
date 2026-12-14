@@ -7,7 +7,7 @@ import UIKit
 extension UIKeyCommand {
     /// ← and → for a photo pager; `action` reads which way from the command (`pagesForward`).
     static func photoPaging(_ action: Selector) -> [UIKeyCommand] {
-        [(UIKeyCommand.inputLeftArrow, "Previous Photo"), (UIKeyCommand.inputRightArrow, "Next Photo")].map { input, title in
+        [(UIKeyCommand.inputLeftArrow, String(localized: "Previous Photo")), (UIKeyCommand.inputRightArrow, String(localized: "Next Photo"))].map { input, title in
             let command = UIKeyCommand(title: title, action: action, input: input, modifierFlags: [])
             command.wantsPriorityOverSystemBehavior = true   // over the zooming scroll view's own arrow-key scrolling
             return command
@@ -73,9 +73,9 @@ extension UIKeyCommand {
             if !Theme.isDesktop { config.cornerStyle = .capsule }
             config.contentInsets = .zero
             let button = UIButton(configuration: config, primaryAction: UIAction { _ in onStep(forward) }).hqPad()
-            button.accessibilityLabel = forward ? "Next Photo" : "Previous Photo"
+            button.accessibilityLabel = forward ? String(localized: "Next Photo") : String(localized: "Previous Photo")
             button.accessibilityIdentifier = "\(identifier).\(forward ? "next" : "previous")"
-            button.toolTip = forward ? "Next Photo (→)" : "Previous Photo (←)"
+            button.toolTip = forward ? String(localized: "Next Photo (→)") : String(localized: "Previous Photo (←)")
             button.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(button)
             let guide = view.safeAreaLayoutGuide

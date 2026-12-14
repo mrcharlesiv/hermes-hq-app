@@ -96,7 +96,7 @@ private struct TaskViewsBand: View {
     }
 
     @ViewBuilder private var newListPill: some View {
-        SessionPill(caption: "", name: "New List", picked: false, identifier: "tasks.view.new-list", hasFace: true, lead: 10) {
+        SessionPill(caption: "", name: String(localized: "New List"), picked: false, identifier: "tasks.view.new-list", hasFace: true, lead: 10) {
             actions.newList()
         } face: {
             Image(systemName: "plus")
@@ -225,7 +225,7 @@ private struct TaskViewsBand: View {
             // Owner 2026-11-22 ("Is the … the best way to make someone think they should click for the rest?"): "…" is
             // the bar's own actions button; "3 More ⌄" says views are hidden, how many, and that it opens a menu.
             HStack(spacing: dp(4)) {
-                Text(rest.isEmpty ? "9 More" : "\(rest.count) More")
+                Text(rest.isEmpty ? String(localized: "9 More") : String(localized: "\(rest.count) More"))
                     .font(Font.hq(Theme.isDesktop ? .footnote : .subheadline, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(Color.hqLabel)
@@ -250,7 +250,7 @@ private struct TaskViewsBand: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help("More views")
-        .accessibilityLabel(rest.isEmpty ? "More Views" : "\(rest.count) More Views")
+        .accessibilityLabel(rest.isEmpty ? String(localized: "More Views") : String(localized: "\(rest.count) More Views"))
         .accessibilityIdentifier("tasks.views.more")
     }
 

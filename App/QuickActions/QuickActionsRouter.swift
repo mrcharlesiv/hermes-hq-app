@@ -123,12 +123,12 @@ import UIKit
                 switch ran {
                 case .success:
                     AppLog.note("quick-actions", "run job: started")
-                    live?.recordFeedback(tile.id, ok: true, text: "Running")
-                    say(.done("Running \(name)"))
+                    live?.recordFeedback(tile.id, ok: true, text: String(localized: "Running"))
+                    say(.done(String(localized: "Running \(name)")))
                 case .failure(let error):
                     AppLog.note("quick-actions", "run job: refused")
                     let reason = words(error)
-                    live?.recordFeedback(tile.id, ok: false, text: "Failed")
+                    live?.recordFeedback(tile.id, ok: false, text: String(localized: "Failed"))
                     say(.failed(reason))
                 }
             }
@@ -142,12 +142,12 @@ import UIKit
                 switch sent {
                 case .success(let answer):
                     AppLog.note("quick-actions", "send: sent")
-                    live?.recordFeedback(tile.id, ok: true, text: "Sent")
-                    say(.done("Sent to \(answer.target.name)"))
+                    live?.recordFeedback(tile.id, ok: true, text: String(localized: "Sent"))
+                    say(.done(String(localized: "Sent to \(answer.target.name)")))
                 case .failure(let error):
                     AppLog.note("quick-actions", "send: failed")
                     let reason = words(error)
-                    live?.recordFeedback(tile.id, ok: false, text: "Failed")
+                    live?.recordFeedback(tile.id, ok: false, text: String(localized: "Failed"))
                     say(.failed(reason))
                 }
             }
@@ -171,10 +171,10 @@ import UIKit
             time.end()
             switch ran {
             case .success:
-                live?.recordFeedback(tileId, ok: true, text: "Running")
-                say(.done("Running \(name)"))
+                live?.recordFeedback(tileId, ok: true, text: String(localized: "Running"))
+                say(.done(String(localized: "Running \(name)")))
             case .failure(let error):
-                live?.recordFeedback(tileId, ok: false, text: "Failed")
+                live?.recordFeedback(tileId, ok: false, text: String(localized: "Failed"))
                 say(.failed(words(error)))
             }
         }
@@ -270,7 +270,7 @@ import UIKit
             live?.recordFeedback(tileId, ok: false, text: "\(succeeded)/\(steps.count)")
             say(.failed("\(name): \(succeeded) of \(steps.count) ran (\(lastError))"))
         } else {
-            live?.recordFeedback(tileId, ok: true, text: "Done")
+            live?.recordFeedback(tileId, ok: true, text: String(localized: "Done"))
             say(.done("\(name) (\(succeeded) \(succeeded == 1 ? "step" : "steps"))"))
         }
     }
@@ -334,7 +334,7 @@ import UIKit
             try? await Task.sleep(for: .milliseconds(350))
             if !tiles.openTile(pinId: id) { notice(missingTile(tile), root: root) }
         case .tasksView(let key):
-            guard let tasksPage = TasksHub.showPage() else { return notice("Tasks isn’t available on this gateway.", root: root) }
+            guard let tasksPage = TasksHub.showPage() else { return notice(String(localized: "Tasks isn’t available on this gateway."), root: root) }
             tasksPage.loadViewIfNeeded()
             tasksPage.show(TodoView(key: key) ?? .today)
         case .goal(let id):
@@ -350,7 +350,7 @@ import UIKit
             if let model = root.services as? AppModel {
                 model.openRoom(key, from: root)
             } else {
-                notice("That group chat isn’t available.", root: root)
+                notice(String(localized: "That group chat isn’t available."), root: root)
             }
         case .chatSession(let profile, let sessionId):
             if let summary = root.services.sessions.first(where: { $0.id == sessionId && (profile.isEmpty || $0.profile == profile) })
@@ -359,7 +359,7 @@ import UIKit
             } else if !profile.isEmpty, let record = voiceRecord(profile) {
                 _ = OpenBotChatIntent.open(record)
             } else {
-                notice("That chat is no longer in your list.", root: root)
+                notice(String(localized: "That chat is no longer in your list."), root: root)
             }
         case .jobDetail(let key):
             openJob(key: key, root: root, from: page)
@@ -368,9 +368,9 @@ import UIKit
                 if let board, !board.isEmpty, board != store.boardKey { store.select(board: board) }
                 if let status, !status.isEmpty { store.picked(status) }
             }
-            if !openPage("kanban", root: root) { notice("Kanban isn’t available on this gateway.", root: root) }
+            if !openPage("kanban", root: root) { notice(String(localized: "Kanban isn’t available on this gateway."), root: root) }
         case .gatewayStatus:
-            if !openPage("command-center", root: root) { notice("Status & Maintenance isn’t available.", root: root) }
+            if !openPage("command-center", root: root) { notice(String(localized: "Status & Maintenance isn’t available."), root: root) }
         case .usage:
             if !openPage("usage", root: root) { notice("Usage isn’t available.", root: root) }
         case .approvals:
@@ -402,7 +402,7 @@ import UIKit
                 notice("No bot is available on this gateway.", root: root)
             }
         case .dashboardPage(let id):
-            guard let tiles = dashboard(root) else { return notice("Tiles isn’t available on this gateway.", root: root) }
+            guard let tiles = dashboard(root) else { return notice(String(localized: "Tiles isn’t available on this gateway."), root: root) }
             tiles.loadViewIfNeeded()
             tiles.showPage(id)
         case .filesFolder(let profile, let path):
@@ -410,7 +410,7 @@ import UIKit
                 let targetProfile = profile?.nilIfEmpty ?? "default"
                 MoreWorkspaceRoot.setChosen(path, account: accountId, profile: targetProfile)
             }
-            if !openPage("files", root: root) { notice("Files isn’t available on this gateway.", root: root) }
+            if !openPage("files", root: root) { notice(String(localized: "Files isn’t available on this gateway."), root: root) }
         case .proactivity, .link, .runJob, .sendInBackground, .quickAsk, .routine, .toggleSection, .unavailable:
             break
         }
@@ -653,13 +653,13 @@ import UIKit
     private static func missingTile(_ tile: QuickTile) -> String { QuickTileRules.notOnDashboard(tile) }
 
     private static func notice(_ message: String, root: MainTabController) {
-        let alert = UIAlertController(title: "Couldn’t Run That Action", message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+        let alert = UIAlertController(title: String(localized: "Couldn’t Run That Action"), message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
         (FailureAlert.topmost(root) ?? root).present(alert, animated: true)
     }
 
     static func words(_ error: Error) -> String {
         if let local = error as? LocalizedError, let text = local.errorDescription, !text.isEmpty { return text }
-        return "That didn’t go through. Try again."
+        return String(localized: "That didn’t go through. Try again.")
     }
 }

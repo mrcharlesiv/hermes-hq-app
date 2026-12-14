@@ -108,7 +108,7 @@ nonisolated enum TerminalWire {
         case 4403: .off
         case 4501: .unsupported
         case 4429: .full
-        case 4400, 4500: .refused(reason?.isEmpty == false ? reason! : "The computer refused the terminal.")
+        case 4400, 4500: .refused(reason?.isEmpty == false ? reason! : String(localized: "The computer refused the terminal."))
         default: .retry
         }
     }

@@ -54,8 +54,8 @@ nonisolated enum SteerRule {
             && !isSlashCommand(t) && !VoiceChatRecord.isRecord(t)
     }
 
-    static let summarizingNotice = "The bot is summarizing. This joins the reply at its next step."
-    static let failedNotice = "Couldn’t add this to the running reply. It’ll send after this reply."
+    static var summarizingNotice: String { String(localized: "The bot is summarizing. This joins the reply at its next step.") }
+    static var failedNotice: String { String(localized: "Couldn’t add this to the running reply. It’ll send after this reply.") }
 }
 
 extension LiveChatSession {

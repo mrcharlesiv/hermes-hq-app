@@ -13,15 +13,15 @@ nonisolated enum CodingPipelineBucket: String, CaseIterable, Hashable, Sendable 
 
     var label: String {
         switch self {
-        case .ready: "Ready"
-        case .needsYou: "Needs You"
-        case .inFlight: "Active"
-        case .shipped: "Done"
+        case .ready: String(localized: "Ready")
+        case .needsYou: String(localized: "Needs You")
+        case .inFlight: String(localized: "Active")
+        case .shipped: String(localized: "Done")
         }
     }
 
     var sectionTitle: String {
-        self == .ready ? "Ready for Review" : label
+        self == .ready ? String(localized: "Ready for Review") : label
     }
 
     var sectionId: String {

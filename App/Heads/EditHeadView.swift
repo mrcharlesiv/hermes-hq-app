@@ -175,7 +175,7 @@ final class EditHeadModel {
             revision = actual
             notice = HeadSaveError.conflict(actual: actual).errorDescription
         } catch {
-            notice = (error as? LocalizedError)?.errorDescription ?? "The gateway didn’t answer. Check the connection and try again."
+            notice = (error as? LocalizedError)?.errorDescription ?? String(localized: "The gateway didn’t answer. Check the connection and try again.")
         }
         Haptics.play(.error)
         return false
@@ -218,7 +218,7 @@ final class EditHeadController: UIHostingController<HQScaledRoot<EditHeadView>>,
         navigationItem.leftBarButtonItem = UIBarButtonItem.hqClose(.cancel, action: UIAction { [weak self] _ in
             self?.confirmLeaving { self?.navigationController?.popViewController(animated: true) }
         })
-        saveItem = UIBarButtonItem(title: "Save", style: .prominent, target: self, action: #selector(save))
+        saveItem = UIBarButtonItem(title: String(localized: "Save"), style: .prominent, target: self, action: #selector(save))
         saveItem.accessibilityIdentifier = "edit-head.save"
         navigationItem.rightBarButtonItem = saveItem
         observe()
@@ -244,7 +244,7 @@ final class EditHeadController: UIHostingController<HQScaledRoot<EditHeadView>>,
     }
 
     private func refreshBar() {
-        saveItem.title = model.saving ? "Saving…" : "Save"
+        saveItem.title = model.saving ? String(localized: "Saving…") : String(localized: "Save")
         saveItem.setProminentEnabled(model.hasChanges && !model.saving)
         navigationItem.leftBarButtonItem?.isEnabled = !model.saving
         updateModalLock()
@@ -276,12 +276,12 @@ final class EditHeadController: UIHostingController<HQScaledRoot<EditHeadView>>,
             let previous = model.start, model = self.model, onSaved = self.onSaved
             let back = navigationController?.viewControllers.dropLast().last
             finish(reset: true)
-            UndoPill.show(label: "Head Reset", in: back) { [weak back] in
+            UndoPill.show(label: String(localized: "Head Reset"), in: back) { [weak back] in
                 Task {
                     if await model.save(previous) {
                         onSaved(false)
                     } else if let back, back.view.window != nil {
-                        let alert = UIAlertController(title: "Couldn’t Undo", message: model.notice, preferredStyle: .alert)
+                        let alert = UIAlertController(title: String(localized: "Couldn’t Undo"), message: model.notice, preferredStyle: .alert)
                         alert.addAction(UIAlertAction(title: "OK", style: .cancel))
                         back.present(alert, animated: true)
                     }
@@ -422,7 +422,7 @@ struct EditHeadView: View {
 
     private var describe: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            heading("Describe it")
+            heading(String(localized: "Describe it"))
             TextField("sleepy purple cat with goggles", text: Binding(get: { model.words }, set: { model.describe($0) }))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -434,7 +434,7 @@ struct EditHeadView: View {
                 .background(RoundedRectangle(cornerRadius: dp(12), style: .continuous).fill(Color(uiColor: HQPalette.card)))
                 .accessibilityIdentifier("edit-head.describe")
             if let understood = model.understood {
-                Text(understood.isEmpty ? "Try a color, an animal, a mood, or what the bot does." : "Got it: \(understood.joined(separator: ", "))")
+                Text(understood.isEmpty ? String(localized: "Try a color, an animal, a mood, or what the bot does.") : String(localized: "Got it: \(understood.joined(separator: ", "))"))
                     .font(Font.hq(.footnote))
                     .foregroundStyle(Color.hqLabel2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -448,7 +448,7 @@ struct EditHeadView: View {
     /// Every theme in view at once, each a picture of this bot in it (seven: four to a row).
     private var themes: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            heading("Theme")
+            heading(String(localized: "Theme"))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: dp(10)), count: 4), spacing: dp(10)) {
                 ForEach(HeadLabels.offeredThemes, id: \.self) { theme in
                     let selected = model.draft.theme == theme
@@ -478,7 +478,7 @@ struct EditHeadView: View {
 
     private var ideas: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            heading("Ideas for \(model.bot.name)")
+            heading(String(localized: "Ideas for \(model.bot.name)"))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: dp(10)) {
                     ForEach(Array(model.ideas.enumerated()), id: \.offset) { index, idea in
@@ -508,14 +508,14 @@ struct EditHeadView: View {
         case "robot":
             let shapes = HeadRecord.offeredShapes.contains(draft.shape) ? HeadRecord.offeredShapes : HeadRecord.offeredShapes + [draft.shape]
             // No Eyes, Mouth or Blush on any theme: every face has its own normal eyes and nothing else (`Head.plain`).
-            strip("Head", shapes, HeadLabels.shapes, \.shape)
-            strip("Visor", HeadRecord.visors, HeadLabels.visors, \.visor)
-            strip("Shell", HeadRecord.shells, HeadLabels.shells, \.shell)
+            strip(String(localized: "Head"), shapes, HeadLabels.shapes, \.shape)
+            strip(String(localized: "Visor"), HeadRecord.visors, HeadLabels.visors, \.visor)
+            strip(String(localized: "Shell"), HeadRecord.shells, HeadLabels.shells, \.shell)
         case "dots":
-            strip("Pattern", HeadRecord.patterns, HeadLabels.patterns, \.pattern)
+            strip(String(localized: "Pattern"), HeadRecord.patterns, HeadLabels.patterns, \.pattern)
         case "glyph":
             VStack(alignment: .leading, spacing: dp(8)) {
-                heading("Emoji or Letters")
+                heading(String(localized: "Emoji or Letters"))
                 GlyphField(glyph: draft.glyph) { text in model.set { $0.glyph = HeadRecord.cleanGlyph(.string(text)) } }
                     .padding(.horizontal, dp(14))
                     .padding(.vertical, dp(12))
@@ -527,9 +527,9 @@ struct EditHeadView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         case "shape":
-            strip("Shape", HeadRecord.forms, HeadLabels.forms, \.form)
+            strip(String(localized: "Shape"), HeadRecord.forms, HeadLabels.forms, \.form)
         case "matrix":
-            strip("Shape", HeadRecord.outlines, HeadLabels.outlines, \.form)
+            strip(String(localized: "Shape"), HeadRecord.outlines, HeadLabels.outlines, \.form)
         default:
             EmptyView()
         }
@@ -581,7 +581,7 @@ struct EditHeadView: View {
 
     private var colours: some View {
         VStack(alignment: .leading, spacing: dp(10)) {
-            heading("Color", HeadLabels.colors[model.draft.color])
+            heading(String(localized: "Color"), HeadLabels.colors[model.draft.color])
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: dp(10)), count: 6), spacing: dp(12)) {
                 ForEach(palette, id: \.self) { colour in
                     let selected = HeadRecord.offered(model.draft.color) == colour
@@ -636,7 +636,7 @@ struct EditHeadView: View {
     }
 
     private func toggle(_ title: String, id: String, _ field: WritableKeyPath<HeadRecord, Bool>) -> some View {
-        choice(title, ["off", "on"], ["off": "Off", "on": "On"], id: id,
+        choice(title, ["off", "on"], ["off": String(localized: "Off"), "on": "On"], id: id,
                get: { model.draft[keyPath: field] ? "on" : "off" }, set: { value in model.set { $0[keyPath: field] = value == "on" } })
     }
 
@@ -651,17 +651,17 @@ struct EditHeadView: View {
     private var extras: some View {
         let draft = model.draft, theme = draft.theme
         return VStack(alignment: .leading, spacing: dp(12)) {
-            heading("Extras")
+            heading(String(localized: "Extras"))
             switch theme {
             case "robot":
                 choice("Antenna", HeadRecord.antennas, HeadLabels.antennas, id: "antenna", get: { model.draft.antenna }, set: { v in model.set { $0.antenna = v } })
-                choice("Ears", HeadRecord.ears, HeadLabels.ears, id: "ears", get: { model.draft.ears }, set: { v in model.set { $0.ears = v } })
+                choice(String(localized: "Ears"), HeadRecord.ears, HeadLabels.ears, id: "ears", get: { model.draft.ears }, set: { v in model.set { $0.ears = v } })
             case "shape":
-                choice("Backdrop", ["none", "dark", "light", "color"], HeadLabels.tiles, id: "backdrop",
+                choice(String(localized: "Backdrop"), ["none", "dark", "light", "color"], HeadLabels.tiles, id: "backdrop",
                        get: { model.draft.tile }, set: { v in model.set { $0.tile = v } })
                 if draft.form == "blob" { remix("New Blob") }
             default:
-                choice("Tile", ["dark", "light", "color"], HeadLabels.tiles, id: "tile", get: { model.draft.tile }, set: { v in model.set { $0.tile = v } })
+                choice(String(localized: "Tile"), ["dark", "light", "color"], HeadLabels.tiles, id: "tile", get: { model.draft.tile }, set: { v in model.set { $0.tile = v } })
                 if theme == "orb" || (theme == "dots" && (draft.pattern == "ring" || draft.pattern == "bloom")) {
                     toggle("Eyes", id: "eyes", \.eyes)
                 }
@@ -676,7 +676,7 @@ struct EditHeadView: View {
 
     private var myStyle: some View {
         VStack(alignment: .leading, spacing: dp(10)) {
-            heading("My Style")
+            heading(String(localized: "My Style"))
             Text("Keep one look for all your bots. Each bot keeps its own color.")
                 .font(Font.hq(.footnote))
                 .foregroundStyle(Color.hqLabel2)

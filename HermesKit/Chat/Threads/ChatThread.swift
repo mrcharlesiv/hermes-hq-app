@@ -125,7 +125,7 @@ nonisolated struct ThreadBusyBanner: Equatable, Sendable {
 
 nonisolated enum ThreadRules {
     /// §9: said over the message box when words sent to a busy chat went on in a thread.
-    static let busyNotice = "This chat is busy, so your message went into a thread."
+    static var busyNotice: String { String(localized: "This chat is busy, so your message went into a thread.") }
     /// §9: how long an idle auto-thread remains sticky for follow-up busy sends before a new busy stretch starts fresh.
     static let busyThreadTTL: TimeInterval = 15 * 60
     /// §9: brief grace window on a first `4090` refusal from a known external holder before handing off to a thread.
@@ -165,7 +165,7 @@ nonisolated enum ThreadRules {
     /// §9: quiet notice when the main chat becomes free again and the composer hands back from an auto-thread.
     static func backInMainNotice(botName: String) -> String {
         let who = botName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return "\(who.isEmpty ? "The bot" : who) is back in the main chat."
+        return who.isEmpty ? String(localized: "The bot is back in the main chat.") : String(localized: "\(who) is back in the main chat.")
     }
 
     /// §9: true when a transcript refresh brought in a newer finished assistant reply than was shown before
@@ -188,19 +188,19 @@ nonisolated enum ThreadRules {
         let title = activeTitle.flatMap { $0.isEmpty || $0 == defaultTitle ? nil : $0 }
         let busyNote: String = {
             switch reason {
-            case .backgroundTask: return "Busy with a background task"
-            case .messagingTurn(let app?): return "Busy with a \(app) message"
-            case .messagingTurn(nil): return "Busy with a messaging turn"
-            case .otherWindow: return "Busy in another window"
-            case .runningReply, nil: return "Busy in the main chat"
+            case .backgroundTask: return String(localized: "Busy with a background task")
+            case .messagingTurn(let app?): return String(localized: "Busy with a \(app) message")
+            case .messagingTurn(nil): return String(localized: "Busy with a messaging turn")
+            case .otherWindow: return String(localized: "Busy in another window")
+            case .runningReply, nil: return String(localized: "Busy in the main chat")
             }
         }()
         if let title {
-            return ThreadBusyBanner(title: "Replying in Thread",
-                                    note: "Continuing “\(title)”",
+            return ThreadBusyBanner(title: String(localized: "Replying in Thread"),
+                                    note: String(localized: "Continuing “\(title)”"),
                                     threadKey: threadKey)
         }
-        return ThreadBusyBanner(title: "Sending to Thread",
+        return ThreadBusyBanner(title: String(localized: "Sending to Thread"),
                                 note: busyNote,
                                 threadKey: threadKey)
     }
@@ -280,10 +280,10 @@ nonisolated enum ThreadRules {
         return ShortTitle.isPlaceholder(title, firstMessage: first) ? defaultTitle : title
     }
 
-    static let defaultTitle = "Thread"
+    static var defaultTitle: String { String(localized: "Thread") }
 
     /// "1 message", "4 messages".
-    static func countWords(_ count: Int) -> String { count == 1 ? "1 message" : "\(count) messages" }
+    static func countWords(_ count: Int) -> String { count == 1 ? String(localized: "1 message") : String(localized: "\(count) messages") }
 
     /// The folded line's words after the name: "4 messages", or the problem.
     static func foldedTail(_ thread: ChatThread) -> String? {

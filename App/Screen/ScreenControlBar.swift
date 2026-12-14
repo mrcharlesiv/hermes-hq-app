@@ -44,9 +44,9 @@ final class ScreenControlBar: UIView {
     private lazy var take = action(ControlWords.take, "screen.take", prominent: true) { [weak self] in self?.onTake?() }
     private lazy var give = action(ControlWords.give, "screen.give", prominent: false) { [weak self] in self?.onGive?() }
     private lazy var force = action(ControlWords.endOther, "screen.force", prominent: false) { [weak self] in self?.onForce?() }
-    private lazy var fit = key("Fit", spoken: "Fit screen", id: "screen.fit") { [weak self] in self?.onFit?() }
+    private lazy var fit = key(String(localized: "Fit"), spoken: String(localized: "Fit screen"), id: "screen.fit") { [weak self] in self?.onFit?() }
     private lazy var keyboard = icon("keyboard", ControlWords.showKeyboard, "screen.keyboard.toggle") { [weak self] in self?.onKeyboard?() }
-    private lazy var paste = key("Paste", spoken: "Paste", id: "screen.paste") { [weak self] in self?.onPaste?() }
+    private lazy var paste = key(String(localized: "Paste"), spoken: String(localized: "Paste"), id: "screen.paste") { [weak self] in self?.onPaste?() }
     private var specials: [UIButton] = []
     private var mods: [ScreenKeys.Modifier: UIButton] = [:]
     /// Sideways everything is one row. With the caption showing, the keys take exactly their own width and the caption
@@ -128,13 +128,13 @@ final class ScreenControlBar: UIView {
         buttons.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         let named: [(String, String, ScreenKeys.Named, String)] = [
-            ("Esc", "Escape", .escape, "screen.key.esc"), ("Tab", "Tab", .tab, "screen.key.tab"),
-            ("←", "Left arrow", .left, "screen.key.left"), ("↑", "Up arrow", .up, "screen.key.up"),
-            ("↓", "Down arrow", .down, "screen.key.down"), ("→", "Right arrow", .right, "screen.key.right"),
+            (String(localized: "Esc"), String(localized: "Escape"), .escape, "screen.key.esc"), (String(localized: "Tab"), String(localized: "Tab"), .tab, "screen.key.tab"),
+            ("←", String(localized: "Left arrow"), .left, "screen.key.left"), ("↑", "Up arrow", .up, "screen.key.up"),
+            ("↓", String(localized: "Down arrow"), .down, "screen.key.down"), ("→", String(localized: "Right arrow"), .right, "screen.key.right"),
         ]
         specials = named.map { face, spoken, which, id in key(face, spoken: spoken, id: id) { [weak self] in self?.onKey?(which) } }
         let modifiers: [(String, String, ScreenKeys.Modifier, String)] = [
-            ("Ctrl", "Control", .ctrl, "screen.mod.ctrl"), ("⌥", "Option", .alt, "screen.mod.alt"), ("⌘", "Command", .meta, "screen.mod.meta"),
+            (String(localized: "Ctrl"), String(localized: "Control"), .ctrl, "screen.mod.ctrl"), ("⌥", String(localized: "Option"), .alt, "screen.mod.alt"), ("⌘", String(localized: "Command"), .meta, "screen.mod.meta"),
         ]
         for (face, spoken, which, id) in modifiers {
             let button = key(face, spoken: spoken, id: id) { [weak self] in self?.onModifier?(which) }
@@ -468,7 +468,7 @@ final class ScreenNotesView: UIView {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         if let error = model.error, !error.isEmpty {
             var config = UIButton.Configuration.plain()
-            config.title = "Dismiss"
+            config.title = String(localized: "Dismiss")
             config.contentInsets = NSDirectionalEdgeInsets(top: dp(4), leading: dp(8), bottom: dp(4), trailing: 0)
             let dismiss = UIButton(configuration: config).hqPad()
             dismiss.accessibilityIdentifier = "screen.error.dismiss"
@@ -485,7 +485,7 @@ final class ScreenNotesView: UIView {
         }
         if model.enableControl {
             var config = UIButton.Configuration.plain()
-            config.title = "Enable Screen Control"
+            config.title = String(localized: "Enable Screen Control")
             config.image = UIImage(systemName: "chevron.forward")
             config.imagePlacement = .trailing
             config.imagePadding = 6

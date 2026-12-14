@@ -211,8 +211,8 @@ final class OpenClawWorkspaceStore {
             isArchived: false,
             snoozedUntil: nil,
             customName: nil,
-            generatedTitle: "Home",
-            fallbackTitle: "Home",
+            generatedTitle: String(localized: "Home"),
+            fallbackTitle: String(localized: "Home"),
             headlineDigest: nil,
             preview: activeAgent?.homePreview,
             repoName: nil,
@@ -386,7 +386,7 @@ final class OpenClawWorkspaceStore {
     private func buildChipModeSections(from rows: [OpenClawSessionRow]) -> [OpenClawSidebarSection] {
         switch groupBy {
         case .none:
-            return [makeSection(id: "flat", kind: .flat, title: "Sessions", showHeader: false, isCollapsed: false, rows: rows)]
+            return [makeSection(id: "flat", kind: .flat, title: String(localized: "Sessions"), showHeader: false, isCollapsed: false, rows: rows)]
 
         case .project:
             var byRepo: [String: [OpenClawSessionRow]] = [:]
@@ -405,7 +405,7 @@ final class OpenClawWorkspaceStore {
             }
             if !unbucketed.isEmpty {
                 let id = "zone:other"
-                sections.append(makeSection(id: id, kind: .zone(.other), title: "Other",
+                sections.append(makeSection(id: id, kind: .zone(.other), title: String(localized: "Other"),
                                             showHeader: !sections.isEmpty,
                                             isCollapsed: collapsedSectionIDs.contains(id), rows: unbucketed))
             }
@@ -434,18 +434,18 @@ final class OpenClawWorkspaceStore {
             let hasMultipleSections = !sections.isEmpty || !groupRows.isEmpty || !codingRows.isEmpty
             if !otherRows.isEmpty || !hasMultipleSections {
                 let id = "zone:other"
-                sections.append(makeSection(id: id, kind: .zone(.other), title: "Other",
+                sections.append(makeSection(id: id, kind: .zone(.other), title: String(localized: "Other"),
                                             showHeader: hasMultipleSections,
                                             isCollapsed: collapsedSectionIDs.contains(id), rows: otherRows))
             }
             if !groupRows.isEmpty {
                 let id = "zone:groups"
-                sections.append(makeSection(id: id, kind: .zone(.groups), title: "Groups",
+                sections.append(makeSection(id: id, kind: .zone(.groups), title: String(localized: "Groups"),
                                             showHeader: true, isCollapsed: collapsedSectionIDs.contains(id), rows: groupRows))
             }
             if !codingRows.isEmpty {
                 let id = "zone:coding"
-                sections.append(makeSection(id: id, kind: .zone(.coding), title: "Coding",
+                sections.append(makeSection(id: id, kind: .zone(.coding), title: String(localized: "Coding"),
                                             showHeader: true, isCollapsed: collapsedSectionIDs.contains(id), rows: codingRows))
             }
             return sections

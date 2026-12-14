@@ -246,7 +246,7 @@ extension LiveChatSession: ChatVoiceMemos {
             AppLog.note("send", "memo send \(AppLog.tag(localId)): staging failed: \(LiveChatSession.logError(error))")
             guard memoSends[localId] != nil else { return }
             if stopEpoch != epoch { withdrawStoppedSend(localId: localId, text: context.typed, attachments: context.attachments); return }
-            let reason = (error as? MemoSendError)?.reason ?? MemoUploader.words(error, doing: "send the voice memo")
+            let reason = (error as? MemoSendError)?.reason ?? MemoUploader.words(error, doing: String(localized: "send the voice memo"))
             refuseSend(localId: localId, text: context.typed, reason: reason, queued: queued, attachments: context.attachments)
             return
         }
@@ -291,7 +291,7 @@ extension LiveChatSession: ChatVoiceMemos {
         var waitedForReturn = 0
         while true {
             try Task.checkCancellation()
-            guard let rid = runtimeSessionId else { throw MemoSendError(reason: "Couldn’t reach this chat.") }
+            guard let rid = runtimeSessionId else { throw MemoSendError(reason: String(localized: "Couldn’t reach this chat.")) }
             var params = base
             params["session_id"] = .string(rid)
             do {

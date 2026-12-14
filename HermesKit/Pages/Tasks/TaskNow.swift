@@ -105,16 +105,16 @@ extension TaskNow.Action {
     /// The button's words: a verb first, never cut. `secondary`: Mark Done beside another move reads "Done".
     func label(botName: String, secondary: Bool = false) -> String {
         switch self {
-        case .reopen: return "Reopen"
-        case .answer: return "Answer"
-        case .share: return "Share Draft…"
-        case .openLink: return "Open Link"
-        case .openFile: return "Open File"
-        case .call: return "Call"
-        case .askUpdate: return "Ask for an Update"
-        case .askStart: return "Ask \(botName) to Start"
-        case .askHelp: return "Ask \(botName) to Help"
-        case .markDone: return secondary ? "Done" : "Mark Done"
+        case .reopen: return String(localized: "Reopen")
+        case .answer: return String(localized: "Answer")
+        case .share: return String(localized: "Share Draft…")
+        case .openLink: return String(localized: "Open Link")
+        case .openFile: return String(localized: "Open File")
+        case .call: return String(localized: "Call")
+        case .askUpdate: return String(localized: "Ask for an Update")
+        case .askStart: return String(localized: "Ask \(botName) to Start")
+        case .askHelp: return String(localized: "Ask \(botName) to Help")
+        case .markDone: return secondary ? String(localized: "Done") : String(localized: "Mark Done")
         }
     }
 

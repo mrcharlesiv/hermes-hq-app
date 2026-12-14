@@ -23,17 +23,17 @@ nonisolated enum WaitingCards {
             case DraftCards.tool:
                 guard DraftCards.draft(call) != nil else { continue }
                 if drafts == nil { drafts = DraftCards.answersByRow([reply] + later) }
-                if drafts?[DraftCards.rowId(messageId: reply.id, callId: call.id)] == nil { return "Draft waiting for you" }
+                if drafts?[DraftCards.rowId(messageId: reply.id, callId: call.id)] == nil { return String(localized: "Draft waiting for you") }
             case AskCards.tool:
                 guard let ask = AskCards.parse(call) else { continue }
                 if asks == nil { asks = AskCards.answers(later) }
-                if asks?[ask.id] == nil { return "Question waiting for you" }
+                if asks?[ask.id] == nil { return String(localized: "Question waiting for you") }
             case ShoppingCards.orderTool:
                 guard let order = ShoppingCards.order(call) else { continue }
                 // Past the add-on's lapse the card reads Expired: nothing waits.
                 if let when = reply.timestamp, now.timeIntervalSince(when) > ShoppingCards.lapse { continue }
                 if orders == nil { orders = ShoppingCards.answers(later).orders }
-                if orders?[order.id] == nil { return "Order waiting for you" }
+                if orders?[order.id] == nil { return String(localized: "Order waiting for you") }
             default:
                 continue
             }

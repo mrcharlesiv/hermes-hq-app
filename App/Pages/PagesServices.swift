@@ -27,7 +27,7 @@ protocol PagesServices: AnyObject {
 
 extension PagesServices {
     /// Services with no gateway chats (demos, tests): a chat that says so.
-    func newChat(for bot: Bot, folder: String?) -> ChatSessionModel { UnavailableChat(title: "New Chat", profile: bot.id, head: bot.head) }
+    func newChat(for bot: Bot, folder: String?) -> ChatSessionModel { UnavailableChat(title: String(localized: "New Chat"), profile: bot.id, head: bot.head) }
     /// Services with no hidden chats of their own (demos, tests): a fresh chat as `newChat` makes it.
     func tileChat(for bot: Bot) -> ChatSessionModel { newChat(for: bot, folder: nil) }
     func botModelName(_ profile: String) -> String? { nil }
@@ -92,7 +92,7 @@ final class PagesScope {
 @MainActor
 enum PagesNames {
     static func botName(_ profile: String?, bots: [Bot]) -> String {
-        guard let profile, !profile.isEmpty else { return "No One" }
+        guard let profile, !profile.isEmpty else { return String(localized: "No One") }
         if let bot = bots.first(where: { $0.id == profile }) { return bot.name }
         return SessionsViewController.readableProfileName(profile)
     }

@@ -852,7 +852,7 @@ final class ActivityObservation {
 
     /// Runs one goal action; the returned `control` applies at once (§6.4).
     func runControl(runtimeId: String, action: String, args: [String: JSONValue]) async throws -> ControlDispatch {
-        guard chats[runtimeId] != nil else { throw RPCError(code: 4001, message: "This chat isn't connected.", data: nil) }
+        guard chats[runtimeId] != nil else { throw RPCError(code: 4001, message: String(localized: "This chat isn't connected."), data: nil) }
         let tag = AppLog.tag(runtimeId)
         let started = ContinuousClock.now
         AppLog.trace("jobs", "control \(action) \(tag): started")

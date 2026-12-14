@@ -76,7 +76,7 @@ final class SkillPageModel {
     }
 
     func uninstall() {
-        TextPrompt.confirm(title: "Uninstall \(DisplayName.title(name))?", message: nil, action: "Uninstall", from: host) { [weak self] in
+        TextPrompt.confirm(title: String(localized: "Uninstall \(DisplayName.title(name))?"), message: nil, action: String(localized: "Uninstall"), from: host) { [weak self] in
             guard let self else { return }
             self.model.uninstall(self.name) { [weak self] in self?.host?.navigationController?.popViewController(animated: true) }
         }
@@ -117,7 +117,7 @@ struct SkillPageView: View {
                     }
                     .padding(.vertical, dp(12))
                 } else {
-                    HQDelayedProgressView(label: "Loading skill…", labelFont: Font.hq(.body))
+                    HQDelayedProgressView(label: String(localized: "Loading skill…"), labelFont: Font.hq(.body))
                         .padding(.vertical, dp(HQSpace.s12))
                 }
             }

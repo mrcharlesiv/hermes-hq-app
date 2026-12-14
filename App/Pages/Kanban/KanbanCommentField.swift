@@ -87,7 +87,7 @@ private struct KanbanCommentRepresentable: UIViewRepresentable {
         view.applyStyle(panel: panel, desktopLook: desktopLook)
         view.setPlaceholder(placeholder)
         view.accessibilityLabel = placeholder
-        view.accessibilityHint = DeviceWord.isMac ? "Return posts the comment. Shift-Return adds a new line" : nil
+        view.accessibilityHint = DeviceWord.isMac ? String(localized: "Return posts the comment. Shift-Return adds a new line") : nil
 
         if view.markedTextRange == nil, view.text != text {
             coordinator.isSyncingFromModel = true

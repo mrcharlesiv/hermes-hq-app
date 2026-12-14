@@ -598,7 +598,7 @@ final class LiveTiles: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
 
     static func showQueued(on web: WKWebView) -> UILabel {
         let badge = UILabel()
-        badge.text = "  Queued…  "
+        badge.text = String(localized: "  Queued…  ")
         badge.font = HQFont.preferred(.caption1)
         badge.backgroundColor = .secondarySystemBackground
         badge.textColor = HQPalette.label
@@ -626,23 +626,23 @@ final class LiveTiles: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         guard let document = tiles[id]?.document.token, accepts(id, document) else { ack(false, "undelivered"); return }
         confirmingPrompt = true
         let tilePin = pin?(id)
-        let tileLabel = (tilePin?.label.isEmpty == false ? tilePin?.label : nil) ?? "This tile"
+        let tileLabel = (tilePin?.label.isEmpty == false ? tilePin?.label : nil) ?? String(localized: "This tile")
         let botContext: String
         if let profile = tilePin?.profile, !profile.isEmpty, profile != "default" {
             botContext = profile
         } else {
-            botContext = "the bot"
+            botContext = String(localized: "the bot")
         }
         let alert = UIAlertController(
-            title: "Send Message to \(botContext)?",
-            message: "“\(tileLabel)” wants to send this message:\n\n\(prompt)",
+            title: String(localized: "Send Message to \(botContext)?"),
+            message: String(localized: "“\(tileLabel)” wants to send this message:\n\n\(prompt)"),
             preferredStyle: .alert
         )
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak self] _ in
             self?.confirmingPrompt = false
             ack(false, "declined")
         })
-        alert.addAction(UIAlertAction(title: "Send", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Send"), style: .default) { [weak self] _ in
             guard let self else { ack(false, "undelivered"); return }
             self.confirmingPrompt = false
             guard self.tiles[id]?.web === web, self.accepts(id, document) else { ack(false, "undelivered"); return }

@@ -61,7 +61,7 @@ import Foundation
     var cardChat: PullRequestCardSheet.Chat? {
         guard let model, let storedId else { return nil }
         let title = model.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return PullRequestCardSheet.Chat(profile: model.profile, id: storedId, title: title.isEmpty ? "Untitled Chat" : title,
+        return PullRequestCardSheet.Chat(profile: model.profile, id: storedId, title: title.isEmpty ? String(localized: "Untitled Chat") : title,
                                          botName: profileName?(model.profile) ?? model.profile,
                                          isWorking: model.isRunning)
     }

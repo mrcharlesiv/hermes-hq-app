@@ -20,8 +20,8 @@ enum ToolSort: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .most: "Most Used"
-        case .least: "Least Used"
+        case .most: String(localized: "Most Used")
+        case .least: String(localized: "Least Used")
         case .name: "A–Z"
         }
     }
@@ -44,8 +44,8 @@ extension CapabilitiesModel {
         let unused = unusedSkills
         guard !unused.isEmpty, disabling == nil, !readOnly else { return }
         let bot = botName
-        TextPrompt.confirm(title: "Turn Off \(Self.plural(unused.count, "Unused Skill", "Unused Skills")) for \(bot)?",
-                           message: "These skills have never been used. You can turn any of them back on.", action: "Turn Off",
+        TextPrompt.confirm(title: String(localized: "Turn Off \(Self.plural(unused.count, String(localized: "Unused Skill"), String(localized: "Unused Skills"))) for \(bot)?"),
+                           message: String(localized: "These skills have never been used. You can turn any of them back on."), action: "Turn Off",
                            from: presenter) { [weak self] in self?.runDisable(unused) }
     }
 
@@ -65,7 +65,7 @@ extension CapabilitiesModel {
                     disabling = nil
                     let reason = CapabilitiesStore.detail(error)
                     AppLog.note("plugins", "disable unused: stopped after \(done) of \(unused.count), \(skill.name) failed: \(reason)")
-                    FailureAlert.present(title: "Couldn’t Turn Off \(skill.name)", reason: reason, detail: "\(error)", from: presenter)
+                    FailureAlert.present(title: String(localized: "Couldn’t Turn Off \(skill.name)"), reason: reason, detail: "\(error)", from: presenter)
                     if profile == self.profile { await reloadSkills() }
                     return
                 }
@@ -73,7 +73,7 @@ extension CapabilitiesModel {
             disabling = nil
             Haptics.play(.success)
             AppLog.trace("plugins", "disable unused: turned off \(done) skills")
-            flash("Updated \(Self.plural(done, "item", "items")) for new chats.") { $0.skillsNotice = $1 } read: { $0.skillsNotice }
+            flash(String(localized: "Updated \(Self.plural(done, String(localized: "item"), String(localized: "items"))) for new chats.")) { $0.skillsNotice = $1 } read: { $0.skillsNotice }
             if profile == self.profile { await reloadSkills() }
         }
     }
@@ -124,7 +124,7 @@ extension CapabilitiesModel {
     /// "1.2K uses" when its tools have calls, else "3 tools".
     func toolMeta(_ toolset: Toolset) -> String {
         let used = calls(toolset)
-        return used > 0 ? "\(Toolset.compact(used)) \(used == 1 ? "use" : "uses")" : Self.plural(toolset.tools.count, "tool", "tools")
+        return used > 0 ? "\(Toolset.compact(used)) \(used == 1 ? "use" : "uses")" : Self.plural(toolset.tools.count, String(localized: "tool"), String(localized: "tools"))
     }
 
     var effectiveSort: ToolSort { toolUsage == nil ? .name : toolSort }
@@ -159,7 +159,7 @@ extension CapabilitiesModel {
                 if profile == self.profile { flipTool(toolset.name, !enabled) }
                 let reason = CapabilitiesStore.detail(error)
                 AppLog.note("plugins", "toolset \(toolset.name) set enabled \(enabled) failed: \(reason)")
-                FailureAlert.present(title: "Couldn’t Update \(toolset.label)", reason: reason, detail: "\(error)", from: presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Update \(toolset.label)"), reason: reason, detail: "\(error)", from: presenter)
             }
         }
     }
@@ -173,7 +173,7 @@ extension CapabilitiesModel {
     func setAllTools(_ enabled: Bool) {
         let bot = botName
         if enabled { runAllTools(true); return }
-        TextPrompt.confirm(title: "Turn Off All Tools for \(bot)?", message: "\(bot) won’t be able to use any tools in new chats.",
+        TextPrompt.confirm(title: String(localized: "Turn Off All Tools for \(bot)?"), message: String(localized: "\(bot) won’t be able to use any tools in new chats."),
                            action: "Turn Off", from: presenter) { [weak self] in self?.runAllTools(false) }
     }
 
@@ -190,7 +190,7 @@ extension CapabilitiesModel {
                     toolToggling.remove(toolset.name)
                 } catch {
                     toolToggling = []
-                    FailureAlert.present(title: "Couldn’t Update \(toolset.label)", reason: CapabilitiesStore.detail(error), detail: "\(error)", from: presenter)
+                    FailureAlert.present(title: String(localized: "Couldn’t Update \(toolset.label)"), reason: CapabilitiesStore.detail(error), detail: "\(error)", from: presenter)
                     return
                 }
             }

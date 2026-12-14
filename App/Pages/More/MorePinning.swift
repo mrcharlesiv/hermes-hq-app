@@ -61,7 +61,7 @@ import UIKit
 
     static func menu(for row: MoreRow, in host: MoreViewController) -> UIMenu? {
         guard let request = plan(row, in: host) else { return nil }
-        let action = UIAction(title: "Pin to Tab Bar", image: UIImage(systemName: "pin")) { [weak host] _ in
+        let action = UIAction(title: String(localized: "Pin to Tab Bar"), image: UIImage(systemName: "pin")) { [weak host] _ in
             guard let host else { return }
             pin(request, in: host)
         }
@@ -103,7 +103,7 @@ import UIKit
             }
         }
         let root = UIHostingController(rootView: HQScaledRoot(picker))
-        let sheet = ChatSheet.wrap(root, title: "Pin \(request.title)")
+        let sheet = ChatSheet.wrap(root, title: String(localized: "Pin \(request.title)"))
         ChatSheet.wrapTitle(root)
         host.present(sheet, animated: true)
     }
@@ -114,7 +114,7 @@ import UIKit
         guard main.placedTab(tagged: request.target.tag) != nil, main.placedTab(tagged: HQTab.more.rawValue) != nil else {
             // Keep More and the previous tab if the gateway cannot build the requested layout.
             TabOrder.setTabs(request.original, for: request.accountID)
-            HQToast.show("Couldn’t pin \(request.title)", in: host)
+            HQToast.show(String(localized: "Couldn’t pin \(request.title)"), in: host)
             return
         }
         Haptics.play(.selection)
@@ -146,7 +146,7 @@ import UIKit
                                     Image(uiImage: image).renderingMode(.template).resizable().scaledToFit()
                                         .frame(width: 24, height: 24).foregroundStyle(Color.hqTint).accessibilityHidden(true)
                                 }
-                                HQFormRow(value: "Replace", valueColor: Color.hqTint, valueFont: Font.hq(.subheadline)) {
+                                HQFormRow(value: String(localized: "Replace"), valueColor: Color.hqTint, valueFont: Font.hq(.subheadline)) {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(tab.title).foregroundStyle(Color.hqLabel)
                                         if tab.unavailable {

@@ -141,7 +141,7 @@ enum GoalChatPage {
             mark.tintColor = UIColor((page.goal?.tint ?? .blue).ink)
             chat.coverFootHeight = page.goal?.lead == nil ? 0 : TaskMessageLine.height
             chat.transcriptCovered = !page.tucked
-            chat.titleOverride = page.tucked ? nil : "Goal"
+            chat.titleOverride = page.tucked ? nil : String(localized: "Goal")
             chat.titleAccessoryView = page.tucked ? face : mark
             if page.tucked {
                 chat.setTopAccessoryHeight(host.barHeight, insets: true, animated: animated)
@@ -178,7 +178,7 @@ enum GoalChatPage {
         chat.menus?.isTaskChat = true
         if let live = chatModel as? LiveChatSession {
             live.slashHooks.newChat = { [weak chat] _ in
-                chat?.showNotice("A goal keeps its one chat. Ask here, or start a new chat from Sessions.", duration: 4, spinner: false)
+                chat?.showNotice(String(localized: "A goal keeps its one chat. Ask here, or start a new chat from Sessions."), duration: 4, spinner: false)
                 return true
             }
         }
@@ -203,7 +203,7 @@ enum GoalChatPage {
         chat.menus?.isTaskChat = true
         if let live = chatModel as? LiveChatSession {
             live.slashHooks.newChat = { [weak chat] _ in
-                chat?.showNotice("A goal keeps its one chat. Ask here, or start a new chat from Sessions.", duration: 4, spinner: false)
+                chat?.showNotice(String(localized: "A goal keeps its one chat. Ask here, or start a new chat from Sessions."), duration: 4, spinner: false)
                 return true
             }
         }
@@ -311,7 +311,7 @@ struct GoalBarView: View {
             HStack(spacing: dp(10)) {
                 GoalRing(fraction: fraction, color: goal.tint, size: 20, quiet: goal.state != .active)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(goal.title.isEmpty ? "Untitled Goal" : goal.title)
+                    Text(goal.title.isEmpty ? String(localized: "Untitled Goal") : goal.title)
                         .font(Font.hq(.subheadline, weight: .semibold))
                         .foregroundStyle(Color.hqLabel)
                         .lineLimit(1)

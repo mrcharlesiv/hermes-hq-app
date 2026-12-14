@@ -111,7 +111,7 @@ nonisolated enum GrokServerEvent: Sendable, Equatable {
             guard let id = json["call_id"]?.string, !id.isEmpty else { return .other(type: type) }
             return .functionCall(callId: id, name: json["name"]?.string ?? "", arguments: json["arguments"]?.string ?? "")
         case "error":
-            let message = json["error"]?["message"]?.string ?? json["message"]?.string ?? "Grok Live error"
+            let message = json["error"]?["message"]?.string ?? json["message"]?.string ?? String(localized: "Grok Live error")
             let code = json["error"]?["code"]?.string ?? json["error"]?["type"]?.string
             // A barge-in's `response.cancel` that lands after the response ended is expected noise (as GPT-Live's
             // `context_injection_incomplete`): owner, 2026-11-18, "Cancellation failed: no active response" in the dock.
@@ -133,7 +133,7 @@ nonisolated enum GrokLiveWire {
     static let openTimeout: TimeInterval = 15
     /// xAI's confirmation of the setup (`session.updated`) must come within this, or the standard engine takes over.
     static let setupTimeout: TimeInterval = 5
-    static let setupTimeoutReason = "Grok Live didn’t confirm the voice setup."
+    static var setupTimeoutReason: String { String(localized: "Grok Live didn’t confirm the voice setup.") }
     static let sampleRate = 24_000.0
     /// The answer a function call returns is kept under this many characters.
     static let answerLimit = 4_000

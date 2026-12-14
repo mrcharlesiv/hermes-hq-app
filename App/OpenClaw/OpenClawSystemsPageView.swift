@@ -119,7 +119,7 @@ private struct OCSystemsMachineMenu: View {
 
     var body: some View {
         let all = model.machines
-        group("Gateway host", all.filter { $0.kind == .host })
+        group(String(localized: "Gateway host"), all.filter { $0.kind == .host })
         group("Workers", all.filter { $0.kind == .worker })
         group("Paired nodes", all.filter { $0.kind == .node })
     }
@@ -157,12 +157,12 @@ private struct OCSystemsMachineColumn: View {
     var body: some View {
         let machines = shown
         VStack(alignment: .leading, spacing: dp(8)) {
-            OCSearchField("Find a machine…", text: $model.machineQuery)
+            OCSearchField(String(localized: "Find a machine…"), text: $model.machineQuery)
             ForEach(machines.filter { $0.kind == .host }) { row($0) }
             group("Workers", machines.filter { $0.kind == .worker })
             group("Paired nodes", machines.filter { $0.kind == .node })
             if machines.isEmpty {
-                OCEmpty("No matching machines", systemImage: "magnifyingglass") {
+                OCEmpty(String(localized: "No matching machines"), systemImage: "magnifyingglass") {
                     Button("Clear search") { model.machineQuery = "" }.ocButton()
                 }
             }
@@ -212,7 +212,7 @@ struct OCSystemsMachineBody: View {
 
     var body: some View {
         if !machine.online {
-            OCNotice("This machine is offline. Its last reported information is shown. Reconnect the machine to open its desktop.", tone: .warn)
+            OCNotice(String(localized: "This machine is offline. Its last reported information is shown. Reconnect the machine to open its desktop."), tone: .warn)
         }
         if model.showStats {
             OCSystemsVitals(model: model, machine: machine)
@@ -226,13 +226,13 @@ struct OCSystemsMachineBody: View {
                 HStack(spacing: dp(8)) {
                     Text("Desktop").font(Font.hq(.subheadline, weight: .semibold)).foregroundStyle(Color.hqLabel)
                     Spacer(minLength: 0)
-                    OCChip("A desktop is available", tone: .ok, dot: true)
+                    OCChip(String(localized: "A desktop is available"), tone: .ok, dot: true)
                 }
-                OCHint("Open Live Workspace to connect to this desktop.")
+                OCHint(String(localized: "Open Live Workspace to connect to this desktop."))
             }
         } else {
-            OCEmpty("No desktop available",
-                    message: "This machine has not reported a desktop. Its other capabilities remain available.") {
+            OCEmpty(String(localized: "No desktop available"),
+                    message: String(localized: "This machine has not reported a desktop. Its other capabilities remain available.")) {
                 Button("Refresh machines") { Task { await model.loadAll() } }
                     .ocButton(.secondary)   // system-ink-ok: a button kind from the look kit, not an ink
                     .disabled(model.loading)
@@ -252,21 +252,21 @@ private struct OCSystemsVitals: View {
             let stale = !machine.online
             VStack(alignment: .leading, spacing: dp(6)) {
                 HStack(alignment: .top, spacing: dp(8)) {
-                    OCSystemsVital(label: "Load (1 min)",
+                    OCSystemsVital(label: String(localized: "Load (1 min)"),
                                    value: stats.load1.map { String(format: "%.2f", $0) } ?? "–",
                                    note: stats.cores.map { "\($0) cores" },
                                    samples: history.compactMap(\.load), stale: stale)
-                    OCSystemsVital(label: "Memory used",
+                    OCSystemsVital(label: String(localized: "Memory used"),
                                    value: stats.memUsed.map { OCSystemsText.bytes($0, style: .memory) } ?? "–",
                                    note: stats.memTotal.map { "/ \(OCSystemsText.bytes($0, style: .memory))" },
                                    samples: history.compactMap(\.memUsed), stale: stale)
-                    OCSystemsVital(label: "Disk available",
+                    OCSystemsVital(label: String(localized: "Disk available"),
                                    value: stats.diskAvailable.map { OCSystemsText.bytes($0) } ?? "–",
                                    note: stats.diskTotal.map { "/ \(OCSystemsText.bytes($0))" },
                                    samples: history.compactMap(\.diskAvailable), stale: stale)
                 }
                 HStack(spacing: dp(8)) {
-                    if !stale && history.count < 2 { OCHint("Collecting history…") }
+                    if !stale && history.count < 2 { OCHint(String(localized: "Collecting history…")) }
                     Spacer(minLength: 0)
                     if let when = OCSystemsText.ago(model.sampledAt(machine)) {
                         OCHint(stale ? "Last reported \(when)" : "Sampled \(when)")
@@ -274,7 +274,7 @@ private struct OCSystemsVitals: View {
                 }
             }
         } else {
-            OCHint("This machine has not reported resource statistics.")
+            OCHint(String(localized: "This machine has not reported resource statistics."))
         }
     }
 }
@@ -350,9 +350,9 @@ private struct OCSystemsBackups: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
-            OCSystemsHeading("Backups")
+            OCSystemsHeading(String(localized: "Backups"))
             if model.backups.isEmpty {
-                OCHint("No backup targets configured.")
+                OCHint(String(localized: "No backup targets configured."))
             } else if wide {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: dp(24), alignment: .top), GridItem(.flexible(), alignment: .top)],
                           alignment: .leading, spacing: dp(12)) {
@@ -407,10 +407,10 @@ private struct OCSystemsBackups: View {
 
     private func kind(_ raw: String) -> String {
         switch raw {
-        case "git": "Git"
-        case "archive": "Archive"
-        case "sqlite-snapshot": "SQLite snapshot"
-        case "external": "External"
+        case "git": String(localized: "Git")
+        case "archive": String(localized: "Archive")
+        case "sqlite-snapshot": String(localized: "SQLite snapshot")
+        case "external": String(localized: "External")
         default: raw.capitalized
         }
     }
@@ -432,11 +432,11 @@ private struct OCSystemsBackups: View {
     private func scheduleLine(_ backup: OpenClawSystemsSupport.BackupTarget) -> String? {
         guard let schedule = model.backupSchedules.first(where: { $0.target == backup.target && $0.namespace == backup.namespace })
             ?? model.backupSchedules.first(where: { $0.target == backup.target }) else { return nil }
-        guard schedule.enabled else { return "Schedule: \(schedule.mode) · paused" }
+        guard schedule.enabled else { return String(localized: "Schedule: \(schedule.mode) · paused") }
         if let next = OCSystemsText.shortAgo(schedule.nextRunAtMs.map { Double($0) }) {
-            return "Schedule: \(schedule.mode) · next run \(next)"
+            return String(localized: "Schedule: \(schedule.mode) · next run \(next)")
         }
-        return "Schedule: \(schedule.mode)"
+        return String(localized: "Schedule: \(schedule.mode)")
     }
 }
 
@@ -447,9 +447,9 @@ private struct OCSystemsStorage: View {
         // Shown whenever the gateway can list storage, so an empty list says so instead of leaving a hole.
         if !model.storageLocations.isEmpty || model.supports("storage.locations.list") {
             VStack(alignment: .leading, spacing: dp(8)) {
-                OCSystemsHeading("Storage locations")
+                OCSystemsHeading(String(localized: "Storage locations"))
                 if model.storageLocations.isEmpty {
-                    OCHint("No storage locations configured.")
+                    OCHint(String(localized: "No storage locations configured."))
                 } else {
                     OCRows {
                         ForEach(model.storageLocations) { location in
@@ -513,9 +513,9 @@ private struct OCSystemsHostDesktop: View {
                 OCChip(state.text, tone: state.tone, dot: true)
             }
             if model.desktopSetupEnabled {
-                OCHint("Sign in with a macOS account allowed in System Settings → General → Sharing. Open Live Workspace to connect.")
+                OCHint(String(localized: "Sign in with a macOS account allowed in System Settings → General → Sharing. Open Live Workspace to connect."))
             } else {
-                OCHint("Turn on desktop access to open this Mac's screen from HQ.")
+                OCHint(String(localized: "Turn on desktop access to open this Mac's screen from HQ."))
                 if model.isAdmin {
                     Button("Enable Host Desktop") { Task { await model.enableHostDesktop() } }
                         .ocButton(.outline, fullWidth: true)
@@ -544,8 +544,8 @@ struct OCSystemsMachineDetails: View {
             }
             facts
             if machine.kind == .host, !model.disks.isEmpty { disks }
-            OCSection("Related sessions",
-                      hint: "Bindings from the loaded session list. A binding is not proof that a turn executed here.") {
+            OCSection(String(localized: "Related sessions"),
+                      hint: String(localized: "Bindings from the loaded session list. A binding is not proof that a turn executed here.")) {
                 OCCard {
                     OCHint(machine.attachedCount > 0
                         ? "Attached sessions: \(machine.attachedCount)"
@@ -563,31 +563,31 @@ struct OCSystemsMachineDetails: View {
 
     private var facts: some View {
         OCRows {
-            OCRow("Status", value: machine.status)
-            if !machine.platform.isEmpty { OCRow("Platform", value: machine.platform) }
-            OCRow("Identifier", value: machine.identifier, monoValue: true)
+            OCRow(String(localized: "Status"), value: machine.status)
+            if !machine.platform.isEmpty { OCRow(String(localized: "Platform"), value: machine.platform) }
+            OCRow(String(localized: "Identifier"), value: machine.identifier, monoValue: true)
             if !machine.capabilities.isEmpty {
-                OCRow("Capabilities", value: machine.capabilities.map(\.capitalized).joined(separator: " · "))
+                OCRow(String(localized: "Capabilities"), value: machine.capabilities.map(\.capitalized).joined(separator: " · "))
             }
             if machine.kind == .node, let stats = nodeStatsText {
-                OCRow("Usage", value: stats, monoValue: true)
+                OCRow(String(localized: "Usage"), value: stats, monoValue: true)
             }
             if machine.kind == .host {
-                if model.cpuCount > 0 { OCRow("CPUs", value: "\(model.cpuCount)") }
-                if !model.loadAvgText.isEmpty { OCRow("Load avg (1/5/15m)", value: model.loadAvgText, monoValue: true) }
-                if !model.memUsedText.isEmpty { OCRow("Memory", value: model.memUsedText) }
-                if !model.uptimeText.isEmpty { OCRow("Uptime", value: model.uptimeText) }
-                if let lan = model.lanAddress { OCRow("LAN address", value: lan, monoValue: true) }
-                if !model.nodeVersion.isEmpty { OCRow("Runtime", value: model.nodeVersion) }
+                if model.cpuCount > 0 { OCRow(String(localized: "CPUs"), value: "\(model.cpuCount)") }
+                if !model.loadAvgText.isEmpty { OCRow(String(localized: "Load avg (1/5/15m)"), value: model.loadAvgText, monoValue: true) }
+                if !model.memUsedText.isEmpty { OCRow(String(localized: "Memory"), value: model.memUsedText) }
+                if !model.uptimeText.isEmpty { OCRow(String(localized: "Uptime"), value: model.uptimeText) }
+                if let lan = model.lanAddress { OCRow(String(localized: "LAN address"), value: lan, monoValue: true) }
+                if !model.nodeVersion.isEmpty { OCRow(String(localized: "Runtime"), value: model.nodeVersion) }
                 if model.desktopSetupAvailable {
-                    OCRow("Host desktop", value: model.desktopSetupEnabled ? "Enabled" : "Disabled")
+                    OCRow(String(localized: "Host desktop"), value: model.desktopSetupEnabled ? String(localized: "Enabled") : String(localized: "Disabled"))
                 }
             }
         }
     }
 
     private var disks: some View {
-        OCSection("Disks") {
+        OCSection(String(localized: "Disks")) {
             OCCard(spacing: 12) {
                 ForEach(model.disks) { disk in
                     let full = disk.usedPercent > 90
@@ -611,13 +611,13 @@ struct OCSystemsMachineDetails: View {
     }
 
     private var schedules: some View {
-        OCSection("Backup schedules") {
+        OCSection(String(localized: "Backup schedules")) {
             OCRows {
                 ForEach(model.backupSchedules) { schedule in
                     OCRow("\(schedule.target) (\(schedule.mode))",
                           subtitle: OCSystemsText.ago(schedule.nextRunAtMs.map { Double($0) }).map { "Next run \($0)" },
                           trailing: {
-                              OCChip(schedule.enabled ? "Enabled" : "Paused", tone: schedule.enabled ? .ok : .neutral)
+                              OCChip(schedule.enabled ? String(localized: "Enabled") : String(localized: "Paused"), tone: schedule.enabled ? .ok : .neutral)
                           })
                 }
             }

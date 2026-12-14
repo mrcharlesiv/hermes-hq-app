@@ -221,7 +221,7 @@ struct OCPageHead<Actions: View>: View {
     private func line(_ subtitle: String) -> AttributedString {
         var text = AttributedString(subtitle)
         if let learnMore {
-            var link = AttributedString("Learn more")
+            var link = AttributedString(String(localized: "Learn more"))
             link.link = learnMore
             text.append(AttributedString(" "))
             text.append(link)

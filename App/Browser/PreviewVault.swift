@@ -72,7 +72,7 @@ nonisolated struct PreviewVaultLogin: Identifiable, Sendable, Equatable {
         case "bitwarden", "bw": return "Bitwarden"
         case "keychain", "apple": return "Keychain"
         case "browser", "chrome": return "Chrome"
-        case "vault", "hermes", "local", "": return "Hermes Vault"
+        case "vault", "hermes", "local", "": return String(localized: "Hermes Vault")
         default: return ConfigText.pretty(backend)
         }
     }
@@ -145,9 +145,9 @@ struct PreviewVaultMenuState {
     static let agentTTL: TimeInterval = 5 * 60
     static let userTTL: TimeInterval = 60
 
-    static let noPageError = "No live preview page is available."
-    static let changedError = "The selected preview page changed. Open a new target."
-    static let pageFailedError = "The preview page could not complete the vault action."
+    static let noPageError = String(localized: "No live preview page is available.")
+    static let changedError = String(localized: "The selected preview page changed. Open a new target.")
+    static let pageFailedError = String(localized: "The preview page could not complete the vault action.")
 
     private var bindings: [String: Binding] = [:]
     private var order: [String] = []
@@ -250,7 +250,7 @@ struct PreviewVaultMenuState {
             guard let minted = openAgentBinding(sessionId: sessionId, document: activeDocument) else {
                 return PreviewActEngine.encode(["success": false, "error": Self.noPageError])
             }
-            onActivity?("Filling saved login…")
+            onActivity?(String(localized: "Filling saved login…"))
             return PreviewActEngine.encode(["success": true, "target": minted])
 
         case "evaluate":
@@ -313,7 +313,7 @@ struct PreviewVaultMenuState {
                 lockedSources: [],
                 onePasswordConnected: onePassword.connected,
                 onePasswordInstalled: onePassword.supported,
-                loadError: "Couldn’t reach your gateway’s vault."
+                loadError: String(localized: "Couldn’t reach your gateway’s vault.")
             )
         }
         let allItems = (listValue?["items"]?.array ?? []).compactMap(PreviewVaultLogin.init)
@@ -337,7 +337,7 @@ struct PreviewVaultMenuState {
     func fill(login: PreviewVaultLogin, document: any PreviewVaultDocument,
               bindings: PreviewVaultBindings, profile: String?) async -> PreviewVaultFillResult {
         guard let target = bindings.openUserBinding(document: document) else {
-            return PreviewVaultFillResult(success: false, error: "Page isn’t ready to fill yet.")
+            return PreviewVaultFillResult(success: false, error: String(localized: "Page isn’t ready to fill yet."))
         }
         defer { bindings.forget(target: target) }
         do {
@@ -345,7 +345,7 @@ struct PreviewVaultMenuState {
             let answer = try await client.call("vault.preview.fill", params, timeout: .seconds(35))
             return PreviewVaultFillResult(answer)
         } catch {
-            return PreviewVaultFillResult(success: false, error: (error as? LocalizedError)?.errorDescription ?? "Couldn’t fill this login.")
+            return PreviewVaultFillResult(success: false, error: (error as? LocalizedError)?.errorDescription ?? String(localized: "Couldn’t fill this login."))
         }
     }
 
@@ -354,11 +354,11 @@ struct PreviewVaultMenuState {
             let params = scoped(["source": .string(source.id), "password": .string(password)], profile: profile)
             let answer = try await client.call("vault.unlock", params, timeout: .seconds(20))
             if answer["ok"]?.bool == false || answer["success"]?.bool == false {
-                return (false, answer["error"]?.string ?? "Couldn’t unlock \(source.name).")
+                return (false, answer["error"]?.string ?? String(localized: "Couldn’t unlock \(source.name)."))
             }
             return (true, nil)
         } catch {
-            return (false, (error as? LocalizedError)?.errorDescription ?? "Couldn’t unlock \(source.name).")
+            return (false, (error as? LocalizedError)?.errorDescription ?? String(localized: "Couldn’t unlock \(source.name)."))
         }
     }
 }

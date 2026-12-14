@@ -765,8 +765,8 @@ nonisolated private struct BlockBuilder {
                                       options: [.regularExpression, .caseInsensitive]) {
             let kind = t.string[match].dropFirst(2).prefix { $0 != "]" }.lowercased()
             let titles: [String: (String, String)] = [
-                "note": ("Note", "info.circle"), "tip": ("Tip", "lightbulb"), "important": ("Important", "exclamationmark.bubble"),
-                "warning": ("Warning", "exclamationmark.triangle"), "caution": ("Caution", "exclamationmark.octagon"),
+                "note": (String(localized: "Note"), "info.circle"), "tip": (String(localized: "Tip"), "lightbulb"), "important": (String(localized: "Important"), "exclamationmark.bubble"),
+                "warning": (String(localized: "Warning"), "exclamationmark.triangle"), "caution": (String(localized: "Caution"), "exclamationmark.octagon"),
             ]
             if let (title, symbol) = titles[kind] {
                 alert = MarkdownAlert(title: title, symbol: symbol)
@@ -1150,7 +1150,7 @@ nonisolated private struct BlockBuilder {
                 // under it. A tap opens the call sheet filled in (PhoneCallChat.open); nothing dials by itself.
                 let font = attributes(ctx)[.font] as? UIFont ?? style.body
                 out.append(PhoneProposal.glyph(font: font, color: theme.link))
-                out.append(styled("Call " + (proposal.name ?? phoneShown(proposal.to)), c))
+                out.append(styled(String(localized: "Call \(proposal.name ?? phoneShown(proposal.to))"), c))
                 var goal = attributes(c)
                 goal[.foregroundColor] = theme.secondary
                 goal[.font] = font.withSize(max(11, font.pointSize - 2))
@@ -1172,7 +1172,7 @@ nonisolated private struct BlockBuilder {
             if out.length == before, let dest = l.destination { out.append(styled(dest, c)) }
         case let i as Markdown.Image:
             var c = ctx
-            let alt = i.plainText.isEmpty ? "Image" : i.plainText
+            let alt = i.plainText.isEmpty ? String(localized: "Image") : i.plainText
             if let src = i.source, let ref = MarkdownMedia.ref(destination: src, title: alt, image: true) {
                 // [attachments] an image inside a sentence: a photo glyph and its alt text as a link to the viewer
                 c.link = MarkdownMedia.linkURL(ref)
@@ -1435,10 +1435,10 @@ nonisolated enum MarkdownPreprocess {
     /// [attachments] the kind table of docs/spec/1x-attachments.md §7.5 (`.svg` is a file).
     static func mediaKind(_ path: String) -> String {
         switch MediaKinds.refKind(ofName: path) {
-        case .image: return "Image"
-        case .video: return "Video"
-        case .audio: return "Audio"
-        case .file: return "File"
+        case .image: return String(localized: "Image")
+        case .video: return String(localized: "Video")
+        case .audio: return String(localized: "Audio")
+        case .file: return String(localized: "File")
         }
     }
 }

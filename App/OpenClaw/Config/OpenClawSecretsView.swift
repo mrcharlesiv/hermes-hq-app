@@ -73,7 +73,7 @@ final class OpenClawSecretsModel {
 
     /// The kind as the page names it.
     static func accessName(_ kind: String) -> String {
-        kind == "secret" ? "Protected secret" : "Agent-readable environment"
+        kind == "secret" ? String(localized: "Protected secret") : String(localized: "Agent-readable environment")
     }
 
     static func accessSymbol(_ kind: String) -> String { kind == "secret" ? "lock" : "eye" }
@@ -311,7 +311,7 @@ final class OpenClawSecretsModel {
         let parsed = parsedBulkPreview
         let items = bulkEntries
         guard !items.isEmpty else {
-            errorMessage = "No valid KEY=VALUE lines found to import."
+            errorMessage = String(localized: "No valid KEY=VALUE lines found to import.")
             return
         }
         busy = true
@@ -344,7 +344,7 @@ final class OpenClawSecretsModel {
             bulkKindOverrides = [:]
             showingBulkImport = false
             let noun = succeeded == 1 ? "1 entry" : "\(succeeded) entries"
-            noticeMessage = "Saved \(noun) (\(protected) protected, \(succeeded - protected) agent-readable)."
+            noticeMessage = String(localized: "Saved \(noun) (\(protected) protected, \(succeeded - protected) agent-readable).")
         } else {
             bulkEnvText = failedLines.joined(separator: "\n")
             bulkStatus = "Saved \(succeeded). \(failedLines.count == 1 ? "1 line" : "\(failedLines.count) lines") failed and stayed here to try again."
@@ -376,8 +376,8 @@ struct OpenClawSecretsView: View {
             if !model.isAdmin {
                 OpenClawScopeGateView(
                     symbol: "lock.shield",
-                    title: "Admin Scope Required",
-                    message: "Managing OpenClaw team secrets and environment variables requires `operator.admin` scope."
+                    title: String(localized: "Admin Scope Required"),
+                    message: String(localized: "Managing OpenClaw team secrets and environment variables requires `operator.admin` scope.")
                 )
             } else {
                 secretsPage
@@ -386,7 +386,7 @@ struct OpenClawSecretsView: View {
     }
 
     private var secretsPage: some View {
-        OCPage(subtitle: "Protected secrets stay hidden. Agents can read environment values.") {
+        OCPage(subtitle: String(localized: "Protected secrets stay hidden. Agents can read environment values.")) {
             if wide { reloadButton }
         } content: {
             if let notice = model.noticeMessage { OCNotice(notice, tone: .ok) }
@@ -415,7 +415,7 @@ struct OpenClawSecretsView: View {
             }
         }
         .alert(
-            "Delete \(model.pendingDelete?.name ?? "Entry")?",
+            "Delete \(model.pendingDelete?.name ?? String(localized: "Entry"))?",
             isPresented: Binding(
                 get: { model.pendingDelete != nil },
                 set: { if !$0 { model.pendingDelete = nil } }
@@ -429,7 +429,7 @@ struct OpenClawSecretsView: View {
                 }
             }
         } message: {
-            Text("Permanently remove \(model.pendingDelete?.name ?? "this variable") from OpenClaw's team secret store?")
+            Text("Permanently remove \(model.pendingDelete?.name ?? String(localized: "this variable")) from OpenClaw's team secret store?")
         }
         .alert(
             "Make \(model.pendingReadable?.name ?? "this secret") agent-readable?",
@@ -476,7 +476,7 @@ struct OpenClawSecretsView: View {
     }
 
     private var filterField: some View {
-        OCSearchField("Filter by name, access, or host…", text: $model.searchQuery)
+        OCSearchField(String(localized: "Filter by name, access, or host…"), text: $model.searchQuery)
             .accessibilityIdentifier("openclaw.secrets.filter")
     }
 
@@ -484,7 +484,7 @@ struct OpenClawSecretsView: View {
     private var countLabel: some View {
         let count = model.filteredEntries.count
         return HStack(alignment: .center, spacing: dp(6)) {
-            OCLabel("Secrets")
+            OCLabel(String(localized: "Secrets"))
             Text(count.formatted())
                 .font(Font.hq(.caption2, weight: .semibold))
                 .monospacedDigit()
@@ -545,13 +545,13 @@ struct OpenClawSecretsView: View {
         } else if model.filteredEntries.isEmpty {
             OCCard {
                 if model.entries.isEmpty, let error = model.errorMessage {
-                    OCEmpty("Secrets unavailable", message: error, systemImage: "exclamationmark.triangle") {
+                    OCEmpty(String(localized: "Secrets unavailable"), message: error, systemImage: "exclamationmark.triangle") {
                         Button("Try Again") { Task { await model.load() } }.ocButton().disabled(model.busy)
                     }
                 } else if model.entries.isEmpty {
-                    OCEmpty("No secrets yet", message: "Use Add for one value or Bulk Add to import a .env file.", systemImage: "key")
+                    OCEmpty(String(localized: "No secrets yet"), message: String(localized: "Use Add for one value or Bulk Add to import a .env file."), systemImage: "key")
                 } else {
-                    OCEmpty("No matching entries", systemImage: "magnifyingglass") {
+                    OCEmpty(String(localized: "No matching entries"), systemImage: "magnifyingglass") {
                         Button("Clear Search") { model.searchQuery = "" }.ocButton()
                     }
                 }
@@ -566,7 +566,7 @@ struct OpenClawSecretsView: View {
     private static func valueText(_ entry: Entry) -> String {
         guard entry.kind == "env" else { return "••••••••" }
         if let value = entry.value, !value.isEmpty { return value }
-        return "Empty"
+        return String(localized: "Empty")
     }
 
     private static func hostsText(_ entry: Entry) -> String {
@@ -704,7 +704,7 @@ struct OpenClawSecretsView: View {
         let updated = Self.updatedText(entry)
         var hosts = AttributedString(Self.hostsText(entry))
         if hasHosts && OCLook.on { hosts.font = Font.hqSystem(.caption, design: .monospaced) }
-        var line = hasHosts ? AttributedString("Hosts: ") + hosts : AttributedString()
+        var line = hasHosts ? AttributedString(String(localized: "Hosts: ")) + hosts : AttributedString()
         if !updated.isEmpty { line += AttributedString((hasHosts ? " · " : "") + updated) }
         return Text(line)
             .font(Font.hq(.caption))
@@ -715,11 +715,11 @@ struct OpenClawSecretsView: View {
     private var wideTable: some View {
         Grid(alignment: .leading, horizontalSpacing: dp(16), verticalSpacing: 0) {
             GridRow(alignment: .center) {
-                OCLabel("Name").padding(.vertical, dp(10))
-                OCLabel("Access")
-                OCLabel("Value")
-                OCLabel("Allowed hosts")
-                OCLabel("Last updated")
+                OCLabel(String(localized: "Name")).padding(.vertical, dp(10))
+                OCLabel(String(localized: "Access"))
+                OCLabel(String(localized: "Value"))
+                OCLabel(String(localized: "Allowed hosts"))
+                OCLabel(String(localized: "Last updated"))
                 Color.clear.frame(width: dp(32), height: dp(1)).accessibilityHidden(true)
             }
             ForEach(model.filteredEntries) { entry in
@@ -794,7 +794,7 @@ private struct OpenClawSecretAccessNote: View {
                 Text(OpenClawSecretsModel.accessName(kind))
                     .font(Font.hq(.subheadline, weight: .semibold))
                     .foregroundStyle(Color.hqLabel)
-                if kind == "env" { OCChip("High risk", tone: .warn) }
+                if kind == "env" { OCChip(String(localized: "High risk"), tone: .warn) }
             }
             OCHint(kind == "secret" ? OpenClawSecretsModel.protectedHint : OpenClawSecretsModel.readableHint)
         }
@@ -847,13 +847,13 @@ struct OpenClawSecretEditorSheet: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(model.busy ? "Saving…" : "Save") {
+                    Button(model.busy ? String(localized: "Saving…") : String(localized: "Save")) {
                         Task { await model.saveEntry() }
                     }
                     .disabled(model.busy)
                 }
             }
-            .alert("Delete \(model.editingExistingName ?? "Entry")?", isPresented: $confirmingDelete) {
+            .alert("Delete \(model.editingExistingName ?? String(localized: "Entry"))?", isPresented: $confirmingDelete) {
                 Button("Cancel", role: .cancel) {}
                 if let entry = editing {
                     Button("Delete", role: .destructive) {
@@ -863,7 +863,7 @@ struct OpenClawSecretEditorSheet: View {
                     }
                 }
             } message: {
-                Text("Permanently remove \(model.editingExistingName ?? "this variable") from OpenClaw's team secret store?")
+                Text("Permanently remove \(model.editingExistingName ?? String(localized: "this variable")) from OpenClaw's team secret store?")
             }
         }
     }
@@ -871,8 +871,8 @@ struct OpenClawSecretEditorSheet: View {
     private var accessModes: some View {
         VStack(alignment: .leading, spacing: dp(8)) {
             Text("Access mode").font(Font.hq(.footnote, weight: .medium)).foregroundStyle(Color.hqLabel)
-            modeCard("secret", hint: "Hidden after save and inert unless referenced by a SecretRef or used through destination-bound Gateway egress. Never directly readable.")
-            modeCard("env", hint: "Visible to admins and plaintext to Gateway-hosted agent commands. Applies from the next run.")
+            modeCard("secret", hint: String(localized: "Hidden after save and inert unless referenced by a SecretRef or used through destination-bound Gateway egress. Never directly readable."))
+            modeCard("env", hint: String(localized: "Visible to admins and plaintext to Gateway-hosted agent commands. Applies from the next run."))
         }
     }
 
@@ -893,7 +893,7 @@ struct OpenClawSecretEditorSheet: View {
                         Text(OpenClawSecretsModel.accessName(kind))
                             .font(Font.hq(.subheadline, weight: .semibold))
                             .foregroundStyle(Color.hqLabel)
-                        if kind == "env" { OCChip("High risk", tone: .warn) }
+                        if kind == "env" { OCChip(String(localized: "High risk"), tone: .warn) }
                     }
                     OCHint(hint)
                 }
@@ -912,7 +912,7 @@ struct OpenClawSecretEditorSheet: View {
     }
 
     private var nameField: some View {
-        OCFieldGroup("Name", hint: "Use SERVICE_API_KEY style: capitals, numbers and underscores.") {
+        OCFieldGroup(String(localized: "Name"), hint: String(localized: "Use SERVICE_API_KEY style: capitals, numbers and underscores.")) {
             if let locked = model.editingExistingName {
                 HStack(spacing: dp(8)) {
                     Text(locked).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
@@ -944,9 +944,9 @@ struct OpenClawSecretEditorSheet: View {
             HStack(spacing: dp(8)) {
                 Group {
                     if secret && !revealValue {
-                        SecureField(model.editingExistingName != nil ? "Enter new secret value" : "Secret value", text: $model.draftValue)
+                        SecureField(model.editingExistingName != nil ? String(localized: "Enter new secret value") : String(localized: "Secret value"), text: $model.draftValue)
                     } else {
-                        TextField(secret ? (model.editingExistingName != nil ? "Enter new secret value" : "Secret value") : "Value (empty string allowed)",
+                        TextField(secret ? (model.editingExistingName != nil ? String(localized: "Enter new secret value") : String(localized: "Secret value")) : "Value (empty string allowed)",
                                   text: $model.draftValue)
                     }
                 }
@@ -970,7 +970,7 @@ struct OpenClawSecretEditorSheet: View {
     private var hostsField: some View {
         OCFieldGroup(
             "Allowed hosts",
-            hint: "Exact hostnames only, one per line or comma-separated. No wildcards or ports."
+            hint: String(localized: "Exact hostnames only, one per line or comma-separated. No wildcards or ports.")
                 + (model.editingExistingName != nil ? " Leave blank to keep the existing hosts." : " Leave blank to allow any host.")
         ) {
             TextEditor(text: $model.draftAllowedHosts)
@@ -993,7 +993,7 @@ struct OpenClawSecretEditorSheet: View {
                 OpenClawSecretsModel.formatRelativeMs(entry.updatedAtMs),
                 entry.updatedBy.map { "by \($0)" },
             ].compactMap { $0 }.joined(separator: " ")
-            if !updated.isEmpty { OCHint("Last updated \(updated)") }
+            if !updated.isEmpty { OCHint(String(localized: "Last updated \(updated)")) }
             Button {
                 confirmingDelete = true
             } label: {
@@ -1056,7 +1056,7 @@ struct OpenClawSecretsBulkSheet: View {
 
     private var pasteColumn: some View {
         VStack(alignment: .leading, spacing: dp(10)) {
-            OCFieldGroup("Paste .env lines", hint: "Reads # comments, export KEY=VALUE and quoted values.") {
+            OCFieldGroup(String(localized: "Paste .env lines"), hint: String(localized: "Reads # comments, export KEY=VALUE and quoted values.")) {
                 TextEditor(text: $model.bulkEnvText)
                     .font(OCLook.mono)
                     .foregroundStyle(Color.hqLabel)
@@ -1076,7 +1076,7 @@ struct OpenClawSecretsBulkSheet: View {
                     .foregroundStyle(Color.hqLabel)
             }
             .ocSwitch()
-            OCHint("Names that look like keys, tokens or passwords are saved as Protected secret. You can change each one in the list.")
+            OCHint(String(localized: "Names that look like keys, tokens or passwords are saved as Protected secret. You can change each one in the list."))
         }
     }
 
@@ -1094,7 +1094,7 @@ struct OpenClawSecretsBulkSheet: View {
                 }
             }
             if entries.isEmpty {
-                OCCard { OCEmpty("No entries yet", message: "Paste KEY=VALUE lines to see them here.") }
+                OCCard { OCEmpty(String(localized: "No entries yet"), message: String(localized: "Paste KEY=VALUE lines to see them here.")) }
             } else {
                 OCRows {
                     ForEach(entries) { item in

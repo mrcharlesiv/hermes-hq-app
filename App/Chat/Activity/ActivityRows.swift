@@ -315,10 +315,10 @@ nonisolated enum ActivityRows {
 
     /// "Thinking" while open; "Thought for 7s" / "Thought briefly" when measured; "Thought" from history.
     static func thoughtTitle(_ m: ChatMessage, part: Int, live: Bool, input: ChatRowBuilder.Input) -> String {
-        if live { return "Thinking" }
-        guard let seconds = input.activity.reasoningSeconds[m.id]?[part] else { return "Thought" }
+        if live { return String(localized: "Thinking") }
+        guard let seconds = input.activity.reasoningSeconds[m.id]?[part] else { return String(localized: "Thought") }
         let whole = Int(seconds)
-        return whole == 0 ? "Thought briefly" : "Thought for \(SubagentRules.formatElapsed(whole))"
+        return whole == 0 ? String(localized: "Thought briefly") : String(localized: "Thought for \(SubagentRules.formatElapsed(whole))")
     }
 
     static func disposition(_ call: ToolCall, in m: ChatMessage, stepsHidden: Bool, input: ChatRowBuilder.Input) -> Disposition {
@@ -709,20 +709,20 @@ nonisolated enum ActivityRows {
         let shownTasks = Array(tasks.prefix(GoalOffers.shown))
         var tasksHeader: String?
         switch offer.kind {
-        case "checkin": tasksHeader = tasks.isEmpty ? nil : "This week"
+        case "checkin": tasksHeader = tasks.isEmpty ? nil : String(localized: "This week")
         case "tasks": tasksHeader = nil
-        default: tasksHeader = tasks.isEmpty ? nil : "This week · \(TodoLists.count(tasks.count))"
+        default: tasksHeader = tasks.isEmpty ? nil : String(localized: "This week · \(TodoLists.count(tasks.count))")
         }
         var quiet: String?
         var quietIsButton = false
         switch offer.kind {
         case "goal" where !offer.milestones.isEmpty || !offer.tasks.isEmpty, "plan":
-            quiet = "Keep the Goal, No Plan"; quietIsButton = true
+            quiet = String(localized: "Keep the Goal, No Plan"); quietIsButton = true
         case "tasks":
             quiet = GoalOffers.leadNote(offer, goal: goal, botName: { name($0) })
         default: break
         }
-        let title = offer.title.isEmpty ? (goal?.title ?? "A goal") : offer.title
+        let title = offer.title.isEmpty ? (goal?.title ?? String(localized: "A goal")) : offer.title
         let summary = offer.kind == "checkin" ? offer.summary : (offer.kind == "goal" ? offer.why : "")
         return GoalOfferRow(
             messageId: m.id, offer: offer,
@@ -1118,7 +1118,7 @@ nonisolated enum ActivityLayouts {
             let (shown, past) = TodoOfferStates.shown(t.offer)
             let foot = TodoLists.chatFoot(shown, past: past)
             foldGood = foot.good
-            let lead = foot.line ?? "Answered"
+            let lead = foot.line ?? String(localized: "Answered")
             let out = NSMutableAttributedString(string: lead, attributes: [.font: boldNotice, .foregroundColor: ChatPalette.label2])
             if !t.title.isEmpty {
                 out.append(NSAttributedString(string: " · \(t.title)", attributes: [.font: notice, .foregroundColor: ChatPalette.label2]))
@@ -1202,7 +1202,7 @@ nonisolated enum ActivityLayouts {
             let rowH = max(32, ceil(notice.lineHeight) + MacIdiom.pt(10))
             let maxLineW = PromptLayout.cardWidth(for: width)
             foldFrame = CGRect(x: left, y: top, width: maxLineW, height: rowH)
-            let lead = TodoCloseCards.words(t.state) ?? "Still open"
+            let lead = TodoCloseCards.words(t.state) ?? String(localized: "Still open")
             let out = NSMutableAttributedString(string: lead, attributes: [.font: boldNotice, .foregroundColor: ChatPalette.label2])
             if !t.title.isEmpty {
                 out.append(NSAttributedString(string: " · \(t.title)", attributes: [.font: notice, .foregroundColor: ChatPalette.label2]))
@@ -1238,7 +1238,7 @@ nonisolated enum ActivityLayouts {
         // The foot: Mark Done (filled) and Keep Open (quiet), side by side when they fit.
         let buttonH = max(40, lineH + dp(18))
         func wide(_ text: String) -> CGFloat { ceil((text as NSString).size(withAttributes: [.font: buttonFont]).width) + dp(28) }
-        let doneW = wide("Mark Done"), keepW = wide("Keep Open")
+        let doneW = wide(String(localized: "Mark Done")), keepW = wide(String(localized: "Keep Open"))
         var doneFrame: CGRect, keepFrame: CGRect
         var footH: CGFloat
         if doneW + 8 + keepW <= innerW {
@@ -1251,7 +1251,7 @@ nonisolated enum ActivityLayouts {
             footH = 2 * buttonH + 6
         }
         // Answered: the words at the start, Undo at the end (the words wrap at the largest sizes).
-        let undoW = min(innerW / 2, wide("Undo"))
+        let undoW = min(innerW / 2, wide(String(localized: "Undo")))
         let mark = ceil(font.pointSize * 1.1)
         let wordsW = max(40, innerW - undoW - 8 - mark - 7)
         let wordsH = TodoCloseCards.allWords.map { height($0, font: buttonFont, width: wordsW, lines: 3) }.max() ?? lineH
@@ -1394,10 +1394,10 @@ nonisolated enum ActivityLayouts {
             let rowH = max(32, ceil(notice.lineHeight) + MacIdiom.pt(10))
             let maxLineW = PromptLayout.cardWidth(for: width)
             lineFrame = CGRect(x: left, y: top, width: maxLineW, height: rowH)
-            let lead = t.undone ? "Removed from Tasks" : t.helping ? "\(t.botName) Is Helping" : "Added to Tasks"
+            let lead = t.undone ? String(localized: "Removed from Tasks") : t.helping ? String(localized: "\(t.botName) Is Helping") : String(localized: "Added to Tasks")
             let out = NSMutableAttributedString(string: lead, attributes: [.font: boldNotice, .foregroundColor: ChatPalette.label2])
             if let first = t.tasks.first?.title, !first.isEmpty {
-                let extra = t.tasks.count > 1 ? " (+\(t.tasks.count - 1) more)" : ""
+                let extra = t.tasks.count > 1 ? String(localized: " (+\(t.tasks.count - 1) more)") : ""
                 out.append(NSAttributedString(string: " · \(first)\(extra)", attributes: [.font: notice, .foregroundColor: ChatPalette.label2]))
             }
             lineText = out
@@ -1498,7 +1498,7 @@ nonisolated enum ActivityLayouts {
                 .font: style.body, .foregroundColor: color, .paragraphStyle: para, .baselineOffset: baseline,
             ])
             if entry.failed {
-                text.append(NSAttributedString(string: "  Failed", attributes: [
+                text.append(NSAttributedString(string: String(localized: "  Failed"), attributes: [
                     .font: footnote, .foregroundColor: ChatPalette.red, .paragraphStyle: para, .baselineOffset: baseline,
                 ]))
             }
@@ -1507,8 +1507,8 @@ nonisolated enum ActivityLayouts {
             y += tk.size.height
             var layout = ToolBubbleLineLayout(callId: entry.callId, text: tk, textFrame: textFrame, tapFrame: .zero,
                                               running: entry.running, failed: entry.failed,
-                                              accessibility: [entry.line.text, entry.line.code, entry.failed ? "Failed" : nil,
-                                                              entry.running ? "running" : nil].compactMap { $0 }.joined(separator: ": "))
+                                              accessibility: [entry.line.text, entry.line.code, entry.failed ? String(localized: "Failed") : nil,
+                                                              entry.running ? String(localized: "running") : nil].compactMap { $0 }.joined(separator: ": "))
             if let code = entry.line.code {
                 // The block: 4 above, 2 below; padding 4 10 6 12; head row then the code clamped to 2 lines.
                 let accent = ChatPalette.tintText
@@ -1651,11 +1651,11 @@ nonisolated enum ActivityLayouts {
             let rowH = pad + lineH + (hasActivity ? 2 + activityLineH : 0) + pad
             let status: String = {
                 switch r.status {
-                case .running, .queued: return "running"
-                case .completed: return "done"
-                case .failed: return "failed"
-                case .interrupted: return "stopped"
-                case .dispatched: return "running in the background"
+                case .running, .queued: return String(localized: "running")
+                case .completed: return String(localized: "done")
+                case .failed: return String(localized: "failed")
+                case .interrupted: return String(localized: "stopped")
+                case .dispatched: return String(localized: "running in the background")
                 }
             }()
             rows.append(.init(frame: CGRect(x: ChatMetrics.sideInset, y: rowTop, width: columnW, height: rowH), status: r.status,
@@ -1764,14 +1764,14 @@ nonisolated enum ActivityLayouts {
             rows.append(.init(frame: CGRect(x: left, y: y, width: columnW, height: rowH), path: file.path,
                               nameFrame: CGRect(x: nameX, y: statsFrame.minY, width: nameW, height: lineH), name: file.name,
                               statsFrame: statsFrame, stats: stats, glyphFrame: glyphFrame, glyph: glyph, glyphColor: color,
-                              accessibility: "\(file.name), " + (file.edits > 1 ? "\(file.edits) edits, " : "") + counts))
+                              accessibility: file.edits > 1 ? String(localized: "\(file.name), \(file.edits) edits, \(counts)") : String(localized: "\(file.name), \(counts)")))
             y += rowH
         }
         var showAllFrame: CGRect?
         var showAllTitle: String?
         if !c.showAll && c.files.count > changedFilesShown {
             showAllFrame = CGRect(x: left, y: y, width: columnW, height: rowH)
-            showAllTitle = "Show All \(c.files.count) Files"
+            showAllTitle = String(localized: "Show All \(c.files.count) Files")
             y += rowH
         }
         let cardFrame = CGRect(x: left, y: top, width: columnW, height: y - top)
@@ -1850,7 +1850,7 @@ nonisolated enum ActivityLayouts {
         var moreFrame: CGRect?
         var moreTK: TextKitLayout?
         if d.more {
-            let tk = TextKitLayout(NSAttributedString(string: "Show all changes", attributes: [
+            let tk = TextKitLayout(NSAttributedString(string: String(localized: "Show all changes"), attributes: [
                 .font: headerFont, .foregroundColor: ChatPalette.tintText,
             ]), width: nil)
             moreTK = tk

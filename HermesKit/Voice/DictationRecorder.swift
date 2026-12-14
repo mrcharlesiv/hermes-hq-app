@@ -83,7 +83,7 @@ nonisolated struct DictationTake: Equatable, Sendable {
                 )
                 let recorder = try AVAudioRecorder(url: url, settings: DictationRecorder.settings)
                 recorder.isMeteringEnabled = true
-                guard recorder.record() else { throw DictationCaptureError.failed("The microphone did not start recording.") }
+                guard recorder.record() else { throw DictationCaptureError.failed(String(localized: "The microphone did not start recording.")) }
                 try? FileManager.default.setAttributes(
                     [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
                     ofItemAtPath: url.path
@@ -95,7 +95,7 @@ nonisolated struct DictationTake: Equatable, Sendable {
             if let grant { coordinator.releaseAbandoned(.dictation, grant: grant) } else { coordinator.release(.dictation) }
             AudioWork.later { try? FileManager.default.removeItem(at: url) }
             if let known = error as? DictationCaptureError { throw known }
-            throw DictationCaptureError.failed("Couldn’t start recording: \(MemoRecorder.startReason(error)).")
+            throw DictationCaptureError.failed(String(localized: "Couldn’t start recording: \(MemoRecorder.startReason(error))."))
         }
         guard !closed else {
             // `cancel` released the session before this recorder started, and starting turned it on again by itself:

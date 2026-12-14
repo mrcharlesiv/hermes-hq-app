@@ -88,12 +88,12 @@ struct ProjectRepositoryPage: View {
             } }
             if let linked {
                 Section {
-                    row("Main Branch", linked.main, id: "main")
-                    if let name = linked.publicRepo { row(linked.mirror ? "Publishes To" : "On GitHub", name, id: "github") }
+                    row(String(localized: "Main Branch"), linked.main, id: "main")
+                    if let name = linked.publicRepo { row(linked.mirror ? String(localized: "Publishes To") : String(localized: "On GitHub"), name, id: "github") }
                 } header: { HQSectionLabel { Text("Linked") } }
             }
             Section {
-                Button(linked == nil ? "Link Repository" : "Update Link") { link() }
+                Button(linked == nil ? String(localized: "Link Repository") : String(localized: "Update Link")) { link() }
                     .disabled(!canLink)
                     .accessibilityIdentifier("project.repository.link")
                 if linked != nil {
@@ -106,7 +106,7 @@ struct ProjectRepositoryPage: View {
         .settingsList()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(linked == nil ? "Link" : "Save") { link() }
+                Button(linked == nil ? String(localized: "Link") : String(localized: "Save")) { link() }
                     .disabled(!canLink)
                     .accessibilityIdentifier("project.repository.toolbarLink")
             }
@@ -177,7 +177,7 @@ struct ProjectRepositoryPage: View {
     /// Every other repository known here, folded under one row (there can be dozens).
     @ViewBuilder private var otherFolders: some View {
         let label = HStack {
-            Text(choices.here.isEmpty ? "Repositories" : "Other Repositories").foregroundStyle(Color.hqLabel)
+            Text(choices.here.isEmpty ? String(localized: "Repositories") : String(localized: "Other Repositories")).foregroundStyle(Color.hqLabel)
             Spacer(minLength: 8)
             Text("\(choices.elsewhere.count)").foregroundStyle(Color.hqLabel2)
         }
@@ -191,7 +191,7 @@ struct ProjectRepositoryPage: View {
                 }
                 .contentShape(Rectangle())
             }
-            .accessibilityValue(othersOpen ? "Expanded" : "Collapsed")
+            .accessibilityValue(othersOpen ? String(localized: "Expanded") : String(localized: "Collapsed"))
             .accessibilityIdentifier("project.repository.others")
             if othersOpen { ForEach(choices.elsewhere, id: \.self) { folderChoice($0) } }
         } else {
@@ -269,15 +269,15 @@ struct ProjectRepositoryPage: View {
                 show(saved)
                 loadFailed = false
                 readChoices()
-                statusNote = "Linked to \(SessionStore.folderName(saved.path)) (\(saved.main)). Checking pull requests…"
+                statusNote = String(localized: "Linked to \(SessionStore.folderName(saved.path)) (\(saved.main)). Checking pull requests…")
                 Haptics.play(.success)
             } catch SessionPRRepoError.notARepository {
-                problem = "That folder isn’t a git repository on the computer running Hermes."
+                problem = String(localized: "That folder isn’t a git repository on the computer running Hermes.")
             } catch SessionPRRepoError.invalidPublicRepo {
                 problemField = .publicRepository
-                problem = "Write the public repository as owner/repo."
+                problem = String(localized: "Write the public repository as owner/repo.")
             } catch {
-                problem = "Couldn’t link the repository. Check the folder and try again."
+                problem = String(localized: "Couldn’t link the repository. Check the folder and try again.")
             }
         }
     }
@@ -293,7 +293,7 @@ struct ProjectRepositoryPage: View {
                 try await store.unlinkPRRepo(project: project)
                 linked = nil
             } catch {
-                problem = "Couldn’t unlink the repository. Try again."
+                problem = String(localized: "Couldn’t unlink the repository. Try again.")
             }
         }
     }

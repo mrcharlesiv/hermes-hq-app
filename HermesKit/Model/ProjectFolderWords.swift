@@ -55,10 +55,10 @@ nonisolated enum ProjectFolderWords {
     /// The gateway's errno words (`not-found`, `permission-denied`, …) as a sentence.
     static func reason(_ code: String) -> String {
         switch code.lowercased() {
-        case "not-found", "enoent": return "This folder isn’t there anymore."
-        case "permission-denied", "eacces", "eperm": return "Hermes isn’t allowed to open this folder."
-        case "not-a-directory", "enotdir": return "This isn’t a folder."
-        default: return "This folder couldn’t be opened."
+        case "not-found", "enoent": return String(localized: "This folder isn’t there anymore.")
+        case "permission-denied", "eacces", "eperm": return String(localized: "Hermes isn’t allowed to open this folder.")
+        case "not-a-directory", "enotdir": return String(localized: "This isn’t a folder.")
+        default: return String(localized: "This folder couldn’t be opened.")
         }
     }
 }

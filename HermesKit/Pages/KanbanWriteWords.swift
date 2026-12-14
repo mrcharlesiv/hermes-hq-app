@@ -14,15 +14,15 @@ nonisolated enum KanbanWriteWords {
     /// The alert's title for a failed write, or nil when the short notice is enough.
     static func failureTitle(_ key: String) -> String? {
         switch key {
-        case "move": "Couldn’t Move the Task"
-        case "assign": "Couldn’t Assign the Task"
-        case "priority": "Couldn’t Set the Priority"
-        case "body": "Couldn’t Save the Description"
-        case "comment", "requeue": "Couldn’t Post the Comment"
-        case restart: "Couldn’t Start the Task Again"
-        case "archive": "Couldn’t Archive the Task"
-        case undoArchive: "Couldn’t Undo the Archive"
-        case "delete": "Couldn’t Delete the Task"
+        case "move": String(localized: "Couldn’t Move the Task")
+        case "assign": String(localized: "Couldn’t Assign the Task")
+        case "priority": String(localized: "Couldn’t Set the Priority")
+        case "body": String(localized: "Couldn’t Save the Description")
+        case "comment", "requeue": String(localized: "Couldn’t Post the Comment")
+        case restart: String(localized: "Couldn’t Start the Task Again")
+        case "archive": String(localized: "Couldn’t Archive the Task")
+        case undoArchive: String(localized: "Couldn’t Undo the Archive")
+        case "delete": String(localized: "Couldn’t Delete the Task")
         default: nil
         }
     }

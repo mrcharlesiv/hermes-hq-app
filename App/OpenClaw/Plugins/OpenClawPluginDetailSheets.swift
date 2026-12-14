@@ -86,7 +86,7 @@ struct OpenClawPluginDetailView: View {
         OCPage {
             if DeviceWord.isMac {
                 Button { model.closeDetail() } label: {
-                    Label(detail == nil ? "Back to Plugins" : "Back to Explore plugins", systemImage: "chevron.left")
+                    Label(detail == nil ? String(localized: "Back to Plugins") : String(localized: "Back to Explore plugins"), systemImage: "chevron.left")
                         .font(Font.hq(.footnote))
                         .foregroundStyle(Color.hqLabel2)
                 }
@@ -94,13 +94,13 @@ struct OpenClawPluginDetailView: View {
             }
             header
             if let unavailable = info?.unavailableSummary {
-                OCNotice("Unavailable: \(unavailable)", tone: .warn)
+                OCNotice(String(localized: "Unavailable: \(unavailable)"), tone: .warn)
             }
             if row?.state.lowercased() == "needs-setup" {
-                OCNotice("This plugin requires additional configuration.", tone: .warn)
+                OCNotice(String(localized: "This plugin requires additional configuration."), tone: .warn)
             }
             OCPluginsBanners(model: model, catalogWarning: false)
-            OCTabs(tabs, selection: $tab, identifier: "openclaw.plugins.detail.tabs") { $0.rawValue }
+            OCTabs(tabs, selection: $tab, identifier: "openclaw.plugins.detail.tabs") { String(localized: LocalizedStringResource(stringLiteral: $0.rawValue)) }
             tabBody
         }
         .refreshable {
@@ -174,13 +174,13 @@ struct OpenClawPluginDetailView: View {
     @ViewBuilder private var chips: some View {
         OCChipFlow {
             if let detail {
-                if detail.official { OCChip("Official", tone: .ok) }
+                if detail.official { OCChip(String(localized: "Official"), tone: .ok) }
                 if let tier = detail.verification { OCChip(tier.capitalized, tone: .ok) }
                 if let security = detail.security {
-                    OCChip("Security audit: \(security)", tone: security.lowercased() == "clean" ? .ok : .warn)
+                    OCChip(String(localized: "Security audit: \(security)"), tone: security.lowercased() == "clean" ? .ok : .warn)
                 }
                 if let downloads = detail.item.downloads {
-                    OCChip("\(downloads.formatted(.number.notation(.compactName))) installs")
+                    OCChip(String(localized: "\(downloads.formatted(.number.notation(.compactName))) installs"))
                 }
                 ForEach(detail.item.categories, id: \.self) { OCChip($0.capitalized) }
             }
@@ -247,10 +247,10 @@ struct OpenClawPluginDetailView: View {
 
     private static func trustWord(_ disposition: String) -> String {
         switch disposition.lowercased() {
-        case "clean": "Verified"
-        case "review-recommended": "Review recommended"
-        case "review-required": "Review required"
-        case "blocked": "Blocked"
+        case "clean": String(localized: "Verified")
+        case "review-recommended": String(localized: "Review recommended")
+        case "review-required": String(localized: "Review required")
+        case "blocked": String(localized: "Blocked")
         default: disposition.capitalized
         }
     }
@@ -309,23 +309,23 @@ struct OpenClawPluginDetailView: View {
 
     @ViewBuilder private var facts: some View {
         if let detail {
-            OCSection("Catalog plugin") {
+            OCSection(String(localized: "Catalog plugin")) {
                 OCRows {
-                    OCRow("Author", value: detail.author ?? "Unknown")
-                    if let version = detail.version { OCRow("Latest Version", value: version, monoValue: true) }
-                    if let verification = detail.verification { OCRow("Verification", value: verification.capitalized) }
-                    if let security = detail.security { OCRow("Security audit", value: security.capitalized) }
-                    OCRow("Trust", value: detail.official ? "Official" : "Community")
+                    OCRow(String(localized: "Author"), value: detail.author ?? String(localized: "Unknown"))
+                    if let version = detail.version { OCRow(String(localized: "Latest Version"), value: version, monoValue: true) }
+                    if let verification = detail.verification { OCRow(String(localized: "Verification"), value: verification.capitalized) }
+                    if let security = detail.security { OCRow(String(localized: "Security audit"), value: security.capitalized) }
+                    OCRow(String(localized: "Trust"), value: detail.official ? "Official" : String(localized: "Community"))
                 }
             }
-            OCSection("Declared") {
+            OCSection(String(localized: "Declared")) {
                 OCRows {
-                    OCRow("MCP Servers", value: detail.mcpServers.isEmpty ? "none" : detail.mcpServers.joined(separator: ", "))
-                    OCRow("Included Skills", value: detail.skills.count.formatted(), monoValue: true)
+                    OCRow(String(localized: "MCP Servers"), value: detail.mcpServers.isEmpty ? String(localized: "none") : detail.mcpServers.joined(separator: ", "))
+                    OCRow(String(localized: "Included Skills"), value: detail.skills.count.formatted(), monoValue: true)
                 }
             }
             if detail.repository != nil || detail.documentation != nil || detail.securityAuditURL != nil {
-                OCSection("Links") {
+                OCSection(String(localized: "Links")) {
                     OCRows {
                         if let link = detail.repository { linkRow("Repository", link) }
                         if let link = detail.documentation { linkRow("Documentation", link) }
@@ -335,10 +335,10 @@ struct OpenClawPluginDetailView: View {
             }
         }
         if let info {
-            OCSection("Overview") {
+            OCSection(String(localized: "Overview")) {
                 OCRows {
-                    OCRow("Version", value: info.version ?? "Unknown", monoValue: true)
-                    if let trust = info.trustDisposition { OCRow("Trust", value: Self.trustWord(trust)) }
+                    OCRow(String(localized: "Version"), value: info.version ?? String(localized: "Unknown"), monoValue: true)
+                    if let trust = info.trustDisposition { OCRow(String(localized: "Trust"), value: Self.trustWord(trust)) }
                     ForEach(info.trustReasons, id: \.self) { reason in
                         Text(reason)
                             .font(Font.hq(.caption))
@@ -349,13 +349,13 @@ struct OpenClawPluginDetailView: View {
                     }
                 }
             }
-            OCSection("Declared") {
+            OCSection(String(localized: "Declared")) {
                 OCRows {
-                    OCRow("Tools", value: info.tools.count.formatted(), monoValue: true)
-                    OCRow("Channels", value: info.channels.isEmpty ? "none" : info.channels.joined(separator: ", "))
-                    OCRow("MCP Servers", value: info.mcpServers.isEmpty ? "none" : info.mcpServers.joined(separator: ", "))
-                    OCRow("Providers", value: info.providers.isEmpty ? "none" : info.providers.joined(separator: ", "))
-                    OCRow("Included Skills", value: info.skills.count.formatted(), monoValue: true)
+                    OCRow(String(localized: "Tools"), value: info.tools.count.formatted(), monoValue: true)
+                    OCRow(String(localized: "Channels"), value: info.channels.isEmpty ? String(localized: "none") : info.channels.joined(separator: ", "))
+                    OCRow(String(localized: "MCP Servers"), value: info.mcpServers.isEmpty ? String(localized: "none") : info.mcpServers.joined(separator: ", "))
+                    OCRow(String(localized: "Providers"), value: info.providers.isEmpty ? String(localized: "none") : info.providers.joined(separator: ", "))
+                    OCRow(String(localized: "Included Skills"), value: info.skills.count.formatted(), monoValue: true)
                 }
             }
         }
@@ -387,7 +387,7 @@ struct OpenClawPluginDetailView: View {
                     .foregroundStyle(Color.hqLabel2)
             }
         } else {
-            OCSection(info == nil ? "Included skills" : "Bundled skills", count: skills.count) {
+            OCSection(info == nil ? String(localized: "Included skills") : String(localized: "Bundled skills"), count: skills.count) {
                 OCRows {
                     ForEach(skills, id: \.self) { skill in
                         OCRow(skill, trailing: {
@@ -430,18 +430,18 @@ struct OpenClawPluginDetailView: View {
                 }
             }
             if loadingConfig && savedConfigText == nil {
-                OCPluginsLoading(text: "Loading configuration…")
+                OCPluginsLoading(text: String(localized: "Loading configuration…"))
             } else if let savedConfigText {
-                OCSection("Configuration") {
-                    OCSeg("Editor", options: [("Form", 0), ("Raw", 1)], selection: $configMode)
+                OCSection(String(localized: "Configuration")) {
+                    OCSeg(String(localized: "Editor"), options: [("Form", 0), ("Raw", 1)], selection: $configMode)
                         .disabled(!configValid)
                 } content: {
                     if configMode == 0 { configForm } else { configRaw }
                     if !configValid {
-                        OCNotice("Enter a valid JSON object to use the form or save changes.", tone: .warn)
+                        OCNotice(String(localized: "Enter a valid JSON object to use the form or save changes."), tone: .warn)
                     }
                     if model.isAdmin {
-                        Button(savingConfig ? "Saving…" : "Save Plugin Config") { Task { await savePluginConfig() } }
+                        Button(savingConfig ? String(localized: "Saving…") : String(localized: "Save Plugin Config")) { Task { await savePluginConfig() } }
                             .ocButton(.primary, fullWidth: !wide)
                             .disabled(!configValid || configJSONText == savedConfigText)
                             .accessibilityIdentifier("openclaw.plugins.detail.saveconfig")
@@ -450,7 +450,7 @@ struct OpenClawPluginDetailView: View {
                 .disabled(savingConfig || loadingConfig)
             }
             if !info.credentials.isEmpty {
-                OCSection("Credentials") {
+                OCSection(String(localized: "Credentials")) {
                     OCRows {
                         ForEach(info.credentials) { credential in credentialRow(credential) }
                     }
@@ -498,7 +498,7 @@ struct OpenClawPluginDetailView: View {
                     .ocField(mono: true)
             }
         case .array, .object, .null:
-            OCFieldGroup(label, hint: "A list or a group: edit it under Raw.") {
+            OCFieldGroup(label, hint: String(localized: "A list or a group: edit it under Raw.")) {
                 OCCode(Self.compact(configObject[key] ?? .null), lineLimit: 3)
             }
         }
@@ -551,7 +551,7 @@ struct OpenClawPluginDetailView: View {
     }
 
     @ViewBuilder private var mcpTab: some View {
-        OCSection("MCP Servers", count: mcpServers.isEmpty ? nil : mcpServers.count) {
+        OCSection(String(localized: "MCP Servers"), count: mcpServers.isEmpty ? nil : mcpServers.count) {
             OCRows {
                 ForEach(mcpServers, id: \.self) { name in
                     OCRow(name, leading: { OCRowIcon(systemName: "server.rack", tone: .neutral) })
@@ -569,7 +569,7 @@ struct OpenClawPluginDetailView: View {
 
     @ViewBuilder private var accessTab: some View {
         if let info {
-            OCSection("Access & capabilities", hint: "What this plugin can access with the current policy.") {
+            OCSection(String(localized: "Access & capabilities"), hint: String(localized: "What this plugin can access with the current policy.")) {
                 OCRows {
                     if let allowed = info.promptContextAllowed {
                         accessRow("Add context to prompts", "Allows hooks to add plugin context before a model runs.", allowed)
@@ -587,25 +587,25 @@ struct OpenClawPluginDetailView: View {
 
     private func accessRow(_ title: String, _ note: String, _ allowed: Bool) -> some View {
         OCRow(title, subtitle: note, trailing: {
-            OCChip(allowed ? "Allowed" : "Blocked", tone: allowed ? .ok : .neutral)
+            OCChip(allowed ? String(localized: "Allowed") : String(localized: "Blocked"), tone: allowed ? .ok : .neutral)
         })
     }
 
     @ViewBuilder private var lifecycleTab: some View {
         if let info {
-            OCSection("Lifecycle") {
+            OCSection(String(localized: "Lifecycle")) {
                 OCRows {
-                    OCRow("Installed source", value: Self.sourceWord(row))
-                    OCRow("Version", value: info.version ?? row?.version ?? "Unknown", monoValue: true)
+                    OCRow(String(localized: "Installed source"), value: Self.sourceWord(row))
+                    OCRow(String(localized: "Version"), value: info.version ?? row?.version ?? String(localized: "Unknown"), monoValue: true)
                     if let trust = info.trustDisposition {
-                        OCRow("Trust status", trailing: { OCChip(Self.trustWord(trust), tone: Self.trustTone(trust)) })
+                        OCRow(String(localized: "Trust status"), trailing: { OCChip(Self.trustWord(trust), tone: Self.trustTone(trust)) })
                     }
                     if let row, row.removable, model.mayMutate {
                         Button {
                             model.uninstallKeepFiles = false
                             model.uninstallCandidate = row
                         } label: {
-                            OCRow("Uninstall \(row.name)", chevron: true, titleTone: .bad)
+                            OCRow(String(localized: "Uninstall \(row.name)"), chevron: true, titleTone: .bad)
                         }
                         .ocPress()
                         .disabled(model.mutationInFlight)
@@ -619,9 +619,9 @@ struct OpenClawPluginDetailView: View {
     private static func sourceWord(_ row: OpenClawPluginsModel.PluginRow?) -> String {
         switch (row?.installSource ?? row?.origin ?? "").lowercased() {
         case "clawhub": "ClawHub"
-        case "official": "Official"
-        case "bundled": "Bundled"
-        case "": "Unknown"
+        case "official": String(localized: "Official")
+        case "bundled": String(localized: "Bundled")
+        case "": String(localized: "Unknown")
         case let other: other.capitalized
         }
     }
@@ -759,7 +759,7 @@ struct OpenClawPluginSkillReaderSheet: View {
         NavigationStack {
             OCPage {
                 if files.isEmpty {
-                    OCCard { OCEmpty("No files", message: "This skill has nothing to read.") }
+                    OCCard { OCEmpty(String(localized: "No files"), message: String(localized: "This skill has nothing to read.")) }
                 }
                 ForEach(files, id: \.path) { file in
                     OCSection(file.path) { OCCode(file.content) }
@@ -785,8 +785,8 @@ struct OpenClawPluginUninstallSheet: View {
             OCPage {
                 if let error = model.errorMessage { OCNotice(error, tone: .bad) }
                 OCRows {
-                    OCRow("Uninstall \"\(plugin.name)\" from this OpenClaw gateway?")
-                    OCToggleRow("Keep plugin data files on disk", isOn: $model.uninstallKeepFiles)
+                    OCRow(String(localized: "Uninstall \"\(plugin.name)\" from this OpenClaw gateway?"))
+                    OCToggleRow(String(localized: "Keep plugin data files on disk"), isOn: $model.uninstallKeepFiles)
                 }
                 Button("Uninstall \(plugin.name)") {
                     Task { await model.confirmAndUninstall(plugin, keepFiles: model.uninstallKeepFiles) }
@@ -827,7 +827,7 @@ struct OpenClawPluginConsentSheet: View {
                     declared("Declared Channels", insp.channels)
                     declared("Declared MCP Servers", insp.mcpServers)
                 }
-                Button(busy ? "Approving…" : "Approve & Continue") {
+                Button(busy ? String(localized: "Approving…") : String(localized: "Approve & Continue")) {
                     busy = true
                     // The sheet closes first, then the approved change runs (its progress shows on the page). A
                     // successful install leaves the plugin page, and a sheet still up on a page being popped would

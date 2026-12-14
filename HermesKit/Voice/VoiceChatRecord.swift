@@ -213,7 +213,7 @@ nonisolated enum VoiceChatRecord {
         /// Each "Voice assistant:" line's words, for verifying an assistant reply was spoken in historical records.
         var assistantLines: [String] = []
 
-        var title: String { length.map { "Voice Chat · \($0)" } ?? "Voice Chat" }
+        var title: String { length.map { String(localized: "Voice Chat · \($0)") } ?? String(localized: "Voice Chat") }
     }
 
     private static let head = try! NSRegularExpression(pattern: #"^\[Voice chat transcript(?: · ([0-9:]{1,9}))?\][ \t]*(?:\r?\n|$)"#)

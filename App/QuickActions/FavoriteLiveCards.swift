@@ -194,7 +194,7 @@ struct FavoriteTasksCard: View {
     var body: some View {
         let _ = Theme.touch()
         let snapshot = model.tasksFrame(viewKey: viewKey)
-        let title = tile.name.isEmpty ? (snapshot?.name ?? "Today") : tile.name
+        let title = tile.name.isEmpty ? (snapshot?.name ?? String(localized: "Today")) : tile.name
         let tint = Color(uiColor: QuickTileLook.color(tile.tint))
         let symbol = snapshot.map { TasksNavigationLayout.symbol(for: $0.view, sections: TasksHub.current?.sections ?? []) } ?? "checklist"
         let excludedTaskIds: Set<String> = {
@@ -236,7 +236,7 @@ struct FavoriteTasksCard: View {
                                     .contentShape(Rectangle().inset(by: -6))
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Add Task")
+                            .accessibilityLabel(String(localized: "Add Task"))
                         }
                     }
                 }
@@ -471,7 +471,7 @@ struct FavoriteNeedsYouCard: View {
         let items = model.attentionItems(hasTodayTasksCard: hasTodayTasksCard)
         let shownLimit = Self.visibleLimit(for: items.count, size: size)
         let urgentCount = items.count(where: \.urgent)
-        let title = tile.name.isEmpty ? "Needs You" : tile.name
+        let title = tile.name.isEmpty ? String(localized: "Needs You") : tile.name
 
         VStack(alignment: .leading, spacing: dp(8)) {
             LiveCardHeader(
@@ -497,7 +497,7 @@ struct FavoriteNeedsYouCard: View {
             if items.isEmpty {
                 Spacer(minLength: 0)
                 VStack(alignment: .leading, spacing: dp(4)) {
-                    Text("All Caught Up")
+                    Text(String(localized: "All Caught Up"))
                         .font(Font.hq(.headline))
                         .foregroundStyle(Color.hqLabel)
                     Text("Approvals, waiting tasks, failed jobs, and active bots appear here.")
@@ -603,9 +603,9 @@ struct FavoriteBotCard: View {
     var body: some View {
         let _ = Theme.touch()
         let bot = model.bot(tile.bot)
-        let name = tile.name.isEmpty ? (bot?.name ?? tile.botName ?? "Bot") : tile.name
+        let name = tile.name.isEmpty ? (bot?.name ?? tile.botName ?? String(localized: "Bot")) : tile.name
         let fallbackTone: BotList.Tone = .secondary
-        let line = bot.map(BotList.secondLine) ?? (text: dimmed ? "Not on this gateway" : "Tap to open chat", tone: fallbackTone)
+        let line = bot.map(BotList.secondLine) ?? (text: dimmed ? String(localized: "Not on this gateway") : String(localized: "Tap to open chat"), tone: fallbackTone)
         let lineColor: Color = switch line.tone {
         case .attention: Color.hqOrange
         case .tint: Color.hqTintText
@@ -648,9 +648,9 @@ struct FavoriteBotCard: View {
 
             if size != .small && !dimmed {
                 HStack(spacing: dp(8)) {
-                    quickPill("Memo", symbol: "mic.fill", tint: Color.hqRed, action: onMemo)
-                    quickPill("Talk", symbol: "waveform", tint: Color.hqGreen, action: onTalk)
-                    quickPill("New", symbol: "square.and.pencil", tint: Color.hqTint, action: onNewChat)
+                    quickPill(String(localized: "Memo"), symbol: "mic.fill", tint: Color.hqRed, action: onMemo)
+                    quickPill(String(localized: "Talk"), symbol: "waveform", tint: Color.hqGreen, action: onTalk)
+                    quickPill(String(localized: "New"), symbol: "square.and.pencil", tint: Color.hqTint, action: onNewChat)
                 }
             }
         }
@@ -690,7 +690,7 @@ struct FavoriteGroupChatCard: View {
     var body: some View {
         let _ = Theme.touch()
         let room = model.room(tile.roomKey)
-        let title = tile.name.isEmpty ? (room?.name ?? tile.roomName ?? "Group Chat") : tile.name
+        let title = tile.name.isEmpty ? (room?.name ?? tile.roomName ?? String(localized: "Group Chat")) : tile.name
         let faceSize = HQFont.scaled(size == .small ? 40 : 44)
 
         VStack(alignment: .leading, spacing: dp(8)) {
@@ -753,14 +753,14 @@ struct FavoriteChatSessionCard: View {
         let _ = Theme.touch()
         let session = model.session(id: tile.sessionId, profile: tile.bot)
         let bot = model.bot(session?.profile ?? tile.bot)
-        let title = tile.name.isEmpty ? (session?.title ?? tile.sessionTitle ?? "Chat") : tile.name
+        let title = tile.name.isEmpty ? (session?.title ?? tile.sessionTitle ?? String(localized: "Chat")) : tile.name
         let botLabel = bot?.name ?? tile.botName ?? "Hermes"
         let snippet: String = {
             if let input = session?.inputDetail, !input.isEmpty { return input }
             if let step = session?.step, !step.isEmpty { return LiveSteps.line(step) }
             if let preview = session?.preview, !preview.isEmpty { return preview }
             if let meta = session?.metadata, !meta.isEmpty { return meta }
-            return "Chat with \(botLabel)"
+            return String(localized: "Chat with \(botLabel)")
         }()
 
         VStack(alignment: .leading, spacing: dp(8)) {
@@ -822,19 +822,19 @@ struct FavoriteJobCard: View {
 
     private func singleJobBody(jobKey: String) -> some View {
         let info = model.job(jobKey)
-        let title = tile.name.isEmpty ? (info?.title ?? tile.jobName ?? "Job") : tile.name
+        let title = tile.name.isEmpty ? (info?.title ?? tile.jobName ?? String(localized: "Job")) : tile.name
         let running = info?.running ?? model.runningTiles.contains(tile.id)
         let failed = info?.attention.failed ?? false
         let dismissed = info?.attention.dismissed ?? false
         let paused = info.map { JobActions.isPaused($0.job) } ?? false
         let dotColor: Color = running ? Color.hqTint : failed ? Color.hqRed : paused || dismissed ? Color.hqLabel3 : Color.hqGreen
         let statusText: String = {
-            if running { return "Running…" }
-            if failed { return "Last run failed" }
-            if paused { return "Paused" }
+            if running { return String(localized: "Running…") }
+            if failed { return String(localized: "Last run failed") }
+            if paused { return String(localized: "Paused") }
             if dismissed { return info?.attention.overdue == nil ? "Scheduled" : "Overdue" }
             if let job = info?.job, let note = JobWords.lastRunNote(job) { return note }
-            return "Scheduled"
+            return String(localized: "Scheduled")
         }()
         let scheduleLine = info.map { JobWords.rowSubtitle($0.job, running: running) } ?? "Open Jobs to sync"
 
@@ -858,7 +858,7 @@ struct FavoriteJobCard: View {
             Spacer(minLength: 0)
             if !dimmed {
                 Button { onRunNow(jobKey, title) } label: {
-                    Label(running ? "Running…" : "Run Now", systemImage: "play.fill")
+                    Label(running ? String(localized: "Running…") : String(localized: "Run Now"), systemImage: "play.fill")
                         .font(Font.hq(.caption, weight: .semibold))
                         .foregroundStyle(Color.hqTintText)
                         .padding(.horizontal, dp(10))
@@ -878,7 +878,7 @@ struct FavoriteJobCard: View {
     private var upcomingBody: some View {
         let limit = size == .small ? 2 : (size.rowSpan > 1 ? 6 : 4)
         let items = model.upcomingJobs(limit: limit)
-        let title = tile.name.isEmpty ? "Upcoming Jobs" : tile.name
+        let title = tile.name.isEmpty ? String(localized: "Upcoming Jobs") : tile.name
 
         return VStack(alignment: .leading, spacing: dp(8)) {
             LiveCardHeader(symbol: "calendar.badge.clock", tint: Color.hqOrange, title: title) {
@@ -899,7 +899,7 @@ struct FavoriteJobCard: View {
                         let dot: Color = entry.running ? Color.hqTint : entry.failed ? Color.hqRed : entry.overdue ? Color.hqOrange : Color.hqGreen
                         let schedule = JobWords.rowSubtitle(entry.job, running: false)
                         let subtitle: String = {
-                            if entry.running { return "Running…" }
+                            if entry.running { return String(localized: "Running…") }
                             if let reason = entry.reason { return "\(reason) · \(schedule)" }
                             return schedule
                         }()
@@ -952,7 +952,7 @@ struct FavoriteKanbanCard: View {
     var body: some View {
         let _ = Theme.touch()
         let snap = model.kanbanSnapshot(boardSlug: tile.boardSlug, columnStatus: tile.columnStatus)
-        let title = tile.name.isEmpty ? (snap?.title ?? tile.boardName ?? "Kanban") : tile.name
+        let title = tile.name.isEmpty ? (snap?.title ?? tile.boardName ?? String(localized: "Kanban")) : tile.name
         let maxCards = size == .small ? 2 : (size.rowSpan > 1 ? 6 : 3)
 
         VStack(alignment: .leading, spacing: dp(8)) {
@@ -1071,9 +1071,9 @@ struct FavoriteGatewayStatusCard: View {
                 }
 
                 HStack(spacing: dp(12)) {
-                    statChip(label: "Active", value: status.sessionsWords)
+                    statChip(label: String(localized: "Active"), value: status.sessionsWords)
                     if let subs = model.activeSubagents {
-                        statChip(label: "Helpers", value: "\(subs)")
+                        statChip(label: String(localized: "Helpers"), value: "\(subs)")
                     }
                 }
 
@@ -1110,7 +1110,7 @@ struct FavoriteGatewayStatusCard: View {
                 if model.statusLoading {
                     ProgressView().controlSize(.small)
                 } else {
-                    Text(up ? "Connected" : "Offline")
+                    Text(up ? String(localized: "Connected") : String(localized: "Offline"))
                         .font(Font.hq(.headline))
                         .foregroundStyle(Color.hqLabel2)
                 }
@@ -1205,7 +1205,7 @@ struct FavoriteUsageCard: View {
                 if !report.daily.isEmpty {
                     let bars = Array(report.daily.suffix(size == .small ? 7 : 14))
                     Chart(bars) { day in
-                        BarMark(x: .value("Day", day.id), y: .value("Tokens", day.tokens))
+                        BarMark(x: .value(String(localized: "Day"), day.id), y: .value(String(localized: "Tokens"), day.tokens))
                             .foregroundStyle(Color.hqTint.gradient)
                             .cornerRadius(dp(4))
                     }
@@ -1219,7 +1219,7 @@ struct FavoriteUsageCard: View {
                 if model.usageLoadingDays.contains(days) {
                     ProgressView().controlSize(.small)
                 } else {
-                    Text(model.isGatewayOnline ? "No usage data yet." : "Offline")
+                    Text(model.isGatewayOnline ? String(localized: "No usage data yet.") : String(localized: "Offline"))
                         .font(Font.hq(.footnote))
                         .foregroundStyle(Color.hqLabel2)
                 }
@@ -1361,7 +1361,7 @@ struct FavoriteActiveRunsCard: View {
     var body: some View {
         let _ = Theme.touch()
         let runs = model.activeRunItems()
-        let title = tile.name.isEmpty ? "Active Now" : tile.name
+        let title = tile.name.isEmpty ? String(localized: "Active Now") : tile.name
 
         VStack(alignment: .leading, spacing: dp(8)) {
             LiveCardHeader(symbol: "bolt.horizontal.circle.fill", tint: runs.isEmpty ? Color.hqLabel2 : Color.hqTint, title: title) {
@@ -1443,7 +1443,7 @@ struct FavoriteInlineAskCard: View {
         let profile = tile.bot ?? model.bots.first?.id ?? "default"
         let bot = model.bot(profile)
         let botName = bot?.name ?? tile.botName ?? "Hermes"
-        let title = tile.name.isEmpty ? "Ask \(botName)" : tile.name
+        let title = tile.name.isEmpty ? String(localized: "Ask \(botName)") : tile.name
         let state = model.inlineAskByTile[tile.id]
 
         VStack(alignment: .leading, spacing: dp(8)) {
@@ -1556,7 +1556,7 @@ struct FavoriteLivePeekCard: View {
         let _ = Theme.touch()
         let active = model.livePeekItems()
         let lead = tile.bot.flatMap { model.bot($0) } ?? model.bots.first
-        let title = tile.name.isEmpty ? "Browser & Screen" : tile.name
+        let title = tile.name.isEmpty ? String(localized: "Browser & Screen") : tile.name
 
         let tealTint = Color(uiColor: QuickTileLook.color(.teal))
         VStack(alignment: .leading, spacing: dp(8)) {
@@ -1585,7 +1585,7 @@ struct FavoriteLivePeekCard: View {
                             .font(Font.hq(.footnote, weight: .semibold))
                             .foregroundStyle(Color.hqLabel)
                             .lineLimit(1)
-                        Text(first.browserLine ?? "Using its screen")
+                        Text(first.browserLine ?? String(localized: "Using its screen"))
                             .font(Font.hq(.caption2))
                             .foregroundStyle(Color.hqLabel2)
                             .lineLimit(1)
@@ -1690,9 +1690,9 @@ struct FavoriteProactivityCard: View {
 
         var title: String {
             switch self {
-            case .start: "Start"
+            case .start: String(localized: "Start")
             case .done: "Done"
-            case .helpful: "Helpful"
+            case .helpful: String(localized: "Helpful")
             case .open: "Open"
             }
         }
@@ -1728,11 +1728,11 @@ struct FavoriteProactivityCard: View {
     }
 
     static func findDetail(_ find: ProactivityBeta.Find) -> String {
-        if find.urgent { return "Time-sensitive" }
-        if find.isSaidInChat { return "Sent to chat" }
+        if find.urgent { return String(localized: "Time-sensitive") }
+        if find.isSaidInChat { return String(localized: "Sent to chat") }
         if let why = find.why, !why.isEmpty { return why }
         if !find.summary.isEmpty { return find.summary }
-        return "Waiting for you"
+        return String(localized: "Waiting for you")
     }
 
     /// [proactivity-080] The usage metric, the same words as the Settings page: "Nudges Today" (against Extra Nudges a
@@ -1827,10 +1827,10 @@ struct FavoriteProactivityCard: View {
             case .failed(let message):
                 Spacer(minLength: 0)
                 VStack(alignment: .leading, spacing: dp(4)) {
-                    Text(model.isGatewayOnline ? "Couldn’t load" : "Offline")
+                    Text(model.isGatewayOnline ? String(localized: "Couldn’t load") : String(localized: "Offline"))
                         .font(Font.hq(.subheadline, weight: .semibold))
                         .foregroundStyle(Color.hqLabel)
-                    Text(model.isGatewayOnline ? message : "Connect to check Proactivity status.")
+                    Text(model.isGatewayOnline ? message : String(localized: "Connect to check Proactivity status."))
                         .font(Font.hq(.caption))
                         .foregroundStyle(Color.hqLabel2)
                         .lineLimit(2)
@@ -1930,7 +1930,7 @@ struct FavoriteProactivityCard: View {
         Spacer(minLength: 0)
         if size != .small && !dimmed {
             Button { onTurnOn(profile) } label: {
-                Label(busy ? "Turning On…" : "Turn On", systemImage: ProactivityBeta.symbol)
+                Label(busy ? String(localized: "Turning On…") : String(localized: "Turn On"), systemImage: ProactivityBeta.symbol)
                     .font(Font.hq(.caption, weight: .semibold))
                     .foregroundStyle(Color.hqOnTintFill)
                     .padding(.horizontal, dp(10))
@@ -1976,7 +1976,7 @@ struct FavoriteProactivityCard: View {
                     .font(Font.hq(.subheadline))
                     .foregroundStyle(status.checkingInNow || busy ? Color.hqTint : Color.hqGreen)
                     .accessibilityHidden(true)
-                Text(status.checkingInNow || busy ? "Checking in…" : "All Caught Up")
+                Text(status.checkingInNow || busy ? String(localized: "Checking in…") : String(localized: "All Caught Up"))
                     .font(Font.hq(.subheadline, weight: .semibold))
                     .foregroundStyle(Color.hqLabel)
                     .lineLimit(1)
@@ -2034,7 +2034,7 @@ struct FavoriteProactivityCard: View {
                     .foregroundStyle(checking ? Color.hqTint : Color.hqGreen)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: dp(2)) {
-                    Text(checking ? "Checking in right now" : "All Caught Up")
+                    Text(checking ? String(localized: "Checking in right now") : String(localized: "All Caught Up"))
                         .font(Font.hq(.subheadline, weight: .semibold))
                         .foregroundStyle(Color.hqLabel)
                     Text(emptyDetail(status: status, checking: checking))
@@ -2077,7 +2077,7 @@ struct FavoriteProactivityCard: View {
                     HStack(spacing: dp(4)) {
                         Image(systemName: ProactivityBeta.symbol)
                             .font(Font.hq(.caption2, weight: .semibold))
-                        Text(checking ? "Checking…" : (isNarrow ? "Check In" : "Check In Now"))
+                        Text(checking ? "Checking…" : (isNarrow ? String(localized: "Check In") : String(localized: "Check In Now")))
                             .font(Font.hq(.caption, weight: .semibold))
                             .lineLimit(1)
                     }
@@ -2230,11 +2230,11 @@ struct FavoriteProactivityCard: View {
     }
 
     private func emptyDetail(status: ProactivityBeta.Status, checking: Bool) -> String {
-        if checking { return "Looking across chats, tasks, and connected apps." }
+        if checking { return String(localized: "Looking across chats, tasks, and connected apps.") }
         if status.lastCheckAt != nil {
-            return "\(ProactivityBeta.chatsScannedWords(status.lastCheckAt)). Nothing waiting on you."
+            return String(localized: "\(ProactivityBeta.chatsScannedWords(status.lastCheckAt)). Nothing waiting on you.")
         }
-        return "Offered tasks, finds, and open items appear here."
+        return String(localized: "Offered tasks, finds, and open items appear here.")
     }
 
     /// [proactivity-080] The card's one status line, in the Settings headline's order and words: a timer Hermes would
@@ -2245,13 +2245,13 @@ struct FavoriteProactivityCard: View {
             return (ProactivityBeta.scheduleTroubleWords(problem), Color.hqOrange)
         }
         if status.checkingInNow || busy {
-            return ("Checking in now…", Color.hqTintText)
+            return (String(localized: "Checking in now…"), Color.hqTintText)
         }
         if let paused = ProactivityBeta.pausedWords(status) {
             return (paused, Color.hqLabel2)
         }
         if status.isObserveOnly {
-            return ("Keeping track quietly", Color.hqLabel2)
+            return (String(localized: "Keeping track quietly"), Color.hqLabel2)
         }
         // [proactivity-080] Nothing is posted in chat, so no check-in is scheduled: the choice made, not a fault.
         if ProactivityBeta.pageOnly(status) {
@@ -2259,15 +2259,15 @@ struct FavoriteProactivityCard: View {
         }
         let next = ProactivityBeta.nextCheckinSummary(status)
         if status.quietHoursActive {
-            let until = "Quiet until \(ProactivityBeta.clockWords(status.quietEnd))"
-            if let next, !isNarrow { return ("\(until) · Next \(next)", Color.hqLabel2) }
+            let until = String(localized: "Quiet until \(ProactivityBeta.clockWords(status.quietEnd))")
+            if let next, !isNarrow { return (String(localized: "\(until) · Next \(next)"), Color.hqLabel2) }
             return (until, Color.hqLabel2)
         }
         if let next {
-            return ("Next check-in \(next)", Color.hqLabel2)
+            return (String(localized: "Next check-in \(next)"), Color.hqLabel2)
         }
         // A heads-up-only setup is a choice, not a fault: said plainly, not in orange.
-        if ProactivityBeta.headsUpsOnly(status) { return ("Heads-ups only", Color.hqLabel2) }
+        if ProactivityBeta.headsUpsOnly(status) { return (String(localized: "Heads-ups only"), Color.hqLabel2) }
         return ("No check-in scheduled", Color.hqLabel2)
     }
 }
@@ -2283,7 +2283,7 @@ private struct NotThisMenu: ViewModifier {
                 .contextMenu {
                     Button { action() } label: { Label("Not This", systemImage: "hand.thumbsdown") }
                 }
-                .accessibilityAction(named: "Not This") { action() }
+                .accessibilityAction(named: String(localized: "Not This")) { action() }
         } else {
             content
         }

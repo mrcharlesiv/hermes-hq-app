@@ -123,7 +123,7 @@ nonisolated struct OpenClawChatRuns {
                 text = MessageThreading.strippingReplyTags(raw).text
             }
             if state == "error" {
-                let message = payload["errorMessage"]?.nonEmptyString ?? "OpenClaw couldn’t finish this reply."
+                let message = payload["errorMessage"]?.nonEmptyString ?? String(localized: "OpenClaw couldn’t finish this reply.")
                 updates.append(Update(type: "error", payload: ["message": .string(message)]))
             } else {
                 var completion: [String: JSONValue] = [:]
@@ -153,18 +153,18 @@ nonisolated struct OpenClawChatRuns {
     private static func status(_ payload: JSONValue) -> String? {
         if let retry = payload["retry"], retry["reason"]?.string == "rate_limit",
            let attempt = retry["attempt"]?.positiveInt, let count = retry["maxAttempts"]?.positiveInt {
-            return "Rate limited. Retrying \(attempt) of \(count)…"
+            return String(localized: "Rate limited. Retrying \(attempt) of \(count)…")
         }
         return switch payload["phase"]?.string {
-        case "waiting_for_state": "Waiting for the session…"
-        case "preparing_workspace": "Preparing the workspace…"
-        case "naming_worktree": "Naming the worktree…"
-        case "creating_worktree": "Creating the worktree…"
-        case "running_setup": "Running setup…"
-        case "provisioning_environment": "Setting up the environment…"
-        case "preparing_context": "Preparing context…"
-        case "memory_flushing": "Saving memory…"
-        case "starting_model": "Starting the model…"
+        case "waiting_for_state": String(localized: "Waiting for the session…")
+        case "preparing_workspace": String(localized: "Preparing the workspace…")
+        case "naming_worktree": String(localized: "Naming the worktree…")
+        case "creating_worktree": String(localized: "Creating the worktree…")
+        case "running_setup": String(localized: "Running setup…")
+        case "provisioning_environment": String(localized: "Setting up the environment…")
+        case "preparing_context": String(localized: "Preparing context…")
+        case "memory_flushing": String(localized: "Saving memory…")
+        case "starting_model": String(localized: "Starting the model…")
         default: nil
         }
     }
@@ -251,7 +251,7 @@ nonisolated extension OpenClawTranslation {
         let error = source["error"]?.nonEmptyString ?? result?["error"]?.nonEmptyString
         guard error != nil || source["isError"]?.bool == true || source["is_error"]?.bool == true
             || result?["isError"]?.bool == true else { return body }
-        let reason = error ?? body?.nonEmptyString ?? "Tool failed."
+        let reason = error ?? body?.nonEmptyString ?? String(localized: "Tool failed.")
         var failure: [String: JSONValue] = ["success": false, "error": .string(reason)]
         if let body, body.string != reason { failure["output"] = body }
         return .object(failure)
@@ -289,11 +289,11 @@ nonisolated enum OpenClawChatAttachments {
         let maxFile = policy.maxAttachmentBytes ?? (20 << 20)
         let maxImage = policy.maxImageBytes ?? (6 << 20)
         let maxItem = draft.kind == .image ? min(maxFile, maxImage) : maxFile
-        let missing = AttachmentUploadError(kind: .final, reason: "Couldn’t read “\(draft.name)”. Attach it again.")
+        let missing = AttachmentUploadError(kind: .final, reason: String(localized: "Couldn’t read “\(draft.name)”. Attach it again."))
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 else { throw missing }
         guard size <= maxItem else { throw AttachmentUploadError.tooBig(draft.name) }
         guard size <= remaining else {
-            throw AttachmentUploadError(kind: .final, reason: "These attachments are too large to send together. Try fewer files.")
+            throw AttachmentUploadError(kind: .final, reason: String(localized: "These attachments are too large to send together. Try fewer files."))
         }
         guard let bytes = try? Data(contentsOf: url, options: .mappedIfSafe), bytes.count == size else { throw missing }
         let mime = UTType(draft.typeIdentifier)?.preferredMIMEType

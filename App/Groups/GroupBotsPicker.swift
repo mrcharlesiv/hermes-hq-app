@@ -29,8 +29,8 @@ import UIKit
 
 /// The picker's rules, apart from the screen (unit tests read them).
 nonisolated enum GroupPickRules {
-    static let limitFooter = "A group chat can have up to 6 bots."
-    static let floorFooter = "A group chat needs at least 2 bots, so none can be removed."
+    static let limitFooter = String(localized: "A group chat can have up to 6 bots.")
+    static let floorFooter = String(localized: "A group chat needs at least 2 bots, so none can be removed.")
 
     enum Tap: Equatable { case added, removed, full, locked }
 
@@ -47,7 +47,7 @@ nonisolated enum GroupPickRules {
     static func canCreate(_ count: Int) -> Bool { (GroupLimits.minMembers...GroupLimits.maxMembers).contains(count) }
 
     /// The name field's placeholder: the picked bots' names, or `Group name` with none.
-    static func placeholder(_ names: [String]) -> String { names.isEmpty ? "Group name" : names.joined(separator: ", ") }
+    static func placeholder(_ names: [String]) -> String { names.isEmpty ? String(localized: "Group name") : names.joined(separator: ", ") }
 
     /// The bots of the list for a search (name, role and handle, case-insensitive).
     static func matches(_ bot: Bot, query: String) -> Bool {
@@ -108,8 +108,8 @@ final class GroupPickerModel {
     }
 
     var line: String {
-        editing == nil ? "Pick 2–6 bots to talk together."
-            : "Pick 2–6 bots for “\(roomName)”. The group chat and its history stay as they are."
+        editing == nil ? String(localized: "Pick 2–6 bots to talk together.")
+            : String(localized: "Pick 2–6 bots for “\(roomName)”. The group chat and its history stay as they are.")
     }
 
     var footer: String? {
@@ -154,14 +154,14 @@ final class GroupBotsPickerController: UIHostingController<HQScaledRoot<GroupBot
         self.model = model
         super.init(rootView: HQScaledRoot(GroupBotsPickerView(model: model, choose: {})))
         rootView = HQScaledRoot(GroupBotsPickerView(model: model, choose: { [weak self] in self?.choosePhoto() }))
-        title = editing == nil ? "New Group Chat" : model.roomName
+        title = editing == nil ? String(localized: "New Group Chat") : model.roomName
         navigationItem.largeTitleDisplayMode = .never
         navigationItem.hidesBackButton = true
         navigationItem.leftBarButtonItem = UIBarButtonItem.hqClose(.cancel, action: UIAction { [weak self] _ in
             self?.confirmLeaving { self?.leave() }
         })
         navigationItem.leftBarButtonItem?.accessibilityIdentifier = "group-picker.cancel"
-        saveItem = UIBarButtonItem(title: editing == nil ? "Create" : "Save", style: .prominent, target: self, action: #selector(save))
+        saveItem = UIBarButtonItem(title: editing == nil ? String(localized: "Create") : String(localized: "Save"), style: .prominent, target: self, action: #selector(save))
         saveItem.accessibilityIdentifier = "group-picker.save"
         navigationItem.rightBarButtonItem = saveItem
         observe()
@@ -235,7 +235,7 @@ final class GroupBotsPickerController: UIHostingController<HQScaledRoot<GroupBot
                     navigationController?.isModalInPresentation = false
                     navigationController?.popViewController(animated: true)
                 } catch {
-                    FailureAlert.present(error, fallbackTitle: "Couldn’t Change \(name)’s Bots", from: self) { self.save() }
+                    FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Change \(name)’s Bots"), from: self) { self.save() }
                 }
             }
             return
@@ -254,7 +254,7 @@ final class GroupBotsPickerController: UIHostingController<HQScaledRoot<GroupBot
                 services.openRoom(key, from: nil)
             } catch {
                 model.saving = false
-                FailureAlert.present(error, fallbackTitle: "Couldn’t Create \(name)", from: self) { self.save() }
+                FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Create \(name)"), from: self) { self.save() }
             }
         }
     }
@@ -284,7 +284,7 @@ struct GroupBotsPickerView: View {
                 Section {
                     HStack(spacing: dp(16)) {
                         GroupAvatar(image: model.image, faces: model.faces, size: dp(64))
-                        Button(model.image == nil ? "Add Group Photo" : "Change Photo", action: choose)
+                        Button(model.image == nil ? String(localized: "Add Group Photo") : String(localized: "Change Photo"), action: choose)
                             .hqBorderedButtonStyle()
                             .accessibilityIdentifier("group-picker.photo")
                     }
@@ -331,7 +331,7 @@ struct GroupBotsPickerView: View {
                         }
                             .buttonStyle(.plain)
                             .padding(.vertical, -dp(10))
-                            .hqIconLabel("Clear search")
+                            .hqIconLabel(String(localized: "Clear search"))
                     }
                 }
                 if model.loading {
@@ -344,7 +344,7 @@ struct GroupBotsPickerView: View {
                         .accessibilityHidden(true)
                     }
                 } else if shown.isEmpty {
-                    Text(model.query.isEmpty ? "No bots yet." : "No bots match “\(model.query.trimmingCharacters(in: .whitespacesAndNewlines))”.")
+                    Text(model.query.isEmpty ? String(localized: "No bots yet.") : String(localized: "No bots match “\(model.query.trimmingCharacters(in: .whitespacesAndNewlines))”."))
                         .foregroundStyle(Color.hqLabel2)
                         .padding(.vertical, dp(6))
                         .accessibilityIdentifier("group-picker.none")
@@ -383,7 +383,7 @@ struct GroupBotsPickerView: View {
             .contentShape(Capsule().inset(by: -5))   // [ui-sizing] the chip as drawn, a 44 pt touch (was ~34)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(locked ? bot.name : "Remove \(bot.name) from selection")
+        .accessibilityLabel(locked ? bot.name : String(localized: "Remove \(bot.name) from selection"))
         .accessibilityIdentifier("group-picker.chip.\(bot.id)")
     }
 
@@ -410,7 +410,7 @@ struct GroupBotsPickerView: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(bot.name)
-        .accessibilityValue(locked ? "Selected, can’t be removed" : (on ? "Selected" : "Not selected"))
+        .accessibilityValue(locked ? String(localized: "Selected, can’t be removed") : (on ? String(localized: "Selected") : String(localized: "Not selected")))
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("group-picker.bot.\(bot.id)")
     }

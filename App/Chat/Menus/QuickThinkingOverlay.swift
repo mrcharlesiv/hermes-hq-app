@@ -194,7 +194,7 @@ final class QuickThinkingOverlay: UIView {
             for: .normal
         )
         moreButton.tintColor = ChatPalette.label2
-        moreButton.accessibilityLabel = "More model options"
+        moreButton.accessibilityLabel = String(localized: "More model options")
         moreButton.accessibilityIdentifier = "quick.thinking.more"
         moreButton.addTarget(self, action: #selector(moreTapped), for: .touchUpInside)
         moreButton.isHidden = actions.openFullPanel == nil

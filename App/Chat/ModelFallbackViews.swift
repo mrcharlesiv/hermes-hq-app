@@ -186,11 +186,11 @@ nonisolated struct ModelFallbackRow: Equatable, Hashable, Sendable {
         if let restored = ModelFallback.restoredModel(text) {
             let title: String
             if restored.isEmpty {
-                title = "Back to your usual model"
+                title = String(localized: "Back to your usual model")
             } else {
                 let name = readableName(restored, providerShape: false, placeholder: "", or: "",
                                         displayName: displayName, providerName: providerName)
-                title = "Back to \(name)"
+                title = String(localized: "Back to \(name)")
             }
             return ModelFallbackRow(presentation: .restored, title: title, subtitle: nil, spoken: title, detail: nil)
         }
@@ -201,10 +201,10 @@ nonisolated struct ModelFallbackRow: Equatable, Hashable, Sendable {
                              displayName: (String) -> String,
                              providerName: (String) -> String) -> ModelFallbackRow {
         let primary = readableName(fallback.primary, providerShape: fallback.isProviderShape,
-                                   placeholder: "primary", or: "Your usual model",
+                                   placeholder: "primary", or: String(localized: "Your usual model"),
                                    displayName: displayName, providerName: providerName)
         let active = readableName(fallback.fallback, providerShape: fallback.isProviderShape,
-                                  placeholder: "fallback", or: "another model",
+                                  placeholder: "fallback", or: String(localized: "another model"),
                                   displayName: displayName, providerName: providerName)
         let category = fallback.category
         let commands = fallback.extractedCommands
@@ -217,26 +217,26 @@ nonisolated struct ModelFallbackRow: Equatable, Hashable, Sendable {
         let primaryCommand = commands.first ?? (isInvalidClaudeBearer ? "claude auth login" : nil)
         let primaryEnvVar = fallback.mentionedEnvVars.first ?? (isInvalidClaudeBearer ? "CLAUDE_CODE_OAUTH_TOKEN" : nil)
         let secondaryHint: String? = if isInvalidClaudeBearer {
-            "If `CLAUDE_CODE_OAUTH_TOKEN` is set to a bad or expired value (such as a one-time login code), remove it so Hermes uses your `claude auth login` session."
+            String(localized: "If `CLAUDE_CODE_OAUTH_TOKEN` is set to a bad or expired value (such as a one-time login code), remove it so Hermes uses your `claude auth login` session.")
         } else {
             buildSecondaryHint(commands: commands, envVars: fallback.mentionedEnvVars, reason: fallback.reason)
         }
 
         let kickerBase: String = switch category {
-        case .auth: "Sign-in required"
-        case .billing: "Billing or quota limit"
-        case .notFound: "Model unavailable"
-        case .rateLimit: "Rate limited"
-        case .busy: "Provider busy"
-        case .timeout: "Timed out"
-        case .other: "Model fallback"
+        case .auth: String(localized: "Sign-in required")
+        case .billing: String(localized: "Billing or quota limit")
+        case .notFound: String(localized: "Model unavailable")
+        case .rateLimit: String(localized: "Rate limited")
+        case .busy: String(localized: "Provider busy")
+        case .timeout: String(localized: "Timed out")
+        case .other: String(localized: "Model fallback")
         }
-        let kicker = fallback.httpStatus.map { "\(kickerBase) · \($0)" } ?? kickerBase
+        let kicker = fallback.httpStatus.map { String(localized: "\(kickerBase) · \($0)") } ?? kickerBase
 
         let routeStatus: String = if let seconds = fallback.retryAfterSeconds, seconds > 0 {
-            "Retry in ~\(seconds)s"
+            String(localized: "Retry in ~\(seconds)s")
         } else {
-            "Active for turn"
+            String(localized: "Active for turn")
         }
 
         let explanation = buildExplanation(primary: primary, active: active, fallback: fallback, category: category)
@@ -259,12 +259,12 @@ nonisolated struct ModelFallbackRow: Equatable, Hashable, Sendable {
         )
 
         if fallback.isActionable {
-            let title = "Switched to \(active)"
+            let title = String(localized: "Switched to \(active)")
             let subtitle: String = switch category {
-            case .auth: "\(primary) needs sign-in · Tap to fix"
-            case .billing: "\(primary) hit a billing limit · Tap for details"
-            case .notFound: "\(primary) isn’t available · Tap to fix"
-            default: "\(primary) couldn’t respond · Tap to fix"
+            case .auth: String(localized: "\(primary) needs sign-in · Tap to fix")
+            case .billing: String(localized: "\(primary) hit a billing limit · Tap for details")
+            case .notFound: String(localized: "\(primary) isn’t available · Tap to fix")
+            default: String(localized: "\(primary) couldn’t respond · Tap to fix")
             }
             return ModelFallbackRow(
                 presentation: .card,
@@ -276,17 +276,17 @@ nonisolated struct ModelFallbackRow: Equatable, Hashable, Sendable {
         }
 
         let shortCause: String = switch category {
-        case .rateLimit: "rate limited"
-        case .busy: "busy"
-        case .timeout: "timed out"
-        default: "unavailable"
+        case .rateLimit: String(localized: "rate limited")
+        case .busy: String(localized: "busy")
+        case .timeout: String(localized: "timed out")
+        default: String(localized: "unavailable")
         }
-        let pillTitle = "\(primary) \(shortCause) · Using \(active)"
+        let pillTitle = String(localized: "\(primary) \(shortCause) · Using \(active)")
         return ModelFallbackRow(
             presentation: .pill,
             title: pillTitle,
             subtitle: nil,
-            spoken: "\(pillTitle). Opens details",
+            spoken: String(localized: "\(pillTitle). Opens details"),
             detail: detail
         )
     }
@@ -297,49 +297,49 @@ nonisolated struct ModelFallbackRow: Equatable, Hashable, Sendable {
         switch category {
         case .auth:
             if lower.contains("invalid bearer token") && ((fallback.primaryProvider ?? "").lowercased().hasPrefix("claude-subscription") || (fallback.primaryProvider ?? "").lowercased() == "claude-code") {
-                return "Claude Code’s saved token was rejected by Anthropic, so \(active) answered this message instead."
+                return String(localized: "Claude Code’s saved token was rejected by Anthropic, so \(active) answered this message instead.")
             }
             if lower.contains("claude code") && lower.contains("login") {
-                return "Claude Code doesn’t have an active login in Hermes’s environment, so \(active) answered this message instead."
+                return String(localized: "Claude Code doesn’t have an active login in Hermes’s environment, so \(active) answered this message instead.")
             }
-            return "\(primary) couldn’t authenticate with its provider, so \(active) answered this message instead."
+            return String(localized: "\(primary) couldn’t authenticate with its provider, so \(active) answered this message instead.")
         case .billing:
-            return "\(primary) hit a billing or quota limit, so \(active) answered this message instead."
+            return String(localized: "\(primary) hit a billing or quota limit, so \(active) answered this message instead.")
         case .notFound:
-            return "\(primary) wasn’t found on its configured provider, so \(active) answered this message instead."
+            return String(localized: "\(primary) wasn’t found on its configured provider, so \(active) answered this message instead.")
         case .rateLimit:
             if let seconds = fallback.retryAfterSeconds, seconds > 0 {
-                return "\(primary) hit a rate limit, so \(active) answered for now. Hermes can retry \(primary) in about \(seconds) seconds."
+                return String(localized: "\(primary) hit a rate limit, so \(active) answered for now. Hermes can retry \(primary) in about \(seconds) seconds.")
             }
-            return "\(primary) hit a rate limit, so \(active) answered this message for now."
+            return String(localized: "\(primary) hit a rate limit, so \(active) answered this message for now.")
         case .busy:
             if let seconds = fallback.retryAfterSeconds, seconds > 0 {
-                return "\(primary) is temporarily busy, so \(active) answered for now. Hermes can retry \(primary) in about \(seconds) seconds."
+                return String(localized: "\(primary) is temporarily busy, so \(active) answered for now. Hermes can retry \(primary) in about \(seconds) seconds.")
             }
-            return "\(primary) is temporarily overloaded, so \(active) answered this message for now."
+            return String(localized: "\(primary) is temporarily overloaded, so \(active) answered this message for now.")
         case .timeout:
-            return "\(primary) didn’t respond in time, so \(active) answered this message instead."
+            return String(localized: "\(primary) didn’t respond in time, so \(active) answered this message instead.")
         case .other:
-            return "\(primary) couldn’t respond, so \(active) answered this message instead."
+            return String(localized: "\(primary) couldn’t respond, so \(active) answered this message instead.")
         }
     }
 
     private static func buildSecondaryHint(commands: [String], envVars: [String], reason: String?) -> String? {
         let extraCommands = Array(commands.dropFirst())
         if let second = extraCommands.first, let env = envVars.first {
-            return "Or instead, run `\(second)` and set `\(env)` in Hermes’s environment."
+            return String(localized: "Or instead, run `\(second)` and set `\(env)` in Hermes’s environment.")
         }
         if let env = envVars.first {
             if env == "CLAUDE_CODE_OAUTH_TOKEN" {
-                return "Alternative (don’t do both): paste a long-lived `sk-ant-…` token from `claude setup-token` into `CLAUDE_CODE_OAUTH_TOKEN`. Leave it unset if you use `claude auth login`."
+                return String(localized: "Alternative (don’t do both): paste a long-lived `sk-ant-…` token from `claude setup-token` into `CLAUDE_CODE_OAUTH_TOKEN`. Leave it unset if you use `claude auth login`.")
             }
             if let reason, reason.contains("setup-to") {
-                return "Or instead, set `\(env)` (from `claude setup-token`) in Hermes’s environment."
+                return String(localized: "Or instead, set `\(env)` (from `claude setup-token`) in Hermes’s environment.")
             }
-            return "Or instead, set `\(env)` in Hermes’s environment."
+            return String(localized: "Or instead, set `\(env)` in Hermes’s environment.")
         }
         if let second = extraCommands.first {
-            return "Or run `\(second)` on \(HostWord.phrase)."
+            return String(localized: "Or run `\(second)` on \(HostWord.phrase).")
         }
         return nil
     }
@@ -486,20 +486,20 @@ final class ModelFallbackCell: ChatBaseCell, UIContextMenuInteractionDelegate {
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
             var actions: [UIAction] = []
             if let runnable = detail.runnableCommand, TerminalHooks.canOpen {
-                actions.append(UIAction(title: "Run in Terminal", image: UIImage(systemName: "apple.terminal")) { [weak self] _ in
+                actions.append(UIAction(title: String(localized: "Run in Terminal"), image: UIImage(systemName: "apple.terminal")) { [weak self] _ in
                     self?.delegate?.chatCellRunFallbackCommand(runnable)
                 })
             }
             if let command = detail.primaryCommand {
-                actions.append(UIAction(title: "Copy Fix Command", image: UIImage(systemName: "terminal")) { _ in
+                actions.append(UIAction(title: String(localized: "Copy Fix Command"), image: UIImage(systemName: "terminal")) { _ in
                     UIPasteboard.general.string = command
                     Haptics.play(.success)
                 })
             }
-            actions.append(UIAction(title: "Choose a Model", image: UIImage(systemName: "sparkles")) { [weak self] _ in
+            actions.append(UIAction(title: String(localized: "Choose a Model"), image: UIImage(systemName: "sparkles")) { [weak self] _ in
                 self?.delegate?.chatCellChooseModel()
             })
-            actions.append(UIAction(title: "Copy Details", image: UIImage(systemName: "doc.on.doc")) { _ in
+            actions.append(UIAction(title: String(localized: "Copy Details"), image: UIImage(systemName: "doc.on.doc")) { _ in
                 UIPasteboard.general.string = detail.rawText
                 Haptics.play(.success)
             })
@@ -730,7 +730,7 @@ enum ModelFallbackSheet {
         )
         let host = UIHostingController(rootView: view)
         host.view.backgroundColor = .clear
-        let sheet = ChatSheet.wrap(host, title: "Model Fallback", detents: [.medium(), .large()])
+        let sheet = ChatSheet.wrap(host, title: String(localized: "Model Fallback"), detents: [.medium(), .large()])
         if detail.isActionable {
             sheet.sheetPresentationController?.selectedDetentIdentifier = .large
         }
@@ -863,7 +863,7 @@ private struct ModelFallbackSheetView: View {
     }
 
     private var fixCard: some View {
-        let hintText: String? = detail.secondaryHint ?? (detail.primaryCommand == nil ? detail.primaryEnvVar.map { "Set `\($0)` in Hermes’s environment." } : nil)
+        let hintText: String? = detail.secondaryHint ?? (detail.primaryCommand == nil ? detail.primaryEnvVar.map { String(localized: "Set `\($0)` in Hermes’s environment.") } : nil)
         let envIsPrimary = detail.primaryCommand == nil || onRunInTerminal == nil
         return VStack(alignment: .leading, spacing: dp(10)) {
             Text("Fix on \(HostWord.phrase)")
@@ -939,7 +939,7 @@ private struct ModelFallbackSheetView: View {
 
             if let envVar = detail.primaryEnvVar, let onSetEnvVar {
                 let isInvalidToken = detail.rawText.lowercased().contains("invalid bearer token")
-                let buttonTitle = isInvalidToken ? "Check \(envVar)" : "Set \(envVar)"
+                let buttonTitle = isInvalidToken ? String(localized: "Check \(envVar)") : String(localized: "Set \(envVar)")
                 Button {
                     Haptics.play(.light)
                     onSetEnvVar(envVar)
@@ -1065,14 +1065,14 @@ private struct ModelFallbackSheetView: View {
     private var technicalDump: String {
         var lines: [String] = []
         if let p = detail.primaryProvider {
-            lines.append("Primary: \(detail.primaryID) (\(p))")
+            lines.append(String(localized: "Primary: \(detail.primaryID) (\(p))"))
         } else {
-            lines.append("Primary: \(detail.primaryID)")
+            lines.append(String(localized: "Primary: \(detail.primaryID)"))
         }
         if let f = detail.fallbackProvider {
-            lines.append("Fallback: \(detail.fallbackID) (\(f))")
+            lines.append(String(localized: "Fallback: \(detail.fallbackID) (\(f))"))
         } else {
-            lines.append("Fallback: \(detail.fallbackID)")
+            lines.append(String(localized: "Fallback: \(detail.fallbackID)"))
         }
         lines.append(detail.rawText)
         return lines.joined(separator: "\n")

@@ -79,7 +79,7 @@ nonisolated enum GatewayNews {
     /// "1 New" … "9 New", "9+ New" above nine.
     static func newsLabel(_ count: Int) -> String? {
         guard count > 0 else { return nil }
-        return count > 9 ? "9+ New" : "\(count) New"
+        return count > 9 ? String(localized: "9+ New") : String(localized: "\(count) New")
     }
 
     /// [botslist] What VoiceOver says for the gateway switcher under a page's title (`S/gateway-title.tsx:39-43`, parity
@@ -91,13 +91,13 @@ nonisolated enum GatewayNews {
         var parts: [String] = []
         if let page, !page.isEmpty { parts.append(page) }
         if let switchingTo, !switchingTo.isEmpty {
-            parts.append("switching to \(switchingTo)")
+            parts.append(String(localized: "switching to \(switchingTo)"))
             return sentence(parts)
         }
-        if !gateway.isEmpty { parts.append("on \(gateway)") }
+        if !gateway.isEmpty { parts.append(String(localized: "on \(gateway)")) }
         if let link = link?.trimmingCharacters(in: CharacterSet(charactersIn: "… .")), !link.isEmpty { parts.append(link.lowercased()) }
-        if otherNews > 9 { parts.append("more than 9 new on other gateways") }
-        else if otherNews > 0 { parts.append("\(otherNews) new on other gateways") }
+        if otherNews > 9 { parts.append(String(localized: "more than 9 new on other gateways")) }
+        else if otherNews > 0 { parts.append(String(localized: "\(otherNews) new on other gateways")) }
         return sentence(parts)
     }
 

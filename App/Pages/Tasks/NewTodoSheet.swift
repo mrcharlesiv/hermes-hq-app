@@ -95,7 +95,7 @@ final class NewTodoModel {
     }
     var who: TodoWho { helper == nil ? .me : (alone ? .bot : .together) }
     var listName: String? { section.flatMap { id in store.sections.first { $0.id == id }?.name } }
-    var goalName: String? { goal.flatMap { id in store.goal(id)?.title }.flatMap { $0.isEmpty ? "Untitled Goal" : $0 } }
+    var goalName: String? { goal.flatMap { id in store.goal(id)?.title }.flatMap { $0.isEmpty ? String(localized: "Untitled Goal") : $0 } }
 
     var canAdd: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !saving }
 
@@ -213,7 +213,7 @@ final class NewTodoModel {
             guard let made else {
                 PagesHaptics.error()
                 // The gateway's own reason (it refused, read-only, …); the connection only when there's none.
-                self.failure = store.addFailure ?? "Check your connection, then try again."
+                self.failure = store.addFailure ?? String(localized: "Check your connection, then try again.")
                 return
             }
             PagesHaptics.success()
@@ -227,7 +227,7 @@ final class NewTodoModel {
             done?(made)
             self.startOver()
             self.addedCount += 1
-            let words = "Added “\(made.title)”"
+            let words = String(localized: "Added “\(made.title)”")
             self.added = words
             HQAnnounce.say(words)
             self.addedWork?.cancel()
@@ -247,7 +247,7 @@ enum NewTodoSheet {
         let roomy = UISheetPresentationController.Detent.custom(identifier: .init("tasks.new.roomy")) { context in
             min(560, context.maximumDetentValue)
         }
-        let nav = ChatSheet.wrap(host, title: "New Task", detents: [roomy, .large()])
+        let nav = ChatSheet.wrap(host, title: String(localized: "New Task"), detents: [roomy, .large()])
         nav.preferredContentSize = CGSize(width: dp(540), height: DeviceWord.isMac ? dp(600) : 560)
         // Open at the full typing height on iPhone so the title keeps keyboard focus and everything breathes.
         if !DeviceWord.isMac, UIDevice.current.userInterfaceIdiom == .phone, let sheet = nav.sheetPresentationController {
@@ -269,8 +269,8 @@ final class NewTodoHost: UIHostingController<HQScaledRoot<NewTodoView>>, Editing
         super.init(rootView: HQScaledRoot(NewTodoView(model: model)))
         model.controller = self
         rootView = HQScaledRoot(NewTodoView(model: model))
-        title = "New Task"
-        addItem = UIBarButtonItem(title: "Add", primaryAction: UIAction { [weak self] _ in self?.model.add() })
+        title = String(localized: "New Task")
+        addItem = UIBarButtonItem(title: String(localized: "Add"), primaryAction: UIAction { [weak self] _ in self?.model.add() })
         addItem.style = .prominent
         addItem.accessibilityIdentifier = "tasks.new.add"
         navigationItem.rightBarButtonItem = addItem
@@ -335,7 +335,7 @@ final class NewTodoHost: UIHostingController<HQScaledRoot<NewTodoView>>, Editing
 
     override var keyCommands: [UIKeyCommand]? {
         var commands = super.keyCommands ?? []
-        if model.canAdd { commands.append(.save("Add", #selector(addFromKeyboard))) }
+        if model.canAdd { commands.append(.save(String(localized: "Add"), #selector(addFromKeyboard))) }
         let close = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(closeFromKeyboard))
         close.wantsPriorityOverSystemBehavior = true
         commands.append(close)
@@ -410,7 +410,7 @@ struct QuickAddButton: View {
     var saving: Bool
     var identifier: String
     /// What VoiceOver calls it ([goals] Update's says "Update").
-    var label = "Add"
+    var label = String(localized: "Add")
     var action: () -> Void
 
     var body: some View {
@@ -448,7 +448,7 @@ struct NewTodoView: View {
             // Card 1: Title, inline natural-language parsed preview, and directly visible Notes.
             Section {
                 VStack(alignment: .leading, spacing: dp(8)) {
-                    TextField("What needs to be done?", text: $model.title, axis: .vertical)
+                    TextField(String(localized: "What needs to be done?"), text: $model.title, axis: .vertical)
                         .lineLimit(1...3)
                         .font(Font.hq(.body, weight: .medium))
                         .focused($focus, equals: .title)
@@ -462,14 +462,14 @@ struct NewTodoView: View {
 
                     if parsedDifferent {
                         HStack(alignment: .firstTextBaseline, spacing: dp(8)) {
-                            Text(model.literalTitle ? "Using your title exactly as typed" : parsedSummary(read))
+                            Text(model.literalTitle ? String(localized: "Using your title exactly as typed") : parsedSummary(read))
                                 .font(Font.hq(.footnote))
                                 .foregroundStyle(Color.hqLabel2)
                                 .lineLimit(2)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .accessibilityLabel(model.literalTitle ? "Using your title exactly as typed" : "Will be named \(read.title)")
+                                .accessibilityLabel(model.literalTitle ? String(localized: "Using your title exactly as typed") : String(localized: "Will be named \(read.title)"))
                                 .accessibilityIdentifier("tasks.new.read")
-                            Button(model.literalTitle ? "Read details" : "Keep literal") {
+                            Button(model.literalTitle ? String(localized: "Read details") : String(localized: "Keep literal")) {
                                 PagesHaptics.selection()
                                 model.literalTitle.toggle()
                             }
@@ -483,7 +483,7 @@ struct NewTodoView: View {
                 }
                 .padding(.vertical, dp(4))
 
-                TextField("Notes (optional)", text: $model.notes, axis: .vertical)
+                TextField(String(localized: "Notes (optional)"), text: $model.notes, axis: .vertical)
                     .lineLimit(2...5)
                     .font(Font.hq(.subheadline))
                     .foregroundStyle(Color.hqLabel)
@@ -499,13 +499,13 @@ struct NewTodoView: View {
                     whoStrip
                     if let helper = model.helper {
                         // Through the looks' strip (ThemeLintTests): the Desktop Look draws its own segments. setWho plays the tick.
-                        HQSegmentedPicker("How to work", options: [("Work together", false), ("Give to \(model.botName(helper))", true)],
+                        HQSegmentedPicker(String(localized: "How to work"), options: [(String(localized: "Work together"), false), (String(localized: "Give to \(model.botName(helper))"), true)],
                                           selection: Binding(get: { model.alone }, set: { model.setWho(helper, alone: $0) }), ticks: false)
                         .padding(.vertical, dp(2))
                         .accessibilityIdentifier("tasks.new.mode")
                     }
                 } header: {
-                    HQSectionLabel { Text("Who's Involved") }
+                    HQSectionLabel { Text(String(localized: "Who's Involved")) }
                 } footer: {
                     if let helper = model.helper {
                         HQSectionFooter {
@@ -612,7 +612,7 @@ struct NewTodoView: View {
             Button("Choose Date…", systemImage: "calendar.badge.plus") { model.pickDate() }
             if due != nil { Button("No Date", role: .destructive) { model.setDue(nil, hasTime: false) } }
         } label: {
-            formRowLabel(title: "Due", symbol: "calendar", value: words ?? "None", set: due != nil)
+            formRowLabel(title: String(localized: "Due"), symbol: "calendar", value: words ?? String(localized: "None"), set: due != nil)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(words.map { "Due \($0). Change" } ?? "Date")
@@ -629,10 +629,10 @@ struct NewTodoView: View {
             Button("Choose Date…", systemImage: "calendar.badge.clock") { model.pickStarts() }
             if model.starts != nil { Button("No Start Date", role: .destructive) { model.setStarts(nil) } }
         } label: {
-            formRowLabel(title: "Start Date", symbol: "calendar.badge.clock", value: words ?? "None", set: model.starts != nil)
+            formRowLabel(title: String(localized: "Start Date"), symbol: "calendar.badge.clock", value: words ?? String(localized: "None"), set: model.starts != nil)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(words.map { "Starts \($0). Change" } ?? "Start Date")
+        .accessibilityLabel(words.map { "Starts \($0). Change" } ?? String(localized: "Start Date"))
         .accessibilityIdentifier("tasks.new.starts")
     }
 
@@ -646,7 +646,7 @@ struct NewTodoView: View {
             }
             if current != nil { Button("Don’t Repeat", role: .destructive) { PagesHaptics.selection(); model.repeatRule = nil } }
         } label: {
-            formRowLabel(title: "Repeat", symbol: "repeat", value: current.map { TodoWords.repeatLabel($0) } ?? "Never", set: current != nil)
+            formRowLabel(title: String(localized: "Repeat"), symbol: "repeat", value: current.map { TodoWords.repeatLabel($0) } ?? "Never", set: current != nil)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(current.map { "Repeats \(TodoWords.repeatLabel($0)). Change" } ?? "Repeat")
@@ -665,7 +665,7 @@ struct NewTodoView: View {
                 }
             }
         } label: {
-            formRowLabel(title: "List", symbol: icon, value: model.listName ?? "Inbox", set: model.section != nil)
+            formRowLabel(title: String(localized: "List"), symbol: icon, value: model.listName ?? "Inbox", set: model.section != nil)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(model.listName.map { "List: \($0). Change" } ?? "List")
@@ -682,27 +682,27 @@ struct NewTodoView: View {
             }
             if level > 0 { Button("No Priority", role: .destructive) { PagesHaptics.selection(); model.priority = 0 } }
         } label: {
-            formRowLabel(title: "Priority", symbol: level > 0 ? "flag.fill" : "flag",
+            formRowLabel(title: String(localized: "Priority"), symbol: level > 0 ? "flag.fill" : "flag",
                          symbolColor: level > 0 ? TodoPriorityLook.color(level) : nil,
-                         value: level > 0 ? TodoViews.priorityWord(level) : "None", set: level > 0)
+                         value: level > 0 ? TodoViews.priorityWord(level) : String(localized: "None"), set: level > 0)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(level > 0 ? "\(TodoViews.priorityWord(level)) priority. Change" : "Priority")
+        .accessibilityLabel(level > 0 ? String(localized: "\(TodoViews.priorityWord(level)) priority. Change") : String(localized: "Priority"))
         .accessibilityIdentifier("tasks.new.priority")
     }
 
     private var tagsRow: some View {
         let active = model.tagsNow
         let words: String = {
-            guard !active.isEmpty else { return "None" }
+            guard !active.isEmpty else { return String(localized: "None") }
             if active.count <= 2 { return active.joined(separator: ", ") }
             return "\(active[0]), \(active[1]) +\(active.count - 2)"
         }()
         return Button { model.pickTags() } label: {
-            formRowLabel(title: "Tags", symbol: "tag", value: words, set: !active.isEmpty, chevron: "chevron.right")
+            formRowLabel(title: String(localized: "Tags"), symbol: "tag", value: words, set: !active.isEmpty, chevron: "chevron.right")
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(active.isEmpty ? "Tags" : "Tags: \(active.joined(separator: ", ")). Change")
+        .accessibilityLabel(active.isEmpty ? String(localized: "Tags") : String(localized: "Tags: \(active.joined(separator: ", ")). Change"))
         .accessibilityIdentifier("tasks.new.tags")
     }
 
@@ -731,7 +731,7 @@ struct NewTodoView: View {
                 }
             }
         } label: {
-            formRowLabel(title: "Goal", symbol: "smallcircle.filled.circle", value: model.goalName ?? "None", set: model.goal != nil)
+            formRowLabel(title: String(localized: "Goal"), symbol: "smallcircle.filled.circle", value: model.goalName ?? String(localized: "None"), set: model.goal != nil)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(model.goalName.map { "Goal: \($0). Change" } ?? "Goal")
@@ -741,7 +741,7 @@ struct NewTodoView: View {
     // MARK: Who's involved (visual face strip)
 
     @ViewBuilder private func whoPeople(column: Bool) -> some View {
-        personButton(name: "You", id: nil, column: column)
+        personButton(name: String(localized: "You"), id: nil, column: column)
         ForEach(model.bots, id: \.id) { bot in personButton(name: bot.name, id: bot.id, column: column) }
     }
 

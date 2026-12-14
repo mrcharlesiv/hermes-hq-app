@@ -41,7 +41,7 @@ nonisolated struct ActivityPill: Equatable, Sendable {
     }
     var accessibilityLabel: String {
         let parts = ordered.map { $0.accessibilityWords ?? $0.words }
-        return (parts.isEmpty ? "Activity" : parts.joined(separator: ", ")) + (isRunning ? ", running" : "")
+        return (parts.isEmpty ? String(localized: "Activity") : parts.joined(separator: ", ")) + (isRunning ? String(localized: ", running") : "")
     }
 
     /// Shown for current categories only. A running parent with nothing else is the transcript's job, not a pill;
@@ -63,11 +63,11 @@ nonisolated struct ActivityPill: Equatable, Sendable {
         let urgent = current.filter(\.needsAttention)
         if urgent.count > min(limit, 2) {
             let other = current.count - urgent.count
-            return "\(urgent.count) need attention" + (other > 0 ? " · +\(other) more" : "")
+            return String(localized: "\(urgent.count) need attention") + (other > 0 ? String(localized: " · +\(other) more") : "")
         }
-        if current.isEmpty { return ordered.first?.words ?? "Activity" }
+        if current.isEmpty { return ordered.first?.words ?? String(localized: "Activity") }
         let shown = Array(current.prefix(limit))
         let overflow = current.count - shown.count
-        return (shown.map(\.words) + (overflow > 0 ? ["+\(overflow) more"] : [])).joined(separator: " · ")
+        return (shown.map(\.words) + (overflow > 0 ? [String(localized: "+\(overflow) more")] : [])).joined(separator: " · ")
     }
 }

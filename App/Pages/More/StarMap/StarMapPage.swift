@@ -10,7 +10,7 @@ extension MorePages {
         factories["star-map"] = { context in
             let model = StarMapModel(context: context)
             let stage = StarMapStage()
-            let page = MorePageController(title: "Star Map", identifier: "starmap.page", StarMapPage(model: model, stage: stage))
+            let page = MorePageController(title: String(localized: "Star Map"), identifier: "starmap.page", StarMapPage(model: model, stage: stage))
             page.retained = [model, stage]
             page.keyRefresh = { [weak model] in Task { await model?.refresh() } }   // [Mac UI check 2026-11-13] ⌘R, as a pull (the Mac has no pull)
             page.onAppear = { model.start() }
@@ -65,7 +65,7 @@ struct StarMapPage: View {
                         .padding(.bottom, dp(4))
                 }
                 if hasGraph {
-                    HQSegmentedPicker("View", options: StarMapModel.Mode.allCases.map { ($0.title, $0) }, selection: $model.mode)   // [desktoplook3]
+                    HQSegmentedPicker(String(localized: "View"), options: StarMapModel.Mode.allCases.map { ($0.title, $0) }, selection: $model.mode)   // [desktoplook3]
                     .accessibilityIdentifier("starmap.mode")
                     Text(model.shown.subtitle)
                         .font(Font.hq(.footnote))
@@ -112,7 +112,7 @@ struct StarMapPage: View {
             Image(systemName: model.filter == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
                 .foregroundStyle(Theme.isDesktop ? Color.hqLabel2 : Color.hqLabel)
         }
-        .hqIconLabel("Filter")   // [Mac AAA 2026-11-16] its name as the pointer's tip too
+        .hqIconLabel(String(localized: "Filter"))   // [Mac AAA 2026-11-16] its name as the pointer's tip too
         .accessibilityValue(model.filter.title)
         .accessibilityIdentifier("starmap.filter")
         .disabled(!hasGraph)
@@ -125,14 +125,14 @@ struct StarMapPage: View {
         case .loading:
             MoreSkeleton(retry: { model.retry() })
         case .failed(let reason):
-            MoreErrorState(title: "Couldn’t Load Star Map", reason: reason, unavailableSymbol: "star") { model.retry() }   // Mac calls Q15
+            MoreErrorState(title: String(localized: "Couldn’t Load Star Map"), reason: reason, unavailableSymbol: "star") { model.retry() }   // Mac calls Q15
         case .loaded:
             if model.isEmpty {
                 MoreEmptyState(symbol: "sparkles", title: "Nothing Learned Yet",   // [Mac AAA 2026-11-16] Title Case, as every empty title
-                               text: "As Hermes builds skills and memories for your work, they appear here.")
+                               text: String(localized: "As Hermes builds skills and memories for your work, they appear here."))
             } else if model.filterMiss {
                 MoreEmptyState(symbol: "line.3.horizontal.decrease", title: "No \(model.filter.title) Skills",
-                               text: "Nothing here matches this filter yet.") {
+                               text: String(localized: "Nothing here matches this filter yet.")) {
                     Button("Show All") { model.filter = .all }
                         .hqEmptyActionButtonStyle()   // [mac] Stress test 2026-10-28 #55 (round 6)
                         .buttonBorderShape(.capsule)
@@ -213,7 +213,7 @@ private struct StarMapMemoryRow: View {
                 Text(card.body).font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2).lineLimit(open ? nil : 4)
             }
             if StarMapRules.folds(card.body) {
-                Button(open ? "Show Less" : "Show More") { Haptics.play(.selection); open.toggle() }
+                Button(open ? String(localized: "Show Less") : String(localized: "Show More")) { Haptics.play(.selection); open.toggle() }
                     .font(Font.hq(.subheadline))
                     .buttonStyle(.borderless)
                     .accessibilityIdentifier("starmap.memory.more.\(card.id)")
@@ -274,12 +274,12 @@ struct StarMapNodeSheet: View {
                 // sheet (they were six rows in a box above it). At the accessibility text sizes the rows stay.
                 if typeSize.isAccessibilitySize {
                     VStack(spacing: 0) {
-                        fact("Kind", StarMapRules.kindWord(node))
-                        fact("Category", StarMapRules.categoryTitle(node.category))
+                        fact(String(localized: "Kind"), StarMapRules.kindWord(node))
+                        fact(String(localized: "Category"), StarMapRules.categoryTitle(node.category))
                         if node.kind == .skill { fact("Use", StarMapRules.usedLine(node.useCount)) }
-                        fact("State", StarMapRules.stateWord(node.state))
-                        if let by = StarMapRules.createdByWord(node.createdBy) { fact("Created By", by) }
-                        if node.pinned { fact("Pinned", "Yes") }
+                        fact(String(localized: "State"), StarMapRules.stateWord(node.state))
+                        if let by = StarMapRules.createdByWord(node.createdBy) { fact(String(localized: "Created By"), by) }
+                        if node.pinned { fact(String(localized: "Pinned"), String(localized: "Yes")) }
                     }
                     .hqGlassCard()   // [glass-audit] the facts on a solid card while the sheet sits on glass
                     // [Mac AAA 2026-11-16] one whole screen pixel (`HQShape.hairline`), not the system Divider's 0.77 px

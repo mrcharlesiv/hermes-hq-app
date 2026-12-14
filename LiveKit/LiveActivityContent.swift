@@ -52,21 +52,21 @@ nonisolated struct LiveActivityContent: Codable, Hashable, Sendable {
     /// "Working…", "Running", "Done", "Failed": the words the Lock Screen shows.
     var words: String {
         switch phase {
-        case .working: return "Working…"
-        case .running: return "Running"
-        case .done: return "Done"
-        case .failed: return "Failed"
+        case .working: return String(localized: "Working…")
+        case .running: return String(localized: "Running")
+        case .done: return String(localized: "Done")
+        case .failed: return String(localized: "Failed")
         }
     }
 
     /// "3 min" / "45 s" / "1 h 5 min": how long a finished one took (a running one shows a live timer instead).
     static func took(_ seconds: TimeInterval) -> String {
         let whole = max(0, Int(seconds.rounded()))
-        if whole < 60 { return "\(whole) s" }
+        if whole < 60 { return String(localized: "\(whole) s") }
         let minutes = whole / 60
-        if minutes < 60 { return "\(minutes) min" }
+        if minutes < 60 { return String(localized: "\(minutes) min") }
         let rest = minutes % 60
-        return rest == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(rest) min"
+        return rest == 0 ? String(localized: "\(minutes / 60) h") : String(localized: "\(minutes / 60) h \(rest) min")
     }
 
     /// [island-fit] The same in the Dynamic Island's small view, where every point counts: "45s", "16m", "1h 5m".
@@ -146,7 +146,7 @@ nonisolated struct LiveStepTrail: Codable, Hashable, Sendable {
     private static func capitalized(_ words: String) -> String { words.prefix(1).uppercased() + words.dropFirst() }
 
     /// "1 step", "7 steps".
-    static func count(_ steps: Int) -> String { steps == 1 ? "1 step" : "\(steps) steps" }
+    static func count(_ steps: Int) -> String { steps == 1 ? String(localized: "1 step") : String(localized: "\(steps) steps") }
 }
 
 /// A pushed trail, sealed with this phone's push key (Shared/PushSeal.swift's box: AES-256-GCM, the same `kid`).
@@ -278,10 +278,10 @@ nonisolated struct LiveGroupedItem: Codable, Hashable, Sendable, Identifiable {
     /// Short status word on the trailing column ("Working", "Running", "Done", "Failed").
     var statusWord: String {
         switch phase {
-        case .working: return "Working"
-        case .running: return "Running"
-        case .done: return "Done"
-        case .failed: return "Failed"
+        case .working: return String(localized: "Working")
+        case .running: return String(localized: "Running")
+        case .done: return String(localized: "Done")
+        case .failed: return String(localized: "Failed")
         }
     }
 
@@ -318,7 +318,7 @@ nonisolated struct LiveGroupedItem: Codable, Hashable, Sendable, Identifiable {
                 } else if let step = trail.step {
                     subtitle = LiveStepTrail.running(step)
                 } else if trail.steps > 0 {
-                    subtitle = "Writing…"
+                    subtitle = String(localized: "Writing…")
                 } else {
                     subtitle = nil
                 }
@@ -357,16 +357,16 @@ nonisolated struct LiveGroupedContent: Codable, Hashable, Sendable {
 
     /// Header summary ("3 active", "All done", "Done", "Failed").
     var summary: String {
-        if activeCount > 0 { return "\(activeCount) active" }
+        if activeCount > 0 { return String(localized: "\(activeCount) active") }
         let failed = items.filter { $0.phase == .failed }.count
-        if failed > 0 { return failed == 1 && items.count == 1 ? "Failed" : "\(failed) failed" }
-        return items.count == 1 ? "Done" : "All done"
+        if failed > 0 { return failed == 1 && items.count == 1 ? String(localized: "Failed") : String(localized: "\(failed) failed") }
+        return items.count == 1 ? String(localized: "Done") : String(localized: "All done")
     }
 
     /// Compact Dynamic Island trailing label ("3 active", "Done", "Failed").
     var compactLabel: String {
-        if activeCount > 0 { return "\(activeCount) active" }
-        return hasFailed ? "Failed" : "Done"
+        if activeCount > 0 { return String(localized: "\(activeCount) active") }
+        return hasFailed ? String(localized: "Failed") : String(localized: "Done")
     }
 
     /// Active rows first (longest-running at the top), then recently finished rows (most recently ended first).

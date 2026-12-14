@@ -138,16 +138,17 @@ nonisolated extension VoiceWire {
 
     /// The person's sentence for a clip of a playable kind that did not play.
     static func playbackFailed(_ why: String?) -> String {
-        "\(DeviceWord.Subject) couldn’t play your gateway’s voice just now\(why.map { " (\($0))" } ?? ""). Try again."
+        why.map { String(localized: "\(DeviceWord.Subject) couldn’t play your gateway’s voice just now (\($0)). Try again.") }
+            ?? String(localized: "\(DeviceWord.Subject) couldn’t play your gateway’s voice just now. Try again.")
     }
 
     /// Why a player would not make or start, in a few plain words, when the code says. Nil: no plain words for it.
     static func playbackWords(_ error: any Error) -> String? {
-        if error is ClipNotStarted { return "the audio output didn’t start" }
+        if error is ClipNotStarted { return String(localized: "the audio output didn’t start") }
         switch (error as NSError).code {
-        case 561_015_905, 560_557_684, 561_017_449, 560_030_580: return "the audio output was busy"   // '!pla' '!int' '!pri' '!act'
-        case 1_768_841_571: return "the audio session wasn’t active"   // 'inac'
-        case 1_718_449_215, 1_954_115_647, 1_685_348_671: return "the audio couldn’t be read"   // 'fmt?' 'typ?' 'dta?'
+        case 561_015_905, 560_557_684, 561_017_449, 560_030_580: return String(localized: "the audio output was busy")   // '!pla' '!int' '!pri' '!act'
+        case 1_768_841_571: return String(localized: "the audio session wasn’t active")   // 'inac'
+        case 1_718_449_215, 1_954_115_647, 1_685_348_671: return String(localized: "the audio couldn’t be read")   // 'fmt?' 'typ?' 'dta?'
         default: return nil
         }
     }

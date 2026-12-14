@@ -54,8 +54,8 @@ final class CommandCenterLogsModel {
 
     /// Audit 863 (08d-5): the line over lines a refresh couldn't replace, naming their level when another was picked.
     var refreshFailedText: String {
-        guard shownLevel != level else { return "Couldn’t refresh. Showing the last lines." }
-        return "Couldn’t load \(level.title.lowercased()). Showing \(shownLevel == .all ? "every level" : shownLevel.title.lowercased() + " only")."
+        guard shownLevel != level else { return String(localized: "Couldn’t refresh. Showing the last lines.") }
+        return String(localized: "Couldn’t load \(level.title.lowercased()). Showing \(shownLevel == .all ? "every level" : shownLevel.title.lowercased() + " only").")
     }
 
     /// Audit 863 (08d-11): under an empty list, that there are none (not that they haven't loaded).
@@ -71,7 +71,7 @@ final class CommandCenterLogsModel {
 enum CommandCenterLogs {
     static func make(api: CommandCenterAPI) -> UIViewController {
         let model = CommandCenterLogsModel(api: api)
-        let page = MorePageController(title: "Recent Logs", identifier: "command-center.logs.page", CommandCenterLogsView(model: model))
+        let page = MorePageController(title: String(localized: "Recent Logs"), identifier: "command-center.logs.page", CommandCenterLogsView(model: model))
         let bar = LogsBar(model: model, page: page)
         page.retained = [model, bar]
         bar.install()
@@ -104,7 +104,7 @@ final class LogsBar: NSObject {
 
     func install() {
         let model = model
-        let menu = UIMenu(title: "Level", children: LogLevelFilter.allCases.map { level in
+        let menu = UIMenu(title: String(localized: "Level"), children: LogLevelFilter.allCases.map { level in
             UIAction(title: level.title, state: level == model.level ? .on : .off) { _ in
                 PagesHaptics.selection()
                 model.level = level
@@ -112,11 +112,11 @@ final class LogsBar: NSObject {
         })
         let levelItem = UIBarButtonItem(image: UIImage(systemName: model.level == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill"),
                                         menu: menu)
-        levelItem.accessibilityLabel = "Level"
+        levelItem.accessibilityLabel = String(localized: "Level")
         levelItem.accessibilityValue = model.level.title
         levelItem.accessibilityIdentifier = "command-center.logs.level"
         shareItem.image = UIImage(systemName: "square.and.arrow.up")
-        shareItem.accessibilityLabel = "Share"
+        shareItem.accessibilityLabel = String(localized: "Share")
         shareItem.accessibilityIdentifier = "command-center.logs.share"
         shareItem.primaryAction = UIAction(image: shareItem.image) { [weak self] _ in self?.share() }
         setShareAvailable(!model.lines.isEmpty)
@@ -125,7 +125,7 @@ final class LogsBar: NSObject {
 
     private func share() {
         guard let page, !model.lines.isEmpty else { return }
-        ActionOutput.share(text: model.text, name: "Hermes Logs", from: page, item: shareItem)
+        ActionOutput.share(text: model.text, name: String(localized: "Hermes Logs"), from: page, item: shareItem)
     }
 }
 
@@ -135,9 +135,9 @@ struct CommandCenterLogsView: View {
     var body: some View {
         switch model.load {
         case .loading:
-            MoreSkeleton(rows: 10, label: "Loading logs…") { model.retry() }
+            MoreSkeleton(rows: 10, label: String(localized: "Loading logs…")) { model.retry() }
         case .failed(let reason):
-            MoreErrorState(title: "Couldn’t Load Logs", reason: reason) { model.retry() }
+            MoreErrorState(title: String(localized: "Couldn’t Load Logs"), reason: reason) { model.retry() }
         case .ready:
             List { Group {
                 if model.refreshFailed {
@@ -190,7 +190,7 @@ struct LogLineRow: View {
             .onTapGesture { if line.count > 120 { Haptics.play(.selection); whole.toggle() } }
             // A long line is a button to VoiceOver too (UX study #170).
             .accessibilityAddTraits(line.count > 120 ? .isButton : [])
-            .accessibilityHint(line.count > 120 ? (whole ? "Shows the first lines" : "Shows the whole line") : "")
+            .accessibilityHint(line.count > 120 ? (whole ? String(localized: "Shows the first lines") : String(localized: "Shows the whole line")) : "")
             .accessibilityAction { if line.count > 120 { whole.toggle() } }
             .contextMenu {
                 Button {
@@ -214,7 +214,7 @@ enum ActionOutput {
     static func make(title: String, run: GatewayActionRun, words: @escaping @MainActor (GatewayActionRun.Phase) -> ActionWords?) -> UIViewController {
         let page = MorePageController(title: title, identifier: "action-output.page", ActionOutputView(run: run, words: words))
         let share = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"))
-        share.accessibilityLabel = "Share"
+        share.accessibilityLabel = String(localized: "Share")
         share.accessibilityIdentifier = "action-output.share"
         share.primaryAction = UIAction(image: share.image) { [weak page, weak run, weak share] _ in
             guard let page, let run, !run.lines.isEmpty else { return }
@@ -278,7 +278,7 @@ struct ActionOutputView: View {
             }
             Section {
                 if run.lines.isEmpty {
-                    Text(run.isBusy ? "Waiting for output…" : "No output.")
+                    Text(run.isBusy ? String(localized: "Waiting for output…") : "No output.")
                         .foregroundStyle(Color.hqLabel2)
                         .padding(.vertical, dp(6))
                 } else {

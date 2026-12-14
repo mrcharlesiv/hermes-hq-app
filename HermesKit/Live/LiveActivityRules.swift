@@ -397,12 +397,12 @@ nonisolated enum LiveActivityWords {
 
     static func footer(island: Bool, grouped: Bool) -> String {
         if grouped {
-            return "Combines active replies and jobs into a single Lock Screen card"
-                + (island ? " and Dynamic Island pill" : "")
-                + ". Tap any row to jump straight to that chat or job. Your voice chat’s own Lock Screen controls aren’t affected."
+            return island
+                ? String(localized: "Combines active replies and jobs into a single Lock Screen card and Dynamic Island pill. Tap any row to jump straight to that chat or job. Your voice chat’s own Lock Screen controls aren’t affected.")
+                : String(localized: "Combines active replies and jobs into a single Lock Screen card. Tap any row to jump straight to that chat or job. Your voice chat’s own Lock Screen controls aren’t affected.")
         }
-        return "A bot’s reply that’s still going when you leave the app, or a job you run from Jobs, shows on the Lock Screen"
-            + (island ? " and in the Dynamic Island" : "")
-            + " until it’s done. Your voice chat’s own Lock Screen controls aren’t affected."
+        return island
+            ? String(localized: "A bot’s reply that’s still going when you leave the app, or a job you run from Jobs, shows on the Lock Screen and in the Dynamic Island until it’s done. Your voice chat’s own Lock Screen controls aren’t affected.")
+            : String(localized: "A bot’s reply that’s still going when you leave the app, or a job you run from Jobs, shows on the Lock Screen until it’s done. Your voice chat’s own Lock Screen controls aren’t affected.")
     }
 }

@@ -547,9 +547,9 @@ import UIKit
         guard let screen, screen.presentedViewController == nil else { answer(false); return }
         // A take still recording names the length its timer shows; a finished one its rounded total.
         let length = recording ? MemoPolicy.length(seconds) : MemoPolicy.total(seconds)
-        let alert = UIAlertController(title: "Delete This \(length) Voice Memo?", message: nil, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: recording ? "Keep Recording" : "Keep", style: .cancel) { _ in answer(false) })
-        alert.addAction(UIAlertAction(title: "Delete", style: .destructive) { _ in answer(true) })
+        let alert = UIAlertController(title: String(localized: "Delete This \(length) Voice Memo?"), message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: recording ? String(localized: "Keep Recording") : String(localized: "Keep"), style: .cancel) { _ in answer(false) })
+        alert.addAction(UIAlertAction(title: String(localized: "Delete"), style: .destructive) { _ in answer(true) })
         alert.view.accessibilityIdentifier = "memo.confirm-delete"
         screen.present(alert, animated: true)
     }

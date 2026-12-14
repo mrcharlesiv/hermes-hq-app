@@ -16,16 +16,16 @@ nonisolated enum DeviceAccess {
 
         var title: String {
             switch self {
-            case .contacts: "Contacts"
-            case .location: "Location"
-            case .reminders: "Reminders"
-            case .calendar: "Calendar"
-            case .alarms: "Alarms & Timers"
-            case .photos: "Photos"
-            case .health: "Health"
-            case .motion: "Motion & Fitness"
-            case .music: "Music"
-            case .drafts: "Email & Text Drafts"
+            case .contacts: String(localized: "Contacts")
+            case .location: String(localized: "Location")
+            case .reminders: String(localized: "Reminders")
+            case .calendar: String(localized: "Calendar")
+            case .alarms: String(localized: "Alarms & Timers")
+            case .photos: String(localized: "Photos")
+            case .health: String(localized: "Health")
+            case .motion: String(localized: "Motion & Fitness")
+            case .music: String(localized: "Music")
+            case .drafts: String(localized: "Email & Text Drafts")
             }
         }
 
@@ -49,24 +49,24 @@ nonisolated enum DeviceAccess {
         var scopes: [Scope] {
             switch self {
             case .contacts: ContactField.allCases.map { Scope(key: $0.rawValue, title: $0.title, short: $0.short, systemImage: $0.systemImage) }
-            case .location: [Scope(key: "city", title: "City", short: "City", systemImage: "building.2"),
-                             Scope(key: "address", title: "Street Address", short: "Address", systemImage: "house"),
-                             Scope(key: "exact", title: "Exact Location", short: "Exact", systemImage: "scope"),
-                             Scope(key: "locked", title: "While Locked", short: "While Locked", systemImage: "lock")]
-            case .reminders: [Scope(key: "read", title: "See Reminders", short: "See", systemImage: "eye"),
-                              Scope(key: "write", title: "Add, Edit & Complete", short: "Add & Edit", systemImage: "square.and.pencil")]
-            case .calendar: [Scope(key: "read", title: "See Events", short: "See", systemImage: "eye"),
-                             Scope(key: "write", title: "Add Events", short: "Add", systemImage: "calendar.badge.plus")]
-            case .alarms: [Scope(key: "set", title: "Set Alarms & Timers", short: "On", systemImage: "alarm")]
-            case .photos: [Scope(key: "find", title: "Find Photos", short: "Find", systemImage: "magnifyingglass"),
-                           Scope(key: "send", title: "Send Photos", short: "Send", systemImage: "paperplane")]
+            case .location: [Scope(key: "city", title: String(localized: "City"), short: String(localized: "City"), systemImage: "building.2"),
+                             Scope(key: "address", title: String(localized: "Street Address"), short: String(localized: "Address"), systemImage: "house"),
+                             Scope(key: "exact", title: String(localized: "Exact Location"), short: String(localized: "Exact"), systemImage: "scope"),
+                             Scope(key: "locked", title: String(localized: "While Locked"), short: String(localized: "While Locked"), systemImage: "lock")]
+            case .reminders: [Scope(key: "read", title: String(localized: "See Reminders"), short: String(localized: "See"), systemImage: "eye"),
+                              Scope(key: "write", title: String(localized: "Add, Edit & Complete"), short: String(localized: "Add & Edit"), systemImage: "square.and.pencil")]
+            case .calendar: [Scope(key: "read", title: String(localized: "See Events"), short: String(localized: "See"), systemImage: "eye"),
+                             Scope(key: "write", title: String(localized: "Add Events"), short: String(localized: "Add"), systemImage: "calendar.badge.plus")]
+            case .alarms: [Scope(key: "set", title: String(localized: "Set Alarms & Timers"), short: String(localized: "On"), systemImage: "alarm")]
+            case .photos: [Scope(key: "find", title: String(localized: "Find Photos"), short: String(localized: "Find"), systemImage: "magnifyingglass"),
+                           Scope(key: "send", title: String(localized: "Send Photos"), short: String(localized: "Send"), systemImage: "paperplane")]
             // [health-all-types] One switch per Health type this iOS has (HealthCatalog), keyed by its HealthKit identifier.
             case .health: DeviceAccess.healthScopes
-            case .motion: [Scope(key: "activity", title: "Activity & Steps", short: "On", systemImage: "figure.walk.motion")]
-            case .music: [Scope(key: "nowPlaying", title: "What’s Playing", short: "Playing", systemImage: "music.note.list"),
-                          Scope(key: "control", title: "Play & Pause", short: "Control", systemImage: "playpause")]
-            case .drafts: [Scope(key: "email", title: "Email Drafts", short: "Email", systemImage: "envelope"),
-                           Scope(key: "text", title: "Text Message Drafts", short: "Texts", systemImage: "message")]
+            case .motion: [Scope(key: "activity", title: String(localized: "Activity & Steps"), short: String(localized: "On"), systemImage: "figure.walk.motion")]
+            case .music: [Scope(key: "nowPlaying", title: String(localized: "What’s Playing"), short: String(localized: "Playing"), systemImage: "music.note.list"),
+                          Scope(key: "control", title: String(localized: "Play & Pause"), short: String(localized: "Control"), systemImage: "playpause")]
+            case .drafts: [Scope(key: "email", title: String(localized: "Email Drafts"), short: String(localized: "Email"), systemImage: "envelope"),
+                           Scope(key: "text", title: String(localized: "Text Message Drafts"), short: String(localized: "Texts"), systemImage: "message")]
             }
         }
 
@@ -82,16 +82,16 @@ nonisolated enum DeviceAccess {
         /// What the page says under the switches.
         var footer: String {
             switch self {
-            case .contacts: "Your bots can look someone up by name, email address or phone number, and get only the details switched on here. They never get your whole address book."
-            case .location: "Your bots can ask where you are, as precisely as you choose here. With While Locked off, they can ask only while the app is open."
-            case .reminders: "Your bots can see your reminders and lists, and with Add, Edit & Complete, add new ones and tick them off."
-            case .calendar: "Your bots can see your events, and with Add Events, put new ones on your calendar. They can’t change or delete events."
-            case .alarms: "Your bots can set alarms and timers that ring like the Clock app’s, and see or cancel only the ones they set. Your own Clock alarms stay private."
-            case .photos: "Your bots can find photos by date, place or favorite, and with Send Photos, get a copy of one to look at. Each photo found comes with about where it was taken (to roughly 100 m), even with Location off. They never get your whole library."
-            case .health: "Your bots can read summaries of the kinds of Health data switched on here, never change them. Health can be read only while this \(DeviceWord.name) is unlocked."
-            case .motion: "Your bots can tell whether you’re walking, running, driving or still, and how many steps you’ve taken."
-            case .music: "Your bots can see what’s playing and, with Play & Pause, play something from your library, pause or skip."
-            case .drafts: "Your bots can write an email or a text message for you. It waits on this \(DeviceWord.name) as a draft: nothing is sent until you \(DeviceWord.tap) Send."
+            case .contacts: String(localized: "Your bots can look someone up by name, email address or phone number, and get only the details switched on here. They never get your whole address book.")
+            case .location: String(localized: "Your bots can ask where you are, as precisely as you choose here. With While Locked off, they can ask only while the app is open.")
+            case .reminders: String(localized: "Your bots can see your reminders and lists, and with Add, Edit & Complete, add new ones and tick them off.")
+            case .calendar: String(localized: "Your bots can see your events, and with Add Events, put new ones on your calendar. They can’t change or delete events.")
+            case .alarms: String(localized: "Your bots can set alarms and timers that ring like the Clock app’s, and see or cancel only the ones they set. Your own Clock alarms stay private.")
+            case .photos: String(localized: "Your bots can find photos by date, place or favorite, and with Send Photos, get a copy of one to look at. Each photo found comes with about where it was taken (to roughly 100 m), even with Location off. They never get your whole library.")
+            case .health: String(localized: "Your bots can read summaries of the kinds of Health data switched on here, never change them. Health can be read only while this \(DeviceWord.name) is unlocked.")
+            case .motion: String(localized: "Your bots can tell whether you’re walking, running, driving or still, and how many steps you’ve taken.")
+            case .music: String(localized: "Your bots can see what’s playing and, with Play & Pause, play something from your library, pause or skip.")
+            case .drafts: String(localized: "Your bots can write an email or a text message for you. It waits on this \(DeviceWord.name) as a draft: nothing is sent until you \(DeviceWord.tap) Send.")
             }
         }
 
@@ -120,19 +120,19 @@ nonisolated enum DeviceAccess {
 
         var title: String {
             switch self {
-            case .phone: "Phone Numbers"
-            case .email: "Email Addresses"
-            case .birthday: "Birthdays"
-            case .address: "Postal Addresses"
+            case .phone: String(localized: "Phone Numbers")
+            case .email: String(localized: "Email Addresses")
+            case .birthday: String(localized: "Birthdays")
+            case .address: String(localized: "Postal Addresses")
             }
         }
 
         var short: String {
             switch self {
-            case .phone: "Phone"
-            case .email: "Email"
-            case .birthday: "Birthday"
-            case .address: "Address"
+            case .phone: String(localized: "Phone")
+            case .email: String(localized: "Email")
+            case .birthday: String(localized: "Birthday")
+            case .address: String(localized: "Address")
             }
         }
 
@@ -151,7 +151,7 @@ nonisolated enum DeviceAccess {
 
     /// [health-all-types] Health's switches: every type this iOS has, in the page's order.
     static let healthScopes: [Scope] = HealthCatalog.available().map {
-        Scope(key: $0.key, title: $0.name, short: $0.name, systemImage: $0.category.systemImage)
+        Scope(key: $0.key, title: HealthCatalog.name($0.key), short: HealthCatalog.name($0.key), systemImage: $0.category.systemImage)
     }
     static let healthScopeKeys = Set(healthScopes.map(\.key))
 
@@ -257,15 +257,15 @@ nonisolated enum DeviceAccess {
 
         /// The page's one-line summary of a kind: "Off", "On", or the short names of what's on ("Phone, Email").
         func summary(_ kind: Kind) -> String {
-            guard shares(kind) else { return "Off" }
+            guard shares(kind) else { return String(localized: "Off") }
             if kind == .location {
-                let level = kind.scopes.first { $0.key == precision }?.short ?? "On"
-                return has(.location, "locked") ? "\(level), While Locked" : level
+                let level = kind.scopes.first { $0.key == precision }?.short ?? String(localized: "On")
+                return has(.location, "locked") ? String(localized: "\(level), While Locked") : level
             }
             let on = kind.scopes.filter { has(kind, $0.key) }
-            if kind.scopes.count == 1 || on.count == kind.scopes.count { return "On" }
+            if kind.scopes.count == 1 || on.count == kind.scopes.count { return String(localized: "On") }
             // [health-all-types] Health has a switch per type: how many are on, not their names.
-            if kind == .health { return "\(on.count) On" }
+            if kind == .health { return String(localized: "\(on.count) On") }
             return on.map(\.short).joined(separator: ", ")
         }
 
@@ -273,9 +273,9 @@ nonisolated enum DeviceAccess {
         var rowSummary: String {
             let on = Kind.allCases.filter { $0.available && shares($0) }
             switch on.count {
-            case 0: return "Off"
+            case 0: return String(localized: "Off")
             case 1: return on[0].title
-            default: return "\(on.count) On"
+            default: return String(localized: "\(on.count) On")
             }
         }
     }
@@ -571,38 +571,59 @@ nonisolated enum DeviceAccess {
 
     /// The request in a few words, as Recent Requests shows it ("Look up “Ann”", "Location (city)").
     static func describe(_ request: Request) -> String {
-        func quoted(_ key: String, max: Int = 40) -> String? { request.string(key, max: max).map { "“\($0)”" } }
+        func quoted(_ key: String, max: Int = 40) -> String? { request.string(key, max: max) }
         switch request.op {
-        case "contacts.search": return ["Look up", quoted("query")].compactMap { $0 }.joined(separator: " ")
-        case "location.get": return "Location" + (request.string("precision").map { " (\($0))" } ?? "")
-        case "reminders.list": return quoted("search").map { "Reminders matching \($0)" } ?? "See reminders"
-        case "reminders.create": return ["New reminder", quoted("title")].compactMap { $0 }.joined(separator: " ")
-        case "reminders.update": return request.bool("completed") == true ? "Complete a reminder" : "Edit a reminder"
-        case "calendar.list": return quoted("search").map { "Events matching \($0)" } ?? "See events"
-        case "calendar.create": return ["New event", quoted("title")].compactMap { $0 }.joined(separator: " ")
-        case "alarms.set": return ["Alarm", request.string("time", max: 10)].compactMap { $0 }.joined(separator: " ")
+        case "contacts.search":
+            return quoted("query").map { String(localized: "Look up “\($0)”") } ?? String(localized: "Look up")
+        case "location.get":
+            let precision = request.string("precision").map { level -> String in
+                switch level {
+                case "city": return String(localized: "City")
+                case "address": return String(localized: "Address")
+                case "exact": return String(localized: "Exact")
+                default: return level
+                }
+            }
+            return precision.map { String(localized: "Location (\($0))") } ?? String(localized: "Location")
+        case "reminders.list":
+            return quoted("search").map { String(localized: "Reminders matching “\($0)”") } ?? String(localized: "See reminders")
+        case "reminders.create":
+            return quoted("title").map { String(localized: "New reminder “\($0)”") } ?? String(localized: "New reminder")
+        case "reminders.update":
+            return request.bool("completed") == true ? String(localized: "Complete a reminder") : String(localized: "Edit a reminder")
+        case "calendar.list":
+            return quoted("search").map { String(localized: "Events matching “\($0)”") } ?? String(localized: "See events")
+        case "calendar.create":
+            return quoted("title").map { String(localized: "New event “\($0)”") } ?? String(localized: "New event")
+        case "alarms.set":
+            return request.string("time", max: 10).map { String(localized: "Alarm \($0)") } ?? String(localized: "Alarm")
         case "alarms.timer":
             let seconds = request.int("seconds") ?? 0
-            return seconds >= 60 ? "Timer \(seconds / 60) min" : "Timer \(seconds) s"
-        case "alarms.list": return "See alarms"
-        case "alarms.cancel": return "Cancel an alarm"
-        case "photos.search": return "Find photos"
-        case "photos.get": return "Send a photo"
+            return seconds >= 60 ? String(localized: "Timer \(seconds / 60) min") : String(localized: "Timer \(seconds) s")
+        case "alarms.list": return String(localized: "See alarms")
+        case "alarms.cancel": return String(localized: "Cancel an alarm")
+        case "photos.search": return String(localized: "Find photos")
+        case "photos.get": return String(localized: "Send a photo")
         case "health.summary":
             // [health-all-types] Types by their names ("Health: Heart Rate, Steps and 3 more").
             let asked = request.strings("categories").map { HealthCatalog.Category(rawValue: $0)?.title ?? $0 }
                 + request.strings("metrics", max: DeviceAccess.healthMaxAsked).map(HealthCatalog.name)
-            guard !asked.isEmpty else { return "Health summary" }
+            guard !asked.isEmpty else { return String(localized: "Health summary") }
             let shown = asked.prefix(3).joined(separator: ", ")
-            return "Health: " + (asked.count > 3 ? "\(shown) and \(asked.count - 3) more" : shown)
-        case "motion.activity": return "Motion & activity"
-        case "music.now": return "What’s playing"
+            return asked.count > 3 ? String(localized: "Health: \(shown) and \(asked.count - 3) more")
+                                   : String(localized: "Health: \(shown)")
+        case "motion.activity": return String(localized: "Motion & activity")
+        case "music.now": return String(localized: "What’s playing")
         case "music.control":
             let action = request.string("action", max: 20) ?? "play"
-            return ["Music: \(action)", quoted("query")].compactMap { $0 }.joined(separator: " ")
+            return quoted("query").map { String(localized: "Music: \(action) “\($0)”") }
+                ?? String(localized: "Music: \(action)")
         case "drafts.create":
-            let what = request.string("kind") == "text" ? "Text draft" : "Email draft"
-            return [what, request.strings("to", max: 1).first.map { "to \($0)" }].compactMap { $0 }.joined(separator: " ")
+            let to = request.strings("to", max: 1).first
+            if request.string("kind") == "text" {
+                return to.map { String(localized: "Text draft to \($0)") } ?? String(localized: "Text draft")
+            }
+            return to.map { String(localized: "Email draft to \($0)") } ?? String(localized: "Email draft")
         default: return request.op
         }
     }

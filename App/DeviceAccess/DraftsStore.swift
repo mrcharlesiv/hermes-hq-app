@@ -92,7 +92,7 @@ enum DraftsStore {
 
     private static func openText(_ draft: DeviceAccess.Draft, from presenter: UIViewController) {
         guard MFMessageComposeViewController.canSendText() else {
-            let alert = UIAlertController(title: "Can’t Send a Text", message: "\(DeviceWord.Subject) can’t send text messages.",
+            let alert = UIAlertController(title: String(localized: "Can’t Send a Text"), message: String(localized: "\(DeviceWord.Subject) can’t send text messages."),
                                           preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "OK", style: .default))
             presenter.present(alert, animated: true)

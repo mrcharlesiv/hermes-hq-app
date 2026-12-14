@@ -815,19 +815,19 @@ nonisolated struct TodoRowLine: Hashable, Sendable {
 nonisolated enum TodoWords {
     static func whoWords(_ task: TodoTask, botName: (String?) -> String) -> String {
         switch task.whoKind {
-        case .me: return "You"
+        case .me: return String(localized: "You")
         case .bot: return botName(task.helper)
-        case .together: return "You & \(botName(task.helper))"
+        case .together: return String(localized: "You & \(botName(task.helper))")
         }
     }
 
     static func statusLabel(_ status: String) -> String {
         switch status {
-        case "working": return "Working"
-        case "ready": return "Ready for You"
-        case "needs_you": return "Needs You"
-        case "done": return "Done"
-        default: return "To Do"
+        case "working": return String(localized: "Working")
+        case "ready": return String(localized: "Ready for You")
+        case "needs_you": return String(localized: "Needs You")
+        case "done": return String(localized: "Done")
+        default: return String(localized: "To Do")
         }
     }
 
@@ -842,27 +842,27 @@ nonisolated enum TodoWords {
 
     static func repeatLabel(_ rule: String?) -> String {
         switch rule {
-        case "daily": return "Every Day"
-        case "weekdays": return "Every Weekday"
-        case "weekly": return "Every Week"
-        case "monthly": return "Every Month"
-        case "yearly": return "Every Year"
+        case "daily": return String(localized: "Every Day")
+        case "weekdays": return String(localized: "Every Weekday")
+        case "weekly": return String(localized: "Every Week")
+        case "monthly": return String(localized: "Every Month")
+        case "yearly": return String(localized: "Every Year")
         case let custom? where custom.hasPrefix("every:") || custom.hasPrefix("after:"):
             let parts = custom.split(separator: ":").map(String.init)
             guard parts.count == 3, let count = Int(parts[1]), count > 0 else { return custom }
             let unitBase: String
             switch parts[2] {
-            case "day", "days": unitBase = count == 1 ? "Day" : "Days"
-            case "week", "weeks": unitBase = count == 1 ? "Week" : "Weeks"
-            case "month", "months": unitBase = count == 1 ? "Month" : "Months"
-            case "year", "years": unitBase = count == 1 ? "Year" : "Years"
+            case "day", "days": unitBase = count == 1 ? String(localized: "Day") : String(localized: "Days")
+            case "week", "weeks": unitBase = count == 1 ? String(localized: "Week") : String(localized: "Weeks")
+            case "month", "months": unitBase = count == 1 ? String(localized: "Month") : String(localized: "Months")
+            case "year", "years": unitBase = count == 1 ? String(localized: "Year") : String(localized: "Years")
             default: unitBase = parts[2]
             }
             if parts[0] == "after" {
-                return "\(count) \(unitBase) After Completion"
+                return String(localized: "\(count) \(unitBase) After Completion")
             }
-            return count == 1 ? "Every \(unitBase)" : "Every \(count) \(unitBase)"
-        default: return "Never"
+            return count == 1 ? String(localized: "Every \(unitBase)") : String(localized: "Every \(count) \(unitBase)")
+        default: return String(localized: "Never")
         }
     }
 
@@ -871,7 +871,7 @@ nonisolated enum TodoWords {
     /// "x of y steps" (nil without steps).
     static func stepsProgress(_ task: TodoTask) -> String? {
         guard !task.steps.isEmpty else { return nil }
-        return "\(task.steps.filter(\.done).count) of \(task.steps.count) steps"
+        return String(localized: "\(task.steps.filter(\.done).count) of \(task.steps.count) steps")
     }
 
     /// The clock in the phone's style ("5:00 PM").
@@ -889,15 +889,15 @@ nonisolated enum TodoWords {
 
     /// "Today", "Tomorrow", "Yesterday" or "Nov 12".
     static func day(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
-        if calendar.isDate(date, inSameDayAs: now) { return "Today" }
-        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) { return "Tomorrow" }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return "Yesterday" }
+        if calendar.isDate(date, inSameDayAs: now) { return String(localized: "Today") }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) { return String(localized: "Tomorrow") }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return String(localized: "Yesterday") }
         return monthDay(date, now: now, calendar: calendar)
     }
 
     /// The due in a tile or a sheet: "Today", "Today, 5:00 PM", "Nov 12", "None".
     static func dueTile(_ task: TodoTask, now: Date, calendar: Calendar = .current) -> String {
-        guard let due = TodoDates.due(task.due, calendar: calendar) else { return "None" }
+        guard let due = TodoDates.due(task.due, calendar: calendar) else { return String(localized: "None") }
         let day = day(due.date, now: now, calendar: calendar)
         return due.hasTime ? "\(day), \(clock(due.date, calendar: calendar))" : day
     }
@@ -913,9 +913,9 @@ nonisolated enum TodoWords {
             let day = section == .upcoming ? Self.day(due.date, now: now, calendar: calendar) : monthDay(due.date, now: now, calendar: calendar)
             return time.map { "\(day), \($0)" } ?? day
         default:
-            if calendar.isDate(due.date, inSameDayAs: now) { return time.map { "Due \($0)" } ?? "Due today" }
+            if calendar.isDate(due.date, inSameDayAs: now) { return time.map { String(localized: "Due \($0)") } ?? String(localized: "Due today") }
             let day = Self.day(due.date, now: now, calendar: calendar)
-            return "Due \(day)" + (time.map { ", \($0)" } ?? "")
+            return String(localized: "Due \(day)") + (time.map { ", \($0)" } ?? "")
         }
     }
 
@@ -928,36 +928,36 @@ nonisolated enum TodoWords {
         switch task.status {
         case "done":
             let when = TodoDates.moment(task.doneAt).map { day($0, now: now, calendar: calendar) }
-            return TodoRowLine(lead: nil, tone: .plain, rest: [when.map { "Done \($0 == "Today" || $0 == "Yesterday" ? $0.lowercased() : $0)" } ?? "Done"])
+            return TodoRowLine(lead: nil, tone: .plain, rest: [when.map { String(localized: "Done \($0 == String(localized: "Today") || $0 == String(localized: "Yesterday") ? $0.lowercased() : $0)") } ?? String(localized: "Done")])
         case "ready":
             // A note that says what is ready ("Draft ready") is the lead itself; otherwise "Ready", then the note, or
             // when there is none, the due.
             if !note.isEmpty, note.lowercased().contains("ready"), note.count <= 28 {
                 return TodoRowLine(lead: note, tone: .ready, rest: [due].compactMap { $0 })
             }
-            return TodoRowLine(lead: "Ready", tone: .ready, rest: [note.isEmpty ? due : note].compactMap { $0 })
+            return TodoRowLine(lead: String(localized: "Ready"), tone: .ready, rest: [note.isEmpty ? due : note].compactMap { $0 })
         case "needs_you":
-            return TodoRowLine(lead: "Needs you", tone: .needsYou, rest: [note.isEmpty ? due : note].compactMap { $0 })
+            return TodoRowLine(lead: String(localized: "Needs you"), tone: .needsYou, rest: [note.isEmpty ? due : note].compactMap { $0 })
         case "working":
             if task.whoKind == .together {
-                return TodoRowLine(lead: "\(name) is on it", tone: .working, rest: [stepsProgress(task) ?? (note.isEmpty ? nil : note)].compactMap { $0 })
+                return TodoRowLine(lead: String(localized: "\(name) is on it"), tone: .working, rest: [stepsProgress(task) ?? (note.isEmpty ? nil : note)].compactMap { $0 })
             }
-            return TodoRowLine(lead: "\(name) is working", tone: .working, rest: [note.isEmpty ? stepsProgress(task) : note].compactMap { $0 })
+            return TodoRowLine(lead: String(localized: "\(name) is working"), tone: .working, rest: [note.isEmpty ? stepsProgress(task) : note].compactMap { $0 })
         default:
             if section == .stale {
                 // "Added by Hermes · Oct 20": who put it there, and how long ago.
-                let by = "Added by \(botName(task.createdBy))"
+                let by = String(localized: "Added by \(botName(task.createdBy))")
                 let when = TodoDates.moment(task.createdAt).map { day($0, now: now, calendar: calendar) }
                 return TodoRowLine(lead: nil, tone: .plain, rest: [by] + [when].compactMap { $0 })
             }
             var rest: [String] = []
             if let due { rest.append(due) }
             switch task.whoKind {
-            case .together: rest.append("\(name) can help")
-            case .bot: if rest.isEmpty { rest.append(task.prep ? "\(name) gets it ready" : "For \(name)") }
+            case .together: rest.append(String(localized: "\(name) can help"))
+            case .bot: if rest.isEmpty { rest.append(task.prep ? String(localized: "\(name) gets it ready") : String(localized: "For \(name)")) }
             case .me: if task.repeatRule != nil { rest.append(repeatLabel(task.repeatRule)) }
             }
-            if section == .overdue { return TodoRowLine(lead: "Overdue", tone: .overdue, rest: rest) }
+            if section == .overdue { return TodoRowLine(lead: String(localized: "Overdue"), tone: .overdue, rest: rest) }
             return TodoRowLine(lead: nil, tone: .plain, rest: rest)
         }
     }
@@ -966,10 +966,10 @@ nonisolated enum TodoWords {
     static func origin(_ task: TodoTask, now: Date, calendar: Calendar = .current, botName: (String?) -> String) -> String {
         let source: String
         switch task.source?.kind {
-        case "chat": source = "Added from your chat with \(botName(task.source?.profile ?? task.createdBy ?? task.helper))"
-        case "reminders": source = "Imported from Reminders"
+        case "chat": source = String(localized: "Added from your chat with \(botName(task.source?.profile ?? task.createdBy ?? task.helper))")
+        case "reminders": source = String(localized: "Imported from Reminders")
         default:
-            if let by = task.createdBy, by != "you", !by.isEmpty { source = "Added by \(botName(by))" } else { source = "Added by you" }
+            if let by = task.createdBy, by != "you", !by.isEmpty { source = String(localized: "Added by \(botName(by))") } else { source = String(localized: "Added by you") }
         }
         guard let created = TodoDates.moment(task.createdAt) else { return source }
         return "\(source) · \(day(created, now: now, calendar: calendar))"
@@ -979,9 +979,9 @@ nonisolated enum TodoWords {
     static func ago(_ raw: String?, now: Date, calendar: Calendar = .current) -> String {
         guard let date = TodoDates.moment(raw) else { return "" }
         let seconds = now.timeIntervalSince(date)
-        if seconds < 60 { return "Just now" }
-        if seconds < 3600 { return "\(Int(seconds / 60)) min ago" }
-        if seconds < 86_400 { return "\(Int(seconds / 3600)) h ago" }
+        if seconds < 60 { return String(localized: "Just now") }
+        if seconds < 3600 { return String(localized: "\(Int(seconds / 60)) min ago") }
+        if seconds < 86_400 { return String(localized: "\(Int(seconds / 3600)) h ago") }
         return day(date, now: now, calendar: calendar)
     }
 
@@ -989,8 +989,8 @@ nonisolated enum TodoWords {
     static func nowTitle(_ task: TodoTask, botName: (String?) -> String) -> String? {
         let name = botName(task.helper)
         switch task.status {
-        case "ready": return "\(name) got this ready"
-        case "needs_you": return "\(name) needs you"
+        case "ready": return String(localized: "\(name) got this ready")
+        case "needs_you": return String(localized: "\(name) needs you")
         default: return nil
         }
     }
@@ -998,11 +998,11 @@ nonisolated enum TodoWords {
     /// [tasks] The brief's state line: "Ready for you", "Inbox is on it", "Inbox needs you", "To do", "Done".
     static func stateWords(_ task: TodoTask, botName: (String?) -> String) -> String {
         switch task.status {
-        case "working": return "\(botName(task.helper)) is on it"
-        case "ready": return "Ready for you"
-        case "needs_you": return "\(botName(task.helper)) needs you"
-        case "done": return "Done"
-        default: return "To do"
+        case "working": return String(localized: "\(botName(task.helper)) is on it")
+        case "ready": return String(localized: "Ready for you")
+        case "needs_you": return String(localized: "\(botName(task.helper)) needs you")
+        case "done": return String(localized: "Done")
+        default: return String(localized: "To do")
         }
     }
 
@@ -1011,7 +1011,7 @@ nonisolated enum TodoWords {
     static func stateSince(_ task: TodoTask) -> String? {
         if task.isDone { return task.doneAt ?? task.updatedAt }
         guard task.status != "open" else { return nil }
-        let words = ["working": "Started", "ready": "Ready", "needs_you": "Needs you"][task.status] ?? ""
+        let words = ["working": String(localized: "Started"), "ready": String(localized: "Ready"), "needs_you": String(localized: "Needs you")][task.status] ?? ""
         let entry = task.log.last { entry in
             entry.text == task.status || entry.text == words || entry.text.hasPrefix(words + ": ")
         }
@@ -1065,13 +1065,13 @@ nonisolated enum TodoWords {
         guard !task.isDone, let raw = task.nextCheck, let due = TodoDates.due(raw, calendar: calendar), due.date > now else { return nil }
         let day = day(due.date, now: now, calendar: calendar)
         let words = due.hasTime ? "\(day), \(clock(due.date, calendar: calendar))" : day
-        return "Checks again \(day == "Today" || day == "Tomorrow" ? words.prefix(1).lowercased() + words.dropFirst() : words)"
+        return String(localized: "Checks again \(day == String(localized: "Today") || day == String(localized: "Tomorrow") ? words.prefix(1).lowercased() + words.dropFirst() : words)")
     }
 
     /// The line under the bot's words: its Next, else what it watches for (which then has no other place).
     static func nextLine(_ task: TodoTask) -> (text: String, isWatch: Bool)? {
         if !task.isDone, let next = task.page?.next, !next.isEmpty {
-            return (next.lowercased().hasPrefix("next") ? next : "Next: " + next, false)
+            return (next.lowercased().hasPrefix("next") ? next : String(localized: "Next: \(next)"), false)
         }
         return watching(task).map { ($0, true) }
     }
@@ -1228,9 +1228,9 @@ nonisolated enum TodoCardWords {
     static func line(_ task: AddedTask, now: Date, calendar: Calendar = .current, botName: (String?) -> String) -> String {
         var parts: [String] = []
         switch TodoWho(rawValue: task.who) ?? .me {
-        case .me: parts.append("You")
+        case .me: parts.append(String(localized: "You"))
         case .bot: parts.append(botName(task.bot))
-        case .together: parts.append("You & \(botName(task.bot))")
+        case .together: parts.append(String(localized: "You & \(botName(task.bot))"))
         }
         if let due = TodoDates.due(task.due, calendar: calendar) {
             let day = TodoWords.day(due.date, now: now, calendar: calendar)
@@ -1260,7 +1260,7 @@ nonisolated extension TodoCardWords {
             var status = ""
             if !mine, !step.done, !statusShown {
                 statusShown = true
-                status = task.started ? "Started" : task.prep ? "Ahead of time" : ""
+                status = task.started ? String(localized: "Started") : task.prep ? String(localized: "Ahead of time") : ""
             }
             return Step(text: "\(mine ? "You" : botName): \(step.title)", mine: mine, done: step.done, status: status)
         }
@@ -1283,7 +1283,7 @@ nonisolated extension TodoWords {
     }
 
     static func newTaskHelpNote(_ bot: String, tap: String = DeviceWord.tap) -> String {
-        "When you \(tap) Add, \(bot)’s chat opens and \(bot) reads the task right away, then asks what it should take on."
+        String(localized: "When you \(tap) Add, \(bot)’s chat opens and \(bot) reads the task right away, then asks what it should take on.")
     }
 
     /// Delete Section's message: what happens to the tasks in it, open and done (both lose the section; none is deleted).
@@ -1291,14 +1291,14 @@ nonisolated extension TodoWords {
         // [tasks-first] A list is where a task is filed, not the task: deleting it keeps every task, in no list.
         switch (open, done) {
         case (0, 0): return nil
-        case (1, 0): return "Its task is kept, in no list."
-        case (0, 1): return "Its done task is kept, in no list."
-        case (_, 0): return "Its \(open) tasks are kept, in no list."
-        case (0, _): return "Its \(done) done tasks are kept, in no list."
+        case (1, 0): return String(localized: "Its task is kept, in no list.")
+        case (0, 1): return String(localized: "Its done task is kept, in no list.")
+        case (_, 0): return String(localized: "Its \(open) tasks are kept, in no list.")
+        case (0, _): return String(localized: "Its \(done) done tasks are kept, in no list.")
         default:
-            let tasks = open == 1 ? "1 task" : "\(open) tasks"
-            let finished = done == 1 ? "1 done task" : "\(done) done tasks"
-            return "Its \(tasks) and \(finished) are kept, in no list."
+            let tasks = open == 1 ? String(localized: "1 task") : String(localized: "\(open) tasks")
+            let finished = done == 1 ? String(localized: "1 done task") : String(localized: "\(done) done tasks")
+            return String(localized: "Its \(tasks) and \(finished) are kept, in no list.")
         }
     }
 
@@ -1306,13 +1306,13 @@ nonisolated extension TodoWords {
     /// [mac] Mac polish #138: "This Mac" on the Mac; the iPhone and iPad keep "This phone".
     static func alertNote(hasTime: Bool, calendar: Calendar = .current, locale: Locale = .current,
                           mac: Bool = DeviceWord.isMac) -> String {
-        let device = mac ? "This Mac" : "This phone"
-        guard !hasTime else { return "\(device) reminds you at that time." }
+        let device = mac ? String(localized: "This Mac") : String(localized: "This phone")
+        guard !hasTime else { return String(localized: "\(device) reminds you at that time.") }
         let nine = calendar.date(bySettingHour: TodoReminder.dayHour, minute: 0, second: 0, of: Date()) ?? Date()
         var style = Date.FormatStyle(date: .omitted, time: .shortened)
         style.locale = locale
         style.timeZone = calendar.timeZone
-        return "\(device) reminds you at \(nine.formatted(style)) that day."
+        return String(localized: "\(device) reminds you at \(nine.formatted(style)) that day.")
     }
 
     /// "Ask Hermes to Help" (the chat card, a task's sheet, New Task with a bot): the bot asks which parts it should take
@@ -1325,11 +1325,11 @@ nonisolated extension TodoWords {
         guard !watch.isEmpty, !task.isDone else { return nil }
         // "A reply from Ivy" reads "Watching for a reply from Ivy"; a name keeps its capital.
         let article = ["A ", "An ", "The ", "Any ", "Their ", "His ", "Her "].contains { watch.hasPrefix($0) }
-        return "Watching for " + (article ? watch.prefix(1).lowercased() + watch.dropFirst() : watch)
+        return String(localized: "Watching for \(article ? watch.prefix(1).lowercased() + watch.dropFirst() : watch)")
     }
 
     /// Under "Still Need These?".
-    static let staleNote = "Bots added these and nobody touched them for 2 weeks. Keep the ones you still want."
+    static let staleNote = String(localized: "Bots added these and nobody touched them for 2 weeks. Keep the ones you still want.")
 
     /// [tasks] Your bubble for a message that asked a bot about a task (`askMessage`, `helpMessage`): your words alone,
     /// the task's details (sent for the bot) left out, in history as when you sent it (owner 2026-11-04: a chat
@@ -1429,11 +1429,11 @@ nonisolated enum TodoReadable {
     /// An activity line as words: hermes-hq-push 0.9.32 and the first 0.9.33 logged a status change as the bare status.
     static func logText(_ text: String) -> String {
         switch text {
-        case "open": return "Back to To Do"
-        case "working": return "Started"
-        case "ready": return "Got it ready"
-        case "needs_you": return "Needs you"
-        case "done": return "Done"
+        case "open": return String(localized: "Back to To Do")
+        case "working": return String(localized: "Started")
+        case "ready": return String(localized: "Got it ready")
+        case "needs_you": return String(localized: "Needs you")
+        case "done": return String(localized: "Done")
         default: return text
         }
     }
@@ -1467,13 +1467,13 @@ nonisolated enum TodoReminder {
     /// "At its time", "30 min before", "1 hour before", "1 day before".
     static func alertWords(_ minutes: Int) -> String {
         switch minutes {
-        case 0: return "At its time"
-        case 1..<60: return "\(minutes) min before"
-        case 1440: return "1 day before"
+        case 0: return String(localized: "At its time")
+        case 1..<60: return String(localized: "\(minutes) min before")
+        case 1440: return String(localized: "1 day before")
         default:
-            if minutes % 1440 == 0 { return "\(minutes / 1440) days before" }
-            if minutes % 60 == 0 { return minutes == 60 ? "1 hour before" : "\(minutes / 60) hours before" }
-            return "\(minutes) min before"
+            if minutes % 1440 == 0 { return String(localized: "\(minutes / 1440) days before") }
+            if minutes % 60 == 0 { return minutes == 60 ? String(localized: "1 hour before") : String(localized: "\(minutes / 60) hours before") }
+            return String(localized: "\(minutes) min before")
         }
     }
 
@@ -1486,14 +1486,26 @@ nonisolated enum TodoReminder {
         return parts
     }
 
+    /// "30 min", "1 hour", "2 days": `alertWords` without the "before", for "Due in …".
+    private static func durationWords(_ minutes: Int) -> String {
+        switch minutes {
+        case 1..<60: return String(localized: "\(minutes) min")
+        case 1440: return String(localized: "1 day")
+        default:
+            if minutes % 1440 == 0 { return String(localized: "\(minutes / 1440) days") }
+            if minutes % 60 == 0 { return minutes == 60 ? String(localized: "1 hour") : String(localized: "\(minutes / 60) hours") }
+            return String(localized: "\(minutes) min")
+        }
+    }
+
     static func body(_ task: TodoTask) -> String {
         let line = task.statusNote.trimmingCharacters(in: .whitespacesAndNewlines)
         if (task.status == "ready" || task.status == "needs_you"), !line.isEmpty { return line }
         if let alert = task.alert, alert > 0 {
             // It rings ahead: say how far ("Due in 30 min", "Due in 1 hour", "Due tomorrow").
-            if alert == 1440 { return "Due tomorrow" }
-            return "Due in " + alertWords(alert).replacingOccurrences(of: " before", with: "")
+            if alert == 1440 { return String(localized: "Due tomorrow") }
+            return String(localized: "Due in \(durationWords(alert))")
         }
-        return TodoDates.due(task.due)?.hasTime == false ? "Due today" : "Due now"
+        return TodoDates.due(task.due)?.hasTime == false ? String(localized: "Due today") : String(localized: "Due now")
     }
 }

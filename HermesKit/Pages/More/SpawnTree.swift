@@ -51,7 +51,7 @@ nonisolated enum SpawnStatus: String, Sendable, Equatable {
     }
 
     var word: String {
-        switch self { case .running: "Running"; case .queued: "Queued"; case .done: "Done"; case .failed: "Failed" }
+        switch self { case .running: String(localized: "Running"); case .queued: String(localized: "Queued"); case .done: String(localized: "Done"); case .failed: String(localized: "Failed") }
     }
 }
 
@@ -122,7 +122,7 @@ nonisolated struct SpawnTree: Sendable, Equatable {
     var isEmpty: Bool { total == 0 }
 
     /// "14 subagents · 9 active" (the page's own word: they are helpers a bot started, not your bots).
-    var header: String { "\(total) \(total == 1 ? "subagent" : "subagents") · \(active) active" }
+    var header: String { total == 1 ? String(localized: "\(total) subagent · \(active) active") : String(localized: "\(total) subagents · \(active) active") }
 
     /// Groups each bot's answer by bot, then by owning chat. A subagent listed under several bots (a gateway that
     /// serves every bot from one process answers the whole list for each) is kept once: under the bot that owns its
@@ -157,7 +157,7 @@ nonisolated struct SpawnTree: Sendable, Equatable {
             let chats = chatOrder.map { key -> Chat in
                 let title = sessions[key]?.title.trimmingCharacters(in: .whitespacesAndNewlines)
                 let rows = flatten(byChat[key] ?? []).map { Row(id: profile + "|" + $0.record.id, record: $0.record, level: $0.level) }
-                return Chat(id: profile + "|" + key, sessionId: key.isEmpty ? nil : key, title: (title?.isEmpty ?? true) ? "Chat" : title!, rows: rows)
+                return Chat(id: profile + "|" + key, sessionId: key.isEmpty ? nil : key, title: (title?.isEmpty ?? true) ? String(localized: "Chat") : title!, rows: rows)
             }
             tree.bots.append(BotGroup(id: profile, chats: chats))
         }
@@ -210,7 +210,7 @@ nonisolated struct SpawnTree: Sendable, Equatable {
         return "\(s / 86400)d \(s % 86400 / 3600)h"
     }
 
-    static func tools(_ count: Int) -> String { count == 1 ? "1 tool" : "\(count) tools" }
+    static func tools(_ count: Int) -> String { count == 1 ? String(localized: "1 tool") : String(localized: "\(count) tools") }
 
     /// "Hermes 4 · 3 tools · running 2m 10s".
     static func detail(_ record: SpawnRecord, now: Double) -> String {
@@ -219,7 +219,7 @@ nonisolated struct SpawnTree: Sendable, Equatable {
         if let count = record.toolCount { parts.append(tools(count)) }
         switch record.status {
         case .running:
-            if let time = duration(record.startedAt.map { now - $0 }) { parts.append("running \(time)") } else { parts.append("running") }
+            if let time = duration(record.startedAt.map { now - $0 }) { parts.append(String(localized: "running \(time)")) } else { parts.append("running") }
         case .queued: parts.append("queued")
         case .done: parts.append("done")
         case .failed: parts.append("failed")
@@ -229,16 +229,16 @@ nonisolated struct SpawnTree: Sendable, Equatable {
 
     /// VoiceOver: "Read the networking changes. Running, 2 minutes. hermes-4, 7 tools. Level 2."
     static func spoken(_ row: Row, now: Double) -> String {
-        var parts = [row.record.goal ?? "Subagent", row.record.status.word]
+        var parts = [row.record.goal ?? String(localized: "Subagent"), row.record.status.word]
         if let model = row.record.model { parts.append(ModelNames.displayModelName(model)) }
         if let count = row.record.toolCount { parts.append(tools(count)) }
         if row.record.status == .running, let started = row.record.startedAt, now >= started {
             let formatter = DateComponentsFormatter()
             formatter.unitsStyle = .full
             formatter.maximumUnitCount = 2
-            if let time = formatter.string(from: now - started) { parts.append("for \(time)") }
+            if let time = formatter.string(from: now - started) { parts.append(String(localized: "for \(time)")) }
         }
-        if row.level > 0 { parts.append("level \(row.level + 1)") }
+        if row.level > 0 { parts.append(String(localized: "level \(row.level + 1)")) }
         return parts.joined(separator: ", ")
     }
 }

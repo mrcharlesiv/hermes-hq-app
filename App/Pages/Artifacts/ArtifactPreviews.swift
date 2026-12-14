@@ -153,7 +153,7 @@ final class ArtifactPreviews {
                 if let image {
                     self.thumbs.keep(image, self.account, record.id, size, readAt: started)
                 } else {
-                    self.failures[record.id] = ("This image could not be decoded.", false, false, false)
+                    self.failures[record.id] = (String(localized: "This image could not be decoded."), false, false, false)
                 }
             } catch is CancellationError {
                 // An invalidated revision should be eligible for the next request.

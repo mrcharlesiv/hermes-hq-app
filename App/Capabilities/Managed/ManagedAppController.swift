@@ -76,7 +76,7 @@ final class ManagedAppPage {
             let failure = ConnectorFailure(error)
             if refresh, !tools.isEmpty {
                 AppLog.note("connect", "managed app \(slug) tools refresh failed after \(AppLog.ms(since: start)) ms: \(failure.reason?.rawValue ?? "unknown")")
-                FailureAlert.present(title: "Couldn’t Refresh", reason: "The tool list was not refreshed. \(failure.words())", from: presenter, whole: true)
+                FailureAlert.present(title: String(localized: "Couldn’t Refresh"), reason: String(localized: "The tool list was not refreshed. \(failure.words())"), from: presenter, whole: true)
                 return
             }
             switch failure.reason {
@@ -128,7 +128,7 @@ final class ManagedAppPage {
     func save(over revision: String? = nil) {
         guard let managed, dirty || revision != nil, !saving, editable else { return }
         guard let expected = revision ?? managed.policy.memberRevision else {
-            FailureAlert.present(title: "Couldn’t Save", reason: "Rules cannot be changed right now.", from: presenter)
+            FailureAlert.present(title: String(localized: "Couldn’t Save"), reason: String(localized: "Rules cannot be changed right now."), from: presenter)
             return
         }
         saving = true
@@ -151,7 +151,7 @@ final class ManagedAppPage {
                 let failure = ConnectorFailure(error)
                 guard failure.reason == .policyConflict else {
                     AppLog.note("connect", "managed app \(slug) tool rules save failed after \(AppLog.ms(since: start)) ms: \(failure.reason?.rawValue ?? "unknown")")
-                    FailureAlert.present(title: "Couldn’t Save", reason: "Those tool rules were not saved. \(failure.words())", detail: failure.message,
+                    FailureAlert.present(title: String(localized: "Couldn’t Save"), reason: String(localized: "Those tool rules were not saved. \(failure.words())"), detail: failure.message,
                                          from: presenter, whole: true)
                     return
                 }
@@ -168,14 +168,14 @@ final class ManagedAppPage {
     private func presentConflict(_ other: Set<String>) {
         let mine = draftOff
         let theyOff = other.subtracting(mine).count, theyOn = mine.subtracting(other).count
-        let alert = UIAlertController(title: "Someone changed this rule while you were editing.",
+        let alert = UIAlertController(title: String(localized: "Someone changed this rule while you were editing."),
                                       message: ManagedToolWords.conflict(theyOff: theyOff, theyOn: theyOn), preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Reload Their Version", style: .default) { [weak self] _ in self?.discard() })
-        alert.addAction(UIAlertAction(title: "Save Over Their Version", style: .destructive) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Reload Their Version"), style: .default) { [weak self] _ in self?.discard() })
+        alert.addAction(UIAlertAction(title: String(localized: "Save Over Their Version"), style: .destructive) { [weak self] _ in
             guard let self else { return }
             self.save(over: self.managed?.policy.memberRevision)
         })
-        alert.addAction(UIAlertAction(title: "Keep Editing", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Keep Editing"), style: .cancel))
         FailureAlert.topmost(presenter)?.present(alert, animated: true)
     }
 }
@@ -195,7 +195,7 @@ final class ManagedAppController: UIHostingController<HQScaledRoot<ManagedAppVie
             MainActor.assumeIsolated { done(self?.menuItems() ?? []) }
         }])
         let item = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: menu)
-        item.accessibilityLabel = "More"
+        item.accessibilityLabel = String(localized: "More")
         item.accessibilityIdentifier = "managed.app.more"
         navigationItem.rightBarButtonItem = item
         navigationItem.backAction = UIAction { [weak self] _ in self?.leave() }
@@ -206,14 +206,14 @@ final class ManagedAppController: UIHostingController<HQScaledRoot<ManagedAppVie
 
     private func menuItems() -> [UIMenuElement] {
         let page = self.page
-        var items: [UIMenuElement] = [UIAction(title: "Refresh Tools", image: UIImage(systemName: "arrow.clockwise")) { _ in
+        var items: [UIMenuElement] = [UIAction(title: String(localized: "Refresh Tools"), image: UIImage(systemName: "arrow.clockwise")) { _ in
             Task { await page.readTools(refresh: true) }
         }]
         if let app = page.app, let managed = page.managed, !managed.readOnly {
             // [accounts] With more than one account, each account's row carries its own Reconnect and Remove.
             if app.connected, !(managed.accountNames && app.accounts.count > 1) {
-                items.append(UIAction(title: "Reconnect", image: UIImage(systemName: "arrow.triangle.2.circlepath")) { _ in managed.connect(page.slug, reconnect: true) })
-                items.append(UIAction(title: "Disconnect", image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in
+                items.append(UIAction(title: String(localized: "Reconnect"), image: UIImage(systemName: "arrow.triangle.2.circlepath")) { _ in managed.connect(page.slug, reconnect: true) })
+                items.append(UIAction(title: String(localized: "Disconnect"), image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in
                     self?.confirmDisconnect()
                 })
             }
@@ -224,8 +224,8 @@ final class ManagedAppController: UIHostingController<HQScaledRoot<ManagedAppVie
     func confirmDisconnect() {
         guard let managed = page.managed else { return }
         let slug = page.slug
-        TextPrompt.confirm(title: "Disconnect \(page.name)?", message: "Hermes stops acting as this account. You can connect again at any time.",
-                           action: "Disconnect", from: self) { managed.disconnect(slug) }
+        TextPrompt.confirm(title: String(localized: "Disconnect \(page.name)?"), message: String(localized: "Hermes stops acting as this account. You can connect again at any time."),
+                           action: String(localized: "Disconnect"), from: self) { managed.disconnect(slug) }
     }
 
     // MARK: Named accounts
@@ -234,8 +234,8 @@ final class ManagedAppController: UIHostingController<HQScaledRoot<ManagedAppVie
     func rename(_ account: ConnectorAccountRow, draft: String? = nil, problem: String? = nil) {
         guard let managed = page.managed else { return }
         let siblings = (page.app?.accounts ?? []) + (page.app?.retired ?? [])
-        TextPrompt.present(title: "Rename \(account.name)", message: problem ?? AccountWords.aliasHint, text: draft ?? account.alias ?? "",
-                           placeholder: "Account name", action: "Save", maxLength: 32, requireChange: draft == nil,
+        TextPrompt.present(title: String(localized: "Rename \(account.name)"), message: problem ?? AccountWords.aliasHint, text: draft ?? account.alias ?? "",
+                           placeholder: String(localized: "Account name"), action: String(localized: "Save"), maxLength: 32, requireChange: draft == nil,
                            identifier: "managed-account-name", autocapitalization: .none, autocorrection: .no, from: self) { [weak self] raw in
             let alias = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard let self, alias != (account.alias ?? "") else { return }
@@ -252,8 +252,8 @@ final class ManagedAppController: UIHostingController<HQScaledRoot<ManagedAppVie
     /// "Add Another Account": a name for it, then the usual sign-in.
     func addAccount(draft: String? = nil, problem: String? = nil) {
         guard let managed = page.managed, let app = page.app else { return }
-        TextPrompt.present(title: "Add Another \(app.name) Account", message: problem ?? AccountWords.aliasHint, text: draft ?? "",
-                           placeholder: "Account name", action: "Connect", maxLength: 32, identifier: "managed-account-name",
+        TextPrompt.present(title: String(localized: "Add Another \(app.name) Account"), message: problem ?? AccountWords.aliasHint, text: draft ?? "",
+                           placeholder: String(localized: "Account name"), action: String(localized: "Connect"), maxLength: 32, identifier: "managed-account-name",
                            autocapitalization: .none, autocorrection: .no, from: self) { [weak self] raw in
             let alias = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             if let local = ConnectorAccountRow.aliasProblem(alias, among: app.accounts + app.retired) {
@@ -275,16 +275,16 @@ final class ManagedAppController: UIHostingController<HQScaledRoot<ManagedAppVie
     func confirmRemove(_ account: ConnectorAccountRow) {
         guard let managed = page.managed else { return }
         TextPrompt.confirm(title: AccountWords.removeTitle(app: page.name, name: account.name), message: AccountWords.removeBody,
-                           action: "Remove", from: self) { managed.remove(account) }
+                           action: String(localized: "Remove"), from: self) { managed.remove(account) }
     }
 
     private func pop() { hqBackOut() }
 
     func leave() {
         guard page.dirty, page.editable, !page.saving else { pop(); return }
-        let alert = UIAlertController(title: "Discard Changes?", message: "Your changes to \(page.name)’s tools haven’t been saved.", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Discard Changes", style: .destructive) { [weak self] _ in self?.page.discard(); self?.pop() })
-        alert.addAction(UIAlertAction(title: "Keep Editing", style: .cancel))
+        let alert = UIAlertController(title: String(localized: "Discard Changes?"), message: String(localized: "Your changes to \(page.name)’s tools haven’t been saved."), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Discard Changes"), style: .destructive) { [weak self] _ in self?.page.discard(); self?.pop() })
+        alert.addAction(UIAlertAction(title: String(localized: "Keep Editing"), style: .cancel))
         present(alert, animated: true)
     }
 
@@ -350,7 +350,7 @@ struct ManagedAppView: View {
                         .accessibilityIdentifier("managed-tools-summary")
                     Button("Discard") { page.discard() }.hqBorderedButtonStyle().disabled(page.saving)
                         .accessibilityIdentifier("managed-tools-discard")
-                    Button(page.saving ? "Saving…" : "Save") { page.save() }.hqProminentButtonStyle().disabled(page.saving)
+                    Button(page.saving ? String(localized: "Saving…") : String(localized: "Save")) { page.save() }.hqProminentButtonStyle().disabled(page.saving)
                         .accessibilityIdentifier("managed-tools-save")
                 }
                 .padding(.horizontal, dp(16)).padding(.vertical, dp(10))
@@ -394,16 +394,16 @@ struct ManagedAppView: View {
         } else if let operation, operation.stillOpen, let target = operation.target(app.slug), target.state != .connected, app.state != .connected {
             Section {
                 VStack(alignment: .leading, spacing: dp(4)) {
-                    Text(target.state == .expired ? "The sign-in link expired." : "The sign-in did not finish.")
+                    Text(target.state == .expired ? String(localized: "The sign-in link expired.") : String(localized: "The sign-in did not finish."))
                         .font(Font.hq(.body, weight: .semibold)).foregroundStyle(Color.hqLabel)
-                    Text(target.detail.isEmpty ? (target.state == .expired ? "Links stay open for a short while. Start again to get a new one." : "Nothing was connected.") : target.detail)
+                    Text(target.detail.isEmpty ? (target.state == .expired ? String(localized: "Links stay open for a short while. Start again to get a new one.") : String(localized: "Nothing was connected.")) : target.detail)
                         .font(Font.hq(.subheadline)).foregroundStyle(Color.hqLabel2).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.vertical, dp(4))
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("managed-connect-ended")
                 if !managed.readOnly {
-                    Button(busy ? "Starting…" : "Try Again") { managed.connect(app.slug, reconnect: true) }.disabled(busy)
+                    Button(busy ? String(localized: "Starting…") : String(localized: "Try Again")) { managed.connect(app.slug, reconnect: true) }.disabled(busy)
                         .accessibilityIdentifier("managed-try-again")
                 }
             }
@@ -543,7 +543,7 @@ struct ManagedAppView: View {
                 .disabled(busy || waiting)
                 .accessibilityIdentifier("managed-account-add")
             }
-        } header: { HQSectionLabel { Text(app.accounts.count == 1 ? "Account" : "Accounts") } }
+        } header: { HQSectionLabel { Text(app.accounts.count == 1 ? String(localized: "Account") : String(localized: "Accounts")) } }
     }
 
     static func date(_ raw: String?) -> String? {

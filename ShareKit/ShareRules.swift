@@ -56,7 +56,7 @@ nonisolated enum ShareRules {
     // MARK: Prompt
 
     /// The question a share of photos alone asks (the composer's own, `AttachmentSender.defaultQuestion`).
-    static let defaultQuestion = "What do you see in this image?"
+    static let defaultQuestion = String(localized: "What do you see in this image?")
 
     /// What the prompt says: the person's own words first, then what was shared (text, links), each once. File
     /// references from file.attach go first, as the composer puts them. A share of images alone asks the question.

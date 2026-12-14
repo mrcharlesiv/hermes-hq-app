@@ -15,7 +15,7 @@ extension MorePages {
 enum SpawnTreePage {
     static func make(context: MorePages.Context) -> UIViewController {
         let model = SpawnTreeModel(context: context)
-        let page = MorePageController(title: "Spawn Tree", identifier: "spawn-tree.page", SpawnTreeView(model: model))
+        let page = MorePageController(title: String(localized: "Spawn Tree"), identifier: "spawn-tree.page", SpawnTreeView(model: model))
         model.host = page
         page.retained = [model]
         page.onAppear = { [weak model] in model?.appear() }
@@ -175,7 +175,7 @@ final class SpawnTreeModel {
                 refreshFailed = true
                 AppLog.note("pages", "spawn tree refresh failed, keeping last tree: \(error.map(PagesREST.reason) ?? "?")")
             } else {
-                let reason = error.map(PagesREST.reason) ?? "The gateway couldn’t do that."
+                let reason = error.map(PagesREST.reason) ?? String(localized: "The gateway couldn’t do that.")
                 AppLog.note("pages", "spawn tree load failed for all \(profiles.count) bots: \(reason)")
                 load = .failed(reason)
             }
@@ -231,16 +231,16 @@ struct SpawnTreeView: View {
     @ViewBuilder private var page: some View {
         switch model.load {
         case .loading:
-            MoreSkeleton(label: "Loading subagents…") { model.retry() }
+            MoreSkeleton(label: String(localized: "Loading subagents…")) { model.retry() }
         case .failed(let reason):
-            MoreErrorState(title: "Couldn’t Load Spawn Tree", reason: reason) { model.retry() }
+            MoreErrorState(title: String(localized: "Couldn’t Load Spawn Tree"), reason: reason) { model.retry() }
         case .older:
             MoreEmptyState(symbol: Self.emptySymbol, title: MoreWire.notAvailableTitle,
-                           text: MoreWire.notAvailableBody("Spawn Tree"))   // [mac] Stress test 2026-10-28 #10
+                           text: MoreWire.notAvailableBody(String(localized: "Spawn Tree")))   // [mac] Stress test 2026-10-28 #10
         case .ready:
             if model.tree.isEmpty, !model.tree.paused, !model.refreshFailed {
-                MoreEmptyState(symbol: Self.emptySymbol, title: "No Subagents Running",
-                               text: "When a bot hands work to subagents (helper bots it starts), they show up here while they run.")
+                MoreEmptyState(symbol: Self.emptySymbol, title: String(localized: "No Subagents Running"),
+                               text: String(localized: "When a bot hands work to subagents (helper bots it starts), they show up here while they run."))
             } else if DeviceWord.isMac, width >= SpawnDashboard.wideAt {
                 SpawnDashboard(model: model)
             } else {
@@ -356,7 +356,7 @@ struct SpawnRow: View {
         HStack(alignment: .top, spacing: dp(10)) {
             glyph.frame(width: glyphWidth, height: glyphWidth).padding(.top, 1).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: dp(4)) {
-                Text(row.record.goal ?? "Subagent").foregroundStyle(Color.hqLabel).lineLimit(2)
+                Text(row.record.goal ?? String(localized: "Subagent")).foregroundStyle(Color.hqLabel).lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Text(SpawnTree.detail(row.record, now: now))
                     .font(Font.hq(.footnote)).foregroundStyle(row.record.status == .failed ? Color.hqRed : Color.hqLabel2)

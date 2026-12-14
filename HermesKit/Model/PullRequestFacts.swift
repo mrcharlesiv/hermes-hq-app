@@ -228,8 +228,8 @@ nonisolated enum PRVerdict: Hashable, Sendable {
     var words: String? {
         switch self {
         case .passed(let size): return size.map(Self.sizeWords)
-        case .failing(let count): return count == 1 ? "1 check failing" : "\(count) checks failing"
-        case .running: return "checks running"
+        case .failing(let count): return String(localized: "\(count) checks failing")
+        case .running: return String(localized: "checks running")
         case .size(let size): return Self.sizeWords(size)
         }
     }
@@ -237,14 +237,14 @@ nonisolated enum PRVerdict: Hashable, Sendable {
     /// What VoiceOver says: "Checks passed, 128 lines added, 12 removed" / "2 checks failing" / "Checks running".
     var spoken: String {
         switch self {
-        case .passed(let size): return (["Checks passed"] + (size.map { [Self.spokenSize($0)] } ?? [])).joined(separator: ", ")
-        case .failing(let count): return count == 1 ? "1 check failing" : "\(count) checks failing"
-        case .running: return "Checks running"
+        case .passed(let size): return ([String(localized: "Checks passed")] + (size.map { [Self.spokenSize($0)] } ?? [])).joined(separator: ", ")
+        case .failing(let count): return String(localized: "\(count) checks failing")
+        case .running: return String(localized: "Checks running")
         case .size(let size): return Self.spokenSize(size)
         }
     }
 
     static func spokenSize(_ size: SessionPRSize) -> String {
-        "\(size.additions) \(size.additions == 1 ? "line" : "lines") added, \(size.deletions) removed"
+        String(localized: "\(size.additions) lines added, \(size.deletions) removed")
     }
 }

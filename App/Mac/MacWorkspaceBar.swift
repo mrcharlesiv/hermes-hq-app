@@ -36,17 +36,17 @@ final class MacWorkspaceBar: UIView {
     private weak var tabs: MainTabController?
 
     // Left controls: Back, Forward, and optional collapsible list toggle (only shown when a list column can fold).
-    private let backButton = BarIconButton(symbol: "chevron.left", weight: .semibold, label: "Back", tip: KeyCommands.tooltip("Back", for: KeyCommands.back))
+    private let backButton = BarIconButton(symbol: "chevron.left", weight: .semibold, label: String(localized: "Back"), tip: KeyCommands.tooltip(String(localized: "Back"), for: KeyCommands.back))
     private let forwardButton = BarIconButton(symbol: "chevron.right", weight: .semibold, label: "Forward", tip: "Forward")
     private let listToggleButton = BarIconButton(
         symbol: UIImage(systemName: "rectangle.leadingthird.inset.filled") != nil ? "rectangle.leadingthird.inset.filled" : "sidebar.leading",
-        weight: .medium, label: "Hide List", tip: KeyCommands.tooltip("Hide List", for: KeyCommands.toggleList)
+        weight: .medium, label: String(localized: "Hide List"), tip: KeyCommands.tooltip(String(localized: "Hide List"), for: KeyCommands.toggleList)
     )
 
     /// [rail-top-bar] Owner 2026-11-28: "we also can probably not have the search and new message next to each other
     /// like this bc now we have more room on the top". While the sidebar is folded to its rail, Search is here, first
     /// in the bar (New Chat is the bar's own + at its far end); open, the sidebar's header has both.
-    private let searchButton = BarIconButton(symbol: "magnifyingglass", weight: .medium, label: "Search", tip: KeyCommands.tooltip("Search or jump to…", for: KeyCommands.openQuickly))
+    private let searchButton = BarIconButton(symbol: "magnifyingglass", weight: .medium, label: String(localized: "Search"), tip: KeyCommands.tooltip(String(localized: "Search or jump to…"), for: KeyCommands.openQuickly))
 
     // Center scrollable workspace tab strip
     private let scroll = UIScrollView()
@@ -61,7 +61,7 @@ final class MacWorkspaceBar: UIView {
     private var shownItems: [TabItem] = []
 
     // Snug + button and All-Tabs overflow menu right after the last tab
-    private let addButton = BarIconButton(symbol: "plus", weight: .medium, label: "New Chat", tip: KeyCommands.tooltip("New Chat", for: KeyCommands.newChat))
+    private let addButton = BarIconButton(symbol: "plus", weight: .medium, label: String(localized: "New Chat"), tip: KeyCommands.tooltip(String(localized: "New Chat"), for: KeyCommands.newChat))
     private let overflowButton = UIButton(type: .system).hqPad()
     private var lastOverflowHiddenCount: Int = -1
     private var tabSeparators: [(view: UIView, leftIndex: Int, rightIndex: Int)] = []
@@ -164,8 +164,8 @@ final class MacWorkspaceBar: UIView {
         overCfg.contentInsets = NSDirectionalEdgeInsets(top: dp(4), leading: dp(4), bottom: dp(4), trailing: dp(4))
         overflowButton.configuration = overCfg
         overflowButton.showsMenuAsPrimaryAction = true
-        overflowButton.accessibilityLabel = "All Tabs"
-        overflowButton.toolTip = "All open tabs"
+        overflowButton.accessibilityLabel = String(localized: "All Tabs")
+        overflowButton.toolTip = String(localized: "All open tabs")
         overflowButton.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in
             done(self?.buildOverflowMenuElements() ?? [])
         }])
@@ -362,7 +362,7 @@ final class MacWorkspaceBar: UIView {
                     self?.activate(dest)
                 }
             }
-            sections.append(UIMenu(title: "Bots", options: .displayInline, children: items))
+            sections.append(UIMenu(title: String(localized: "Bots"), options: .displayInline, children: items))
         }
         if !sessions.isEmpty {
             let items = sessions.map { rec -> UIAction in
@@ -375,16 +375,16 @@ final class MacWorkspaceBar: UIView {
                     self?.activate(dest)
                 }
             }
-            sections.append(UIMenu(title: "Open Sessions", options: .displayInline, children: items))
+            sections.append(UIMenu(title: String(localized: "Open Sessions"), options: .displayInline, children: items))
         }
         if !tabList.tabs.isEmpty {
             var actions: [UIAction] = []
             if tabList.tabs.count > 1 {
-                actions.append(UIAction(title: "Close Inactive Tabs", image: UIImage(systemName: "sparkles")) { [weak self] _ in
+                actions.append(UIAction(title: String(localized: "Close Inactive Tabs"), image: UIImage(systemName: "sparkles")) { [weak self] _ in
                     self?.closeInactiveTabs()
                 })
             }
-            actions.append(UIAction(title: "Close All Tabs", image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in
+            actions.append(UIAction(title: String(localized: "Close All Tabs"), image: UIImage(systemName: "xmark.circle"), attributes: .destructive) { [weak self] _ in
                 self?.closeAllTabs()
             })
             sections.append(UIMenu(title: "", options: .displayInline, children: actions))
@@ -564,10 +564,10 @@ final class MacWorkspaceBar: UIView {
             var title = AttributedString("+\(hiddenCount)")
             title.font = MacSidebar.font(13, weight: .medium)
             cfg.attributedTitle = title
-            overflowButton.accessibilityLabel = "All Tabs, \(hiddenCount) more"
+            overflowButton.accessibilityLabel = String(localized: "All Tabs, \(hiddenCount) more")
         } else {
             cfg.attributedTitle = nil
-            overflowButton.accessibilityLabel = "All Tabs"
+            overflowButton.accessibilityLabel = String(localized: "All Tabs")
         }
         overflowButton.configuration = cfg
     }
@@ -821,8 +821,8 @@ final class MacWorkspaceBar: UIView {
         listToggleButton.isHidden = !show
         if show {
             let hidden = split.isListCollapsedForUser
-            listToggleButton.accessibilityLabel = hidden ? "Show List" : "Hide List"
-            listToggleButton.toolTip = KeyCommands.tooltip(hidden ? "Show List" : "Hide List", for: KeyCommands.toggleList)
+            listToggleButton.accessibilityLabel = hidden ? String(localized: "Show List") : String(localized: "Hide List")
+            listToggleButton.toolTip = KeyCommands.tooltip(hidden ? String(localized: "Show List") : String(localized: "Hide List"), for: KeyCommands.toggleList)
             listToggleButton.isSelectedState = hidden
         }
         if changed { setNeedsLayout() }
@@ -919,7 +919,7 @@ final class MacWorkspaceBar: UIView {
             case .session(let profile, let id, let accountId):
                 let summary = tabs.services.sessions.first { $0.id == id }
                 let chatTitle = (split?.detail.viewControllers.first as? ChatViewController)?.navigationItem.title
-                let title = summary.map(SessionRowView.title) ?? chatTitle ?? "Chat"
+                let title = summary.map(SessionRowView.title) ?? chatTitle ?? String(localized: "Chat")
                 candidate = WorkspaceTabRecord(kind: .session, profile: profile, id: id, title: title, accountId: accountId)
             case .bot(let id, let accountId):
                 if let bot = tabs.services.bots.first(where: { $0.id == id }) {
@@ -1181,32 +1181,32 @@ final class MacWorkspaceBar: UIView {
         var items: [UIMenuElement] = []
         let isPinned = pinnedTabIds.contains(id)
         items.append(UIAction(
-            title: isPinned ? "Unpin Tab" : "Pin Tab",
+            title: isPinned ? String(localized: "Unpin Tab") : String(localized: "Pin Tab"),
             image: UIImage(systemName: isPinned ? "pin.slash" : "pin")
         ) { [weak self] _ in
             self?.togglePin(tabId: id)
         })
-        items.append(UIAction(title: "Close Tab", image: UIImage(systemName: "xmark")) { [weak self] _ in
+        items.append(UIAction(title: String(localized: "Close Tab"), image: UIImage(systemName: "xmark")) { [weak self] _ in
             self?.closeTab(id: id)
         })
         if hasLeft || hasRightInGroup {
             items.append(UIMenu(options: .displayInline, children: [
-                UIAction(title: "Move Tab Left", image: UIImage(systemName: "arrow.left"), attributes: hasLeft ? [] : .disabled) { [weak self] _ in
+                UIAction(title: String(localized: "Move Tab Left"), image: UIImage(systemName: "arrow.left"), attributes: hasLeft ? [] : .disabled) { [weak self] _ in
                     self?.moveTab(id: id, by: -1)
                 },
-                UIAction(title: "Move Tab Right", image: UIImage(systemName: "arrow.right"), attributes: hasRightInGroup ? [] : .disabled) { [weak self] _ in
+                UIAction(title: String(localized: "Move Tab Right"), image: UIImage(systemName: "arrow.right"), attributes: hasRightInGroup ? [] : .disabled) { [weak self] _ in
                     self?.moveTab(id: id, by: 1)
                 },
             ]))
         }
         var groupActions: [UIAction] = []
         if hasOthers {
-            groupActions.append(UIAction(title: "Close Other Tabs") { [weak self] _ in
+            groupActions.append(UIAction(title: String(localized: "Close Other Tabs")) { [weak self] _ in
                 self?.closeOtherTabs(keeping: id)
             })
         }
         if hasAnyToRight {
-            groupActions.append(UIAction(title: "Close Tabs to the Right") { [weak self] _ in
+            groupActions.append(UIAction(title: String(localized: "Close Tabs to the Right")) { [weak self] _ in
                 self?.closeTabsToRight(of: id)
             })
         }
@@ -1215,7 +1215,7 @@ final class MacWorkspaceBar: UIView {
         }
         if hasOthers {
             items.append(UIMenu(options: .displayInline, children: [
-                UIAction(title: "Close All Tabs", attributes: .destructive) { [weak self] _ in
+                UIAction(title: String(localized: "Close All Tabs"), attributes: .destructive) { [weak self] _ in
                     self?.closeAllTabs()
                 }
             ]))
@@ -2026,7 +2026,7 @@ private final class WorkspaceTabButton: UIControl {
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         closeButton.alpha = 0
         closeButton.isHidden = !item.closable
-        closeButton.accessibilityLabel = "Close \(item.title)"
+        closeButton.accessibilityLabel = String(localized: "Close \(item.title)")
         closeButton.addAction(UIAction { [weak self] _ in self?.onClose?() }, for: .touchUpInside)
         MacTitleBarClick.markInteractive(closeButton)
         addSubview(closeButton)
@@ -2105,13 +2105,13 @@ private final class WorkspaceTabButton: UIControl {
     func updateReorderActions(canMoveLeft: Bool, canMoveRight: Bool) {
         var actions: [UIAccessibilityCustomAction] = []
         if canMoveLeft {
-            actions.append(UIAccessibilityCustomAction(name: "Move Left") { [weak self] _ in
+            actions.append(UIAccessibilityCustomAction(name: String(localized: "Move Left")) { [weak self] _ in
                 self?.onMoveLeft?()
                 return true
             })
         }
         if canMoveRight {
-            actions.append(UIAccessibilityCustomAction(name: "Move Right") { [weak self] _ in
+            actions.append(UIAccessibilityCustomAction(name: String(localized: "Move Right")) { [weak self] _ in
                 self?.onMoveRight?()
                 return true
             })
@@ -2126,7 +2126,7 @@ private final class WorkspaceTabButton: UIControl {
             titleLabel.text = next.title
             accessibilityLabel = next.toolTipText
             if !isDragging { toolTip = next.toolTipText }
-            closeButton.accessibilityLabel = "Close \(next.title)"
+            closeButton.accessibilityLabel = String(localized: "Close \(next.title)")
         }
         if old.isActive != next.isActive {
             accessibilityTraits = next.isActive ? [.button, .selected] : .button

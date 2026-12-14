@@ -42,8 +42,8 @@ struct SessionGroupOrderPage: View {
             } header: {
                 if !bots, !favoriteItems.isEmpty { HQSectionLabel { Text("Projects") } }
             } footer: { HQSectionFooter {
-                Text(bots ? "Drag a bot by its handle to move its chats’ group."
-                          : "Drag a project by its handle to move it. A starred project is a Favorite and stays on top.")
+                Text(bots ? String(localized: "Drag a bot by its handle to move its chats’ group.")
+                          : String(localized: "Drag a project by its handle to move it. A starred project is a Favorite and stays on top."))
             } }
             if custom {
                 Section {
@@ -54,7 +54,7 @@ struct SessionGroupOrderPage: View {
                     }
                     .accessibilityIdentifier("group-order.default")
                 } footer: { HQSectionFooter {
-                    Text(bots ? "The bot with the newest chat first." : "The project with the newest chat first, Home last. Favorites stay on top.")
+                    Text(bots ? String(localized: "The bot with the newest chat first.") : String(localized: "The project with the newest chat first, Home last. Favorites stay on top."))
                 } }
             }
         }.hqMacSettingsRowInsets() }
@@ -104,7 +104,7 @@ struct SessionGroupOrderPage: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel(favorite ? "Remove \(item.title) from Favorites" : "Add \(item.title) to Favorites")
+                    .accessibilityLabel(favorite ? String(localized: "Remove \(item.title) from Favorites") : String(localized: "Add \(item.title) to Favorites"))
                     .accessibilityIdentifier("group-order.star.\(item.title)")
                 }
                 #if targetEnvironment(macCatalyst)
@@ -193,7 +193,7 @@ extension SessionGroupOrderPage {
                                  onDefault: @escaping () -> [Item], onDelete: @escaping (Item) -> Void) -> UINavigationController {
         let page = SessionGroupOrderPage(bots: bots, items: items, favorites: favorites, custom: custom,
                                          onOrder: onOrder, onFavorite: onFavorite, onDefault: onDefault, onDelete: onDelete)
-        return ChatSheet.wrap(UIHostingController(rootView: page), title: bots ? "Reorder Bots" : "Reorder Projects",
+        return ChatSheet.wrap(UIHostingController(rootView: page), title: bots ? String(localized: "Reorder Bots") : String(localized: "Reorder Projects"),
                               detents: [.large()])
     }
 }

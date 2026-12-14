@@ -124,13 +124,13 @@ final class ModelPanelView: UIView {
     private let switchButton = TitleSwitch()
     private let switchChevrons = UIImageView(image: UIImage(systemName: "chevron.up.chevron.down"))
     private let switchSpinner = UIActivityIndicatorView(style: .medium)
-    private let fastTile = PanelRow(symbol: "bolt.fill", name: "Fast", end: .toggle)
-    private let approvalsTile = PanelRow(symbol: "checkmark.shield.fill", name: "Approval Mode", end: .menu)
+    private let fastTile = PanelRow(symbol: "bolt.fill", name: String(localized: "Fast"), end: .toggle)
+    private let approvalsTile = PanelRow(symbol: "checkmark.shield.fill", name: String(localized: "Approval Mode"), end: .menu)
     private let skipTile = PanelRow(symbol: "shield.slash.fill", name: "YOLO", end: .toggle)
     private lazy var settings = PanelGroup(rows: [fastTile, approvalsTile, skipTile])
     /// [openclaw-look] On an OpenClaw gateway: its own Approvals row, alone on the card (Fast, Approval Mode and YOLO
     /// are Hermes'). Why a read or a save failed shows under the card.
-    private let execTile = PanelRow(symbol: "checkmark.shield.fill", name: "Approvals", end: .menu)
+    private let execTile = PanelRow(symbol: "checkmark.shield.fill", name: String(localized: "Approvals"), end: .menu)
     private lazy var execSettings = PanelGroup(rows: [execTile])
     private let execError = UILabel()
     private var execWatch: NSObjectProtocol?
@@ -319,13 +319,13 @@ final class ModelPanelView: UIView {
         // Switch Model dropdown menu.
         if ComposerStyle.isCompact {
             switchChevrons.image = UIImage(systemName: "chevron.right")
-            switchButton.accessibilityHint = "Opens all models"
+            switchButton.accessibilityHint = String(localized: "Opens all models")
             switchButton.showsMenuAsPrimaryAction = false
             switchButton.menu = nil
             switchButton.addTarget(self, action: #selector(allTapped), for: .touchUpInside)
         } else {
             switchChevrons.image = UIImage(systemName: "chevron.up.chevron.down")
-            switchButton.accessibilityHint = "Switches this chat's model"
+            switchButton.accessibilityHint = String(localized: "Switches this chat's model")
             switchButton.showsMenuAsPrimaryAction = true
             switchButton.preferredMenuElementOrder = .fixed
         }
@@ -337,7 +337,7 @@ final class ModelPanelView: UIView {
         }
         switchChevrons.contentMode = .center
         switchSpinner.hidesWhenStopped = true
-        offlineLabel.text = "Offline · changes wait for the gateway"
+        offlineLabel.text = String(localized: "Offline · changes wait for the gateway")
         thinking.addTarget(self, action: #selector(effortChosen), for: .primaryActionTriggered)
         thinking.addTarget(self, action: #selector(levelMoved), for: .valueChanged)
         thinking.onDrive = { [weak self] frame, beat in self?.driveMoved(frame, beat) }
@@ -350,18 +350,18 @@ final class ModelPanelView: UIView {
         approvalsTile.accessibilityIdentifier = "model.panel.approvals"
         approvalsTile.note = Self.approvalsReach(bot: actions.bot?.name)
         approvalsTile.menu = approvalsMenu()
-        skipTile.note = "No prompts in this chat"
+        skipTile.note = String(localized: "No prompts in this chat")
         skipTile.addTarget(self, action: #selector(skipTapped), for: .touchUpInside)
         skipTile.accessibilityIdentifier = "model.panel.skip"
         if !ComposerStyle.isCompact {
             switchButton.menu = switchMenu()
         }
         var opens: [String: (name: String, open: () -> Void)] = [
-            "Price": ("Model Prices", { [weak self] in self?.handOff(to: self?.actions.openPrices ?? {}) }),
-            "Plan": ("Usage & Limits", { [weak self] in self?.handOff(to: self?.actions.openUsage ?? {}) })]
+            "Price": (String(localized: "Model Prices"), { [weak self] in self?.handOff(to: self?.actions.openPrices ?? {}) }),
+            "Plan": (String(localized: "Usage & Limits"), { [weak self] in self?.handOff(to: self?.actions.openUsage ?? {}) })]
         // [context-window] The one place a chat shows its window (owner 2026-11-01 had to ask where to set it).
         if let open = actions.openContextWindow {
-            opens[ModelPanelState.Fact.contextTitle] = ("Context Window", { [weak self] in self?.handOff(to: open) })
+            opens[ModelPanelState.Fact.contextTitle] = (String(localized: "Context Window"), { [weak self] in self?.handOff(to: open) })
         }
         factStrip.opens = opens
         if let open = actions.openContextWindow {
@@ -385,7 +385,7 @@ final class ModelPanelView: UIView {
         }
         // [openclaw-look] The gateway's Approvals row.
         execTile.accessibilityIdentifier = "model.panel.exec"
-        execTile.note = "This gateway"
+        execTile.note = String(localized: "This gateway")
         execTile.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] completion in
             completion(self?.exec?.menuItems { saved in if !saved { Haptics.play(.error) } } ?? [])
         }])
@@ -496,8 +496,8 @@ final class ModelPanelView: UIView {
         execSettings.isHidden = false
         let shield = exec.shield
         execTile.setSymbol(shield.symbol + ".fill", warning: shield.warning)
-        execTile.value = exec.saving ? "Saving…" : exec.summary
-        execTile.note = exec.canEdit ? "This gateway" : "This gateway · admin only"
+        execTile.value = exec.saving ? String(localized: "Saving…") : exec.summary
+        execTile.note = exec.canEdit ? String(localized: "This gateway") : String(localized: "This gateway · admin only")
         execTile.isEnabled = !state.offline && !exec.saving
         execError.text = exec.error
         execError.isHidden = exec.error == nil
@@ -519,7 +519,7 @@ final class ModelPanelView: UIView {
     private func showFast(supported: Bool, on: Bool) {
         fastTile.lit = supported && on
         fastTile.showsToggle = supported
-        fastTile.value = supported ? (on ? "On" : "Off") : "Not on this model"
+        fastTile.value = supported ? (on ? String(localized: "On") : String(localized: "Off")) : String(localized: "Not on this model")
     }
 
     /// The bot's mode on the Approvals row and this chat's skip on its switch; each shield goes orange while nothing
@@ -528,14 +528,14 @@ final class ModelPanelView: UIView {
         approvalsTile.value = ModelPanelModel.approvalValue(mode: mode)
         approvalsTile.setSymbol(mode == "off" ? "exclamationmark.shield.fill" : "checkmark.shield.fill", warning: mode == "off")
         skipTile.lit = yolo
-        skipTile.value = yolo ? "On" : "Off"   // spoken, as Fast's; the switch shows it
+        skipTile.value = yolo ? String(localized: "On") : String(localized: "Off")   // spoken, as Fast's; the switch shows it
         skipTile.setSymbol("shield.slash.fill", warning: yolo)
     }
 
     /// How far the Approvals row reaches, under its name: the bot's rule, for all its chats.
     static func approvalsReach(bot: String?) -> String {
-        guard let bot, !bot.trimmingCharacters(in: .whitespaces).isEmpty else { return "Every chat with this bot" }
-        return "Every chat with \(bot)"
+        guard let bot, !bot.trimmingCharacters(in: .whitespaces).isEmpty else { return String(localized: "Every chat with this bot") }
+        return String(localized: "Every chat with \(bot)")
     }
 
     /// Read each time it opens, so it shows what the gateway last said, under the row's reach as its heading.
@@ -592,12 +592,12 @@ final class ModelPanelView: UIView {
         let all = UIDeferredMenuElement.uncached { [weak self] completion in
             Task { @MainActor [weak self] in completion(await self?.catalogItems() ?? []) }
         }
-        let search = UIAction(title: "Search All Models", image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.allTapped() }
+        let search = UIAction(title: String(localized: "Search All Models"), image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.allTapped() }
         search.accessibilityIdentifier = "model.panel.search"
         // [model-scope] Owner 2026-11-03: the menu's title says what a pick changes (this chat), and where the bot's
         // own default is; not at the accessibility text sizes, where it pushed the picks out of the menu.
         return UIMenu(title: ModelPanelModel.switchMenuTitle(bot: actions.bot?.name, largeText: Self.accessibilityType),
-                      children: [quick, UIMenu(title: "All Models", options: .displayInline, children: [all]),
+                      children: [quick, UIMenu(title: String(localized: "All Models"), options: .displayInline, children: [all]),
                                  UIMenu(options: .displayInline, children: [search])])
     }
 
@@ -606,10 +606,10 @@ final class ModelPanelView: UIView {
         var out: [UIMenuElement] = []
         let starred = now.favorites.map { menuAction($0, maker: true) } + [starAction(now)].compactMap { $0 }
         if !starred.isEmpty {
-            out.append(UIMenu(title: "Favorites", options: .displayInline, children: starred))
+            out.append(UIMenu(title: String(localized: "Favorites"), options: .displayInline, children: starred))
         }
         if !now.recents.isEmpty {
-            out.append(UIMenu(title: "Recent", options: .displayInline, children: now.recents.map { menuAction($0, maker: true) }))
+            out.append(UIMenu(title: String(localized: "Recent"), options: .displayInline, children: now.recents.map { menuAction($0, maker: true) }))
         }
         return out
     }
@@ -621,7 +621,7 @@ final class ModelPanelView: UIView {
             // next time the menu opens.
             let failed = UIAction(title: ModelLoad.menuFailure, attributes: .disabled) { _ in }
             failed.accessibilityIdentifier = "model.loadFailed"
-            let again = UIAction(title: "Try Again", image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
+            let again = UIAction(title: String(localized: "Try Again"), image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in
                 guard let self else { return }
                 Task { await self.actions.reloadModels() }
             }
@@ -1376,7 +1376,7 @@ final class PanelFace: UIControl {
         isAccessibilityElement = true
         accessibilityTraits = .button
         accessibilityLabel = bot
-        accessibilityHint = "Opens Bot Info: its default model, fallback models and auxiliary models"
+        accessibilityHint = String(localized: "Opens Bot Info: its default model, fallback models and auxiliary models")
         largeContentTitle = bot
         showsLargeContentViewer = true
         addInteraction(UILargeContentViewerInteraction())
@@ -1551,12 +1551,12 @@ final class ThinkingBar: UIControl {
         knob.layer.borderWidth = 3
         knob.layer.shadowOffset = .zero
         addSubview(knob)
-        titleLabel.text = "Thinking"
+        titleLabel.text = String(localized: "Thinking")
         valueLabel.maxLines = 2
         addSubview(titleLabel)
         addSubview(valueLabel)
         isAccessibilityElement = true
-        accessibilityLabel = "Thinking"
+        accessibilityLabel = String(localized: "Thinking")
         accessibilityTraits = .adjustable
         accessibilityIdentifier = "model.panel.thinking"
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeGenerationTrait.self, UITraitPreferredContentSizeCategory.self]) { (bar: ThinkingBar, _) in
@@ -1748,8 +1748,8 @@ final class ThinkingBar: UIControl {
     private func relabel(animated: Bool, force: Bool = false) {
         largeText = ModelPanelView.accessibilityType
         let name = level.map { ModelNames.effortLabel($0) }
-        let line = level.map { stops.count == 1 ? ModelPanelModel.effortLine($0) + " · its only level" : ModelPanelModel.effortLine($0) }
-            ?? "This model answers without a thinking step"
+        let line = level.map { stops.count == 1 ? String(localized: "\(ModelPanelModel.effortLine($0)) · its only level") : ModelPanelModel.effortLine($0) }
+            ?? String(localized: "This model answers without a thinking step")
         accessibilityValue = [name, line].compactMap { $0 }.joined(separator: ", ")
         let text = NSMutableAttributedString()
         if let name {
@@ -2577,7 +2577,7 @@ final class FactColumn: UIControl {
         accessibilityLabel = fact?.title
         accessibilityValue = fact.map { $0.spoken ?? $0.value }
         accessibilityTraits = opens ? .button : .staticText
-        accessibilityHint = opens ? leadsTo.map { "Opens \($0)" } : nil
+        accessibilityHint = opens ? leadsTo.map { String(localized: "Opens \($0)") } : nil
         accessibilityIdentifier = fact.map { "model.panel.fact." + $0.title.lowercased().replacingOccurrences(of: " ", with: "-") }
         setNeedsLayout()
     }
@@ -2677,7 +2677,7 @@ final class ContextCard: UIControl {
         layer.cornerRadius = HQShape.radius(14, .card)
         layer.cornerCurve = .continuous
         hqGlassEdge()
-        titleLabel.text = "Context"
+        titleLabel.text = String(localized: "Context")
         figureLabel.textAlignment = .right
         for view in [titleLabel, figureLabel, track] as [UIView] {
             view.isUserInteractionEnabled = false
@@ -2690,7 +2690,7 @@ final class ContextCard: UIControl {
             piece.layer.cornerCurve = .continuous
         }
         isAccessibilityElement = true
-        accessibilityLabel = "Context"
+        accessibilityLabel = String(localized: "Context")
         accessibilityIdentifier = "model.panel.context"
         registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeGenerationTrait.self, UITraitPreferredContentSizeCategory.self]) { (card: ContextCard, _) in card.relabel() }
         relabel()
@@ -2719,7 +2719,7 @@ final class ContextCard: UIControl {
             figure.append(NSAttributedString(string: note + " · ", attributes: [.font: body, .foregroundColor: accent]))
         }
         figure.append(NSAttributedString(string: context?.used ?? "", attributes: [.font: body, .foregroundColor: ChatPalette.label]))
-        figure.append(NSAttributedString(string: " of \(context?.window ?? "")", attributes: [.font: quiet, .foregroundColor: ChatPalette.label2]))
+        figure.append(NSAttributedString(string: String(localized: " of \(context?.window ?? "")"), attributes: [.font: quiet, .foregroundColor: ChatPalette.label2]))
         if tapOpens, let chevron = UIImage(systemName: "chevron.forward", withConfiguration: UIImage.SymbolConfiguration(font: HQFont.system(ofSize: quiet.pointSize * 0.8, weight: .semibold))) {
             figure.append(NSAttributedString(string: "\u{2009}\u{2009}"))
             figure.append(NSAttributedString(attachment: NSTextAttachment(image: chevron.withTintColor(ChatPalette.label2, renderingMode: .alwaysOriginal))))
@@ -2730,7 +2730,7 @@ final class ContextCard: UIControl {
         isUserInteractionEnabled = tapOpens
         accessibilityValue = context?.spoken
         accessibilityTraits = tapOpens ? .button : .staticText
-        accessibilityHint = tapOpens ? "Opens Context Window" : nil
+        accessibilityHint = tapOpens ? String(localized: "Opens Context Window") : nil
         setNeedsLayout()
     }
 

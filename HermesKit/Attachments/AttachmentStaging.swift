@@ -247,11 +247,11 @@ nonisolated enum AttachmentPrepareError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .tooLarge(let name): return AttachmentLimit.refusal(name: name)   // [settings] the limit set in Settings, this build's name
-        case .unreadablePhoto: return "Couldn’t read the selected photo or video."
-        case .unreadableFile: return "Couldn’t read the selected file."
-        case .locationNotRemoved: return "Couldn’t remove this video’s location, so it wasn’t attached."
-        case .cameraNotSaved: return "Couldn’t save the camera photo."
-        case .limitReached: return "You can attach up to 16 items to one message."
+        case .unreadablePhoto: return String(localized: "Couldn’t read the selected photo or video.")
+        case .unreadableFile: return String(localized: "Couldn’t read the selected file.")
+        case .locationNotRemoved: return String(localized: "Couldn’t remove this video’s location, so it wasn’t attached.")
+        case .cameraNotSaved: return String(localized: "Couldn’t save the camera photo.")
+        case .limitReached: return String(localized: "You can attach up to 16 items to one message.")
         case .cancelled: return nil
         }
     }

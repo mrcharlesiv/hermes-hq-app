@@ -24,17 +24,17 @@ struct OpenClawSetupCodeSheet: View {
     var body: some View {
         NavigationStack {
             OCPage(maxWidth: 620) {
-                OCHint("Create a secure setup for a mobile app or node host.")
+                OCHint(String(localized: "Create a secure setup for a mobile app or node host."))
                 setupType
                 OCRows {
-                    OCToggleRow("Prefer remote URL", isOn: $model.setupPreferRemoteUrl)
+                    OCToggleRow(String(localized: "Prefer remote URL"), isOn: $model.setupPreferRemoteUrl)
                 }
                 statusNotices
                 if model.generatedQRImage != nil || model.generatedSetupCode != nil {
                     codeCard
                 }
                 if model.setupAccessDowngraded {
-                    OCNotice("The Gateway lowered the requested access to match its policy.", tone: .warn, systemImage: "shield")
+                    OCNotice(String(localized: "The Gateway lowered the requested access to match its policy."), tone: .warn, systemImage: "shield")
                 }
                 if let copied { OCNotice(copied, tone: .ok) }
                 copyButtons
@@ -66,7 +66,7 @@ struct OpenClawSetupCodeSheet: View {
     // MARK: Setup type
 
     private var setupType: some View {
-        OCSection("Setup type") {
+        OCSection(String(localized: "Setup type")) {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: dp(8), alignment: .top), GridItem(.flexible(), alignment: .top)], spacing: dp(8)) {
                 ForEach(Profile.allCases) { profile in
                     typeCard(profile)
@@ -77,19 +77,19 @@ struct OpenClawSetupCodeSheet: View {
 
     private func typeTitle(_ profile: Profile) -> String {
         switch profile {
-        case .fullAdmin: "Full access (recommended)"
-        case .limited: "Limited access"
-        case .node: "Node host"
-        case .voiceNode: "Voice node"
+        case .fullAdmin: String(localized: "Full access (recommended)")
+        case .limited: String(localized: "Limited access")
+        case .node: String(localized: "Node host")
+        case .voiceNode: String(localized: "Voice node")
         }
     }
 
     private func typeHint(_ profile: Profile) -> String {
         switch profile {
-        case .fullAdmin: "Device capabilities plus complete Gateway controls, including settings and upgrades."
-        case .limited: "Device capabilities, chat, and approvals without administrative controls."
-        case .node: "Connect a computer as a command and capability host."
-        case .voiceNode: "Pair a voice-only companion."
+        case .fullAdmin: String(localized: "Device capabilities plus complete Gateway controls, including settings and upgrades.")
+        case .limited: String(localized: "Device capabilities, chat, and approvals without administrative controls.")
+        case .node: String(localized: "Connect a computer as a command and capability host.")
+        case .voiceNode: String(localized: "Pair a voice-only companion.")
         }
     }
 
@@ -133,13 +133,13 @@ struct OpenClawSetupCodeSheet: View {
     private var statusNotices: some View {
         if let status = model.setupStatus {
             if status.completed {
-                OCNotice("Paired \(status.displayName ?? status.deviceId ?? "new device").", tone: .ok)
+                OCNotice(String(localized: "Paired \(status.displayName ?? status.deviceId ?? String(localized: "new device"))."), tone: .ok)
             } else if status.deliveryUncertain {
-                OCNotice("Setup handoff status is uncertain; check Paired devices to confirm whether the device joined.", tone: .warn)
+                OCNotice(String(localized: "Setup handoff status is uncertain; check Paired devices to confirm whether the device joined."), tone: .warn)
             }
         }
         if model.generatedSetupCode != nil, remaining == 0 {
-            OCNotice("This setup link has expired. Create a new one.", tone: .warn)
+            OCNotice(String(localized: "This setup link has expired. Create a new one."), tone: .warn)
         }
     }
 
@@ -159,15 +159,15 @@ struct OpenClawSetupCodeSheet: View {
                         .accessibilityLabel("OpenClaw mobile pairing QR code")
                 }
                 VStack(alignment: .leading, spacing: dp(6)) {
-                    OCLabel("Setup code")
+                    OCLabel(String(localized: "Setup code"))
                     if let code = model.generatedSetupCode {
                         Text(String(code.prefix(12)) + "••••••••" + String(code.suffix(6)))
                             .font(OCLook.mono)
                             .foregroundStyle(Color.hqLabel)
                             .fixedSize(horizontal: false, vertical: true)
-                        OCHint("Masked so nobody can read it over your shoulder.")
+                        OCHint(String(localized: "Masked so nobody can read it over your shoulder."))
                     } else {
-                        OCHint("QR only. Scan it with the app.")
+                        OCHint(String(localized: "QR only. Scan it with the app."))
                     }
                     if let remaining {
                         Label(
@@ -191,7 +191,7 @@ struct OpenClawSetupCodeSheet: View {
             HStack(spacing: dp(8)) {
                 Button {
                     UIPasteboard.general.string = code
-                    model.noticeMessage = "Copied setup code."
+                    model.noticeMessage = String(localized: "Copied setup code.")
                     copied = "Copied setup code."
                 } label: {
                     Label("Copy setup code", systemImage: "doc.on.doc")
@@ -201,7 +201,7 @@ struct OpenClawSetupCodeSheet: View {
                 if let join = model.generatedJoinUrl, !join.isEmpty {
                     Button {
                         UIPasteboard.general.string = join
-                        model.noticeMessage = "Copied join URL."
+                        model.noticeMessage = String(localized: "Copied join URL.")
                         copied = "Copied join URL."
                     } label: {
                         Label("Copy join URL", systemImage: "link")
@@ -213,7 +213,7 @@ struct OpenClawSetupCodeSheet: View {
                 let pairArg = model.generatedJoinUrl ?? code
                 Button {
                     UIPasteboard.general.string = "openclaw node run --pair \"\(pairArg)\""
-                    model.noticeMessage = "Copied node pairing command."
+                    model.noticeMessage = String(localized: "Copied node pairing command.")
                     copied = "Copied node pairing command."
                 } label: {
                     Label("Copy node CLI command", systemImage: "terminal")
@@ -226,7 +226,7 @@ struct OpenClawSetupCodeSheet: View {
     // MARK: The main button, pinned at the bottom
 
     private var mainButton: some View {
-        Button(model.busy ? "Creating a secure setup code…" : (model.generatedSetupCode == nil ? "Create setup code" : "New code")) {
+        Button(model.busy ? "Creating a secure setup code…" : (model.generatedSetupCode == nil ? String(localized: "Create setup code") : String(localized: "New code"))) {
             copied = nil
             Task { await model.generateSetupCode() }
         }
@@ -380,11 +380,11 @@ struct OpenClawDeviceDetailsSheet: View {
     private var summary: some View {
         OCChipFlow {
             if live.connected {
-                OCChip("connected", tone: .ok, dot: true)
+                OCChip(String(localized: "connected"), tone: .ok, dot: true)
             } else {
-                OCChip("offline", dot: true)
+                OCChip(String(localized: "offline"), dot: true)
             }
-            if live.isSelf { OCChip("This device", systemImage: "iphone.radiowaves.left.and.right") }
+            if live.isSelf { OCChip(String(localized: "This device"), systemImage: "iphone.radiowaves.left.and.right") }
             let facts = ([live.platform, live.modelIdentifier].compactMap { $0 } + live.roles).joined(separator: " · ")
             if !facts.isEmpty {
                 Text(facts).font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
@@ -395,24 +395,24 @@ struct OpenClawDeviceDetailsSheet: View {
     // MARK: Device info
 
     private var infoSection: some View {
-        OCSection("Device info") {
+        OCSection(String(localized: "Device info")) {
             OCRows {
-                OCRow("Device ID", value: live.id, monoValue: true)
+                OCRow(String(localized: "Device ID"), value: live.id, monoValue: true)
                 if let platform = [live.platform, live.version].compactMap({ $0 }).joined(separator: " · ").nilIfEmpty {
-                    OCRow("Platform", value: platform, monoValue: true)
+                    OCRow(String(localized: "Platform"), value: platform, monoValue: true)
                 }
                 if let ip = live.remoteIp {
-                    OCRow("Remote IP", value: ip, monoValue: true)
+                    OCRow(String(localized: "Remote IP"), value: ip, monoValue: true)
                 }
                 if !live.roles.isEmpty {
-                    OCRow("Approved access", value: live.roles.joined(separator: ", "))
+                    OCRow(String(localized: "Approved access"), value: live.roles.joined(separator: ", "))
                 }
-                OCRow("Status", value: live.connected ? "Connected" : "Offline")
+                OCRow(String(localized: "Status"), value: live.connected ? String(localized: "Connected") : String(localized: "Offline"))
                 if let stats = node?.hostStatsSummary {
-                    OCRow("Host stats", value: stats)
+                    OCRow(String(localized: "Host stats"), value: stats)
                 }
                 if let slots = node?.workerSlotsSummary {
-                    OCRow("Worker slots", value: slots)
+                    OCRow(String(localized: "Worker slots"), value: slots)
                 }
             }
         }
@@ -423,9 +423,9 @@ struct OpenClawDeviceDetailsSheet: View {
     @ViewBuilder
     private var tokensSection: some View {
         if let device {
-            OCSection("Tokens", count: device.tokens.count) {
+            OCSection(String(localized: "Tokens"), count: device.tokens.count) {
                 if device.tokens.isEmpty {
-                    OCCard { OCHint("No device tokens reported.") }
+                    OCCard { OCHint(String(localized: "No device tokens reported.")) }
                 } else {
                     ForEach(device.tokens) { token in
                         tokenCard(token, device: device)
@@ -438,7 +438,7 @@ struct OpenClawDeviceDetailsSheet: View {
     private func tokenAge(_ token: OpenClawDevicesUpdatesSupport.DeviceTokenRow) -> String? {
         guard let since = token.rotatedAtMs ?? token.createdAtMs, since > 0 else { return nil }
         let seconds = Int(Date().timeIntervalSince1970 - Double(since) / 1000)
-        return "age \(OpenClawGatewayText.shortSpan(seconds: seconds))"
+        return String(localized: "age \(OpenClawGatewayText.shortSpan(seconds: seconds))")
     }
 
     private func tokenCard(_ token: OpenClawDevicesUpdatesSupport.DeviceTokenRow,
@@ -475,7 +475,7 @@ struct OpenClawDeviceDetailsSheet: View {
                 }
                 .disabled(model.busy)
                 if ownOperator {
-                    OCHint("Rotating your own operator token automatically updates Keychain and reconnects. Revoking your own active operator token is disabled here to prevent lockout.")
+                    OCHint(String(localized: "Rotating your own operator token automatically updates Keychain and reconnects. Revoking your own active operator token is disabled here to prevent lockout."))
                 }
             }
         }
@@ -486,7 +486,7 @@ struct OpenClawDeviceDetailsSheet: View {
     @ViewBuilder
     private var capabilitiesSection: some View {
         if let caps = node?.caps, !caps.isEmpty {
-            OCSection("Capabilities", count: caps.count) {
+            OCSection(String(localized: "Capabilities"), count: caps.count) {
                 OCCard { OpenClawCapabilityChips(caps: caps, showsUnknown: true) }
             }
         }
@@ -495,7 +495,7 @@ struct OpenClawDeviceDetailsSheet: View {
     @ViewBuilder
     private var commandsSection: some View {
         if let commands = node?.commands, !commands.isEmpty {
-            OCSection("Commands", count: commands.count) {
+            OCSection(String(localized: "Commands"), count: commands.count) {
                 OCCode(commands.joined(separator: ", "))
             }
         }
@@ -547,7 +547,7 @@ struct OpenClawUpdateReportSheet: View {
                         HQSectionLabel { Text("Report Body") }
                     }
                     Section {
-                        Button(model.busy ? "Submitting…" : "Submit Failure Report") {
+                        Button(model.busy ? String(localized: "Submitting…") : String(localized: "Submit Failure Report")) {
                             Task {
                                 await model.submitUpdateReport(preview)
                                 dismiss()

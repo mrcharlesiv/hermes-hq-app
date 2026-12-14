@@ -106,7 +106,7 @@ import UIKit
             guard let host = FailureAlert.topmost(nav?.topViewController) else { return }
             let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
             let confirm = UIAlertAction(title: action, style: destructive ? .destructive : .default) { _ in done() }
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
             alert.addAction(confirm)
             if !destructive { alert.preferredAction = confirm }
             host.present(alert, animated: true)
@@ -153,7 +153,7 @@ enum CloudCopy {
     static let title = "Hermes Cloud"
     static let menuTitle = "Hermes Cloud…"
     static let manageAgent = "Manage Agent…"
-    static let moreLabel = "More"
+    static let moreLabel = String(localized: "More")
 
     static let heading = "Hermes, in the cloud"
     static let lead = "Nous runs a Hermes for you, around the clock. Make one here and HQ signs you in."
@@ -189,7 +189,7 @@ enum CloudCopy {
 
     static let firstHeading = "Make your first agent"
     static let firstLead = "Pick a name and a size. Nous runs it, and HQ signs you in when it’s ready."
-    static let name = "Name"
+    static let name = String(localized: "Name")
     static let namePlaceholder = "Research Bot"
     static let nameTaken = "You already have an agent with this name."
     static let size = "Size"
@@ -230,7 +230,7 @@ enum CloudCopy {
         #else
         let cost = price.map { "About \(CloudPrices.dollars($0.perDay)) a day while it runs, from your Nous credit." } ?? "It’s paid from your Nous credit while it runs."
         #endif
-        return "\(place). \(cost) You can stop or delete it anytime in Settings › Gateways or on Nous Portal."
+        return String(localized: "\(place). \(cost) You can stop or delete it anytime in Settings › Gateways or on Nous Portal.")
     }
 
     // Progress
@@ -270,15 +270,15 @@ enum CloudCopy {
     /// they come).
     static func live(_ agent: CloudAgent) -> String {
         let status = agent.status.lowercased()
-        if agent.isReady { return "It’s up. Opening the door…" }
-        if agent.isFailed { return "Nous says it failed" }
-        if ["provision", "creat", "pending", "queue", "schedul", "alloc"].contains(where: status.contains) { return "Nous is getting a machine ready" }
-        if ["deploy", "build", "image", "install", "pull"].contains(where: status.contains) { return "Installing Hermes" }
-        if ["start", "boot", "launch", "initial"].contains(where: status.contains) { return "Starting Hermes" }
-        if agent.isRunning, agent.dashboardURL == nil { return "Running. Waiting for its address" }
-        if agent.isRunning { return "Running. Waiting for it to answer" }
-        if agent.isStopped { return "Stopped. Starting it" }
-        return "Nous says: \(CloudToolSchema.title(agent.status))"
+        if agent.isReady { return String(localized: "It’s up. Opening the door…") }
+        if agent.isFailed { return String(localized: "Nous says it failed") }
+        if ["provision", "creat", "pending", "queue", "schedul", "alloc"].contains(where: status.contains) { return String(localized: "Nous is getting a machine ready") }
+        if ["deploy", "build", "image", "install", "pull"].contains(where: status.contains) { return String(localized: "Installing Hermes") }
+        if ["start", "boot", "launch", "initial"].contains(where: status.contains) { return String(localized: "Starting Hermes") }
+        if agent.isRunning, agent.dashboardURL == nil { return String(localized: "Running. Waiting for its address") }
+        if agent.isRunning { return String(localized: "Running. Waiting for it to answer") }
+        if agent.isStopped { return String(localized: "Stopped. Starting it") }
+        return String(localized: "Nous says: \(CloudToolSchema.title(agent.status))")
     }
 
     // Done
@@ -297,11 +297,11 @@ enum CloudCopy {
     static var mascot: Head { Head.defaultHead(profile: "hermes-cloud") }
 
     static func statusWord(_ agent: CloudAgent) -> String {
-        if agent.isSleeping, agent.dashboardURL != nil { return "Asleep" }
-        if agent.isReady { return "Running" }
-        if agent.isStopped { return "Stopped" }
-        if agent.isFailed { return "Failed" }
-        if agent.dashboardURL == nil { return "Setting up" }
+        if agent.isSleeping, agent.dashboardURL != nil { return String(localized: "Asleep") }
+        if agent.isReady { return String(localized: "Running") }
+        if agent.isStopped { return String(localized: "Stopped") }
+        if agent.isFailed { return String(localized: "Failed") }
+        if agent.dashboardURL == nil { return String(localized: "Setting up") }
         return CloudToolSchema.title(agent.status)
     }
 
@@ -661,7 +661,7 @@ enum CloudCopy {
                     AppLog.trace("cloud", "create \(name) unanswered (\(error.message)); looking for it by name")
                 }
                 if made == nil { made = try await findCreated(name) }
-                guard let made else { throw CloudToolError(message: "Nous Portal didn’t say which agent it made. Check Nous Portal, then try again.") }
+                guard let made else { throw CloudToolError(message: String(localized: "Nous Portal didn’t say which agent it made. Check Nous Portal, then try again.")) }
                 AppLog.trace("cloud", "made \(made.id) status=\(made.status) gateway=\(made.gatewayState) url=\(made.dashboardURL == nil ? "no" : "yes")")
                 var known = pending
                 known.id = made.id
@@ -748,7 +748,7 @@ enum CloudCopy {
             last = now
             detail("start", CloudCopy.live(now))
             if now.isReady { return now }
-            if now.isFailed { throw CloudToolError(message: "\(now.name) didn’t start on Nous’s side. Check it on Nous Portal.") }
+            if now.isFailed { throw CloudToolError(message: String(localized: "\(now.name) didn’t start on Nous’s side. Check it on Nous Portal.")) }
         }
         AppLog.trace("cloud", "agent \(agent.id) still \(last?.status ?? "?")/\(last?.gatewayState ?? "?") after 30 min")
         throw CloudToolError(message: CloudCopy.stuck)
@@ -770,7 +770,7 @@ enum CloudCopy {
                 try await Task.sleep(for: .seconds(5))
             }
         }
-        guard let account = driver.signedIn else { throw CloudToolError(message: "The sign-in didn’t finish. Try again.") }
+        guard let account = driver.signedIn else { throw CloudToolError(message: String(localized: "The sign-in didn’t finish. Try again.")) }
         step("signin", .done)
         AppLog.trace("cloud", "connected to \(url.host ?? "?")")
         connectedAgent = agent
@@ -817,7 +817,7 @@ enum CloudCopy {
         case let error as CloudToolError: return error.message
         case let error as SignInError: return SignInCopy.message(for: error)
         case let error as GatewayFailure: return error.message
-        default: return "Something went wrong. Try again."
+        default: return String(localized: "Something went wrong. Try again.")
         }
     }
 
@@ -860,7 +860,7 @@ enum CloudCopy {
         teamGateways = ["a1": CloudTeamGateway(enabled: false)]
         signedIn = true
         phase = .home
-        if state == "panel-busy" { busy["a1"] = CloudBusy(action: .restart, words: "Starting Hermes…", started: Date().addingTimeInterval(-38)) }
+        if state == "panel-busy" { busy["a1"] = CloudBusy(action: .restart, words: String(localized: "Starting Hermes…"), started: Date().addingTimeInterval(-38)) }
     }
 
     func debugShow(_ state: String) {
@@ -872,9 +872,9 @@ enum CloudCopy {
         night.memoryMB = 2048; night.cpus = 2
         agents = state == "first" ? [] : [research, night]
         spend = ["a1": CloudSpend(toDate: 3.24, monthly: 32.7), "a2": CloudSpend(toDate: 0.41, monthly: 0.9)]
-        fields = [CloudField(name: "size", title: "Size", detail: "", choices: ["standard", "pro", "max"],
+        fields = [CloudField(name: "size", title: String(localized: "Size"), detail: "", choices: ["standard", "pro", "max"],
                              choiceTitles: ["standard": "Standard · 2 GB", "pro": "Pro · 4 GB"], defaultValue: "standard", required: false, kind: .choice),
-                  CloudField(name: "region", title: "Region", detail: "", choices: ["iad", "sjc", "lhr", "nrt", "syd", "gru"],
+                  CloudField(name: "region", title: String(localized: "Region"), detail: "", choices: ["iad", "sjc", "lhr", "nrt", "syd", "gru"],
                              choiceTitles: CloudToolSchema.regionNames, defaultValue: "iad", required: false, kind: .choice)]
         values = ["size": "standard", "region": CloudRegions.closest(among: fields[1].choices) ?? "iad"]
         signedIn = state != "start"
@@ -892,7 +892,7 @@ enum CloudCopy {
                               detail: state == "gathering" ? CloudCopy.asking(region: "Virginia, US") : nil)
             let start = Step(id: "start", title: CloudCopy.stepBuild("Research Bot"), state: state == "working" ? .active : state == "waking" ? .done : .waiting,
                              started: Date().addingTimeInterval(-229), finished: state == "waking" ? Date().addingTimeInterval(-2) : nil,
-                             detail: state == "working" ? "Nous is getting a machine ready" : nil)
+                             detail: state == "working" ? String(localized: "Nous is getting a machine ready") : nil)
             let signin = Step(id: "signin", title: CloudCopy.stepSignIn, state: state == "waking" ? .active : .waiting,
                               started: state == "waking" ? Date().addingTimeInterval(-1) : nil)
             steps = [create, start, signin]
@@ -908,7 +908,7 @@ enum CloudCopy {
             agents[1].diskGB = 10
             teamGateways = ["a1": CloudTeamGateway(enabled: false), "a2": CloudTeamGateway(enabled: false)]
             let id = state == "agent-stopped" ? "a2" : "a1"
-            if state == "agent-busy" { busy["a1"] = CloudBusy(action: .restart, words: "Starting Hermes…", started: Date().addingTimeInterval(-38)) }
+            if state == "agent-busy" { busy["a1"] = CloudBusy(action: .restart, words: String(localized: "Starting Hermes…"), started: Date().addingTimeInterval(-38)) }
             DispatchQueue.main.async {
                 self.onRoute?(.agent(id))
                 switch state {

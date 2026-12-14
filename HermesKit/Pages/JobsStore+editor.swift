@@ -40,9 +40,9 @@ nonisolated enum JobEditResult: Equatable, Sendable {
 
 extension JobsStore {
     nonisolated static let writeTimeout: TimeInterval = 15
-    nonisolated static let slowAnswer = "The gateway is taking a while. Check the list before trying again."
-    nonisolated static let noReason = "The gateway did not say why."
-    nonisolated static let missingRoute = "This Hermes can’t do that yet. Update Hermes, then try again."
+    nonisolated static let slowAnswer = String(localized: "The gateway is taking a while. Check the list before trying again.")
+    nonisolated static let noReason = String(localized: "The gateway did not say why.")
+    nonisolated static let missingRoute = String(localized: "This Hermes can’t do that yet. Update Hermes, then try again.")
 
     /// The profile the page's blueprints are read for: the scope's bot, the default bot under All.
     var listProfile: String { scope == "all" ? "default" : scope }
@@ -118,7 +118,7 @@ extension JobsStore {
                 remove(job.key)
                 onJobRemoved?(job.key)
                 Task { await refresh() }
-                return .failed(reason: "This job no longer exists.", status: 404, slow: false)
+                return .failed(reason: String(localized: "This job no longer exists."), status: 404, slow: false)
             }
             if PagesREST.isSlowAnswer(error) { Task { await refresh() } }
             let result = editFailure(error)
@@ -147,7 +147,7 @@ extension JobsStore {
             if PagesREST.status(error) == 404 {
                 AppLog.note("config", "job instantiate: blueprint no longer available, reloading blueprints")
                 Task { await loadBlueprints(profile: profile) }
-                return .failed(reason: "This blueprint is no longer available.", status: 404, slow: false)
+                return .failed(reason: String(localized: "This blueprint is no longer available."), status: 404, slow: false)
             }
             if PagesREST.isSlowAnswer(error) { Task { await refresh() } }
             let result = editFailure(error)

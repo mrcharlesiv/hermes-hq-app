@@ -30,7 +30,7 @@ nonisolated enum Hydration {
 
     // MARK: - Row normalisation (fe-convo-r3 normalizeHistoryRows)
 
-    static let photoRowLabel = "Photo · described by Hermes"
+    static var photoRowLabel: String { String(localized: "Photo · described by Hermes") }
 
     static func normalizeRows(_ rows: [JSONValue]) -> [JSONValue] {
         var out: [JSONValue] = []
@@ -301,10 +301,10 @@ nonisolated enum Hydration {
                             let digits = body[match].filter(\.isNumber)
                             meta["task_count"] = .number(Double(digits) ?? 0)
                         } else {
-                            meta["display_text"] = "Helpers finished"   // [updates] helpers, not subagents (owner, 2026-10-28)
+                            meta["display_text"] = .string(String(localized: "Helpers finished"))   // [updates] helpers, not subagents (owner, 2026-10-28)
                         }
                     } else {
-                        meta["display_text"] = "Background update"
+                        meta["display_text"] = .string(String(localized: "Background update"))
                     }
                 }
                 record["display_kind"] = "async_delegation_complete"
@@ -337,7 +337,7 @@ nonisolated enum Hydration {
         if stripped { return normalizeRow(.object(record)) }
         let shown = record["display_content"]?.string ?? text
         guard let photo = describedPhoto(shown) else { return [row] }
-        let caption = photo.caption.isEmpty ? "Photo" : photo.caption
+        let caption = photo.caption.isEmpty ? String(localized: "Photo") : photo.caption
         record["content"] = .string(caption)
         if record["display_content"]?.string != nil { record["display_content"] = .string(caption) }
         var photoRow: [String: JSONValue] = [
@@ -518,10 +518,10 @@ nonisolated enum Hydration {
     static let noticeKinds: Set<String> = ["model_switch", "async_delegation_complete", "process_complete", "auto_continue",
                                            "personality_switch", "failed_turn", "scheduled_wake", "loop_wakeup",
                                            "plugin_card", "content_refused"]
-    static let contentRefusedDefaultNotice = "Message withheld by safety filter"
-    static let silentRunText = "Nothing to report — this run was silent"
+    static var contentRefusedDefaultNotice: String { String(localized: "Message withheld by safety filter") }
+    static var silentRunText: String { String(localized: "Nothing to report — this run was silent") }
     /// A turn Hermes picked up again after a restart; the chat draws nothing for it.
-    static let autoContinueText = "resumed interrupted turn"
+    static var autoContinueText: String { String(localized: "resumed interrupted turn") }
 
     static func isSilentRun(_ content: JSONValue?) -> Bool {
         guard case .string(let s)? = content else { return false }
@@ -572,12 +572,12 @@ nonisolated enum Hydration {
         let pattern = #"^\[System: The active model for this chat has changed to (\S+?)(?: via provider (\S+?))?\. From this point"#
         guard let re = try? NSRegularExpression(pattern: pattern),
               let m = re.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)),
-              let r = Range(m.range(at: 1), in: t) else { return "Model changed" }
+              let r = Range(m.range(at: 1), in: t) else { return String(localized: "Model changed") }
         // The model's name, as the switch toast and the web's timeline row read it ("Model changed to Opus 5.5",
         // R:src/fe-convo-r6.ts modelSwitchLabel); its id when it has no name.
         let id = String(t[r])
         let name = ModelNames.displayModelName(id).trimmingCharacters(in: .whitespacesAndNewlines)
-        return "Model changed to \(name.isEmpty ? id : name)"
+        return String(localized: "Model changed to \(name.isEmpty ? id : name)")
     }
 
     static func timelineContent(kind: String?, role: String, content: String, rawContent: JSONValue?,
@@ -585,25 +585,25 @@ nonisolated enum Hydration {
         switch kind {
         case "model_switch": return modelSwitchLabel(content)
         case "auto_continue": return autoContinueText
-        case "personality_switch": return "personality changed"
+        case "personality_switch": return String(localized: "personality changed")
         case "async_delegation_complete":
             if let t = metadata?["display_text"]?.nonEmptyString { return t }
             // [updates] "1 helper finished", as the reply's work line says "1 helper" (owner, 2026-10-28).
-            if let count = metadata?["task_count"]?.int { return "\(count) helper\(count == 1 ? "" : "s") finished" }
-            return "Helpers finished"
+            if let count = metadata?["task_count"]?.int { return count == 1 ? String(localized: "1 helper finished") : String(localized: "\(count) helpers finished") }
+            return String(localized: "Helpers finished")
         case "process_complete":
             // The gateway's title is the command with its whole path, cut at 80 characters ("Background Process
             // Finished: /Users/…/bin/pytho..."); the note's own words give the short one, as live (owner, 2026-10-28).
             if let words = CronDeliveries.processNote(content), let split = TimelineNotes.processHeadline(words) {
                 return split.headline
             }
-            return metadata?["display_text"]?.nonEmptyString ?? "background process finished"
+            return metadata?["display_text"]?.nonEmptyString ?? String(localized: "background process finished")
         case "failed_turn":
             return failedTurnWords(content, metadata: metadata)
         case "scheduled_wake", "loop_wakeup":
             if let t = metadata?["display_text"]?.nonEmptyString ?? metadata?["title"]?.nonEmptyString { return t }
             if let wake = TimelineNotes.scheduledWake(content) { return wake.title }
-            return kind == "loop_wakeup" ? "Loop wakeup" : "Scheduled check"
+            return kind == "loop_wakeup" ? String(localized: "Loop wakeup") : String(localized: "Scheduled check")
         case "plugin_card":
             // [v0.23.5] `content` holds the opaque model-facing line; display text rides `display_metadata` / `display_content`.
             if let t = metadata?["display_text"]?.nonEmptyString ?? metadata?["text"]?.nonEmptyString { return t }
@@ -629,8 +629,9 @@ nonisolated enum Hydration {
         if reason.count > 300 { reason = String(reason.prefix(299)) + "…" }
         let who = surfaceObj?["provider_label"]?.nonEmptyString ?? surfaceObj?["provider"]?.nonEmptyString
         let text = ChatText.trimmed(content)
-        let lead = text.hasPrefix("Your request was not processed.") ? "Your request was not processed." : text
-        return "\(lead) \(who.map { "\($0) said: " } ?? "")\(reason)"
+        let lead = text.hasPrefix("Your request was not processed.") ? String(localized: "Your request was not processed.") : text
+        if let who { return String(localized: "\(lead) \(who) said: \(reason)") }
+        return "\(lead) \(reason)"
     }
 
     /// `asyncResultBody` (hydration.ts:216-248).

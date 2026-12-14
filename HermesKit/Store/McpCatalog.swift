@@ -85,7 +85,7 @@ nonisolated enum McpCatalog {
     static func shopPayEntry(installed: Bool = false, enabled: Bool = false) -> McpCatalogEntry {
         McpCatalogEntry(
             name: shopPayName,
-            description: "Search Shopify stores, track Shop orders, and check out with Shop Pay.",
+            description: String(localized: "Search Shopify stores, track Shop orders, and check out with Shop Pay."),
             connectorSlug: "shopify",
             source: "https://shop.dev/",
             transport: "http",
@@ -95,7 +95,7 @@ nonisolated enum McpCatalog {
             args: [],
             url: "https://mcp.shop.com/",
             installURL: nil,
-            postInstall: "Sign in to your Shop account to use saved addresses, Shop Pay cards, and order tracking.",
+            postInstall: String(localized: "Sign in to your Shop account to use saved addresses, Shop Pay cards, and order tracking."),
             installed: installed,
             enabled: enabled,
             builtIn: true
@@ -207,7 +207,7 @@ nonisolated enum McpCatalog {
         return nil
     }
     /// Hermes v1.0.0 removed the bundled MCP catalog (`GET /api/mcp/catalog` returns empty `entries`, `POST /api/mcp/catalog/install` returns `410 Gone`).
-    static let catalogRemovedReason = "The built-in MCP catalog was removed in Hermes v1.0.0. Add MCP servers directly using Add MCP Server."
+    static let catalogRemovedReason = String(localized: "The built-in MCP catalog was removed in Hermes v1.0.0. Add MCP servers directly using Add MCP Server.")
 
     static func isCatalogRemovedError(_ error: Error) -> Bool {
         (error as? HTTPError)?.status == 410
@@ -238,7 +238,7 @@ extension CapabilitiesStore {
     /// polled until it ends. Built-in entries (such as Shop Pay) fall back to `mcp.servers.add` when the gateway's own
     /// catalog doesn't host them yet or was removed (HTTP 410). Returns when the server is in the bot's config.
     func installCatalog(_ name: String, env: [String: String], profile: String, builtIn: Bool = false) async throws {
-        if readOnlyGateway { throw BotWriteError(title: "Couldn’t Install", reason: BotWriteError.readOnlyReason) }
+        if readOnlyGateway { throw BotWriteError(title: String(localized: "Couldn’t Install"), reason: BotWriteError.readOnlyReason) }
         if builtIn, let config = McpCatalog.builtInConfig(for: name) {
             try await mcpAdd(name, config: config, bearer: nil, profile: profile)
             await reloadMcp()
@@ -255,7 +255,7 @@ extension CapabilitiesStore {
                 return
             }
             if error.status == 410 {
-                throw BotWriteError(title: "Catalog Removed", reason: McpCatalog.catalogRemovedReason)
+                throw BotWriteError(title: String(localized: "Catalog Removed"), reason: McpCatalog.catalogRemovedReason)
             }
             throw error
         }
@@ -271,11 +271,11 @@ extension CapabilitiesStore {
                                             query: [URLQueryItem(name: "lines", value: "1"), URLQueryItem(name: "profile", value: profile)], body: nil)
             let status = Self.status(try JSONValue.parse(raw), name: action)
             if !status.running {
-                if status.exitCode != 0 { throw HTTPError(status: 500, body: #"{"detail":"The install didn’t finish. See why on the computer running Hermes."}"#) }
+                if status.exitCode != 0 { throw HTTPError(status: 500, body: #"{"detail":"\#(String(localized: "The install didn’t finish. See why on the computer running Hermes."))"}"#) }
                 _ = try? await client.call("reload.mcp", ["confirm": true], timeout: .seconds(30))
                 return
             }
         }
-        throw HTTPError(status: 504, body: #"{"detail":"The install is taking more than 10 minutes. It may still finish on the computer running Hermes."}"#)
+        throw HTTPError(status: 504, body: #"{"detail":"\#(String(localized: "The install is taking more than 10 minutes. It may still finish on the computer running Hermes."))"}"#)
     }
 }

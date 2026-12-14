@@ -134,12 +134,12 @@ import UIKit
     /// The row at the top of Settings.
     var title: String? {
         // [browser-update] An update to make (the browser add-on's) wins over "not out yet" (the notification add-on's).
-        if browser != nil { return need == .missing ? "Add-on Needed" : "Add-on Update Available" }
-        if need != nil, let notOut { return "Add-on \(notOut) Not Out Yet" }
+        if browser != nil { return need == .missing ? String(localized: "Add-on Needed") : String(localized: "Add-on Update Available") }
+        if need != nil, let notOut { return String(localized: "Add-on \(notOut) Not Out Yet") }
         switch need {
         case nil: return nil
-        case .missing: return "Add-on Needed"
-        case .outdated, .bots: return "Add-on Update Available"
+        case .missing: return String(localized: "Add-on Needed")
+        case .outdated, .bots: return String(localized: "Add-on Update Available")
         }
     }
 
@@ -147,7 +147,7 @@ import UIKit
     var footer: String? {
         if let browser { return Self.footer(need: notOut == nil ? need : nil, browser: browser) }
         if need != nil, let notOut {
-            return "This version of \(AppIdentity.current.displayName) needs add-on \(notOut), and the newest one out is older. Some new features won’t work until it’s out. \(DeviceWord.Tap) to check again."
+            return String(localized: "This version of \(AppIdentity.current.displayName) needs add-on \(notOut), and the newest one out is older. Some new features won’t work until it’s out. \(DeviceWord.Tap) to check again.")
         }
         return need.map(Self.footer)
     }
@@ -157,12 +157,12 @@ import UIKit
         let app = AppIdentity.current.displayName
         switch need {
         case .missing:
-            return "Hermes needs a small add-on so \(app) can alert you while it’s closed and bots can ask you things on a card."
+            return String(localized: "Hermes needs a small add-on so \(app) can alert you while it’s closed and bots can ask you things on a card.")
         case .outdated:
-            return "Hermes’s add-on for \(app) is out of date, so some alerts and features don’t work."
+            return String(localized: "Hermes’s add-on for \(app) is out of date, so some alerts and features don’t work.")
         case .bots(let names):
             let one = names.count == 1
-            return "\(Self.names(names)) \(one ? "doesn’t" : "don’t") have Hermes’s add-on for \(app) yet, so \(one ? "its" : "their") approvals and questions can’t reach you."
+            return String(localized: "\(Self.names(names)) \(one ? "doesn’t" : "don’t") have Hermes’s add-on for \(app) yet, so \(one ? "its" : "their") approvals and questions can’t reach you.")
         }
     }
 
@@ -170,20 +170,20 @@ import UIKit
     nonisolated static func footer(need: Need?, browser: BrowserAddOn.Need) -> String {
         let alone = browser == .off
             ? "Hermes’s browser add-on switched itself off after Hermes updated, so you can’t watch a bot’s browser. Add-on \(BrowserAddOn.wantedVersion) turns it back on."
-            : "Hermes’s browser add-on is out of date, so watching a bot’s browser may not work."
+            : String(localized: "Hermes’s browser add-on is out of date, so watching a bot’s browser may not work.")
         guard let need else { return alone }
         let also = browser == .off ? "The browser add-on is off until it’s updated too." : "The browser add-on needs an update too."
         return "\(footer(need)) \(also)"
     }
 
     /// For VoiceOver on the tab and More's Settings row.
-    var spoken: String? { !badged ? nil : (need == .missing && browser == nil ? "Add-on needed" : "Add-on update available") }
+    var spoken: String? { !badged ? nil : (need == .missing && browser == nil ? String(localized: "Add-on needed") : String(localized: "Add-on update available")) }
 
     /// "Gym", "Gym and Ivy", "Gym, Ivy and 3 more".
     nonisolated static func names(_ names: [String]) -> String {
         let shown = Array(names.prefix(2)), rest = names.count - shown.count
-        if rest > 0 { return shown.joined(separator: ", ") + " and \(rest) more" }
-        return shown.count == 2 ? "\(shown[0]) and \(shown[1])" : shown.first ?? ""
+        if rest > 0 { return String(localized: "\(shown.joined(separator: ", ")) and \(rest) more") }
+        return shown.count == 2 ? String(localized: "\(shown[0]) and \(shown[1])") : shown.first ?? ""
     }
 }
 

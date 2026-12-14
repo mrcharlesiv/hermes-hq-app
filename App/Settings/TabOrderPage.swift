@@ -107,7 +107,7 @@ struct TabOrderPage: View {
                         // [sidebar-separators] Always one more to add: it joins the end of the sidebar's list.
                         if DeviceWord.isMac { separatorRow(nil) }
                     } header: { HQSectionLabel {
-                        Text(DeviceWord.isMac ? "Add to Sidebar" : "Add a Tab")
+                        Text(DeviceWord.isMac ? String(localized: "Add to Sidebar") : String(localized: "Add a Tab"))
                     } } footer: { HQSectionFooter {
                         Text(addFooter(full: full))
                     } }
@@ -186,11 +186,11 @@ struct TabOrderPage: View {
                     MacSidebar.botsInSidebar = on
                 })) {
                     SettingsRowLabel(
-                        title: "Bots in Sidebar",
+                        title: String(localized: "Bots in Sidebar"),
                         systemImage: "person.2",
                         subtitle: botsInSidebar
-                            ? "Click a bot in the sidebar to open its chat. Turn this off to show the list in a separate column."
-                            : "Click Bots to open the list beside the sidebar. Turn this on to move the list into the sidebar."
+                            ? String(localized: "Click a bot in the sidebar to open its chat. Turn this off to show the list in a separate column.")
+                            : String(localized: "Click Bots to open the list beside the sidebar. Turn this on to move the list into the sidebar.")
                     )
                 }
                 .accessibilityIdentifier("tab-order.bots-in-sidebar")
@@ -203,9 +203,9 @@ struct TabOrderPage: View {
                         MacSidebar.pinnedOnly = on
                     })) {
                         SettingsRowLabel(
-                            title: "Pinned Bots Only",
+                            title: String(localized: "Pinned Bots Only"),
                             systemImage: "pin",
-                            subtitle: "A bot that isn’t pinned still shows while it’s working or has a reply you haven’t read."
+                            subtitle: String(localized: "A bot that isn’t pinned still shows while it’s working or has a reply you haven’t read.")
                         )
                     }
                     .accessibilityIdentifier("tab-order.pinned-only")
@@ -219,9 +219,9 @@ struct TabOrderPage: View {
                 SidebarUsageStore.shown = on
             })) {
                 SettingsRowLabel(
-                    title: "Plan Usage in Sidebar",
+                    title: String(localized: "Plan Usage in Sidebar"),
                     systemImage: "chart.bar",
-                    subtitle: "Shows what is left on your plans (Claude, Codex and others that report it) at the bottom of the sidebar. Click it for every plan and when each one resets."
+                    subtitle: String(localized: "Shows what is left on your plans (Claude, Codex and others that report it) at the bottom of the sidebar. Click it for every plan and when each one resets.")
                 )
             }
             .accessibilityIdentifier("tab-order.plan-usage")
@@ -262,13 +262,13 @@ struct TabOrderPage: View {
             })
             HStack(alignment: .firstTextBaseline, spacing: dp(12)) {
                 SettingsRowLabel(
-                    title: "Jobs Badge",
+                    title: String(localized: "Jobs Badge"),
                     systemImage: "calendar.badge.clock",
                     subtitle: SettingsWords.jobsBadgeFooter(jobsBadge)
                 )
                 .accessibilityIdentifier("tab-order.jobs-badge-footer")
                 Spacer(minLength: 16)
-                MacPopUp(label: "Jobs Badge", selection: jobsChoice, options: JobsBadgeClear.allCases) { $0.title }
+                MacPopUp(label: String(localized: "Jobs Badge"), selection: jobsChoice, options: JobsBadgeClear.allCases) { $0.title }
                     .accessibilityIdentifier("settings.jobs-badge")
                     .hqMacSettingsControl()
             }
@@ -351,7 +351,7 @@ struct TabOrderPage: View {
                 HStack(spacing: dp(12)) {
                     label
                     Spacer(minLength: 16)
-                    MacPopUp(label: "Jobs Badge", selection: choice, options: JobsBadgeClear.allCases) { $0.title }
+                    MacPopUp(label: String(localized: "Jobs Badge"), selection: choice, options: JobsBadgeClear.allCases) { $0.title }
                         .accessibilityIdentifier("settings.jobs-badge")
                         .hqMacSettingsControl()
                 }
@@ -376,9 +376,9 @@ struct TabOrderPage: View {
     }
 
     /// [mac] The Mac shows the tabs in its sidebar, not a bar (stress test 2026-10-31).
-    private static var barName: String { DeviceWord.isMac ? "Sidebar" : "Tab Bar" }
+    private static var barName: String { DeviceWord.isMac ? String(localized: "Sidebar") : String(localized: "Tab Bar") }
     /// [mac] Mac polish #131: the control is "Kanban" on the Mac, which has places, not tabs.
-    private static var kanbanName: String { DeviceWord.isMac ? "Kanban" : "Kanban Tab" }
+    private static var kanbanName: String { DeviceWord.isMac ? String(localized: "Kanban") : String(localized: "Kanban Tab") }
 
     /// [mac-sidebar] The Mac's sidebar has no cap: every page can join it, from here or from the sidebar itself.
     private func addFooter(full: Bool) -> String {
@@ -388,27 +388,26 @@ struct TabOrderPage: View {
             // [macpass-settings2] The list read as pages missing from the sidebar, though most are already there under
             // Tools: it says so, and that turning one on moves it up.
             // [sidebar-separators] And a separator, as many as you like, to group the places.
-            return "Turn on a page to move it up from Tools or Settings. You can also \(DeviceWord.hold) a row under Tools "
-                + "and choose Move to Sidebar. Click + to add a separator, then drag it between places."
+            return String(localized: "Turn on a page to move it up from Tools or Settings. You can also \(DeviceWord.hold) a row under Tools and choose Move to Sidebar. Click + to add a separator, then drag it between places.")
         }
-        return full ? "The bar holds \(TabOrder.barLimit) tabs before More. Choose a page, then choose which tab it replaces."
-                    : "Turn a page on to give it a tab of its own."
+        return full ? String(localized: "The bar holds \(TabOrder.barLimit) tabs before More. Choose a page, then choose which tab it replaces.")
+                    : String(localized: "Turn a page on to give it a tab of its own.")
     }
 
     private var barFooter: String {
         if isOpenClaw {
-            return DeviceWord.isMac ? "Drag to reorder. Chats stays in the sidebar."
-                                    : "Drag to reorder. Chats stays visible and More stays last."
+            return DeviceWord.isMac ? String(localized: "Drag to reorder. Chats stays in the sidebar.")
+                                    : String(localized: "Drag to reorder. Chats stays visible and More stays last.")
         }
         var words = DeviceWord.isMac
-            ? "Bots or Sessions always stays: chats open there."
-            : "Drag to reorder. Keep Bots or Sessions for opening chats. More stays last."
+            ? String(localized: "Bots or Sessions always stays: chats open there.")
+            : String(localized: "Drag to reorder. Keep Bots or Sessions for opening chats. More stays last.")
         // [more-bots] The Mac has no More: its list of bots is the first of the sidebar's Tools then.
         if !shown.contains(.main(.bots)) {
-            words += DeviceWord.isMac ? " With Bots hidden, the list is under Tools, and a bot’s chat opens on Sessions."
-                                      : " With Bots hidden, the list is in More, and a bot’s chat opens on Sessions."
+            words += DeviceWord.isMac ? String(localized: " With Bots hidden, the list is under Tools, and a bot’s chat opens on Sessions.")
+                                      : String(localized: " With Bots hidden, the list is in More, and a bot’s chat opens on Sessions.")
         }
-        if !shown.contains(.main(.sessions)) { words += " With Sessions hidden, a chat opens on Bots." }
+        if !shown.contains(.main(.sessions)) { words += String(localized: " With Sessions hidden, a chat opens on Bots.") }
         return words
     }
 
@@ -455,14 +454,14 @@ struct TabOrderPage: View {
                     .foregroundStyle(.white, entry == nil ? Color.green : Color.red)
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel(entry == nil ? "Add Separator" : "Remove Separator")
+            .accessibilityLabel(entry == nil ? String(localized: "Add Separator") : String(localized: "Remove Separator"))
             .accessibilityIdentifier(entry.map { "tab-order.\($0.key).remove" } ?? "tab-order.add-separator")
         }
         .accessibilityIdentifier(entry.map { "tab-order.\($0.key)" } ?? "tab-order.separator-row")
     }
 
     private func name(_ tab: TabChoice, pages: [PageChoice]) -> String {
-        if isOpenClaw, tab == .main(.sessions) { return "Chats" }
+        if isOpenClaw, tab == .main(.sessions) { return String(localized: "Chats") }
         if case .page(let id) = tab {
             if let page = pages.first(where: { $0.id == id }) { return page.title }
             if isOpenClaw, let title = MorePages.openClawTitle(for: id) { return title }
@@ -476,7 +475,7 @@ struct TabOrderPage: View {
         let accountID = currentAccount?.id
         let page: PageChoice? = if case .page(let id) = tab { pages.first { $0.id == id } } else { nil }
         let label = Label {
-            HQFormRow(value: "Replace…") { Text(title).foregroundStyle(Color.hqLabel) }
+            HQFormRow(value: String(localized: "Replace…")) { Text(title).foregroundStyle(Color.hqLabel) }
         } icon: {
             iconBox(icon(tab, page: page).foregroundStyle(Color.hqLabel))
         }
@@ -545,18 +544,18 @@ struct TabOrderPage: View {
     /// Tab 3 is named as the bar names it now (Kanban or Artifacts).
     static func title(_ tab: TabChoice) -> String {
         switch tab {
-        case .main(.bots): "Bots"
-        case .main(.sessions): "Sessions"
-        case .main(.jobs): "Jobs"
-        case .main(.workspace): workspaceTitle ?? "Kanban or Artifacts"
-        case .main(.more): "More"
+        case .main(.bots): String(localized: "Bots")
+        case .main(.sessions): String(localized: "Sessions")
+        case .main(.jobs): String(localized: "Jobs")
+        case .main(.workspace): workspaceTitle ?? String(localized: "Kanban or Artifacts")
+        case .main(.more): String(localized: "More")
         case .page(let id): fallback(id).title
         }
     }
 
     static var workspaceTitle: String? {
         guard let pages = MainTabController.current?.pages else { return nil }
-        return pages.workspaceRowID == "kanban" ? "Kanban" : "Artifacts"
+        return pages.workspaceRowID == "kanban" ? String(localized: "Kanban") : String(localized: "Artifacts")
     }
 
     /// The tab's own glyph, at a row's size.
@@ -567,7 +566,7 @@ struct TabOrderPage: View {
         case .main(.sessions): symbol("bubble.left.and.bubble.right")
         case .main(.jobs): symbol("calendar.badge.clock")
         case .main(.workspace):
-            if Self.workspaceTitle == "Kanban" { Image(uiImage: kanbanGlyph) } else { symbol("photo.on.rectangle") }
+            if MainTabController.current?.pages?.workspaceRowID == "kanban" { Image(uiImage: kanbanGlyph) } else { symbol("photo.on.rectangle") }
         case .main(.more): symbol("ellipsis")
         case .page(let id):
             if id == "kanban" { Image(uiImage: kanbanGlyph) }
@@ -638,11 +637,11 @@ struct TabOrderPage: View {
         if let page = MorePages.pages.first(where: { $0.id == id }) {
             return PageChoice(id: id, title: page.title, symbol: PagesTabs.outlineSymbol(page.symbol))
         }
-        let known: [String: (String, String)] = ["settings": ("Settings", "gearshape"), "capabilities": ("Capabilities", "square.grid.2x2"),
-                                                  "connectors": ("Connectors", "powerplug"), "artifacts": ("Artifacts", "photo.on.rectangle"),
-                                                  "kanban": ("Kanban", "rectangle.split.3x1"), "pinned": ("Tiles", "rectangle.3.group"),
-                                                  "marketplace": ("Marketplace", "bag"), "passwords": ("Passwords", "key"),
-                                                  "shopping": ("Shopping & Payments", "bag"),
+        let known: [String: (String, String)] = ["settings": (String(localized: "Settings"), "gearshape"), "capabilities": (String(localized: "Capabilities"), "square.grid.2x2"),
+                                                  "connectors": (String(localized: "Connectors"), "powerplug"), "artifacts": (String(localized: "Artifacts"), "photo.on.rectangle"),
+                                                  "kanban": (String(localized: "Kanban"), "rectangle.split.3x1"), "pinned": (String(localized: "Tiles"), "rectangle.3.group"),
+                                                  "marketplace": (String(localized: "Marketplace"), "bag"), "passwords": (String(localized: "Passwords"), "key"),
+                                                  "shopping": (String(localized: "Shopping & Payments"), "bag"),
                                                   ComposioRow.id: (ComposioRow.title, ComposioRow.outline),
                                                   QuickTileStore.rowID: (IntentsText.quickActions, "star.circle"),
                                                   "openclaw-workboard": (OpenClawPageTitle.workboard, "rectangle.split.3x1"),

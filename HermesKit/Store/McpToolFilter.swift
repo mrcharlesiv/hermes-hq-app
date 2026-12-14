@@ -16,28 +16,28 @@ nonisolated enum McpToolPermission: String, CaseIterable, Hashable, Sendable {
 
     var title: String {
         switch self {
-        case .alwaysAllow: "Always allow"
-        case .autoReview: "Auto-review"
-        case .needsApproval: "Needs approval"
-        case .blocked: "Blocked"
+        case .alwaysAllow: String(localized: "Always allow")
+        case .autoReview: String(localized: "Auto-review")
+        case .needsApproval: String(localized: "Needs approval")
+        case .blocked: String(localized: "Blocked")
         }
     }
 
     var shortTitle: String {
         switch self {
-        case .alwaysAllow: "Always"
-        case .autoReview: "Auto"
-        case .needsApproval: "Approve"
-        case .blocked: "Blocked"
+        case .alwaysAllow: String(localized: "Always")
+        case .autoReview: String(localized: "Auto")
+        case .needsApproval: String(localized: "Approve")
+        case .blocked: String(localized: "Blocked")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .alwaysAllow: "Runs without asking"
-        case .autoReview: "Asks before a call that changes something"
-        case .needsApproval: "Asks you every time"
-        case .blocked: "Hidden from this bot"
+        case .alwaysAllow: String(localized: "Runs without asking")
+        case .autoReview: String(localized: "Asks before a call that changes something")
+        case .needsApproval: String(localized: "Asks you every time")
+        case .blocked: String(localized: "Hidden from this bot")
         }
     }
 
@@ -177,7 +177,7 @@ nonisolated enum ConnectorTitle {
         return words.isEmpty ? name : words.joined(separator: " ")
     }
 
-    static let busyCheck = "The gateway was too busy to check this connector. Try again."
+    static let busyCheck = String(localized: "The gateway was too busy to check this connector. Try again.")
     private static let clientTimeout = JSRegex(#"took too long to answer|didn.t answer in time|may be busy|too busy|gateway (?:is |was )?busy|request timed out after \d+"#, "i")
 
     static func isBusy(_ error: String) -> Bool { clientTimeout.test(error) }
@@ -185,20 +185,20 @@ nonisolated enum ConnectorTitle {
     /// Safe, actionable guidance: never shows raw provider URLs, headers or tokens.
     static func failureDetail(_ error: String, hasCommand: Bool, hasURL: Bool) -> String {
         if isBusy(error) { return busyCheck }
-        if !hasCommand && !hasURL { return "This connector has no server address or launch command. Correct its gateway configuration, then try again." }
+        if !hasCommand && !hasURL { return String(localized: "This connector has no server address or launch command. Correct its gateway configuration, then try again.") }
         let text = error.lowercased()
         if JSRegex(#"no such file|enoent|cannot find module|module not found"#).test(text) {
-            return "A required program or file is missing on the gateway. Install it or correct the launch path there, then try again."
+            return String(localized: "A required program or file is missing on the gateway. Install it or correct the launch path there, then try again.")
         }
         if JSRegex(#"401|403|unauthori[sz]ed|token|oauth|api.?key|authentication"#).test(text) {
-            return "The connector needs valid credentials on the gateway. Update its sign-in or API key there, then try again."
+            return String(localized: "The connector needs valid credentials on the gateway. Update its sign-in or API key there, then try again.")
         }
         if JSRegex(#"timeout|timed out"#).test(text) {
-            return "The gateway could not reach this connector in time. Check the server address and network, then try again."
+            return String(localized: "The gateway could not reach this connector in time. Check the server address and network, then try again.")
         }
         if JSRegex(#"reset|refused|closed|connect"#).test(text) {
-            return "The connector ended or refused the connection. Check that its server is running and its address is correct, then try again."
+            return String(localized: "The connector ended or refused the connection. Check that its server is running and its address is correct, then try again.")
         }
-        return "The gateway could not start this connector. Check its launch command, server address and gateway logs, then try again."
+        return String(localized: "The gateway could not start this connector. Check its launch command, server address and gateway logs, then try again.")
     }
 }

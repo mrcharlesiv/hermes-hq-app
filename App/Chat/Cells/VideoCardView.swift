@@ -188,7 +188,7 @@ final class VideoCardView: UIView {
         badgeButton.accessibilityIdentifier = "chat.video.action"
         badgeButton.isAccessibilityElement = true
         badgeButton.accessibilityTraits.insert(.button)
-        badgeButton.accessibilityLabel = "Play video"
+        badgeButton.accessibilityLabel = String(localized: "Play video")
         badgeButton.addTarget(self, action: #selector(badgePressed(_:event:)), for: .touchUpInside)
         playBadge.contentView.addSubview(badgeButton)
 
@@ -226,7 +226,7 @@ final class VideoCardView: UIView {
         let controlConfig = UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
         playPauseButton.tintColor = .white
         playPauseButton.setImage(UIImage(systemName: "pause.fill", withConfiguration: controlConfig), for: .normal)
-        playPauseButton.accessibilityLabel = "Play or pause"
+        playPauseButton.accessibilityLabel = String(localized: "Play or pause")
         playPauseButton.addTarget(self, action: #selector(togglePlayPauseTapped), for: .touchUpInside)
         // Pause stays reachable even after the scrubber and its gradient fade away.
         playPauseButton.isHidden = true
@@ -241,7 +241,7 @@ final class VideoCardView: UIView {
         scrubber.minimumTrackTintColor = .white
         scrubber.maximumTrackTintColor = UIColor.white.withAlphaComponent(0.32)
         scrubber.setThumbImage(Self.makeThumbImage(), for: .normal)
-        scrubber.accessibilityLabel = "Video position"
+        scrubber.accessibilityLabel = String(localized: "Video position")
         scrubber.addTarget(self, action: #selector(scrubberDown), for: .touchDown)
         scrubber.addTarget(self, action: #selector(scrubberChanged), for: .valueChanged)
         scrubber.addTarget(self, action: #selector(scrubberUp), for: [.touchUpInside, .touchUpOutside, .touchCancel])
@@ -255,13 +255,13 @@ final class VideoCardView: UIView {
 
         muteButton.tintColor = .white
         muteButton.setImage(UIImage(systemName: "speaker.wave.2.fill", withConfiguration: controlConfig), for: .normal)
-        muteButton.accessibilityLabel = "Mute"
+        muteButton.accessibilityLabel = String(localized: "Mute")
         muteButton.addTarget(self, action: #selector(toggleMuteTapped), for: .touchUpInside)
         controlsBar.addSubview(muteButton)
 
         expandStageButton.tintColor = .white
         expandStageButton.setImage(UIImage(systemName: "arrow.up.left.and.arrow.down.right", withConfiguration: controlConfig), for: .normal)
-        expandStageButton.accessibilityLabel = "Open video in player"
+        expandStageButton.accessibilityLabel = String(localized: "Open video in player")
         expandStageButton.addTarget(self, action: #selector(expandTapped), for: .touchUpInside)
         controlsBar.addSubview(expandStageButton)
 
@@ -287,7 +287,7 @@ final class VideoCardView: UIView {
         footerButton.addTarget(self, action: #selector(expandTapped), for: .touchUpInside)
         footerButton.isAccessibilityElement = true
         footerButton.accessibilityTraits = .button
-        footerButton.accessibilityHint = "Opens video in full player"
+        footerButton.accessibilityHint = String(localized: "Opens video in full player")
         PointerEffects.surface(footerButton)
         addSubview(footerButton)
 
@@ -456,9 +456,9 @@ final class VideoCardView: UIView {
                     // Bigger than the 64 MB prefetch ceiling: stay clean and wait for an explicit tap.
                     self.state = .needsTapToLoad
                 case .forbidden:
-                    self.state = .unavailable("Video · your gateway keeps this file private")
+                    self.state = .unavailable(String(localized: "Video · your gateway keeps this file private"))
                 case .notFound:
-                    self.state = .unavailable("Video · not on your gateway")
+                    self.state = .unavailable(String(localized: "Video · not on your gateway"))
                 default:
                     self.state = .failed
                 }
@@ -595,9 +595,9 @@ final class VideoCardView: UIView {
                 self.progressToken = nil
                 self.downloadTask = nil
                 switch error {
-                case .forbidden: self.state = .unavailable("Video · your gateway keeps this file private")
-                case .notFound: self.state = .unavailable("Video · not on your gateway")
-                case .tooLarge: self.state = .unavailable("Video · larger than 512 MB")
+                case .forbidden: self.state = .unavailable(String(localized: "Video · your gateway keeps this file private"))
+                case .notFound: self.state = .unavailable(String(localized: "Video · not on your gateway"))
+                case .tooLarge: self.state = .unavailable(String(localized: "Video · larger than 512 MB"))
                 default: self.state = .failed
                 }
                 self.updateVisuals()
@@ -754,7 +754,7 @@ final class VideoCardView: UIView {
         let muted = player?.isMuted ?? false
         let cfg = UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
         muteButton.setImage(UIImage(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill", withConfiguration: cfg), for: .normal)
-        muteButton.accessibilityLabel = muted ? "Unmute" : "Mute"
+        muteButton.accessibilityLabel = muted ? String(localized: "Unmute") : String(localized: "Mute")
     }
 
     @objc private func stageHovered(_ gesture: UIHoverGestureRecognizer) {
@@ -801,7 +801,7 @@ final class VideoCardView: UIView {
     // MARK: Visual state
 
     private func updateVisuals() {
-        let file = ref?.attachment.name ?? "Video"
+        let file = ref?.attachment.name ?? String(localized: "Video")
         let cfg = UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
 
         switch state {
@@ -811,7 +811,7 @@ final class VideoCardView: UIView {
             playGlyph.isHidden = false
             playGlyph.image = UIImage(systemName: "play.fill")
             downloadRing.isHidden = true
-            detailLabel.text = building ? "Preparing video…" : VideoThumbnails.detail(name: file, meta: meta)
+            detailLabel.text = building ? String(localized: "Preparing video…") : VideoThumbnails.detail(name: file, meta: meta)
         case .idle, .ready:
             skeleton.vanish(animated: posterView.image != nil)
             playBadge.isHidden = false
@@ -827,11 +827,11 @@ final class VideoCardView: UIView {
             playGlyph.isHidden = false
             playGlyph.image = UIImage(systemName: "arrow.down")
             downloadRing.isHidden = true
-            let base = MediaKinds.typeWord(file) ?? "Video"
+            let base = MediaKinds.typeWord(file) ?? String(localized: "Video")
             #if targetEnvironment(macCatalyst)
-            detailLabel.text = "\(base) · Click to load"
+            detailLabel.text = String(localized: "\(base) · Click to load")
             #else
-            detailLabel.text = "\(base) · Tap to load"
+            detailLabel.text = String(localized: "\(base) · Tap to load")
             #endif
         case .downloading(let fraction):
             skeleton.vanish(animated: false)
@@ -842,7 +842,7 @@ final class VideoCardView: UIView {
             downloadRing.isHidden = false
             downloadRing.progress = fraction
             let pct = Int((fraction * 100).rounded())
-            detailLabel.text = pct > 0 ? "Downloading… \(pct)%" : "Downloading…"
+            detailLabel.text = pct > 0 ? String(localized: "Downloading… \(pct)%") : String(localized: "Downloading…")
         case .playing:
             skeleton.vanish(animated: false)
             playBadge.isHidden = true
@@ -867,9 +867,9 @@ final class VideoCardView: UIView {
             downloadRing.isHidden = true
             let base = VideoThumbnails.detail(name: file, meta: meta)
             #if targetEnvironment(macCatalyst)
-            detailLabel.text = "\(base) · Click to open"
+            detailLabel.text = String(localized: "\(base) · Click to open")
             #else
-            detailLabel.text = "\(base) · Tap to open"
+            detailLabel.text = String(localized: "\(base) · Tap to open")
             #endif
         case .unavailable(let reason):
             skeleton.vanish(animated: false)
@@ -883,7 +883,7 @@ final class VideoCardView: UIView {
             playGlyph.isHidden = false
             playGlyph.image = UIImage(systemName: "arrow.clockwise")
             downloadRing.isHidden = true
-            detailLabel.text = "Couldn’t load video · Retry"
+            detailLabel.text = String(localized: "Couldn’t load video · Retry")
         }
 
         // Duration pill shows when idle/ready and we know the duration (hidden while inline controls are active).
@@ -896,15 +896,15 @@ final class VideoCardView: UIView {
         }
 
         badgeButton.accessibilityLabel = switch state {
-        case .downloading: "Cancel video download"
-        case .needsTapToLoad: "Download and play video"
-        case .unplayable: "Open video in player"
-        case .failed: "Retry video"
-        default: "Play video"
+        case .downloading: String(localized: "Cancel video download")
+        case .needsTapToLoad: String(localized: "Download and play video")
+        case .unplayable: String(localized: "Open video in player")
+        case .failed: String(localized: "Retry video")
+        default: String(localized: "Play video")
         }
         playPauseButton.isHidden = state != .playing && state != .paused
-        playPauseButton.accessibilityLabel = state == .playing ? "Pause video" : "Play video"
-        footerButton.accessibilityLabel = "Video, \(file), \(detailLabel.text ?? "")"
+        playPauseButton.accessibilityLabel = state == .playing ? String(localized: "Pause video") : String(localized: "Play video")
+        footerButton.accessibilityLabel = String(localized: "Video, \(file), \(detailLabel.text ?? "")")
         setNeedsLayout()
     }
 

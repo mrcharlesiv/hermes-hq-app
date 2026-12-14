@@ -24,8 +24,8 @@ nonisolated enum AddOnChanges {
     /// Friendly display name shown in update sheets and reminders.
     static func displayTitle(for plugin: String) -> String {
         switch plugin {
-        case PushPolicy.pluginName: "HQ Add-on"
-        case "hermes-hq-browser": "Browser Add-on"
+        case PushPolicy.pluginName: String(localized: "HQ Add-on")
+        case "hermes-hq-browser": String(localized: "Browser Add-on")
         case ProactivityBeta.pluginName: ProactivityBeta.pageLabel
         case PluginCatalogEntry.gbrainPluginName: "GBrain (Beta)"
         default: DisplayName.title(plugin)
@@ -264,38 +264,38 @@ nonisolated enum AddOnChanges {
         if setUp {
             switch plugin {
             case PushPolicy.pluginName:
-                return "Installs the HQ Add-on for lock-screen alerts, question and draft cards, shared tasks, goals, and live activity updates."
+                return String(localized: "Installs the HQ Add-on for lock-screen alerts, question and draft cards, shared tasks, goals, and live activity updates.")
             case "hermes-hq-browser":
-                return "Installs the Browser Add-on so you can watch a bot’s browser live and take over when it needs you."
+                return String(localized: "Installs the Browser Add-on so you can watch a bot’s browser live and take over when it needs you.")
             case ProactivityBeta.pluginName:
-                return "Installs Proactivity (Beta) for open-loop tracking, quiet background checks, and daily briefs (starts off until enabled)."
+                return String(localized: "Installs Proactivity (Beta) for open-loop tracking, quiet background checks, and daily briefs (starts off until enabled).")
             default:
                 if let desc = description?.trimmingCharacters(in: .whitespacesAndNewlines), !desc.isEmpty {
                     return desc
                 }
-                return "Installs \(title) on Hermes."
+                return String(localized: "Installs \(title) on Hermes.")
             }
         }
         if let from, let to, !from.isEmpty, from == to {
             if let botsNote, !botsNote.isEmpty {
-                return "Brings the remaining bots onto version \(to) so every bot has the same features and fixes."
+                return String(localized: "Brings the remaining bots onto version \(to) so every bot has the same features and fixes.")
             }
-            return "Reinstalls version \(to) with the latest build fixes for \(title)."
+            return String(localized: "Reinstalls version \(to) with the latest build fixes for \(title).")
         }
         switch plugin {
         case PushPolicy.pluginName:
-            return "Upgrades the HQ Add-on with the latest fixes and features for notifications, interactive cards, tasks, and goals."
+            return String(localized: "Upgrades the HQ Add-on with the latest fixes and features for notifications, interactive cards, tasks, and goals.")
         case "hermes-hq-browser":
-            return "Upgrades the Browser Add-on with the latest live browser watching, takeover, and Hermes compatibility fixes."
+            return String(localized: "Upgrades the Browser Add-on with the latest live browser watching, takeover, and Hermes compatibility fixes.")
         case ProactivityBeta.pluginName:
-            return "Upgrades Proactivity (Beta) with the latest improvements to open-loop tracking, suggestions, and chat hand-offs."
+            return String(localized: "Upgrades Proactivity (Beta) with the latest improvements to open-loop tracking, suggestions, and chat hand-offs.")
         case PluginCatalogEntry.gbrainPluginName:
-            return "Upgrades GBrain (Beta) with the latest knowledge graph search, page reader, and memory recall improvements."
+            return String(localized: "Upgrades GBrain (Beta) with the latest knowledge graph search, page reader, and memory recall improvements.")
         default:
             if let desc = description?.trimmingCharacters(in: .whitespacesAndNewlines), !desc.isEmpty {
-                return "Updates \(title) to the newest available version. \(desc)"
+                return String(localized: "Updates \(title) to the newest available version. \(desc)")
             }
-            return "Updates \(title) with the latest fixes and improvements."
+            return String(localized: "Updates \(title) with the latest fixes and improvements.")
         }
     }
 
@@ -341,77 +341,77 @@ nonisolated enum AddOnChanges {
 
     private static let builtInNotes: [String: [Change]] = [
         PushPolicy.pluginName: [
-            Change(version: "0.9.94", line: "Moves 1Password Private vault logins to a shared Main vault when you tick the option"),
-            Change(version: "0.9.93", line: "Requires and verifies real product and hotel photos on interactive cards"),
-            Change(version: "0.9.92", line: "Delivers reply alerts for local Bot Chats and lets bots tick your task steps when asked"),
-            Change(version: "0.9.91", line: "Shows context before clarify question cards and replies in chat when asked to explain"),
-            Change(version: "0.9.90", line: "Lets other add-ons send suggestions directly to Tasks › Ideas"),
-            Change(version: "0.9.89", line: "Fixes vault login autofill on Hermes 0.23.4 and alerts when a bot asks for your browser"),
-            Change(version: "0.9.88", line: "Adds Tasks › Ideas source toggles and multi-bot sweeps"),
-            Change(version: "0.9.87", line: "Bots show flights, hotels, and products as interactive cards instead of plain tables"),
-            Change(version: "0.9.86", line: "Adds travel cards, Cc and Bcc on email drafts, product links on orders, and connector ask-before-running rules"),
-            Change(version: "0.9.85", line: "Goal tasks carry attached files, links, and notes through when accepted"),
-            Change(version: "0.9.82", line: "Bots ask once before buying and tasks note when awaited items arrive"),
-            Change(version: "0.9.81", line: "1Password logins only fill on the exact site requested"),
-            Change(version: "0.9.80", line: "Restores pull request status badges on Hermes 0.23.3+"),
-            Change(version: "0.9.79", line: "Matches pull request badges to the right public PR after notes-only merges"),
-            Change(version: "0.9.76", line: "Shows public pull request numbers for merged work"),
-            Change(version: "0.9.75", line: "Tracks every pull request and branch per chat"),
-            Change(version: "0.9.74", line: "Suggests titles for new tasks without renaming existing ones, and adds Goals"),
-            Change(version: "0.9.73", line: "Keeps empty branches from showing as open pull request work"),
-            Change(version: "0.9.71", line: "Speeds up pull request status checks for coding projects"),
-            Change(version: "0.9.70", line: "Marks merged and closed branches immediately and links projects to repositories"),
-            Change(version: "0.9.68", line: "Shows each chat’s branch status (open, merged locally, or merged publicly)"),
-            Change(version: "0.9.67", line: "Tracks what became of pull requests opened from a chat"),
-            Change(version: "0.9.65", line: "Silences alerts for the chat you already have open on screen"),
-            Change(version: "0.9.64", line: "Shows images a bot made before asking about them, plus ask-to-act cards"),
-            Change(version: "0.9.62", line: "Delivers login and one-time code requests from sign-in frames inside a page"),
-            Change(version: "0.9.61", line: "Adds the Soft look for dashboard tiles"),
-            Change(version: "0.9.60", line: "Adds shopping product and order cards with payment approval safeguards"),
-            Change(version: "0.9.59", line: "Lets bots check for emailed/texted codes first and request a single 1Password login on approval"),
-            Change(version: "0.9.58", line: "Applies plugin updates only when packages, findings, and capabilities match what you approved"),
-            Change(version: "0.9.57", line: "Shows approval and question cards when a bot handles a scheduled job report"),
-            Change(version: "0.9.54", line: "Opens the parent chat when tapping a helper agent’s approval alert"),
-            Change(version: "0.9.53", line: "Adds task priority, tags, reminders, start dates, repeat schedules, and files"),
-            Change(version: "0.9.52", line: "Lets you approve and install plugin updates that add Python packages from the app"),
-            Change(version: "0.9.50", line: "Improves dashboard tile layout so status boards fit cleanly at every size"),
-            Change(version: "0.9.47", line: "Adds draft message cards so you can review, edit, or send before a bot messages anyone"),
-            Change(version: "0.9.45", line: "Fixes daily Task Ideas runs saving suggestions on newer Hermes gateways"),
-            Change(version: "0.9.44", line: "Matches login and code prompts to the exact site tab the bot asked for"),
-            Change(version: "0.9.42", line: "Keeps scheduled job images when a bot summarizes them in its chat"),
-            Change(version: "0.9.40", line: "Refreshes the task list after updates and reports the add-on’s version"),
-            Change(version: "0.9.39", line: "Adds Task Ideas suggestions"),
-            Change(version: "0.9.38", line: "Adds a dedicated Task Page for every task"),
-            Change(version: "0.9.37", line: "Adds per-task chats, watches, and pre-due checks"),
-            Change(version: "0.9.36", line: "Adds custom task sections and lets you turn Tasks off completely"),
-            Change(version: "0.9.32", line: "Adds shared Tasks between you and your bots"),
+            Change(version: "0.9.94", line: String(localized: "Moves 1Password Private vault logins to a shared Main vault when you tick the option")),
+            Change(version: "0.9.93", line: String(localized: "Requires and verifies real product and hotel photos on interactive cards")),
+            Change(version: "0.9.92", line: String(localized: "Delivers reply alerts for local Bot Chats and lets bots tick your task steps when asked")),
+            Change(version: "0.9.91", line: String(localized: "Shows context before clarify question cards and replies in chat when asked to explain")),
+            Change(version: "0.9.90", line: String(localized: "Lets other add-ons send suggestions directly to Tasks › Ideas")),
+            Change(version: "0.9.89", line: String(localized: "Fixes vault login autofill on Hermes 0.23.4 and alerts when a bot asks for your browser")),
+            Change(version: "0.9.88", line: String(localized: "Adds Tasks › Ideas source toggles and multi-bot sweeps")),
+            Change(version: "0.9.87", line: String(localized: "Bots show flights, hotels, and products as interactive cards instead of plain tables")),
+            Change(version: "0.9.86", line: String(localized: "Adds travel cards, Cc and Bcc on email drafts, product links on orders, and connector ask-before-running rules")),
+            Change(version: "0.9.85", line: String(localized: "Goal tasks carry attached files, links, and notes through when accepted")),
+            Change(version: "0.9.82", line: String(localized: "Bots ask once before buying and tasks note when awaited items arrive")),
+            Change(version: "0.9.81", line: String(localized: "1Password logins only fill on the exact site requested")),
+            Change(version: "0.9.80", line: String(localized: "Restores pull request status badges on Hermes 0.23.3+")),
+            Change(version: "0.9.79", line: String(localized: "Matches pull request badges to the right public PR after notes-only merges")),
+            Change(version: "0.9.76", line: String(localized: "Shows public pull request numbers for merged work")),
+            Change(version: "0.9.75", line: String(localized: "Tracks every pull request and branch per chat")),
+            Change(version: "0.9.74", line: String(localized: "Suggests titles for new tasks without renaming existing ones, and adds Goals")),
+            Change(version: "0.9.73", line: String(localized: "Keeps empty branches from showing as open pull request work")),
+            Change(version: "0.9.71", line: String(localized: "Speeds up pull request status checks for coding projects")),
+            Change(version: "0.9.70", line: String(localized: "Marks merged and closed branches immediately and links projects to repositories")),
+            Change(version: "0.9.68", line: String(localized: "Shows each chat’s branch status (open, merged locally, or merged publicly)")),
+            Change(version: "0.9.67", line: String(localized: "Tracks what became of pull requests opened from a chat")),
+            Change(version: "0.9.65", line: String(localized: "Silences alerts for the chat you already have open on screen")),
+            Change(version: "0.9.64", line: String(localized: "Shows images a bot made before asking about them, plus ask-to-act cards")),
+            Change(version: "0.9.62", line: String(localized: "Delivers login and one-time code requests from sign-in frames inside a page")),
+            Change(version: "0.9.61", line: String(localized: "Adds the Soft look for dashboard tiles")),
+            Change(version: "0.9.60", line: String(localized: "Adds shopping product and order cards with payment approval safeguards")),
+            Change(version: "0.9.59", line: String(localized: "Lets bots check for emailed/texted codes first and request a single 1Password login on approval")),
+            Change(version: "0.9.58", line: String(localized: "Applies plugin updates only when packages, findings, and capabilities match what you approved")),
+            Change(version: "0.9.57", line: String(localized: "Shows approval and question cards when a bot handles a scheduled job report")),
+            Change(version: "0.9.54", line: String(localized: "Opens the parent chat when tapping a helper agent’s approval alert")),
+            Change(version: "0.9.53", line: String(localized: "Adds task priority, tags, reminders, start dates, repeat schedules, and files")),
+            Change(version: "0.9.52", line: String(localized: "Lets you approve and install plugin updates that add Python packages from the app")),
+            Change(version: "0.9.50", line: String(localized: "Improves dashboard tile layout so status boards fit cleanly at every size")),
+            Change(version: "0.9.47", line: String(localized: "Adds draft message cards so you can review, edit, or send before a bot messages anyone")),
+            Change(version: "0.9.45", line: String(localized: "Fixes daily Task Ideas runs saving suggestions on newer Hermes gateways")),
+            Change(version: "0.9.44", line: String(localized: "Matches login and code prompts to the exact site tab the bot asked for")),
+            Change(version: "0.9.42", line: String(localized: "Keeps scheduled job images when a bot summarizes them in its chat")),
+            Change(version: "0.9.40", line: String(localized: "Refreshes the task list after updates and reports the add-on’s version")),
+            Change(version: "0.9.39", line: String(localized: "Adds Task Ideas suggestions")),
+            Change(version: "0.9.38", line: String(localized: "Adds a dedicated Task Page for every task")),
+            Change(version: "0.9.37", line: String(localized: "Adds per-task chats, watches, and pre-due checks")),
+            Change(version: "0.9.36", line: String(localized: "Adds custom task sections and lets you turn Tasks off completely")),
+            Change(version: "0.9.32", line: String(localized: "Adds shared Tasks between you and your bots")),
         ],
         "hermes-hq-browser": [
-            Change(version: "3.13.1", line: "Alerts when a bot asks for your browser and improves manual checkout fallback"),
-            Change(version: "3.13.0", line: "Adds opt-in on-demand Chrome so browsers start only when needed"),
-            Change(version: "3.12.0", line: "Sends every pointer drag sample in order for smoother dragging"),
-            Change(version: "3.11.0", line: "Reports whether Hermes is hosted for Browser Use Cloud setup"),
-            Change(version: "3.10.0", line: "Adds Use for All Bots for Browser Use Cloud"),
-            Change(version: "3.9.0", line: "Adds Browser Use Cloud support so bots can browse in the cloud"),
-            Change(version: "3.8.1", line: "Shows the active site the bot is viewing in the chat’s browsing chip"),
-            Change(version: "3.8.0", line: "Adds compatibility with Hermes 0.22.6 and newer while supporting older gateways"),
-            Change(version: "3.7.0", line: "Forwards browser alerts, prompts, and sign-in account choosers to your device"),
+            Change(version: "3.13.1", line: String(localized: "Alerts when a bot asks for your browser and improves manual checkout fallback")),
+            Change(version: "3.13.0", line: String(localized: "Adds opt-in on-demand Chrome so browsers start only when needed")),
+            Change(version: "3.12.0", line: String(localized: "Sends every pointer drag sample in order for smoother dragging")),
+            Change(version: "3.11.0", line: String(localized: "Reports whether Hermes is hosted for Browser Use Cloud setup")),
+            Change(version: "3.10.0", line: String(localized: "Adds Use for All Bots for Browser Use Cloud")),
+            Change(version: "3.9.0", line: String(localized: "Adds Browser Use Cloud support so bots can browse in the cloud")),
+            Change(version: "3.8.1", line: String(localized: "Shows the active site the bot is viewing in the chat’s browsing chip")),
+            Change(version: "3.8.0", line: String(localized: "Adds compatibility with Hermes 0.22.6 and newer while supporting older gateways")),
+            Change(version: "3.7.0", line: String(localized: "Forwards browser alerts, prompts, and sign-in account choosers to your device")),
         ],
         ProactivityBeta.pluginName: [
-            Change(version: "0.8.0-beta.4", line: "Respects the GBrain opt-in for check-ins and recognizes more search results"),
-            Change(version: "0.8.0-beta.3", line: "Adds GBrain as an optional read-only source for check-ins"),
-            Change(version: "0.4.0-beta.2", line: "Cleans up chat hand-off messages so dates are only stated once"),
-            Change(version: "0.4.0-beta.1", line: "Posts proactive findings and morning briefs directly in the bot’s chat"),
-            Change(version: "0.3.0-beta.3", line: "Automatically removes a suggestion when its open item is closed"),
-            Change(version: "0.3.0-beta.2", line: "Polishes the Proactivity page layout and spacing"),
-            Change(version: "0.3.0-beta.1", line: "Adds Tasks › Ideas integration and stability fixes for background checks"),
-            Change(version: "0.2.0-beta.2", line: "Filters scheduled job sessions out of chat scans for cleaner tracking"),
-            Change(version: "0.2.0-beta.1", line: "Adds the /proactivity command and read-only recent chat scanning"),
-            Change(version: "0.1.0-beta.1", line: "Introduces opt-in Proactivity (Beta) with open-loop tracking, daily briefs, and its own page"),
+            Change(version: "0.8.0-beta.4", line: String(localized: "Respects the GBrain opt-in for check-ins and recognizes more search results")),
+            Change(version: "0.8.0-beta.3", line: String(localized: "Adds GBrain as an optional read-only source for check-ins")),
+            Change(version: "0.4.0-beta.2", line: String(localized: "Cleans up chat hand-off messages so dates are only stated once")),
+            Change(version: "0.4.0-beta.1", line: String(localized: "Posts proactive findings and morning briefs directly in the bot’s chat")),
+            Change(version: "0.3.0-beta.3", line: String(localized: "Automatically removes a suggestion when its open item is closed")),
+            Change(version: "0.3.0-beta.2", line: String(localized: "Polishes the Proactivity page layout and spacing")),
+            Change(version: "0.3.0-beta.1", line: String(localized: "Adds Tasks › Ideas integration and stability fixes for background checks")),
+            Change(version: "0.2.0-beta.2", line: String(localized: "Filters scheduled job sessions out of chat scans for cleaner tracking")),
+            Change(version: "0.2.0-beta.1", line: String(localized: "Adds the /proactivity command and read-only recent chat scanning")),
+            Change(version: "0.1.0-beta.1", line: String(localized: "Introduces opt-in Proactivity (Beta) with open-loop tracking, daily briefs, and its own page")),
         ],
         PluginCatalogEntry.gbrainPluginName: [
-            Change(version: "0.1.0-beta.2", line: "Improves GBrain setup, search, the page reader and private fact saving"),
-            Change(version: "0.1.0-beta.1", line: "Adds the GBrain page in Hermes HQ with hybrid search, page reader, backlinks, fact recall, and bot tools"),
+            Change(version: "0.1.0-beta.2", line: String(localized: "Improves GBrain setup, search, the page reader and private fact saving")),
+            Change(version: "0.1.0-beta.1", line: String(localized: "Adds the GBrain page in Hermes HQ with hybrid search, page reader, backlinks, fact recall, and bot tools")),
         ],
     ]
 }

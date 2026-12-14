@@ -41,11 +41,11 @@ nonisolated enum OpenClawSkillsSupport {
 
         var summary: String? {
             var parts: [String] = []
-            if !bins.isEmpty { parts.append("bins: \(bins.joined(separator: ", "))") }
-            if !anyBins.isEmpty { parts.append("any bin: \(anyBins.joined(separator: " | "))") }
-            if !env.isEmpty { parts.append("env: \(env.joined(separator: ", "))") }
-            if !config.isEmpty { parts.append("config: \(config.joined(separator: ", "))") }
-            if !os.isEmpty { parts.append("os: \(os.joined(separator: ", "))") }
+            if !bins.isEmpty { parts.append(String(localized: "bins: \(bins.joined(separator: ", "))")) }
+            if !anyBins.isEmpty { parts.append(String(localized: "any bin: \(anyBins.joined(separator: " | "))")) }
+            if !env.isEmpty { parts.append(String(localized: "env: \(env.joined(separator: ", "))")) }
+            if !config.isEmpty { parts.append(String(localized: "config: \(config.joined(separator: ", "))")) }
+            if !os.isEmpty { parts.append(String(localized: "os: \(os.joined(separator: ", "))")) }
             return parts.isEmpty ? nil : parts.joined(separator: " · ")
         }
     }
@@ -305,7 +305,7 @@ nonisolated enum OpenClawWorkshopSupport {
         let parts: [String] = [
             seq.map { "#\($0)" },
             type,
-            actor.isEmpty ? nil : "by \(actor)",
+            actor.isEmpty ? nil : String(localized: "by \(actor)"),
             reason,
         ].compactMap { $0 }
         return parts.joined(separator: " · ")

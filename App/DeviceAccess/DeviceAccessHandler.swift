@@ -69,8 +69,8 @@ enum ContactsAccess: DeviceAccessHandler {
 
     static var permissionNote: String? {
         switch ContactsLookup.permission {
-        case .limited: "\(AppIdentity.current.displayName) can see only the contacts you chose in \(DeviceWord.settingsApp)."
-        case .allowed where !DeviceWord.isMac: "In \(DeviceWord.settingsApp) you can also limit \(AppIdentity.current.displayName) to selected contacts."
+        case .limited: String(localized: "\(AppIdentity.current.displayName) can see only the contacts you chose in \(DeviceWord.settingsApp).")
+        case .allowed where !DeviceWord.isMac: String(localized: "In \(DeviceWord.settingsApp) you can also limit \(AppIdentity.current.displayName) to selected contacts.")
         default: nil
         }
     }

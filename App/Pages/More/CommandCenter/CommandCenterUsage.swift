@@ -121,7 +121,7 @@ struct UsagePageView: View {
             case .loading:
                 MoreSkeleton(label: "Loading \(CommandCenterNames.usage)…") { model.retry() }
             case .failed(let reason):
-                MoreErrorState(title: "Couldn’t Load \(CommandCenterNames.usage)", reason: reason) { model.retry() }
+                MoreErrorState(title: String(localized: "Couldn’t Load \(CommandCenterNames.usage)"), reason: reason) { model.retry() }
             // [macpass r4 tools] Also with nothing used yet: picking a period with no usage swapped the whole page for the
             // phone's list (a centred "Period" menu row), so the range switch moved and changed kind under the pointer.
             // [openclaw-look] An OpenClaw gateway's page is the web's Usage, laid out once for both looks (usage.html):
@@ -224,7 +224,7 @@ struct UsageSections: View {
                             LabeledContent(row.id, value: UsageFormat.actions(row.count))
                         }
                     } header: { HQSectionLabel {
-                        Text(model.isOpenClaw ? "Top Tools" : "Top Skills")
+                        Text(model.isOpenClaw ? String(localized: "Top Tools") : String(localized: "Top Skills"))
                     } }
                 }
             }
@@ -232,8 +232,8 @@ struct UsageSections: View {
     }
 
     @ViewBuilder private func tiles(_ usage: UsageReport) -> some View {
-        let items = [("Tokens", UsageFormat.compact(usage.tokens), "tokens"), ("Sessions", usage.sessions.map { UsageFormat.compact($0) } ?? "—", "sessions"),
-                     ("Est. Cost", UsageFormat.cost(usage.cost), "cost")]
+        let items = [(String(localized: "Tokens"), UsageFormat.compact(usage.tokens), "tokens"), (String(localized: "Sessions"), usage.sessions.map { UsageFormat.compact($0) } ?? "—", "sessions"),
+                     (String(localized: "Est. Cost"), UsageFormat.cost(usage.cost), "cost")]
         // One card, three numbers side by side (stacked at accessibility sizes, where three no longer fit a row).
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: dp(12))) : AnyLayout(HStackLayout(spacing: dp(8)))
         layout {
@@ -245,7 +245,7 @@ struct UsageSections: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(title == "Est. Cost" ? "Estimated cost" : title)
+                .accessibilityLabel(title == String(localized: "Est. Cost") ? String(localized: "Estimated cost") : title)
                 .accessibilityValue(value)
                 .accessibilityIdentifier("more-usage.tile.\(key)")
             }
@@ -261,7 +261,7 @@ struct UsageChart: View {
 
     var body: some View {
         Chart(report.daily) { day in
-            BarMark(x: .value("Day", day.date, unit: .day), y: .value("Tokens", day.tokens))
+            BarMark(x: .value(String(localized: "Day"), day.date, unit: .day), y: .value(String(localized: "Tokens"), day.tokens))
                 .foregroundStyle(Color.hqTint)
                 .cornerRadius(dp(2))
         }
@@ -303,11 +303,11 @@ struct UsageChartDescriptor: AXChartDescriptorRepresentable {
         let format = Date.FormatStyle.dateTime.month(.abbreviated).day()
         let labels = report.daily.map { $0.date.formatted(format) }
         let top = Double(report.daily.map(\.tokens).max() ?? 0)
-        let x = AXCategoricalDataAxisDescriptor(title: "Day", categoryOrder: labels)
-        let y = AXNumericDataAxisDescriptor(title: "Tokens", range: 0...max(top, 1), gridlinePositions: []) { UsageFormat.compact(Int($0)) }
-        let series = AXDataSeriesDescriptor(name: "Daily tokens", isContinuous: false,
+        let x = AXCategoricalDataAxisDescriptor(title: String(localized: "Day"), categoryOrder: labels)
+        let y = AXNumericDataAxisDescriptor(title: String(localized: "Tokens"), range: 0...max(top, 1), gridlinePositions: []) { UsageFormat.compact(Int($0)) }
+        let series = AXDataSeriesDescriptor(name: String(localized: "Daily tokens"), isContinuous: false,
                                             dataPoints: zip(labels, report.daily).map { AXDataPoint(x: $0, y: Double($1.tokens)) })
-        return AXChartDescriptor(title: "Daily Tokens", summary: report.chartSummary(), xAxis: x, yAxis: y, additionalAxes: [], series: [series])
+        return AXChartDescriptor(title: String(localized: "Daily Tokens"), summary: report.chartSummary(), xAxis: x, yAxis: y, additionalAxes: [], series: [series])
     }
 
     func updateChartDescriptor(_ descriptor: AXChartDescriptor) {}

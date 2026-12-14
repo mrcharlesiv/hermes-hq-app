@@ -283,18 +283,18 @@ final class FavoritesLiveModel {
                     let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     self.inlineAskByTile[tileId] = InlineAskState(
                         prompt: trimmed,
-                        reply: cleaned.isEmpty ? "Finished without a written reply." : cleaned,
+                        reply: cleaned.isEmpty ? String(localized: "Finished without a written reply.") : cleaned,
                         sending: false,
                         error: nil
                     )
                 case .asking:
-                    self.inlineAskByTile[tileId] = InlineAskState(prompt: trimmed, reply: "Waiting on your answer in chat.", sending: false, error: nil)
+                    self.inlineAskByTile[tileId] = InlineAskState(prompt: trimmed, reply: String(localized: "Waiting on your answer in chat."), sending: false, error: nil)
                 case .stillWorking:
-                    self.inlineAskByTile[tileId] = InlineAskState(prompt: trimmed, reply: "Still working — open chat to watch live.", sending: false, error: nil)
+                    self.inlineAskByTile[tileId] = InlineAskState(prompt: trimmed, reply: String(localized: "Still working — open chat to watch live."), sending: false, error: nil)
                 case .failed(let msg):
-                    self.inlineAskByTile[tileId] = InlineAskState(prompt: trimmed, reply: nil, sending: false, error: msg.isEmpty ? "Couldn’t finish replying." : msg)
+                    self.inlineAskByTile[tileId] = InlineAskState(prompt: trimmed, reply: nil, sending: false, error: msg.isEmpty ? String(localized: "Couldn’t finish replying.") : msg)
                 case nil:
-                    self.inlineAskByTile[tileId] = InlineAskState(prompt: trimmed, reply: "Sent to \(botName).", sending: false, error: nil)
+                    self.inlineAskByTile[tileId] = InlineAskState(prompt: trimmed, reply: String(localized: "Sent to \(botName)."), sending: false, error: nil)
                 }
             case .failure(let error):
                 PagesHaptics.error()
@@ -323,7 +323,7 @@ final class FavoritesLiveModel {
                     profile: summary.profile,
                     botName: name,
                     head: b?.head,
-                    title: text.isEmpty ? "Approval needed" : text,
+                    title: text.isEmpty ? String(localized: "Approval needed") : text,
                     detail: name,
                     isApproval: true,
                     allowSession: approval.allowSession,
@@ -332,7 +332,7 @@ final class FavoritesLiveModel {
                 )
             }
             if let clarify = summary.clarify {
-                let firstQ = clarify.questions.first?.question ?? "Waiting for your answer"
+                let firstQ = clarify.questions.first?.question ?? String(localized: "Waiting for your answer")
                 return ApprovalItem(
                     id: clarify.id,
                     profile: summary.profile,
@@ -370,13 +370,13 @@ final class FavoritesLiveModel {
         var seenProfiles: Set<String> = []
         for bot in bots where !bot.hidden && bot.isWorking {
             seenProfiles.insert(bot.id)
-            let detail = bot.step.map(LiveSteps.line) ?? "Working…"
+            let detail = bot.step.map(LiveSteps.line) ?? String(localized: "Working…")
             out.append(ActiveRunItem(id: "bot:\(bot.id)", profile: bot.id, head: bot.head,
                                      title: bot.name, detail: detail, isSubagent: false))
         }
         for session in sessions where session.isRunning && !seenProfiles.contains(session.profile) {
             let b = bot(session.profile)
-            let detail = session.step.map(LiveSteps.line) ?? "Running…"
+            let detail = session.step.map(LiveSteps.line) ?? String(localized: "Running…")
             out.append(ActiveRunItem(id: "sess:\(session.id)", profile: session.profile, head: b?.head,
                                      title: SessionRowView.title(session), detail: detail, isSubagent: false))
         }
@@ -485,7 +485,7 @@ final class FavoritesLiveModel {
             } catch {
                 guard let self, self.lastAccountId == accountId else { return }
                 PagesHaptics.error()
-                onResult?(false, ProactivityBetaAPI.errorWords(error, fallback: "Couldn’t turn on Proactivity."))
+                onResult?(false, ProactivityBetaAPI.errorWords(error, fallback: String(localized: "Couldn’t turn on Proactivity.")))
             }
         }
     }
@@ -855,7 +855,7 @@ final class FavoritesLiveModel {
             items.append(AttentionItem(
                 id: "prompt:\(prompt.id)",
                 kind: .botInput(profile: prompt.profile ?? "default"),
-                title: prompt.isApproval ? "Approve: \(prompt.title)" : prompt.title,
+                title: prompt.isApproval ? String(localized: "Approve: \(prompt.title)") : prompt.title,
                 detail: prompt.isApproval ? "\(prompt.botName) needs approval" : "\(prompt.botName) is asking",
                 symbol: prompt.isApproval ? "checkmark.shield.fill" : "questionmark.bubble.fill",
                 urgent: true,
@@ -925,8 +925,8 @@ final class FavoritesLiveModel {
                 items.append(AttentionItem(
                     id: "task:\(task.id)",
                     kind: .taskWaiting(id: task.id),
-                    title: task.title.isEmpty ? "Untitled Task" : task.title,
-                    detail: note.isEmpty ? (task.status == "needs_you" ? "Needs your reply" : "Ready for you") : note,
+                    title: task.title.isEmpty ? String(localized: "Untitled Task") : task.title,
+                    detail: note.isEmpty ? (task.status == "needs_you" ? String(localized: "Needs your reply") : String(localized: "Ready for you")) : note,
                     symbol: "checklist",
                     urgent: task.status == "needs_you",
                     profile: task.helper,
@@ -1205,7 +1205,7 @@ final class FavoritesLiveModel {
             } else if case .ready = proactivityByProfile[profile] {
                 // Keep the last cached snapshot when a background refresh transiently fails.
             } else {
-                let next = ProactivityPhase.failed(ProactivityBetaAPI.errorWords(error, fallback: "Couldn’t reach Hermes."))
+                let next = ProactivityPhase.failed(ProactivityBetaAPI.errorWords(error, fallback: String(localized: "Couldn’t reach Hermes.")))
                 let changed = proactivityByProfile[profile] != next
                 proactivityByProfile[profile] = next
                 if changed { bump() }
@@ -1283,10 +1283,10 @@ final class FavoritesLiveModel {
                 let b = bot(profile)
                 for run in active {
                     let goal = (run.goal ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                    let title = goal.isEmpty ? "Helper (\(botName(profile)))" : goal
+                    let title = goal.isEmpty ? String(localized: "Helper (\(botName(profile)))") : goal
                     let detail: String = {
                         if let count = run.toolCount, count > 0 { return "\(botName(profile)) · \(count) \(count == 1 ? "step" : "steps")" }
-                        return "\(botName(profile)) helper"
+                        return String(localized: "\(botName(profile)) helper")
                     }()
                     rows.append(ActiveRunItem(
                         id: "sub:\(profile):\(run.id)",

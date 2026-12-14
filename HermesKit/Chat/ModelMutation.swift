@@ -41,7 +41,7 @@ nonisolated enum ModelMutation {
         if confirmed, let token = tokens.value[key] { payload["confirm"] = .string(token) }
         guard case .identity(var fences) = try await SessionWrite.snapshot(client, id: session, profile: profile),
               fences.generation != nil else {
-            throw MenusError("This chat isn’t ready for a model change yet. Try again in a moment.")
+            throw MenusError(String(localized: "This chat isn’t ready for a model change yet. Try again in a moment."))
         }
         for attempt in 0..<2 {
             var params: [String: JSONValue] = [

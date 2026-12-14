@@ -240,7 +240,7 @@ enum NewChatKeyBot {
     enum Mode: String, CaseIterable, Identifiable {
         case session, botChat
         var id: String { rawValue }
-        var title: String { self == .session ? "New Chat" : "Bot Chat" }
+        var title: String { self == .session ? String(localized: "New Chat") : String(localized: "Bot Chat") }
     }
 
     static let modeKey = "hqn.newChatKeyMode"
@@ -288,12 +288,12 @@ enum SendWhileBusy: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .auto: "Auto"
-        case .steer: "Steer"
-        case .queue: "Queue"
+        case .auto: String(localized: "Auto")
+        case .steer: String(localized: "Steer")
+        case .queue: String(localized: "Queue")
         }
     }
-    var pickerTitle: String { self == .auto ? "Auto (recommended)" : title }
+    var pickerTitle: String { self == .auto ? String(localized: "Auto (recommended)") : title }
     var explanation: String {
         switch self {
         case .auto: ChatRowNotes.sendAuto
@@ -370,7 +370,7 @@ enum SendWhileBusy: String, CaseIterable, Identifiable {
 enum ComposerStyle: String, CaseIterable, Identifiable {
     case compact, classic
     var id: String { rawValue }
-    var title: String { self == .compact ? "Compact" : "Classic" }
+    var title: String { self == .compact ? String(localized: "Compact") : String(localized: "Classic") }
 
     static let key = "hqn.composerStyle"
     static let didChange = Notification.Name("hqn.composerStyle.didChange")
@@ -407,22 +407,22 @@ enum ChatSwipeLeft: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .chats: "Chats"
-        case .sideQuestion: "Side Question"
-        case .threads: "Threads"
-        case .browser: "Browser"
-        case .off: "Off"
+        case .chats: String(localized: "Chats")
+        case .sideQuestion: String(localized: "Side Question")
+        case .threads: String(localized: "Threads")
+        case .browser: String(localized: "Browser")
+        case .off: String(localized: "Off")
         }
     }
 
     /// Short description shown under each choice in Settings › Chat.
     var subtitle: String {
         switch self {
-        case .chats: "This bot’s chats and projects"
-        case .sideQuestion: "Ask a side question without interrupting"
-        case .threads: "This chat's threads"
-        case .browser: "Watch this chat's browser"
-        case .off: "Turn off the edge swipe and tab"
+        case .chats: String(localized: "This bot’s chats and projects")
+        case .sideQuestion: String(localized: "Ask a side question without interrupting")
+        case .threads: String(localized: "This chat's threads")
+        case .browser: String(localized: "Watch this chat's browser")
+        case .off: String(localized: "Turn off the edge swipe and tab")
         }
     }
 
@@ -440,10 +440,10 @@ enum ChatSwipeLeft: String, CaseIterable, Identifiable {
     /// The edge tab's VoiceOver hint.
     var hint: String {
         switch self {
-        case .chats: "Shows this bot’s chats and projects."
-        case .sideQuestion: "Asks a side question without interrupting this chat."
-        case .threads: "Shows this chat's threads."
-        case .browser: "Opens this chat's browser."
+        case .chats: String(localized: "Shows this bot’s chats and projects.")
+        case .sideQuestion: String(localized: "Asks a side question without interrupting this chat.")
+        case .threads: String(localized: "Shows this chat's threads.")
+        case .browser: String(localized: "Opens this chat's browser.")
         case .off: ""
         }
     }

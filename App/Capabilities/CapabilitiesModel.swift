@@ -10,10 +10,10 @@ enum CapabilitiesTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .skills: "Skills"
-        case .tools: "Tools"
-        case .connectors: "Connectors"
-        case .plugins: "Plugins"
+        case .skills: String(localized: "Skills")
+        case .tools: String(localized: "Tools")
+        case .connectors: String(localized: "Connectors")
+        case .plugins: String(localized: "Plugins")
         }
     }
     var prompt: String { "Search \(title)" }
@@ -412,7 +412,7 @@ final class CapabilitiesModel {
                 if profile == self.profile { flip(skill.name, !enabled) }
                 let reason = CapabilitiesStore.detail(error)
                 AppLog.note("plugins", "skill \(skill.name) set enabled \(enabled) failed: \(reason)")
-                FailureAlert.present(title: "Couldn’t Change \(DisplayName.title(skill.name))", reason: reason, detail: "\(error)",
+                FailureAlert.present(title: String(localized: "Couldn’t Change \(DisplayName.title(skill.name))"), reason: reason, detail: "\(error)",
                                      from: presenter) { self.setSkill(skill, enabled: enabled) }
             }
             if profile == self.profile { await reloadSkills() }
@@ -445,7 +445,7 @@ final class CapabilitiesModel {
                 if profile == self.profile { flipLocked(skill.name, !locked) }
                 let reason = CapabilitiesStore.detail(error)
                 AppLog.note("plugins", "skill \(skill.name) set locked \(locked) failed: \(reason)")
-                FailureAlert.present(title: "Couldn’t \(locked ? "Lock" : "Unlock") \(DisplayName.title(skill.name))",
+                FailureAlert.present(title: String(localized: "Couldn’t \(locked ? String(localized: "Lock") : String(localized: "Unlock")) \(DisplayName.title(skill.name))"),
                                      reason: reason, detail: "\(error)", from: presenter) {
                     self.setSkillLocked(skill, locked: locked)
                 }
@@ -468,17 +468,17 @@ final class CapabilitiesModel {
                 AppLog.trace("plugins", "skill updates \(AppLog.tag(profile)): \(updates.count)")
                 if !silent {
                     if updates.isEmpty {
-                        flash("All skills are up to date.") { $0.skillsNotice = $1 } read: { $0.skillsNotice }
+                        flash(String(localized: "All skills are up to date.")) { $0.skillsNotice = $1 } read: { $0.skillsNotice }
                     } else {
-                        HQAnnounce.say("\(Self.plural(updates.count, "skill update", "skill updates")) available.")
+                        HQAnnounce.say(String(localized: "\(Self.plural(updates.count, String(localized: "skill update"), String(localized: "skill updates"))) available."))
                     }
                 }
             } catch {
                 guard profile == self.profile else { return }
                 if case let http as HTTPError = error, http.status == 404 || http.status == 405 {
                     if !silent {
-                        FailureAlert.present(title: "Skill Updates Not Available",
-                                             reason: "This Hermes gateway doesn’t support checking for skill updates yet.",
+                        FailureAlert.present(title: String(localized: "Skill Updates Not Available"),
+                                             reason: String(localized: "This Hermes gateway doesn’t support checking for skill updates yet."),
                                              from: presenter)
                     }
                     return
@@ -486,7 +486,7 @@ final class CapabilitiesModel {
                 let reason = CapabilitiesStore.detail(error)
                 AppLog.note("plugins", "skill updates check failed: \(reason)")
                 if !silent {
-                    FailureAlert.present(title: "Couldn’t Check for Updates", reason: reason, detail: "\(error)", from: presenter)
+                    FailureAlert.present(title: String(localized: "Couldn’t Check for Updates"), reason: reason, detail: "\(error)", from: presenter)
                 }
             }
         }
@@ -508,7 +508,7 @@ final class CapabilitiesModel {
                 guard profile == self.profile else { return }
                 let reason = CapabilitiesStore.detail(error)
                 AppLog.note("plugins", "skills hub update failed after \(AppLog.ms(since: start)) ms: \(reason)")
-                FailureAlert.present(title: "Couldn’t Update Skills", reason: reason, detail: "\(error)", from: presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Update Skills"), reason: reason, detail: "\(error)", from: presenter)
                 return
             }
             guard profile == self.profile else { return }
@@ -516,13 +516,13 @@ final class CapabilitiesModel {
                 AppLog.trace("plugins", "skills hub update ok in \(AppLog.ms(since: start)) ms")
                 Haptics.play(.success)
                 skillUpdates = []
-                flash("Skills updated for new chats.") { $0.skillsNotice = $1 } read: { $0.skillsNotice }
+                flash(String(localized: "Skills updated for new chats.")) { $0.skillsNotice = $1 } read: { $0.skillsNotice }
                 await reloadSkills()
             } else {
                 let tail = (last?.lines ?? []).suffix(3).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
                 let reason = tail.isEmpty ? "The skill update didn’t finish." : tail
                 AppLog.note("plugins", "skills hub update failed after \(AppLog.ms(since: start)) ms: \(reason)")
-                FailureAlert.present(title: "Couldn’t Update Skills", reason: reason,
+                FailureAlert.present(title: String(localized: "Couldn’t Update Skills"), reason: reason,
                                      detail: (last?.lines ?? []).suffix(40).joined(separator: "\n"), from: presenter)
             }
         }
@@ -532,9 +532,9 @@ final class CapabilitiesModel {
     func install(_ skill: OfficialSkill) {
         guard !running.contains(skill.identifier) else { return }
         let bot = botName
-        TextPrompt.confirmPlain(title: "Install \(DisplayName.title(skill.name)) for \(bot)?",
-                                message: "\(bot) can use it in new chats. The gateway downloads it and checks it before it is installed.",
-                                action: "Install", from: presenter) { [weak self] in self?.runInstall(skill) }
+        TextPrompt.confirmPlain(title: String(localized: "Install \(DisplayName.title(skill.name)) for \(bot)?"),
+                                message: String(localized: "\(bot) can use it in new chats. The gateway downloads it and checks it before it is installed."),
+                                action: String(localized: "Install"), from: presenter) { [weak self] in self?.runInstall(skill) }
     }
 
     // MARK: [hub] The Skills Hub
@@ -586,9 +586,9 @@ final class CapabilitiesModel {
         let source = skill.isCommunity
             ? "It comes from the community (\(skill.sourceWord)), not from Nous. Read it before you trust the author. "
             : "It comes from \(skill.sourceWord). "
-        TextPrompt.confirmPlain(title: "Install \(DisplayName.title(skill.name)) for \(bot)?",
+        TextPrompt.confirmPlain(title: String(localized: "Install \(DisplayName.title(skill.name)) for \(bot)?"),
                                 message: source + "The gateway downloads it and checks it before it is installed. \(bot) can use it in new chats.",
-                                action: "Install", from: presenter) { [weak self] in
+                                action: String(localized: "Install"), from: presenter) { [weak self] in
             self?.runInstall(OfficialSkill(name: skill.name, description: skill.description, identifier: skill.identifier, category: nil,
                                            installed: false)) { [weak self] in self?.hubInstalled.insert(skill.identifier) }
         }
@@ -627,7 +627,7 @@ final class CapabilitiesModel {
                 if case let http as HTTPError = error, http.status == 404, presenter?.view.window == nil { return }   // abandoned
                 let reason = CapabilitiesStore.detail(error)
                 AppLog.note("plugins", "skill install \(skill.name) failed after \(AppLog.ms(since: start)) ms: \(reason)")
-                FailureAlert.present(title: "Couldn’t Install \(DisplayName.title(skill.name))", reason: reason, detail: "\(error)",
+                FailureAlert.present(title: String(localized: "Couldn’t Install \(DisplayName.title(skill.name))"), reason: reason, detail: "\(error)",
                                      from: presenter)
                 return
             }
@@ -640,13 +640,13 @@ final class CapabilitiesModel {
                 if let blocked = CapabilitiesStore.installBlocked(last.lines) {
                     let reason = CapabilitiesStore.blockedMessage(findings: blocked.findings, unverified: blocked.unverified)
                     AppLog.note("plugins", "skill install \(skill.name) blocked after \(AppLog.ms(since: start)) ms: \(reason)")
-                    FailureAlert.present(title: "Couldn’t Install \(DisplayName.title(skill.name))", reason: reason,
+                    FailureAlert.present(title: String(localized: "Couldn’t Install \(DisplayName.title(skill.name))"), reason: reason,
                                          detail: last.lines.suffix(20).joined(separator: "\n"), from: presenter)
                 } else {
                     let tail = last.lines.suffix(3).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
                     let reason = tail.isEmpty ? "The install ended with code \(last.exitCode ?? -1)." : tail
                     AppLog.note("plugins", "skill install \(skill.name) failed after \(AppLog.ms(since: start)) ms, exit \(last.exitCode ?? -1): \(reason)")
-                    FailureAlert.present(title: "Couldn’t Install \(DisplayName.title(skill.name))", reason: reason,
+                    FailureAlert.present(title: String(localized: "Couldn’t Install \(DisplayName.title(skill.name))"), reason: reason,
                                          detail: last.lines.suffix(40).joined(separator: "\n"), from: presenter)
                 }
             } else {
@@ -687,7 +687,7 @@ final class CapabilitiesModel {
             } catch {
                 let reason = CapabilitiesStore.detail(error)
                 AppLog.note("plugins", "skill uninstall \(name) failed after \(AppLog.ms(since: start)) ms: \(reason)")
-                FailureAlert.present(title: "Couldn’t Uninstall \(name)", reason: reason, detail: "\(error)", from: presenter)
+                FailureAlert.present(title: String(localized: "Couldn’t Uninstall \(name)"), reason: reason, detail: "\(error)", from: presenter)
                 return
             }
             if last?.exitCode == 0 {
@@ -698,7 +698,7 @@ final class CapabilitiesModel {
                 let tail = (last?.lines ?? []).suffix(3).joined(separator: "\n")
                 let reason = tail.isEmpty ? "The uninstall didn’t finish." : tail
                 AppLog.note("plugins", "skill uninstall \(name) failed after \(AppLog.ms(since: start)) ms: \(reason)")
-                FailureAlert.present(title: "Couldn’t Uninstall \(name)", reason: reason,
+                FailureAlert.present(title: String(localized: "Couldn’t Uninstall \(name)"), reason: reason,
                                      detail: (last?.lines ?? []).joined(separator: "\n"), from: presenter)
             }
             if profile == self.profile { await reloadSkills() }
@@ -782,7 +782,7 @@ final class CapabilitiesModel {
                 if profile == self.profile { setServer(server.name, !enabled) }
                 let reason = CapabilitiesStore.detail(error)
                 AppLog.note("connect", "connector \(server.name) set enabled \(enabled) failed: \(reason)")
-                FailureAlert.present(title: "Couldn’t Change \(server.name)", reason: reason, detail: "\(error)",
+                FailureAlert.present(title: String(localized: "Couldn’t Change \(server.name)"), reason: reason, detail: "\(error)",
                                      from: presenter) { self.setMcp(server, enabled: enabled) }
                 return
             }
@@ -799,7 +799,7 @@ final class CapabilitiesModel {
     static func statusLine(_ server: McpServer) -> String {
         var words: String
         switch server.status ?? (server.enabled ? "configured" : "disabled") {
-        case "connected": words = "Connected · \(server.tools ?? 0) \(server.tools == 1 ? "tool" : "tools")"
+        case "connected": words = "Connected · \(server.tools ?? 0) \(server.tools == 1 ? String(localized: "tool") : String(localized: "tools"))"
         case "connecting": words = "Connecting…"
         case "failed": words = "Couldn’t connect"
         case "disabled": words = "Off"

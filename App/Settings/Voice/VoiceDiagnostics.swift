@@ -76,7 +76,7 @@ nonisolated struct VoiceRouteRead: Sendable, Equatable {
     init(services: any AppServices) {
         let model = services as? AppModel
         transcribeTake = { [weak model] file in
-            guard let client = model?.client else { return .failure(VoiceFailure(reason: "Your gateway isn’t connected.", detail: nil)) }
+            guard let client = model?.client else { return .failure(VoiceFailure(reason: String(localized: "Your gateway isn’t connected."), detail: nil)) }
             return await VoiceGateway.transcribe(client: client, file: file, mime: "audio/wav", profile: nil)
         }
         isConnected = { [weak services] in services?.connection == .ready }
@@ -193,7 +193,7 @@ nonisolated struct VoiceRouteRead: Sendable, Equatable {
             if audio.simulatedOwners.contains(owner), let names = VoiceAudioFacts.sessionNames(for: owner) {
                 next.category = names.category
                 next.mode = names.mode
-                if owner.records, input == nil { input = "\(TalkRouteButton.device) Microphone" }
+                if owner.records, input == nil { input = String(localized: "\(TalkRouteButton.device) Microphone") }
             }
             #endif
             if !owner.records { input = nil }
@@ -253,8 +253,8 @@ nonisolated struct VoiceRouteRead: Sendable, Equatable {
         guard test == id, running == .recording else { return }
         switch error as? TalkCaptureError {
         case .denied: finishRecording(.microphoneOff)
-        case .noMicrophone: finishRecording(.recordFailed("No microphone was found."))
-        case .busy: finishRecording(.recordFailed("Another app is using the microphone."))
+        case .noMicrophone: finishRecording(.recordFailed(String(localized: "No microphone was found.")))
+        case .busy: finishRecording(.recordFailed(String(localized: "Another app is using the microphone.")))
         case .failed(let reason): finishRecording(.recordFailed(reason))
         case nil: finishRecording(.recordFailed(TalkEngineCapture.describe(error)))
         }
@@ -262,7 +262,7 @@ nonisolated struct VoiceRouteRead: Sendable, Equatable {
 
     private func recordFailed(_ detail: String, id: Int) {
         guard test == id, running == .recording else { return }
-        finishRecording(.recordFailed(detail.isEmpty ? "The microphone stopped." : detail))
+        finishRecording(.recordFailed(detail.isEmpty ? String(localized: "The microphone stopped.") : detail))
     }
 
     private func takeEnded(_ ended: TalkTake, id: Int) {
@@ -272,7 +272,7 @@ nonisolated struct VoiceRouteRead: Sendable, Equatable {
         }
         if ended.meterFailed {
             TalkCaptureCore.discard(ended.url)
-            finishRecording(.recordFailed("The microphone gave no sound."))
+            finishRecording(.recordFailed(String(localized: "The microphone gave no sound.")))
             return
         }
         let read = Self.readRoute ?? { VoiceRouteRead.now() }
@@ -294,11 +294,11 @@ nonisolated struct VoiceRouteRead: Sendable, Equatable {
             }
             guard bytes > 44 else {
                 TalkCaptureCore.discard(url)
-                self.finishRecording(.recordFailed("Nothing was recorded."))
+                self.finishRecording(.recordFailed(String(localized: "Nothing was recorded.")))
                 return
             }
             self.take = Take(url: url, bytes: bytes, seconds: Double(ended.ms) / 1000)
-            let input = route.input ?? (standIn ? "\(TalkRouteButton.device) Microphone" : nil)
+            let input = route.input ?? (standIn ? String(localized: "\(TalkRouteButton.device) Microphone") : nil)
             VoiceEvents.note("diagnostics: test take ended \(ended.ms) ms, \(ended.heardSpeech ? "speech heard" : "no speech heard")")
             self.finishRecording(.recorded(bytes: bytes, mime: "audio/wav", input: input))
         }
@@ -339,7 +339,7 @@ nonisolated struct VoiceRouteRead: Sendable, Equatable {
                 let made: UncheckedTestPlayer = try await AudioWork.run {
                     let player = try AVAudioPlayer(contentsOf: url)
                     if silent { player.volume = 0 }
-                    guard player.prepareToPlay() else { throw VoiceFailure(reason: "The test take can’t be played.", detail: nil) }
+                    guard player.prepareToPlay() else { throw VoiceFailure(reason: String(localized: "The test take can’t be played."), detail: nil) }
                     return UncheckedTestPlayer(player)
                 }
                 guard let self, self.test == id, self.running == .playing else {
@@ -373,7 +373,7 @@ nonisolated struct VoiceRouteRead: Sendable, Equatable {
         guard test == id, running == .playing else { return }
         stopPlayer()
         running = nil
-        status = ok ? .played(seconds: seconds) : .playFailed("The test take can’t be played.")
+        status = ok ? .played(seconds: seconds) : .playFailed(String(localized: "The test take can’t be played."))
         VoiceEvents.note(ok ? "diagnostics: played \(String(format: "%.1f", seconds)) s" : "diagnostics: playback failed")
         refresh()
     }
@@ -429,13 +429,13 @@ nonisolated struct VoiceRouteRead: Sendable, Equatable {
         case (.diagnostics, .recording):
             test += 1
             work?.cancel()
-            finishRecording(.recordFailed("Another voice feature took the microphone."))
+            finishRecording(.recordFailed(String(localized: "Another voice feature took the microphone.")))
         case (.speech, .playing):
             test += 1
             work?.cancel()
             stopPlayer()
             running = nil
-            status = .playFailed("Something else started playing.")
+            status = .playFailed(String(localized: "Something else started playing."))
             refresh()
         default:
             break
@@ -506,7 +506,7 @@ struct VoiceDiagnosticsView: View {
     let model: VoiceDiagnosticsModel
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    static let intro = "Record a short test and play it back. If voice misbehaves, copy the report at the end of this page."
+    static var intro: String { String(localized: "Record a short test and play it back. If voice misbehaves, copy the report at the end of this page.") }
 
     var body: some View {
         List { Group {

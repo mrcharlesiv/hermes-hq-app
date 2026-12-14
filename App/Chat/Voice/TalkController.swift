@@ -404,7 +404,7 @@ import UIKit
             switch error as? TalkCaptureError {
             case .denied: failStart(conversation, .microphoneDenied)
             case .noMicrophone: failStart(conversation, .noMicrophone)
-            case .busy: failStart(conversation, .engine(detail: "Microphone is already in use by another app."))
+            case .busy: failStart(conversation, .engine(detail: String(localized: "Microphone is already in use by another app.")))
             case .failed(let detail): failStart(conversation, .engine(detail: detail))
             case nil: failStart(conversation, .engine(detail: TalkEngineCapture.describe(error)))
             }
@@ -856,11 +856,11 @@ import UIKit
         case .user, .said, .replaced, .gone: nil
         case .paused(let cause, _):
             switch cause {
-            case .silence: "Paused after 2 minutes of silence"
-            case .routeLost: "Paused: the headset disconnected"
-            case .interrupted, .background: "Voice Paused"
+            case .silence: String(localized: "Paused after 2 minutes of silence")
+            case .routeLost: String(localized: "Paused: the headset disconnected")
+            case .interrupted, .background: String(localized: "Voice Paused")
             }
-        case .stopped(let title, _, _): title.isEmpty ? "Voice Stopped" : title
+        case .stopped(let title, _, _): title.isEmpty ? String(localized: "Voice Stopped") : title
         }
     }
 
@@ -1212,7 +1212,7 @@ extension TalkController {
                 if prepared?.matches(session) != true { prepared = await session.localVoiceSeed() }
                 try validate()
                 guard let result = prepared, result.matches(session), !result.turns.isEmpty || !session.hasOlder else {
-                    throw LiveVoiceError.failed("Couldn’t load this chat’s voice history.")
+                    throw LiveVoiceError.failed(String(localized: "Couldn’t load this chat’s voice history."))
                 }
                 turns = result.turns
             }
@@ -1309,8 +1309,8 @@ extension TalkController {
             // [grok-live stages] A setup xAI never confirmed is said in the dock, not only in the log.
             if reason == GrokLiveWire.setupTimeoutReason, self.live === conversation, !conversation.state.ended {
                 Haptics.play(.warning)
-                conversation.state.problem = TalkDockState.problemLine(reason, reason: "Using the standard voice instead")
-                conversation.state.problemDetail = TalkDockState.problemDetail(reason, reason: "Using the standard voice instead", detail: nil)
+                conversation.state.problem = TalkDockState.problemLine(reason, reason: String(localized: "Using the standard voice instead"))
+                conversation.state.problemDetail = TalkDockState.problemDetail(reason, reason: String(localized: "Using the standard voice instead"), detail: nil)
                 self.chatChanged(conversation)
             }
         }

@@ -84,7 +84,7 @@ struct ProjectFolderPickerView: View {
         List {
             Section {
                 if let parent = browser.parent {
-                    row(icon: "arrow.turn.left.up", title: (parent as NSString).lastPathComponent == "/" ? "Up" : "Up to \(name(parent))",
+                    row(icon: "arrow.turn.left.up", title: (parent as NSString).lastPathComponent == "/" ? String(localized: "Up") : String(localized: "Up to \(name(parent))"),
                         tint: Color.hqLabel2, chevron: false) { browser.open(parent) }
                         .accessibilityIdentifier("project-folder-up")
                 }
@@ -132,7 +132,7 @@ struct ProjectFolderPickerView: View {
             Button {
                 if let path = browser.path { choose(path) }
             } label: {
-                Text(browser.path.map { "Use “\(name($0))”" } ?? "Use This Folder")
+                Text(browser.path.map { String(localized: "Use “\(name($0))”") } ?? String(localized: "Use This Folder"))
                     .font(Font.hq(.body, weight: .semibold))
                     .lineLimit(1).truncationMode(.middle)
                     .frame(maxWidth: .infinity)

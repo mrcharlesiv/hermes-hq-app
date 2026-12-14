@@ -497,46 +497,46 @@ nonisolated enum HeadTopics {
 
 /// The names the editor shows (`S/ui-heads/labels.ts`).
 nonisolated enum HeadLabels {
-    static let forms: [String: String] = ["round": "Round", "blob": "Blob", "square": "Square", "pill": "Pill", "triangle": "Triangle",
-                                          "hex": "Hex", "cloud": "Cloud", "drop": "Drop", "star": "Star", "heart": "Heart"]
-    static let looks: [String: String] = ["slits": "Slits", "dots": "Dots", "ovals": "Ovals", "googly": "Googly", "happy": "Happy",
-                                          "sleepy": "Sleepy", "stars": "Stars", "hearts": "Hearts"]
-    static let specs: [String: String] = ["none": "None", "shades": "Shades", "aviators": "Aviators", "round": "Round", "monocle": "Monocle"]
+    static let forms: [String: String] = ["round": String(localized: "Round"), "blob": String(localized: "Blob"), "square": String(localized: "Square"), "pill": String(localized: "Pill"), "triangle": String(localized: "Triangle"),
+                                          "hex": String(localized: "Hex"), "cloud": String(localized: "Cloud"), "drop": String(localized: "Drop"), "star": String(localized: "Star"), "heart": String(localized: "Heart")]
+    static let looks: [String: String] = ["slits": String(localized: "Slits"), "dots": String(localized: "Dots"), "ovals": String(localized: "Ovals"), "googly": String(localized: "Googly"), "happy": String(localized: "Happy"),
+                                          "sleepy": String(localized: "Sleepy"), "stars": String(localized: "Stars"), "hearts": String(localized: "Hearts")]
+    static let specs: [String: String] = ["none": String(localized: "None"), "shades": String(localized: "Shades"), "aviators": String(localized: "Aviators"), "round": String(localized: "Round"), "monocle": String(localized: "Monocle")]
     /// A Shapes head's mouth names (`DOT_MOUTHS`: the grille is a line).
-    static let mouths: [String: String] = ["none": "None", "smile": "Smile", "open": "Oh", "cat": "Cat", "grille": "Line"]
+    static let mouths: [String: String] = ["none": String(localized: "None"), "smile": String(localized: "Smile"), "open": String(localized: "Oh"), "cat": String(localized: "Cat"), "grille": String(localized: "Line")]
     static let colors: [String: String] = [
-        "ink": "Ink", "mint": "Mint", "teal": "Teal", "sky": "Sky", "lilac": "Lilac", "pink": "Bubblegum", "coral": "Coral",
-        "peach": "Orange", "butter": "Orange", "lime": "Grass", "paper": "Paper", "red": "Red", "grass": "Grass", "forest": "Forest",
-        "cobalt": "Cobalt", "denim": "Denim", "grape": "Grape", "plum": "Plum", "magenta": "Magenta", "rose": "Bubblegum", "wine": "Wine",
-        "caramel": "Cocoa", "cocoa": "Cocoa", "slate": "Slate",
+        "ink": String(localized: "Ink"), "mint": String(localized: "Mint"), "teal": String(localized: "Teal"), "sky": String(localized: "Sky"), "lilac": String(localized: "Lilac"), "pink": String(localized: "Bubblegum"), "coral": String(localized: "Coral"),
+        "peach": String(localized: "Orange"), "butter": String(localized: "Orange"), "lime": String(localized: "Grass"), "paper": String(localized: "Paper"), "red": String(localized: "Red"), "grass": String(localized: "Grass"), "forest": String(localized: "Forest"),
+        "cobalt": String(localized: "Cobalt"), "denim": String(localized: "Denim"), "grape": String(localized: "Grape"), "plum": String(localized: "Plum"), "magenta": String(localized: "Magenta"), "rose": String(localized: "Bubblegum"), "wine": String(localized: "Wine"),
+        "caramel": String(localized: "Cocoa"), "cocoa": String(localized: "Cocoa"), "slate": String(localized: "Slate"),
     ]
-    static let tiles: [String: String] = ["dark": "Dark", "light": "Light", "color": "Color", "none": "None"]
+    static let tiles: [String: String] = ["dark": String(localized: "Dark"), "light": String(localized: "Light"), "color": String(localized: "Color"), "none": String(localized: "None")]
     /// A dot-matrix head's outline names (in the `form` field).
-    static let outlines: [String: String] = ["round": "Round", "square": "Square", "tall": "Tall", "wide": "Wide", "pebble": "Pebble",
-                                             "cloud": "Cloud", "arch": "Arch", "shield": "Shield", "drop": "Drop", "leaf": "Leaf",
-                                             "hex": "Hex", "octagon": "Octagon", "heart": "Heart"]
-    static let themes: [String: String] = ["robot": "Robot", "persona": "Character", "dots": "Dots", "orb": "Orb", "pixel": "Pixel",
-                                           "glyph": "Emoji", "shape": "Shapes", "matrix": "Matrix"]
+    static let outlines: [String: String] = ["round": String(localized: "Round"), "square": String(localized: "Square"), "tall": String(localized: "Tall"), "wide": String(localized: "Wide"), "pebble": String(localized: "Pebble"),
+                                             "cloud": String(localized: "Cloud"), "arch": String(localized: "Arch"), "shield": String(localized: "Shield"), "drop": String(localized: "Drop"), "leaf": String(localized: "Leaf"),
+                                             "hex": String(localized: "Hex"), "octagon": String(localized: "Octagon"), "heart": String(localized: "Heart")]
+    static let themes: [String: String] = ["robot": String(localized: "Robot"), "persona": String(localized: "Character"), "dots": String(localized: "Dots"), "orb": String(localized: "Orb"), "pixel": String(localized: "Pixel"),
+                                           "glyph": String(localized: "Emoji"), "shape": String(localized: "Shapes"), "matrix": String(localized: "Matrix")]
     /// The themes the editor offers, in its order (Character was removed by the owner; Shapes, every bot's own head
     /// until it is given another, leads).
     static let offeredThemes = ["shape", "matrix", "robot", "dots", "orb", "pixel", "glyph"]
-    static let facings: [String: String] = ["left": "Left", "right": "Right"]
-    static let shapes: [String: String] = ["dome": "HQ", "blob": "Round", "puff": "Block", "pebble": "Wide", "shield": "Bucket",
-                                           "diamond": "Hex", "cat": "Cat", "ghost": "Ghost", "cloud": "Cloud", "heart": "Heart",
-                                           "star": "Star", "drop": "Drop"]
-    static let faces: [String: String] = ["visor": "Bright", "pill": "Beans", "dots": "Dots", "surprised": "Wide", "happy": "Happy",
-                                          "content": "Content", "wink": "Wink", "sleepy": "Sleepy", "bars": "Deadpan", "side": "Side-Eye",
-                                          "angry": "Grumpy", "worried": "Worried", "heart": "Smitten", "sparkle": "Sparkle",
-                                          "dizzy": "Dizzy", "scanner": "Scanner"]
+    static let facings: [String: String] = ["left": String(localized: "Left"), "right": String(localized: "Right")]
+    static let shapes: [String: String] = ["dome": "HQ", "blob": String(localized: "Round"), "puff": String(localized: "Block"), "pebble": String(localized: "Wide"), "shield": String(localized: "Bucket"),
+                                           "diamond": String(localized: "Hex"), "cat": String(localized: "Cat"), "ghost": String(localized: "Ghost"), "cloud": String(localized: "Cloud"), "heart": String(localized: "Heart"),
+                                           "star": String(localized: "Star"), "drop": String(localized: "Drop")]
+    static let faces: [String: String] = ["visor": String(localized: "Bright"), "pill": String(localized: "Beans"), "dots": String(localized: "Dots"), "surprised": String(localized: "Wide"), "happy": String(localized: "Happy"),
+                                          "content": String(localized: "Content"), "wink": String(localized: "Wink"), "sleepy": String(localized: "Sleepy"), "bars": String(localized: "Deadpan"), "side": String(localized: "Side-Eye"),
+                                          "angry": String(localized: "Grumpy"), "worried": String(localized: "Worried"), "heart": String(localized: "Smitten"), "sparkle": String(localized: "Sparkle"),
+                                          "dizzy": String(localized: "Dizzy"), "scanner": String(localized: "Scanner")]
     /// A lamp face's eyes (`DOT_FACES`: its visor is a band).
-    static let dotFaces: [String: String] = faces.merging(["visor": "Visor"]) { $1 }
-    static let visors: [String: String] = ["band": "Visor", "goggles": "Goggles", "screen": "Screen", "none": "None"]
-    static let shells: [String: String] = ["ink": "Ink", "color": "Color", "duo": "Two-Tone", "chrome": "Chrome"]
-    static let antennas: [String: String] = ["none": "None", "bulb": "Bulb", "twin": "Twin", "bolt": "Bolt", "ring": "Halo"]
-    static let ears: [String: String] = ["none": "None", "headset": "Headset", "bolts": "Bolts", "fins": "Fins"]
+    static let dotFaces: [String: String] = faces.merging(["visor": String(localized: "Visor")]) { $1 }
+    static let visors: [String: String] = ["band": String(localized: "Visor"), "goggles": String(localized: "Goggles"), "screen": String(localized: "Screen"), "none": String(localized: "None")]
+    static let shells: [String: String] = ["ink": String(localized: "Ink"), "color": String(localized: "Color"), "duo": String(localized: "Two-Tone"), "chrome": String(localized: "Chrome")]
+    static let antennas: [String: String] = ["none": String(localized: "None"), "bulb": String(localized: "Bulb"), "twin": String(localized: "Twin"), "bolt": String(localized: "Bolt"), "ring": String(localized: "Halo")]
+    static let ears: [String: String] = ["none": String(localized: "None"), "headset": String(localized: "Headset"), "bolts": String(localized: "Bolts"), "fins": String(localized: "Fins")]
     /// A robot's mouth names (`MOUTH_LABELS`: the grille is a grille).
-    static let robotMouths: [String: String] = ["none": "None", "smile": "Smile", "open": "Oh", "cat": "Cat", "grille": "Grille"]
-    static let patterns: [String: String] = ["face": "Face", "grid": "Ripple", "bloom": "Bloom", "ring": "Ring", "spark": "Spark", "wave": "Voice"]
+    static let robotMouths: [String: String] = ["none": String(localized: "None"), "smile": String(localized: "Smile"), "open": String(localized: "Oh"), "cat": String(localized: "Cat"), "grille": String(localized: "Grille")]
+    static let patterns: [String: String] = ["face": String(localized: "Face"), "grid": String(localized: "Ripple"), "bloom": String(localized: "Bloom"), "ring": String(localized: "Ring"), "spark": String(localized: "Spark"), "wave": String(localized: "Voice")]
 
     /// A head in a few words for VoiceOver ("Robot, Teal, Wink"): its theme, its colour and the theme's main part.
     static func summary(_ head: HeadRecord) -> String {

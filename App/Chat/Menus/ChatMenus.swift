@@ -63,7 +63,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                 menus.slotItems[.phone] = { [weak screen, weak live] in
                     guard let screen, let live, PhoneCallController.shared(for: live.client.account.id).ready,
                           let id = PhoneCallChat.key(live) else { return [] }
-                    let call = UIAction(title: "Phone Call", image: UIImage(systemName: "phone")) { [weak screen, weak live] _ in
+                    let call = UIAction(title: String(localized: "Phone Call"), image: UIImage(systemName: "phone")) { [weak screen, weak live] _ in
                         guard let screen, let live else { return }
                         PhoneCallChat.present(account: live.client.account.id, session: id, profile: live.profile, from: screen)
                     }
@@ -155,7 +155,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                 if let row = newChatRow() { out.append(row) }
                 #if targetEnvironment(macCatalyst)
                 if let screen, let strip = screen.topAccessory as? SessionStripController, strip.besideOwnProject {
-                    let chats = UIAction(title: "Chats with \(screen.botName)", image: UIImage(systemName: "bubble.left.and.bubble.right")) { [weak strip] _ in
+                    let chats = UIAction(title: String(localized: "Chats with \(screen.botName)"), image: UIImage(systemName: "bubble.left.and.bubble.right")) { [weak strip] _ in
                         strip?.showAll()
                     }
                     chats.accessibilityIdentifier = "chat.more.bot-chats"
@@ -172,7 +172,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                 if actions != nil {
                     let moreItems = ChatMenuModel.more(state).map(menuAction)
                     if !moreItems.isEmpty {
-                        out.append(UIMenu(title: "More", image: UIImage(systemName: "ellipsis.circle"), children: moreItems))
+                        out.append(UIMenu(title: String(localized: "More"), image: UIImage(systemName: "ellipsis.circle"), children: moreItems))
                     }
                 }
                 // [activity] DEBUG items other streams add here (Tool Calls) stay in the ⋯ itself, after More.
@@ -230,7 +230,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         for section in sections where !section.isEmpty {
             more.append(UIMenu(title: "", options: .displayInline, children: section))
         }
-        if !more.isEmpty { out.append(UIMenu(title: "More", image: UIImage(systemName: "ellipsis.circle"), children: more)) }
+        if !more.isEmpty { out.append(UIMenu(title: String(localized: "More"), image: UIImage(systemName: "ellipsis.circle"), children: more)) }
         // [activity] DEBUG items other streams add here (Tool Calls) stay in the ⋯ itself, after More.
         out += slotItems[.more]?() ?? []
         return out
@@ -265,7 +265,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         var out: [UIMenuElement] = []
         let key = live.readSessionId ?? live.storedSessionId ?? live.runtimeSessionId ?? ""
         let available: UIMenuElement.Attributes = key.isEmpty ? .disabled : []
-        let side = UIAction(title: "Side Chat", image: UIImage(systemName: "bubble.left.and.text.bubble.right"),
+        let side = UIAction(title: String(localized: "Side Chat"), image: UIImage(systemName: "bubble.left.and.text.bubble.right"),
                             attributes: available) { [weak live, weak screen] _ in
             guard let live else { return }
             var info = ["sessionKey": key, "title": live.title]
@@ -274,21 +274,21 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             #endif
             NotificationCenter.default.post(name: .hqOpenClawOpenSideChat, object: live.client, userInfo: info)
         }
-        side.accessibilityHint = "Ask without interrupting (/btw)"
+        side.accessibilityHint = String(localized: "Ask without interrupting (/btw)")
         side.accessibilityIdentifier = "chat.more.sideChat"
         out.append(side)
-        let tools = UIAction(title: "Session Tools", image: UIImage(systemName: "wrench.and.screwdriver"),
+        let tools = UIAction(title: String(localized: "Session Tools"), image: UIImage(systemName: "wrench.and.screwdriver"),
                              attributes: available) { [weak live, weak screen] _ in
             guard let live, let screen else { return }
             screen.stowKeys()
             let page = OpenClawSessionWorkspaceScreen.make(client: live.client, account: live.account, sessionKey: key, title: live.title)
-            screen.present(ChatSheet.wrap(page, title: "Session Tools", detents: [.large()]), animated: true)
+            screen.present(ChatSheet.wrap(page, title: String(localized: "Session Tools"), detents: [.large()]), animated: true)
         }
         tools.accessibilityIdentifier = "chat.more.sessionTools"
         out.append(tools)
         if live.openClawParentId != nil, let screen, let app = host as? AppModel {
-            let title = live.openClawParentTitle ?? "Main chat"
-            let back = UIAction(title: "Open \(title)", image: UIImage(systemName: "arrow.turn.up.left")) { [weak live, weak screen, weak app] _ in
+            let title = live.openClawParentTitle ?? String(localized: "Main chat")
+            let back = UIAction(title: String(localized: "Open \(title)"), image: UIImage(systemName: "arrow.turn.up.left")) { [weak live, weak screen, weak app] _ in
                 guard let live, let screen, let app else { return }
                 app.openOpenClawParent(of: live, replacing: screen)
             }
@@ -301,7 +301,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
     /// Reuses /new's navigation and focus path; opening a menu never creates a session.
     private func newChatRow() -> UIAction? {
         guard !isTaskChat, !(session is ChatRoomSurface), let enabled = host?.newChatEnabled(for: session) else { return nil }
-        let row = UIAction(title: "New Chat", image: UIImage(systemName: "square.and.pencil"),
+        let row = UIAction(title: String(localized: "New Chat"), image: UIImage(systemName: "square.and.pencil"),
                            attributes: enabled ? [] : .disabled) { [weak self] _ in
             self?.startNewChat()
         }
@@ -379,8 +379,8 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         let thinking: String? = (!state.efforts.isEmpty && !state.effort.isEmpty && state.effort != "none")
             ? ModelNames.effortLabel(state.effort) : nil
         let usedFact = state.facts.first { $0.title == ModelPanelState.Fact.usedTitle }
-        let contextSummary: String? = usedFact.map { "\($0.value) context" }
-            ?? state.facts.first { $0.title == ModelPanelState.Fact.contextTitle }.map { "\($0.value) context" }
+        let contextSummary: String? = usedFact.map { String(localized: "\($0.value) context") }
+            ?? state.facts.first { $0.title == ModelPanelState.Fact.contextTitle }.map { String(localized: "\($0.value) context") }
         let weeklySummary = state.facts.first { $0.title == "Plan" }?.value
         return ComposerModelCard(name: state.name, provider: state.provider,
                                  providerSlug: providerSlug, modelId: modelId,
@@ -621,7 +621,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             setApprovalMode: { [weak self] mode in
                 do { try await switcher.setApprovalMode(mode) } catch {
                     Haptics.play(.error)
-                    self?.failure(title: "Couldn’t Change Approvals", reason: MenusError.text(error), retry: nil)
+                    self?.failure(title: String(localized: "Couldn’t Change Approvals"), reason: MenusError.text(error), retry: nil)
                 }
             },
             setYolo: { [weak self, weak screen] on in
@@ -630,7 +630,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                     screen?.refreshModelChrome()
                 } catch {
                     Haptics.play(.error)
-                    self?.failure(title: on ? "Couldn’t Turn On YOLO" : "Couldn’t Turn Off YOLO", reason: MenusError.text(error), retry: nil)
+                    self?.failure(title: on ? String(localized: "Couldn’t Turn On YOLO") : String(localized: "Couldn’t Turn Off YOLO"), reason: MenusError.text(error), retry: nil)
                 }
             },
             loadApprovals: { await switcher.loadApprovalMode() },
@@ -703,7 +703,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         guard DeviceWord.isMac, let screen, let store = execApprovals else { return }
         let waiting = screen.promptsUI?.prompts.approvals.contains { !$0.leaving } ?? false
         let shield = store.shield
-        let words = waiting ? "An approval is waiting" : (store.error ?? store.summary)
+        let words = waiting ? String(localized: "An approval is waiting") : (store.error ?? store.summary)
         screen.composer.approvalsShield = .init(symbol: shield.symbol, warning: shield.warning, waiting: waiting, words: words)
     }
 
@@ -898,21 +898,21 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                 Haptics.play(.selection)
                 if let self { open(self) }
             }
-            if let note = off ? "Offline" : hint { action.accessibilityHint = note }
+            if let note = off ? String(localized: "Offline") : hint { action.accessibilityHint = note }
             action.accessibilityIdentifier = "chat.more.\(id)"
             return action
         }
         let count = PromptLibrary.shared.prompts.count
-        let prompts = row("prompts", "Prompts", count == 0 ? nil : count == 1 ? "1 saved" : "\(count) saved", "text.book.closed",
+        let prompts = row("prompts", String(localized: "Prompts"), count == 0 ? nil : count == 1 ? String(localized: "1 saved") : String(localized: "\(count) saved"), "text.book.closed",
                           needsGateway: false) { $0.presentPrompts() }
         // [compact-composer] In Compact mode, Usage & Limits and Model Prices live inside + › Model's stat tiles.
         // Stock OpenClaw gateways do not expose Hermes plan usage or model price catalogs.
         if ComposerStyle.isCompact || live?.client.account.isOpenClaw == true { return [prompts] }
         return [
             prompts,
-            row("usage", "Usage & Limits", UsageLimitsModel.menuSubtitle(options, provider: current.provider),
+            row("usage", String(localized: "Usage & Limits"), UsageLimitsModel.menuSubtitle(options, provider: current.provider),
                 "gauge.with.dots.needle.33percent", needsGateway: true) { $0.presentUsage() },
-            row("prices", "Model Prices", ModelPricesModel.menuSubtitle(options, model: current.id, provider: current.provider,
+            row("prices", String(localized: "Model Prices"), ModelPricesModel.menuSubtitle(options, model: current.id, provider: current.provider,
                                                                         fallback: ModelsDevCache.shared.stored()),
                 "dollarsign.circle", needsGateway: true) { $0.presentPrices() },
         ]
@@ -983,7 +983,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             let accepted: Bool = await withTaskCancellationHandler {
                 await withCheckedContinuation { continuation in
                     let once = AlertAnswer(continuation, unanswered: false)
-                    let alert = UIAlertController(title: "Change Model?", message: message.isEmpty ? nil : message, preferredStyle: .alert)
+                    let alert = UIAlertController(title: String(localized: "Change Model?"), message: message.isEmpty ? nil : message, preferredStyle: .alert)
                     self.answer = once
                     self.alert = alert
                     guard !cancelled, !Task.isCancelled else { cancel(); return }
@@ -1012,8 +1012,8 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         guard !Task.isCancelled, let top = MenusSheet.top(screen) else { return false }
         let request = ModelConfirmation()
         return await request.wait(message: message) { alert, once in
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in once.answer(false) })
-            let change = UIAlertAction(title: "Change Model", style: .default) { _ in once.answer(true) }
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in once.answer(false) })
+            let change = UIAlertAction(title: String(localized: "Change Model"), style: .default) { _ in once.answer(true) }
             alert.addAction(change)
             alert.preferredAction = change
             // Never time out a visible alert (including while VoiceOver reads it).
@@ -1045,7 +1045,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
 
     func modelChangeFailed(_ reason: String) {
         Haptics.play(.error)
-        failure(title: "Couldn’t Change Model", reason: reason, retry: nil)
+        failure(title: String(localized: "Couldn’t Change Model"), reason: reason, retry: nil)
     }
 
     func switchNotice(_ text: String, duration: TimeInterval?, spinner: Bool) {
@@ -1065,16 +1065,16 @@ final class ChatMenus: NSObject, ModelSwitchUI {
     func failure(title: String, reason: String, retry: (() -> Void)?) {
         AppLog.note("chatui", "failure alert shown \(AppLog.tag(logScope)): \(Self.logSafe(title)), retry offered: \(retry != nil)")
         let alert = UIAlertController(title: title, message: reason, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Show Details", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: String(localized: "Show Details"), style: .default) { [weak self] _ in
             guard let top = MenusSheet.top(self?.screen) else { return }
             top.present(ChatErrorDetailsSheet.make(details: reason), animated: true)
         })
         if let retry, !SessionActionText.isRefusal(reason) {
-            let again = UIAlertAction(title: "Try Again", style: .default) { _ in retry() }
+            let again = UIAlertAction(title: String(localized: "Try Again"), style: .default) { _ in retry() }
             alert.addAction(again)
             alert.preferredAction = again
         }
-        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
         MenusSheet.top(screen)?.present(alert, animated: true)
     }
 
@@ -1082,7 +1082,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         Haptics.play(.error)
         AppLog.note("chatui", "alert shown \(AppLog.tag(logScope)): \(Self.logSafe(title))")
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
         MenusSheet.top(screen)?.present(alert, animated: true)
     }
 
@@ -1096,7 +1096,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         }
         preparingShare = true
         let fetches = live.hasOlder || live.openPhase != .open
-        if fetches { screen.showNotice("Preparing transcript…", duration: nil, spinner: false) }
+        if fetches { screen.showNotice(String(localized: "Preparing transcript…"), duration: nil, spinner: false) }
         Task { [weak self] in
             do {
                 let text = try await actions.transcriptText()
@@ -1109,7 +1109,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                 self.preparingShare = false
                 if fetches { self.screen?.hideNotice() }
                 Haptics.play(.error)
-                self.failure(title: "Couldn’t Share Chat", reason: MenusError.text(error)) { [weak self] in self?.shareTranscript() }
+                self.failure(title: String(localized: "Couldn’t Share Chat"), reason: MenusError.text(error)) { [weak self] in self?.shareTranscript() }
             }
         }
     }
@@ -1119,14 +1119,14 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         let messages = session.messages.contains { ($0.role == .user || $0.role == .assistant) && !ChatTranscript.blocks($0).isEmpty }
         guard messages || text.split(separator: "\n").count > 1 else {
             AppLog.trace("chatui", "share chat \(AppLog.tag(logScope)) skipped: nothing to share")
-            screen.showNotice("Nothing to share yet.")
+            screen.showNotice(String(localized: "Nothing to share yet."))
             return
         }
         let title = session.title.trimmingCharacters(in: .whitespacesAndNewlines)
         #if DEBUG
         DebugHooks.recordText(text, as: "share.txt")
         #endif
-        let share = UIActivityViewController(activityItems: [TranscriptShareItem(text: text, title: title.isEmpty ? "Chat" : title)],
+        let share = UIActivityViewController(activityItems: [TranscriptShareItem(text: text, title: title.isEmpty ? String(localized: "Chat") : title)],
                                              applicationActivities: nil)
         share.popoverPresentationController?.sourceItem = screen.moreBarItem
         AppLog.trace("chatui", "share chat \(AppLog.tag(logScope)) sheet shown: \(text.count) characters")
@@ -1153,10 +1153,10 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         let unnamed = Self.isUnnamed(current)
         let initial = prefill ?? (unnamed ? "" : current)
         TextPrompt.present(
-            title: unnamed ? "Name Chat" : "Rename Chat",
+            title: unnamed ? String(localized: "Name Chat") : String(localized: "Rename Chat"),
             text: initial,
-            placeholder: unnamed ? "Chat Name" : "Untitled Chat",
-            action: "Save",
+            placeholder: unnamed ? String(localized: "Chat Name") : String(localized: "Untitled Chat"),
+            action: String(localized: "Save"),
             allowBlank: !unnamed,
             requireChange: false,
             identifier: "rename.field",
@@ -1188,7 +1188,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             } catch {
                 Haptics.play(.error)
                 if let self { AppLog.note("chatui", "rename chat \(AppLog.tag(self.logScope)) failed") }
-                self?.failure(title: "Couldn’t Rename Chat", reason: SessionActionText.plain(MenusError.text(error), owner: self?.menuState().owner)) { [weak self] in self?.rename(actions, to: typed) }
+                self?.failure(title: String(localized: "Couldn’t Rename Chat"), reason: SessionActionText.plain(MenusError.text(error), owner: self?.menuState().owner)) { [weak self] in self?.rename(actions, to: typed) }
             }
         }
     }
@@ -1262,7 +1262,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
                     return
                 }
                 let alert = UIAlertController(title: confirm.title, message: confirm.message, preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak screen] _ in
+                alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel) { [weak screen] _ in
                     if refocus { screen?.focusComposer() }
                 })
                 alert.addAction(UIAlertAction(title: confirm.button, style: .destructive) { [weak screen] _ in
@@ -1305,7 +1305,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         }
         let you = message.role == .user && delivery == nil
         let bot = ((session as? ChatSessionDetails)?.botName ?? session.title).trimmingCharacters(in: .whitespaces)
-        let sender = delivery?.name ?? (you ? "You" : (bot.isEmpty ? "Hermes" : bot))
+        let sender = delivery?.name ?? (you ? String(localized: "You") : (bot.isEmpty ? "Hermes" : bot))
         let markdown = delivery?.body ?? Self.copyText(message)
         let actions = session as? ChatSessionMoreActions
         var ctx = MessageMenuContext()
@@ -1346,7 +1346,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         children += rows.map { item($0) }
         // Reply (Swipe to Reply's menu twin, and the Mac's way in): first under the tiles.
         if delivery == nil, let screen, screen.chatCellCanReply(rowId: rowId) {
-            let reply = UIAction(title: "Reply", image: UIImage(systemName: "arrowshape.turn.up.left")) { [weak self] _ in
+            let reply = UIAction(title: String(localized: "Reply"), image: UIImage(systemName: "arrowshape.turn.up.left")) { [weak self] _ in
                 self?.beginReply(messageId)
             }
             reply.accessibilityIdentifier = "message.reply"
@@ -1354,7 +1354,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         }
         if let live, live.account.isOpenClaw, !message.isPending, message.error == nil, !markdown.isEmpty,
            let key = live.readSessionId ?? live.storedSessionId ?? live.runtimeSessionId, !key.isEmpty {
-            let side = UIAction(title: "Ask in Side Chat", image: UIImage(systemName: "bubble.left.and.text.bubble.right")) { [weak live] _ in
+            let side = UIAction(title: String(localized: "Ask in Side Chat"), image: UIImage(systemName: "bubble.left.and.text.bubble.right")) { [weak live] _ in
                 guard let live else { return }
                 NotificationCenter.default.post(name: .hqOpenClawOpenSideChat, object: live.client,
                     userInfo: ["sessionKey": key, "title": live.title, "quote": markdown])
@@ -1365,7 +1365,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         // [threads] Reply in Thread, in a bot's own chat: the next message starts a thread hung under this one
         // (the way in when the bot is idle; while it works the thread button stands before Send).
         if delivery == nil, let screen, screen.canThread(under: message) {
-            let thread = UIAction(title: "Reply in Thread", image: UIImage(systemName: "bubble.left.and.bubble.right")) { [weak screen] _ in
+            let thread = UIAction(title: String(localized: "Reply in Thread"), image: UIImage(systemName: "bubble.left.and.bubble.right")) { [weak screen] _ in
                 screen?.beginThreadReply(messageId)
             }
             thread.accessibilityIdentifier = "message.thread"
@@ -1388,11 +1388,11 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         let words = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
         if you, !words.isEmpty {
             let saved = PromptLibrary.shared.contains(text: words)
-            let save = UIAction(title: saved ? "Saved to Prompts" : "Save as Prompt", image: UIImage(systemName: "text.book.closed"),
+            let save = UIAction(title: saved ? String(localized: "Saved to Prompts") : String(localized: "Save as Prompt"), image: UIImage(systemName: "text.book.closed"),
                                 attributes: saved ? .disabled : []) { [weak self] _ in
                 PromptLibrary.shared.add(text: words)
                 Haptics.play(.success)
-                MenusHUD.show("Saved to Prompts", in: self?.screen?.view)
+                MenusHUD.show(String(localized: "Saved to Prompts"), in: self?.screen?.view)
             }
             save.accessibilityIdentifier = "message.savePrompt"
             let at = children.firstIndex { ($0 as? UIAction)?.attributes.contains(.destructive) == true } ?? children.count
@@ -1416,7 +1416,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             action.accessibilityIdentifier = "message.react.\(MessageReactions.quick.firstIndex(of: emoji) ?? 0)"
             return action
         }
-        let menu = UIMenu(title: "React", image: UIImage(systemName: "face.smiling"), children: items)
+        let menu = UIMenu(title: String(localized: "React"), image: UIImage(systemName: "face.smiling"), children: items)
         menu.accessibilityIdentifier = "message.react"
         return menu
     }
@@ -1427,12 +1427,12 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             do {
                 try await live.react(to: messageId, emoji: emoji)
             } catch LiveChatSession.ReactError.unsupported {
-                FailureAlert.present(title: "Reactions Aren’t Available", reason: "This Hermes doesn’t support reactions yet.",
+                FailureAlert.present(title: String(localized: "Reactions Aren’t Available"), reason: String(localized: "This Hermes doesn’t support reactions yet."),
                                      from: self?.screen)
             } catch LiveChatSession.ReactError.failed(let reason) {
-                FailureAlert.present(title: "Couldn’t React", reason: reason, from: self?.screen)
+                FailureAlert.present(title: String(localized: "Couldn’t React"), reason: reason, from: self?.screen)
             } catch {
-                FailureAlert.present(title: "Couldn’t React", reason: MenusError.text(error), from: self?.screen)
+                FailureAlert.present(title: String(localized: "Couldn’t React"), reason: MenusError.text(error), from: self?.screen)
             }
         }
     }
@@ -1555,10 +1555,10 @@ extension ChatViewController {
             guard (result.group?.count ?? 1) == 1 else { return nil }   // [updates] a group's line: its members have menus
             let text = RowHoldMenu.resultText(title: result.title, result: result.result, delivery: result.delivery || result.cron)
             guard !text.isEmpty else { return nil }
-            var children: [UIMenuElement] = [copy("Copy", text, id: "row.copy")]
+            var children: [UIMenuElement] = [copy(String(localized: "Copy"), text, id: "row.copy")]
             if voice.talkReadsAloud {
                 let reading = voice.talkIsReading(messageId: row.messageId) == true
-                let read = UIAction(title: reading ? "Stop Reading" : "Read Aloud",
+                let read = UIAction(title: reading ? String(localized: "Stop Reading") : String(localized: "Read Aloud"),
                                     image: UIImage(systemName: reading ? "stop.circle" : "speaker.wave.2")) { [weak self] _ in
                     self?.voice.talkToggleRead(messageId: row.messageId, text: text)
                 }
@@ -1576,8 +1576,8 @@ extension ChatViewController {
             let detail = (session as? ChatToolDetails)?.toolDetail(messageId: row.messageId, toolId: call.id)
             let copies = RowHoldMenu.copies(detail)
             var children: [UIMenuElement] = []
-            if let command = copies.command { children.append(copy("Copy Command", command, id: "row.copyCommand")) }
-            if let output = copies.output { children.append(copy("Copy Output", output, id: "row.copyOutput")) }
+            if let command = copies.command { children.append(copy(String(localized: "Copy Command"), command, id: "row.copyCommand")) }
+            if let output = copies.output { children.append(copy(String(localized: "Copy Output"), output, id: "row.copyOutput")) }
             return children.isEmpty ? nil : UIMenu(children: children)
         default:
             return nil
@@ -1615,7 +1615,7 @@ extension ChatViewController {
     /// attachment's `#media:` link keeps the message's menu, except a page's ([pins] Open, Pin, Share…, Copy Path).
     func chatCellLinkMenu(url: URL, source: UIView) -> UIMenu? {
         if let ref = MarkdownMedia.ref(fromLink: url) { return pageCardMenu(ref, url: url) }
-        let open = UIAction(title: "Open", image: UIImage(systemName: "arrow.up.right.square")) { [weak self] _ in
+        let open = UIAction(title: String(localized: "Open"), image: UIImage(systemName: "arrow.up.right.square")) { [weak self] _ in
             self?.chatCellOpen(url: url)
         }
         open.accessibilityIdentifier = "link.open"
@@ -1623,7 +1623,7 @@ extension ChatViewController {
         // link, which titled the menu in percent escapes and copied as one (stress test 2026-10-31: a right-click is
         // how a Mac copies a path).
         if let path = FileLinks.path(fromLink: url) {
-            let copy = UIAction(title: "Copy Path", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+            let copy = UIAction(title: String(localized: "Copy Path"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
                 UIPasteboard.general.string = path
                 Haptics.play(.success)
                 HQToast.copied(over: self?.view)
@@ -1635,7 +1635,7 @@ extension ChatViewController {
         var children: [UIMenuElement] = [open]
         #if targetEnvironment(macCatalyst)
         if let preview = onOpenPreviewSuggestion, PreviewAddress.restorable(url) {
-            let action = UIAction(title: "Open in HQ Browser", image: UIImage(systemName: "globe")) { _ in
+            let action = UIAction(title: String(localized: "Open in HQ Browser"), image: UIImage(systemName: "globe")) { _ in
                 preview(url.absoluteString)
             }
             action.accessibilityIdentifier = "link.open-preview"
@@ -1647,13 +1647,13 @@ extension ChatViewController {
             safari.accessibilityIdentifier = "link.safari-open"
             children.append(safari)
         }
-        let copy = UIAction(title: "Copy Link", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+        let copy = UIAction(title: String(localized: "Copy Link"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
             UIPasteboard.general.url = url
             Haptics.play(.success)
             HQToast.copied(over: self?.view)
         }
         copy.accessibilityIdentifier = "link.copy"
-        let share = UIAction(title: "Share…", image: UIImage(systemName: "square.and.arrow.up")) { [weak self, weak source] _ in
+        let share = UIAction(title: String(localized: "Share…"), image: UIImage(systemName: "square.and.arrow.up")) { [weak self, weak source] _ in
             guard let self else { return }
             let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
             sheet.popoverPresentationController?.sourceItem = source ?? self.view

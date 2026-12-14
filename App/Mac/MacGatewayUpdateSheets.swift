@@ -120,41 +120,41 @@ struct MacHermesUpdateView: View {
         case .asking:
             Spacer()
             push("Not Now", id: "hermes-update.close") { update.close() }
-            push("Update", id: "hermes-update.go", prominent: true) { update.confirm() }
+            push(String(localized: "Update"), id: "hermes-update.go", prominent: true) { update.confirm() }
         case .working:
             if let started = update.workStarted ?? update.steps.first(where: { $0.id != .check })?.started {
                 MacUpdateElapsed(since: started)
             }
             Spacer()
-            push("Hide", id: "hermes-update.close", prominent: true) { update.close() }
+            push(String(localized: "Hide"), id: "hermes-update.close", prominent: true) { update.close() }
         case .ended(.cantUpdateHere(_, _?)):
             Spacer()
-            push("Done", id: "hermes-update.close") { update.close() }
-            push("Copy Command", id: "hermes-update.copy-command", prominent: true) { update.copyCommand() }
+            push(String(localized: "Done"), id: "hermes-update.close") { update.close() }
+            push(String(localized: "Copy Command"), id: "hermes-update.copy-command", prominent: true) { update.copyCommand() }
         case .ended(.failed) where update.checkFailed:
             // Nothing started: the check can simply run again.
-            push("Copy Details", id: "hermes-update.copy") { update.copyDetails() }
+            push(String(localized: "Copy Details"), id: "hermes-update.copy") { update.copyDetails() }
             Spacer()
-            push("Done", id: "hermes-update.close") { update.close() }
-            push("Try Again", id: "hermes-update.retry", prominent: true) { update.check() }
+            push(String(localized: "Done"), id: "hermes-update.close") { update.close() }
+            push(String(localized: "Try Again"), id: "hermes-update.retry", prominent: true) { update.check() }
         case .ended(.failed):
             if update.canTryAgain {
-                push("Copy Details", id: "hermes-update.copy") { update.copyDetails() }
+                push(String(localized: "Copy Details"), id: "hermes-update.copy") { update.copyDetails() }
                 Spacer()
-                if hasOutput { push("Show Update Output", id: "hermes-update.output") { update.openOutput() } }
-                push("Done", id: "hermes-update.close") { update.close() }
-                push("Try Again", id: "hermes-update.retry", prominent: true) { update.tryAgain() }
+                if hasOutput { push(String(localized: "Show Update Output"), id: "hermes-update.output") { update.openOutput() } }
+                push(String(localized: "Done"), id: "hermes-update.close") { update.close() }
+                push(String(localized: "Try Again"), id: "hermes-update.retry", prominent: true) { update.tryAgain() }
             } else {
-                if hasOutput { push("Show Update Output", id: "hermes-update.output") { update.openOutput() } }
+                if hasOutput { push(String(localized: "Show Update Output"), id: "hermes-update.output") { update.openOutput() } }
                 Spacer()
-                push("Done", id: "hermes-update.close") { update.close() }
-                push("Copy Details", id: "hermes-update.copy", prominent: true) { update.copyDetails() }
+                push(String(localized: "Done"), id: "hermes-update.close") { update.close() }
+                push(String(localized: "Copy Details"), id: "hermes-update.copy", prominent: true) { update.copyDetails() }
             }
         case .ended(.updated), .ended(.unchanged), .ended(.unconfirmed):
             // What Hermes printed stays reachable after any finished run.
-            if hasOutput { push("Show Update Output", id: "hermes-update.output") { update.openOutput() } }
+            if hasOutput { push(String(localized: "Show Update Output"), id: "hermes-update.output") { update.openOutput() } }
             Spacer()
-            push("Done", id: "hermes-update.close", prominent: true) { update.close() }
+            push(String(localized: "Done"), id: "hermes-update.close", prominent: true) { update.close() }
         case .ended:
             Spacer()
             push("Done", id: "hermes-update.close", prominent: true) { update.close() }
@@ -182,7 +182,7 @@ struct MacAddOnUpdateView: View {
         } middle: {
             if update.showsChanges {
                 VStack(alignment: .leading, spacing: dp(8)) {
-                    Text(update.setUp ? "What’s Included" : "What’s Changing")
+                    Text(update.setUp ? String(localized: "What’s Included") : String(localized: "What’s Changing"))
                         .font(Font.hq(.footnote, weight: .semibold))
                         .foregroundStyle(Color.hqLabel2)
                     ForEach(update.changes) { MacAddOnChangesCard(item: $0, setUp: update.setUp) }
@@ -237,28 +237,28 @@ struct MacAddOnUpdateView: View {
         case .asking:
             if update.offersRestartChoice { restartChooser }
             Spacer()
-            push("Not Now", id: "addon-update.close") { update.close() }
-            let goTitle = update.setUp ? "Set Up" : (update.pluginRun && update.plugins.count > 1 ? "Update All" : "Update")
+            push(String(localized: "Not Now"), id: "addon-update.close") { update.close() }
+            let goTitle = update.setUp ? String(localized: "Set Up") : (update.pluginRun && update.plugins.count > 1 ? String(localized: "Update All") : String(localized: "Update"))
             push(goTitle, id: "addon-update.go", prominent: true) { update.confirm() }
         case .working:
             if let started = update.steps.first?.started { MacUpdateElapsed(since: started) }
             Spacer()
-            push("Hide", id: "addon-update.close", prominent: true) { update.close() }
+            push(String(localized: "Hide"), id: "addon-update.close", prominent: true) { update.close() }
         case .ended(.unreachable), .ended(.failed):
             Spacer()
-            push("Done", id: "addon-update.close") { update.close() }
-            push("Try Again", id: "addon-update.retry", prominent: true) { update.retry() }
+            push(String(localized: "Done"), id: "addon-update.close") { update.close() }
+            push(String(localized: "Try Again"), id: "addon-update.retry", prominent: true) { update.retry() }
         case .ended(.slow):
             Spacer()
             push("Done", id: "addon-update.close") { update.close() }
-            push("Open \(update.botName)’s Chat", id: "addon-update.chat", prominent: true) { update.openBotChat() }
+            push(String(localized: "Open \(update.botName)’s Chat"), id: "addon-update.chat", prominent: true) { update.openBotChat() }
         case .ended(.yours):   // [manual-restart]
             Spacer()
-            push("Done", id: "addon-update.close") { update.close() }
+            push(String(localized: "Done"), id: "addon-update.close") { update.close() }
             push(AddOnUpdate.askInstead(update.botName), id: "addon-update.ask-bot", prominent: true) { update.askBotInstead() }
         case .ended(.more):   // [plugin-ask-bot]
             Spacer()
-            push("Done", id: "addon-update.close") { update.close() }
+            push(String(localized: "Done"), id: "addon-update.close") { update.close() }
             push(PluginUpdateFlow.shared.handOffButton, id: "addon-update.ask-bot-update", prominent: true) { PluginUpdateFlow.shared.askBotToFinish() }
         case .ended:
             Spacer()
@@ -362,7 +362,7 @@ private struct MacAddOnChangesCard: View {
                     Button {
                         withAnimation(HQMotion.swiftUI(.smooth(duration: HQMotion.move))) { expanded.toggle() }
                     } label: {
-                        Text(expanded ? "Show Fewer" : "Show \(hiddenCount) Earlier \(hiddenCount == 1 ? "Update" : "Updates")")
+                        Text(expanded ? String(localized: "Show Fewer") : String(localized: "Show \(hiddenCount) Earlier \(hiddenCount == 1 ? "Update" : "Updates")"))
                             .font(Font.hq(.footnote, weight: .medium))
                             .foregroundStyle(Color.hqTint)
                     }

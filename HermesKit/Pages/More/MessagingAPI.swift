@@ -137,7 +137,7 @@ nonisolated struct MessagingCatalogPlatform: Sendable, Equatable, Identifiable {
     var id: String { name }
 
     var isBlocked: Bool { !blocked.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    var badgeWord: String { badge.lowercased() == "official" ? "Official" : "Verified" }
+    var badgeWord: String { badge.lowercased() == "official" ? String(localized: "Official") : String(localized: "Verified") }
 
     init(name: String, title: String = "", summary: String = "", badge: String = "verified", disclosure: String = "",
          blocked: String = "", blockedReason: String = "", installCommand: String = "") {
@@ -289,27 +289,27 @@ nonisolated struct MessagingStatus: Sendable, Equatable {
         let state = platform.state?.trimmingCharacters(in: .whitespaces).lowercased() ?? ""
         let error = platform.errorMessage?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !platform.configured {
-            self.init(text: "Needs setup", tone: .warn)
+            self.init(text: String(localized: "Needs setup"), tone: .warn)
         } else if !platform.enabled {
-            self.init(text: "Off", tone: .muted)
+            self.init(text: String(localized: "Off"), tone: .muted)
         } else if !error.isEmpty {
             self.init(text: error, tone: .bad)
         } else if !platform.gatewayRunning {
-            self.init(text: state == "startup_failed" ? "Startup failed" : "Not running", tone: state == "startup_failed" ? .bad : .warn)
+            self.init(text: state == "startup_failed" ? String(localized: "Startup failed") : String(localized: "Not running"), tone: state == "startup_failed" ? .bad : .warn)
         } else {
             switch state {
-            case "connected": self.init(text: "Connected", tone: .good)
-            case "connecting": self.init(text: "Connecting…", tone: .warn)
-            case "retrying": self.init(text: "Retrying…", tone: .warn)
-            case "fatal": self.init(text: "Error", tone: .bad)
-            case "startup_failed": self.init(text: "Startup failed", tone: .bad)
+            case "connected": self.init(text: String(localized: "Connected"), tone: .good)
+            case "connecting": self.init(text: String(localized: "Connecting…"), tone: .warn)
+            case "retrying": self.init(text: String(localized: "Retrying…"), tone: .warn)
+            case "fatal": self.init(text: String(localized: "Error"), tone: .bad)
+            case "startup_failed": self.init(text: String(localized: "Startup failed"), tone: .bad)
             case "pending_restart":
                 // Running, but never reported on: unknown, with no advice to restart a healthy gateway.
-                self.init(text: platform.updatedAt == nil ? "Status unknown" : "Restart needed", tone: .warn)
-            case "", "status_unknown": self.init(text: "Status unknown", tone: .warn)
-            case "disabled": self.init(text: "Off", tone: .muted)
-            case "not_configured": self.init(text: "Needs setup", tone: .warn)
-            case "gateway_stopped": self.init(text: "Not running", tone: .warn)
+                self.init(text: platform.updatedAt == nil ? String(localized: "Status unknown") : String(localized: "Restart needed"), tone: .warn)
+            case "", "status_unknown": self.init(text: String(localized: "Status unknown"), tone: .warn)
+            case "disabled": self.init(text: String(localized: "Off"), tone: .muted)
+            case "not_configured": self.init(text: String(localized: "Needs setup"), tone: .warn)
+            case "gateway_stopped": self.init(text: String(localized: "Not running"), tone: .warn)
             default: self.init(text: MessagingStatus.titled(state), tone: .warn)
             }
         }
@@ -348,10 +348,10 @@ nonisolated struct PairingPerson: Sendable, Equatable, Identifiable {
     var age: String? {
         guard let ageMinutes else { return nil }
         let minutes = Int(max(0, ageMinutes))
-        if minutes < 1 { return "Just now" }
-        if minutes < 60 { return "\(minutes) min ago" }
-        if minutes < 60 * 48 { return "\(minutes / 60) hr ago" }
-        return "\(minutes / 1440) days ago"
+        if minutes < 1 { return String(localized: "Just now") }
+        if minutes < 60 { return String(localized: "\(minutes) min ago") }
+        if minutes < 60 * 48 { return String(localized: "\(minutes / 60) hr ago") }
+        return String(localized: "\(minutes / 1440) days ago")
     }
 }
 
@@ -385,7 +385,7 @@ nonisolated struct MessagingTestResult: Sendable, Equatable {
     init(json: JSONValue) {
         ok = json["ok"]?.bool ?? false
         let text = json["message"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        message = text.isEmpty ? (ok ? "Connected." : "The gateway gave no answer for this test.") : text
+        message = text.isEmpty ? (ok ? String(localized: "Connected.") : String(localized: "The gateway gave no answer for this test.")) : text
     }
 }
 
@@ -640,7 +640,7 @@ nonisolated struct MessagingAPI: Sendable {
         do {
             let answer = try await PagesREST.json(client, "POST", "/api/messaging/telegram/onboarding/start",
                                                   query: MoreWire.profileQuery(profile), json: MessagingBodies.telegramStart(botName: botName), timeout: 45)
-            guard let start = TelegramSetupStart(json: answer) else { throw PagesMessageError("Telegram’s setup service gave an answer that couldn’t be read.") }
+            guard let start = TelegramSetupStart(json: answer) else { throw PagesMessageError(String(localized: "Telegram’s setup service gave an answer that couldn’t be read.")) }
             AppLog.trace("config", "telegram setup start \(AppLog.tag(start.pairingId)) ok")
             return start
         } catch {
@@ -718,7 +718,7 @@ final class TelegramSetup {
 
     init(calls: Calls) { self.calls = calls }
 
-    static let expiredText = "This link expired. Start again."
+    static let expiredText = String(localized: "This link expired. Start again.")
 
     /// Telegram user ids are whole numbers (`TELEGRAM_USER_ID_RE`).
     nonisolated static func isUserId(_ text: String) -> Bool {
@@ -783,7 +783,7 @@ final class TelegramSetup {
             } catch {
                 guard !Task.isCancelled, case .waiting = phase else { return }
                 if Self.isTerminal(error) || (expiresAt.map { now() >= $0 } ?? false) { expire(); return }
-                notice = "Still waiting for Telegram. \(PagesREST.reason(error))"
+                notice = String(localized: "Still waiting for Telegram. \(PagesREST.reason(error))")
             }
         }
     }
@@ -798,7 +798,7 @@ final class TelegramSetup {
     /// Finish: saves the bot with the people allowed to message it.
     func finish(allowed: [String]) {
         guard case .ready(let bot, let owner) = phase, let pairingId else { return }
-        guard !allowed.isEmpty else { notice = "Add at least one Telegram user ID."; return }
+        guard !allowed.isEmpty else { notice = String(localized: "Add at least one Telegram user ID."); return }
         phase = .applying
         notice = nil
         task = Task { [weak self, calls] in

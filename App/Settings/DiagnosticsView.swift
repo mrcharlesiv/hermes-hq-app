@@ -21,28 +21,28 @@ struct DiagnosticsSnapshot: Sendable, Equatable {
     @MainActor static func live(services: any AppServices) -> DiagnosticsSnapshot {
         let timings = StartupTimings.shared
         let entries = timings.entries, marks = timings.marks
-        var gateway: [DiagnosticsReport.Row] = [.init("Address", address(services.account))]
+        var gateway: [DiagnosticsReport.Row] = [.init(String(localized: "Address"), address(services.account))]
         gateway += DiagnosticsReport.socketRows(SocketStats.shared.counts)
         gateway += DiagnosticsReport.returnRows(DiagnosticsReport.appReturns(marks))
         if let probe = (services as? AppModel)?.sessionStore?.probeStats {
             gateway += DiagnosticsReport.sidebarProbeRows(probes: probe.probes, skipped: probe.skipped, full: probe.full, top: probe.top)
         }
         let uploader = LogUploader.shared
-        gateway.append(.init("Logs waiting to send", ByteCountFormatter.string(fromByteCount: Int64(uploader.pendingBytes), countStyle: .file), "pendingBytes"))
-        var sent = uploader.lastUploadAt.map { DiagnosticsReport.dateTime($0) } ?? "Never"
-        if let status = uploader.lastStatus, status != 0 { sent += status > 0 ? " · HTTP \(status)" : " · not reached" }
-        gateway.append(.init("Logs last sent", sent, "lastUploadAt"))
-        let reconnects = DiagnosticsReport.RowList(title: "Recent reconnects",
+        gateway.append(.init(String(localized: "Logs waiting to send"), ByteCountFormatter.string(fromByteCount: Int64(uploader.pendingBytes), countStyle: .file), "pendingBytes"))
+        var sent = uploader.lastUploadAt.map { DiagnosticsReport.dateTime($0) } ?? String(localized: "Never sent")
+        if let status = uploader.lastStatus, status != 0 { sent += status > 0 ? String(localized: " · HTTP \(status)") : String(localized: " · not reached") }
+        gateway.append(.init(String(localized: "Logs last sent"), sent, "lastUploadAt"))
+        let reconnects = DiagnosticsReport.RowList(title: String(localized: "Recent reconnects"),
                                                   rows: DiagnosticsReport.reconnectRows(DiagnosticsReport.reconnects(entries)),
-                                                  empty: "None since launch")
+                                                  empty: String(localized: "None since launch."))
         var snapshot = DiagnosticsSnapshot()
         snapshot.sections = [
-            .init(title: "App", rows: [.init("Version", AboutView.appVersion), .init(DeviceWord.system, UIDevice.current.systemVersion),
-                                       .init("Network", services.connection.isOffline ? "Offline" : "Online")]),
-            .init(title: "Gateway", rows: gateway, list: reconnects),
-            .init(title: "Startup", rows: DiagnosticsReport.startupRows(marks: marks, entries: entries)),
-            .init(title: "Stability, this build", rows: DiagnosticsReport.stabilityRows([:])),
-            .init(title: "Smoothness, this run", rows: DiagnosticsReport.smoothnessRows(Array(FrameMeter.shared.book.totals.values))),
+            .init(title: String(localized: "App"), rows: [.init(String(localized: "Version"), AboutView.appVersion), .init(DeviceWord.system, UIDevice.current.systemVersion),
+                                       .init(String(localized: "Network"), services.connection.isOffline ? String(localized: "Offline") : String(localized: "Online"))]),
+            .init(title: String(localized: "Gateway"), rows: gateway, list: reconnects),
+            .init(title: String(localized: "Startup"), rows: DiagnosticsReport.startupRows(marks: marks, entries: entries)),
+            .init(title: String(localized: "Stability, this build"), rows: DiagnosticsReport.stabilityRows([:])),
+            .init(title: String(localized: "Smoothness, this run"), rows: DiagnosticsReport.smoothnessRows(Array(FrameMeter.shared.book.totals.values))),
             DiagnosticsReport.fieldSection([], build: StabilityCounts.build),
         ]
         snapshot.errors = DiagnosticsTimeline.shared.recentErrors()
@@ -57,11 +57,12 @@ struct DiagnosticsSnapshot: Sendable, Equatable {
         for (key, value) in PushAlertDiagnostics.counts() { stability["alerts.\(key)"] = Double(value) }
         let latest = FieldHistory.latest(build: build)
         for key in ["hangCount", "peakMemoryBytes"] { if let value = latest[key] { stability[key] = value } }
-        if let index = copy.sections.firstIndex(where: { $0.title == "Stability, this build" }) {
-            copy.sections[index].rows = DiagnosticsReport.stabilityRows(stability)
+        // By position, not title: the titles are localized.
+        if copy.sections.indices.contains(3) {
+            copy.sections[3].rows = DiagnosticsReport.stabilityRows(stability)
         }
-        if let index = copy.sections.firstIndex(where: { $0.title == "Field metrics, from \(DeviceWord.system)" }) {
-            copy.sections[index] = DiagnosticsReport.fieldSection(DiagnosticsReport.fieldHistory(FieldHistory.saved()), build: build)
+        if copy.sections.indices.contains(5) {
+            copy.sections[5] = DiagnosticsReport.fieldSection(DiagnosticsReport.fieldHistory(FieldHistory.saved()), build: build)
         }
         copy.earlier = DiagnosticsTimeline.shared.earlierErrors()
         copy.reports = DiagnosticsReport.nativeReports(CrashLog.saved(build: build))
@@ -71,7 +72,7 @@ struct DiagnosticsSnapshot: Sendable, Equatable {
     /// The signed-in gateway's host (with its port when it has one), shown locally on screen.
     /// Exported Copy Diagnostics redacts this row via `DiagnosticsReport.redactedAddress(_:)`.
     static func address(_ account: GatewayAccount?) -> String {
-        guard let url = account?.baseURL, let host = url.host() else { return "Unknown" }
+        guard let url = account?.baseURL, let host = url.host() else { return String(localized: "Unknown") }
         let formattedHost = (host.contains(":") && !host.hasPrefix("[")) ? "[\(host)]" : host
         return url.port.map { "\(formattedHost):\($0)" } ?? host
     }
@@ -89,7 +90,9 @@ struct DiagnosticsView: View {
     @State private var shareFrame: CGRect = .zero
     @Environment(\.scenePhase) private var scenePhase
 
-    static let intro = "Copy this and send it with a bug report. Passwords, tokens, cookies and web-address details are removed, but error text is included, so read it before you share it."
+    static var intro: String {
+        String(localized: "Copy this and send it with a bug report. Passwords, tokens, cookies and web-address details are removed, but error text is included, so read it before you share it.")
+    }
 
     var body: some View {
         List { Group {
@@ -142,7 +145,7 @@ struct DiagnosticsView: View {
                     ForEach(Array(section.rows.enumerated()), id: \.offset) { _, row in valueRow(row) }
                     if let list = section.list {
                         subheader(list.title)
-                        if list.rows.isEmpty { emptyRow(list.empty + ".") }
+                        if list.rows.isEmpty { emptyRow(list.empty) }
                         ForEach(Array(list.rows.enumerated()), id: \.offset) { _, row in stackedRow(top: row.value, bottom: row.label) }
                     }
                 } header: { HQSectionLabel {
@@ -150,10 +153,10 @@ struct DiagnosticsView: View {
                 } }
             }
             Section {
-                if snapshot.errors.isEmpty { emptyRow("None since launch.") }
+                if snapshot.errors.isEmpty { emptyRow(String(localized: "None since launch.")) }
                 ForEach(Array(snapshot.errors.enumerated()), id: \.offset) { _, group in errorRow(group) }
                 if !snapshot.earlier.isEmpty {
-                    subheader("Before the last launch")
+                    subheader(String(localized: "Before the last launch"))
                     ForEach(Array(snapshot.earlier.enumerated()), id: \.offset) { _, group in errorRow(group) }
                 }
             } header: { HQSectionLabel {

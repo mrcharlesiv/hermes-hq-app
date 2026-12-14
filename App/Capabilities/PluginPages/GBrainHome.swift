@@ -39,7 +39,7 @@ final class GBrainHomeModel {
             return
         }
         guard capabilities.isConnected else {
-            phase = .failed("Reconnect to your gateway to open GBrain.")
+            phase = .failed(String(localized: "Reconnect to your gateway to open GBrain."))
             return
         }
         do {
@@ -98,7 +98,7 @@ final class GBrainHomeController: UIViewController, KeyRefreshing {
         self.context = context
         requested = profile
         super.init(nibName: nil, bundle: nil)
-        title = "GBrain"
+        title = String(localized: "GBrain")
         navigationItem.largeTitleDisplayMode = .never
     }
 
@@ -123,7 +123,7 @@ final class GBrainHomeController: UIViewController, KeyRefreshing {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         if context.bots.isEmpty, let app = context.services as? AppModel, !app.botsLoaded {
-            show(MorePageController(title: "GBrain", MoreSkeleton(rows: 3, label: "Loading bots…")))
+            show(MorePageController(title: String(localized: "GBrain"), MoreSkeleton(rows: 3, label: String(localized: "Loading bots…"))))
             readTask?.cancel()
             readTask = Task { [weak self] in
                 await app.waitForDiscoveryRoster()
@@ -158,8 +158,8 @@ final class GBrainHomeController: UIViewController, KeyRefreshing {
         guard let profile, context.services.account?.id == context.account.id else {
             model = nil
             resetBar()
-            show(MorePageController(title: "GBrain", MoreEmptyState(symbol: "brain", title: "No Bots Available",
-                text: "Connect to a gateway with a visible bot to use GBrain.") { [weak self] in
+            show(MorePageController(title: String(localized: "GBrain"), MoreEmptyState(symbol: "brain", title: String(localized: "No Bots Available"),
+                text: String(localized: "Connect to a gateway with a visible bot to use GBrain.")) { [weak self] in
                 Button("Try Again") { self?.select(self?.bots.first?.id) }.hqEmptyActionButtonStyle()
             }))
             return
@@ -179,7 +179,7 @@ final class GBrainHomeController: UIViewController, KeyRefreshing {
     }
 
     private func showStart(_ next: GBrainHomeModel) {
-        show(MorePageController(title: "GBrain", identifier: "gbrain.home",
+        show(MorePageController(title: String(localized: "GBrain"), identifier: "gbrain.home",
                                 GBrainStartView(model: next, retry: { [weak self] in self?.refresh() },
                                                 enable: { [weak self] in self?.refresh(turnOn: true) },
                                                 guide: { [weak self] in
@@ -228,7 +228,7 @@ final class GBrainHomeController: UIViewController, KeyRefreshing {
         navigationItem.rightBarButtonItems = nil
         navigationItem.subtitle = nil
         #if targetEnvironment(macCatalyst)
-        navigationItem.leftBarButtonItem = MacToolBar.lead(title: "GBrain", popUp: nil)
+        navigationItem.leftBarButtonItem = MacToolBar.lead(title: String(localized: "GBrain"), popUp: nil)
         navigationItem.leftItemsSupplementBackButton = true
         navigationItem.titleView = UIView()
         #endif
@@ -248,8 +248,8 @@ final class GBrainHomeController: UIViewController, KeyRefreshing {
                     self.select(bot.id)
                 }
             }
-            PluginWebPageController.addBotMenu(UIMenu(title: "Show For", children: choices), to: navigationItem,
-                                                title: "GBrain", bot: model.botName, identifier: "gbrain.bot")
+            PluginWebPageController.addBotMenu(UIMenu(title: String(localized: "Show For"), children: choices), to: navigationItem,
+                                                title: String(localized: "GBrain"), bot: model.botName, identifier: "gbrain.bot")
         }
     }
 
@@ -267,12 +267,12 @@ private struct GBrainStartView: View {
     var body: some View {
         switch model.phase {
         case .loading, .ready:
-            MoreSkeleton(rows: 3, label: "Checking GBrain…", retry: retry)
+            MoreSkeleton(rows: 3, label: String(localized: "Checking GBrain…"), retry: retry)
         case .failed(let reason):
-            MoreErrorState(title: "Couldn’t Open GBrain", reason: reason, page: "GBrain", unavailableSymbol: "brain", retry: retry)
+            MoreErrorState(title: String(localized: "Couldn’t Open GBrain"), reason: reason, page: "GBrain", unavailableSymbol: "brain", retry: retry)
         case .restart:
-            MoreEmptyState(symbol: "arrow.clockwise", title: "Waiting for the GBrain Page",
-                           text: "GBrain is on for \(model.botName). Check for hidden plugins in the Hermes dashboard. A new install may need a gateway restart.") {
+            MoreEmptyState(symbol: "arrow.clockwise", title: String(localized: "Waiting for the GBrain Page"),
+                           text: String(localized: "GBrain is on for \(model.botName). Check for hidden plugins in the Hermes dashboard. A new install may need a gateway restart.")) {
                 Button("Try Again", action: retry).hqEmptyActionButtonStyle()
             }
         case .install, .disabled:
@@ -295,13 +295,13 @@ private struct GBrainStartView: View {
                         Label("GBrain Setup Guide", systemImage: "arrow.up.right.square")
                     }.accessibilityIdentifier("gbrain.guide")
                 }
-            } header: { HQSectionLabel { Text(installing ? "Connect Your Knowledge Base" : "Plugin Off") } }
+            } header: { HQSectionLabel { Text(installing ? String(localized: "Connect Your Knowledge Base") : String(localized: "Plugin Off")) } }
             Section {
                 Text(PluginCatalogEntry.gbrainDisclosure).fixedSize(horizontal: false, vertical: true)
             } header: { HQSectionLabel { Text("Bot Access") } }
             Section {
                 if model.readOnly {
-                    Text("This gateway is read-only. Ask a gateway administrator to \(installing ? "install" : "enable") the plugin for \(model.botName).")
+                    Text(installing ? "This gateway is read-only. Ask a gateway administrator to install the plugin for \(model.botName)." : "This gateway is read-only. Ask a gateway administrator to enable the plugin for \(model.botName).")
                 } else if !model.capabilities.isConnected {
                     Text(MorePages.offlineFooter)
                 } else if installer.uncertain || installer.already != nil || (!installing && !canEnable) {

@@ -15,8 +15,8 @@ nonisolated struct LicenseNotice: Codable, Sendable, Hashable, Identifiable {
 }
 
 nonisolated enum LicenseNotices {
-    static let intro = "This app is built on Hermes Agent by Nous Research and the open-source software below. \(DeviceWord.Tap) one to read its license."
-    static let failure = "The licenses couldn’t load."
+    static let intro = String(localized: "This app is built on Hermes Agent by Nous Research and the open-source software below. \(DeviceWord.Tap) one to read its license.")
+    static let failure = String(localized: "The licenses couldn’t load.")
     static let first = "Hermes Agent (Nous Research)"
 
     /// Decodes leniently: an entry without a name or text is skipped; Hermes is put first, the rest by name.

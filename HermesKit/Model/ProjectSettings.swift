@@ -31,7 +31,7 @@ nonisolated struct ProjectAutoDone: Hashable, Sendable {
 
     var isOff: Bool { days == nil && !onMerge }
 
-    static func title(days: Int?) -> String { days.map { "After \($0) Days" } ?? "Never" }
+    static func title(days: Int?) -> String { days.map { String(localized: "After \($0) Days") } ?? String(localized: "Never") }
 }
 
 /// [project-new-chat-model] The model and reasoning a project's New Chat starts with. A part left out is the bot's own.
@@ -114,9 +114,9 @@ nonisolated struct ProjectLook: Codable, Hashable, Sendable {
             return colorName.map { "\(symbolName) · \($0)" } ?? symbolName
         }
         if let colorName {
-            return "\(colorName) Folder"
+            return String(localized: "\(colorName) Folder")
         }
-        return "Default Folder"
+        return String(localized: "Default Folder")
     }
 
     /// Curated project emojis for one-tap picking.
@@ -129,30 +129,30 @@ nonisolated struct ProjectLook: Codable, Hashable, Sendable {
 
     /// Curated monochrome SF Symbols for cleaner / Desktop Look project badges.
     static let symbols: [(name: String, label: String)] = [
-        ("hammer.fill", "Tools"),
-        ("wrench.and.screwdriver.fill", "Build"),
-        ("terminal.fill", "Terminal"),
-        ("chevron.left.forwardslash.chevron.right", "Code"),
-        ("iphone", "Phone"),
-        ("laptopcomputer", "Computer"),
-        ("globe", "Web"),
-        ("server.rack", "Server"),
-        ("paintbrush.fill", "Design"),
-        ("sparkles", "Sparkles"),
-        ("bolt.fill", "Lightning"),
-        ("doc.text.fill", "Document"),
-        ("book.fill", "Book"),
-        ("chart.bar.fill", "Analytics"),
-        ("banknote.fill", "Finance"),
-        ("cart.fill", "Shopping"),
-        ("house.fill", "Home"),
-        ("leaf.fill", "Nature"),
-        ("music.note", "Music"),
-        ("gamecontroller.fill", "Gaming"),
-        ("camera.fill", "Camera"),
-        ("lock.shield.fill", "Security"),
-        ("flame.fill", "Flame"),
-        ("star.fill", "Star"),
+        ("hammer.fill", String(localized: "Tools")),
+        ("wrench.and.screwdriver.fill", String(localized: "Build")),
+        ("terminal.fill", String(localized: "Terminal")),
+        ("chevron.left.forwardslash.chevron.right", String(localized: "Code")),
+        ("iphone", String(localized: "Phone")),
+        ("laptopcomputer", String(localized: "Computer")),
+        ("globe", String(localized: "Web")),
+        ("server.rack", String(localized: "Server")),
+        ("paintbrush.fill", String(localized: "Design")),
+        ("sparkles", String(localized: "Sparkles")),
+        ("bolt.fill", String(localized: "Lightning")),
+        ("doc.text.fill", String(localized: "Document")),
+        ("book.fill", String(localized: "Book")),
+        ("chart.bar.fill", String(localized: "Analytics")),
+        ("banknote.fill", String(localized: "Finance")),
+        ("cart.fill", String(localized: "Shopping")),
+        ("house.fill", String(localized: "Home")),
+        ("leaf.fill", String(localized: "Nature")),
+        ("music.note", String(localized: "Music")),
+        ("gamecontroller.fill", String(localized: "Gaming")),
+        ("camera.fill", String(localized: "Camera")),
+        ("lock.shield.fill", String(localized: "Security")),
+        ("flame.fill", String(localized: "Flame")),
+        ("star.fill", String(localized: "Star")),
     ]
 
     static func symbolLabel(_ name: String) -> String {

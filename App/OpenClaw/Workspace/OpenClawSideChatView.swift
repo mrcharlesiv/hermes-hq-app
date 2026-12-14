@@ -66,13 +66,13 @@ struct OpenClawSideChatView: View {
                     OpenClawCompanionStatus(model: model)
                     if model.turns.isEmpty {
                         if !model.loadingHistory && model.unavailableReason == nil && model.errorMessage == nil {
-                            OCEmpty("Ask a side question",
-                                    message: "Ask about this conversation or its workspace. Your agent keeps working and the main transcript stays unchanged.",
+                            OCEmpty(String(localized: "Ask a side question"),
+                                    message: String(localized: "Ask about this conversation or its workspace. Your agent keeps working and the main transcript stays unchanged."),
                                     systemImage: "bubble.left.and.bubble.right")
                                 .padding(.vertical, dp(32))
                         }
                     } else {
-                        OCHint("Only visible in Side Chat. These questions stay out of the main transcript.")
+                        OCHint(String(localized: "Only visible in Side Chat. These questions stay out of the main transcript."))
                         ForEach(model.turns) { turn in
                             OpenClawCompanionTurnView(model: model, turn: turn)
                                 .id(turn.id)

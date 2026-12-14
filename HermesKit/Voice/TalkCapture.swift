@@ -597,7 +597,7 @@ nonisolated final class TalkCaptureCore: @unchecked Sendable {
                     if box.resume() { return .resumed }
                 }
                 if AVAudioSession.sharedInstance().currentRoute.inputs.isEmpty, AVAudioSession.sharedInstance().availableInputs?.isEmpty != false {
-                    return .failed("no microphone is connected")
+                    return .failed(String(localized: "no microphone is connected"))
                 }
                 box.stop()
                 do {
@@ -664,7 +664,7 @@ nonisolated final class TalkEngineBox: @unchecked Sendable {
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw TalkCaptureError.noMicrophone }
         guard let target, let converter = AVAudioConverter(from: format, to: target) else {
-            throw TalkCaptureError.failed("The microphone’s format can’t be converted.")
+            throw TalkCaptureError.failed(String(localized: "The microphone’s format can’t be converted."))
         }
         let tap = TapConverter(converter: converter, target: target)
         let player = AVAudioPlayerNode()

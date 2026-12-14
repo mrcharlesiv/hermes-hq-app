@@ -630,7 +630,7 @@ final class HotelPhotoGalleryController: UIViewController, UIScrollViewDelegate,
         view.accessibilityIdentifier = "travel.hotel.gallery"
 
         let close = PhotoViewerChrome.close(action: UIAction { [weak self] _ in self?.dismiss(animated: true) })
-        close.accessibilityLabel = "Close"
+        close.accessibilityLabel = String(localized: "Close")
         close.accessibilityIdentifier = "travel.hotel.gallery.close"
         navigationItem.hqPlaceClose(close)
 
@@ -763,7 +763,7 @@ final class HotelPhotoGalleryController: UIViewController, UIScrollViewDelegate,
             btn.layer.cornerRadius = dp(8)
             btn.layer.cornerCurve = .continuous
             btn.clipsToBounds = true
-            btn.accessibilityLabel = "Photo \(i + 1) of \(urls.count)"
+            btn.accessibilityLabel = String(localized: "Photo \(i + 1) of \(urls.count)")
             btn.accessibilityIdentifier = "travel.hotel.gallery.thumb.\(i)"
             let thumb = ShoppingPhotoView()
             thumb.frame = btn.bounds
@@ -797,7 +797,7 @@ final class HotelPhotoGalleryController: UIViewController, UIScrollViewDelegate,
 
     private func showCurrent() {
         title = hotelName
-        navigationItem.subtitle = "\(index + 1) of \(urls.count)"
+        navigationItem.subtitle = String(localized: "\(index + 1) of \(urls.count)")
         imageView.set(images: [urls[index]], fallbackPages: fallbackPages, maxPoints: 800)
         arrows?.update(index: index, count: urls.count, hidden: false)
         for (i, btn) in thumbButtons.enumerated() {

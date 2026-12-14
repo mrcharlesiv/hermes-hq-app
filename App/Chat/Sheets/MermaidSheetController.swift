@@ -65,24 +65,24 @@ final class MermaidSheetController: UIViewController, UIScrollViewDelegate, UICo
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
 
-        let copy = UIBarButtonItem(title: "Copy Image", image: UIImage(systemName: "doc.on.doc"), primaryAction: UIAction { [weak self] _ in
+        let copy = UIBarButtonItem(title: String(localized: "Copy Image"), image: UIImage(systemName: "doc.on.doc"), primaryAction: UIAction { [weak self] _ in
             self?.copyPNG()
         })
-        copy.accessibilityLabel = "Copy Image"
+        copy.accessibilityLabel = String(localized: "Copy Image")
         copy.accessibilityIdentifier = "mermaid.copyImage"
         copyItem = copy
 
         let share = UIBarButtonItem(image: UIImage(systemName: "square.and.arrow.up"), primaryAction: UIAction { [weak self] _ in
             self?.sharePNG()
         })
-        share.accessibilityLabel = "Share Diagram"
+        share.accessibilityLabel = String(localized: "Share Diagram")
         share.accessibilityIdentifier = "mermaid.share"
         shareItem = share
 
         let toggle = UIBarButtonItem(image: UIImage(systemName: "chevron.left.forwardslash.chevron.right"), primaryAction: UIAction { [weak self] _ in
             self?.toggleSource()
         })
-        toggle.accessibilityLabel = "Toggle Source"
+        toggle.accessibilityLabel = String(localized: "Toggle Source")
         toggle.accessibilityIdentifier = "mermaid.toggleSource"
         toggleItem = toggle
 
@@ -171,12 +171,12 @@ final class MermaidSheetController: UIViewController, UIScrollViewDelegate, UICo
             sourceView?.isHidden = false
             scroll.isHidden = true
             toggleItem?.image = UIImage(systemName: "eye")
-            toggleItem?.accessibilityLabel = "Show Diagram"
+            toggleItem?.accessibilityLabel = String(localized: "Show Diagram")
         } else {
             sourceView?.isHidden = true
             scroll.isHidden = false
             toggleItem?.image = UIImage(systemName: "chevron.left.forwardslash.chevron.right")
-            toggleItem?.accessibilityLabel = "Toggle Source"
+            toggleItem?.accessibilityLabel = String(localized: "Toggle Source")
         }
     }
 
@@ -187,7 +187,7 @@ final class MermaidSheetController: UIViewController, UIScrollViewDelegate, UICo
               UIImage(data: png) != nil else { return false }
         UIPasteboard.general.setData(png, forPasteboardType: "public.png")
         Haptics.play(.success)
-        HQAnnounce.say("Diagram image copied")
+        HQAnnounce.say(String(localized: "Diagram image copied"))
         copyItem?.image = UIImage(systemName: "checkmark")
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.5))
@@ -226,15 +226,15 @@ final class MermaidSheetController: UIViewController, UIScrollViewDelegate, UICo
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
                                 configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
         UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            let copyImg = UIAction(title: "Copy Image", image: UIImage(systemName: "doc.on.doc")) { _ in
+            let copyImg = UIAction(title: String(localized: "Copy Image"), image: UIImage(systemName: "doc.on.doc")) { _ in
                 _ = self?.copyPNG()
             }
-            let copySrc = UIAction(title: "Copy Mermaid Source", image: UIImage(systemName: "chevron.left.forwardslash.chevron.right")) { _ in
+            let copySrc = UIAction(title: String(localized: "Copy Mermaid Source"), image: UIImage(systemName: "chevron.left.forwardslash.chevron.right")) { _ in
                 UIPasteboard.general.string = self?.diagram.source
                 Haptics.play(.success)
-                HQAnnounce.say("Mermaid source copied")
+                HQAnnounce.say(String(localized: "Mermaid source copied"))
             }
-            let shareImg = UIAction(title: "Share PNG…", image: UIImage(systemName: "square.and.arrow.up")) { _ in
+            let shareImg = UIAction(title: String(localized: "Share PNG…"), image: UIImage(systemName: "square.and.arrow.up")) { _ in
                 self?.sharePNG()
             }
             return UIMenu(children: [copyImg, copySrc, shareImg])

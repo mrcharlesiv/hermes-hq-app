@@ -16,9 +16,9 @@ nonisolated enum NeedsInput: String, Sendable, Hashable {
 
     var statusText: String {
         switch self {
-        case .approval: "Waiting for your approval"
-        case .reply: "Waiting for your reply"
-        case .waiting: "Waiting for you"
+        case .approval: String(localized: "Waiting for your approval")
+        case .reply: String(localized: "Waiting for your reply")
+        case .waiting: String(localized: "Waiting for you")
         }
     }
 }

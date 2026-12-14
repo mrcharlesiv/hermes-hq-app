@@ -19,10 +19,10 @@ nonisolated enum VoiceQuestionText {
             let choices = (question.choices ?? []).map(LiveVoiceWire.collapse).filter { !$0.isEmpty }
             guard !choices.isEmpty else { return words }
             let list = choices.count == 1 ? choices[0]
-                : choices.dropLast().joined(separator: ", ") + ", or " + choices[choices.count - 1]
-            return "\(words) The choices are: \(list)."
+                : choices.dropLast().joined(separator: ", ") + String(localized: ", or ") + choices[choices.count - 1]
+            return String(localized: "\(words) The choices are: \(list).")
         }
-        return "Before I can go on, I need to know: " + asked.joined(separator: " And: ")
+        return String(localized: "Before I can go on, I need to know: ") + asked.joined(separator: String(localized: " And: "))
     }
 
     /// The answer sent for one question: the choice the person named (its words, or "the first one"), else what they said.

@@ -65,10 +65,10 @@ nonisolated enum MediaTags {
 
     static func kindWord(_ path: String) -> String {
         switch MediaKinds.refKind(ofName: path) {
-        case .image: return "Image"
-        case .video: return "Video"
-        case .audio: return "Audio"
-        case .file: return "File"
+        case .image: return String(localized: "Image")
+        case .video: return String(localized: "Video")
+        case .audio: return String(localized: "Audio")
+        case .file: return String(localized: "File")
         }
     }
 

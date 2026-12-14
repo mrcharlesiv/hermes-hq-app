@@ -110,14 +110,14 @@ nonisolated enum DrawerChatFilter: String, CaseIterable, Sendable {
                 result.empty = SessionsLoadWords.chatsTitle
             } else {
                 switch filter {
-                case .needsYou: result.empty = "No chats need your input."
-                case .working: result.empty = "No chats are working."
-                case .unread: result.empty = "No unread chats."
-                case .drafts: result.empty = "No drafts or undelivered messages."
-                case .archived: result.empty = projectKey == nil ? "No archived chats." : "No completed chats."
-                case .otherApps: result.empty = "No chats from other apps."
-                case .runs: result.empty = "No background or scheduled runs."
-                case nil: result.empty = projectKey == nil ? "No other chats yet." : "No recent chats in this project."
+                case .needsYou: result.empty = String(localized: "No chats need your input.")
+                case .working: result.empty = String(localized: "No chats are working.")
+                case .unread: result.empty = String(localized: "No unread chats.")
+                case .drafts: result.empty = String(localized: "No drafts or undelivered messages.")
+                case .archived: result.empty = projectKey == nil ? String(localized: "No archived chats.") : String(localized: "No completed chats.")
+                case .otherApps: result.empty = String(localized: "No chats from other apps.")
+                case .runs: result.empty = String(localized: "No background or scheduled runs.")
+                case nil: result.empty = projectKey == nil ? String(localized: "No other chats yet.") : String(localized: "No recent chats in this project.")
                 }
             }
         }

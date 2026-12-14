@@ -55,13 +55,13 @@ nonisolated enum TasksNavigationLayout {
 
     static func title(for view: TodoView, sections: [TodoUserSection]) -> String {
         switch view {
-        case .today: return "Today"
-        case .upcoming: return "Upcoming"
-        case .inbox: return "Inbox"
-        case .goals: return "Goals"
-        case .suggested: return "Suggested"
-        case .bots: return "Bots’ Tasks"
-        case .list(let id): return sections.first { $0.id == id }?.name ?? "List"
+        case .today: return String(localized: "Today")
+        case .upcoming: return String(localized: "Upcoming")
+        case .inbox: return String(localized: "Inbox")
+        case .goals: return String(localized: "Goals")
+        case .suggested: return String(localized: "Suggested")
+        case .bots: return String(localized: "Bots’ Tasks")
+        case .list(let id): return sections.first { $0.id == id }?.name ?? String(localized: "List")
         }
     }
 
@@ -134,15 +134,15 @@ struct TasksOverviewSuggestedRowModel: Hashable {
     var identifier: String { "tasks.view.suggested" }
 
     var subtitle: String? {
-        if looking { return "Looking for ideas…" }
-        if !isOn { return "Off" }
+        if looking { return String(localized: "Looking for ideas…") }
+        if !isOn { return String(localized: "Off") }
         return nil
     }
 
     var spoken: String {
-        if looking { return "Suggested, looking for ideas" }
-        if !isOn { return "Suggested, off" }
-        return "Suggested, \(count) \(count == 1 ? "idea" : "ideas")"
+        if looking { return String(localized: "Suggested, looking for ideas") }
+        if !isOn { return String(localized: "Suggested, off") }
+        return String(localized: "Suggested, \(count) \(count == 1 ? "idea" : "ideas")")
     }
 }
 
@@ -159,7 +159,7 @@ struct TasksOverviewAgentsModel: Hashable {
     var botsIdentifier: String { "tasks.view.bots" }
     var botsSpoken: String {
         let count = botsCount ?? 0
-        return "Bots’ Tasks, \(count) \(count == 1 ? "task" : "tasks")"
+        return String(localized: "Bots’ Tasks, \(count) \(count == 1 ? "task" : "tasks")")
     }
 }
 
@@ -330,7 +330,7 @@ struct TasksOverviewListsCard: View {
                                 return tile
                             }, from: MainTabController.current)
                         } label: {
-                            Label(onFav ? "Remove from Favorites" : "Add to Favorites", systemImage: onFav ? "star.slash" : "star")
+                            Label(onFav ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"), systemImage: onFav ? "star.slash" : "star")
                         }
                         if editsLists {
                             Divider()
@@ -512,7 +512,7 @@ struct TasksOverviewSuggestedCard: View {
         let large = typeSize.isAccessibilitySize
         VStack(alignment: .leading, spacing: expanded ? dp(8) : dp(4)) {
             HStack(alignment: .firstTextBaseline, spacing: dp(10)) {
-                Text(idea.title.isEmpty ? "Untitled Idea" : idea.title)
+                Text(idea.title.isEmpty ? String(localized: "Untitled Idea") : idea.title)
                     .font(Font.hq(.callout, weight: .semibold))
                     .foregroundStyle(Color.hqLabel)
                     .lineLimit(expanded ? nil : (large ? 4 : 2))
@@ -550,7 +550,7 @@ struct TasksOverviewSuggestedCard: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!enabled || card.busy)
-                .hqIconLabel("Dismiss")
+                .hqIconLabel(String(localized: "Dismiss"))
                 .accessibilityIdentifier("tasks.overview.idea.dismiss.\(idea.title)")
             }
 
@@ -756,7 +756,7 @@ struct TasksSidebarView: View {
         let _ = Theme.touch()
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: dp(2)) {
-                sectionHeading("Views")
+                sectionHeading(String(localized: "Views"))
                 ForEach(model.smart) { tile in
                     sidebarRow(
                         title: tile.title,
@@ -771,7 +771,7 @@ struct TasksSidebarView: View {
                     )
                 }
 
-                sectionHeading("My Lists")
+                sectionHeading(String(localized: "My Lists"))
                     .padding(.top, dp(12))
                 ForEach(model.lists) { list in
                     let isPicked = model.picked == .list(list.id)
@@ -825,12 +825,12 @@ struct TasksSidebarView: View {
                 }
 
                 if let agents = model.agents, !agents.isEmpty {
-                    sectionHeading("Agents")
+                    sectionHeading(String(localized: "Agents"))
                         .padding(.top, dp(12))
                     if let suggested = agents.suggested {
                         let isPicked = model.picked == .suggested
                         sidebarRow(
-                            title: "Suggested",
+                            title: String(localized: "Suggested"),
                             count: suggested.isOn ? suggested.count : nil,
                             picked: isPicked,
                             spoken: suggested.spoken,
@@ -844,7 +844,7 @@ struct TasksSidebarView: View {
                     if let botsCount = agents.botsCount {
                         let isPicked = model.picked == .bots
                         sidebarRow(
-                            title: "Bots’ Tasks",
+                            title: String(localized: "Bots’ Tasks"),
                             count: botsCount,
                             picked: isPicked,
                             spoken: agents.botsSpoken,

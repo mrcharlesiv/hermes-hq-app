@@ -4,9 +4,9 @@ import UIKit
 enum QueuedAttachmentSummary {
     static func words(_ attachments: [DraftAttachment]) -> String {
         let photos = attachments.filter { $0.kind == .image }.count
-        if attachments.count == 1 { return photos == 1 ? "Photo" : (attachments[0].kind == .link ? LinkText.display(attachments[0].name) : attachments[0].name) }
-        if photos == attachments.count { return "\(photos) Photos" }
-        return "\(attachments.count) Attachments"
+        if attachments.count == 1 { return photos == 1 ? String(localized: "Photo") : (attachments[0].kind == .link ? LinkText.display(attachments[0].name) : attachments[0].name) }
+        if photos == attachments.count { return String(localized: "\(photos) Photos") }
+        return String(localized: "\(attachments.count) Attachments")
     }
 
     /// A 28 pt thumbnail of the first photo (from the tray's cache).

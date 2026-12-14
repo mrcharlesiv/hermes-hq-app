@@ -4,7 +4,7 @@
 import SwiftUI
 
 nonisolated struct PhoneSetupCheck: Equatable, Sendable {
-    static let optimizationNotice = "This updates speech recognition, interruptions, noise suppression, timing and recording on the samplehost assistant everywhere it’s used. Your greeting and voice stay the same."
+    static let optimizationNotice = String(localized: "This updates speech recognition, interruptions, noise suppression, timing and recording on the samplehost assistant everywhere it’s used. Your greeting and voice stay the same.")
 
     nonisolated enum State: String, Equatable, Sendable { case pass, fail, warn, unknown }
     nonisolated struct Row: Identifiable, Equatable, Sendable {
@@ -25,7 +25,7 @@ nonisolated struct PhoneSetupCheck: Equatable, Sendable {
         var balance: Result<samplehostBalance, samplehostError>?
     }
 
-    static let couldNotCheck = "Couldn't check this right now. Try again."
+    static let couldNotCheck = String(localized: "Couldn't check this right now. Try again.")
 
     /// ISO country for a number's calling code, for the profile's allowed destinations.
     static func country(of number: String) -> String? {
@@ -42,9 +42,9 @@ nonisolated struct PhoneSetupCheck: Equatable, Sendable {
         switch reads.numbers {
         case .success?: rows.append(Row(id: "key", state: .pass, sentence: "Your samplehost key works."))
         case .failure(.badKey)?: rows.append(Row(id: "key", state: .fail, sentence: "samplehost didn't accept your key.",
-                                                 fix: "Use Replace API Key in Phone Calls settings. Your local history will stay on this device."))
+                                                 fix: String(localized: "Use Replace API Key in Phone Calls settings. Your local history will stay on this device.")))
         case .failure(.forbidden)?: rows.append(Row(id: "key", state: .fail, sentence: "This key can’t read your samplehost numbers.",
-                                                    fix: "Check the key’s permissions in the samplehost portal."))
+                                                    fix: String(localized: "Check the key’s permissions in the samplehost portal.")))
         default: rows.append(Row(id: "key", state: .unknown, sentence: "Your samplehost key: " + couldNotCheck))
         }
         // The From number.
@@ -54,16 +54,16 @@ nonisolated struct PhoneSetupCheck: Equatable, Sendable {
                 numberCountry = number.country
                 if number.status != nil && number.status != "active" {
                     rows.append(Row(id: "number", state: .fail, sentence: "\(from) isn't active (\(number.status ?? "")).",
-                                    fix: "Wait until samplehost shows it as active, or choose another number."))
+                                    fix: String(localized: "Wait until samplehost shows it as active, or choose another number.")))
                 } else if number.connection_id != setup.connectionID {
                     rows.append(Row(id: "number", state: .fail, sentence: "\(from) isn't on the voice connection you chose.",
-                                    fix: "Link the number below or choose its existing connection in Phone Calls settings.", relink: true))
+                                    fix: String(localized: "Link the number below or choose its existing connection in Phone Calls settings."), relink: true))
                 } else {
-                    rows.append(Row(id: "number", state: .pass, sentence: "\(from) is active and on your voice connection."))
+                    rows.append(Row(id: "number", state: .pass, sentence: String(localized: "\(from) is active and on your voice connection.")))
                 }
             } else {
                 rows.append(Row(id: "number", state: .fail, sentence: "\(from.isEmpty ? "No From number" : from) isn't on this samplehost account.",
-                                fix: "Choose an active number in Phone Calls settings."))
+                                fix: String(localized: "Choose an active number in Phone Calls settings.")))
             }
         } else {
             rows.append(Row(id: "number", state: .unknown, sentence: "Your From number: " + couldNotCheck))
@@ -73,7 +73,7 @@ nonisolated struct PhoneSetupCheck: Equatable, Sendable {
         case .success(let app)?:
             if app.active == false {
                 rows.append(Row(id: "connection", state: .fail, sentence: "The voice connection is turned off.",
-                                fix: "\(DeviceWord.Tap) Fix voice connection below, or turn it on in the samplehost portal (Voice › Programmable Voice)."))
+                                fix: String(localized: "\(DeviceWord.Tap) Fix voice connection below, or turn it on in the samplehost portal (Voice › Programmable Voice).")))
             } else if !samplehostHasValidWebhookURL(app.webhook_event_url) {
                 rows.append(Row(id: "connection", state: .fail,
                                 sentence: "The voice connection has no valid https:// webhook URL, so samplehost won't place calls on it.",
@@ -83,12 +83,12 @@ nonisolated struct PhoneSetupCheck: Equatable, Sendable {
             }
             if (app.outbound?.outbound_voice_profile_id ?? "").isEmpty {
                 rows.append(Row(id: "profile", state: .fail, sentence: "The connection has no outbound voice profile, so it can't call out.",
-                                fix: "\(DeviceWord.Tap) Fix voice connection below, or attach an outbound voice profile in the samplehost portal."))
+                                fix: String(localized: "\(DeviceWord.Tap) Fix voice connection below, or attach an outbound voice profile in the samplehost portal.")))
             }
         case .failure(let err)? where err.isNotFound:
             rows.append(Row(id: "connection", state: .fail,
-                            sentence: "The voice connection isn't a Voice API (Call Control) application — TeXML and SIP connections can't place calls here.",
-                            fix: "\(DeviceWord.Tap) Fix voice connection below, or choose a Voice API application in Phone Calls settings."))
+                            sentence: String(localized: "The voice connection isn't a Voice API (Call Control) application — TeXML and SIP connections can't place calls here."),
+                            fix: String(localized: "\(DeviceWord.Tap) Fix voice connection below, or choose a Voice API application in Phone Calls settings.")))
         default:
             rows.append(Row(id: "connection", state: .unknown, sentence: "Your voice connection: " + couldNotCheck))
         }
@@ -98,7 +98,7 @@ nonisolated struct PhoneSetupCheck: Equatable, Sendable {
                 rows.append(Row(id: "profile", state: .unknown, sentence: "The outbound voice profile: " + couldNotCheck))
             } else if profile.enabled == false {
                 rows.append(Row(id: "profile", state: .fail, sentence: "The outbound voice profile is turned off.",
-                                fix: "Turn it on in the samplehost portal (Voice › Outbound Voice Profiles)."))
+                                fix: String(localized: "Turn it on in the samplehost portal (Voice › Outbound Voice Profiles).")))
             } else {
                 rows.append(Row(id: "profile", state: .pass, sentence: "The outbound voice profile is on."))
             }
@@ -107,13 +107,13 @@ nonisolated struct PhoneSetupCheck: Equatable, Sendable {
                 rows.append(allowed.contains(country)
                     ? Row(id: "country", state: .pass, sentence: "The profile allows calls to \(country).")
                     : Row(id: "country", state: .warn, sentence: "This profile doesn’t allow calls to \(country). Other destinations may work.",
-                          fix: "Add \(country) to the profile's allowed destinations in the samplehost portal."))
+                          fix: String(localized: "Add \(country) to the profile's allowed destinations in the samplehost portal.")))
             } else {
                 rows.append(Row(id: "country", state: .unknown, sentence: "Allowed countries: " + couldNotCheck))
             }
         case .failure(let error)? where error.isNotFound:
             rows.append(Row(id: "profile", state: .fail, sentence: "The outbound voice profile no longer exists.",
-                            fix: "Fix the voice connection or select a profile in the samplehost portal."))
+                            fix: String(localized: "Fix the voice connection or select a profile in the samplehost portal.")))
         case .failure?:
             rows.append(Row(id: "profile", state: .unknown, sentence: "The outbound voice profile: " + couldNotCheck))
         case nil:
@@ -125,34 +125,34 @@ nonisolated struct PhoneSetupCheck: Equatable, Sendable {
         switch reads.assistant {
         case .success(let assistant)?:
             if assistant.enabledFeatures.contains("telephony"), assistant.telephony != nil {
-                rows.append(Row(id: "assistant", state: .pass, sentence: "\(assistant.name ?? "The assistant") exists and has telephony on."))
+                rows.append(Row(id: "assistant", state: .pass, sentence: String(localized: "\(assistant.name ?? String(localized: "The assistant")) exists and has telephony on.")))
             } else {
                 rows.append(Row(id: "assistant", state: .fail, sentence: "\(assistant.name ?? "The assistant") isn’t configured for phone calls.",
-                                fix: "Optimize this assistant below or turn on telephony in samplehost.", enableTelephony: true))
+                                fix: String(localized: "Optimize this assistant below or turn on telephony in samplehost."), enableTelephony: true))
             }
             if (assistant.model ?? "").lowercased().contains("gpt-live") {
                 rows.append(Row(id: "model", state: .warn, sentence: "Its model is a GPT Live model: answers to its questions may not reach it.",
-                                fix: "Choose another model for this assistant in the samplehost portal."))
+                                fix: String(localized: "Choose another model for this assistant in the samplehost portal.")))
             } else {
                 rows.append(Row(id: "model", state: .pass, sentence: "Its model (\(assistant.model ?? "default")) takes your answers during a call."))
             }
             if let recording = assistant.recordingOn {
                 rows.append(recording == setup.records
-                    ? Row(id: "recording", state: .pass, sentence: recording ? "Recording is on, as set here." : "Recording is off, as set here.")
+                    ? Row(id: "recording", state: .pass, sentence: recording ? String(localized: "Recording is on, as set here.") : String(localized: "Recording is off, as set here."))
                     : Row(id: "recording", state: .fail, sentence: "samplehost recording is \(recording ? "on" : "off"). You chose \(setup.records ? "on" : "off") here.",
-                          fix: "Sync recording below or try again before your next call."))
+                          fix: String(localized: "Sync recording below or try again before your next call.")))
             } else {
                 rows.append(Row(id: "recording", state: .unknown, sentence: "Recording: " + couldNotCheck))
             }
             let voiceIssues = assistant.callQualityIssues
             if !voiceIssues.isEmpty {
                 rows.append(Row(id: "voice", state: .warn,
-                                sentence: "Assistant call settings can be tuned for smoother conversations (\(voiceIssues.joined(separator: "; "))).",
-                                fix: "\(DeviceWord.Tap) Optimize assistant below or in Phone Calls settings."))
+                                sentence: String(localized: "Assistant call settings can be tuned for smoother conversations (\(voiceIssues.joined(separator: "; ")))."),
+                                fix: String(localized: "\(DeviceWord.Tap) Optimize assistant below or in Phone Calls settings.")))
             }
         case .failure(let err)? where err.isNotFound:
             rows.append(Row(id: "assistant", state: .fail, sentence: "The chosen assistant isn't on this samplehost account.",
-                            fix: "Choose another assistant in Phone Calls settings."))
+                            fix: String(localized: "Choose another assistant in Phone Calls settings.")))
         default:
             rows.append(Row(id: "assistant", state: .unknown, sentence: "Your assistant: " + couldNotCheck))
         }
@@ -164,7 +164,7 @@ nonisolated struct PhoneSetupCheck: Equatable, Sendable {
                 rows.append(Row(id: "balance", state: .pass, sentence: "Your balance is \(shown)."))
             } else if balance.amount != nil {
                 rows.append(Row(id: "balance", state: .warn, sentence: "Your balance is \(shown).",
-                                fix: "Check available credit and rates for your destination before dialing."))
+                                fix: String(localized: "Check available credit and rates for your destination before dialing.")))
             } else {
                 rows.append(Row(id: "balance", state: .unknown, sentence: "Your balance: " + couldNotCheck))
             }
@@ -217,6 +217,14 @@ struct PhoneSetupCheckView: View {
         case optimize = "Optimize Assistant for Calls"
         case recording = "Sync Recording"
         var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .connection: String(localized: "Fix Voice Connection")
+            case .link: String(localized: "Link Number")
+            case .optimize: String(localized: "Optimize Assistant for Calls")
+            case .recording: String(localized: "Sync Recording")
+            }
+        }
     }
 
     private var controller: PhoneCallController { .shared(for: accountID) }
@@ -260,7 +268,7 @@ struct PhoneSetupCheckView: View {
                 if rows.contains(where: { $0.id == "recording" && $0.state == .fail }) {
                     repairButton(.recording, id: "recording")
                 }
-                Button(running ? "Checking…" : "Check Again") { Task { await run() } }
+                Button(running ? String(localized: "Checking…") : String(localized: "Check Again")) { Task { await run() } }
                     .disabled(busy)
                     .accessibilityIdentifier("phone.check.again")
                 NavigationLink("Setup & how to use guide") {
@@ -274,19 +282,19 @@ struct PhoneSetupCheckView: View {
         .alert(item: $confirmation) { action in
             let message: String
             switch action {
-            case .connection: message = "HQ may update or create a Voice API application and outbound profile. Linking the number can change incoming call routing."
-            case .link: message = "This moves \(phoneShown(checked?.fromNumber ?? "")) to the saved voice connection and can change incoming call routing."
+            case .connection: message = String(localized: "HQ may update or create a Voice API application and outbound profile. Linking the number can change incoming call routing.")
+            case .link: message = String(localized: "This moves \(phoneShown(checked?.fromNumber ?? "")) to the saved voice connection and can change incoming call routing.")
             case .optimize: message = PhoneSetupCheck.optimizationNotice
-            case .recording: message = "\(checked?.records == true ? "Enable" : "Disable") recording for this samplehost assistant everywhere it’s used?"
+            case .recording: message = checked?.records == true ? String(localized: "Enable recording for this samplehost assistant everywhere it’s used?") : String(localized: "Disable recording for this samplehost assistant everywhere it’s used?")
             }
-            return Alert(title: Text(action.rawValue), message: Text(message),
-                         primaryButton: .default(Text(action.rawValue)) { Task { await repair(action) } },
+            return Alert(title: Text(action.title), message: Text(message),
+                         primaryButton: .default(Text(action.title)) { Task { await repair(action) } },
                          secondaryButton: .cancel())
         }
     }
 
     private func repairButton(_ action: Repair, id: String) -> some View {
-        Button(action.rawValue) { confirmation = action }
+        Button(action.title) { confirmation = action }
             .disabled(busy || controller.hasActiveCall)
             .accessibilityIdentifier("phone.check." + id)
     }
@@ -354,9 +362,9 @@ struct PhoneSetupCheckView: View {
     private func label(_ state: PhoneSetupCheck.State) -> String {
         switch state {
         case .pass: return "OK"
-        case .fail: return "Needs Fixing"
-        case .warn: return "Warning"
-        case .unknown: return "Couldn't Check"
+        case .fail: return String(localized: "Needs Fixing")
+        case .warn: return String(localized: "Warning")
+        case .unknown: return String(localized: "Couldn't Check")
         }
     }
 }

@@ -45,36 +45,36 @@ import UIKit
 
     static func menu() -> UIMenu {
         let compose: [UIMenuElement] = [
-            item("Attach Files…", attach, "a", [.command, .shift]),
-            item("Record Voice Memo", memo, "r", [.command, .shift]),
-            (DictationShortcutPref.command(for: DictationShortcutPref.read()) as UICommand?) ?? item("Dictate with Hermes", dictate),
-            item("Talk", talk, "t", [.command, .shift]),
+            item(String(localized: "Attach Files…"), attach, "a", [.command, .shift]),
+            item(String(localized: "Record Voice Memo"), memo, "r", [.command, .shift]),
+            (DictationShortcutPref.command(for: DictationShortcutPref.read()) as UICommand?) ?? item(String(localized: "Dictate with Hermes"), dictate),
+            item(String(localized: "Talk"), talk, "t", [.command, .shift]),
         ]
         let talking: [UIMenuElement] = [
-            item("Mute Talk", muteTalk, "m", [.command, .shift]),
-            item("End Talk", endTalk, "e", [.command, .shift]),
-            item("Read Replies Aloud", readReplies),
+            item(String(localized: "Mute Talk"), muteTalk, "m", [.command, .shift]),
+            item(String(localized: "End Talk"), endTalk, "e", [.command, .shift]),
+            item(String(localized: "Read Replies Aloud"), readReplies),
         ]
         let chat: [UIMenuElement] = [
-            item("Rename…", chatRow, row: .rename),
-            item("Pin", chatRow, "p", [.command, .shift], row: .pin),
-            item("Mark as Unread", chatRow, "u", [.command, .shift], row: .unread),
+            item(String(localized: "Rename…"), chatRow, row: .rename),
+            item(String(localized: "Pin"), chatRow, "p", [.command, .shift], row: .pin),
+            item(String(localized: "Mark as Unread"), chatRow, "u", [.command, .shift], row: .unread),
         ]
         var tools: [UIMenuElement] = [
-            UICommand(title: "Prompts…", action: tool, propertyList: ChatMenus.ToolRow.prompts.rawValue),
+            UICommand(title: String(localized: "Prompts…"), action: tool, propertyList: ChatMenus.ToolRow.prompts.rawValue),
             UICommand(title: "Usage & Limits", action: tool, propertyList: ChatMenus.ToolRow.usage.rawValue),
             UICommand(title: "Model Prices", action: tool, propertyList: ChatMenus.ToolRow.prices.rawValue),
         ]
         #if targetEnvironment(macCatalyst)
-        tools.insert(item("Browser", inAppBrowser, "b", [.command, .alternate]), at: 0)   // [browser-dock]
-        tools.insert(item("Choose Model…", chooseModel, "m", [.command, .control]), at: 0)   // [Mac model selector]
+        tools.insert(item(String(localized: "Browser"), inAppBrowser, "b", [.command, .alternate]), at: 0)   // [browser-dock]
+        tools.insert(item(String(localized: "Choose Model…"), chooseModel, "m", [.command, .control]), at: 0)   // [Mac model selector]
         #endif
         let more: [UIMenuElement] = [
             // [macpass] 2026-11-14: View has Files and Changes too (the places); these are this chat's.
             item(Self.filesTitle, chatRow, row: .files),
             item(Self.changesTitle, chatRow, row: .changes),
-            item("Branch in New Chat", chatRow, row: .branch),
-            item("Export Chat…", chatRow, row: .export),
+            item(String(localized: "Branch in New Chat"), chatRow, row: .branch),
+            item(String(localized: "Export Chat…"), chatRow, row: .export),
         ]
         // [mac-audit K] Owner 2026-11-02: one name per action. "Delete Chat", as the ⋯ and the Sessions menus say it
         // (the kit puts no ellipsis on a destructive row).
@@ -90,7 +90,7 @@ import UIKit
         let danger: [UIMenuElement] = [item(Self.deleteTitle, chatRow, row: .delete, attributes: .destructive)]
         let groups = [compose, talking, [inspectorItem()] + chat, tools, more, danger]
         #endif
-        return UIMenu(title: "Chat", identifier: identifier, children: groups.map {
+        return UIMenu(title: String(localized: "Chat"), identifier: identifier, children: groups.map {
             UIMenu(title: "", options: .displayInline, children: $0)
         })
     }
@@ -98,14 +98,14 @@ import UIKit
     /// ⌘I: the inspector beside the chat on the Mac (View's item under Hide Sidebar, named Show or Hide Inspector by
     /// `validateChat`); Chat Info in the iPad's Chat menu.
     static func inspectorItem() -> UICommand {
-        item(DeviceWord.isMac ? "Show Inspector" : "Chat Info", chatRow, "i", .command, row: .info)
+        item(DeviceWord.isMac ? String(localized: "Show Inspector") : String(localized: "Chat Info"), chatRow, "i", .command, row: .info)
     }
 
     /// The Chat menu's Delete: a Mac menu item that asks before acting ends in "…", as File's does.
-    static var deleteTitle: String { DeviceWord.isMac ? "Delete Chat…" : "Delete Chat" }
+    static var deleteTitle: String { DeviceWord.isMac ? String(localized: "Delete Chat…") : String(localized: "Delete Chat") }
     /// The chat's own Files and Changes, named apart from View's Files and Changes (the places of all bots).
-    static let filesTitle = "Chat Files"
-    static let changesTitle = "Chat Changes"
+    static let filesTitle = String(localized: "Chat Files")
+    static let changesTitle = String(localized: "Chat Changes")
 
     static var chat: ChatViewController? {
         #if targetEnvironment(macCatalyst)
@@ -209,7 +209,7 @@ extension AppDelegate {
                 let inspector = chat.flatMap { MacInspector.beside($0) }
                     ?? KeyCommands.root?.split.flatMap { $0.canShowInspector && $0.inspector.hasChat ? $0.inspector : nil }
                 let visible = inspector?.isVisible ?? MacInspector.isShown
-                command.title = chat != nil && inspector == nil ? "Chat Info" : visible ? "Hide Inspector" : "Show Inspector"
+                command.title = chat != nil && inspector == nil ? String(localized: "Chat Info") : visible ? String(localized: "Hide Inspector") : String(localized: "Show Inspector")
                 // [macpass] 2026-11-14: the first ⌘I after a bot's click did nothing while its chat was still opening
                 // (the ⋯'s Info row is dimmed until the chat has loaded); the panel beside it can open all the same.
                 if inspector != nil { enabled = true }
@@ -219,8 +219,8 @@ extension AppDelegate {
                 if let row = chat?.menus?.menuBarRow(id) {
                     enabled = true
                     switch id {
-                    case .info: if !DeviceWord.isMac { command.title = "Chat Info" }
-                    case .export: command.title = "Export Chat…"
+                    case .info: if !DeviceWord.isMac { command.title = String(localized: "Chat Info") }
+                    case .export: command.title = String(localized: "Export Chat…")
                     case .delete: command.title = ChatMenuBar.deleteTitle
                     case .files: command.title = ChatMenuBar.filesTitle
                     case .changes: command.title = ChatMenuBar.changesTitle
@@ -228,8 +228,8 @@ extension AppDelegate {
                     }
                 } else {
                     switch id {
-                    case .pin: command.title = "Pin"
-                    case .unread: command.title = "Mark as Unread"
+                    case .pin: command.title = String(localized: "Pin")
+                    case .unread: command.title = String(localized: "Mark as Unread")
                     default: break
                     }
                 }
@@ -242,10 +242,10 @@ extension AppDelegate {
             enabled = ChatMenuBar.canToggleDictation
         case ChatMenuBar.talk:
             enabled = chat.map(ChatMenuBar.canTalk) ?? false
-            command.title = chat.map { "Talk to \($0.voice.talk.name)" } ?? "Talk"
+            command.title = chat.map { String(localized: "Talk to \($0.voice.talk.name)") } ?? String(localized: "Talk")
         case ChatMenuBar.muteTalk:
             enabled = TalkController.shared.isLive
-            command.title = TalkController.shared.isMuted ? "Unmute Talk" : "Mute Talk"
+            command.title = TalkController.shared.isMuted ? String(localized: "Unmute Talk") : String(localized: "Mute Talk")
         case ChatMenuBar.endTalk:
             enabled = TalkController.shared.isLive
         case ChatMenuBar.readReplies:
@@ -257,7 +257,7 @@ extension AppDelegate {
             enabled = chat?.onToggleInAppBrowser != nil
             #if targetEnvironment(macCatalyst)
             let open = chat?.isInAppBrowserOpen?() == true
-            command.title = open ? "Hide Browser" : "Show Browser"
+            command.title = open ? String(localized: "Hide Browser") : String(localized: "Show Browser")
             #endif
         case ChatMenuBar.tool:
             if let row = (command.propertyList as? String).flatMap(ChatMenus.ToolRow.init(rawValue:)) {

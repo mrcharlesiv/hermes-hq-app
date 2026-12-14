@@ -85,7 +85,7 @@ struct UsageDashboard: View {
             }
             Spacer(minLength: 12)
             if model.busy { ProgressView().controlSize(.small) }
-            HQSegmentedPicker("Period", options: [7, 30, 90].map { (title: "\($0) Days", value: $0) }, selection: $model.days, ticks: false)   // `days` ticks as it changes
+            HQSegmentedPicker(String(localized: "Period"), options: [7, 30, 90].map { (title: "\($0) Days", value: $0) }, selection: $model.days, ticks: false)   // `days` ticks as it changes
                 .labelsHidden()
             .frame(width: dp(330))
             // [macpass r4 tools] On the Mac the normal look's segments are radio buttons with no selected state:
@@ -103,16 +103,16 @@ struct UsageDashboard: View {
         let input = usage.daily.reduce(0) { $0 + $1.input }, output = usage.daily.reduce(0) { $0 + $1.output }
         let peak = usage.daily.max { $0.tokens < $1.tokens }.flatMap { $0.tokens > 0 ? $0 : nil }
         return HStack(spacing: dp(16)) {
-            MacDashTile(title: "Tokens", value: UsageFormat.compact(usage.tokens),
+            MacDashTile(title: String(localized: "Tokens"), value: UsageFormat.compact(usage.tokens),
                         note: input + output > 0 ? "\(UsageFormat.compact(input)) read · \(UsageFormat.compact(output)) written" : nil)
                 .accessibilityIdentifier("more-usage.tile.tokens")
-            MacDashTile(title: "Sessions", value: usage.sessions.map { UsageFormat.compact($0) } ?? "—",
+            MacDashTile(title: String(localized: "Sessions"), value: usage.sessions.map { UsageFormat.compact($0) } ?? "—",
                         note: usage.sessions.map { "about \(max(1, Int((Double($0) / Double(days)).rounded()))) a day" })
                 .accessibilityIdentifier("more-usage.tile.sessions")
-            MacDashTile(title: "Estimated Cost", value: UsageFormat.cost(usage.cost),
+            MacDashTile(title: String(localized: "Estimated Cost"), value: UsageFormat.cost(usage.cost),
                         note: usage.cost.map { "about \(UsageFormat.cost($0 / Double(days))) a day" })
                 .accessibilityIdentifier("more-usage.tile.cost")
-            MacDashTile(title: "Busiest Day", value: peak.map { $0.date.formatted(Self.dayFormat) } ?? "—",
+            MacDashTile(title: String(localized: "Busiest Day"), value: peak.map { $0.date.formatted(Self.dayFormat) } ?? "—",
                         note: peak.map { "\(UsageFormat.compact($0.tokens)) tokens · \(UsageFormat.sessions($0.sessions))" })
                 .accessibilityIdentifier("more-usage.tile.peak")
         }
@@ -121,8 +121,8 @@ struct UsageDashboard: View {
     // MARK: The chart
 
     private var chartCard: some View {
-        let secondaryTitle = model.isOpenClaw ? "Daily Messages" : "Daily Sessions"
-        let secondMetricTitle = model.isOpenClaw ? "Messages" : "Sessions"
+        let secondaryTitle = model.isOpenClaw ? String(localized: "Daily Messages") : String(localized: "Daily Sessions")
+        let secondMetricTitle = model.isOpenClaw ? String(localized: "Messages") : String(localized: "Sessions")
         return MacDashCard(title: metric == .tokens ? "Daily Tokens" : secondaryTitle) {
             Group {
                 if let day = hovered {
@@ -131,13 +131,13 @@ struct UsageDashboard: View {
                         .foregroundStyle(Color.hqLabel).monospacedDigit()
                 } else if metric == .tokens {
                     HStack(spacing: dp(14)) {
-                        key(model.isOpenClaw ? "Input + Cache" : "Read", Color.hqTint)
-                        key(model.isOpenClaw ? "Output" : "Written", Color.hqTint.opacity(0.4))
+                        key(model.isOpenClaw ? String(localized: "Input + Cache") : String(localized: "Read"), Color.hqTint)
+                        key(model.isOpenClaw ? String(localized: "Output") : String(localized: "Written"), Color.hqTint.opacity(0.4))
                     }
                 }
             }
             .font(Font.hq(.footnote))
-            HQSegmentedPicker("Show", options: [(title: "Tokens", value: Metric.tokens), (title: secondMetricTitle, value: Metric.sessions)], selection: $metric)
+            HQSegmentedPicker(String(localized: "Show"), options: [(title: String(localized: "Tokens"), value: Metric.tokens), (title: secondMetricTitle, value: Metric.sessions)], selection: $metric)
                 .labelsHidden()
             .frame(width: dp(220))
             .accessibilityIdentifier("more-usage.metric")
@@ -161,7 +161,7 @@ struct UsageDashboard: View {
         let rows = Array(usage.models.prefix(12))
         let top = max(1, rows.map(\.tokens).max() ?? 1)
         let all = max(1, usage.models.reduce(0) { $0 + $1.tokens })
-        return MacDashCard(title: "By Model") {
+        return MacDashCard(title: String(localized: "By Model")) {
             Text("\(usage.models.count) \(usage.models.count == 1 ? "model" : "models")").font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
         } content: {
             VStack(spacing: dp(14)) {
@@ -179,7 +179,7 @@ struct UsageDashboard: View {
     private var skillsCard: some View {
         let rows = Array(usage.skills.prefix(12))
         let top = max(1, rows.map(\.count).max() ?? 1)
-        return MacDashCard(title: model.isOpenClaw ? "Top Tools" : "Top Skills") {
+        return MacDashCard(title: model.isOpenClaw ? String(localized: "Top Tools") : String(localized: "Top Skills")) {
             Text("by how often bots used them").font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
         } content: {
             VStack(spacing: dp(14)) {
@@ -193,8 +193,8 @@ struct UsageDashboard: View {
     @ViewBuilder
     private func openClawMacCards(_ extra: OpenClawUsageExtraModel) -> some View {
         if !extra.quotas.isEmpty {
-            MacDashCard(title: "Provider Quotas") {
-                Text(extra.quotasRefreshing ? "Refreshing…" : "Live plan windows")
+            MacDashCard(title: String(localized: "Provider Quotas")) {
+                Text(extra.quotasRefreshing ? String(localized: "Refreshing…") : String(localized: "Live plan windows"))
                     .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
             } content: {
                 VStack(alignment: .leading, spacing: dp(12)) {
@@ -214,7 +214,7 @@ struct UsageDashboard: View {
                 }
             }
         }
-        MacDashCard(title: "Cache & Agent Breakdown") {
+        MacDashCard(title: String(localized: "Cache & Agent Breakdown")) {
             Text("Input \(UsageFormat.compact(extra.totalInput)) · Output \(UsageFormat.compact(extra.totalOutput)) · Cache \(UsageFormat.compact(extra.totalCacheRead + extra.totalCacheWrite))")
                 .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
         } content: {
@@ -269,12 +269,12 @@ struct UsageDashChart: View {
             ForEach(report.daily) { day in
                 let dim = hovered == nil || hovered?.id == day.id ? 1.0 : 0.35
                 if metric == .tokens {
-                    BarMark(x: .value("Day", day.date, unit: .day), y: .value("Tokens", day.input))
+                    BarMark(x: .value("Day", day.date, unit: .day), y: .value(String(localized: "Tokens"), day.input))
                         .foregroundStyle(Color.hqTint).opacity(dim)
-                    BarMark(x: .value("Day", day.date, unit: .day), y: .value("Tokens", day.output))
+                    BarMark(x: .value(String(localized: "Day"), day.date, unit: .day), y: .value(String(localized: "Tokens"), day.output))
                         .foregroundStyle(Color.hqTint.opacity(0.4)).opacity(dim)
                 } else {
-                    BarMark(x: .value("Day", day.date, unit: .day), y: .value("Sessions", day.sessions))
+                    BarMark(x: .value(String(localized: "Day"), day.date, unit: .day), y: .value(String(localized: "Sessions"), day.sessions))
                         .foregroundStyle(Color.hqTint).opacity(dim)
                 }
             }

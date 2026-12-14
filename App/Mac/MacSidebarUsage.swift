@@ -257,7 +257,7 @@ final class MacSidebarUsage: UIView {
         }
         if more > 0, !folded {
             let label = UILabel()
-            label.text = "\(more) more"
+            label.text = String(localized: "\(more) more")
             label.font = MacSidebar.font(MacSidebar.scheme.count)
             label.textColor = MacSidebar.quietInk
             let box = UIView()
@@ -373,7 +373,7 @@ private final class UsagePlan: UIControl {
         isAccessibilityElement = true
         accessibilityTraits = .button
         accessibilityLabel = SidebarUsage.spoken(row)
-        accessibilityHint = "Shows every plan"
+        accessibilityHint = String(localized: "Shows every plan")
         accessibilityIdentifier = "mac-sidebar.usage." + row.id
         toolTip = SidebarUsage.tip(row)
         MacHover.drawsOwnHover(self)
@@ -489,7 +489,7 @@ private final class UsageRing: UIControl {
         isAccessibilityElement = true
         accessibilityTraits = .button
         accessibilityLabel = SidebarUsage.spoken(row)
-        accessibilityHint = "Shows every plan"
+        accessibilityHint = String(localized: "Shows every plan")
         accessibilityIdentifier = "mac-sidebar.usage." + row.id
         toolTip = SidebarUsage.tip(row)
         MacHover.drawsOwnHover(self)

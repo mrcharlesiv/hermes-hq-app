@@ -114,13 +114,13 @@ extension LiveChatSession: ChatSessionMoreActions {
     func branch(fromMessage messageId: String?) async throws -> ChatBranchResult {
         if let messageId {
             // From a message: never while a reply runs.
-            guard !turn.busy else { throw MenusError("Stop the current reply before branching from it.") }
-            guard let target = messages.first(where: { $0.id == messageId }) else { throw MenusError("This message isn't in the chat anymore.") }
-            guard !target.isLocal || target.rowId != nil else { throw MenusError("This message isn't saved on your gateway yet.") }
+            guard !turn.busy else { throw MenusError(String(localized: "Stop the current reply before branching from it.")) }
+            guard let target = messages.first(where: { $0.id == messageId }) else { throw MenusError(String(localized: "This message isn't in the chat anymore.")) }
+            guard !target.isLocal || target.rowId != nil else { throw MenusError(String(localized: "This message isn't saved on your gateway yet.")) }
             let throughRowId = branchThroughRowId(for: target)
             if BranchMutation.isAuthority(client) {
                 guard let parent = runtimeSessionId ?? readSessionId else { throw MenusError.loading }
-                guard let throughRowId else { throw MenusError("This message isn't saved on your gateway yet.") }
+                guard let throughRowId else { throw MenusError(String(localized: "This message isn't saved on your gateway yet.")) }
                 let made = try await BranchMutation.send(client, sessionId: parent, profile: profileParam,
                                                          throughMessageId: throughRowId, timeout: .seconds(60))
                 AppLog.trace("chat", "branch of \(logIds) from \(AppLog.tag(messageId)) (row \(throughRowId)): new chat \(AppLog.tag(made.storedId))")
@@ -137,7 +137,7 @@ extension LiveChatSession: ChatSessionMoreActions {
             let id = whole.contains(where: { $0.id == messageId }) ? messageId
                 : target.rowId.flatMap { row in whole.last(where: { $0.rowId == row })?.id }
             guard let id, let count = RewindParams.branchCount(upTo: id, in: whole) else {
-                throw MenusError("This message isn't saved on your gateway yet.")
+                throw MenusError(String(localized: "This message isn't saved on your gateway yet."))
             }
             let result: JSONValue
             do {
@@ -146,7 +146,7 @@ extension LiveChatSession: ChatSessionMoreActions {
                 }
             } catch let error as RPCError where BranchMutation.isMissingMethod(error) && BranchMutation.isAuthority(client) {
                 guard let parent = runtimeSessionId ?? readSessionId else { throw MenusError.loading }
-                guard let throughRowId else { throw MenusError("This message isn't saved on your gateway yet.") }
+                guard let throughRowId else { throw MenusError(String(localized: "This message isn't saved on your gateway yet.")) }
                 let made = try await BranchMutation.send(client, sessionId: parent, profile: profileParam,
                                                          throughMessageId: throughRowId, timeout: .seconds(60))
                 AppLog.trace("chat", "branch of \(logIds) from \(AppLog.tag(messageId)) (row \(throughRowId)): new chat \(AppLog.tag(made.storedId))")
@@ -182,7 +182,7 @@ extension LiveChatSession: ChatSessionMoreActions {
                     let text = ChatTranscript.blocks(m)
                     return text.isEmpty ? nil : .object(["role": .string(m.role == .user ? "user" : "assistant"), "content": .string(text)])
                 }
-                guard !plain.isEmpty else { throw MenusError("Nothing to branch — send a message first.") }
+                guard !plain.isEmpty else { throw MenusError(String(localized: "Nothing to branch — send a message first.")) }
                 params["messages"] = .array(plain)
                 result = try await client.call("session.create", .object(params), timeout: .seconds(60))
             }
@@ -203,7 +203,7 @@ extension LiveChatSession: ChatSessionMoreActions {
         let runtime = result["session_id"]?.nonEmptyString
         guard let stored = result["stored_session_id"]?.nonEmptyString ?? runtime else {
             AppLog.note("chat", "branch of \(logIds): answer had no session id")
-            throw MenusError("Hermes answered the branch in a shape this app doesn't read.")
+            throw MenusError(String(localized: "Hermes answered the branch in a shape this app doesn't read."))
         }
         AppLog.trace("chat", "branch of \(logIds) \(messageId == nil ? "(whole chat)" : "from \(AppLog.tag(messageId))"): new chat \(AppLog.tag(stored)) rt \(AppLog.tag(runtime))")
         return ChatBranchResult(storedId: stored, runtimeId: runtime)
@@ -302,7 +302,7 @@ extension LiveChatSession: ChatSessionMoreActions {
         settleFlags()
         changes.markState()
         scheduleFlush()
-        rewind.onFailed(reason.isEmpty ? "Hermes didn't accept the change." : reason)
+        rewind.onFailed(reason.isEmpty ? String(localized: "Hermes didn't accept the change.") : reason)
         return true
     }
 

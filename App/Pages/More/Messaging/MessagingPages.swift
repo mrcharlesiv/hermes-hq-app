@@ -36,9 +36,9 @@ final class MessagingPageSearch: NSObject, UISearchResultsUpdating {
 enum MessagingPages {
     static func list(_ context: MorePages.Context) -> UIViewController {
         let model = MessagingModel(context: context)
-        let page = MorePageController(title: "Messaging", identifier: "messaging.page", MessagingListView(model: model))
+        let page = MorePageController(title: String(localized: "Messaging"), identifier: "messaging.page", MessagingListView(model: model))
         model.host = page
-        let search = MessagingPageSearch(page: "messaging", placeholder: "Search") { [weak model] in model?.query = $0 }
+        let search = MessagingPageSearch(page: "messaging", placeholder: String(localized: "Search")) { [weak model] in model?.query = $0 }
         let capsule = PageBarCapsule(host: page, configuration: .init(page: "messaging", search: search.controller))
         capsule.install()
         search.capsule = capsule
@@ -92,7 +92,7 @@ enum MessagingPages {
             load: { [weak model] in model?.platform(id)?.envVars.map(\.info) ?? [] },
             save: { [weak model] key, value in try await model?.saveKey(id, key, value) },
             remove: { [weak model] key in try await model?.removeKey(id, key) },
-            removeFooter: { "Removes \($0) from \(HostWord.phrase). \(name) may stop working until you add it again." })
+            removeFooter: { String(localized: "Removes \($0) from \(HostWord.phrase). \(name) may stop working until you add it again.") })
         keys.vars = platform.envVars.map(\.info)
         keys.loaded = true
         let page = MorePageController(title: key.label, identifier: "messaging.key.page",
@@ -105,7 +105,7 @@ enum MessagingPages {
         guard model.canWrite, let host = model.front ?? model.host else { return }
         let setup = model.telegramSetup()
         let profile = model.profile
-        let page = MorePageController(title: "Set Up with Telegram", identifier: "messaging.telegram.sheet", TelegramSetupView(setup: setup))
+        let page = MorePageController(title: String(localized: "Set Up with Telegram"), identifier: "messaging.telegram.sheet", TelegramSetupView(setup: setup))
         page.retained = [setup]
         page.onDisappear = { [weak page] in
             // Closed (✕ or a swipe): before Finish the pairing is given back.
@@ -118,7 +118,7 @@ enum MessagingPages {
             model?.telegramApplied(applied, for: profile)
         }
         setup.onFinishRefused = { PagesHaptics.error() }
-        let sheet = ChatSheet.wrap(page, title: "Set Up with Telegram", detents: [.large()])
+        let sheet = ChatSheet.wrap(page, title: String(localized: "Set Up with Telegram"), detents: [.large()])
         host.present(sheet, animated: true)
         setup.start()
     }
@@ -132,21 +132,21 @@ struct MessagingListView: View {
     var body: some View {
         switch model.phase {
         case .loading:
-            MoreSkeleton(tile: true, label: "Loading messaging apps…") { model.reload() }
+            MoreSkeleton(tile: true, label: String(localized: "Loading messaging apps…")) { model.reload() }
         case .failed(let reason):
             if DeviceWord.isMac, model.isUnavailable {
                 // [mac-audit] Owner 2026-11-02 (#21): the state alone, with no Bot picker over it.
-                MoreErrorState(title: "Couldn’t Load Messaging", reason: reason) { model.reload() }
+                MoreErrorState(title: String(localized: "Couldn’t Load Messaging"), reason: reason) { model.reload() }
             } else if model.showsBotPicker, DeviceWord.isMac {
                 // [mac] Stress test 2026-10-28 #9: centred under the picker, no card, in both looks.
                 MoreStateUnderPicker(bots: model.context.botChoices, selection: profile) {
-                    MoreErrorState(title: "Couldn’t Load Messaging", reason: reason) { model.reload() }
+                    MoreErrorState(title: String(localized: "Couldn’t Load Messaging"), reason: reason) { model.reload() }
                 }
             } else if model.showsBotPicker {
                 List { Group {
                     picker
                     Section {
-                        MoreErrorState(title: "Couldn’t Load Messaging", reason: reason) { model.reload() }
+                        MoreErrorState(title: String(localized: "Couldn’t Load Messaging"), reason: reason) { model.reload() }
                             .hqListedEmptyState(minHeight: dp(380))   // [mac] Stress test 2026-10-28 #9
                             .listRowBackground(Color.clear)
                     }
@@ -154,7 +154,7 @@ struct MessagingListView: View {
                 .settingsList()
                 .contentMargins(.top, MacInset.top(otherwise: 0), for: .scrollContent)   // the first card at Capabilities' height (UX study #174)   // [mac] Stress test 2026-10-28 #53
             } else {
-                MoreErrorState(title: "Couldn’t Load Messaging", reason: reason) { model.reload() }
+                MoreErrorState(title: String(localized: "Couldn’t Load Messaging"), reason: reason) { model.reload() }
             }
         case .loaded:
             list
@@ -177,12 +177,12 @@ struct MessagingListView: View {
         let hasAny = !model.platforms.isEmpty || !model.available.isEmpty
         if !hasAny, !model.showsBotPicker {
             MoreEmptyState(symbol: "bubble.left.and.bubble.right", title: "No Messaging Apps",
-                           text: "This gateway has no messaging apps to set up.")
+                           text: String(localized: "This gateway has no messaging apps to set up."))
         } else if !hasAny, DeviceWord.isMac {
             // [mac] Stress test 2026-10-28 #9: centred under the picker, no card, in both looks.
             MoreStateUnderPicker(bots: model.context.botChoices, selection: profile) {
                 MoreEmptyState(symbol: "bubble.left.and.bubble.right", title: "No Messaging Apps",
-                               text: "This gateway has no messaging apps to set up.")
+                               text: String(localized: "This gateway has no messaging apps to set up."))
             }
         } else {
             List { Group {
@@ -190,7 +190,7 @@ struct MessagingListView: View {
                 if !hasAny {
                     Section {
                         MoreEmptyState(symbol: "bubble.left.and.bubble.right", title: "No Messaging Apps",
-                                       text: "This gateway has no messaging apps to set up.")
+                                       text: String(localized: "This gateway has no messaging apps to set up."))
                             .hqListedEmptyState(minHeight: dp(320))   // [mac] Stress test 2026-10-28 #9
                             .listRowBackground(Color.clear)
                     }
@@ -288,10 +288,10 @@ struct MessagingCatalogRow: View {
                     .frame(minWidth: dp(52))
                     .accessibilityLabel("Installing \(item.title)")
             } else {
-                Button(item.isBlocked ? "Details" : "Install", action: install)
+                Button(item.isBlocked ? String(localized: "Details") : String(localized: "Install"), action: install)
                     .hqRowActionButtonStyle()
                     .disabled(!canWrite)
-                    .accessibilityLabel(item.isBlocked ? "Details for \(item.title)" : "Install \(item.title)")
+                    .accessibilityLabel(item.isBlocked ? String(localized: "Details for \(item.title)") : String(localized: "Install \(item.title)"))
                     .accessibilityIdentifier("messaging.catalog.\(item.name)")
             }
         }
@@ -371,7 +371,7 @@ struct MessagingPlatformView: View {
             page(platform)
         } else {
             MoreEmptyState(symbol: "bubble.left.and.bubble.right", title: "No Longer Listed",
-                           text: "Your gateway no longer lists this messaging app.")
+                           text: String(localized: "Your gateway no longer lists this messaging app."))
         }
     }
 
@@ -439,7 +439,7 @@ struct MessagingPlatformView: View {
             } }
             Section {
                 if platform.envVars.isEmpty {
-                    Text(model.readOnly ? "This messaging app has no keys." : "Nothing to paste for this messaging app. Turn it on with the switch above.")
+                    Text(model.readOnly ? String(localized: "This messaging app has no keys.") : String(localized: "Nothing to paste for this messaging app. Turn it on with the switch above."))
                         .foregroundStyle(Color.hqLabel2)
                         .padding(.vertical, dp(6))
                 } else if platform.keys.isEmpty {
@@ -546,10 +546,10 @@ struct MessagingPlatformView: View {
 
     /// "Set" (with the gateway's redacted preview when it gives one), "Not Set", or "Required".
     static func value(_ key: MessagingEnvVar) -> String {
-        guard key.isSet else { return key.required ? "Required" : "Not Set" }
+        guard key.isSet else { return key.required ? String(localized: "Required") : String(localized: "Not Set") }
         // A preview that is all dots or stars says nothing: plain "Set".
-        guard let preview = EnvKeys.preview(key.redactedValue), preview.contains(where: { $0.isLetter || $0.isNumber }) else { return "Set" }
-        return "Set · \(preview)"
+        guard let preview = EnvKeys.preview(key.redactedValue), preview.contains(where: { $0.isLetter || $0.isNumber }) else { return String(localized: "Set") }
+        return String(localized: "Set · \(preview)")
     }
 
     @ViewBuilder
@@ -564,12 +564,12 @@ struct MessagingPlatformView: View {
                 HStack(spacing: dp(12)) {
                     VStack(alignment: .leading, spacing: dp(4)) {
                         Text(person.name).foregroundStyle(Color.hqLabel).fixedSize(horizontal: false, vertical: true)
-                        Text(["Waiting", person.age].compactMap { $0 }.joined(separator: " · "))
+                        Text([String(localized: "Waiting"), person.age].compactMap { $0 }.joined(separator: " · "))
                             .font(Font.hq(.footnote)).foregroundStyle(Color.hqLabel2)
                     }
                     Spacer(minLength: 8)
                     if !model.readOnly {
-                        Button(model.isBusy("person:\(person.id)") ? "Approving…" : "Approve") { model.approve(person) }
+                        Button(model.isBusy("person:\(person.id)") ? String(localized: "Approving…") : String(localized: "Approve")) { model.approve(person) }
                             .hqRowActionButtonStyle()
                             .disabled(!model.canWrite || model.isBusy("person:\(person.id)"))
                             .accessibilityIdentifier("messaging.approve.\(person.userId)")
@@ -608,7 +608,7 @@ struct MessagingPlatformView: View {
         } header: { HQSectionLabel {
             Text("Who Can Message This Bot")
         } } footer: { HQSectionFooter {
-            if !approved.isEmpty, model.canWrite { Text(DeviceWord.isMac ? "Control\u{2011}click a person to remove them." : "Swipe a person to remove them.") }
+            if !approved.isEmpty, model.canWrite { Text(DeviceWord.isMac ? String(localized: "Control\u{2011}click a person to remove them.") : String(localized: "Swipe a person to remove them.")) }
         } }
     }
 }

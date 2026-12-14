@@ -1486,7 +1486,7 @@ struct ProjectNewChatRow: View {
                     .frame(width: ring, height: ring)
                     .overlay(Circle().strokeBorder(Color.hqTint, style: StrokeStyle(lineWidth: dp(1.5), dash: [3, 2.5])))
                     .frame(width: ProjectCard.column)
-                Text(named ? "New Chat in \(title)" : "New Chat")
+                Text(named ? String(localized: "New Chat in \(title)") : String(localized: "New Chat"))
                     .font(desk || Density.compact ? Font.hq(.callout) : Font.hq(.body))   // [ui-sizing] Compact too
                     .foregroundStyle(Color.hqTintText)
                     .lineLimit(1)
@@ -1499,8 +1499,8 @@ struct ProjectNewChatRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("New Chat in \(title)")
-        .accessibilityValue(picked.map { "With \($0.name)" } ?? "")
+        .accessibilityLabel(String(localized: "New Chat in \(title)"))
+        .accessibilityValue(picked.map { String(localized: "With \($0.name)") } ?? "")
         .accessibilityIdentifier("sessions.project.newChat")
         .overlay(alignment: .trailing) {
             if let picked { botMenu(picked) }
@@ -1567,7 +1567,7 @@ struct ProjectShowMoreRow: View {
                 .strokeBorder(Color(uiColor: ProjectCard.line), lineWidth: dp(2))
                 .frame(width: dp(10), height: dp(10))
                 .frame(width: ProjectCard.column)
-            Text(more > 0 ? "Show \(more) More" : "Show Less")   // Owner 2026-11-17 (Mac calls Q12): was "Show More (X)"
+            Text(more > 0 ? String(localized: "Show \(more) More") : String(localized: "Show Less"))   // Owner 2026-11-17 (Mac calls Q12): was "Show More (X)"
                 .font(Font.hq(desk ? .footnote : .subheadline, weight: .medium))
                 .foregroundStyle(Color.hqTintText)
             Spacer(minLength: 0)

@@ -95,7 +95,7 @@ struct MediaSource {
             try await PHPhotoLibrary.shared().performChanges(addPhoto(named ?? url))
             return .saved
         } catch {
-            return .failed("Photos couldn’t add this image.")
+            return .failed(String(localized: "Photos couldn’t add this image."))
         }
     }
 
@@ -109,11 +109,11 @@ struct MediaSource {
     static func showSaveDenied(on vc: UIViewController) {
         Haptics.play(.error)   // as the save's other failures
         // [mac] Mac polish #11: System Settings › Privacy & Security › Photos on the Mac (`PrivacySettingsLink`).
-        let alert = UIAlertController(title: "Couldn’t Save",
-                                      message: "Allow \(AppIdentity.current.displayName) to add photos in \(PrivacySettingsLink.place), then try again.",
+        let alert = UIAlertController(title: String(localized: "Couldn’t Save"),
+                                      message: String(localized: "Allow \(AppIdentity.current.displayName) to add photos in \(PrivacySettingsLink.place), then try again."),
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: PrivacySettingsLink.openTitle, style: .default) { _ in PrivacySettingsLink.open(.photos) })
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         vc.present(alert, animated: true)
     }
 
@@ -121,8 +121,8 @@ struct MediaSource {
     static func showFailure(_ title: String, message: String, on vc: UIViewController, retry: @escaping @MainActor () -> Void) {
         Haptics.play(.error)
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Try Again", style: .default) { _ in retry() })
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Try Again"), style: .default) { _ in retry() })
         vc.present(alert, animated: true)
     }
 
@@ -136,7 +136,7 @@ struct MediaSource {
         let pending = Task { @MainActor [weak vc] () -> UIView? in
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return nil }
-            return MenusHUD.show("Preparing…", symbol: nil, in: vc?.view, seconds: nil)
+            return MenusHUD.show(String(localized: "Preparing…"), symbol: nil, in: vc?.view, seconds: nil)
         }
         let named: URL?
         let failure: String?
@@ -144,7 +144,7 @@ struct MediaSource {
             let fetched = try await source.fetch()
             defer { removeViewerTempIfOwned(fetched) }
             named = namedCopy(fetched, name: source.name)
-            failure = named == nil ? "A copy of the image to share couldn’t be made." : nil
+            failure = named == nil ? String(localized: "A copy of the image to share couldn’t be made.") : nil
         } catch {
             named = nil
             failure = message(error, source)
@@ -152,7 +152,7 @@ struct MediaSource {
         pending.cancel()
         MenusHUD.hide(await pending.value)
         guard let named else {
-            showFailure("Couldn’t Share", message: failure ?? MediaLoadError.unreachable.fileMessage, on: vc) { [weak vc, weak anchor] in
+            showFailure(String(localized: "Couldn’t Share"), message: failure ?? MediaLoadError.unreachable.fileMessage, on: vc) { [weak vc, weak anchor] in
                 guard let vc else { return }
                 Task { await share(source, from: vc, anchor: anchor, barItem: barItem) }
             }
@@ -172,7 +172,7 @@ struct MediaSource {
         let pending = Task { @MainActor [weak vc] () -> UIView? in
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return nil }
-            return MenusHUD.show("Preparing…", symbol: nil, in: vc?.view, seconds: nil)
+            return MenusHUD.show(String(localized: "Preparing…"), symbol: nil, in: vc?.view, seconds: nil)
         }
         let named: URL?
         let failure: String?
@@ -180,7 +180,7 @@ struct MediaSource {
             let fetched = try await source.fetch()
             defer { removeViewerTempIfOwned(fetched) }
             named = namedCopy(fetched, name: source.name)
-            failure = named == nil ? "A copy of the image to save couldn’t be made." : nil
+            failure = named == nil ? String(localized: "A copy of the image to save couldn’t be made.") : nil
         } catch {
             named = nil
             failure = message(error, source)
@@ -188,7 +188,7 @@ struct MediaSource {
         pending.cancel()
         MenusHUD.hide(await pending.value)
         guard let named else {
-            showFailure("Couldn’t Save", message: failure ?? MediaLoadError.unreachable.fileMessage, on: vc) { [weak vc] in
+            showFailure(String(localized: "Couldn’t Save"), message: failure ?? MediaLoadError.unreachable.fileMessage, on: vc) { [weak vc] in
                 guard let vc else { return }
                 Task { await saveAs(source, from: vc) }
             }
@@ -212,7 +212,7 @@ struct MediaSource {
             let png = common.contains(where: { type.conforms(to: $0) }) ? nil : UIImage(data: data)?.pngData()
             return (data, type.identifier, png)
         }.value
-        guard let (data, type, png) = payload else { return "The image couldn’t be read." }
+        guard let (data, type, png) = payload else { return String(localized: "The image couldn’t be read.") }
         var representations: [String: Any] = [type: data]
         if let png { representations[UTType.png.identifier] = png }
         UIPasteboard.general.setItems([representations])
@@ -252,11 +252,11 @@ struct MediaSource {
         switch await save(source) {
         case .saved:
             Haptics.play(.success)
-            MenusHUD.show("Saved", in: vc.view)
+            MenusHUD.show(String(localized: "Saved"), in: vc.view)
         case .denied:
             showSaveDenied(on: vc)
         case .failed(let message):
-            showFailure("Couldn’t Save", message: message, on: vc) { [weak vc] in
+            showFailure(String(localized: "Couldn’t Save"), message: message, on: vc) { [weak vc] in
                 guard let vc else { return }
                 Task { await saveFromMenu(source, from: vc) }
             }
@@ -268,7 +268,7 @@ struct MediaSource {
 
     static func copyFromMenu(_ source: MediaSource, from vc: UIViewController) async {
         if let message = await copy(source) {
-            showFailure("Couldn’t Copy", message: message, on: vc) { [weak vc] in
+            showFailure(String(localized: "Couldn’t Copy"), message: message, on: vc) { [weak vc] in
                 guard let vc else { return }
                 Task { await copyFromMenu(source, from: vc) }
             }
@@ -292,17 +292,17 @@ struct MediaSource {
         }]
         // Beside Save As… the Photos item takes the Photos glyph (the phone keeps its own).
         let photos: [UIMenuElement] = [
-            UIAction(title: "Save to Photos", image: UIImage(systemName: FileSaver.offered ? "photo.badge.plus" : "square.and.arrow.down")) { [weak vc] _ in
+            UIAction(title: String(localized: "Save to Photos"), image: UIImage(systemName: FileSaver.offered ? "photo.badge.plus" : "square.and.arrow.down")) { [weak vc] _ in
                 guard let vc else { return }
                 Task { @MainActor in await saveFromMenu(source, from: vc) }
             },
         ]
         return UIMenu(children: photos + saving + [
-            UIAction(title: "Share…", image: UIImage(systemName: "square.and.arrow.up")) { [weak vc, weak anchor] _ in
+            UIAction(title: String(localized: "Share…"), image: UIImage(systemName: "square.and.arrow.up")) { [weak vc, weak anchor] _ in
                 guard let vc else { return }
                 Task { @MainActor in await share(source, from: vc, anchor: anchor) }
             },
-            UIAction(title: "Copy Image", image: UIImage(systemName: "doc.on.doc")) { [weak vc] _ in
+            UIAction(title: String(localized: "Copy Image"), image: UIImage(systemName: "doc.on.doc")) { [weak vc] _ in
                 guard let vc else { return }
                 Task { @MainActor in await copyFromMenu(source, from: vc) }
             },

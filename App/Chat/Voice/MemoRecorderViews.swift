@@ -117,7 +117,7 @@ final class MemoHoldRow: UIView {
             self.armed = armed
             chevron.isHidden = armed
             UIView.transition(with: slideLabel, duration: HQMotion.quick, options: [.transitionCrossDissolve, .beginFromCurrentState]) {   // motion-ok: cross-fade
-                self.slideLabel.text = armed ? "Release to Cancel" : "Slide to cancel"
+                self.slideLabel.text = armed ? String(localized: "Release to Cancel") : String(localized: "Slide to cancel")
                 self.slideLabel.font = MemoRecorderStyle.capped(.subheadline, 20, weight: armed ? .semibold : .regular)
                 self.slideLabel.textColor = armed ? ChatPalette.red : ChatPalette.label2
             }
@@ -352,8 +352,8 @@ final class MemoLockedRow: UIView {
     var onStop: (() -> Void)?
     var onPlay: (() -> Void)?
 
-    private let trash = MemoRecorderStyle.button(symbol: "trash", size: 20, color: ChatPalette.red, label: "Delete Voice Memo", id: "memo.delete")
-    private let stop = MemoRecorderStyle.button(symbol: "stop.fill", size: 18, color: ChatPalette.red, label: "Stop Recording", id: "memo.stop")
+    private let trash = MemoRecorderStyle.button(symbol: "trash", size: 20, color: ChatPalette.red, label: String(localized: "Delete Voice Memo"), id: "memo.delete")
+    private let stop = MemoRecorderStyle.button(symbol: "stop.fill", size: 18, color: ChatPalette.red, label: String(localized: "Stop Recording"), id: "memo.stop")
     private let pill = UIView()
     private let dot = UIView()
     private let timer = UILabel()
@@ -453,12 +453,12 @@ final class MemoLockedRow: UIView {
         timer.text = MemoPolicy.length(seconds)
         timer.textColor = limit - seconds <= 10 ? ChatPalette.orange : ChatPalette.label
         live.feed(level: level, levels: levels, running: !ending)
-        status.read = { "Recording, \(MemoPolicy.length(seconds))" }
+        status.read = { String(localized: "Recording, \(MemoPolicy.length(seconds))") }
         for control in [trash, stop] as [UIControl] {
             control.isEnabled = !ending
             control.alpha = ending ? 0.4 : 1
         }
-        accessibilityLabel = "Voice memo"
+        accessibilityLabel = String(localized: "Voice memo")
         accessibilityElements = [trash, status, stop]
         #if DEBUG
         if VoiceDebugHooks.probe { accessibilityElements = [trash, status, live, stop] }
@@ -482,7 +482,7 @@ final class MemoLockedRow: UIView {
         let playing = player.state(of: file.path) == .playing
         playGlyph.image = UIImage(systemName: playing ? "pause.fill" : "play.fill",
                                   withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(14), weight: .bold))
-        play.accessibilityLabel = playing ? "Pause Voice Memo" : "Play Voice Memo"   // as the bubble and the draft chip say
+        play.accessibilityLabel = playing ? String(localized: "Pause Voice Memo") : String(localized: "Play Voice Memo")   // as the bubble and the draft chip say
         // Up to 40 bars (spec §3.5.4), as many as the pill has room for: the waveform never runs under the time.
         let bars = reviewBars
         reviewWave.barCount = bars
@@ -493,12 +493,12 @@ final class MemoLockedRow: UIView {
         let partway = player.isCurrent(file.path) && (playing || current > 0)
         timer.text = partway ? MemoPolicy.length(max(0, duration - current)) : MemoPolicy.total(file.seconds)
         timer.textColor = ChatPalette.label
-        status.read = { "Voice memo, \(MemoPolicy.total(file.seconds))" }
+        status.read = { String(localized: "Voice memo, \(MemoPolicy.total(file.seconds))") }
         trash.isEnabled = !ending
         trash.alpha = ending ? 0.4 : 1
         reviewFile = file
         if playing && window != nil && AppVisibility.shared.isVisible { startReviewLink() } else { stopReviewLink() }
-        accessibilityLabel = "Voice memo to review"
+        accessibilityLabel = String(localized: "Voice memo to review")
         accessibilityElements = [trash, play, status]
         setNeedsLayout()
     }

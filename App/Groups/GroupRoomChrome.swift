@@ -142,12 +142,12 @@ import UIKit
             let line = target.text.trimmingCharacters(in: .whitespacesAndNewlines)
             let flat = line.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
             let header = room.replyHeader(target)
-            let excerpt = flat.isEmpty ? "Thread reply" : flat
+            let excerpt = flat.isEmpty ? String(localized: "Thread reply") : flat
             if let existing = chat.composer.replyBanner, existing.accessibilityIdentifier == "room.reply" {
                 if existing.update(title: header, excerpt: excerpt) { changed = true }
             } else {
                 let inline = ComposerInlineReplyView(title: header, excerpt: excerpt,
-                                                     cancelLabel: "Cancel thread reply", identifier: "room.reply")
+                                                     cancelLabel: String(localized: "Cancel thread reply"), identifier: "room.reply")
                 inline.onCancel = { [weak self] in self?.room.replyTarget = nil }
                 chat.composer.replyBanner = inline
                 changed = true
@@ -242,13 +242,13 @@ import UIKit
         case .slashCommand:
             chat.showNotice(GroupRoomSession.slashNotice)
         case .noMembers(let name):
-            let alert = UIAlertController(title: "Can’t Send",
-                                          message: "\(name) has no members to send to — add a bot, or reopen the group chat if members are still loading.",
+            let alert = UIAlertController(title: String(localized: "Can’t Send"),
+                                          message: String(localized: "\(name) has no members to send to — add a bot, or reopen the group chat if members are still loading."),
                                           preferredStyle: .alert)
             if actions.isOnline(), !actions.fixedMembers() {
-                alert.addAction(UIAlertAction(title: "Add Bots…", style: .default) { [weak self] _ in self?.actions.addBots() })
+                alert.addAction(UIAlertAction(title: String(localized: "Add Bots…"), style: .default) { [weak self] _ in self?.actions.addBots() })
             }
-            alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
             chat.present(alert, animated: true)
         }
     }
@@ -265,18 +265,18 @@ import UIKit
             let confirmed = await self.room.stopRoom()
             self.stopping = false
             guard !confirmed, let chat = self.chat else { return }
-            let alert = UIAlertController(title: "Couldn’t Confirm Stop",
-                                          message: "The group chat is paused, but \(HostWord.phrase) couldn’t confirm that the current reply stopped.",
+            let alert = UIAlertController(title: String(localized: "Couldn’t Confirm Stop"),
+                                          message: String(localized: "The group chat is paused, but \(HostWord.phrase) couldn’t confirm that the current reply stopped."),
                                           preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
             chat.present(alert, animated: true)
         }
     }
 
     private func showPaused() {
         guard let chat else { return }
-        let alert = UIAlertController(title: "Paused Bots", message: room.paused.joined(separator: "\n"), preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Done", style: .cancel))
+        let alert = UIAlertController(title: String(localized: "Paused Bots"), message: room.paused.joined(separator: "\n"), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "Done"), style: .cancel))
         chat.present(alert, animated: true)
     }
 
@@ -291,7 +291,7 @@ import UIKit
                 try await self.room.continueHostedDiscussion()
             } catch {
                 if let chat = self.chat {
-                    FailureAlert.present(error, fallbackTitle: "Couldn’t Continue Discussion", from: chat)
+                    FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Continue Discussion"), from: chat)
                 }
             }
             self.continuing = false
@@ -311,7 +311,7 @@ import UIKit
                 Haptics.play(.success)
             } catch {
                 if let chat = self.chat {
-                    FailureAlert.present(error, fallbackTitle: "Couldn’t Answer Approval", from: chat)
+                    FailureAlert.present(error, fallbackTitle: String(localized: "Couldn’t Answer Approval"), from: chat)
                 }
             }
             self.approvingId = nil
@@ -331,10 +331,10 @@ import UIKit
     private func couldNotDeliver(_ messageId: String, reason: String) {
         guard let chat, chat.presentedViewController == nil, chat.view.window != nil else { return }
         let words = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-        let alert = UIAlertController(title: "Couldn’t Deliver", message: words.isEmpty ? "None of the bots in this group chat took the message." : words,
+        let alert = UIAlertController(title: String(localized: "Couldn’t Deliver"), message: words.isEmpty ? String(localized: "None of the bots in this group chat took the message.") : words,
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Try Again", style: .default) { [weak self] _ in self?.retry(messageId) })
-        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Try Again"), style: .default) { [weak self] _ in self?.retry(messageId) })
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
         chat.present(alert, animated: true)
     }
 
@@ -404,26 +404,26 @@ import UIKit
         }
         let online = actions.isOnline()
         var top: [UIMenuElement] = [
-            item("Find in Chat", "magnifyingglass", id: "find") { [weak self] in self?.chat?.showFind() },
-            item("Group Info", "info.circle", id: "info") { [weak self] in self?.actions.info() },
+            item(String(localized: "Find in Chat"), "magnifyingglass", id: "find") { [weak self] in self?.chat?.showFind() },
+            item(String(localized: "Group Info"), "info.circle", id: "info") { [weak self] in self?.actions.info() },
         ]
-        if online, !actions.fixedMembers() { top.append(item("Add Bots…", "person.badge.plus", id: "add") { [weak self] in self?.actions.addBots() }) }
+        if online, !actions.fixedMembers() { top.append(item(String(localized: "Add Bots…"), "person.badge.plus", id: "add") { [weak self] in self?.actions.addBots() }) }
         // Prompts need no model list: the saved prompts go into this room's field as in a bot's chat.
         if let menus = chat?.menus {
-            top.append(item("Prompts", "text.book.closed", id: "prompts") { [weak menus] in
+            top.append(item(String(localized: "Prompts"), "text.book.closed", id: "prompts") { [weak menus] in
                 Haptics.play(.selection)
                 menus?.presentPrompts()
             })
         }
-        top.append(item("Activity", "clock.arrow.circlepath", id: "activity") { [weak self] in self?.actions.activity() })
+        top.append(item(String(localized: "Activity"), "clock.arrow.circlepath", id: "activity") { [weak self] in self?.actions.activity() })
         var run: [UIMenuElement] = []
-        if room.roomRunning { run.append(item("Stop All", "stop.circle", id: "stop") { [weak self] in self?.stop() }) }
-        if !room.paused.isEmpty { run.append(item("Resume All", "play.circle", id: "resume") { [weak self] in self?.room.resumeAll() }) }
+        if room.roomRunning { run.append(item(String(localized: "Stop All"), "stop.circle", id: "stop") { [weak self] in self?.stop() }) }
+        if !room.paused.isEmpty { run.append(item(String(localized: "Resume All"), "play.circle", id: "resume") { [weak self] in self?.room.resumeAll() }) }
         var out: [UIMenuElement] = [UIMenu(title: "", options: .displayInline, children: top)]
         if !run.isEmpty { out.append(UIMenu(title: "", options: .displayInline, children: run)) }
         if online {
             out.append(UIMenu(title: "", options: .displayInline, children: [
-                item("Delete Group Chat", "trash", id: "delete", destructive: true) { [weak self] in self?.actions.delete() },
+                item(String(localized: "Delete Group Chat"), "trash", id: "delete", destructive: true) { [weak self] in self?.actions.delete() },
             ]))
         }
         return out
@@ -457,7 +457,7 @@ import UIKit
             return action
         }
         var children: [UIMenuElement] = [
-            item("Copy", "doc.on.doc", id: "copy") { [weak chat] in
+            item(String(localized: "Copy"), "doc.on.doc", id: "copy") { [weak chat] in
                 UIPasteboard.general.string = text
                 #if DEBUG
                 DebugHooks.recordText(text, as: "copy.txt")
@@ -465,31 +465,31 @@ import UIKit
                 Haptics.play(.success)
                 HQToast.copied(over: chat?.view)
             },
-            item("Reply", "arrowshape.turn.up.left", id: "reply") { [weak self] in self?.reply(to: entry) },
+            item(String(localized: "Reply"), "arrowshape.turn.up.left", id: "reply") { [weak self] in self?.reply(to: entry) },
         ]
         // [Mac UI check 2026-11-13] Share… and Select Text, as a bot chat's bubble menu offers them (C3).
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let menus = chat.menus {
-            children.append(item("Share…", "square.and.arrow.up", id: "share") { [weak menus, weak source] in
+            children.append(item(String(localized: "Share…"), "square.and.arrow.up", id: "share") { [weak menus, weak source] in
                 menus?.shareMessage(text, from: source)
             })
-            children.append(item("Select Text", "text.cursor", id: "select") { [weak chat] in
+            children.append(item(String(localized: "Select Text"), "text.cursor", id: "select") { [weak chat] in
                 guard let chat, let top = MenusSheet.top(chat) else { return }
                 top.present(SelectTextViewController.make(text: ChatTranscript.readableText(text)), animated: true)
             })
         }
         if let tag = room.mentionTag(for: messageId) {
-            children.append(item("Mention", "at", id: "mention") { [weak self] in self?.insertMention(tag, replacingQuery: false) })
+            children.append(item(String(localized: "Mention"), "at", id: "mention") { [weak self] in self?.insertMention(tag, replacingQuery: false) })
         }
         if room.undelivered[messageId] != nil {
             children.append(UIMenu(title: "", options: .displayInline, children: [
-                item("Send Again", "arrow.clockwise", id: "resend") { [weak self] in self?.retry(messageId) },
-                item("Delete", "trash", id: "delete", destructive: true) { [weak self] in
+                item(String(localized: "Send Again"), "arrow.clockwise", id: "resend") { [weak self] in self?.retry(messageId) },
+                item(String(localized: "Delete"), "trash", id: "delete", destructive: true) { [weak self] in
                     Haptics.play(.warning)   // as a bot chat's Delete of an unsent message
                     self?.room.deleteUndelivered(messageId)
                 },
             ]))
         }
-        let who = entry.from.kind == .user ? "You" : String(room.replyHeader(entry).split(separator: "·").last ?? "").trimmingCharacters(in: .whitespaces)
+        let who = entry.from.kind == .user ? String(localized: "You") : String(room.replyHeader(entry).split(separator: "·").last ?? "").trimmingCharacters(in: .whitespaces)
         let when = ChatTranscript.when(Date(timeIntervalSince1970: entry.at / 1000))
         return UIMenu(title: [who, when].filter { !$0.isEmpty }.joined(separator: " · "), children: children)
     }
@@ -549,7 +549,7 @@ final class RoomReplyChip: UIView {
         glass.contentView.addSubview(texts)
         close.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: MacIdiom.half(13), weight: .semibold)), for: .normal)
         close.tintColor = ChatPalette.label2
-        close.accessibilityLabel = "Cancel thread reply"
+        close.accessibilityLabel = String(localized: "Cancel thread reply")
         close.accessibilityIdentifier = "room.reply.cancel"
         close.translatesAutoresizingMaskIntoConstraints = false
         close.addAction(UIAction { [weak self] _ in self?.onClose?() }, for: .touchUpInside)
@@ -644,13 +644,13 @@ final class RoomPausedCapsule: UIView {
         guard text != shown else { return false }
         shown = text
         setFonts()
-        words.accessibilityLabel = "\(text). Show bots"
+        words.accessibilityLabel = String(localized: "\(text). Show bots")
         return true
     }
 
     private func setFonts() {
         words.configuration?.attributedTitle = AttributedString(shown, attributes: AttributeContainer([.font: roomButtonFont(.subheadline)]))
-        resume.configuration?.attributedTitle = AttributedString("Resume", attributes: AttributeContainer([.font: roomButtonFont(.subheadline, bold: true)]))
+        resume.configuration?.attributedTitle = AttributedString(String(localized: "Resume"), attributes: AttributeContainer([.font: roomButtonFont(.subheadline, bold: true)]))
     }
 }
 
@@ -665,7 +665,7 @@ final class RoomContinueCapsule: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         addSubview(glass)
-        label.text = "Round limit reached"
+        label.text = String(localized: "Round limit reached")
         var config = UIButton.Configuration.plain()
         config.baseForegroundColor = ChatPalette.tintText
         config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: dp(8), bottom: 0, trailing: dp(16))
@@ -703,7 +703,7 @@ final class RoomContinueCapsule: UIView {
 
     private func setFonts() {
         button.configuration?.attributedTitle = AttributedString(
-            busy ? "Continuing…" : "Continue",
+            busy ? String(localized: "Continuing…") : String(localized: "Continue"),
             attributes: AttributeContainer([.font: roomButtonFont(.subheadline, bold: true)])
         )
     }
@@ -724,7 +724,7 @@ final class RoomHostedApprovalCard: UIView {
         super.init(frame: frame)
         addSubview(glass)
         var allowCfg = UIButton.Configuration.filled()
-        allowCfg.title = "Allow Once"
+        allowCfg.title = String(localized: "Allow Once")
         allowCfg.contentInsets = NSDirectionalEdgeInsets(top: dp(6), leading: dp(12), bottom: dp(6), trailing: dp(12))
         allowButton.configuration = allowCfg
         allowButton.accessibilityIdentifier = "room.approval.allow"
@@ -734,7 +734,7 @@ final class RoomHostedApprovalCard: UIView {
         }, for: .touchUpInside)
 
         var denyCfg = UIButton.Configuration.bordered()
-        denyCfg.title = "Deny"
+        denyCfg.title = String(localized: "Deny")
         denyCfg.baseForegroundColor = ChatPalette.red
         denyCfg.contentInsets = NSDirectionalEdgeInsets(top: dp(6), leading: dp(12), bottom: dp(6), trailing: dp(12))
         denyButton.configuration = denyCfg
@@ -770,12 +770,12 @@ final class RoomHostedApprovalCard: UIView {
         guard key != lastKey else { return false }
         lastKey = key
         currentAction = action
-        titleLabel.text = "\(botName) needs approval"
+        titleLabel.text = String(localized: "\(botName) needs approval")
         let preview = [action.command, action.description]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .joined(separator: "\n")
-        detailLabel.text = preview.isEmpty ? "Open \(botName)’s chat or deny to cancel." : preview
+        detailLabel.text = preview.isEmpty ? String(localized: "Open \(botName)’s chat or deny to cancel.") : preview
         let choices = action.choices.isEmpty ? ["once", "deny"] : action.choices
         allowButton.isHidden = !(action.isReviewableApproval && choices.contains("once"))
         denyButton.isHidden = !choices.contains("deny")
@@ -917,7 +917,7 @@ private final class RoomMentionRow: UIControl {
         ])
         isAccessibilityElement = true
         accessibilityTraits = .button
-        accessibilityLabel = "\(row.name), \(row.detail)"
+        accessibilityLabel = String(localized: "\(row.name), \(row.detail)")
         accessibilityIdentifier = "room.mention.\(row.tag)"
         PointerEffects.outline(self) { [weak self] in
             guard let self, !self.marked, self.bounds.width > 8, self.bounds.height > 2 else { return nil }
@@ -967,7 +967,7 @@ final class RoomEmptyView: UIView {
         name.textColor = ChatPalette.label
         members.textColor = ChatPalette.label2
         hint.textColor = ChatPalette.label2
-        hint.text = "Everyone here sees what you send. Type @ to ask one bot."
+        hint.text = String(localized: "Everyone here sees what you send. Type @ to ask one bot.")
         name.accessibilityIdentifier = "room.empty.name"
         members.accessibilityIdentifier = "room.empty.members"
         hint.accessibilityIdentifier = "room.empty.hint"

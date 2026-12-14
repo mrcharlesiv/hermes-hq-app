@@ -18,7 +18,7 @@ nonisolated struct MessageSource: Hashable, Sendable {
     var channel: String
 
     /// "Ivy · via Telegram", or "via Telegram" without a name.
-    var words: String { name.map { "\($0) · via \(channel)" } ?? "via \(channel)" }
+    var words: String { name.map { String(localized: "\($0) · via \(channel)") } ?? String(localized: "via \(channel)") }
 }
 
 /// Which message a reply answers, as the gateway says it.
@@ -34,9 +34,9 @@ nonisolated enum MessageThreading {
 
     private static let channels: [String: String] = [
         "telegram": "Telegram", "discord": "Discord", "slack": "Slack", "whatsapp": "WhatsApp", "signal": "Signal",
-        "imessage": "iMessage", "bluebubbles": "iMessage", "sms": "SMS", "email": "Email", "matrix": "Matrix",
+        "imessage": "iMessage", "bluebubbles": "iMessage", "sms": "SMS", "email": String(localized: "Email"), "matrix": "Matrix",
         "mattermost": "Mattermost", "msteams": "Microsoft Teams", "teams": "Microsoft Teams", "googlechat": "Google Chat",
-        "google chat": "Google Chat", "zalo": "Zalo", "line": "LINE", "irc": "IRC", "nostr": "Nostr", "webhook": "Webhook",
+        "google chat": "Google Chat", "zalo": "Zalo", "line": "LINE", "irc": "IRC", "nostr": "Nostr", "webhook": String(localized: "Webhook"),
         "cli": "CLI", "tui": "TUI", "terminal": "TUI",
     ]
 

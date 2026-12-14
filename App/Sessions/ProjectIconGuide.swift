@@ -19,9 +19,9 @@ struct ProjectIconGuide: View {
                   footer: { HQSectionFooter { Text("Counts include only available PR statuses.") } }
             }
             Section {
-                entry("Needs You", "The chat is waiting for your input.") { ProjectStateMark(state: .needsYou) }
-                entry("New", "There’s an unread update in the chat.") { ProjectStateMark(state: .ready) }
-                entry("Working", "The bot is working in the chat.") { ProjectStateMark(state: .working) }
+                entry(String(localized: "Needs You"), String(localized: "The chat is waiting for your input.")) { ProjectStateMark(state: .needsYou) }
+                entry(String(localized: "New"), String(localized: "There’s an unread update in the chat.")) { ProjectStateMark(state: .ready) }
+                entry(String(localized: "Working"), String(localized: "The bot is working in the chat.")) { ProjectStateMark(state: .working) }
             } header: { HQSectionLabel { Text("Chat Activity") } }
         }.settingsList()
     }
@@ -38,12 +38,12 @@ struct ProjectIconGuide: View {
 
     private func explanation(_ state: SessionPRStatus.State) -> String {
         switch state {
-        case .none: "No branch or pull request from this chat yet."
-        case .draft: "On a branch that isn’t merged yet, or a draft pull request."
-        case .open: "A pull request is open for review."
-        case .merged: "The changes are merged into main."
-        case .closed: "Closed without merging, or marked closed by you."
-        case .unknown: "Couldn’t be checked, or the chat’s branch isn’t in a linked repository."
+        case .none: String(localized: "No branch or pull request from this chat yet.")
+        case .draft: String(localized: "On a branch that isn’t merged yet, or a draft pull request.")
+        case .open: String(localized: "A pull request is open for review.")
+        case .merged: String(localized: "The changes are merged into main.")
+        case .closed: String(localized: "Closed without merging, or marked closed by you.")
+        case .unknown: String(localized: "Couldn’t be checked, or the chat’s branch isn’t in a linked repository.")
         }
     }
 }

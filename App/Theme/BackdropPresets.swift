@@ -61,59 +61,59 @@ nonisolated enum BackdropPreset: String, CaseIterable, Sendable {
     /// The name on its tile and in the Theme row.
     var label: String {
         switch self {
-        case .aurora: "Aurora"
-        case .sunset: "Sunset"
-        case .ocean: "Ocean"
-        case .meadow: "Meadow"
-        case .blossom: "Blossom"
-        case .dunes: "Dunes"
-        case .nebula: "Nebula"
-        case .paper: "Paper"
-        case .contours: "Contours"
-        case .glow: "Theme Glow"
-        case .solidStone: "Stone"
-        case .solidGraphite: "Graphite"
-        case .solidSlate: "Slate"
-        case .solidCobalt: "Cobalt"
-        case .solidSpruce: "Spruce"
-        case .solidSage: "Sage"
-        case .solidSand: "Sand"
-        case .solidTerracotta: "Terracotta"
-        case .solidRosewood: "Rosewood"
-        case .solidPlum: "Plum"
-        case .solidTint: "Theme Tint"
-        case .doodleForest: "Forest"
-        case .doodlePeaks: "Peaks"
-        case .doodleGaming: "Gaming"
-        case .doodleSports: "Sports"
-        case .doodleRose: "Rose"
-        case .doodleLilac: "Lilac"
-        case .doodleTravel: "Travel"
-        case .doodleCafe: "Café"
-        case .photoLake: "Alpine Lake"
-        case .photoOcean: "Golden Sea"
-        case .photoClouds: "Cloud Deck"
-        case .photoDunes: "Sand Ridges"   // not "Dune Sea", a twin of Dunes
-        case .photoCanyon: "Red Canyon"
-        case .photoForest: "Fog Valley"
-        case .photoAurora: "Polar Light"
-        case .photoAlpenglow: "Alpenglow"
-        case .posterLake: "Emerald Lake"
-        case .posterOcean: "Cumulus Coast"
-        case .posterClouds: "Summit at Dusk"
-        case .posterMesa: "Mesa"
-        case .northernLights: "Northern Lights"
-        case .snowyVillage: "Snowy Village"
-        case .cityDusk: "City at Dusk"
-        case .rollingHills: "Rolling Hills"
-        case .paintLake: "Still Water"
-        case .paintOcean: "Evening Sea"
-        case .paintClouds: "Billows"   // not "Cloud Sea", a twin of Cloud Deck
-        case .paintHills: "Green Valley"
-        case .paintForest: "Birch Wood"
-        case .paintDesert: "Painted Desert"
-        case .paintPeaks: "Golden Peaks"
-        case .paintHarbor: "Harbor"
+        case .aurora: String(localized: "Aurora")
+        case .sunset: String(localized: "Sunset")
+        case .ocean: String(localized: "Ocean")
+        case .meadow: String(localized: "Meadow")
+        case .blossom: String(localized: "Blossom")
+        case .dunes: String(localized: "Dunes")
+        case .nebula: String(localized: "Nebula")
+        case .paper: String(localized: "Paper")
+        case .contours: String(localized: "Contours")
+        case .glow: String(localized: "Theme Glow")
+        case .solidStone: String(localized: "Stone")
+        case .solidGraphite: String(localized: "Graphite")
+        case .solidSlate: String(localized: "Slate")
+        case .solidCobalt: String(localized: "Cobalt")
+        case .solidSpruce: String(localized: "Spruce")
+        case .solidSage: String(localized: "Sage")
+        case .solidSand: String(localized: "Sand")
+        case .solidTerracotta: String(localized: "Terracotta")
+        case .solidRosewood: String(localized: "Rosewood")
+        case .solidPlum: String(localized: "Plum")
+        case .solidTint: String(localized: "Theme Tint")
+        case .doodleForest: String(localized: "Forest")
+        case .doodlePeaks: String(localized: "Peaks")
+        case .doodleGaming: String(localized: "Gaming")
+        case .doodleSports: String(localized: "Sports")
+        case .doodleRose: String(localized: "Rose")
+        case .doodleLilac: String(localized: "Lilac")
+        case .doodleTravel: String(localized: "Travel")
+        case .doodleCafe: String(localized: "Café")
+        case .photoLake: String(localized: "Alpine Lake")
+        case .photoOcean: String(localized: "Golden Sea")
+        case .photoClouds: String(localized: "Cloud Deck")
+        case .photoDunes: String(localized: "Sand Ridges")   // not "Dune Sea", a twin of Dunes
+        case .photoCanyon: String(localized: "Red Canyon")
+        case .photoForest: String(localized: "Fog Valley")
+        case .photoAurora: String(localized: "Polar Light")
+        case .photoAlpenglow: String(localized: "Alpenglow")
+        case .posterLake: String(localized: "Emerald Lake")
+        case .posterOcean: String(localized: "Cumulus Coast")
+        case .posterClouds: String(localized: "Summit at Dusk")
+        case .posterMesa: String(localized: "Mesa")
+        case .northernLights: String(localized: "Northern Lights")
+        case .snowyVillage: String(localized: "Snowy Village")
+        case .cityDusk: String(localized: "City at Dusk")
+        case .rollingHills: String(localized: "Rolling Hills")
+        case .paintLake: String(localized: "Still Water")
+        case .paintOcean: String(localized: "Evening Sea")
+        case .paintClouds: String(localized: "Billows")   // not "Cloud Sea", a twin of Cloud Deck
+        case .paintHills: String(localized: "Green Valley")
+        case .paintForest: String(localized: "Birch Wood")
+        case .paintDesert: String(localized: "Painted Desert")
+        case .paintPeaks: String(localized: "Golden Peaks")
+        case .paintHarbor: String(localized: "Harbor")
         }
     }
 
@@ -135,12 +135,12 @@ nonisolated enum BackdropPreset: String, CaseIterable, Sendable {
 
         var title: String {
             switch self {
-            case .classic: "Classic"
-            case .solids: "Solids"
-            case .photographic: "Photographic"
-            case .illustrated: "Illustrated"
-            case .painted: "Painted"
-            case .doodles: "Doodles"
+            case .classic: String(localized: "Classic")
+            case .solids: String(localized: "Solids")
+            case .photographic: String(localized: "Photographic")
+            case .illustrated: String(localized: "Illustrated")
+            case .painted: String(localized: "Painted")
+            case .doodles: String(localized: "Doodles")
             }
         }
 

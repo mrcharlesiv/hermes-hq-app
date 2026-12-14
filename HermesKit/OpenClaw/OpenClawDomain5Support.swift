@@ -145,18 +145,18 @@ nonisolated enum OpenClawDevicesUpdatesSupport {
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .fullAdmin: "Full Admin Operator"
-            case .limited: "Limited Operator"
-            case .node: "Companion Node"
-            case .voiceNode: "Voice Node"
+            case .fullAdmin: String(localized: "Full Admin Operator")
+            case .limited: String(localized: "Limited Operator")
+            case .node: String(localized: "Companion Node")
+            case .voiceNode: String(localized: "Voice Node")
             }
         }
         var warning: String? {
             switch self {
-            case .fullAdmin: "Grants full operator.admin access to the paired device."
-            case .limited: "Grants read/write access without operator.admin."
-            case .node: "Pairs a host/device node runner."
-            case .voiceNode: "Pairs a voice-only companion node."
+            case .fullAdmin: String(localized: "Grants full operator.admin access to the paired device.")
+            case .limited: String(localized: "Grants read/write access without operator.admin.")
+            case .node: String(localized: "Pairs a host/device node runner.")
+            case .voiceNode: String(localized: "Pairs a voice-only companion node.")
             }
         }
     }
@@ -261,10 +261,10 @@ nonisolated enum OpenClawDevicesUpdatesSupport {
             ?? RosterText.trimmed(res["message"])
             ?? RosterText.trimmed(res["acknowledgement"])
         if ok && resultStatus != "error" {
-            let msg = reason ?? (runId.map { "Update started (run \($0)). Gateway may restart shortly." } ?? "OpenClaw update started.")
+            let msg = reason ?? (runId.map { String(localized: "Update started (run \($0)). Gateway may restart shortly.") } ?? String(localized: "OpenClaw update started."))
             return UpdateOutcome(ok: true, runId: runId, status: resultStatus, message: msg)
         }
-        let errMsg = reason ?? "Update did not succeed (status: \(resultStatus))."
+        let errMsg = reason ?? String(localized: "Update did not succeed (status: \(resultStatus)).")
         return UpdateOutcome(ok: false, runId: runId, status: resultStatus, message: errMsg)
     }
 
@@ -683,7 +683,7 @@ nonisolated enum OpenClawLiveSupport {
         let minSafe = 64 * 1024 * 1024
         if let maxPayload = maxPayloadBytes, maxPayload > 0, maxPayload < minSafe {
             let mb = maxPayload / (1024 * 1024)
-            return "Gateway maxPayload is \(mb) MB (< 64 MB); heap snapshots can stall the event loop and trigger memory pressure."
+            return String(localized: "Gateway maxPayload is \(mb) MB (< 64 MB); heap snapshots can stall the event loop and trigger memory pressure.")
         }
         return nil
     }

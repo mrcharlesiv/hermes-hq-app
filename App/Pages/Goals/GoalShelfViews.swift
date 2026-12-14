@@ -88,7 +88,7 @@ struct GoalShelfView: View {
     private var heading: some View {
         HStack(alignment: .firstTextBaseline, spacing: dp(8)) {
             Button(action: toggle) {
-                TodoGroupHeaderView.Words(title: "Goals", detail: nil, count: GoalShelf.headingCount(cards.count, folded: folded))
+                TodoGroupHeaderView.Words(title: String(localized: "Goals"), detail: nil, count: GoalShelf.headingCount(cards.count, folded: folded))
                     .padding(.top, dp(16)).padding(.bottom, dp(4)).padding(.trailing, dp(12))
                     .contentShape(Rectangle())
             }
@@ -96,7 +96,7 @@ struct GoalShelfView: View {
             .padding(.top, -dp(16)).padding(.bottom, -dp(4))
             .accessibilityLabel("Goals")
             .accessibilityValue(GoalShelf.headingValue(cards.count, folded: folded))
-            .accessibilityHint(folded ? "Shows your goals" : "Folds your goals to this line")
+            .accessibilityHint(folded ? String(localized: "Shows your goals") : String(localized: "Folds your goals to this line"))
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("goals.shelf.heading")
             Spacer(minLength: 8)
@@ -271,7 +271,7 @@ struct GoalShelfRowView: View {
 private extension GoalShelfNext {
     /// What the pointer shows over the Mac's goal row: "Next: <task>".
     var helpWords: String {
-        if case .task(_, let title) = self { return "Next: \(title)" }
+        if case .task(_, let title) = self { return String(localized: "Next: \(title)") }
         return words
     }
 }

@@ -266,13 +266,12 @@ nonisolated struct BotChatsDrawerHaptics: Equatable {
     private static func slidesCard(_ mode: ChatSwipeLeft) -> Bool { mode == .chats || mode == .threads }
 
     /// Whether `mode` has anything to open on this chat.
-    private func available(_ mode: ChatSwipeLeft, explicit: Bool = false) -> Bool {
+    private func available(_ mode: ChatSwipeLeft) -> Bool {
         guard let screen else { return false }
         switch mode {
         case .chats:
             guard let live = screen.session as? LiveChatSession else { return false }
-            // Only the main bot chat owns the edge. Explicit chat-list buttons still work in sessions.
-            return live.account.id == app?.account?.id && (live.isBotChat || explicit)
+            return live.account.id == app?.account?.id
         case .threads: return screen.threadsHost != nil
         case .browser: return screen.onToggleInAppBrowser != nil
         case .sideQuestion: return screen.session is LiveChatSession && !screen.composer.isHidden
@@ -343,7 +342,7 @@ nonisolated struct BotChatsDrawerHaptics: Equatable {
     }
 
     func showChats(profile: String?) {
-        guard overlay == nil, launcher != nil || available(.chats, explicit: true) else { return }
+        guard overlay == nil, launcher != nil || available(.chats) else { return }
         explicitChats = true
         startingProfile = profile
         open()
@@ -465,7 +464,7 @@ nonisolated struct BotChatsDrawerHaptics: Equatable {
               screen.menus?.isTaskChat != true,
               screen.menus?.modelPanelOpen != true,
               overlay == nil else { return false }
-        return available(mode, explicit: explicitChats)
+        return available(mode)
     }
 
     // MARK: Public controls

@@ -79,13 +79,15 @@ final class BotChatsDrawerUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.8)
         shot(app, "3-child-chat")
 
-        assertNoSessionDrawer(app)
-        app.navigationBars.firstMatch.buttons.firstMatch.tap()
+        // Swipe from the right edge again while on the child chat.
         swipeFromRightEdge(app)
-        XCTAssertTrue(panel.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.cells["bot-chats-drawer.bot"].isSelected, "Back restores the original bot chat")
+        XCTAssertTrue(panel.waitForExistence(timeout: 5), "Right-edge swipe works on a child chat too")
+        shot(app, "4-drawer-on-child")
+
+        // Tap Bot Chat to return cleanly to the main bot chat.
         app.cells["bot-chats-drawer.bot"].tap()
-        XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "Tapping Bot Chat closes drawer and returns")
+        Thread.sleep(forTimeInterval: 0.7)
 
         // The edge grabber opens it with a tap too (and is how VoiceOver reaches it).
         let grabber = app.buttons["bot-chats-drawer.grabber"]
@@ -154,14 +156,12 @@ final class BotChatsDrawerUITests: XCTestCase {
         XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
         shot(app, "12-shared-project-chat")
 
-        assertNoSessionDrawer(app)
-    }
-
-    @MainActor private func assertNoSessionDrawer(_ app: XCUIApplication) {
-        XCTAssertFalse(app.buttons["bot-chats-drawer.grabber"].exists, "Sessions have no drawer tab")
+        // The next swipe should show the selected chat as current among its own bot's other chats.
         swipeFromRightEdge(app)
-        XCTAssertFalse(app.otherElements["bot-chats-drawer.panel"].waitForExistence(timeout: 2),
-                       "A session cannot reopen the chats drawer from the edge")
+        XCTAssertTrue(app.cells["bot-chats-drawer.chat.e-02"].waitForExistence(timeout: 5))
+        XCTAssertTrue(otherBotChat.isSelected || (otherBotChat.value as? String)?.contains("Current") == true)
+        XCTAssertFalse(heraldChat.exists)
+        shot(app, "13-project-chat-owner")
     }
 
     @MainActor func testNewChatInSharedProject() throws {

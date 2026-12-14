@@ -160,9 +160,12 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
     private struct ChatLists {
         var automatic: [String: [SessionSummary]] = [:]
         var shortcuts: [String: [SessionSummary]] = [:]
+        /// [#1263] The gateway these chats belong to: a bot's own choice is kept per gateway.
+        var account: String?
 
         func pick(_ id: String) -> (shown: [SessionSummary], more: Int) {
-            BotChatsUnder.pick(automatic[id] ?? [], bot: id, choice: BotChatsPrefs.choice(for: id), shortcuts: shortcuts[id] ?? [])
+            BotChatsUnder.pick(automatic[id] ?? [], bot: id, choice: BotChatsPrefs.choice(for: id, account: account),
+                               shortcuts: shortcuts[id] ?? [])
         }
     }
     private var chatLists = ChatLists()
@@ -177,7 +180,7 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
             rows = services.sessionsOutsideKeptProjects
         }
         return ChatLists(automatic: Dictionary(grouping: rows, by: \.profile),
-                         shortcuts: Dictionary(grouping: shortcuts, by: \.profile))
+                         shortcuts: Dictionary(grouping: shortcuts, by: \.profile), account: services.account?.id)
     }
     private var groupBlockCount = 0
     /// Accessibility sizes with pins past the six: the faces shown as rows under the Pinned header (`reload`).
@@ -2238,9 +2241,10 @@ final class BotsViewController: UIViewController, UICollectionViewDelegate, UISe
 
     /// [chats-under] A bot's own choice from its hold menu (nil: same as all bots).
     func setChatsUnder(_ next: BotChatsChoice?, for bot: String) {
-        guard next != BotChatsPrefs.own(bot) else { return }
+        let account = services.account?.id
+        guard next != BotChatsPrefs.own(bot, account: account) else { return }
         Haptics.play(.selection)
-        BotChatsPrefs.setOwn(next, for: bot)
+        BotChatsPrefs.setOwn(next, for: bot, account: account)
         AppLog.trace("bots", "chats under bot \(AppLog.tag(bot)): \(next?.stored ?? "same as all")")
         reload(animated: true)
     }

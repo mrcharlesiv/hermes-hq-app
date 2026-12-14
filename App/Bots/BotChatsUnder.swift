@@ -86,19 +86,31 @@ nonisolated struct BotChatsChoice: Hashable, Sendable {
         all.mode != .off || (UserDefaults.standard.dictionary(forKey: botsKey)?.values.contains { ($0 as? String) != BotChatsMode.off.rawValue } ?? false)
     }
 
-    /// A bot's own choice; nil follows `all`.
-    static func own(_ bot: String) -> BotChatsChoice? {
-        (UserDefaults.standard.dictionary(forKey: botsKey)?[bot] as? String).flatMap(BotChatsChoice.init(stored:))
+    /// [#1263] The stored key of a bot's own choice. Two gateways can each have a bot named `default`, so the choice is
+    /// kept per gateway (`<gateway>␟<profile>`); `account` nil is the old, profile-only key.
+    nonisolated static func entryKey(_ bot: String, account: String?) -> String {
+        guard let account, !account.isEmpty else { return bot }
+        return ScopedBotKey(accountId: account, profile: bot).wireKey
     }
 
-    static func setOwn(_ choice: BotChatsChoice?, for bot: String) {
+    /// A bot's own choice; nil follows `all`. A choice saved before gateways were told apart (the bare profile) still
+    /// counts until that bot's choice is next changed.
+    static func own(_ bot: String, account: String? = nil) -> BotChatsChoice? {
+        let stored = UserDefaults.standard.dictionary(forKey: botsKey)
+        let value = stored?[entryKey(bot, account: account)] ?? stored?[bot]
+        return (value as? String).flatMap(BotChatsChoice.init(stored:))
+    }
+
+    static func setOwn(_ choice: BotChatsChoice?, for bot: String, account: String? = nil) {
         var stored = UserDefaults.standard.dictionary(forKey: botsKey) as? [String: String] ?? [:]
-        stored[bot] = choice?.stored
+        // The old profile-only choice moves to this gateway (it would otherwise show through a cleared choice).
+        if account?.isEmpty == false { stored[bot] = nil }
+        stored[entryKey(bot, account: account)] = choice?.stored
         UserDefaults.standard.set(stored, forKey: botsKey)
         NotificationCenter.default.post(name: changed, object: nil)
     }
 
-    static func choice(for bot: String) -> BotChatsChoice { own(bot) ?? all }
+    static func choice(for bot: String, account: String? = nil) -> BotChatsChoice { own(bot, account: account) ?? all }
 }
 
 /// Which chats a bot lists, and how many it leaves for “N more”.

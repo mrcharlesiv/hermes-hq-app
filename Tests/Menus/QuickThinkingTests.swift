@@ -126,24 +126,66 @@ struct QuickThinkingTests {
         #expect(QuickThinkingOverlay.dismissTarget(from: -12) > 0)
     }
 
-    @MainActor @Test func returningToTheComposerCancelsAnActiveScrub() {
-        let host = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        let composer = UIView(frame: CGRect(x: 0, y: 740, width: 390, height: 64))
+    @MainActor @Test(arguments: [740, 440])
+    func pinnedSliderStaysAbovePreviewsAndIncomingControls(composerY: Int) async {
+        let host = ChatViewController.CanvasView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let field = UITextView(frame: CGRect(x: 0, y: CGFloat(composerY), width: 390, height: 64))
+        host.addSubview(field)
+        let preview = PreviewSuggestionBar(frame: CGRect(x: 24, y: field.frame.minY - 52, width: 342, height: 44))
+        preview.show([.html("report.html")])
+        host.addSubview(preview)
+        host.layoutIfNeeded()
+        let overlay = QuickThinkingOverlay.present(
+            in: host, composer: field, messageField: field, state: Self.makeState(), modelId: "demo",
+            pinned: true, floor: { field.frame.minY - 12 },
+            actions: .init(setEffort: { _ in true }, closed: {})
+        )
+        let bar = overlay.thinking
+        let track = bar.convert(CGPoint(x: bar.bounds.midX, y: bar.bounds.maxY - 17), to: host)
+        let left = CGPoint(x: 62, y: track.y)
+        #expect(preview.frame.contains(left))
+        #expect(overlay.layer.zPosition > preview.layer.zPosition)
+        #expect(host.hitTest(left, with: nil)?.isDescendant(of: bar) == true)
+
+        let incoming = UIButton(frame: preview.frame)
+        host.addSubview(incoming)
+        #expect(overlay.layer.zPosition > incoming.layer.zPosition)
+        for x in [left.x, track.x, host.bounds.width - left.x] {
+            let hit = host.hitTest(CGPoint(x: x, y: track.y), with: nil)
+            #expect(hit?.isDescendant(of: bar) == true)
+        }
+        #expect(host.hitTest(field.center, with: nil)?.isDescendant(of: field) == true)
+        await withCheckedContinuation { continuation in
+            overlay.close { continuation.resume() }
+        }
+        #expect(host.hitTest(left, with: nil) === incoming)
+        incoming.removeFromSuperview()
+        #expect(host.hitTest(left, with: nil)?.isDescendant(of: preview) == true)
+        #expect(host.subviews.count == 2)
+    }
+
+    @MainActor @Test(arguments: [740, 440])
+    func returningToTheComposerCancelsAnActiveScrub(composerY: Int) {
+        let host = ChatViewController.CanvasView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let composer = UIView(frame: CGRect(x: 0, y: CGFloat(composerY), width: 390, height: 64))
         host.addSubview(composer)
         let overlay = QuickThinkingOverlay.present(
-            in: host, under: composer, state: Self.makeState(), modelId: "anthropic/opus-5-5",
+            in: host, composer: composer, state: Self.makeState(), modelId: "anthropic/opus-5-5",
             pinned: false, floor: { composer.frame.minY - 12 },
             actions: .init(setEffort: { _ in true }, closed: {})
         )
         var commits = 0
         overlay.thinking.addAction(UIAction { _ in commits += 1 }, for: .primaryActionTriggered)
         let pan = TestPan()
-        let origin = CGPoint(x: 120, y: 760)
+        let origin = CGPoint(x: 120, y: composer.frame.minY + 20)
 
         pan.move(.began, to: CGPoint(x: origin.x, y: origin.y - 12))
         overlay.updateExternalPan(pan, origin: origin)
+        let notice = UIButton(frame: host.bounds)
+        host.addSubview(notice)
         pan.move(.changed, to: CGPoint(x: origin.x + 150, y: origin.y - 70))
         overlay.updateExternalPan(pan)
+        #expect(overlay.layer.zPosition > notice.layer.zPosition)
         #expect(overlay.thinking.level == "ultra")
         pan.move(.ended, to: CGPoint(x: origin.x + 150, y: origin.y + 4))
         overlay.updateExternalPan(pan)
@@ -328,7 +370,7 @@ struct QuickThinkingTests {
 
         let noThinking = QuickThinkingOverlay.present(
             in: host,
-            under: composer,
+            composer: composer,
             state: Self.makeState(efforts: [], effort: "none", offline: false),
             modelId: "anthropic/opus-5-5",
             pinned: true,
@@ -342,7 +384,7 @@ struct QuickThinkingTests {
 
         let offline = QuickThinkingOverlay.present(
             in: host,
-            under: composer,
+            composer: composer,
             state: Self.makeState(offline: true),
             modelId: "anthropic/opus-5-5",
             pinned: true,

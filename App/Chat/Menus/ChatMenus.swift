@@ -857,7 +857,7 @@ final class ChatMenus: NSObject, ModelSwitchUI {
         AppLog.trace("chatui", "quick thinking opened \(AppLog.tag(logScope)) pinned=\(pinned)")
         let overlay = QuickThinkingOverlay.present(
             in: screen.view,
-            under: screen.composer,
+            composer: screen.composer,
             messageField: screen.composer.textView,
             state: state,
             modelId: model.id,
@@ -866,7 +866,6 @@ final class ChatMenus: NSObject, ModelSwitchUI {
             actions: actions
         )
         quickThinking = overlay
-        screen.tuckJumpButton(under: overlay)
     }
 
     #if DEBUG

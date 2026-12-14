@@ -1579,6 +1579,7 @@ import UIKit
             || (subagentsBody.isEditingSteer && !DeviceWord.isMac)
         let detailOpen = (openPieces.contains(.subagents) && selectedSubagent != nil)
             || (openPieces.contains(.background) && selectedBackground != nil)
+            || openPieces.contains(.cards)          // [chat-cards] its rows are the detail: room for a few of them
         // Wide (the Mac, iPad) has the room: the list and its page take up to 70 %.
         let open: CGFloat = shelfWidth >= SubagentsBody.wideWidth ? 0.7 : 0.6
         return (visible * (detailOpen && !keyboardUp ? open : 0.4)).rounded()

@@ -72,8 +72,8 @@ private final class ChatCardRow: ShelfRowControl {
 
     private let spinner = GlyphSpinner(style: .braille, color: ChatPalette.label2, size: HQFont.symbolSize(15, like: .subheadline, cap: 24))
     private let mark = UIImageView()
-    private let title = ShelfText.label(ShelfText.footnoteBold, color: ChatPalette.label, lines: 2)
-    private let line = ShelfText.label(ShelfText.footnote, color: ChatPalette.label2, lines: 2)
+    private let title = ShelfText.label(ShelfText.footnoteBold, color: ChatPalette.label, lines: 1)
+    private let line = ShelfText.label(ShelfText.footnote, color: ChatPalette.label2, lines: 1)
     private let summary = ShelfText.label(ShelfText.footnote, color: ChatPalette.label2, lines: 2)
     private let chevron = UIImageView()
     private let col = UIStackView()

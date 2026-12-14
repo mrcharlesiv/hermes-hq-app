@@ -1252,52 +1252,63 @@ struct FavoriteLimitsCard: View {
     var body: some View {
         let _ = Theme.touch()
         let _ = model.tick
-        let glance = dimmed ? nil : model.limitsGlance
+        let glances = dimmed ? [] : Array(model.limitsGlances.prefix(LimitsTileWords.allowances(for: size)))
+        let glance = glances.first
         let title = tile.name.isEmpty ? "Limits" : tile.name
+        let wide = size == .wide || size == .banner
+        let tall = size == .tallCard || size == .large || size == .extraLarge
+        let now = Date()
+        let empty = LimitsTileWords.empty(glances: glances, dimmed: dimmed, loading: model.limitsLoading && !model.limitsRead,
+                                          online: model.isGatewayOnline)
 
         VStack(alignment: .leading, spacing: dp(8)) {
-            LiveCardHeader(symbol: "gauge.with.dots.needle.33percent", tint: glance.map(tint) ?? Color.hqTint, title: title)
-
-            if let glance {
-                let now = Date()
-                VStack(alignment: .leading, spacing: dp(2)) {
-                    Text(glance.title)
-                        .font(Font.hq(.caption, weight: .semibold))
+            LiveCardHeader(symbol: "gauge.with.dots.needle.33percent", tint: glance.map(tint) ?? Color.hqTint, title: title) {
+                // Room for it: whose allowance this is.
+                if (wide || tall), let glance, let whose = whose(glance, withBot: wide) {
+                    Text(whose)
+                        .font(Font.hq(.caption2, weight: .semibold))
                         .foregroundStyle(Color.hqLabel2)
                         .lineLimit(1)
-                    HStack(alignment: .firstTextBaseline, spacing: dp(4)) {
-                        Text(glance.percent)
-                            .font(Font.hq(.title3, weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(tint(glance))
-                        Text("left")
-                            .font(Font.hq(.caption))
-                            .foregroundStyle(Color.hqLabel2)
-                    }
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    if let reset = glance.resetLine(now: now) {
-                        Text(reset)
-                            .font(Font.hq(.caption))
-                            .foregroundStyle(Color.hqLabel2)
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
+                        .padding(.horizontal, dp(6))
+                        .padding(.vertical, dp(2))
+                        .background(Capsule().fill(Color.hqFill3))
                 }
-                Spacer(minLength: 0)
-                UsageBar(left: glance.left, height: dp(6))
-                    .accessibilityHidden(true)
+            }
+
+            if let glance {
+                if wide {
+                    HStack(alignment: .top, spacing: dp(14)) {
+                        lead(glance, now: now)
+                        if glances.count > 1 {
+                            VStack(alignment: .leading, spacing: dp(4)) {
+                                ForEach(Array(glances.dropFirst().enumerated()), id: \.offset) { _, other in compact(other) }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    UsageBar(left: glance.left, height: dp(6)).accessibilityHidden(true)
+                } else {
+                    lead(glance, now: now)
+                    if tall, glances.count > 1 {
+                        VStack(alignment: .leading, spacing: dp(6)) {
+                            ForEach(Array(glances.dropFirst().enumerated()), id: \.offset) { _, other in
+                                VStack(alignment: .leading, spacing: dp(2)) {
+                                    compact(other)
+                                    UsageBar(left: other.left, height: dp(4)).accessibilityHidden(true)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    UsageBar(left: glance.left, height: dp(6)).accessibilityHidden(true)
+                }
             } else {
                 Spacer(minLength: 0)
-                if dimmed {
-                    Text("Not on this gateway")
-                        .font(Font.hq(.footnote))
-                        .foregroundStyle(Color.hqLabel2)
-                } else if model.limitsLoading && !model.limitsRead {
+                if model.limitsLoading && !model.limitsRead && !dimmed {
                     ProgressView().controlSize(.small)
                 } else {
-                    Text(model.isGatewayOnline ? "No limits reported" : "Offline")
+                    Text(empty ?? LimitsTileWords.none)
                         .font(Font.hq(.footnote))
                         .foregroundStyle(Color.hqLabel2)
                 }
@@ -1308,7 +1319,59 @@ struct FavoriteLimitsCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue(glance?.line(now: Date()) ?? "")
+        .accessibilityValue(LimitsTileWords.spoken(glances: glances, size: size, dimmed: dimmed,
+                                                   loading: model.limitsLoading && !model.limitsRead,
+                                                   online: model.isGatewayOnline, now: now))
+    }
+
+    /// "Wren · Claude" with several bots and room for it (a wide tile), else "Claude".
+    private func whose(_ glance: UsageGlance, withBot: Bool) -> String? {
+        guard withBot, let context = MorePages.context else { return glance.provider }
+        guard context.botChoices.count > 1, let profile = model.limitsProfile else { return glance.provider }
+        return "\(context.botName(profile)) · \(glance.provider)"
+    }
+
+    private func lead(_ glance: UsageGlance, now: Date) -> some View {
+        VStack(alignment: .leading, spacing: dp(2)) {
+            Text(glance.title)
+                .font(Font.hq(.caption, weight: .semibold))
+                .foregroundStyle(Color.hqLabel2)
+                .lineLimit(1)
+            HStack(alignment: .firstTextBaseline, spacing: dp(4)) {
+                Text(glance.percent)
+                    .font(Font.hq(.title3, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(tint(glance))
+                Text("left")
+                    .font(Font.hq(.caption))
+                    .foregroundStyle(Color.hqLabel2)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            if let reset = glance.resetLine(now: now) {
+                Text(reset)
+                    .font(Font.hq(.caption))
+                    .foregroundStyle(Color.hqLabel2)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+    }
+
+    /// A further allowance: "Weekly   90%".
+    private func compact(_ glance: UsageGlance) -> some View {
+        HStack(spacing: dp(6)) {
+            Text(glance.title)
+                .font(Font.hq(.caption))
+                .foregroundStyle(Color.hqLabel2)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            Text(glance.percent)
+                .font(Font.hq(.caption, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(tint(glance))
+        }
     }
 }
 

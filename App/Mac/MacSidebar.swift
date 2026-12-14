@@ -1890,12 +1890,16 @@ final class MacSidebar: UIView {
         }
     }
 
-    /// A click on a plan: every plan in full, hung from it, with the way on to the open chat's Usage & Limits.
+    /// A click on a plan: every plan in full, hung from it, with the way on to the open chat's Usage & Limits (or a bot's, with no chat open).
     private func openUsage(from source: UIView) {
         guard let tabs else { return }
         let host = tabs.split ?? tabs as UIViewController
         let chat = tabs.split?.detail.viewControllers.last as? ChatViewController
-        SidebarUsagePanel.present(from: source, in: host, openPage: chat?.menus.map { menus in { menus.presentUsage() } })
+        // [usage-limits] #1243: with no chat open the button opens the sheet for a bot (the launcher picks, or asks).
+        let open: (() -> Void)? = chat?.menus.map { menus in { menus.presentUsage() } } ?? MorePages.context.flatMap { context in
+            context.account.isOpenClaw ? nil : { UsageLimitsLauncher.route(context: context, from: host) }
+        }
+        SidebarUsagePanel.present(from: source, in: host, openPage: open)
     }
 
     /// [sidebar-tidy] The foot's gateway line: the current gateway's name and a dot for the connection (green

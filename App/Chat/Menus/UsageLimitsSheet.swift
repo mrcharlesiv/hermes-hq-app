@@ -13,15 +13,38 @@ import UserNotifications
 enum UsageLimitsSheet {
     /// `standalone` ([usage-limits] #1243): opened from More or Favorites for a bot, with no chat on screen: the sheet
     /// holds the chat it was given (nothing else does) and leaves out what asks a running chat (Full Usage Report).
+    /// A standalone sheet names the bot it is for (`bot`, under the title) and, with several bots, lets the person switch
+    /// (`bots`, `onSwitch`): the sheet's own page is replaced, so the sheet never closes and opens again.
     static func make(context: ModelMenuContext, chat: LiveChatSession, standalone: Bool = false,
-                     keeping: [AnyObject] = []) -> UINavigationController {
+                     keeping: [AnyObject] = [], bot: String? = nil, bots: [(id: String, name: String)] = [],
+                     onSwitch: ((String) -> Void)? = nil) -> UINavigationController {
         let model = UsageLimitsPageModel(context: context, chat: chat)
         model.standalone = standalone
+        model.botName = standalone ? bot : nil
         let page = MorePageController(title: "Usage & Limits", identifier: "usage.page", UsageLimitsView(model: model))
         model.host = page
         page.retained = standalone ? [model, chat] + keeping : [model]
         page.onAppear = { [weak model] in model?.appear() }
         page.keyRefresh = { [weak model] in Task { await model?.reload() } }   // ⌘R, as a pull
+        if standalone, bots.count > 1, let onSwitch, let bot {
+            let current = chat.profile
+            let actions = bots.map { choice in
+                UIAction(title: choice.name, state: choice.id == current ? .on : .off) { _ in
+                    guard choice.id != current else { return }
+                    onSwitch(choice.id)
+                }
+            }
+            let item = UIBarButtonItem(title: bot, image: UIImage(systemName: "chevron.up.chevron.down"), primaryAction: nil,
+                                       menu: UIMenu(title: "Whose plan limits?", children: actions))
+            item.accessibilityIdentifier = "usage.bot"
+            item.accessibilityLabel = "Bot: \(bot)"
+            // Opposite the close button (leading on a phone, trailing on the Mac).
+            #if targetEnvironment(macCatalyst)
+            page.navigationItem.leftBarButtonItem = item
+            #else
+            page.navigationItem.rightBarButtonItem = item
+            #endif
+        }
         return ChatSheet.wrap(page, title: "Usage & Limits", detents: [.large()])
     }
 }
@@ -35,6 +58,8 @@ final class UsageLimitsPageModel {
     @ObservationIgnored weak var host: UIViewController?
     /// [usage-limits] Opened for a bot with no chat on screen (More, Favorites): no "this chat" and no Full Usage Report.
     @ObservationIgnored var standalone = false
+    /// The bot a standalone sheet is for (shown under the title).
+    @ObservationIgnored var botName: String?
 
     private(set) var load: Load = .loading
     private(set) var blocks: [UsageBlock] = []
@@ -204,7 +229,7 @@ final class UsageLimitsPageModel {
         }, uniquingKeysWith: { first, _ in first })
         guard let options = context.options else { balances = []; return }
         balances = UsageLimitsModel.balanceRows(options, blocks: blocks, currentProvider: context.current().provider,
-                                                report: report, billing: billing, offline: context.offline)
+                                                report: report, billing: billing, offline: context.offline, standalone: standalone)
     }
 
     /// [tester batch 3] While the page shows, the balances follow the connection (the Models sheet's watch): when it
@@ -259,7 +284,8 @@ final class UsageLimitsPageModel {
 
     /// "Updated 4 min ago" under the sheet's title.
     func showFreshness() {
-        let words = UsageLimitsModel.freshness(updatedAt, now: Date(), offline: context.offline)
+        let words = [botName, UsageLimitsModel.freshness(updatedAt, now: Date(), offline: context.offline)]
+            .compactMap { $0 }.joined(separator: " · ").nilIfEmpty
         guard let host, host.navigationItem.subtitle != words else { return }
         host.navigationItem.subtitle = words
     }
@@ -419,7 +445,7 @@ struct UsageLimitsView: View {
                     }
                 } header: { HQSectionLabel { Text("Credits") } }
             }
-            if !model.chatRows.isEmpty {
+            if !model.chatRows.isEmpty, !model.standalone {
                 Section {
                     ForEach(model.chatRows) { row in
                         VStack(alignment: .leading, spacing: dp(6)) {

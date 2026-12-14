@@ -24,6 +24,10 @@ struct MoreRow {
     var badge: (@MainActor () -> (count: Int, spoken: String)?)? = nil
     /// [mac-audit] A page this gateway's Hermes doesn't have (the Mac lists it greyed, `MorePages.row`).
     var dimmed = false
+    /// [usage-limits] #1243: a row that opens a sheet instead of a page (`make` is nil then). Every route that opens rows
+    /// (More's list, search, Favorites, Routines) runs this, so a row never opens two sheets. `anchor`: the tapped row's
+    /// view, for a popover to point at.
+    var action: (@MainActor (_ anchor: UIView?) -> Void)? = nil
 }
 
 /// [capabilities] What a More row says at its trailing edge; `spoken` follows the title for VoiceOver.

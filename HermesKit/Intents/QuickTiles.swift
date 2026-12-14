@@ -1239,6 +1239,28 @@ nonisolated enum QuickTileStore {
                                             tiles: tiles.map(Entry.init), pages: pages))
     }
 
+    /// [usage-limits] #1243: set once the saved tiles that carried the analytics page's old name were renamed.
+    static let tokenUsageRenamedKey = "hqn.quickActions.tokenUsageRenamed"
+
+    /// The tiles and Routine steps that open the `usage` page and were saved under its old name ("Usage") take its new
+    /// one ("Token Usage"): the name was the page's own, not the person's. A name they chose stays.
+    static func renamingUsagePage(_ list: QuickTileList) -> QuickTileList {
+        func renamed(_ name: String?) -> String? { name == CommandCenterNames.usageBefore ? CommandCenterNames.usage : name }
+        var list = list
+        list.tiles = list.tiles.map { tile in
+            var tile = tile
+            if tile.page == "usage" { tile.pageName = renamed(tile.pageName) }
+            if tile.known == .page, tile.page == "usage", tile.name == CommandCenterNames.usageBefore { tile.name = CommandCenterNames.usage }
+            tile.steps = tile.steps?.map { step in
+                var step = step
+                if step.page == "usage" { step.pageName = renamed(step.pageName) }
+                return step
+            }
+            return tile
+        }
+        return list
+    }
+
     static func load(_ defaults: UserDefaults = .standard) -> QuickTileList {
         guard let data = defaults.data(forKey: key) else { return QuickTileList() }
         if let envelope = try? JSONDecoder().decode(Envelope.self, from: data) {
@@ -1246,8 +1268,16 @@ nonisolated enum QuickTileStore {
             let tiles = QuickTileList.deduplicated(rawTiles)
             let rawPages = envelope.pages ?? []
             let pages = QuickTileList.deduplicatedPages(rawPages)
-            let list = QuickTileList(tiles: tiles, seeded: envelope.seeded ?? !tiles.isEmpty, pages: pages)
-            if tiles.count != rawTiles.count || pages.count != rawPages.count,
+            var list = QuickTileList(tiles: tiles, seeded: envelope.seeded ?? !tiles.isEmpty, pages: pages)
+            // [usage-limits] Once: saved tiles named for the page's old name follow its rename.
+            var renamed = false
+            if !defaults.bool(forKey: tokenUsageRenamedKey) {
+                let next = renamingUsagePage(list)
+                renamed = next != list
+                list = next
+                defaults.set(true, forKey: tokenUsageRenamedKey)
+            }
+            if renamed || tiles.count != rawTiles.count || pages.count != rawPages.count,
                let cleaned = encode(list, version: max(envelope.version, Self.version)) {
                 defaults.set(cleaned, forKey: key)
             }

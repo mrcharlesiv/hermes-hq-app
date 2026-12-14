@@ -48,7 +48,7 @@ struct QuickActionChoice: Identifiable {
         choice(.kanban, "Kanban Board", "live column counts & cards"),
         choice(.gatewayStatus, "Gateway Status", "health, sessions, platforms"),
         choice(.usage, "Token Usage", "tokens, cost & sparkline"),
-        choice(.limits, "Usage & Limits", "tightest plan allowance & reset"),
+        choice(.limits, "Limits", "plan allowances & when they reset"),
     ]
 
     static let shortcuts: [QuickActionChoice] = [

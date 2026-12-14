@@ -900,15 +900,26 @@ Builder: read the exact field names of `totals`, `daily` and the action record i
   Empty: "No Usage Yet" · "Usage shows up after your bots have worked."
 - **Usage & Limits** (#1243; More › Insights & Status, after Token Usage): the chat ⋯ menu's own sheet (plan allowances with their
   resets, balances and credits), for the bot of the most recently opened chat (`MoreChatFolder`), or, with several bots and
-  no chat to go by, after a bot picker (an action sheet). The only bot needs no picker. The sheet is opened with no chat on
-  screen, so it has no "This Chat" section and no Full Usage Report (that asks a running chat). It is a sheet, not a page: no
-  tab (`TabChoice`), no Mac sidebar Tool (the Mac has the Chat menu and the sidebar's usage panel), and a Quick Actions page tile
-  of it opens the sheet (`QuickTileRoute.make`). Not on OpenClaw gateways (`openClawPageIDs`), as the ⋯ row. Search words: limits,
-  allowance, quota, reset, plan, rate limit, credits. Favorites has a **Limits** tile (`QuickTileKind.limits`, a live card, small
-  or larger): the tightest allowance of that bot's provider, "Today 56% left · resets 7:26 PM" (`UsageGlances.tightest`, the bot's
-  provider first, the tightest of the other plans when it has none), coloured and drawn as the sheet's bars (red under 10% left,
-  orange under 25%); a tap opens the sheet. Without the row (OpenClaw) the tile says "Not on this gateway" and the gallery leaves
-  it out.
+  no chat to go by, after a bot picker (an action sheet; a popover pointing at the tapped row on an iPad and the Mac). The only
+  bot needs no picker. It is the sheet of a bot with no chat on screen (`standalone`): it names the bot under its title, has a
+  bot menu in the bar when there are several bots (a pick swaps the sheet's page, it does not close), no "This Chat" section, no
+  Full Usage Report (that asks a running chat), "This Bot" on the provider's badge, and a balance that only a chat can read says
+  "Shows in a chat with this bot". Its catalog starts from the bot's own `global` catalog only (a chat's names that chat's
+  model, not the bot's). It is a sheet, not a page: the row carries an action (`MoreRow.action`) and its page factory makes
+  nothing, so More's list, search, a page tile, a Routine's Open Page step and the Limits tile each open exactly one sheet
+  (`QuickActionsRouter.openPage` sends it to `UsageLimitsLauncher.route`). No tab (`TabChoice`), no Mac sidebar Tool (the Mac
+  has the Chat menu and the sidebar's usage panel, whose button opens the launcher when no chat is open). Not on OpenClaw
+  gateways (`openClawPageIDs`), as the ⋯ row. Search words: limits, allowance, quota, reset, plan, rate limit, credits.
+  Row and sheet are "Usage & Limits"; the Favorites tile is "Limits". Favorites has a **Limits** tile (`QuickTileKind.limits`,
+  a live card): the tightest allowance of that bot's provider, "Today 56% left · resets 7:26 PM" (`UsageGlances.all`, the bot's
+  provider first, the tightest of the other plans when it has none and its own is not still being asked), coloured and drawn as
+  the sheet's bars (red under 10% left, orange under 25%); a tap opens the sheet for the same bot. A wider tile names the bot
+  and provider; a wide one shows three allowances, a tall one four, a large one five (`LimitsTileWords.allowances`). It follows
+  the bot of the most recent chat (the old bot's numbers go at once), reads at most every five minutes, asks again once after
+  4 s when the gateway answers cold (holding the last settled numbers meanwhile, never another plan's), and reads again when an
+  allowance fills. VoiceOver says the provider and each allowance shown, or Checking your plans, Offline, No limits reported.
+  Without the row (OpenClaw) the tile says "Not on this gateway" and the gallery leaves it out. Tiles and Routine steps that
+  open `usage` and were saved as "Usage" are renamed "Token Usage" once (`QuickTileStore.renamingUsagePage`); the id stays.
 - **Maintenance** (a section under System, headed "Maintenance"): **Run Doctor** · "Health-check the install, config, and providers" → runs and shows the action's
   output page; other maintenance actions of `V/app/command-center/maintenance.tsx` are added only where the gateway
   route exists and the action is safe from a phone (builder lists each in the report with keep/skip and why; the

@@ -520,7 +520,9 @@ final class MoreViewController: UIViewController, UICollectionViewDelegate {
     /// Opens a row by its id (launch hooks, tests). Returns the page it opened (nil: no such row yet).
     @discardableResult func open(rowId: String) -> UIViewController? {
         guard let section = current.first(where: { $0.rows.contains { $0.id == rowId } }),
-              let page = section.rows.first(where: { $0.id == rowId })?.make() else { return nil }
+              let row = section.rows.first(where: { $0.id == rowId }) else { return nil }
+        if let action = row.action { action(nil); return nil }   // [usage-limits] a sheet: nothing to push
+        guard let page = row.make() else { return nil }
         opened = (section.section.id + "/" + rowId, Weak(page: page))
         navigationController?.pushViewController(page, animated: true)
         return page
@@ -545,6 +547,11 @@ final class MoreViewController: UIViewController, UICollectionViewDelegate {
     #endif
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        if let id = dataSource.itemIdentifier(for: indexPath), let action = row(id)?.action {
+            action(collectionView.cellForItem(at: indexPath))   // [usage-limits] a sheet over More, not a page
+            collectionView.deselectItem(at: indexPath, animated: true)
+            return
+        }
         guard let id = dataSource.itemIdentifier(for: indexPath), let row = row(id), let page = row.make() else {
             collectionView.deselectItem(at: indexPath, animated: true)
             return

@@ -71,7 +71,7 @@ enum MorePages {
         // not on OpenClaw (no plan usage). `usage` stays the token analytics page's id.
         Page(id: CommandCenterNames.limitsPageID, title: CommandCenterNames.limits, symbol: "gauge.with.dots.needle.33percent", tile: 0xFF9F0A,
              section: "insights", header: "Insights & Status", order: 16,
-             keywords: ["limits", "allowance", "allowances", "quota", "quotas", "reset", "resets", "plan", "usage", "rate limit", "credits", "session", "weekly"]),
+             keywords: ["limits", "allowance", "allowances", "quota", "quotas", "reset", "resets", "plan", "usage", "rate limit", "credits"]),
         Page(id: "spawn-tree", title: "Spawn Tree", symbol: "point.3.connected.trianglepath.dotted", tile: 0x00A2B8,
              section: "insights", header: "Insights & Status", order: 20, keywords: ["subagents", "agents", "helpers", "delegation"]),
         // [mac] Mac polish #64: a star on the Mac, where its place is a sidebar Tool (sparkles there is Skills and making
@@ -185,6 +185,12 @@ enum MorePages {
             let controller = factory(context)
             controller?.navigationItem.largeTitleDisplayMode = .never
             return controller
+        }
+        if page.id == CommandCenterNames.limitsPageID {   // [usage-limits] a sheet, not a page
+            row.action = { anchor in
+                guard let context = MorePages.context else { return }
+                UsageLimitsLauncher.route(context: context, anchor: anchor)
+            }
         }
         if missing {
             row.dimmed = true

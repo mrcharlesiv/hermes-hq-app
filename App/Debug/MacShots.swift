@@ -2878,7 +2878,7 @@ enum MacShots {
         try? await Task.sleep(for: .seconds(4))
         // `-HQDebugDashPlaces "Tasks,Terminal"`: other places than the three dashboards.
         let places = UserDefaults.standard.string(forKey: "HQDebugDashPlaces")?.components(separatedBy: ",")
-            ?? ["Status & Maintenance", "Usage", "Spawn Tree"]
+            ?? ["Status & Maintenance", "Token Usage", "Spawn Tree"]
         for title in places where await open(title) {
             try? await Task.sleep(for: .seconds(1.5))
             step += 1

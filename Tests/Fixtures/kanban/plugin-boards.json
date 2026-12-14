@@ -1,0 +1,27 @@
+{
+ "boards": [
+  {
+   "archived": false,
+   "color": "",
+   "counts": {
+    "blocked": 1,
+    "ready": 2
+   },
+   "created_at": 1797213732,
+   "db_path": "/Users/me/.hermes/kanban/boards/zz-scratch-chatcards/kanban.db",
+   "default_workdir": null,
+   "default_workspace_kind": "scratch",
+   "description": "",
+   "icon": "",
+   "is_current": false,
+   "name": "Scratch",
+   "project_id": null,
+   "project_name": null,
+   "project_owner_missing": false,
+   "project_profile": null,
+   "slug": "scratch",
+   "total": 3
+  }
+ ],
+ "current": "default"
+}

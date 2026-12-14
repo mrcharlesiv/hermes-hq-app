@@ -100,8 +100,10 @@ final class KanbanStore {
 
     nonisolated static func slugKey(_ account: GatewayAccount) -> String { "pages.kanbanBoard.\(account.id)" }
 
+    /// `pinnedBoard`: a store for one board that isn't the person's pick (a chat's card opened from its chat). It never
+    /// writes the Kanban tab's board choice, because nothing calls `select`.
     init(api: KanbanAPI, account: GatewayAccount, directory: URL?, timing: KanbanStoreTiming = .standard,
-         dialEvents: EventsDialer? = nil) {
+         dialEvents: EventsDialer? = nil, pinnedBoard: String? = nil) {
         self.api = api
         self.account = account
         self.directory = directory
@@ -113,7 +115,7 @@ final class KanbanStore {
         } else {
             self.dialEvents = nil
         }
-        slug = UserDefaults.standard.string(forKey: Self.slugKey(account)) ?? ""
+        slug = pinnedBoard ?? UserDefaults.standard.string(forKey: Self.slugKey(account)) ?? ""
         eventThrottle = ChangeThrottle(
             gap: { [timing] in timing.eventCoalesce },
             allowed: { [weak self] in

@@ -1,0 +1,206 @@
+{
+ "assignees": [
+  "demo-worker"
+ ],
+ "columns": [
+  {
+   "name": "triage",
+   "tasks": []
+  },
+  {
+   "name": "todo",
+   "tasks": []
+  },
+  {
+   "name": "scheduled",
+   "tasks": []
+  },
+  {
+   "name": "ready",
+   "tasks": [
+    {
+     "age": {
+      "created_age_seconds": 0,
+      "started_age_seconds": null,
+      "time_to_complete_seconds": null
+     },
+     "assignee": "demo-worker",
+     "block_kind": null,
+     "block_recurrences": 0,
+     "body": "x",
+     "branch_name": null,
+     "claim_expires": null,
+     "claim_lock": null,
+     "comment_count": 0,
+     "completed_at": null,
+     "completion_contract": "local-only",
+     "consecutive_failures": 0,
+     "created_at": 1797213732,
+     "created_by": null,
+     "current_run_id": null,
+     "current_run_started_at": null,
+     "current_step_key": null,
+     "goal_max_turns": null,
+     "goal_mode": false,
+     "id": "t_55f24613",
+     "idempotency_key": null,
+     "last_failure_error": null,
+     "last_heartbeat_at": null,
+     "latest_summary": null,
+     "link_counts": {
+      "children": 0,
+      "parents": 0
+     },
+     "max_retries": null,
+     "max_runtime_seconds": null,
+     "model_override": null,
+     "priority": 0,
+     "progress": null,
+     "project_id": null,
+     "provider_override": null,
+     "reasoning_effort": null,
+     "result": null,
+     "scheduled_until": null,
+     "session_id": "local-demo0001",
+     "skills": null,
+     "started_at": null,
+     "status": "ready",
+     "tenant": null,
+     "title": "Build the upload retry fix",
+     "worker_pid": null,
+     "workflow_template_id": null,
+     "workspace_kind": "scratch",
+     "workspace_path": null
+    },
+    {
+     "age": {
+      "created_age_seconds": 0,
+      "started_age_seconds": null,
+      "time_to_complete_seconds": null
+     },
+     "assignee": "demo-worker",
+     "block_kind": null,
+     "block_recurrences": 0,
+     "body": null,
+     "branch_name": null,
+     "claim_expires": null,
+     "claim_lock": null,
+     "comment_count": 0,
+     "completed_at": null,
+     "completion_contract": "local-only",
+     "consecutive_failures": 0,
+     "created_at": 1797213732,
+     "created_by": null,
+     "current_run_id": null,
+     "current_run_started_at": null,
+     "current_step_key": null,
+     "goal_max_turns": null,
+     "goal_mode": false,
+     "id": "t_0a5ff033",
+     "idempotency_key": null,
+     "last_failure_error": null,
+     "last_heartbeat_at": null,
+     "latest_summary": null,
+     "link_counts": {
+      "children": 0,
+      "parents": 0
+     },
+     "max_retries": null,
+     "max_runtime_seconds": null,
+     "model_override": null,
+     "priority": 0,
+     "progress": null,
+     "project_id": null,
+     "provider_override": null,
+     "reasoning_effort": null,
+     "result": null,
+     "scheduled_until": null,
+     "session_id": null,
+     "skills": null,
+     "started_at": null,
+     "status": "ready",
+     "tenant": null,
+     "title": "Made on the board",
+     "worker_pid": null,
+     "workflow_template_id": null,
+     "workspace_kind": "scratch",
+     "workspace_path": null
+    }
+   ]
+  },
+  {
+   "name": "running",
+   "tasks": []
+  },
+  {
+   "name": "blocked",
+   "tasks": [
+    {
+     "age": {
+      "created_age_seconds": 0,
+      "started_age_seconds": null,
+      "time_to_complete_seconds": null
+     },
+     "assignee": "demo-worker",
+     "block_kind": null,
+     "block_recurrences": 1,
+     "body": null,
+     "branch_name": null,
+     "claim_expires": null,
+     "claim_lock": null,
+     "comment_count": 0,
+     "completed_at": null,
+     "completion_contract": "local-only",
+     "consecutive_failures": 0,
+     "created_at": 1797213732,
+     "created_by": null,
+     "current_run_id": null,
+     "current_run_started_at": null,
+     "current_step_key": null,
+     "goal_max_turns": null,
+     "goal_mode": false,
+     "id": "t_9685f34c",
+     "idempotency_key": null,
+     "last_failure_error": null,
+     "last_heartbeat_at": null,
+     "latest_summary": "Which layout?",
+     "link_counts": {
+      "children": 0,
+      "parents": 0
+     },
+     "max_retries": null,
+     "max_runtime_seconds": null,
+     "model_override": null,
+     "priority": 0,
+     "progress": null,
+     "project_id": null,
+     "provider_override": null,
+     "reasoning_effort": null,
+     "result": null,
+     "scheduled_until": null,
+     "session_id": "local-demo0001",
+     "skills": null,
+     "started_at": null,
+     "status": "blocked",
+     "tenant": null,
+     "title": "Pick the price layout",
+     "worker_pid": null,
+     "workflow_template_id": null,
+     "workspace_kind": "scratch",
+     "workspace_path": null
+    }
+   ]
+  },
+  {
+   "name": "review",
+   "tasks": []
+  },
+  {
+   "name": "done",
+   "tasks": []
+  }
+ ],
+ "latest_event_id": 4,
+ "now": 1797213732,
+ "tenants": []
+}

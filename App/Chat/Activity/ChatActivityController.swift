@@ -97,6 +97,17 @@ import UIKit
         return body
     }()
 
+    // [chat-cards] The Kanban cards this chat started.
+    private(set) var chatCards: [ChatCard] = []
+    private var cardsObserver: UUID?
+    private weak var cardsStoreHeld: ChatCardsStore?
+    private var cardsFold: Task<Void, Never>?
+    private lazy var cardsBody: ChatCardsBody = {
+        let body = ChatCardsBody()
+        body.onOpen = { [weak self] card in self?.openCard(card) }
+        return body
+    }()
+
     // Steps (Hide fold, Show Steps)
     private var revealedFallback: Set<String> = []
     /// Replies whose steps were brought back (Show Steps): kept by the session while the app runs (§10.5).
@@ -166,6 +177,7 @@ import UIKit
         teammatesPollToken = nil
         teammatesPoll?.cancel()
         teammatesPoll = nil
+        attachCards(false)              // [chat-cards]
     }
 
     isolated deinit {
@@ -209,12 +221,15 @@ import UIKit
                     if let urgent = self.shelf.summary.singleAttentionKind {
                         if urgent == .goal { self.openPieces = [.goal] }
                         if urgent == .teammates { self.openPieces = [.teammates] }
+                        if urgent == .cards { self.openPieces = [.cards] }
                         if urgent == .subagents {
                             self.openPieces = [.subagents]
                             self.selectedSubagent = self.unreadHelperFailures.values.sorted { $0.id < $1.id }.first?.id
                         }
                     } else if self.shelf.visiblePieces.map(\.kind) == [.teammates] {
                         self.openPieces = [.teammates]
+                    } else if self.shelf.visiblePieces.map(\.kind) == [.cards] {
+                        self.openPieces = [.cards]
                     }
                 }
             }
@@ -260,6 +275,16 @@ import UIKit
         updateStatusTap()
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "HQDebugMotionProbe") { motionProbe = ActivityMotionProbe(controller: self) }
+        // [chat-cards] `-HQDemoShelfOpen overview|cards`: the shelf open (the overview, or the Cards card) a moment after
+        // the chat opens, for captures.
+        if let open = UserDefaults.standard.string(forKey: "HQDemoShelfOpen") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                guard let self else { return }
+                self.shelf.expanded = true
+                if open == "cards" { self.openPieces = [.cards] }
+                self.updateShelf(animated: false)
+            }
+        }
         #endif
     }
 
@@ -272,6 +297,7 @@ import UIKit
         reportVisibility(force: true)
         if on { updateShelf(animated: false) } else { ActivityClock.shared.unsubscribe(self) }
         if on { pollBackground() } else { backgroundPoll?.cancel(); backgroundPoll = nil }   // [background]
+        attachCards(on)                 // [chat-cards]
         if on {
             pollTeammates(immediate: true)
         } else {
@@ -315,6 +341,62 @@ import UIKit
         pollBackground()            // [background] a turn that starts may start a command; one that ends may leave one
         let readyNow = (chat?.session as? LiveChatSession)?.connection == .ready
         pollTeammates(immediate: readyNow && teammatesAwaitingReady)
+    }
+
+    // MARK: Cards [chat-cards]
+
+    /// The account's cards store, and the ids this chat's cards carry (the demo chat has its own).
+    private var cardsSource: (store: ChatCardsStore, ids: Set<String>)? {
+        #if DEBUG
+        if let demo = chat?.session as? DemoChatCardsProviding { return (demo.cardsStore, demo.cardIds) }
+        #endif
+        guard let live = chat?.session as? LiveChatSession, let model = M2Wiring.model, let store = model.chatCards else { return nil }
+        return (store, model.chatCardIds(for: live))
+    }
+
+    /// The chat is on screen: hear card changes and let the store use its fast beat and sockets.
+    private func attachCards(_ on: Bool) {
+        if on {
+            guard cardsObserver == nil, let store = cardsSource?.store else { return }
+            cardsStoreHeld = store
+            cardsObserver = store.addObserver { [weak self] in self?.updateShelf(animated: true) }
+            store.chatOpened()
+        } else {
+            cardsFold?.cancel()
+            cardsFold = nil
+            guard let id = cardsObserver else { return }
+            cardsObserver = nil
+            cardsStoreHeld?.removeObserver(id)
+            cardsStoreHeld?.chatClosed()
+            cardsStoreHeld = nil
+        }
+    }
+
+    /// A finished row folds 30 s after it finished: look again then.
+    private func scheduleCardsFold(_ cards: [ChatCard], now: Double) {
+        cardsFold?.cancel()
+        cardsFold = nil
+        guard let wait = ChatCardRules.nextFold(cards, now: now) else { return }
+        cardsFold = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait + 0.25))
+            guard !Task.isCancelled else { return }
+            self?.updateShelf(animated: true)
+        }
+    }
+
+    private func cardAssigneeName(_ name: String) -> String {
+        guard !name.isEmpty else { return "" }
+        let bots = M2Wiring.model?.bots ?? []
+        return bots.first(where: { $0.id == name })?.name ?? bots.first(where: { $0.id.caseInsensitiveCompare(name) == .orderedSame })?.name ?? name
+    }
+
+    /// Tap on a card's row: its task page, as a sheet over the chat.
+    private func openCard(_ card: ChatCard) {
+        guard let chat else { return }
+        guard let root = chat.view.window.flatMap(AppRoot.tabs) ?? MainTabController.current, let pages = root.pages else { return }
+        var host: UIViewController = chat
+        while let up = host.presentedViewController { host = up }
+        pages.presentCard(board: card.board, taskId: card.taskId, from: host)
     }
 
     // MARK: Waiting on teammates [v0.23.3]
@@ -1014,6 +1096,7 @@ import UIKit
             case .goal: body = goalBody
             case .tasks: body = tasksBody
             case .subagents: body = subagentsBody
+            case .cards: body = cardsBody               // [chat-cards]
             case .previousTasks: body = previousBody
             case .background: body = backgroundBody     // [background]
             case .teammates: body = teammatesBody       // [v0.23.3]
@@ -1082,7 +1165,7 @@ import UIKit
         // shows them inline and they won't get a separate shelf entry.
         if let face = chat.titleAccessoryView as? HeadView, face.moodProfile == chat.session.profile {
             face.chatHasLiveWork = chat.session.isRunning || (chat.session as? ChatExternalWork)?.externalWorking == true
-                || a.hasLiveSubagents || !backgroundTasks.isEmpty
+                || a.hasLiveSubagents || !backgroundTasks.isEmpty || ChatCardRules.isWorking(chatCards)
         }
         rememberHelpers(a)
         let hasHelpers = !a.subagents.isEmpty || !a.liveSubagents.isEmpty || !a.unreadHelperFailures.isEmpty || !unreadHelperFailures.isEmpty
@@ -1110,6 +1193,11 @@ import UIKit
         }
         let now = Date().timeIntervalSince1970
         let idle = !chat.session.isRunning
+        if attached { attachCards(true) }       // [chat-cards] the store may have come after the screen did
+        let cardsNow = cardsSource?.store.serverNow(now) ?? now
+        let shownCards = cardsSource.map { $0.store.shown(for: $0.ids, now: now) } ?? []
+        chatCards = shownCards
+        scheduleCardsFold(shownCards, now: cardsNow)
         var goal = a.control.capability == .unsupported ? nil : a.goal
         if let g = goal, g.status == .done, Self.hiddenPieces.contains(hideKey(g)) { goal = nil }
         let live = a.liveSubagents.filter { !coveredHelpers.contains($0.id) }
@@ -1166,6 +1254,7 @@ import UIKit
         if goal != nil { present.insert(.goal) }
         if a.liveTodos != nil { present.insert(.tasks) }
         if !shown.isEmpty { present.insert(.subagents) }
+        if !shownCards.isEmpty { present.insert(.cards) }         // [chat-cards]
         if previousShown { present.insert(.previousTasks) }
         if !backgroundTasks.isEmpty { present.insert(.background) }   // [background]
         if !visibleTeammates.isEmpty { present.insert(.teammates) }   // [v0.23.3]
@@ -1229,6 +1318,13 @@ import UIKit
                                      : selectedSubagent.flatMap { steerFeedback[$0] },
                                  busy: ended != nil || (selectedSubagent.map { steerBusy.contains($0) } ?? false),
                                  wide: wide, width: shelfWidth - dp(12), now: now)
+        }
+        if !shownCards.isEmpty {                                // [chat-cards]
+            let piece = pieceView(.cards)
+            let working = ChatCardRules.counts(shownCards).running > 0
+            piece.header.set(words: shownCards.count == 1 ? "Card" : "Cards", value: ChatCardRules.value(shownCards),
+                             spoken: ChatCardRules.pillWords(shownCards), spinner: working ? ChatPalette.label2 : nil)
+            cardsBody.update(shownCards, assigneeName: { [weak self] in self?.cardAssigneeName($0) ?? $0 }, now: cardsNow)
         }
         if !backgroundTasks.isEmpty {                           // [background]
             let piece = pieceView(.background)
@@ -1307,6 +1403,12 @@ import UIKit
             var attention = false
             var historical = false
             switch kind {
+            case .cards:
+                words = ChatCardRules.pillWords(shownCards)
+                accessibilityWords = words
+                attention = shownCards.contains(where: ChatCardRules.needsYou)
+                running = ChatCardRules.isWorking(shownCards)
+                historical = shownCards.allSatisfy(ChatCardRules.isFinished)
             case .background:
                 words = "\(backgroundTasks.count) background"
                 accessibilityWords = words
@@ -1368,13 +1470,17 @@ import UIKit
         let subagentsOpen = openPieces.contains(.subagents) && present.contains(.subagents)
         let backgroundOpen = openPieces.contains(.background) && present.contains(.background)
         let teammatesOpen = openPieces.contains(.teammates) && present.contains(.teammates)
-        if attached && (subagentsOpen || backgroundOpen || teammatesOpen) {
+        let cardsOpen = openPieces.contains(.cards) && present.contains(.cards)
+        if attached && (subagentsOpen || backgroundOpen || teammatesOpen || cardsOpen) {
             ActivityClock.shared.subscribe(self) { [weak self] in
                 guard let self else { return }
                 let now = Date().timeIntervalSince1970
                 if self.openPieces.contains(.subagents) { self.subagentsBody.tick(now: now) }
                 if self.openPieces.contains(.background) { self.backgroundBody.tick(now: now) }
                 if self.openPieces.contains(.teammates) { self.teammatesBody.tick(now: now) }
+                if self.openPieces.contains(.cards) {
+                    self.cardsBody.tick(now: self.cardsSource?.store.serverNow(now) ?? now, assigneeName: { [weak self] in self?.cardAssigneeName($0) ?? $0 })
+                }
             }
         } else {
             ActivityClock.shared.unsubscribe(self)

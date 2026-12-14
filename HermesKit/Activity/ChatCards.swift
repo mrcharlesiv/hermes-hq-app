@@ -15,17 +15,15 @@ nonisolated struct ChatCard: Hashable, Sendable, Identifiable {
     var title: String
     var status: String
     var assignee: String?
-    var blockKind: String?
     /// When the run now going started (seconds, gateway clock).
     var runStartedAt: Double?
-    var completedAt: Double?
     var createdAt: Double?
-    /// The newest update in the card's own words, one line.
-    var summary: String?
+    /// Title of the unfinished card this one waits on (a `todo` card gated by a parent); nil when it just waits to start.
+    var waitingOn: String?
 
     var id: String { board + "/" + taskId }
 
-    init(board: String, boardName: String, task: KanbanTask) {
+    init(board: String, boardName: String, task: KanbanTask, waitingOn: String? = nil) {
         self.board = board
         self.boardName = boardName
         taskId = task.id
@@ -33,72 +31,52 @@ nonisolated struct ChatCard: Hashable, Sendable, Identifiable {
         title = task.title
         status = task.status
         assignee = task.assignee
-        blockKind = task.blockKind
         runStartedAt = task.currentRunStartedAt ?? task.startedAt
-        completedAt = task.completedAt
         createdAt = task.createdAt
-        let line = ChatCardRules.oneLine(task.latestSummary ?? task.result ?? "")
-        summary = line.isEmpty ? nil : line
+        self.waitingOn = waitingOn
     }
 
     init(board: String, boardName: String = "", taskId: String, sessionId: String, title: String, status: String,
-         assignee: String? = nil, blockKind: String? = nil, runStartedAt: Double? = nil, completedAt: Double? = nil,
-         createdAt: Double? = nil, summary: String? = nil) {
+         assignee: String? = nil, runStartedAt: Double? = nil, createdAt: Double? = nil, waitingOn: String? = nil) {
         self.board = board; self.boardName = boardName; self.taskId = taskId; self.sessionId = sessionId
-        self.title = title; self.status = status; self.assignee = assignee; self.blockKind = blockKind
-        self.runStartedAt = runStartedAt; self.completedAt = completedAt; self.createdAt = createdAt; self.summary = summary
+        self.title = title; self.status = status; self.assignee = assignee
+        self.runStartedAt = runStartedAt; self.createdAt = createdAt; self.waitingOn = waitingOn
     }
 }
 
+/// The strip shows work that is still going and nothing else: cards that run, and cards that wait to start. A card that
+/// finished or got blocked has already told the chat in its own message, so it leaves the strip at once.
 nonisolated enum ChatCardRules {
-    /// Statuses that are still work in flight. `triage` waits for a bot to write the task, `archived` is gone.
-    static let activeStatuses: Set<String> = ["running", "ready", "review", "todo", "scheduled", "blocked"]
-    /// A finished card keeps its row this long, with its one-line result, then folds away.
-    static let foldSeconds: Double = 30
-    /// The store keeps a finished card this long, so a late chat open or a slow poll still finds the row.
-    static let keepSeconds: Double = 600
+    /// Statuses the strip shows. `review` is a bot checking the work, so it counts as running.
+    static let shownStatuses: Set<String> = ["running", "review", "ready", "todo", "scheduled"]
 
-    /// A card the chat started that is still work in flight. A `todo` card with nobody assigned never starts on its
-    /// own, so it is not work in flight either.
+    static func isRunning(_ status: String) -> Bool { status == "running" || status == "review" }
+
+    /// A card the chat started that the strip shows. A `todo`/`scheduled` card with nobody assigned never starts on
+    /// its own, so it is not work in flight.
     static func isActive(_ task: KanbanTask) -> Bool {
-        guard activeStatuses.contains(task.status) else { return false }
+        guard shownStatuses.contains(task.status) else { return false }
         if task.status == "todo" || task.status == "scheduled" { return !(task.assignee ?? "").isEmpty }
         return true
     }
 
-    /// Which tasks of a board belong in the store: stamped with a chat, and active or just finished.
-    static func tracked(_ task: KanbanTask, now: Double) -> Bool {
+    /// Which tasks of a board belong in the store: stamped with a chat, and running or waiting.
+    static func tracked(_ task: KanbanTask) -> Bool {
         guard let sid = task.sessionId, !sid.isEmpty else { return false }
-        if isActive(task) { return true }
-        if task.status == "done" {
-            guard let done = task.completedAt else { return false }
-            return now - done < keepSeconds
-        }
-        return false
+        return isActive(task)
     }
 
-    static func isFinished(_ card: ChatCard) -> Bool { card.status == "done" }
-
-    /// What a chat shows: its active cards, and finished ones for `foldSeconds` after they finished. Blocked first
-    /// (it often waits on you), then running, review, ready, waiting; finished last.
-    static func shown(_ cards: [ChatCard], now: Double) -> [ChatCard] {
+    /// What a chat shows: running cards first (longest-running first), then the waiting ones in the order they were made.
+    static func shown(_ cards: [ChatCard]) -> [ChatCard] {
         func rank(_ c: ChatCard) -> Int {
             switch c.status {
-            case "blocked": return 0
-            case "running": return 1
-            case "review": return 2
-            case "ready": return 3
-            case "todo", "scheduled": return 4
-            default: return 5
+            case "running": return 0
+            case "review": return 1
+            case "ready": return 2
+            default: return 3
             }
         }
-        return cards.filter { card in
-            if isFinished(card) {
-                guard let done = card.completedAt else { return false }
-                return now - done < foldSeconds
-            }
-            return activeStatuses.contains(card.status)
-        }.sorted { a, b in
+        return cards.filter { shownStatuses.contains($0.status) }.sorted { a, b in
             let l = rank(a), r = rank(b)
             if l != r { return l < r }
             let la = a.runStartedAt ?? a.createdAt ?? 0, lb = b.runStartedAt ?? b.createdAt ?? 0
@@ -106,81 +84,41 @@ nonisolated enum ChatCardRules {
         }
     }
 
-    /// Seconds until the next finished row folds away (nil when none will).
-    static func nextFold(_ cards: [ChatCard], now: Double) -> Double? {
-        cards.compactMap { card -> Double? in
-            guard isFinished(card), let done = card.completedAt else { return nil }
-            let left = foldSeconds - (now - done)
-            return left > 0 ? left : nil
-        }.min()
-    }
+    /// The chat counts as working only while a card of it runs; a card that waits is not work happening.
+    static func isWorking(_ cards: [ChatCard]) -> Bool { cards.contains { isRunning($0.status) } }
 
-    /// The chat counts as working while a card of it runs, waits for its bot, or is being checked.
-    static func isWorking(_ cards: [ChatCard]) -> Bool {
-        cards.contains { $0.status == "running" || $0.status == "ready" || $0.status == "review" }
-    }
-
-    /// A blocked card needs you unless it only waits on another card or will retry by itself.
-    static func needsYou(_ card: ChatCard) -> Bool {
-        guard card.status == "blocked" else { return false }
-        return card.blockKind != "dependency" && card.blockKind != "transient"
-    }
-
-    static func counts(_ cards: [ChatCard]) -> (running: Int, waiting: Int, blocked: Int, done: Int) {
-        var running = 0, waiting = 0, blocked = 0, done = 0
-        for c in cards {
-            switch c.status {
-            case "running", "review": running += 1
-            case "blocked": blocked += 1
-            case "done": done += 1
-            default: waiting += 1
-            }
+    static func counts(_ cards: [ChatCard]) -> (running: Int, waiting: Int) {
+        var running = 0, waiting = 0
+        for c in cards where shownStatuses.contains(c.status) {
+            if isRunning(c.status) { running += 1 } else { waiting += 1 }
         }
-        return (running, waiting, blocked, done)
+        return (running, waiting)
     }
 
-    /// The overview row's value: "1 blocked · 2 running", "1 waiting", "1 running · 1 done".
+    /// The header's value and the pill's words: "2 running · 1 waiting", "1 running", "3 waiting".
     static func value(_ cards: [ChatCard]) -> String {
         let c = counts(cards)
         var parts: [String] = []
-        if c.blocked > 0 { parts.append("\(c.blocked) blocked") }
         if c.running > 0 { parts.append("\(c.running) running") }
         if c.waiting > 0 { parts.append("\(c.waiting) waiting") }
-        if c.done > 0 { parts.append("\(c.done) done") }
         return parts.joined(separator: " · ")
     }
 
-    /// The pill's own words: "2 cards", "1 card blocked", "Card done".
-    static func pillWords(_ cards: [ChatCard]) -> String {
-        let c = counts(cards)
-        let open = c.running + c.waiting + c.blocked
-        if open == 0 { return c.done == 1 ? "Card done" : "Cards done" }
-        let noun = open == 1 ? "card" : "cards"
-        let needs = cards.filter(needsYou).count
-        if needs > 0 { return needs == open ? "\(needs) \(noun) blocked" : "\(open) \(noun) · \(needs) blocked" }
-        return "\(open) \(noun)"
-    }
+    static func pillWords(_ cards: [ChatCard]) -> String { value(cards) }
 
-    /// A row's second line: who and how long, or why it waits, or what it did.
+    /// A row's second line: who and how long it has run, or what it waits for.
     static func line(_ card: ChatCard, assigneeName: String, now: Double) -> String {
-        var parts: [String] = [card.boardName]
-        switch card.status {
-        case "running":
+        var parts: [String] = []
+        if isRunning(card.status) {
             if !assigneeName.isEmpty { parts.append(assigneeName) }
             let run = runTime(card.runStartedAt, now: now)
             parts.append(run.isEmpty ? "Running" : "Running \(run)")
-        case "blocked":
-            parts.append(KanbanModel.blockReason(card.blockKind))
-        case "done":
-            parts.append("Done")
-        case "review":
-            parts.append("Being checked")
-        case "ready":
-            parts.append(assigneeName.isEmpty ? "Ready" : "\(assigneeName) picks it up")
-        default:
-            parts.append("Waiting")
+        } else if let parent = card.waitingOn, !parent.isEmpty, card.status == "todo" {
+            parts.append("Waiting on \(oneLine(parent, max: 60))")
+        } else {
+            parts.append("Waiting to start")
         }
-        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+        return parts.joined(separator: " · ")
     }
 
     /// "12s", "4m", "1h 5m".
@@ -198,6 +136,17 @@ nonisolated enum ChatCardRules {
         let line = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
         return line.count > max ? String(line.prefix(max - 1)) + "…" : line
     }
+
+    /// The first unfinished parent's title among a card's parents (nil when none still holds it).
+    /// `status` and `title` read the parent from its board; a parent the board no longer lists is archived, so it
+    /// doesn't hold anything.
+    static func waitingOn(parents: [String], titles: [String: String], status: (String) -> String?) -> String? {
+        for id in parents {
+            guard let s = status(id), s != "done", s != "archived" else { continue }
+            if let title = titles[id], !title.isEmpty { return title }
+        }
+        return nil
+    }
 }
 
 // MARK: - Store
@@ -206,12 +155,15 @@ nonisolated enum ChatCardRules {
 nonisolated protocol ChatCardsSource: Sendable {
     func boards() async throws -> KanbanBoards
     func board(_ slug: String) async throws -> KanbanBoard
+    /// One card with its links (the board answer has only their counts).
+    func task(_ id: String, board: String) async throws -> KanbanTaskDetail
 }
 
 nonisolated struct LiveChatCardsSource: ChatCardsSource {
     let api: KanbanAPI
     func boards() async throws -> KanbanBoards { try await api.boards(timeout: 15) }
     func board(_ slug: String) async throws -> KanbanBoard { try await api.board(slug) }
+    func task(_ id: String, board: String) async throws -> KanbanTaskDetail { try await api.task(id, board: board) }
 }
 
 /// Every chat's cards for one gateway: one reader for the account, kept cheap.
@@ -246,6 +198,8 @@ final class ChatCardsStore {
     private var seenCounts: [String: [String: Int]?] = [:]
     private var scannedAt: [String: Double] = [:]
     private var boardNames: [String: String] = [:]
+    private struct ParentLinks { var ids: [String]; var titles: [String: String] }
+    private var parentLinks: [String: ParentLinks] = [:]
     /// Gateway clock minus this device's clock at the last board read.
     private(set) var clockOffset: Double = 0
 
@@ -293,8 +247,8 @@ final class ChatCardsStore {
     }
 
     /// What the chat's strip shows right now.
-    func shown(for ids: Set<String>, now: Double? = nil) -> [ChatCard] {
-        ChatCardRules.shown(cards(for: ids), now: serverNow(now))
+    func shown(for ids: Set<String>) -> [ChatCard] {
+        ChatCardRules.shown(cards(for: ids))
     }
 
     /// Stored ids of the chats with a card in flight (the chat list's Working).
@@ -349,7 +303,7 @@ final class ChatCardsStore {
         stopLoop()
         wanted = false
         unavailable = false
-        byBoard = [:]; seenCounts = [:]; scannedAt = [:]
+        byBoard = [:]; seenCounts = [:]; scannedAt = [:]; parentLinks = [:]
         notify()
     }
 
@@ -404,10 +358,10 @@ final class ChatCardsStore {
 
     private func shouldRead(_ meta: KanbanBoardMeta, now: Double) -> Bool {
         guard let counts = meta.counts else { return true }          // no counts from this gateway: read every beat
-        let inFlight = counts.filter { ChatCardRules.activeStatuses.contains($0.key) && $0.value > 0 }.isEmpty == false
+        let inFlight = counts.filter { ChatCardRules.shownStatuses.contains($0.key) && $0.value > 0 }.isEmpty == false
         if let seen = seenCounts[meta.slug] {
             if seen != counts { return true }
-            let holds = byBoard[meta.slug]?.contains { ChatCardRules.activeStatuses.contains($0.status) } == true
+            let holds = byBoard[meta.slug]?.contains { ChatCardRules.shownStatuses.contains($0.status) } == true
             return holds && now - (scannedAt[meta.slug] ?? 0) >= timing.backstop
         }
         return inFlight                                              // first look: only a board with work in flight
@@ -419,21 +373,38 @@ final class ChatCardsStore {
         guard let board = try? await source.board(slug) else { return false }
         let now = clock()
         if let remote = board.serverNow { clockOffset = remote - now }
-        let remoteNow = board.serverNow ?? now
         let name = boardNames[slug] ?? KanbanModel.boardTitle(slug: slug, name: nil)
-        let cards = board.allTasks.filter { ChatCardRules.tracked($0, now: remoteNow) }
-            .map { ChatCard(board: slug, boardName: name, task: $0) }
+        var cards: [ChatCard] = []
+        for task in board.allTasks where ChatCardRules.tracked(task) {
+            let waiting = task.status == "todo" && (task.parentCount ?? 0) > 0 ? await waitingOn(task, board: slug, in: board) : nil
+            cards.append(ChatCard(board: slug, boardName: name, task: task, waitingOn: waiting))
+        }
         scannedAt[slug] = now
         guard cards != (byBoard[slug] ?? []) else { return false }
         byBoard[slug] = cards.isEmpty ? nil : cards
         return true
     }
 
+    /// Which unfinished parent holds a `todo` card. The board answer has only the number of parents, so the links are
+    /// read once per card (they don't change while it waits) and each parent's state comes from the board itself.
+    private func waitingOn(_ task: KanbanTask, board slug: String, in board: KanbanBoard) async -> String? {
+        let key = slug + "/" + task.id
+        var links = parentLinks[key]
+        if links == nil, let detail = try? await source.task(task.id, board: slug) {
+            links = ParentLinks(ids: detail.parents, titles: detail.linkTitles)
+            parentLinks[key] = links
+        }
+        guard let links else { return nil }
+        var titles = links.titles
+        for id in links.ids where (titles[id] ?? "").isEmpty { titles[id] = board.task(id)?.title }
+        return ChatCardRules.waitingOn(parents: links.ids, titles: titles) { board.task($0)?.status }
+    }
+
     // MARK: Sockets
 
     private func syncWatchers() {
         guard chatsOpen > 0, dial != nil, !socketsUnsupported else { return }
-        let want = Set(byBoard.filter { $0.value.contains { ChatCardRules.activeStatuses.contains($0.status) } }.keys)
+        let want = Set(byBoard.filter { $0.value.contains { ChatCardRules.shownStatuses.contains($0.status) } }.keys)
         for (slug, task) in watchers where !want.contains(slug) { task.cancel(); watchers[slug] = nil; liveBoards.remove(slug) }
         for slug in want where watchers[slug] == nil {
             watchers[slug] = Task { [weak self] in await self?.watch(slug) }

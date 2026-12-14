@@ -1,8 +1,8 @@
 import UIKit
 
 // Cards card on the chat's activity shelf: the Kanban cards this chat started, one row each (the helpers' card's
-// sibling). A row names the card, says where it runs and for how long (or why it waits), and, once finished, says what
-// it did in one line. Tap opens the card. Read-only here: moving or stopping a card is the task page's job.
+// sibling). A row names the card and says who runs it and for how long, or what it waits for (dimmed). Cards that
+// finished or got blocked are not here: the chat already got their message. Tap opens the card. Read-only here: moving or stopping a card is the task page's job.
 
 final class ChatCardsBody: UIView, ShelfMeasuredBody {
     private var revision = ShelfRevision()
@@ -34,8 +34,7 @@ final class ChatCardsBody: UIView, ShelfMeasuredBody {
         lastCards = cards
         var h = Hasher()
         for c in cards {
-            h.combine(c.id); h.combine(c.title); h.combine(c.status); h.combine(c.summary)
-            h.combine(c.assignee); h.combine(c.blockKind)
+            h.combine(c.id); h.combine(c.title); h.combine(c.status); h.combine(c.assignee); h.combine(c.waitingOn)
         }
         revision.note(h.finalize())
 
@@ -70,11 +69,10 @@ final class ChatCardsBody: UIView, ShelfMeasuredBody {
 private final class ChatCardRow: ShelfRowControl {
     var onOpen: ((ChatCard) -> Void)?
 
-    private let spinner = GlyphSpinner(style: .braille, color: ChatPalette.label2, size: HQFont.symbolSize(15, like: .subheadline, cap: 24))
+    private let spinner = GlyphSpinner(style: .braille, color: GlyphFrames.purple, size: HQFont.symbolSize(15, like: .subheadline, cap: 24))
     private let mark = UIImageView()
     private let title = ShelfText.label(ShelfText.footnoteBold, color: ChatPalette.label, lines: 1)
     private let line = ShelfText.label(ShelfText.footnote, color: ChatPalette.label2, lines: 1)
-    private let summary = ShelfText.label(ShelfText.footnote, color: ChatPalette.label2, lines: 2)
     private let chevron = UIImageView()
     private let col = UIStackView()
     private let divider = UIView()
@@ -93,8 +91,6 @@ private final class ChatCardRow: ShelfRowControl {
         title.lineBreakMode = .byTruncatingTail
         title.isUserInteractionEnabled = false
         line.isUserInteractionEnabled = false
-        summary.lineBreakMode = .byTruncatingTail
-        summary.isUserInteractionEnabled = false
 
         chevron.image = UIImage(systemName: "chevron.right")
         chevron.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: HQFont.symbolSize(11, like: .footnote, cap: 18), weight: .semibold)
@@ -103,7 +99,7 @@ private final class ChatCardRow: ShelfRowControl {
         chevron.isUserInteractionEnabled = false
         chevron.setContentHuggingPriority(.required, for: .horizontal)
 
-        for v: UIView in [title, line, summary] { col.addArrangedSubview(v) }
+        for v: UIView in [title, line] { col.addArrangedSubview(v) }
         col.axis = .vertical
         col.spacing = dp(2)
         col.isUserInteractionEnabled = false
@@ -156,41 +152,20 @@ private final class ChatCardRow: ShelfRowControl {
         updateLine(card, assigneeName: assigneeName, now: now)
         divider.isHidden = !showsDivider
 
-        let iconSize = HQFont.symbolSize(14, like: .footnote, cap: 22)
-        func symbol(_ name: String, _ tint: UIColor) {
-            spinner.isHidden = true
-            mark.isHidden = false
-            mark.image = SubagentLook.image(name, size: iconSize)
-            mark.tintColor = tint
+        // Running looks like a running helper (the same braille spinner); waiting is the same row, dimmed.
+        let running = ChatCardRules.isRunning(card.status)
+        spinner.isHidden = !running
+        mark.isHidden = running
+        if !running {
+            mark.image = SubagentLook.image(card.waitingOn == nil ? "clock" : "hourglass", size: HQFont.symbolSize(14, like: .footnote, cap: 22))
+            mark.tintColor = ChatPalette.label2
         }
-        switch card.status {
-        case "running", "review":
-            spinner.isHidden = false
-            mark.isHidden = true
-            line.textColor = ChatPalette.label2
-        case "blocked":
-            let urgent = ChatCardRules.needsYou(card)
-            symbol(urgent ? "exclamationmark.circle.fill" : "pause.circle", urgent ? ChatPalette.orange : ChatPalette.label2)
-            line.textColor = urgent ? ChatPalette.orange : ChatPalette.label2
-        case "done":
-            symbol("checkmark.circle.fill", ChatPalette.green)
-            line.textColor = ChatPalette.label2
-        case "ready":
-            symbol("clock", ChatPalette.label2)
-            line.textColor = ChatPalette.label2
-        default:
-            symbol("hourglass", ChatPalette.label2)
-            line.textColor = ChatPalette.label2
-        }
-
-        // One line of what it said, for a finished or blocked card: its update, in its own words.
-        let words = (card.status == "done" || card.status == "blocked") ? card.summary : nil
-        summary.text = words
-        summary.isHidden = words == nil
+        let dim: CGFloat = running ? 1 : 0.6
+        for v: UIView in [spinner, mark, col] { v.alpha = dim }
 
         accessibilityIdentifier = "chat.cards.row.\(card.taskId)"
         accessibilityLabel = title.text
-        accessibilityValue = [line.text, words].compactMap { $0 }.joined(separator: ". ")
+        accessibilityValue = line.text
         accessibilityTraits = .button
         accessibilityHint = "Opens the card"
     }

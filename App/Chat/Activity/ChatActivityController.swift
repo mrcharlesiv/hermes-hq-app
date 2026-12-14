@@ -101,7 +101,6 @@ import UIKit
     private(set) var chatCards: [ChatCard] = []
     private var cardsObserver: UUID?
     private weak var cardsStoreHeld: ChatCardsStore?
-    private var cardsFold: Task<Void, Never>?
     private lazy var cardsBody: ChatCardsBody = {
         let body = ChatCardsBody()
         body.onOpen = { [weak self] card in self?.openCard(card) }
@@ -372,25 +371,11 @@ import UIKit
             cardsObserver = store.addObserver { [weak self] in self?.updateShelf(animated: true) }
             store.chatOpened()
         } else {
-            cardsFold?.cancel()
-            cardsFold = nil
             guard let id = cardsObserver else { return }
             cardsObserver = nil
             cardsStoreHeld?.removeObserver(id)
             cardsStoreHeld?.chatClosed()
             cardsStoreHeld = nil
-        }
-    }
-
-    /// A finished row folds 30 s after it finished: look again then.
-    private func scheduleCardsFold(_ cards: [ChatCard], now: Double) {
-        cardsFold?.cancel()
-        cardsFold = nil
-        guard let wait = ChatCardRules.nextFold(cards, now: now) else { return }
-        cardsFold = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(wait + 0.25))
-            guard !Task.isCancelled else { return }
-            self?.updateShelf(animated: true)
         }
     }
 
@@ -1205,9 +1190,8 @@ import UIKit
         let idle = !chat.session.isRunning
         if attached { attachCards(true) }       // [chat-cards] the store may have come after the screen did
         let cardsNow = cardsSource?.store.serverNow(now) ?? now
-        let shownCards = cardsSource.map { $0.store.shown(for: $0.ids, now: now) } ?? []
+        let shownCards = cardsSource.map { $0.store.shown(for: $0.ids) } ?? []
         chatCards = shownCards
-        scheduleCardsFold(shownCards, now: cardsNow)
         var goal = a.control.capability == .unsupported ? nil : a.goal
         if let g = goal, g.status == .done, Self.hiddenPieces.contains(hideKey(g)) { goal = nil }
         let live = a.liveSubagents.filter { !coveredHelpers.contains($0.id) }
@@ -1331,7 +1315,7 @@ import UIKit
         }
         if !shownCards.isEmpty {                                // [chat-cards]
             let piece = pieceView(.cards)
-            let working = ChatCardRules.counts(shownCards).running > 0
+            let working = ChatCardRules.isWorking(shownCards)
             piece.header.set(words: shownCards.count == 1 ? "Card" : "Cards", value: ChatCardRules.value(shownCards),
                              spoken: ChatCardRules.pillWords(shownCards), spinner: working ? ChatPalette.label2 : nil)
             cardsBody.update(shownCards, assigneeName: { [weak self] in self?.cardAssigneeName($0) ?? $0 }, now: cardsNow)
@@ -1416,9 +1400,7 @@ import UIKit
             case .cards:
                 words = ChatCardRules.pillWords(shownCards)
                 accessibilityWords = words
-                attention = shownCards.contains(where: ChatCardRules.needsYou)
                 running = ChatCardRules.isWorking(shownCards)
-                historical = shownCards.allSatisfy(ChatCardRules.isFinished)
             case .background:
                 words = "\(backgroundTasks.count) background"
                 accessibilityWords = words

@@ -415,6 +415,8 @@ nonisolated struct KanbanTask: Codable, Sendable, Hashable, Identifiable {
     var createdBy: String?
     /// The chat this card came from (`session_id`, the stored id of the chat that made it; nil from the board or CLI).
     var sessionId: String?
+    /// How many cards this one waits on (`link_counts.parents`; the board answer has the count, not the ids).
+    var parentCount: Int?
     var workspacePath: String?
     var workspaceKind: String?
     var modelOverride: String?
@@ -445,6 +447,7 @@ nonisolated struct KanbanTask: Codable, Sendable, Hashable, Identifiable {
         result = json["result"]?.string
         createdBy = json["created_by"]?.string
         sessionId = json["session_id"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+        parentCount = json["link_counts"]?["parents"]?.int
         workspacePath = json["workspace_path"]?.string
         workspaceKind = json["workspace_kind"]?.string
         modelOverride = json["model_override"]?.string

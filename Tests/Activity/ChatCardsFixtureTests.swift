@@ -20,8 +20,9 @@ struct ChatCardsFixtureTests {
         #expect(board.allTasks.filter { $0.sessionId == nil }.count == 1, "a card made on the board has no chat")
         let blocked = try #require(stamped.first { $0.status == "blocked" })
         #expect(blocked.title == "Pick the price layout")
-        let cards = board.allTasks.filter { ChatCardRules.tracked($0, now: board.serverNow ?? 0) }
-        #expect(cards.count == 2)
+        let cards = board.allTasks.filter { ChatCardRules.tracked($0) }
+        #expect(cards.map(\.status) == ["ready"], "the blocked card is not shown; the board-made one has no chat")
+        #expect(board.allTasks.allSatisfy { $0.parentCount == 0 }, "the real answer carries link_counts")
     }
 
     @Test func theRealBoardsAnswerCarriesCounts() throws {

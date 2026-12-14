@@ -7,7 +7,8 @@ import Testing
 @testable import HermesHQNative
 
 private func taskJSON(_ id: String, status: String, session: String?, assignee: String? = "worker", completed: Double? = nil,
-                      summary: String? = nil, block: String? = nil, run: Double? = nil, title: String? = nil) -> String {
+                      summary: String? = nil, block: String? = nil, run: Double? = nil, title: String? = nil,
+                      parents: Int = 0) -> String {
     // The keys `_task_dict` (asdict(Task) + latest_summary + current_run_started_at) sends.
     let sid = session.map { "\"\($0)\"" } ?? "null"
     let who = assignee.map { "\"\($0)\"" } ?? "null"
@@ -17,7 +18,7 @@ private func taskJSON(_ id: String, status: String, session: String?, assignee: 
      "completed_at":\(completed.map { String($0) } ?? "null"),"workspace_kind":"scratch","workspace_path":null,
      "tenant":null,"result":null,"session_id":\(sid),"block_kind":\(block.map { "\"\($0)\"" } ?? "null"),
      "latest_summary":\(summary.map { "\"\($0)\"" } ?? "null"),"current_run_started_at":\(run.map { String($0) } ?? "null"),
-     "comment_count":0,"age":{"created_age_seconds":5}}
+     "comment_count":0,"link_counts":{"parents":\(parents),"children":0},"age":{"created_age_seconds":5}}
     """
 }
 
@@ -28,10 +29,10 @@ private func boardJSON(now: Double, _ tasks: [(String, String)]) -> JSONValue {
     return try! JSONValue.parse(Data("{\"columns\":[\(cols.joined(separator: ","))],\"assignees\":[],\"latest_event_id\":4,\"now\":\(now)}".utf8))
 }
 
-private func card(_ id: String, _ status: String, session: String = "chat-1", done: Double? = nil, block: String? = nil,
-                  run: Double? = nil, created: Double? = 1000) -> ChatCard {
+private func card(_ id: String, _ status: String, session: String = "chat-1", run: Double? = nil, created: Double? = 1000,
+                  waitingOn: String? = nil) -> ChatCard {
     ChatCard(board: "hq", boardName: "HQ", taskId: id, sessionId: session, title: id, status: status,
-             blockKind: block, runStartedAt: run, completedAt: done, createdAt: created)
+             runStartedAt: run, createdAt: created, waitingOn: waitingOn)
 }
 
 struct ChatCardsWireTests {
@@ -69,75 +70,67 @@ struct ChatCardsWireTests {
 }
 
 struct ChatCardRulesTests {
-    @Test func onlyWorkInFlightIsTrackedAndOnlyForChatsCards() throws {
-        func task(_ status: String, session: String? = "s", assignee: String? = "w", done: Double? = nil) throws -> KanbanTask {
+    @Test func onlyRunningAndWaitingCardsOfAChatAreTracked() throws {
+        func task(_ status: String, session: String? = "s", assignee: String? = "w") throws -> KanbanTask {
             try #require(KanbanTask(json: try JSONValue.parse(Data(taskJSON("t", status: status, session: session, assignee: assignee,
-                                                                            completed: done).utf8))))
+                                                                            completed: status == "done" ? 1900 : nil).utf8))))
         }
-        for status in ["running", "ready", "review", "blocked"] { #expect(ChatCardRules.tracked(try task(status), now: 2000)) }
-        #expect(ChatCardRules.tracked(try task("todo"), now: 2000))
-        #expect(!ChatCardRules.tracked(try task("todo", assignee: nil), now: 2000), "a todo card nobody will pick up isn't work in flight")
-        #expect(!ChatCardRules.tracked(try task("triage"), now: 2000))
-        #expect(!ChatCardRules.tracked(try task("archived"), now: 2000))
-        #expect(!ChatCardRules.tracked(try task("running", session: nil), now: 2000), "board and CLI cards belong to no chat")
-        #expect(ChatCardRules.tracked(try task("done", done: 1900), now: 2000))
-        #expect(!ChatCardRules.tracked(try task("done", done: 100), now: 2000), "old history is never kept")
+        for status in ["running", "review", "ready", "todo", "scheduled"] { #expect(ChatCardRules.tracked(try task(status)), "\(status)") }
+        for status in ["done", "blocked", "archived", "triage"] { #expect(!ChatCardRules.tracked(try task(status)), "\(status) leaves the strip") }
+        #expect(!ChatCardRules.tracked(try task("todo", assignee: nil)), "a todo card nobody will pick up isn't work in flight")
+        #expect(!ChatCardRules.tracked(try task("running", session: nil)), "board and CLI cards belong to no chat")
     }
 
-    @Test func finishedRowsFoldAfterThirtySecondsBlockedStays() {
-        let cards = [card("a", "done", done: 1000), card("b", "blocked"), card("c", "running", run: 900), card("d", "done", done: 980)]
-        #expect(ChatCardRules.shown(cards, now: 1005).map(\.taskId) == ["b", "c", "a", "d"])
-        #expect(ChatCardRules.shown(cards, now: 1010).map(\.taskId) == ["b", "c", "a"], "d finished 30 s ago: folded")
-        #expect(ChatCardRules.shown(cards, now: 1020).map(\.taskId) == ["b", "c", "a"])
-        #expect(ChatCardRules.shown(cards, now: 1031).map(\.taskId) == ["b", "c"])
-        #expect(ChatCardRules.shown(cards, now: 100_000).map(\.taskId) == ["b", "c"], "blocked and running never fold")
+    @Test func aCardThatFinishedOrGotBlockedLeavesAtOnce() {
+        let cards = [card("a", "done"), card("b", "blocked"), card("c", "running", run: 900), card("d", "archived"), card("e", "triage")]
+        #expect(ChatCardRules.shown(cards).map(\.taskId) == ["c"])
+        #expect(ChatCardRules.shown([card("a", "done"), card("b", "blocked")]).isEmpty)
     }
 
-    @Test func blockedFirstThenRunningThenReadyThenWaitingThenDone() {
-        let cards = [card("done", "done", done: 995), card("wait", "todo"), card("ready", "ready"), card("run", "running"),
-                     card("rev", "review"), card("block", "blocked")]
-        #expect(ChatCardRules.shown(cards, now: 1000).map(\.taskId) == ["block", "run", "rev", "ready", "wait", "done"])
+    @Test func runningFirstThenCheckedThenReadyThenWaiting() {
+        let cards = [card("wait", "todo"), card("ready", "ready"), card("run", "running"), card("rev", "review"), card("sched", "scheduled")]
+        #expect(ChatCardRules.shown(cards).map(\.taskId) == ["run", "rev", "ready", "sched", "wait"])
+        let runs = [card("new", "running", run: 1200), card("old", "running", run: 900)]
+        #expect(ChatCardRules.shown(runs).map(\.taskId) == ["old", "new"], "longest-running first")
     }
 
-    @Test func nextFoldNamesTheSoonestFinishedRow() {
-        let cards = [card("a", "done", done: 990), card("b", "done", done: 1000), card("c", "running")]
-        #expect(ChatCardRules.nextFold(cards, now: 1005) == 15)
-        #expect(ChatCardRules.nextFold([card("c", "running")], now: 1005) == nil)
-        #expect(ChatCardRules.nextFold([card("a", "done", done: 100)], now: 1005) == nil)
-    }
-
-    @Test func aChatIsWorkingWhileACardRunsWaitsForItsBotOrIsChecked() {
+    @Test func aChatIsWorkingOnlyWhileACardRuns() {
         #expect(ChatCardRules.isWorking([card("a", "running")]))
-        #expect(ChatCardRules.isWorking([card("a", "ready")]))
         #expect(ChatCardRules.isWorking([card("a", "review")]))
-        #expect(!ChatCardRules.isWorking([card("a", "blocked"), card("b", "todo"), card("c", "done", done: 1)]))
+        #expect(!ChatCardRules.isWorking([card("a", "ready"), card("b", "todo", waitingOn: "x"), card("c", "scheduled")]))
+        #expect(!ChatCardRules.isWorking([]))
     }
 
-    @Test func blockedNeedsYouUnlessItWaitsOnAnotherCardOrRetries() {
-        #expect(ChatCardRules.needsYou(card("a", "blocked", block: "needs_input")))
-        #expect(ChatCardRules.needsYou(card("a", "blocked", block: "capability")))
-        #expect(ChatCardRules.needsYou(card("a", "blocked")))
-        #expect(!ChatCardRules.needsYou(card("a", "blocked", block: "dependency")))
-        #expect(!ChatCardRules.needsYou(card("a", "blocked", block: "transient")))
-        #expect(!ChatCardRules.needsYou(card("a", "running")))
+    @Test func theFirstUnfinishedParentNamesWhatACardWaitsOn() {
+        let status = ["p1": "done", "p2": "running", "p3": "ready"]
+        let titles = ["p1": "Done one", "p2": "Build it", "p3": "Test it"]
+        #expect(ChatCardRules.waitingOn(parents: ["p1", "p2", "p3"], titles: titles) { status[$0] } == "Build it")
+        #expect(ChatCardRules.waitingOn(parents: ["p1"], titles: titles) { status[$0] } == nil, "all parents done: it just waits to start")
+        #expect(ChatCardRules.waitingOn(parents: ["gone"], titles: titles) { status[$0] } == nil, "a parent the board dropped is archived")
+        #expect(ChatCardRules.waitingOn(parents: ["p2"], titles: [:]) { status[$0] } == nil, "no title to show: plain wording")
+        #expect(ChatCardRules.waitingOn(parents: [], titles: [:]) { _ in nil } == nil)
     }
 
     @Test func wordsAreShortAndPlain() {
-        let cards = [card("a", "running"), card("b", "running"), card("c", "blocked", block: "needs_input")]
-        #expect(ChatCardRules.value(cards) == "1 blocked · 2 running")
-        #expect(ChatCardRules.pillWords(cards) == "3 cards · 1 blocked")
-        #expect(ChatCardRules.pillWords([card("a", "blocked")]) == "1 card blocked")
-        #expect(ChatCardRules.pillWords([card("a", "running")]) == "1 card")
-        #expect(ChatCardRules.pillWords([card("a", "done", done: 1)]) == "Card done")
-        #expect(ChatCardRules.value([card("a", "done", done: 1), card("b", "done", done: 1)]) == "2 done")
-        #expect(ChatCardRules.value(cards + [card("d", "done", done: 1)]) == "1 blocked · 2 running · 1 done")
+        let cards = [card("a", "running"), card("b", "running"), card("c", "todo"), card("d", "ready"), card("e", "done"), card("f", "blocked")]
+        #expect(ChatCardRules.counts(cards) == (2, 2))
+        #expect(ChatCardRules.value(cards) == "2 running · 2 waiting", "finished and blocked cards are not counted")
+        #expect(ChatCardRules.pillWords(cards) == "2 running · 2 waiting")
+        #expect(ChatCardRules.value([card("a", "running")]) == "1 running")
+        #expect(ChatCardRules.value([card("a", "todo")]) == "1 waiting")
+        #expect(ChatCardRules.value([card("a", "running"), card("b", "todo")]) == "1 running · 1 waiting")
+        #expect(ChatCardRules.value([]) == "")
         #expect(ChatCardRules.runTime(1000, now: 1012) == "12s")
         #expect(ChatCardRules.runTime(1000, now: 1000 + 4 * 60 + 5) == "4m")
         #expect(ChatCardRules.runTime(1000, now: 1000 + 3600 + 300) == "1h 5m")
         #expect(ChatCardRules.runTime(nil, now: 1) == "")
-        let row = ChatCardRules.line(card("a", "running", run: 1000), assigneeName: "Otto", now: 1260)
-        #expect(row == "HQ · Otto · Running 4m")
-        #expect(ChatCardRules.line(card("a", "blocked", block: "needs_input"), assigneeName: "", now: 1) == "HQ · Needs your input")
+        #expect(ChatCardRules.line(card("a", "running", run: 1000), assigneeName: "Otto", now: 1260) == "Otto · Running 4m")
+        #expect(ChatCardRules.line(card("a", "running", run: 1000), assigneeName: "", now: 1260) == "Running 4m")
+        #expect(ChatCardRules.line(card("a", "review", run: 1000), assigneeName: "Otto", now: 1260) == "Otto · Running 4m")
+        #expect(ChatCardRules.line(card("a", "ready"), assigneeName: "Otto", now: 1) == "Waiting to start")
+        #expect(ChatCardRules.line(card("a", "todo"), assigneeName: "Otto", now: 1) == "Waiting to start")
+        #expect(ChatCardRules.line(card("a", "todo", waitingOn: "Build it"), assigneeName: "Otto", now: 1) == "Waiting on Build it")
+        #expect(ChatCardRules.line(card("a", "scheduled"), assigneeName: "", now: 1) == "Waiting to start")
         #expect(ChatCardRules.oneLine("  a\n\n b   c ") == "a b c")
         #expect(ChatCardRules.oneLine(String(repeating: "x", count: 300)).count == 140)
     }
@@ -149,6 +142,8 @@ private final class FakeSource: ChatCardsSource, @unchecked Sendable {
         var data: [String: JSONValue] = [:]
         var boardReads: [String] = []
         var boardsReads = 0
+        var parents: [String: [String]] = [:]
+        var taskReads: [String] = []
     }
     private let state = Mutex(State())
     func set(_ edit: (inout State) -> Void) { state.withLock { edit(&$0) } }
@@ -163,6 +158,15 @@ private final class FakeSource: ChatCardsSource, @unchecked Sendable {
             return KanbanBoard(json: json)
         }
     }
+    func task(_ id: String, board: String) async throws -> KanbanTaskDetail {
+        try state.withLock { s in
+            s.taskReads.append(id)
+            let parents = (s.parents[id] ?? []).map { "\"\($0)\"" }.joined(separator: ",")
+            let json = try JSONValue.parse(Data(#"{"task":{"id":"\#(id)","title":"x","status":"todo"},"links":{"parents":[\#(parents)],"children":[]},"link_tasks":[]}"#.utf8))
+            return try #require(KanbanTaskDetail(json: json))
+        }
+    }
+    var taskReads: [String] { state.withLock { $0.taskReads } }
 }
 
 @MainActor
@@ -198,9 +202,9 @@ struct ChatCardsStoreTests {
     @Test func readsAllBoardsAndKeepsTheirNames() async {
         let source = FakeSource()
         source.set {
-            $0.boards = [meta("hq", ["running": 1], name: "HQ"), meta("video-stack", ["blocked": 1]), meta("old", ["done": 40])]
+            $0.boards = [meta("hq", ["running": 1], name: "HQ"), meta("video-stack", ["todo": 1]), meta("old", ["done": 40])]
             $0.data["hq"] = boardJSON(now: 2000, [("running", taskJSON("t_a", status: "running", session: "c"))])
-            $0.data["video-stack"] = boardJSON(now: 2000, [("blocked", taskJSON("t_b", status: "blocked", session: "c", block: "needs_input"))])
+            $0.data["video-stack"] = boardJSON(now: 2000, [("todo", taskJSON("t_b", status: "todo", session: "c"))])
             $0.data["old"] = boardJSON(now: 2000, [])
         }
         let s = store(source)
@@ -227,12 +231,48 @@ struct ChatCardsStoreTests {
         }
         await s.pollOnce()
         #expect(source.reads == ["hq", "hq"])
-        let shown = s.shown(for: ["c"], now: 2010)
-        #expect(shown.map(\.status) == ["done"])
-        #expect(shown.first?.summary == "Shipped")
-        #expect(s.shown(for: ["c"], now: 2060).isEmpty, "folded 30 s after it finished")
+        #expect(s.shown(for: ["c"]).isEmpty, "a finished card leaves the strip the moment it is done")
         #expect(s.workingSessionIds.isEmpty)
         #expect(changes == 2)
+    }
+
+    @Test func aBlockedCardLeavesAtOnceToo() async {
+        let source = FakeSource()
+        source.set {
+            $0.boards = [meta("hq", ["running": 1])]
+            $0.data["hq"] = boardJSON(now: 2000, [("running", taskJSON("t_a", status: "running", session: "c", run: 1900))])
+        }
+        let s = store(source)
+        await s.pollOnce()
+        #expect(s.shown(for: ["c"]).map(\.status) == ["running"])
+        source.set {
+            $0.boards = [meta("hq", ["blocked": 1])]
+            $0.data["hq"] = boardJSON(now: 2010, [("blocked", taskJSON("t_a", status: "blocked", session: "c", block: "needs_input"))])
+        }
+        await s.pollOnce()
+        #expect(s.shown(for: ["c"]).isEmpty)
+    }
+
+    @Test func aTodoCardNamesTheUnfinishedParentItWaitsOn() async {
+        let source = FakeSource()
+        source.set {
+            $0.boards = [meta("hq", ["running": 1, "todo": 2])]
+            $0.parents = ["t_child": ["t_run"], "t_late": ["t_done"]]
+            $0.data["hq"] = boardJSON(now: 2000, [
+                ("running", taskJSON("t_run", status: "running", session: "c", run: 1900, title: "Build it")),
+                ("todo", taskJSON("t_child", status: "todo", session: "c", title: "Ship it", parents: 1)),
+                ("todo", taskJSON("t_late", status: "todo", session: "c", title: "Late", parents: 1)),
+                ("done", taskJSON("t_done", status: "done", session: nil, completed: 1990, title: "Done one")),
+            ])
+        }
+        let s = store(source)
+        await s.pollOnce()
+        let cards = s.shown(for: ["c"])
+        #expect(cards.map(\.taskId) == ["t_run", "t_child", "t_late"])
+        #expect(cards.first { $0.taskId == "t_child" }?.waitingOn == "Build it")
+        #expect(cards.first { $0.taskId == "t_late" }?.waitingOn == nil, "its parent is done: it just waits to start")
+        #expect(source.taskReads.sorted() == ["t_child", "t_late"], "only todo cards with parents are looked up")
+        #expect(s.workingSessionIds == ["c"])
     }
 
     @Test func aBoardWithWorkInFlightIsReadAgainAfterTheBackstopMinute() async {
@@ -261,22 +301,18 @@ struct ChatCardsStoreTests {
         #expect(source.reads.count == 2)
     }
 
-    @Test func timeComesFromTheGatewayNotThisDevice() async {
+    @Test func runTimeComesFromTheGatewayNotThisDevice() async {
         let source = FakeSource()
         source.set {
             $0.boards = [meta("hq", ["running": 1])]
-            $0.data["hq"] = boardJSON(now: 4980, [("running", taskJSON("t_a", status: "running", session: "c"))])
+            $0.data["hq"] = boardJSON(now: 5000, [("running", taskJSON("t_a", status: "running", session: "c", run: 4700))])
         }
         let s = store(source, now: { 8600 })
         await s.pollOnce()
-        // The gateway says it is 5000 and the card finished at 4990; this device's clock is an hour off.
-        source.set {
-            $0.boards = [meta("hq", ["done": 1])]
-            $0.data["hq"] = boardJSON(now: 5000, [("done", taskJSON("t_a", status: "done", session: "c", completed: 4990))])
-        }
-        await s.pollOnce()
-        #expect(s.shown(for: ["c"], now: 8600).count == 1)            // 10 s after it finished, by the gateway's clock
-        #expect(s.shown(for: ["c"], now: 8625).isEmpty)               // 35 s
+        // The gateway says it is 5000 and the run began at 4700; this device's clock is an hour off.
+        let device = 8600.0
+        let line = ChatCardRules.line(s.shown(for: ["c"])[0], assigneeName: "", now: s.serverNow(device))
+        #expect(line == "Running 5m")
     }
 
     @Test func aBoardThatWentAwayTakesItsCardsWithIt() async {

@@ -4,40 +4,45 @@ import Foundation
 /// [mac-layout] `-HQDemoHelpers YES` (with -HQDemoRealChat): the demo chat has three helpers this turn (one running,
 /// one done, one failed), so the shelf's Subagents card and the Mac inspector's Helpers tab can be looked at without a
 /// gateway. Steer and Stop do nothing here (no store).
-/// [chat-cards] `-HQDemoChatCards YES` (with -HQDemoRealChat): the demo chat started three Kanban cards, one running, one
-/// waiting on you and one just finished. `-HQDemoHelpers YES` is the helpers card; either flag alone shows only its own.
+/// [chat-cards] `-HQDemoChatCards YES` (with -HQDemoRealChat): the demo chat started four Kanban cards, two running, one
+/// waiting on another card and one waiting to start. `-HQDemoHelpers YES` is the helpers card; either flag alone shows only its own.
 @MainActor protocol DemoChatCardsProviding: AnyObject {
     var cardsStore: ChatCardsStore { get }
     var cardIds: Set<String> { get }
 }
 
-/// What the demo gateway answers for Kanban: one board with three cards of the chat `demo-chat`, times relative to now.
+/// What the demo gateway answers for Kanban: one board with four cards of the chat `demo-chat` (two running, one waiting
+/// on another card, one waiting to start) and one finished card, which the strip must not show. Times are relative to now.
 private struct DemoCardsSource: ChatCardsSource {
     func boards() async throws -> KanbanBoards {
-        KanbanBoards(boards: [KanbanBoardMeta(slug: "hq", name: "Hermes HQ", total: 3, isCurrent: true,
-                                              counts: ["running": 1, "blocked": 1, "done": 1])], current: "hq")
+        KanbanBoards(boards: [KanbanBoardMeta(slug: "hq", name: "Hermes HQ", total: 5, isCurrent: true,
+                                              counts: ["running": 2, "todo": 2, "done": 1])], current: "hq")
     }
 
     func board(_ slug: String) async throws -> KanbanBoard {
         let now = Date().timeIntervalSince1970
-        func task(_ id: String, _ title: String, _ status: String, assignee: String, block: String? = nil,
-                  run: Double? = nil, done: Double? = nil, summary: String? = nil) -> KanbanTask {
+        func task(_ id: String, _ title: String, _ status: String, assignee: String, run: Double? = nil, parents: Int = 0) -> KanbanTask {
             var t = KanbanTask(id: id, title: title, status: status)
-            t.assignee = assignee; t.sessionId = "demo-chat"; t.blockKind = block
-            t.currentRunStartedAt = run; t.startedAt = run; t.completedAt = done; t.latestSummary = summary; t.createdAt = now - 600
+            t.assignee = assignee; t.sessionId = "demo-chat"
+            t.currentRunStartedAt = run; t.startedAt = run; t.createdAt = now - 600; t.parentCount = parents
             return t
         }
         let tasks = [
-            task("t_demo1", "Build the upload retry fix", "running", assignee: "Otto", run: now - 254,
-                 summary: "Tests are running on the simulator."),
-            task("t_demo2", "Pick the price page layout", "blocked", assignee: "Wren", block: "needs_input",
-                 summary: "Two layouts are ready. Which one do you want?"),
-            task("t_demo3", "Summarise yesterday's crash reports", "done", assignee: "Ivy", done: now - 3,
-                 summary: "Two crashes, both in the photo viewer's zoom."),
+            task("t_demo1", "Build the upload retry fix", "running", assignee: "Otto", run: now - 254),
+            task("t_demo2", "Check the price page for broken links", "running", assignee: "Wren", run: now - 71),
+            task("t_demo3", "Write the release notes", "todo", assignee: "Ivy", parents: 1),
+            task("t_demo4", "Summarise yesterday's crash reports", "ready", assignee: "Juno"),
+            task("t_demo5", "Pick the price page layout", "done", assignee: "Wren"),
         ]
         var byStatus: [String: [KanbanTask]] = [:]
         for t in tasks { byStatus[t.status, default: []].append(t) }
         return KanbanBoard(columns: byStatus.map { KanbanColumn(name: $0.key, tasks: $0.value) }, serverNow: now)
+    }
+
+    func task(_ id: String, board: String) async throws -> KanbanTaskDetail {
+        let json = try JSONValue.parse(Data(#"{"task":{"id":"\#(id)","title":"x","status":"todo"},"links":{"parents":["t_demo1"],"children":[]},"link_tasks":[{"id":"t_demo1","title":"Build the upload retry fix"}]}"#.utf8))
+        guard let detail = KanbanTaskDetail(json: json) else { throw GatewayFailure.connectionChanged }
+        return detail
     }
 }
 
